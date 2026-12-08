@@ -372,19 +372,23 @@ private slots:
   QCOMPARE(operations_->fileManagerTypes(),(QStringList{"png","jp*"}));
   auto routes=operations_->routes();
   QCOMPARE(routes["clipboard"].toObject()["reasonCode"].toString(),QString("destination_type_unsupported"));
-  QVERIFY2(routes["clipboard"].toObject()["reason"].toString().endsWith("Choose where other uploads go in Destinations → Pics."),qPrintable(routes["clipboard"].toObject()["reason"].toString()));
+  QVERIFY2(routes["clipboard"].toObject()["reason"].toString().endsWith("Choose where other uploads go in Destinations → Pics, then upload again."),qPrintable(routes["clipboard"].toObject()["reason"].toString()));
   QVERIFY(routes["clipboard"].toObject()["available"].toBool());QVERIFY(!routes["region"].toObject().contains("reason"));
   QVERIFY(routes["record"].toObject().contains("reason"));
   Error error;wait([&](JsonReply reply){operations_->uploadFiles({png,txt},{},"system",std::move(reply));},&error);
+  // Image-only council 2026-12-08: a rule refusal, the notice's exact body, and who refused it.
   QCOMPARE(error.code,QString("destination_type_unsupported"));
-  QVERIFY2(error.message.contains("notes.txt: Pics doesn't accept .txt files.")&&error.message.contains("Choose where other uploads go in Destinations → Pics."),qPrintable(error.message));
-  QVERIFY(error.details["otherUploads"].isNull());
+  QCOMPARE(error.message,QString("Pics doesn't accept 1 of these 2 files (notes.txt). Choose where other uploads go in Destinations → Pics, then upload again."));
+  QVERIFY(isRuleRefusal(error));QVERIFY(otherUploadsFixes(error.details));
+  QVERIFY(error.details["otherUploads"].isNull());QCOMPARE(error.details["refusedBy"].toString(),QString("pics"));
   // Clipboard text is refused the same way, in History, and nothing is sent.
   auto accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
   QVERIFY2(!error,qPrintable(error.message));
   auto operation=finished(accepted["operationId"].toString());
   QCOMPARE(operation["state"].toString(),QString("failed"));QCOMPARE(operation.value("error").toObject().value("code").toString(),QString("destination_type_unsupported"));
-  QVERIFY2(operation.value("error").toObject().value("message").toString().contains("Choose where other uploads go in Destinations → Pics."),qPrintable(operation.value("error").toObject().value("message").toString()));
+  QCOMPARE(operation.value("error").toObject().value("message").toString(),QString("Pics doesn't accept copied text. Choose where other uploads go in Destinations → Pics, then upload again."));
+  // Not a failure: nothing stored, History's "Didn't start".
+  QVERIFY(refusedByRule(operation));
   QCOMPARE(host->uploads.load(),hostBefore);QCOMPARE(provider_->uploads.load(),otherBefore);
   // Linked: the batch splits, the image to Pics and the text to the linked destination, each its own operation.
   QVERIFY(settings_->save(linked(true),settings_->revision()));
@@ -399,14 +403,30 @@ private slots:
   QCOMPARE(own["items"].toArray().size(),1);QCOMPARE(own["items"][0]["artifact"]["name"].toString(),QString("photo.png"));
   QCOMPARE(moved["state"].toString(),QString("completed"));QCOMPARE(moved["destination"]["profileId"].toString(),QString("test"));
   QCOMPARE(moved["items"].toArray().size(),1);QCOMPARE(moved["items"][0]["artifact"]["name"].toString(),QString("notes.txt"));
-  QVERIFY2(moved["note"].toString().contains("because Pics doesn't accept these files"),qPrintable(moved["note"].toString()));
+  QVERIFY2(moved["note"].toString().startsWith("Destination changed to ")&&moved["note"].toString().endsWith(" because Pics doesn't accept .txt files."),qPrintable(moved["note"].toString()));
+  // One notice for the request: both parts name it and each other (build note 1).
+  QCOMPARE(own["request"]["id"].toString(),moved["request"]["id"].toString());QCOMPARE(own["request"]["parts"].toArray(),ids);
   // Clipboard text goes to the linked destination, and History says why.
   accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
   QVERIFY2(!error,qPrintable(error.message));
   operation=finished(accepted["operationId"].toString());
   QCOMPARE(operation["state"].toString(),QString("completed"));QCOMPARE(operation.value("destination").toObject().value("profileId").toString(),QString("test"));
-  QVERIFY2(operation["note"].toString().contains("because Pics doesn't accept this kind of file"),qPrintable(operation["note"].toString()));
+  QVERIFY2(operation["note"].toString().endsWith(" because Pics doesn't accept copied text."),qPrintable(operation["note"].toString()));
   QCOMPARE(host->uploads.load(),hostBefore+1);QCOMPARE(provider_->uploads.load(),otherBefore+2);
+  // A copied file list mixing both splits after it is read (build note 4): each part recorded and named by the other,
+  // the image to Pics, the text to the linked destination.
+  source_->payload.kind="files";source_->payload.files={png,txt};source_->payload.bytes.clear();
+  const auto restoreSource=qScopeGuard([&]{source_->payload=test::textPayload();});
+  accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
+  QVERIFY2(!error,qPrintable(error.message));
+  operation=finished(accepted["operationId"].toString());
+  const auto parts=operation.value("request").toObject().value("parts").toArray();QCOMPARE(parts.size(),2);QCOMPARE(operation.value("operations").toArray(),parts);
+  const auto copiedOther=finished(parts[1].toString());
+  QCOMPARE(operation.value("state").toString(),QString("completed"));QCOMPARE(operation.value("destination").toObject().value("profileId").toString(),QString("pics"));
+  QCOMPARE(operation.value("items").toArray().size(),1);QCOMPARE(operation.value("items").toArray().first().toObject().value("artifact").toObject().value("name").toString(),QString("photo.png"));
+  QCOMPARE(copiedOther["state"].toString(),QString("completed"));QCOMPARE(copiedOther["destination"]["profileId"].toString(),QString("test"));
+  QCOMPARE(copiedOther["items"][0]["artifact"]["name"].toString(),QString("notes.txt"));
+  QCOMPARE(host->uploads.load(),hostBefore+2);QCOMPARE(provider_->uploads.load(),otherBefore+3);
   // Settings: one step to another saved destination; removing it unlinks.
   const auto validator=[](const QString&,const QJsonObject&){return Error{};};
   auto document=linked(true);auto profiles=document["profiles"].toArray();
@@ -417,6 +437,18 @@ private slots:
   document=linked(true);profiles=document["profiles"].toArray();auto unlinked=profiles.last().toObject();unlinked["otherUploads"]="gone";profiles[profiles.size()-1]=unlinked;document["profiles"]=profiles;
   QVERIFY(!Settings::validate(document,validator));
   QVERIFY(!Settings::fromValidated(document).profiles.value("pics").contains("otherUploads"));
+ }
+ // The words every refusal and the Settings card build on (image-only council 2026-12-08).
+ void imageHostWords() {
+  QCOMPARE(FileUploads::typePhrase({"png","apng","jpg","jpeg","gif"}),QString("PNG, JPEG and GIF"));
+  QCOMPARE(FileUploads::typePhrase(destinationrules::imageTypes()),QString("images"));
+  QCOMPARE(FileUploads::typePhrase({}),QString());
+  QCOMPARE(FileUploads::refusedPhrase({"payload.txt"},1),QString(".txt files"));
+  QCOMPARE(FileUploads::refusedPhrase({"README"},1),QString("files without an extension"));
+  QCOMPARE(FileUploads::refusedPhrase({"payload.txt","notes.zip"},2),QString("these 2 files (payload.txt and notes.zip)"));
+  QCOMPARE(FileUploads::refusedPhrase({"payload.txt"},5),QString("1 of these 5 files (payload.txt)"));
+  QCOMPARE(FileUploads::refusedPhrase({"payload.txt","notes.zip","tool.exe"},5),QString("3 of these 5 files (payload.txt, notes.zip and 1 more)"));
+  QVERIFY(FileUploads::shortName("a-very-long-file-name-that-goes-on-and-on.txt").size()<=28);
  }
  // A resident started for an upload holds it until its saved credentials are read (#1105).
  void uploadGateRefusesRetryably() {

@@ -88,6 +88,10 @@ struct Operation {
  // how many the successful clipboard commits held, and whether those were all encrypted links. `separately`
  // (#2289): several were copied one at a time (each_link), so the clipboard holds the last. Empty before it is recorded.
  QJsonObject copy;
+ // Image-only council 2026-12-08: the request this operation is part of ({id, parts: [operation ids]}), when it
+ // split, and why it went to another destination than its own ({routedFrom: {profileId, label}, because:
+ // "doesn't accept .txt files"}). The tray gives one notice per request, after its last part ends.
+ QJsonObject request;
  std::optional<int> requestTimeoutMs; // Explicit retry budget, separate from immutable settings.
  Error error;
  QJsonObject toJson() const;

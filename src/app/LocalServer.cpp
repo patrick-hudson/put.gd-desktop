@@ -447,6 +447,8 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(encrypt["enabled"].toBool())if(auto refusal=operations_.encryptRefusal(QString::fromLatin1(OperationService::fileManagerAction),p["profileId"].toString(),p["installation"].toString())){
    // #2119: a menu entry's person gets that destination's Encrypted links card, with its Test, beside the notice.
    if(p.contains("installation")&&refusal.code=="encrypt_check_required")operations_.announceEncryptCheckRequired(refusal.details["profileId"].toString());
+   // A destination rule's refusal is said by the resident; the menu entry's client posts nothing of its own.
+   operations_.announceRefusal(p["installation"].toString(),refusal);
    reply(refusal,{});return;
   }
   operations_.uploadFiles(paths,p["profileId"].toString(),p["installation"].toString(),std::move(reply),sensitive,encrypt);return;

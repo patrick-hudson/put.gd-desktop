@@ -188,6 +188,7 @@ OperationService::OperationService(QString root,SettingsService& settings,Provid
   return link?link->profileId:QString();
  };
  host.rebind=[this](Operation& op,const QString& profileId){return rebindDestination(op,profileId);};
+ host.followed=[](Operation& op,const QString& from,const QString& fileName){routed(op,op.settings,from,FileUploads::typeBecause({fileName},false));};
  host.settings=[this]{return settings_.snapshot();};
  host.accept=[this](Operation& op){return acceptRecording(op);};
  host.persist=[this](const Operation& op,std::function<void(Error)> done){const auto path=databasePath();background([path,op](Error& e){HistoryStore store(path);e=store.saveOperation(op);return QJsonObject{};},[done](Error e,QJsonObject){done(e);});};
@@ -466,7 +467,12 @@ void OperationService::invokeCapture(const QString& requestedAction,JsonReply re
   // "Other uploads go to": an encrypted capture goes to the linked destination of one that can't encrypt.
   // The upload's own choice, else the destination's Encrypted links setting.
   const bool encrypting=encryptValue.isBool()?encryptValue.toBool():profile["encrypt"].toObject().value("mode").toString(QStringLiteral("off"))!="off";
-  if(encrypting)if(const auto link=encryptingProfile(snapshot,route.profileId);!link.isEmpty()&&link!=route.profileId){if(auto moved=moveDestination(op,link,true)){reply(moved,{});return;}op.encrypt={{"requested",true}};}}
+  if(encrypting)if(const auto link=encryptingProfile(snapshot,route.profileId);!link.isEmpty()&&link!=route.profileId){if(auto moved=moveDestination(op,link,true)){reply(moved,{});return;}op.encrypt={{"requested",true}};routed(op,snapshot,route.profileId,FileUploads::followedBecause(FileUploads::Capability::EncryptedLinks));}
+  // #2431: a private upload to a destination that takes only some types goes to its linked destination when that one
+  // can upload privately; otherwise nothing starts (a rule, not a failure).
+  if(op.request.isEmpty()){Error privateRefusal;const auto to=privateProfile(snapshot,route.profileId,route.publicationMode,privateRefusal);
+   if(privateRefusal){reply(privateRefusal,{});return;}
+   if(to!=route.profileId){if(auto moved=moveDestination(op,to,encrypting)){reply(moved,{});return;}routed(op,snapshot,route.profileId,privateBecause());}}}
  if(encryptValue.isBool())op.encrypt={{"requested",encryptValue.toBool()}};
  auto flag=std::make_shared<std::atomic_bool>(false);active_.insert(op.id,flag);sensitiveModes_.insert(op.id,sensitiveMode);if(upload)beginUploadCopies(op,source=="clipboard");if(interactive)selectingId_=op.id;if(action=="edit"){editingId_=op.id;editor_=std::make_shared<EditorSession>();{std::lock_guard lock(encryptHooksMutex_);encryptOpen_.insert(op.id);}if((interactive&&snapshot.captureStyle.enabled)||styleValue.toBool())styledEdits_.insert(op.id);}
  // An edit uploads only when its editor is done; every other upload follows its capture at once.
@@ -568,11 +574,102 @@ void OperationService::invokeCapture(const QString& requestedAction,JsonReply re
       if(r.error||flag->load()) {op.error=r.error;op.cancelled=flag->load()||r.error.code=="cancelled"||r.error.code=="source_cancelled";op.advance(op.cancelled?OperationState::Cancelled:OperationState::Failed);guarded->finish(op);return;}
       guarded->clipboardImports_.remove(op.id);
       if(op.action=="edit")guarded->startEditing(op,flag,std::move(r.payload));
-      else guarded->admitUpload({op,std::move(r.payload),true,flag,{}});
+      else guarded->admitImported(op,flag,std::move(r.payload));
       guarded->pumpCopies();
      },Qt::QueuedConnection);
     });
    });
+  });
+ });
+}
+void OperationService::admitImported(Operation op,std::shared_ptr<std::atomic_bool> flag,ClipboardPayload payload) {
+ // Image-only council 2026-12-08: copied text or a copied file list going to a destination that takes only some types
+ // is checked as one request before anything is stored: what it refuses for its type goes to its linked destination
+ // (a mixed list splits in two operations), and when that can't happen the whole request doesn't start.
+ const bool text=payload.kind=="text",files=payload.kind=="files";
+ if(op.destination.profileId.isEmpty()||!(text||files)||!FileUploads::takesOnlySomeTypes(op.settings,providers_,op.destination.profileId)){admitUpload({op,std::move(payload),true,flag,{}});return;}
+ const auto policy=uploadPolicy(op,encryptWanted(op));const auto settings=op.settings;const auto profileId=op.destination.profileId;
+ const auto linkId=FileUploads::otherUploads(settings,profileId);
+ const auto paths=payload.files;const auto textBytes=qint64(payload.bytes.size());const bool zipFolders=payload.zipFolders;
+ auto shared=std::make_shared<ClipboardPayload>(std::move(payload));
+ // Each file's name and size are read off the session thread: a copied file may sit on a slow mount.
+ background([this,settings,profileId,linkId,policy,paths,textBytes,text,zipFolders](Error&){
+  QList<FileUploads::File> items;
+  if(text)items.append({QStringLiteral("text.txt"),textBytes});
+  else for(const auto& path:paths){const QFileInfo info(path);items.append({info.isDir()&&zipFolders?info.fileName()+".zip":info.fileName(),info.isFile()?info.size():-1});}
+  const auto caps=FileUploads::candidate(settings,providers_,policy,profileId);
+  const auto link=linkId.isEmpty()?std::nullopt:FileUploads::candidate(settings,providers_,policy,linkId);
+  FileUploads::Refusals refusals;refusals.profileId=profileId;refusals.linkId=linkId;refusals.policy=policy;refusals.total=int(items.size());refusals.copiedText=text;
+  QJsonArray kept,moved;QStringList movedNames,tooLargeLines;
+  if(!caps)return QJsonObject{{"admit",true}};
+  for(int i=0;i<items.size();++i){
+   const auto& item=items.at(i);
+   const auto own=FileUploads::fileProblem(caps->caps,item,caps->label,policy);
+   if(own.code=="destination_type_unsupported"){
+    if(linkId.isEmpty()){refusals.notTaken.append(item);continue;}
+    const auto there=link?FileUploads::fileProblem(link->caps,item,link->label,policy):Error{"destination_type_unsupported",{},{}};
+    if(there.code=="destination_object_too_large")refusals.tooLargeForLink.append(item);
+    else if(there)refusals.neitherTakes.append(item);
+    else{moved.append(i);movedNames.append(item.first);}
+    continue;
+   }
+   if(own.code=="destination_object_too_large"){refusals.tooLarge.append(item);if(tooLargeLines.size()<8)tooLargeLines.append(paths.isEmpty()?own.message:item.first.left(120)+": "+own.message);continue;}
+   kept.append(i);
+  }
+  if(!refusals.tooLarge.isEmpty())refusals.tooLargeProblem=FileUploads::withAlternatives({"destination_object_too_large",tooLargeLines.join('\n'),{}},FileUploads::eligibleDestinations(settings,providers_,policy,refusals.tooLarge,profileId));
+  if(const auto refused=FileUploads::refusal(settings,providers_,refusals))return QJsonObject{{"refusal",refused.toJson()}};
+  return QJsonObject{{"kept",kept},{"moved",moved},{"because",FileUploads::typeBecause(movedNames,text)}};
+ },[this,op,flag,shared,linkId](Error,QJsonObject result) mutable {
+  if(stopping_)return;
+  if(flag->load()){op.cancelled=true;op.advance(OperationState::Cancelled);finish(op);return;}
+  if(result.contains("refusal")){
+   const auto e=result.value("refusal").toObject();op.error={e.value("code").toString(),e.value("message").toString(),e.value("details").toObject()};
+   // History names what was copied: "Copied text", "Copied file" or "Copied files".
+   op.error.details["copied"]=QJsonObject{{"kind",shared->kind=="text"?QStringLiteral("text"):QStringLiteral("files")},{"count",shared->kind=="text"?1:int(shared->files.size())}};
+   logging::info(logOperation(),"Upload refused by a destination rule",{{"operationId",op.id},{"action",op.action},{"error",logging::errorFields(op.error)}});
+   op.advance(OperationState::Failed);finish(op);return;
+  }
+  const auto moved=result.value("moved").toArray();const auto kept=result.value("kept").toArray();
+  if(moved.isEmpty()){admitUpload({op,std::move(*shared),true,flag,{}});return;}
+  const auto from=op.destination.profileId;const bool encrypt=encryptWanted(op);const auto because=result.value("because").toString();
+  if(kept.isEmpty()){
+   // Everything goes to the linked destination.
+   if(auto e=moveDestination(op,linkId,encrypt)){op.error=e;op.advance(OperationState::Failed);finish(op);return;}
+   if(!op.encrypt.contains("requested"))op.encrypt["requested"]=encrypt;
+   routed(op,op.settings,from,because);anticipated_.remove(op.id);
+   logging::info(logOperation(),"Operation followed Other uploads",{{"operationId",op.id},{"action",op.action},{"from",from},{"profileId",op.destination.profileId}});
+   admitUpload({op,std::move(*shared),true,flag,{}});return;
+  }
+  // A mixed copied file list splits (build note 4): this operation keeps what its destination takes, and a second one
+  // takes the rest to the linked destination. Each names the other; both join the clipboard's copy now, before any link
+  // is committed, and both are recorded before either sends.
+  Operation sibling=op;sibling.id=uuid();sibling.invocation=++invocation_;
+  if(auto e=moveDestination(sibling,linkId,encrypt)){op.error=e;op.advance(OperationState::Failed);finish(op);return;}
+  if(!sibling.encrypt.contains("requested"))sibling.encrypt["requested"]=encrypt;
+  routed(sibling,sibling.settings,from,because);
+  ClipboardPayload own=*shared,other=*shared;own.files.clear();other.files.clear();
+  for(const auto& index:kept)own.files.append(shared->files.value(index.toInt()));
+  for(const auto& index:moved)other.files.append(shared->files.value(index.toInt()));
+  const auto request=uuid();const QJsonArray parts{op.id,sibling.id};
+  for(auto* part:{&op,&sibling}){part->request["id"]=request;part->request["parts"]=parts;}
+  auto siblingFlag=std::make_shared<std::atomic_bool>(false);active_.insert(sibling.id,siblingFlag);sensitiveModes_.insert(sibling.id,sensitiveModes_.value(op.id));
+  beginUploadCopies(sibling,false);
+  const auto database=databasePath();
+  background([database,op,sibling](Error& e){
+   HistoryStore store(database);e=store.saveOperation(op);if(!e)e=store.saveOperation(sibling);
+   if(e){auto ended=sibling;ended.error={"operation_not_started","Upload didn't start because put.gd couldn't record the rest of this request. Upload the files again.",{}};ended.advance(OperationState::Failed);if(store.saveOperation(ended))return QJsonObject{{"unsaved",ended.id}};}
+   return QJsonObject{};
+  },[this,op,sibling,flag,siblingFlag,own=std::move(own),other=std::move(other)](Error e,QJsonObject saved) mutable {
+   if(e){
+    if(const auto id=saved.value("unsaved").toString();!id.isEmpty())rememberUnsavedHistory(id);
+    abandonUploadCopies(sibling.id);releaseActive(sibling.id);sensitiveModes_.remove(sibling.id);
+    op.error={"operation_not_started","Upload didn't start because put.gd couldn't record the rest of this request. Upload the files again.",{}};op.advance(OperationState::Failed);finish(op);return;
+   }
+   observe(op.publicJson());observe(sibling.publicJson());emit changed(op.id);emit changed(sibling.id);emit observationsChanged();
+   logging::info(logOperation(),"Operation split for Other uploads",{{"operationId",op.id},{"sibling",sibling.id},{"profileId",sibling.destination.profileId},{"kept",own.files.size()},{"moved",other.files.size()}});
+   admitUpload({op,std::move(own),true,flag,{}});
+   admitUpload({sibling,std::move(other),true,siblingFlag,{}});
+   pumpCopies();
   });
  });
 }
@@ -614,8 +711,13 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
  // "Other uploads go to": an encrypted upload goes to the linked destination of one that can't encrypt.
  // The request's choice, else the destination's own Encrypted links setting: what every operation of this request keeps.
  const bool encryptChoice=!route.error&&(encrypt.contains("enabled")?encrypt.value("enabled").toBool():snapshot.profiles.value(route.profileId).value("encrypt").toObject().value("mode").toString(QStringLiteral("off"))!="off");
- bool rerouted=false;
- if(encryptChoice)if(const auto encrypting=encryptingProfile(snapshot,route.profileId);!encrypting.isEmpty()&&encrypting!=route.profileId){route.profileId=encrypting;rerouted=true;}
+ bool rerouted=false;const auto requested=route.profileId;QString routedBecause;
+ if(encryptChoice)if(const auto encrypting=encryptingProfile(snapshot,route.profileId);!encrypting.isEmpty()&&encrypting!=route.profileId){route.profileId=encrypting;rerouted=true;routedBecause=FileUploads::followedBecause(FileUploads::Capability::EncryptedLinks);}
+ // #2431: a private upload to a destination that takes only some types and can't upload privately goes to its linked
+ // destination when that one can; otherwise the whole request doesn't start (a rule, not a failure).
+ if(!route.error&&!rerouted){Error privateRefusal;const auto moved=privateProfile(snapshot,route.profileId,route.publicationMode,privateRefusal);
+  if(privateRefusal){logging::info(logOperation(),"File upload refused",{{"action",fileManagerAction},{"error",logging::errorFields(privateRefusal)}});announceRefusal(installation,privateRefusal);reply(privateRefusal,{});return;}
+  if(moved!=route.profileId){route.profileId=moved;rerouted=true;routedBecause=privateBecause();}}
  Destination destination;
  if(!route.error){const auto profile=snapshot.profiles.value(route.profileId);destination={profile["provider"].toString(),route.profileId,revision,profile["settings"].toObject(),profile["credentials"].toObject()};}
  // Paths are checked before the destination is reported, so a bad file is named
@@ -637,26 +739,53 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
   const auto provider=destination.providerId.isEmpty()?nullptr:providers_.find(destination.providerId);
   const auto link=linkId.isEmpty()?std::nullopt:FileUploads::candidate(snapshot,providers_,policy,linkId);
   std::optional<ProviderCapabilities> caps;
+  // Image-only council 2026-12-08: what each rule refused, for the one refusal of the whole request.
+  QList<FileUploads::File> notTaken,neitherTakes,tooLargeForLink,tooLarge;QStringList tooLargeLines;
   if(provider){
    caps=provider->capabilities(destination);const auto label=FileUploads::label(snapshot,destination.profileId);
    // #2405: an encrypted upload is checked by what encrypting sends (its page, and a data file over 64 MB).
    // Every file asked about is kept, folders by their bound, for the destinations that would take them all.
    // A type the destination refuses goes to its linked destination, under that one's own rules.
-   const auto check=[caps,label,link,&asked,&askedUpTo,policy](const QString& name,qint64 bytes,bool upTo){
+   const bool linked=!linkId.isEmpty();
+   const auto check=[caps,label,link,linked,&asked,&askedUpTo,policy,&notTaken,&neitherTakes,&tooLargeForLink,&tooLarge,&tooLargeLines](const QString& name,qint64 bytes,bool upTo){
     if(asked.size()<10000){asked.push_back(FileUploads::File(name,bytes));askedUpTo.push_back(upTo);}
-    if(link&&caps->fileProblem(name,bytes).code=="destination_type_unsupported")return FileUploads::fileProblem(link->caps,{name,bytes},link->label,policy,upTo);
-    return FileUploads::fileProblem(*caps,{name,bytes},label,policy,upTo);
+    if(caps->fileProblem(name,bytes).code=="destination_type_unsupported"){
+     if(!linked){if(notTaken.size()<10000)notTaken.append({name,bytes});return FileUploads::fileProblem(*caps,{name,bytes},label,policy,upTo);}
+     // The linked destination's own rules decide, and its own reason is the one said (build note 6).
+     Error problem=link?FileUploads::fileProblem(link->caps,{name,bytes},link->label,policy,upTo):Error{"destination_type_unsupported",QStringLiteral("The linked destination can't take this upload."),{}};
+     if(problem&&neitherTakes.size()+tooLargeForLink.size()<10000)(problem.code=="destination_object_too_large"?tooLargeForLink:neitherTakes).append({name,bytes});
+     return problem;
+    }
+    auto problem=FileUploads::fileProblem(*caps,{name,bytes},label,policy,upTo);
+    if(problem.code=="destination_object_too_large"&&tooLarge.size()<10000){tooLarge.append({name,bytes});if(tooLargeLines.size()<8)tooLargeLines.append(name.left(120)+": "+problem.message);}
+    return problem;
    };
    rule.check=[check](const QString& name,qint64 bytes){return check(name,bytes,false);};
    rule.checkUpTo=[check](const QString& name,qint64 bytes){return check(name,bytes,true);};
   }
   *selected=FileUploads::select(paths,snapshot,fileManagerAction,rule,ArtifactStore::diskBudget(artifactsRoot));
   e=selected->error;
-  bool destinationProblem=false,typeProblem=false;
-  for(const auto& value:e.details.value("files").toArray()){const auto code=value.toObject().value("code").toString();if(code.startsWith(QLatin1String("destination_")))destinationProblem=true;if(code=="destination_type_unsupported")typeProblem=true;}
-  if(e&&destinationProblem){
-   if(typeProblem&&!link&&FileUploads::takesOnlySomeTypes(snapshot,providers_,destination.profileId)){
-    e.message+=QStringLiteral("\nChoose where other uploads go in Destinations → %1.").arg(FileUploads::label(snapshot,destination.profileId).left(120));
+  bool destinationProblem=false,typeProblem=false,otherProblem=false;
+  for(const auto& value:e.details.value("files").toArray()){const auto code=value.toObject().value("code").toString();if(code.startsWith(QLatin1String("destination_")))destinationProblem=true;else otherProblem=true;if(code=="destination_type_unsupported")typeProblem=true;}
+  const bool onlySome=caps&&!caps->acceptedTypes.isEmpty();
+  if(e&&destinationProblem&&!otherProblem&&(onlySome||!linkId.isEmpty())){
+   // Image-only council 2026-12-08: only destination rules stopped it, so the whole request didn't start, said once
+   // for the request; a size refusal by the destination itself keeps its own explanation and never follows the link.
+   FileUploads::Refusals refusals;refusals.profileId=destination.profileId;refusals.linkId=linkId;refusals.policy=policy;refusals.total=int(asked.size());
+   refusals.notTaken=notTaken;refusals.neitherTakes=neitherTakes;refusals.tooLargeForLink=tooLargeForLink;refusals.tooLarge=tooLarge;
+   if(!tooLarge.isEmpty()){
+    auto own=FileUploads::withAlternatives({"destination_object_too_large",tooLargeLines.join('\n'),{}},FileUploads::eligibleDestinations(snapshot,providers_,policy,tooLarge,destination.profileId));
+    // Alone, its explanation exactly as before, without the leading "Upload didn't start.".
+    if(notTaken.isEmpty()&&neitherTakes.isEmpty()&&tooLargeForLink.isEmpty())own.message=FileUploads::withAlternatives(e,FileUploads::eligibleDestinations(snapshot,providers_,policy,asked,destination.profileId,askedUpTo)).message;
+    refusals.tooLargeProblem=own;
+   }
+   // details.files is the selection's own list: each file's path, code and reason.
+   if(auto refused=FileUploads::refusal(snapshot,providers_,refusals)){refused.details.insert("files",e.details.value("files"));e=refused;}
+   selected->error=e;
+  }
+  else if(e&&destinationProblem){
+   if(typeProblem&&!link&&onlySome){
+    e.message+=" "+FileUploads::recovery(FileUploads::label(snapshot,destination.profileId));
     e.details.insert("profileId",destination.profileId);e.details.insert("otherUploads",QJsonValue::Null);
    }
    e=FileUploads::withAlternatives(e,FileUploads::eligibleDestinations(snapshot,providers_,policy,asked,destination.profileId,askedUpTo));selected->error=e;
@@ -668,10 +797,11 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
    if(caps->fileProblem(name,0).code=="destination_type_unsupported")others->append(i);
   }
   return QJsonObject{};
- },[this,snapshot,revision,route,destination,selected,reply,sensitiveMode,encrypt,linkId,others,encryptChoice,rerouted](Error e,QJsonObject) mutable {
+ },[this,snapshot,revision,route,destination,selected,reply,sensitiveMode,encrypt,linkId,others,encryptChoice,rerouted,requested,routedBecause,installation](Error e,QJsonObject) mutable {
   if(!e)e=route.error;
   if(e){
    logging::warning(logOperation(),"File upload refused",{{"action",fileManagerAction},{"error",logging::errorFields(e)},{"requested",selected->files.size()}});
+   announceRefusal(installation,e);
    if(e.code=="destination_required")emit destinationRequired();
    reply(e,{});return;
   }
@@ -697,9 +827,16 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
    else if(rerouted||part.route.profileId!=route.profileId)op.encrypt={{"requested",encryptChoice}};
    // The passphrase itself is never kept; a Retry that still has to encrypt refuses without it.
    if(!encrypt["passphrase"].toString().isEmpty())op.encrypt["passphraseFrom"]="request";
-   if(part.route.profileId==linkId&&!linkId.isEmpty())op.note=QStringLiteral("Sent to %1 because %2 doesn't accept these files.").arg(FileUploads::label(snapshot,linkId),FileUploads::label(snapshot,route.profileId));
+   // Why it went elsewhere: History's note and the request's notice (image-only council 2026-12-08).
+   if(part.route.profileId==linkId&&!linkId.isEmpty()){
+    QStringList names;for(const auto& file:part.files){const QFileInfo info(file);names.append(info.isDir()&&selected->zipFolders?info.fileName()+".zip":info.fileName());}
+    OperationService::routed(op,snapshot,route.profileId,FileUploads::typeBecause(names,false));
+   }
+   else if(rerouted)OperationService::routed(op,snapshot,requested,routedBecause);
    ops.append(op);
   }
+  // One notice for the request: every part names the request and its siblings (build note 1).
+  if(ops.size()>1){QJsonArray ids;for(const auto& op:std::as_const(ops))ids.append(op.id);const auto request=uuid();for(auto& op:ops){op.request["id"]=request;op.request["parts"]=ids;}}
   const auto encryptPassphrase=encrypt["passphrase"].toString();
   // Every part joins the clipboard's copy now, so a list copy waits for all of them. The reply names the
   // first, and every one under operations.
@@ -1725,13 +1862,18 @@ Error OperationService::encryptRefusal(const QString& action,const QString& prof
   // Another installation's menu entry is refused for that first, as uploadFiles refuses it,
   // whatever this resident's destinations would say.
   if(!installation.isEmpty())if(auto error=FileUploads::matchInstallation(installation,installation_))return error;
+  if(auto refused=imageHostEncryptRefusal(FileUploads::resolve(settings_.snapshot(),profileId).profileId))return refused;
   // The route upload.files takes: its profileId, else the file manager's destination.
   Operation op;op.action=fileManagerAction;const auto snapshot=settings_.snapshot();auto route=FileUploads::resolve(snapshot,profileId);if(route.error)return {};
   // "Other uploads go to": an encrypted upload goes to the linked destination of one that can't encrypt.
   if(const auto encrypting=encryptingProfile(snapshot,route.profileId);!encrypting.isEmpty())route.profileId=encrypting;
   op.settings=Settings::fromValidated(FileUploads::routedDocument(snapshot,route));const auto profile=snapshot.profiles.value(route.profileId);
   op.destination={profile["provider"].toString(),route.profileId,{},profile["settings"].toObject(),profile["credentials"].toObject()};state=encryptOptions(op);state["profileId"]=route.profileId;
- } else state=encryptStateFor(action==Settings::repeatActionName()?QStringLiteral("region"):action);
+ } else {
+  const auto source=action==Settings::repeatActionName()?QStringLiteral("region"):action;
+  if(const auto route=settings_.snapshot().actions.value(source);route.destination=="upload")if(auto refused=imageHostEncryptRefusal(route.profileId))return refused;
+  state=encryptStateFor(source);
+ }
  // #2136: a file manager's encrypted upload where encrypting can't work at all is refused before
  // anything is copied, with the provider's reason and the entry that does work.
  if(action==fileManagerAction&&!state.value("available").toBool()&&!state.value("checkRequired").toBool()) {
@@ -1748,6 +1890,14 @@ Error OperationService::encryptRefusal(const QString& action,const QString& prof
  if(!state["checkRequired"].toBool())return {};
  // #2119: the destination, so a file manager's encrypted upload can open it at its Test.
  return {"encrypt_check_required",state["reason"].toString()+QStringLiteral(" Or upload it without encryption."),{{"profileId",state["profileId"]}}};
+}
+Error OperationService::imageHostEncryptRefusal(const QString& profileId) const {
+ // Image-only council 2026-12-08: a destination that takes only some types can't make encrypted links; its linked
+ // destination makes them when it can (encryptingProfile), else the whole request doesn't start.
+ const auto snapshot=settings_.snapshot();
+ if(profileId.isEmpty()||!snapshot.profiles.contains(profileId)||!FileUploads::takesOnlySomeTypes(snapshot,providers_,profileId)||encryptUnavailableFor(profileId).isEmpty())return {};
+ const auto link=encryptingProfile(snapshot,profileId);
+ return FileUploads::capabilityRefusal(snapshot,profileId,FileUploads::Capability::EncryptedLinks,!link.isEmpty()&&link!=profileId);
 }
 QJsonObject OperationService::encryptedEntryState() const {
  const auto snapshot=settings_.snapshot();
@@ -1807,6 +1957,35 @@ QString OperationService::encryptingProfile(const Settings& settings,const QStri
   const auto provider=providers_.find(providerId);
   return provider&&provider->capabilities({providerId,id,{},profile.value("settings").toObject(),profile.value("credentials").toObject()}).encryptUnavailable.isEmpty();
  });
+}
+QString OperationService::privateProfile(const Settings& settings,const QString& profileId,const QString& publicationMode,Error& refusal) const {
+ refusal={};
+ const auto privateUploads=[&](const QString& id,bool& isPrivate){
+  const auto profile=settings.profiles.value(id);const auto providerId=profile.value("provider").toString();const auto provider=providers_.find(providerId);
+  if(!provider){isPrivate=false;return true;}
+  const Destination destination{providerId,id,{},profile.value("settings").toObject(),profile.value("credentials").toObject()};
+  isPrivate=(publicationMode=="default"?provider->defaultPublicationMode(destination):publicationMode)=="private";
+  return provider->capabilities(destination).privateUploads;
+ };
+ bool isPrivate=false;
+ if(profileId.isEmpty()||!FileUploads::takesOnlySomeTypes(settings,providers_,profileId)||privateUploads(profileId,isPrivate)||!isPrivate)return profileId;
+ const auto link=FileUploads::otherUploads(settings,profileId);bool linkPrivate=false;
+ if(!link.isEmpty()&&privateUploads(link,linkPrivate))return link;
+ // Its existing explanation, naming the destination: Other uploads can't help a Sharing choice, so no "Choose what happens".
+ const auto own=FileUploads::label(settings,profileId).left(120);
+ const auto cause=link.isEmpty()?QStringLiteral("%1 doesn't support private uploads.").arg(own):QStringLiteral("Neither %1 nor %2 supports private uploads.").arg(own,FileUploads::label(settings,link).left(120));
+ refusal=ruleRefusal({"unsupported_capability",cause+QStringLiteral(" Change Sharing or Destination in Settings → Save & share."),{{"profileId",profileId},{"otherUploads",link.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(link)},{"refusedBy",link.isEmpty()?profileId:link},{"cause",cause}}});
+ return profileId;
+}
+void OperationService::routed(Operation& op,const Settings& settings,const QString& from,const QString& because){
+ op.request["label"]=FileUploads::label(settings,op.destination.profileId).left(120);
+ const auto note=FileUploads::destinationChangedNote(settings,op.destination.profileId,from,because);
+ op.note=op.note.isEmpty()?note:op.note+" "+note;
+ op.request["routedFrom"]=QJsonObject{{"profileId",from},{"label",FileUploads::label(settings,from).left(120)}};
+ op.request["because"]=because;
+}
+void OperationService::announceRefusal(const QString& installation,const Error& error){
+ if(!installation.isEmpty()&&isRuleRefusal(error))emit ruleRefused(error);
 }
 QJsonObject OperationService::encryptStateFor(const QString& action) const {
  Operation op;op.action=action;op.settings=settings_.snapshot();
@@ -2155,6 +2334,7 @@ void OperationService::sharePage(PageAdmission admission,JsonReply reply) {
  op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);op.invocation=++invocation_;op.clipboardRevision=source_.clipboardRevision();
  op.destination={profile["provider"].toString(),admission.profileId,revision,profile["settings"].toObject(),profile["credentials"].toObject()};
  if(auto bindErr=acceptDestination(op.destination)){refuse(bindErr);return;}
+ if(!admission.routedFrom.isEmpty()&&admission.routedFrom!=admission.profileId)routed(op,snapshot,admission.routedFrom,FileUploads::followedBecause(FileUploads::Capability::Albums));
  op.encrypt={{"requested",admission.encrypt.value("enabled").toBool()}};
  // The passphrase itself is never kept; a rebuild that needs it refuses without it.
  if(!admission.passphrase.isEmpty())op.encrypt["passphraseFrom"]="request";
@@ -2462,15 +2642,26 @@ Operation OperationService::run(Job job) {
   // The shared destination check, with the saved destinations (as this operation's settings list them) that would take a refused file.
   // "Other uploads go to": a file the destination refuses for its type (text on an image host) is taken
   // for its linked destination instead, and the operation moves there once it is stored.
-  struct Following { QString profileId; int followed=0,kept=0; };
-  Following following;
+  struct Following { QString profileId; int followed=0,kept=0; QStringList names; };
+  Following following;const bool copiedText=job.payload.kind=="text";
   FileRule objectLimit;{const auto output=routeOf(op);if(output.destination!="local"&&!output.profileId.isEmpty()&&!job.localOnly&&providers_.find(op.destination.providerId)){
    const bool encrypt=encryptWanted(op);
    const auto limit=[this,&op,encrypt,&following](const QString& name,qint64 bytes,bool upTo){
     auto refusal=uploadRefusal(op,op.settings,{},{{name,bytes}},encrypt,upTo);
-    if(refusal.code=="destination_type_unsupported")
-     if(const auto link=FileUploads::follow(op.settings,providers_,uploadPolicy(op,encrypt),op.destination.profileId,{name,bytes},upTo)){following.profileId=link->profileId;++following.followed;return Error{};}
+    const bool onlySome=FileUploads::takesOnlySomeTypes(op.settings,providers_,op.destination.profileId);
+    if(refusal.code=="destination_type_unsupported"){
+     Error linkRefusal;const auto policy=uploadPolicy(op,encrypt);
+     if(const auto link=FileUploads::follow(op.settings,providers_,policy,op.destination.profileId,{name,bytes},upTo,&linkRefusal)){following.profileId=link->profileId;++following.followed;if(following.names.size()<64)following.names.append(name);return Error{};}
+     // The linked destination refuses it too: its own reason, for the whole request (build note 6).
+     if(const auto linkId=FileUploads::otherUploads(op.settings,op.destination.profileId);!linkId.isEmpty()&&onlySome){
+      FileUploads::Refusals refusals;refusals.profileId=op.destination.profileId;refusals.linkId=linkId;refusals.policy=policy;refusals.total=1;
+      (linkRefusal.code=="destination_object_too_large"?refusals.tooLargeForLink:refusals.neitherTakes).append({name,bytes});
+      return FileUploads::refusal(op.settings,providers_,refusals);
+     }
+    }
     if(!refusal)++following.kept;
+    // Too large for a destination that takes only some types: a rule, never sent elsewhere, and not a failure.
+    if(refusal.code=="destination_object_too_large"&&onlySome)return ruleRefusal(refusal);
     return FileUploads::withOtherUploadsFix(refusal,op.settings,providers_,op.destination.profileId);
    };
    objectLimit.check=[limit](const QString& name,qint64 bytes){return limit(name,bytes,false);};
@@ -2534,8 +2725,7 @@ Operation OperationService::run(Job job) {
    }else{
     // The Encrypt choice the upload started with stays, as for a destination chosen in the review.
     if(!op.encrypt.contains("requested"))op.encrypt["requested"]=encrypt;
-    const auto note=QStringLiteral("Sent to %1 because %2 doesn't accept this kind of file.").arg(FileUploads::label(op.settings,op.destination.profileId),FileUploads::label(op.settings,from));
-    op.note=op.note.isEmpty()?note:op.note+" "+note;
+    routed(op,op.settings,from,FileUploads::typeBecause(following.names,copiedText));
     logging::info(logOperation(),"Operation followed Other uploads",{{"operationId",op.id},{"action",op.action},{"from",from},{"profileId",op.destination.profileId},{"provider",op.destination.providerId},{"followed",following.followed},{"kept",following.kept}});
    }
   }
@@ -3348,6 +3538,20 @@ void OperationService::copyHistoryQr(QByteArray png,JsonReply reply,quint64 tick
  CopyPayload payload;payload.kind="image";payload.encodedImage=std::move(png);
  deliverCopy(payload,[reply](Error e){reply(e,{{"copied",!e}});},[this,ticket,revision]{return ticket==invocation_&&revision==source_.clipboardRevision();});
 }
+QString OperationService::albumProfile(const QString& requested,QString& from,Error& refusal) const {
+ from.clear();refusal={};
+ const auto snapshot=settings_.snapshot();
+ auto target=requested;if(target.isEmpty()){const auto route=FileUploads::resolve(snapshot);if(route.error)return {};target=route.profileId;}
+ const auto shows=[&](const QString& id){
+  const auto profile=snapshot.profiles.value(id);const auto providerId=profile.value("provider").toString();const auto provider=providers_.find(providerId);
+  return provider&&provider->capabilities({providerId,id,{},profile.value("settings").toObject(),profile.value("credentials").toObject()}).pageUnavailable.isEmpty();
+ };
+ if(!snapshot.profiles.contains(target)||!FileUploads::takesOnlySomeTypes(snapshot,providers_,target)||shows(target))return target;
+ const auto link=FileUploads::followFor(snapshot,target,shows);
+ if(!link.isEmpty()&&link!=target){from=target;return link;}
+ refusal=FileUploads::capabilityRefusal(snapshot,target,FileUploads::Capability::Albums,false);
+ return target;
+}
 QJsonObject OperationService::albumEntry() const {
  // The composer offers only destinations that can show a page. With destinations but none that can
  // (only Catbox or Proton Drive, say), the album actions say why instead of opening a composer that
@@ -3363,6 +3567,8 @@ QJsonObject OperationService::albumEntry() const {
   if(reason.isEmpty())reason=unavailable;++asked;
  }
  if(!asked)return {{"available",true}};
+ // Image-only council 2026-12-08: the default destination takes only some types and nothing it links shows albums.
+ {QString from;Error refusal;albumProfile({},from,refusal);if(refusal)return {{"available",false},{"reasonCode",refusal.code},{"reason",refusal.message},{"refusal",refusal.toJson()}};}
  return {{"available",false},{"reasonCode","page_unavailable"},{"reason",(asked==1?reason+" ":QString())+QStringLiteral("Add a destination that can show albums, such as S3 or WebDAV, in Destinations.")}};
 }
 QJsonObject OperationService::routes() const {
@@ -3383,8 +3589,8 @@ QJsonObject OperationService::routes() const {
   if(!refused)return entry;
   const auto link=FileUploads::otherUploads(snapshot,profileId);
   if(!link.isEmpty()){entry["otherUploads"]=link;return entry;}
-  QStringList types;for(const auto& type:caps.acceptedTypes)types.append(type.toUpper());
-  entry["reason"]=QStringLiteral("%1 takes only %2 files, so %3 can't upload. Choose where other uploads go in Destinations → %1.").arg(FileUploads::label(snapshot,profileId).left(120),types.join(QStringLiteral(", ")),what);
+  const auto phrase=FileUploads::typePhrase(caps.acceptedTypes);const auto name=FileUploads::label(snapshot,profileId).left(120);
+  entry["reason"]=(phrase==QLatin1String("images")?QStringLiteral("%1 takes images only, so %3 can't upload."):QStringLiteral("%1 takes %2 files only, so %3 can't upload.")).arg(name,phrase,what)+" "+FileUploads::recovery(name);
   entry["reasonCode"]=QStringLiteral("destination_type_unsupported");
   return entry;
  };

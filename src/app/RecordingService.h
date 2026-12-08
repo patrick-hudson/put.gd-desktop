@@ -54,6 +54,9 @@ public:
         std::function<Error(const Operation&, const QString& profileId, const QString& fileName, qint64 bytes, bool encrypt)> uploadCheck;
         // The destination ("Other uploads go to") a clip goes to when its own refuses its format; empty when it stays.
         std::function<QString(const Operation&, const QString& fileName, qint64 bytes, bool encrypt)> follow;
+        // After rebind to the destination `follow` named: History's note and the notice's reason ("Destination changed
+        // to Files because Imgur doesn't accept .mp4 files."). Optional.
+        std::function<void(Operation&, const QString& from, const QString& fileName)> followed;
         // Moves the operation, not yet admitted, to the saved destination `profileId` for this upload;
         // an error says why it can't, and the operation is unchanged. Optional.
         std::function<Error(Operation&, const QString& profileId)> rebind;

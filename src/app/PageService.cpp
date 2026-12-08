@@ -497,7 +497,8 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
   if(profileId.isEmpty())profileId=draftAtAdmission.value("profileId").toString();
   if(!params.contains("encrypt"))choice=draftAtAdmission.value("encrypt");
  } else for(const auto& value:params.value("items").toArray()){const auto item=value.toObject();rows.append(QJsonObject{{"historyId",item.value("historyId")},{"caption",item.value("caption").toString()}});}
- if(profileId.isEmpty())profileId=operations_.defaultProfileId();
+ // Image-only council 2026-12-08: a destination that can't show albums sends one to its Other uploads destination.
+ QString routedFrom;{Error refusal;profileId=operations_.albumProfile(profileId,routedFrom,refusal);if(refusal){reply(refusal,{});return;}}
  const auto passphrase=params.value("encrypt").toObject().value("passphrase").toString();
  const auto sensitive=params.value("sensitiveText").toString(fromDraft?QStringLiteral("prompt"):QStringLiteral("report"));
  // The draft's copies this share reads stay until the page holds its own (sharePage answered), whatever the draft does
@@ -520,7 +521,7 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
    found->append(source);
   }
   return QJsonObject{};
- },[this,fromDraft,draftAtAdmission,title,profileId,choice,passphrase,sensitive,startRevision,cleanupAtStart,found,reply,shownFingerprint=params.value("destinationFingerprint").toString()](Error e,QJsonObject) mutable {
+ },[this,fromDraft,draftAtAdmission,title,profileId,routedFrom,choice,passphrase,sensitive,startRevision,cleanupAtStart,found,reply,shownFingerprint=params.value("destinationFingerprint").toString()](Error e,QJsonObject) mutable {
   // Compare-and-swap (Sol S33, S36): the draft must still be the snapshot checked, at its revision and with the same
   // rows (rowId and source) in the same order; otherwise nothing is admitted. From here to sharePage everything runs
   // on this thread, where every draft write commits, so the draft can't move in between; it is checked again there.
@@ -570,7 +571,7 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
    if(encryptState.value("mode")=="passphrase"&&!encryptState.value("passphraseLoaded").toBool()&&passphrase.isEmpty()){reply({"encrypt_passphrase_locked","The Encrypted links passphrase isn't loaded. Unlock it in Destinations.",{{"profileId",profileId}}},{});return;}
   }
   OperationService::PageAdmission admission;
-  admission.sources=sources;admission.manifest=manifest;admission.title=title;admission.profileId=profileId;admission.contentBytes=content;
+  admission.sources=sources;admission.manifest=manifest;admission.title=title;admission.profileId=profileId;admission.contentBytes=content;admission.routedFrom=routedFrom;
   admission.encrypt={{"enabled",encrypt}};admission.passphrase=passphrase;admission.sensitiveMode=sensitive;admission.composer=fromDraft;
   if(fromDraft)admission.draft=draftAtAdmission;
   else{

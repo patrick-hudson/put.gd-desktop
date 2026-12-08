@@ -59,6 +59,13 @@ public:
  static QString completionTitle(const QJsonObject& operation);
  static QString diagnosticsActionText(const QJsonObject& operation);
  static QString completionMessage(const QJsonObject& operation,bool hasLink);
+ // The copy sentence of a finished upload ("4 links copied to clipboard.", its suppressed, partial, Markdown/HTML
+ // and encrypted variants), empty when nothing is said about the clipboard.
+ static QString copySentence(const QJsonObject& operation);
+ // A request that split in parts (image-only council 2026-12-08): its one notice, from every part's record, in the
+ // request's order. {title, message, warning, diagnosticsOperation}.
+ struct RequestNotice { QString title, message; bool warning = false; QString diagnosticsOperation; };
+ static RequestNotice requestNotice(const QList<QJsonObject>& parts, const std::function<QString(const QString& profileId)>& label);
  // A provider or operation error as a short lower-case phrase.
  static QString failureReason(const QJsonObject& error);
  // What the tray icon and tooltip are showing, as one value. The tooltip's title
@@ -173,6 +180,8 @@ private:
  QStringList heldSensitivePrompts_; // #1829: prompts announced while a scrolling capture holds notices
  void announceSensitivePrompt(const QString& id);
  QHash<QString,int> announcedSensitive_; // the last prompt number announced for each capture
+ // Build note 1: the finished parts of a split request, by request id, until its last part ends.
+ QHash<QString,QHash<QString,QJsonObject>> requestParts_;
  bool holdNotices_ = false;
  // `gone`: see NativeTray::closeNotifications.
  int closeOwnNotifications(std::function<void()> gone={});

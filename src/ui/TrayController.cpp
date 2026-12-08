@@ -1,4 +1,5 @@
 #include "TrayController.h"
+#include "app/FileUploads.h"
 #include "core/SensitiveText.h"
 #include <QScopeGuard>
 #include <QJsonDocument>
@@ -390,6 +391,8 @@ TrayController::TrayController(OperationService& operations,
   else if(record["copyStatus"]=="suppressed")notifyMessage("image_copy_suppressed","Copy image","Image not copied because your clipboard changed. Select Copy image from region again.",false);
  });
  connect(&operations_,&OperationService::storageActivityChanged,this,&TrayController::refreshActivity);
+ // A file manager's request a destination rule refused before any operation existed (build note 3).
+ connect(&operations_,&OperationService::ruleRefused,this,&TrayController::notifyRefusal);
  // Not every tray host asks before it shows the menu (Cinnamon's does not), so the
  // output summary, the shortcuts and the capture delay follow the configuration
  // when it changes, not when the menu opens.
@@ -419,6 +422,18 @@ TrayController::TrayController(OperationService& operations,
    if(!guard->operations_.settingsSnapshot().notifications)return;
    if ((state == "completed" || state == "partial") && operation["copyStatus"] == "pending")
     return;
+   // One notice per request: the parts of a split wait for each other, and the last to end says it (build note 1).
+   if(const auto request=operation["request"].toObject();request["parts"].toArray().size()>1&&QStringList{"completed","partial","failed","interrupted","cancelled"}.contains(state)){
+    const auto requestId=request["id"].toString();auto& parts=guard->requestParts_[requestId];parts.insert(operation["id"].toString(),operation);
+    QList<QJsonObject> ordered;for(const auto& id:request["parts"].toArray())if(parts.contains(id.toString()))ordered.append(parts.value(id.toString()));
+    if(ordered.size()<request["parts"].toArray().size())return;
+    guard->requestParts_.remove(requestId);
+    const auto snapshot=guard->operations_.settingsSnapshot();
+    const auto notice=requestNotice(ordered,[&snapshot](const QString& id){const auto label=snapshot.profiles.value(id).value("label").toString().trimmed();return label.isEmpty()?id:label;});
+    if(notice.message.isEmpty())return;
+    guard->notifyMessage("operation_request",notice.title,notice.message,notice.warning,{},guard->saveDiagnostics_?notice.diagnosticsOperation:QString(),{},notice.diagnosticsOperation.isEmpty()?QString():QStringLiteral("Save diagnostics for this upload"));
+    return;
+   }
    QUrl link;
 #ifdef Q_OS_LINUX
    const auto items=operation["items"].toArray();
@@ -486,9 +501,8 @@ QString TrayController::completionTitle(const QJsonObject& operation) {
  if((localFailed&&localOnly)||operation["error"].toObject()["code"]=="archive_failed")return "Local save failed";
  return "Finished with errors";
 }
-QString TrayController::completionMessage(const QJsonObject& operation,bool hasLink) {
- const auto error=operation["error"].toObject();const auto items=operation["items"].toArray();const auto state=operation["state"].toString();
- if(items.isEmpty()&&meaningfulError(error)&&!error["message"].toString().isEmpty())return error["message"].toString();
+QString TrayController::copySentence(const QJsonObject& operation) {
+ const auto items=operation["items"].toArray();
  const auto copy=operation["copyStatus"].toString();
  bool localOnly=!items.isEmpty();
  for(const auto& value:items)localOnly=localOnly&&value.toObject()["uploadStatus"]=="local_only";
@@ -520,11 +534,89 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
  else if(copy=="suppressed"&&!localOnly&&format=="markdown")copied.replace(QRegularExpression(QStringLiteral("Copy (it|them) from History\\.$")),QStringLiteral("Use Copy as Markdown in History."));
  // #2289: links copied one at a time each replaced the one before, so a paste gives only the last.
  if(copy=="copied"&&!oneAtATime.isEmpty())copied.replace(QStringLiteral("one at a time."),QStringLiteral("one at a time. The clipboard holds the last one."));
+ return copied;
+}
+TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObject>& parts,const std::function<QString(const QString&)>& label) {
+ RequestNotice notice;
+ struct Part { QString id,label,reason; int uploaded=0,failed=0,unknown=0,cancelled=0; QString failedName,unknownName; bool problem=false; };
+ QList<Part> counted;QJsonArray items;QJsonObject copy{{"links",0},{"copied",0},{"encrypted",true}};QString copyStatus;bool every=true;
+ for(const auto& operation:parts){
+  Part part;part.id=operation["id"].toString();
+  const auto profileId=operation["destination"].toObject()["profileId"].toString();
+  part.label=operation["request"].toObject()["label"].toString();if(part.label.isEmpty())part.label=label(profileId);
+  part.label=part.label.left(120);
+  const auto error=operation["error"].toObject();
+  for(const auto& value:operation["items"].toArray()){
+   const auto item=value.toObject();items.append(item);const auto status=item["uploadStatus"].toString();const auto name=item["artifact"].toObject()["name"].toString();
+   if(status=="uploaded")++part.uploaded;
+   else if(status=="unknown"){++part.unknown;if(part.unknownName.isEmpty())part.unknownName=name;}
+   else if(status=="cancelled")++part.cancelled;
+   else if(status=="failed"||meaningfulError(item["error"].toObject())){++part.failed;if(part.failedName.isEmpty())part.failedName=name;if(part.reason.isEmpty())part.reason=failureReason(item["error"].toObject());}
+  }
+  // A part that ended before storing anything failed as a whole.
+  if(operation["items"].toArray().isEmpty()&&operation["state"]!="completed"){part.failed=1;part.reason=failureReason(error);}
+  if(part.reason.isEmpty()&&meaningfulError(error))part.reason=failureReason(error);
+  part.problem=part.failed||part.unknown||operation["state"]=="interrupted";
+  if(part.problem&&notice.diagnosticsOperation.isEmpty()&&!refusedByRule(operation))notice.diagnosticsOperation=part.id;
+  every&=!part.problem;
+  // What the clipboard's commits held, for the whole request.
+  const auto own=operation["copy"].toObject();
+  copy["links"]=copy["links"].toInt()+own["links"].toInt();copy["copied"]=copy["copied"].toInt()+own["copied"].toInt();
+  copy["encrypted"]=copy["encrypted"].toBool()&&own["encrypted"].toBool(false);
+  if(own.contains("format"))copy["format"]=own["format"];if(own["separately"].toBool())copy["separately"]=true;
+  const auto status=operation["copyStatus"].toString();
+  copyStatus=copyStatus.isEmpty()||copyStatus==status?status:status=="copied"||copyStatus=="copied"?QStringLiteral("partial"):copyStatus;
+  counted.append(part);
+ }
+ QJsonObject merged{{"items",items},{"copy",copy},{"copyStatus",copyStatus},{"state",every?"completed":"partial"},{"action",parts.value(0)["action"]}};
+ const auto copied=copySentence(merged);
+ QStringList sentences;
+ const auto files=[](int count){return count==1?QStringLiteral("1 file"):QStringLiteral("%1 files").arg(count);};
+ if(every){
+  // "3 files uploaded to Imgur and 1 to Files."
+  QStringList each;for(int i=0;i<counted.size();++i)each.append(i==0?QStringLiteral("%1 uploaded to %2").arg(files(counted[i].uploaded),counted[i].label):QStringLiteral("%1 to %2").arg(counted[i].uploaded).arg(counted[i].label));
+  sentences.append(each.join(QStringLiteral(" and "))+".");
+  notice.title=completionTitle(merged);
+ } else {
+  notice.title=QStringLiteral("Finished with errors");notice.warning=true;
+  // Each part's own outcome, counted; what uploaded first, then what didn't. Nothing uploaded: no first sentence.
+  for(const auto& part:std::as_const(counted))if(part.uploaded)sentences.append(QStringLiteral("%1 uploaded to %2.").arg(files(part.uploaded),part.label));
+  // Every part that failed, for the same reason: one sentence.
+  QList<Part> failing;for(const auto& part:std::as_const(counted))if(part.failed)failing.append(part);
+  bool sameReason=failing.size()>1;for(const auto& part:std::as_const(failing))sameReason&=part.reason==failing.first().reason;
+  const auto because=[](const QString& reason){return reason.isEmpty()?QStringLiteral("."):QStringLiteral(" (%1).").arg(reason);};
+  if(sameReason){
+   QStringList each;for(int i=0;i<failing.size();++i)each.append(i==0?QStringLiteral("%1 couldn't upload to %2").arg(files(failing[i].failed),failing[i].label):QStringLiteral("%1 couldn't upload to %2").arg(failing[i].failed).arg(failing[i].label));
+   sentences.append(each.join(QStringLiteral(" and "))+because(failing.first().reason));
+  } else for(const auto& part:std::as_const(failing))
+   sentences.append((part.failed==1&&!part.failedName.isEmpty()?QStringLiteral("%1 couldn't upload to %2").arg(part.failedName,part.label):QStringLiteral("%1 couldn't upload to %2").arg(files(part.failed),part.label))+because(part.reason));
+  for(const auto& part:std::as_const(counted))if(part.unknown)
+   sentences.append(QStringLiteral("Upload status unknown for %1 on %2. Check History before retrying.").arg(part.unknown==1&&!part.unknownName.isEmpty()?part.unknownName:files(part.unknown),part.label));
+ }
+ if(!copied.isEmpty())sentences.append(copied);
+ notice.message=sentences.join(' ');
+ return notice;
+}
+QString TrayController::completionMessage(const QJsonObject& operation,bool hasLink) {
+ const auto error=operation["error"].toObject();const auto items=operation["items"].toArray();const auto state=operation["state"].toString();
+ if(items.isEmpty()&&meaningfulError(error)&&!error["message"].toString().isEmpty())return error["message"].toString();
+ const auto copy=operation["copyStatus"].toString();
+ bool localOnly=!items.isEmpty();
+ for(const auto& value:items)localOnly=localOnly&&value.toObject()["uploadStatus"]=="local_only";
+ const QString copied=copySentence(operation);
+ const bool page=operation["action"]=="page";
  // #1820: a covered upload whose original, before covering, couldn't be kept locally says so, whatever the upload's outcome.
  const QString originalNote=operation["sensitive"].toObject()["original"].toObject()["status"]=="failed"?QStringLiteral("Couldn't save the unredacted original locally."):QString();
  if(!QStringList{"failed","partial","interrupted"}.contains(state)) {
   if(localOnly)return "Saved locally"+(copy=="copied"?QString(" and copied to clipboard."):copy=="failed"?QString(", but couldn't copy the result."):copy=="suppressed"?QString(", but not copied because your clipboard changed. Copy it from History."):QString("."));
   QStringList parts{page?QString("Album uploaded."):items.size()>1?QString("%1 files uploaded.").arg(items.size()):QString("Uploaded.")};
+  // Image-only council 2026-12-08: an upload its own destination sent to the linked one says where and why.
+  if(const auto request=operation["request"].toObject();request.contains("routedFrom")){
+   const auto to=request["label"].toString(),from=request["routedFrom"].toObject()["label"].toString();auto because=request["because"].toString();
+   if(page)parts.first()=QStringLiteral("Album uploaded to %1 because %2 %3.").arg(to,from,because);
+   else if(items.size()>1){if(because.startsWith(QLatin1String("doesn't accept")))because=QStringLiteral("doesn't accept them");parts.first()=QStringLiteral("%1 files uploaded to %2 because %3 %4.").arg(items.size()).arg(to,from,because);}
+   else parts.first()=QStringLiteral("Uploaded to %1 because %2 %3.").arg(to,from,because);
+  }
   // #1820: what the sensitive text check covered on its own, never after a check that couldn't finish.
   if(const auto sensitive=operation["sensitive"].toObject();sensitive["complete"].toBool(false))if(const auto covered=coveredSentence(sensitive["covered"].toObject());!covered.isEmpty())parts.append(covered);
   if(!originalNote.isEmpty())parts.append(originalNote);
@@ -644,11 +736,21 @@ void TrayController::refreshMenu() {
  // The words the window's status band and output popup use (commandtext::outputSummary).
  const auto output=commandtext::outputSummary(settings.document);state.output=output.tray;state.outputRows=output.rows;
  // "Other uploads go to": a default that takes only some types (an image host) says so, and where the rest go (council 2026-12-08).
- {const auto routes=operations_.routes();const auto clipboard=routes.value("clipboard").toObject();const auto id=clipboard.value("profileId").toString();
-  if(!id.isEmpty()&&clipboard.contains("acceptedTypes")&&state.outputRows.size()<9){
-   const auto name=[&](const QString& profileId){const auto label=settings.profiles.value(profileId).value("label").toString().trimmed();return label.isEmpty()?profileId:label;};
-   const auto link=clipboard.value("otherUploads").toString();
-   state.outputRows.append(QStringLiteral("%1: images only · Other uploads: %2").arg(name(id),link.isEmpty()?QStringLiteral("off"):name(link)));
+ // Information only, like the rows around it: unmixed, right after "All actions: …", "PNG, JPEG and GIF only" or
+ // "Other uploads: Files"; mixed, one line per image-only destination in use, naming it. Names elide on their own.
+ {const auto name=[&](const QString& profileId){auto label=settings.profiles.value(profileId).value("label").toString().trimmed();if(label.isEmpty())label=profileId;return label.size()>32?label.left(31)+QChar(0x2026):label;};
+  QStringList inUse;
+  const auto used=[&](const QJsonObject& route){if(route.value("destination").toString()=="upload"){const auto id=route.value("profileId").toString();if(!id.isEmpty()&&!inUse.contains(id))inUse.append(id);}};
+  used(settings.document.contains("captureDefaults")?settings.document.value("captureDefaults").toObject():Settings::effectiveAction(settings.document,"region"));
+  for(const auto& action:Settings::presentationOrder())used(Settings::effectiveAction(settings.document,action));
+  int at=1;
+  for(const auto& id:std::as_const(inUse)){
+   const auto types=FileUploads::acceptedTypes(settings,operations_.providers(),id);if(types.isEmpty()||state.outputRows.size()>=9)continue;
+   auto phrase=FileUploads::typePhrase(types);phrase=phrase.left(1).toUpper()+phrase.mid(1);
+   const auto link=FileUploads::otherUploads(settings,id);
+   const auto row=output.mixed?(link.isEmpty()?QStringLiteral("%1: %2 only").arg(name(id),phrase):QStringLiteral("%1 · other uploads: %2").arg(name(id),name(link)))
+                              :(link.isEmpty()?QStringLiteral("%1 only").arg(phrase):QStringLiteral("Other uploads: %1").arg(name(link)));
+   if(output.mixed)state.outputRows.append(row);else state.outputRows.insert(qMin(at++,int(state.outputRows.size())),row);
   }}
  state.delay=settings.captureDelaySeconds;state.hotkeysDelay=settings.captureDelayShortcuts;state.update=updateLabel_;
  // #2118: the row also shows when the destination encrypts by default but its check no longer passes;
@@ -898,6 +1000,8 @@ bool TrayController::albumRefused() {
  if (pageDraft_.value("rows").toInt() > 0 || pageDraft_.value("typed").toBool()) return false;
  const auto entry = operations_.albumEntry();
  if (entry["available"].toBool()) return false;
+ // A destination rule's refusal ("Imgur can't show albums."), with its Choose what happens.
+ if (const auto refusal = entry["refusal"].toObject(); !refusal.isEmpty()) { notifyRefusal({refusal["code"].toString(), refusal["message"].toString(), refusal["details"].toObject()}); return true; }
  notifyFailure({entry["reasonCode"].toString(), entry["reason"].toString(), {}});
  return true;
 }

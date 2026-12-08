@@ -13,6 +13,7 @@
 #include <QJsonArray>
 #include <QCloseEvent>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QWindow>
 #include <QTimer>
 #include <memory>
@@ -101,7 +102,7 @@ void UiApplicationController::requestUploadFiles(bool encrypt){
   uploadFilesWaiting_=true;QTimer::singleShot(actionDelay_.interval(),this,[this,encrypt]{uploadFilesWaiting_=false;requestUploadFiles(encrypt);});return;}
  if(main_&&main_->existingSettings())if(const auto error=main_->existingSettings()->actionSaveError();error){notify(error);return;}
  QJsonObject params{{"view","uploadFiles"}};if(encrypt)params["encrypt"]=true;
- session_.request("ui.show",params,this,[this](Error error,QJsonObject){if(error&&!exiting_&&error.code!="encrypt_check_required")notify(error);});
+ session_.request("ui.show",params,this,[this](Error error,QJsonObject){if(error&&!exiting_&&error.code!="encrypt_check_required")uploadRefused(error);});
 }
 void UiApplicationController::showOtherUploads(const QString& profileId){
  if(!main_)return;

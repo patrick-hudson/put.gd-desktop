@@ -144,7 +144,13 @@ public:
  // What PageService admitted: the sources in order, the manifest, the destination and encryption, and the
  // draft it came from (empty for page.share with items). `composer`: the draft returns to the composer if the
  // sensitive text check is cancelled or fails.
- struct PageAdmission {QList<PageSource> sources;QJsonObject manifest,draft,encrypt;QString title,profileId,sensitiveMode,passphrase;qint64 contentBytes=0;bool composer=false;QStringList pins;};
+ struct PageAdmission {QList<PageSource> sources;QJsonObject manifest,draft,encrypt;QString title,profileId,sensitiveMode,passphrase;qint64 contentBytes=0;bool composer=false;QStringList pins;
+  // Image-only council 2026-12-08: the destination the album was meant for, when it went to that one's Other uploads.
+  QString routedFrom;};
+ // Where an album meant for `requested` (empty: the capture default) goes: a destination that takes only some types and
+ // can't show albums sends it to its linked destination when that one can (`from` is then set); with none that can,
+ // `refusal` is the rule refusal ("Imgur can't show albums." with R).
+ QString albumProfile(const QString& requested,QString& from,Error& refusal) const;
  // Creates the page's operation and starts it (sensitive text check, then the build in run()). The pins in the
  // admission pass to the operation and are released when its job ends. Answers {operationId} once it is durable.
  void sharePage(PageAdmission,JsonReply);
@@ -208,6 +214,20 @@ public:
  // The destination an encrypted upload routed to `profileId` goes to: that one when its provider can
  // encrypt, else its "Other uploads go to" destination when that one can, else empty.
  QString encryptingProfile(const Settings&,const QString& profileId) const;
+ // #2431: where a private upload routed to `profileId` goes. A destination that takes only some types and can't upload
+ // privately sends it to its linked destination when that one can; with none that can, `refusal` is the rule refusal
+ // (no "Choose what happens") and `profileId` comes back. Every other destination: `profileId`, no refusal.
+ QString privateProfile(const Settings&,const QString& profileId,const QString& publicationMode,Error& refusal) const;
+ // "Imgur can't make encrypted links." / "Neither Imgur nor Files can make encrypted links." with R, when an encrypted
+ // upload routed to `profileId`, a destination that takes only some types, has nowhere to go; Error{} otherwise.
+ Error imageHostEncryptRefusal(const QString& profileId) const;
+ static QString privateBecause() { return QStringLiteral("doesn't support private uploads"); }
+ // Image-only council 2026-12-08: the operation now goes to its own destination because `from` refused it; History's
+ // note ("Destination changed to Files because Imgur …") and request.routedFrom/because for the notice.
+ static void routed(Operation&,const Settings&,const QString& from,const QString& because);
+ // A rule refusal of a file manager's request (it names its installation): the resident says it (ruleRefused), and
+ // the menu entry's client posts nothing of its own (build note 3).
+ void announceRefusal(const QString& installation,const Error&);
  // What the recording review and the editor say before Upload: {profileId, label, fileRules,
  // alternatives: [{profileId, label, fileRules, summary, sharingMode, links, encrypt}], otherUploads?}, the
  // operation's destination's file rules and the other saved destinations it could go to instead,
@@ -414,6 +434,8 @@ signals:
  void imageCopyFinished(const QString& operationId,const QJsonObject& record);
  // upload.files found no destination to upload to (#1105): Settings should open.
  void destinationRequired();
+ // A destination rule refused a request before any operation existed (announceRefusal).
+ void ruleRefused(const putgd::Error&);
  // #2119: an encrypted upload.files from a menu entry (it names its installation) was refused because
  // this destination hasn't passed Test upload and link: its Encrypted links card should open.
  void encryptCheckRequired(const QString& profileId);
@@ -557,6 +579,9 @@ private:
  void pumpCopies();
  struct PendingCopy;struct UploadCopy;struct UploadCopyGroup;
  void beginUploadCopies(const Operation&,bool importing=false);
+ // Image-only council 2026-12-08: an imported payload (copied text or files) checked as one request against a
+ // destination that takes only some types before admitUpload: refused whole, moved to its linked destination, or split.
+ void admitImported(Operation,std::shared_ptr<std::atomic_bool>,ClipboardPayload);
  void startEditing(Operation,std::shared_ptr<std::atomic_bool>,ClipboardPayload);
  // The sharing actions and Repeat last region, after invoke() has handled recording.
  void invokeCapture(const QString& action,JsonReply,const QJsonObject& options,const QString& activationToken,const QString& sensitiveMode);

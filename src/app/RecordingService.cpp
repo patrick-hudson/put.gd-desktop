@@ -1218,7 +1218,10 @@ void RecordingService::exportTo(const QString& command, const QJsonObject& param
         // goes there, with its route and History record, before it is admitted.
         if (!profileId.isEmpty() && profileId != op.destination.profileId) {
             if (!host_.rebind) { keep({"destination_unavailable", "This upload can't go to another destination.", {{"profileId", profileId}}}); return; }
+            const auto from = op.destination.profileId;
+            const bool following = host_.follow && host_.followed && host_.follow(op, uploadName, file.size(), requestedEncrypt.toBool()) == profileId;
             if (auto refusal = host_.rebind(op, profileId)) { keep(refusal); return; }
+            if (following) host_.followed(op, from, uploadName);
         }
         // Explicit Upload: these exact validated bytes become the operation's only artifact.
         checkStep(s, RecordingState::Submitted);
