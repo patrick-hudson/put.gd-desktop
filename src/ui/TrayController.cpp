@@ -42,6 +42,7 @@
 #include <optional>
 #include <algorithm>
 #include "putgd/strings/tray.h"
+#include "putgd/strings/core.h"
 
 namespace putgd {
 namespace {

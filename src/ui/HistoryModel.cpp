@@ -420,8 +420,8 @@ QList<HistoryModel::Fact> HistoryModel::statusFactsOf(const QJsonObject& r,const
     const auto add=[&files](const QString& count){files=files.isEmpty()?count:st::counts_next(files,count);};
     if(running)add(st::uploading_count(running));if(waiting)add(st::waiting_count(waiting));if(done)add(st::done_count(done));if(failed)add(st::failed_count(failed));if(cancelled)add(st::cancelled_count(cancelled));}
    QList<F> facts;const auto progress=aggregateProgress(op);
-   if(progress.total>0)facts={state_(st::uploading(),"working"),state_(st::percent(progress.percent()),"progress")};
-   else if(progress.known)facts={state_(st::uploading(),"working"),state_(st::transferred(ByteSize::summary(progress.sent)),"progress")};
+   if(progress.total>0)facts={state_(st::uploading(),"working"),state_(st::percent(progress.percent()),"percent")};
+   else if(progress.known)facts={state_(st::uploading(),"working"),state_(st::transferred(ByteSize::summary(progress.sent)),"transferred")};
    else facts={state_(st::uploading_ellipsis(),"working")};
    if(!files.isEmpty())facts.append(state_(files,"counts"));
    return facts;}

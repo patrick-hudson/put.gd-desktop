@@ -46,7 +46,304 @@
   "history.model.upload_running": "This upload is still running.",
   "history.other_uploads.go_to": "Go to",
   "history.other_uploads.picker_name": "Other uploads go to",
-  "history.other_uploads.title": "Other uploads"
+  "history.other_uploads.title": "Other uploads",
+  "history.window.a_newer_upload_replaced_file": "A newer upload replaced this file, so this link may show the newer version. Deleting still targets the original upload.",
+  "history.window.a_qr_code_needs_the": "A QR code needs the item and its link",
+  "history.window.active_filters": "Active filters",
+  "history.window.active_upload_progress": "Active upload progress",
+  "history.window.add_a_filter": "Add a filter",
+  "history.window.add_a_history_filter": "Add a history filter",
+  "history.window.advanced_file_details": "Advanced file details",
+  "history.window.advanced_original_receipt_details": "Advanced original receipt details",
+  "history.window.all_filters": "All filters…",
+  "history.window.all_items": "All items",
+  "history.window.already_missing": "Already missing",
+  "history.window.an_earlier_attempt_may_have": "An earlier attempt may have left a second copy that put.gd can't find or delete.",
+  "history.window.any": "Any",
+  "history.window.any_date": "Any date",
+  "history.window.any_destination": "Any destination",
+  "history.window.any_type_e_g_image": "Any type, e.g. image/png",
+  "history.window.available": "Available",
+  "history.window.back_to_gallery": "Back to gallery",
+  "history.window.back_to_gallery_esc": "Back to gallery (Esc)",
+  "history.window.back_to_list": "Back to list",
+  "history.window.back_to_list_esc": "Back to list (Esc)",
+  "history.window.cancel_active_capture_upload": "Cancel active capture or upload",
+  "history.window.cancel_all_size": "Cancel all (%{size})…",
+  "history.window.cancel_all_uploads_put_gd": "Cancel all uploads — put.gd",
+  "history.window.cancel_count_active_uploads_stops": "Cancel %{count} active uploads?\nStops uploads that were running when this dialog opened. Newer uploads keep running.",
+  "history.window.cancel_count_uploads": "Cancel %{count} uploads",
+  "history.window.cancel_deletion": "Cancel deletion",
+  "history.window.cancel_upload": "Cancel this upload",
+  "history.window.cancellation_requested": "Cancellation requested.",
+  "history.window.cancelled": "Cancelled",
+  "history.window.capture": "Capture",
+  "history.window.capture_a_region_upload_your": "Capture a region or upload your clipboard to get started. Captures and uploads appear here.",
+  "history.window.choose_what_happens": "Choose what happens",
+  "history.window.choose_where_other_uploads_go": "Choose where other uploads go in Destinations",
+  "history.window.clear_active_filters_search_category": "Clear active filters. Search and category stay selected.",
+  "history.window.clear_filters": "Clear filters",
+  "history.window.clear_history_records": "Clear history records…",
+  "history.window.clear_history_records_2": "Clear history records",
+  "history.window.clear_history_records_put_gd": "Clear history records — put.gd",
+  "history.window.clear_history_temporary_files": "Clear history or temporary files",
+  "history.window.clear_local_history_records_uploaded": "Clear local history records?\nUploaded files and saved local copies stay. Items with an unfinished deletion or share link change stay in History.",
+  "history.window.clear_search": "Clear search",
+  "history.window.clear_search_filters": "Clear search and filters",
+  "history.window.clear_selection": "Clear selection",
+  "history.window.clear_selection_esc": "Clear selection (Esc)",
+  "history.window.clear_temporary_files": "Clear temporary files…",
+  "history.window.clear_temporary_files_2": "Clear temporary files",
+  "history.window.clear_temporary_files_put_gd": "Clear temporary files — put.gd",
+  "history.window.close_details": "Close details",
+  "history.window.close_details_esc": "Close details (Esc)",
+  "history.window.close_preview": "Close preview",
+  "history.window.conflict": "Conflict",
+  "history.window.content_type": "Content type",
+  "history.window.copy_as_markdown": "Copy as Markdown",
+  "history.window.copy_available_links_from_selection": "Copy available links from selection, one per line",
+  "history.window.copy_details": "Copy details",
+  "history.window.copy_image": "Copy image",
+  "history.window.copy_links_as_markdown": "Copy links as Markdown",
+  "history.window.copy_path": "Copy path",
+  "history.window.copy_text": "Copy text",
+  "history.window.copy_text_from_image": "Copy text from image",
+  "history.window.copy_text_from_image_2": "Copy text from this image",
+  "history.window.copy_text_needs_the_local": "Copy text needs the local copy. Turn on Keep a local copy in Settings → Save & share for future captures.",
+  "history.window.copy_text_only_works_on": "Copy text only works on PNG and JPEG images",
+  "history.window.copy_the_local_original_image": "Copy the local original image",
+  "history.window.couldnt_copy_the_text": "Couldn't copy the text",
+  "history.window.couldnt_finish_saving_the_original": "Couldn't finish saving the original file.",
+  "history.window.couldnt_load_history": "Couldn't load history",
+  "history.window.couldnt_open_the_browser_copy": "Couldn't open the browser. Copy the link instead.",
+  "history.window.couldnt_open_the_original_selected": "Couldn't open the original or selected destination file.",
+  "history.window.couldnt_open_the_saved_copys": "Couldn't open the saved copy's folder. Select Copy path to open it manually.",
+  "history.window.couldnt_read_the_history_database": "Couldn't read the history database on this computer.",
+  "history.window.couldnt_read_the_saved_original": "Couldn't read the saved original file.",
+  "history.window.couldnt_write_the_selected_destination": "Couldn't write the selected destination file.",
+  "history.window.counting_items": "Counting items",
+  "history.window.covered_copy": "Covered copy",
+  "history.window.create_share_link": "Create share link",
+  "history.window.created_upload_failed": "Not created (upload failed)",
+  "history.window.creating_share_link": "Creating share link",
+  "history.window.credentials_unlocked_select_copy_as": "Credentials unlocked. Select Copy as Markdown again.",
+  "history.window.credentials_unlocked_select_refresh_copy": "Credentials unlocked. Select Refresh and copy link.",
+  "history.window.deleted_from_destination": "Deleted from destination",
+  "history.window.deletes_cached_previews_temporary_upload": "Deletes cached previews and temporary upload files. Failed uploads that still need them can't be retried.",
+  "history.window.deleting_from_destination": "Deleting from destination",
+  "history.window.deletion_requested": "Deletion not requested",
+  "history.window.destination_id": "Destination ID",
+  "history.window.destinations": "Destinations",
+  "history.window.details": "Details",
+  "history.window.details_open_when_you_select": "Details open when you select an item",
+  "history.window.details_stay_closed": "Details stay closed",
+  "history.window.device": "This device",
+  "history.window.dismiss": "Dismiss",
+  "history.window.dismiss_error": "Dismiss this error",
+  "history.window.dismiss_saved_copy": "Dismiss saved copy",
+  "history.window.edit": "Edit…",
+  "history.window.edit_as_album": "Edit as new album",
+  "history.window.edit_image": "Edit image…",
+  "history.window.edit_the_saved_copy_earlier": "Edit the saved copy. Earlier marks are already flattened.",
+  "history.window.editing_needs_a_saved_local": "Editing needs a saved local PNG or JPEG copy.",
+  "history.window.encrypted_put_gd_album": "Encrypted put.gd album",
+  "history.window.every_filter_shown": "Every filter shown",
+  "history.window.exact_remote_state": "Exact remote state",
+  "history.window.expand_preview": "Expand preview",
+  "history.window.expand_preview_enter_space": "Expand preview (Enter or Space)",
+  "history.window.expired_refreshes_on_copy": "Expired (refreshes on copy)",
+  "history.window.failed_2": "Failed",
+  "history.window.failed_uploads": "Failed uploads",
+  "history.window.file_details_appear_after_acquisition": "File details appear after acquisition.",
+  "history.window.file_size_pixel_dimensions_destination": "File size, pixel dimensions, destination and outcomes",
+  "history.window.file_type": "File type",
+  "history.window.files": "Files",
+  "history.window.filter": "Filter",
+  "history.window.filter_3": "+ Filter",
+  "history.window.filter_history": "Filter history",
+  "history.window.filter_menu": "Filter menu",
+  "history.window.filtering_history": "Filtering history…",
+  "history.window.forget_key": "Forget key…",
+  "history.window.from": "From",
+  "history.window.from_date": "From date",
+  "history.window.from_destination": "Delete from destination…",
+  "history.window.gallery_view": "Gallery view",
+  "history.window.given_out_plain_http": "Not given out (plain http)",
+  "history.window.hidden_old_version_still_stored": "Hidden (old version still stored)",
+  "history.window.hidden_old_version_stored": "Hidden (old version stored)",
+  "history.window.hide_details": "Hide details",
+  "history.window.history_cleared": "History cleared.",
+  "history.window.history_items_upload_activity": "History items and upload activity",
+  "history.window.history_put_gd": "History — put.gd",
+  "history.window.history_status": "History status",
+  "history.window.history_unavailable": "History unavailable",
+  "history.window.history_view": "History view",
+  "history.window.images": "Images",
+  "history.window.include_cancelled": "Include cancelled",
+  "history.window.inspect_link": "Inspect link",
+  "history.window.is_already_the_saved_local": "This is already the saved local file.",
+  "history.window.item_details_copied": "Item details copied.",
+  "history.window.item_index_changed": "Item %{index} changed",
+  "history.window.item_index_has_no_copy": "Item %{index} has no copy left",
+  "history.window.items_in_album": "Items in this album",
+  "history.window.keep_uploading": "Keep uploading",
+  "history.window.link": "Link",
+  "history.window.link_copied_as_markdown": "Link copied as Markdown.",
+  "history.window.link_revoked": "Link revoked",
+  "history.window.list_view": "List view",
+  "history.window.local_capture": "Local capture",
+  "history.window.local_copy": "Local copy",
+  "history.window.local_copy_settings": "Local-copy settings",
+  "history.window.local_copy_state": "Local-copy state",
+  "history.window.local_file_unavailable": "Local file unavailable",
+  "history.window.local_only": "Local only",
+  "history.window.local_original_unavailable": "Local original unavailable",
+  "history.window.local_save_failed": "Local save failed",
+  "history.window.local_save_retry_requested": "Local save retry requested",
+  "history.window.locked_to_failed_failed_uploads": "Locked to Failed while Failed uploads is selected",
+  "history.window.make_an_album": "Make an album",
+  "history.window.making_a_preview": "Making a preview…",
+  "history.window.manage": "Manage",
+  "history.window.manage_history": "Manage history",
+  "history.window.more_file_actions": "More file actions",
+  "history.window.more_selection_actions": "More selection actions",
+  "history.window.n1_more": "+1 more",
+  "history.window.needs_a_local_copy_turn": "Needs a local copy. Turn on Keep a local copy in Settings → Save & share for future captures.",
+  "history.window.needs_a_saved_local_copy": "Needs a saved local copy",
+  "history.window.needs_a_saved_local_image": "Needs a saved local image",
+  "history.window.needs_attention": "Needs attention",
+  "history.window.next": "Next",
+  "history.window.next_page_alt_right": "Next page (Alt+Right)",
+  "history.window.no_items_yet": "No items yet",
+  "history.window.no_local_copy_requested": "No local copy requested",
+  "history.window.no_preview_file_type": "No preview for this file type",
+  "history.window.no_share_link_available": "No share link available",
+  "history.window.no_share_link_requested": "No share link requested",
+  "history.window.no_stored_files": "No stored files",
+  "history.window.no_text_found": "No text found",
+  "history.window.no_upload_requested": "No upload requested",
+  "history.window.nothing_to_drag_item_has": "Nothing to drag. This item has no local copy or live link.",
+  "history.window.nothing_was_copied_to_the": "Nothing was copied to the clipboard",
+  "history.window.old_version_still_stored": "Old version still stored",
+  "history.window.old_version_stored": "Old version stored",
+  "history.window.only_png_jpeg_images_can": "Only PNG and JPEG images can be edited",
+  "history.window.open": "Open",
+  "history.window.open_destination_settings": "Open destination settings",
+  "history.window.open_error_log": "Open error log",
+  "history.window.open_in_browser": "Open in browser",
+  "history.window.open_selected_item_details_enter": "Open selected item details (Enter)",
+  "history.window.open_settings_save_share_to": "Open Settings → Save & share to turn on Keep a local copy",
+  "history.window.opens_a_copy_of_album": "Opens a copy of this album to change and share as a new link. The shared album stays as it is.",
+  "history.window.opens_album_as_an_unfinished": "Opens this album as an unfinished album to change and share. Nothing is shared until you select Share.",
+  "history.window.original_destination": "Original destination",
+  "history.window.original_image_copied": "Original image copied.",
+  "history.window.other_files": "Other files",
+  "history.window.other_recorded_state": "Other recorded state",
+  "history.window.over_the_album_limit": "Over the album limit",
+  "history.window.partial_copies": "Partial copies",
+  "history.window.press_enter_details_menu_actions_2": "Press Enter for details or Menu for actions.",
+  "history.window.press_enter_space_to_expand": "Press Enter or Space to expand preview",
+  "history.window.previews_are_turned_off": "Previews are turned off",
+  "history.window.previous": "Previous",
+  "history.window.previous_link_unavailable": "Previous link — unavailable",
+  "history.window.previous_page_alt_left": "Previous page (Alt+Left)",
+  "history.window.qr_code": "QR code",
+  "history.window.reading_text": "Reading text…",
+  "history.window.recorded": "Not recorded",
+  "history.window.recordings": "Recordings",
+  "history.window.refresh_copy_as_markdown": "Refresh and copy as Markdown",
+  "history.window.refresh_copy_link": "Refresh and copy link",
+  "history.window.remote_deletion_requested": "Remote deletion not requested",
+  "history.window.remote_deletion_state": "Remote-deletion state",
+  "history.window.remote_file": "Remote file",
+  "history.window.remote_file_changed": "Remote file changed",
+  "history.window.remote_file_state": "Remote file state",
+  "history.window.remote_status_unknown": "Remote status unknown",
+  "history.window.remove_from_history_only": "Remove from History only…",
+  "history.window.remove_only_the_history_record": "Remove only the History record. Its destination was removed, so the remote file stays.",
+  "history.window.replaced_by_newer_upload": "Replaced by newer upload",
+  "history.window.requested": "Not requested",
+  "history.window.revoke_link": "Revoke link…",
+  "history.window.safe_unavailable": "Safe delete unavailable",
+  "history.window.save_a_copy": "Save a copy…",
+  "history.window.save_a_copy_of_the": "Save a copy of the local original",
+  "history.window.save_a_redacted_diagnostics_package": "Save a redacted diagnostics package (.zip) for this upload",
+  "history.window.save_as_is_already_open": "Save as is already open.",
+  "history.window.save_as_needs_a_selected": "Save as needs a selected file with a retained local original.",
+  "history.window.save_diagnostics": "Save diagnostics…",
+  "history.window.save_diagnostics_upload": "Save diagnostics for this upload",
+  "history.window.save_failed": "Save failed",
+  "history.window.save_original_file_as_put": "Save original file as — put.gd",
+  "history.window.saved": "Saved",
+  "history.window.saved_copy_path_copied": "Saved copy path copied.",
+  "history.window.search_history": "Search history",
+  "history.window.search_history_by_file_name": "Search history by file name",
+  "history.window.second_copy": "Second copy",
+  "history.window.select_a_capture_to_preview": "Select a capture to preview",
+  "history.window.select_a_file_in_capture": "Select a file in this capture",
+  "history.window.selected_item_details_copied": "Selected item details copied.",
+  "history.window.selected_items": "Selected items",
+  "history.window.selection_actions": "Selection actions",
+  "history.window.selection_count_total_size_destinations": "Selection count, total size, destinations and upload states",
+  "history.window.share_link_changed": "Share link changed",
+  "history.window.share_link_finished": "Share link not finished",
+  "history.window.share_link_status_unknown": "Share link status unknown",
+  "history.window.show_advanced_receipt_details": "Show advanced receipt details",
+  "history.window.show_all_active_uploads_in": "Show all active uploads in History",
+  "history.window.show_all_filters": "Show all filters",
+  "history.window.show_all_items": "Show all items",
+  "history.window.show_details": "Show details",
+  "history.window.show_details_enter": "Show details (Enter)",
+  "history.window.show_history_items": "Show history items",
+  "history.window.show_in_folder": "Show in folder",
+  "history.window.show_qr_code": "Show QR code",
+  "history.window.show_selected_item_details_enter": "Show selected item details (Enter)",
+  "history.window.show_the_link_as_a": "Show the link as a QR code",
+  "history.window.shown_more": "+%{shown} more",
+  "history.window.size": "Size",
+  "history.window.size_from_destination": "Delete %{size} from destination…",
+  "history.window.size_more_active": "%{size} more active",
+  "history.window.size_selected": "%{size} selected",
+  "history.window.skipped": "Skipped",
+  "history.window.status_unknown": "Status unknown",
+  "history.window.stored_at_the_destination": "Stored at the destination",
+  "history.window.stored_link_copied": "Stored link copied.",
+  "history.window.stored_share_link": "Stored share link",
+  "history.window.technical_filters": "Technical filters",
+  "history.window.temporary_files_cleared": "Temporary files cleared.",
+  "history.window.text_3": "Text",
+  "history.window.text_copied_because_your_clipboard": "Text not copied because your clipboard changed",
+  "history.window.text_recognition_failed": "Text recognition failed",
+  "history.window.text_recognition_is_still_running": "Text recognition is still running",
+  "history.window.text_recognition_was_cancelled": "Text recognition was cancelled.",
+  "history.window.that_file_is_on_the": "That file is not on the History page shown; search or page to it first.",
+  "history.window.that_upload_had_already_finished": "That upload had already finished.",
+  "history.window.the_link_was_copied": "The link was not copied.",
+  "history.window.the_stored_preview_couldnt_be": "The stored preview couldn't be read.",
+  "history.window.through": "Through",
+  "history.window.through_date": "Through date",
+  "history.window.to_date": "To date",
+  "history.window.total_of_to_integer": "%{total} of %{to_integer}",
+  "history.window.total_size": "Total size",
+  "history.window.type": "Type",
+  "history.window.unavailable_destination": "Unavailable destination",
+  "history.window.unlock_saved_credentials": "Unlock saved credentials",
+  "history.window.unlocking_saved_credentials": "Unlocking saved credentials…",
+  "history.window.upload": "Private upload",
+  "history.window.upload_2": "Upload",
+  "history.window.upload_retry_requested": "Upload retry requested",
+  "history.window.upload_state": "Upload state",
+  "history.window.upload_states": "Upload states",
+  "history.window.upload_status_unknown": "Upload status unknown",
+  "history.window.uploading_2": "Uploading",
+  "history.window.view_image": "View image",
+  "history.window.wait_the_current_copy_to": "Wait for the current copy to finish.",
+  "history.window.wait_the_current_share_link": "Wait for the current share link request to finish.",
+  "history.window.waiting_deletion": "Waiting for deletion",
+  "history.window.waiting_local_save": "Waiting for local save",
+  "history.window.waiting_put_gd_to_finish": "Waiting for put.gd to finish starting…",
+  "history.window.waiting_to_save": "Waiting to save",
+  "history.window.waiting_to_upload": "Waiting to upload"
  },
  "sources": [
   {
@@ -423,6 +720,3163 @@
    "occurrence": 1,
    "count": 1,
    "id": "history.model.kind_window",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "%1 more active",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.size_more_active",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "%1 of %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.total_of_to_integer",
+   "qt": {
+    "total": "%1",
+    "to_integer": "%2"
+   }
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "%1 selected",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.size_selected",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "+ Filter",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.filter_3",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "+%1 more",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.shown_more",
+   "qt": {
+    "shown": "%1"
+   }
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "+1 more",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.n1_more",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "A QR code needs the item and its link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.a_qr_code_needs_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "A newer upload replaced this file, so this link may show the newer version. Deleting still targets the original upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.a_newer_upload_replaced_file",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Active filters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.active_filters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Active upload progress",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.active_upload_progress",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Add a filter",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.add_a_filter",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Add a filter",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.add_a_filter",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Add a history filter",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.add_a_history_filter",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Advanced file details",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.advanced_file_details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Advanced original receipt details",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.advanced_original_receipt_details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "All filters…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.all_filters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "All items",
+   "occurrence": 1,
+   "count": 3,
+   "id": "history.window.all_items",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "All items",
+   "occurrence": 2,
+   "count": 3,
+   "id": "history.window.all_items",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "All items",
+   "occurrence": 3,
+   "count": 3,
+   "id": "history.window.all_items",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Already missing",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.already_missing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Already missing",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.already_missing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "An earlier attempt may have left a second copy that put.gd can't find or delete.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.an_earlier_attempt_may_have",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Any",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.any",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Any",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.any",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Any date",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.any_date",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Any destination",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.any_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Any type, e.g. image/png",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.any_type_e_g_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Available",
+   "occurrence": 1,
+   "count": 3,
+   "id": "history.window.available",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Available",
+   "occurrence": 2,
+   "count": 3,
+   "id": "history.window.available",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Available",
+   "occurrence": 3,
+   "count": 3,
+   "id": "history.window.available",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Back to gallery",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.back_to_gallery",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Back to gallery (Esc)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.back_to_gallery_esc",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Back to list",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.back_to_list",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Back to list",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.back_to_list",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Back to list (Esc)",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.back_to_list_esc",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Back to list (Esc)",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.back_to_list_esc",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Cancel %1 active uploads?\nStops uploads that were running when this dialog opened. Newer uploads keep running.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.cancel_count_active_uploads_stops",
+   "qt": {
+    "count": "%1"
+   }
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Cancel %1 uploads",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.cancel_count_uploads",
+   "qt": {
+    "count": "%1"
+   }
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Cancel active capture or upload",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.cancel_active_capture_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Cancel all (%1)…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.cancel_all_size",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Cancel all uploads — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.cancel_all_uploads_put_gd",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Cancel deletion",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.cancel_deletion",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Cancel this upload",
+   "occurrence": 1,
+   "count": 3,
+   "id": "history.window.cancel_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Cancel this upload",
+   "occurrence": 2,
+   "count": 3,
+   "id": "history.window.cancel_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Cancel this upload",
+   "occurrence": 3,
+   "count": 3,
+   "id": "history.window.cancel_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Cancellation requested.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.cancellation_requested",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Cancelled",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Capture",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.capture",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Capture a region or upload your clipboard to get started. Captures and uploads appear here.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.capture_a_region_upload_your",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Choose what happens",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.choose_what_happens",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Choose where other uploads go in Destinations",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.choose_where_other_uploads_go",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Clear active filters. Search and category stay selected.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.clear_active_filters_search_category",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Clear filters",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.clear_filters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Clear filters",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.clear_filters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Clear history or temporary files",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.clear_history_temporary_files",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Clear history records",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.clear_history_records_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Clear history records — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.clear_history_records_put_gd",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Clear history records…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.clear_history_records",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Clear local history records?\nUploaded files and saved local copies stay. Items with an unfinished deletion or share link change stay in History.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.clear_local_history_records_uploaded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Clear search",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.clear_search",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Clear search and filters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.clear_search_filters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Clear selection",
+   "occurrence": 1,
+   "count": 3,
+   "id": "history.window.clear_selection",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Clear selection",
+   "occurrence": 2,
+   "count": 3,
+   "id": "history.window.clear_selection",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Clear selection",
+   "occurrence": 3,
+   "count": 3,
+   "id": "history.window.clear_selection",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Clear selection (Esc)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.clear_selection_esc",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Clear temporary files",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.clear_temporary_files_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Clear temporary files — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.clear_temporary_files_put_gd",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Clear temporary files…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.clear_temporary_files",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Close details",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.close_details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Close details",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.close_details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Close details (Esc)",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.close_details_esc",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Close details (Esc)",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.close_details_esc",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Close preview",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.close_preview",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Conflict",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.conflict",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Content type",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.content_type",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy as Markdown",
+   "occurrence": 1,
+   "count": 4,
+   "id": "history.window.copy_as_markdown",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy as Markdown",
+   "occurrence": 2,
+   "count": 4,
+   "id": "history.window.copy_as_markdown",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy as Markdown",
+   "occurrence": 3,
+   "count": 4,
+   "id": "history.window.copy_as_markdown",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy as Markdown",
+   "occurrence": 4,
+   "count": 4,
+   "id": "history.window.copy_as_markdown",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy available links from selection, one per line",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.copy_available_links_from_selection",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy details",
+   "occurrence": 1,
+   "count": 3,
+   "id": "history.window.copy_details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy details",
+   "occurrence": 2,
+   "count": 3,
+   "id": "history.window.copy_details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy details",
+   "occurrence": 3,
+   "count": 3,
+   "id": "history.window.copy_details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.copy_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy links as Markdown",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.copy_links_as_markdown",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy path",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.copy_path",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy path",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.copy_path",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy text",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.copy_text",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy text",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.copy_text",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy text from image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.copy_text_from_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy text from this image",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.copy_text_from_image_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy text from this image",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.copy_text_from_image_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy text needs the local copy. Turn on Keep a local copy in Settings → Save & share for future captures.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.copy_text_needs_the_local",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy text only works on PNG and JPEG images",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.copy_text_only_works_on",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Copy the local original image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.copy_the_local_original_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Couldn't copy the text",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.couldnt_copy_the_text",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Couldn't finish saving the original file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.couldnt_finish_saving_the_original",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Couldn't load history",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.couldnt_load_history",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Couldn't open the browser. Copy the link instead.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.couldnt_open_the_browser_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Couldn't open the original or selected destination file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.couldnt_open_the_original_selected",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Couldn't open the saved copy's folder. Select Copy path to open it manually.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.couldnt_open_the_saved_copys",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Couldn't read the history database on this computer.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.couldnt_read_the_history_database",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Couldn't read the saved original file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.couldnt_read_the_saved_original",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Couldn't write the selected destination file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.couldnt_write_the_selected_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Counting items",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.counting_items",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Covered copy",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.covered_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Create share link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.create_share_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Creating share link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.creating_share_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Credentials unlocked. Select Copy as Markdown again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.credentials_unlocked_select_copy_as",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Credentials unlocked. Select Refresh and copy link.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.credentials_unlocked_select_refresh_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Delete %1 from destination…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.size_from_destination",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Delete from destination…",
+   "occurrence": 1,
+   "count": 6,
+   "id": "history.window.from_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Delete from destination…",
+   "occurrence": 2,
+   "count": 6,
+   "id": "history.window.from_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Delete from destination…",
+   "occurrence": 3,
+   "count": 6,
+   "id": "history.window.from_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Delete from destination…",
+   "occurrence": 4,
+   "count": 6,
+   "id": "history.window.from_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Delete from destination…",
+   "occurrence": 5,
+   "count": 6,
+   "id": "history.window.from_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Delete from destination…",
+   "occurrence": 6,
+   "count": 6,
+   "id": "history.window.from_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Deleted from destination",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.deleted_from_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Deletes cached previews and temporary upload files. Failed uploads that still need them can't be retried.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.deletes_cached_previews_temporary_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Deleting from destination",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.deleting_from_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Deletion not requested",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.deletion_requested",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Destination ID",
+   "occurrence": 1,
+   "count": 3,
+   "id": "history.window.destination_id",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Destinations",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.destinations",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Details",
+   "occurrence": 1,
+   "count": 3,
+   "id": "history.window.details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Details",
+   "occurrence": 2,
+   "count": 3,
+   "id": "history.window.details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Details",
+   "occurrence": 3,
+   "count": 3,
+   "id": "history.window.details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Details open when you select an item",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.details_open_when_you_select",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Details stay closed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.details_stay_closed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Dismiss",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.dismiss",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Dismiss saved copy",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.dismiss_saved_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Dismiss this error",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.dismiss_error",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Edit as new album",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.edit_as_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Edit as new album",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.edit_as_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Edit image…",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.edit_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Edit image…",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.edit_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Edit the saved copy. Earlier marks are already flattened.",
+   "occurrence": 1,
+   "count": 3,
+   "id": "history.window.edit_the_saved_copy_earlier",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Edit the saved copy. Earlier marks are already flattened.",
+   "occurrence": 2,
+   "count": 3,
+   "id": "history.window.edit_the_saved_copy_earlier",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Edit the saved copy. Earlier marks are already flattened.",
+   "occurrence": 3,
+   "count": 3,
+   "id": "history.window.edit_the_saved_copy_earlier",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Editing needs a saved local PNG or JPEG copy.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.editing_needs_a_saved_local",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Edit…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.edit",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Encrypted put.gd album",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.encrypted_put_gd_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Every filter shown",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.every_filter_shown",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Exact remote state",
+   "occurrence": 1,
+   "count": 3,
+   "id": "history.window.exact_remote_state",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Exact remote state",
+   "occurrence": 2,
+   "count": 3,
+   "id": "history.window.exact_remote_state",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Exact remote state",
+   "occurrence": 3,
+   "count": 3,
+   "id": "history.window.exact_remote_state",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Expand preview",
+   "occurrence": 1,
+   "count": 3,
+   "id": "history.window.expand_preview",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Expand preview",
+   "occurrence": 2,
+   "count": 3,
+   "id": "history.window.expand_preview",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Expand preview",
+   "occurrence": 3,
+   "count": 3,
+   "id": "history.window.expand_preview",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Expand preview (Enter or Space)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.expand_preview_enter_space",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Expired (refreshes on copy)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.expired_refreshes_on_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.failed_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Failed uploads",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.failed_uploads",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Failed uploads",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.failed_uploads",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "File details appear after acquisition.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.file_details_appear_after_acquisition",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "File size, pixel dimensions, destination and outcomes",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.file_size_pixel_dimensions_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "File type",
+   "occurrence": 1,
+   "count": 3,
+   "id": "history.window.file_type",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "File type",
+   "occurrence": 2,
+   "count": 3,
+   "id": "history.window.file_type",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "File type",
+   "occurrence": 3,
+   "count": 3,
+   "id": "history.window.file_type",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Files",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.files",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Filter",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.filter",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Filter history",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.filter_history",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Filter menu",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.filter_menu",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Filtering history…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.filtering_history",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Forget key…",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.forget_key",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Forget key…",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.forget_key",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "From",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.from",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "From date",
+   "occurrence": 1,
+   "count": 3,
+   "id": "history.window.from_date",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "From date",
+   "occurrence": 2,
+   "count": 3,
+   "id": "history.window.from_date",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Gallery view",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.gallery_view",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Gallery view",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.gallery_view",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Hidden (old version still stored)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.hidden_old_version_still_stored",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Hidden (old version stored)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.hidden_old_version_stored",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Hide details",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.hide_details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "History cleared.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.history_cleared",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "History items and upload activity",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.history_items_upload_activity",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "History status",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.history_status",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "History unavailable",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.history_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "History unavailable",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.history_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "History view",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.history_view",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "History — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.history_put_gd",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Images",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.images",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Include cancelled",
+   "occurrence": 1,
+   "count": 5,
+   "id": "history.window.include_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Include cancelled",
+   "occurrence": 2,
+   "count": 5,
+   "id": "history.window.include_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Include cancelled",
+   "occurrence": 3,
+   "count": 5,
+   "id": "history.window.include_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Include cancelled",
+   "occurrence": 4,
+   "count": 5,
+   "id": "history.window.include_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Inspect link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.inspect_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Item %1 changed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.item_index_changed",
+   "qt": {
+    "index": "%1"
+   }
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Item %1 has no copy left",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.item_index_has_no_copy",
+   "qt": {
+    "index": "%1"
+   }
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Item details copied.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.item_details_copied",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Items in this album",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.items_in_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Keep uploading",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.keep_uploading",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Link",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Link",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Link copied as Markdown.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.link_copied_as_markdown",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Link revoked",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.link_revoked",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "List view",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.list_view",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "List view",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.list_view",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Local capture",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.local_capture",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Local copy",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.local_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Local copy",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.local_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Local file unavailable",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.local_file_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Local only",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.local_only",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Local original unavailable",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.local_original_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Local save failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.local_save_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Local save retry requested",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.local_save_retry_requested",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Local-copy settings",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.local_copy_settings",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Local-copy state",
+   "occurrence": 1,
+   "count": 3,
+   "id": "history.window.local_copy_state",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Local-copy state",
+   "occurrence": 2,
+   "count": 3,
+   "id": "history.window.local_copy_state",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Locked to Failed while Failed uploads is selected",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.locked_to_failed_failed_uploads",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Locked to Failed while Failed uploads is selected",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.locked_to_failed_failed_uploads",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Make an album",
+   "occurrence": 1,
+   "count": 4,
+   "id": "history.window.make_an_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Make an album",
+   "occurrence": 2,
+   "count": 4,
+   "id": "history.window.make_an_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Making a preview…",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.making_a_preview",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Making a preview…",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.making_a_preview",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Manage",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.manage",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Manage history",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.manage_history",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "More file actions",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.more_file_actions",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "More selection actions",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.more_selection_actions",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Needs a local copy. Turn on Keep a local copy in Settings → Save & share for future captures.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.needs_a_local_copy_turn",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Needs a saved local copy",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.needs_a_saved_local_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Needs a saved local image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.needs_a_saved_local_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Needs attention",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.needs_attention",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Next",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.next",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Next page (Alt+Right)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.next_page_alt_right",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "No items yet",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.no_items_yet",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "No items yet",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.no_items_yet",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "No local copy requested",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.no_local_copy_requested",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "No preview for this file type",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.no_preview_file_type",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "No preview for this file type",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.no_preview_file_type",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "No share link available",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.no_share_link_available",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "No share link requested",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.no_share_link_requested",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "No stored files",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.no_stored_files",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "No text found",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.no_text_found",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "No upload requested",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.no_upload_requested",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Not created (upload failed)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.created_upload_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Not given out (plain http)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.given_out_plain_http",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Not recorded",
+   "occurrence": 1,
+   "count": 6,
+   "id": "history.window.recorded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Not recorded",
+   "occurrence": 2,
+   "count": 6,
+   "id": "history.window.recorded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Not recorded",
+   "occurrence": 3,
+   "count": 6,
+   "id": "history.window.recorded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Not recorded",
+   "occurrence": 4,
+   "count": 6,
+   "id": "history.window.recorded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Not recorded",
+   "occurrence": 5,
+   "count": 6,
+   "id": "history.window.recorded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Not recorded",
+   "occurrence": 6,
+   "count": 6,
+   "id": "history.window.recorded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Not requested",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.requested",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Not requested",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.requested",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Nothing to drag. This item has no local copy or live link.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.nothing_to_drag_item_has",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Nothing was copied to the clipboard",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.nothing_was_copied_to_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Old version still stored",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.old_version_still_stored",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Old version stored",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.old_version_stored",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Only PNG and JPEG images can be edited",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.only_png_jpeg_images_can",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Open",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.open",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Open Settings → Save & share to turn on Keep a local copy",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.open_settings_save_share_to",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Open destination settings",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.open_destination_settings",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Open error log",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.open_error_log",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Open in browser",
+   "occurrence": 1,
+   "count": 3,
+   "id": "history.window.open_in_browser",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Open in browser",
+   "occurrence": 2,
+   "count": 3,
+   "id": "history.window.open_in_browser",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Open in browser",
+   "occurrence": 3,
+   "count": 3,
+   "id": "history.window.open_in_browser",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Open selected item details (Enter)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.open_selected_item_details_enter",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Opens a copy of this album to change and share as a new link. The shared album stays as it is.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.opens_a_copy_of_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Opens this album as an unfinished album to change and share. Nothing is shared until you select Share.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.opens_album_as_an_unfinished",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Original destination",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.original_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Original image copied.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.original_image_copied",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Other files",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.other_files",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Other recorded state",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.other_recorded_state",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Over the album limit",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.over_the_album_limit",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Partial copies",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.partial_copies",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Press Enter for details or Menu for actions.",
+   "occurrence": 1,
+   "count": 3,
+   "id": "history.window.press_enter_details_menu_actions_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Press Enter for details or Menu for actions.",
+   "occurrence": 2,
+   "count": 3,
+   "id": "history.window.press_enter_details_menu_actions_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Press Enter for details or Menu for actions.",
+   "occurrence": 3,
+   "count": 3,
+   "id": "history.window.press_enter_details_menu_actions_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Press Enter or Space to expand preview",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.press_enter_space_to_expand",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Previews are turned off",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.previews_are_turned_off",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Previous",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.previous",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Previous link — unavailable",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.previous_link_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Previous page (Alt+Left)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.previous_page_alt_left",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Private upload",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "QR code",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.qr_code",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Reading text…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.reading_text",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Recordings",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.recordings",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Refresh and copy as Markdown",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.refresh_copy_as_markdown",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Refresh and copy link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.refresh_copy_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Remote deletion not requested",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.remote_deletion_requested",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Remote file",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.remote_file",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Remote file changed",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.remote_file_changed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Remote file changed",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.remote_file_changed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Remote file state",
+   "occurrence": 1,
+   "count": 3,
+   "id": "history.window.remote_file_state",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Remote file state",
+   "occurrence": 2,
+   "count": 3,
+   "id": "history.window.remote_file_state",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Remote file state",
+   "occurrence": 3,
+   "count": 3,
+   "id": "history.window.remote_file_state",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Remote status unknown",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.remote_status_unknown",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Remote-deletion state",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.remote_deletion_state",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Remove from History only…",
+   "occurrence": 1,
+   "count": 3,
+   "id": "history.window.remove_from_history_only",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Remove from History only…",
+   "occurrence": 2,
+   "count": 3,
+   "id": "history.window.remove_from_history_only",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Remove from History only…",
+   "occurrence": 3,
+   "count": 3,
+   "id": "history.window.remove_from_history_only",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Remove only the History record. Its destination was removed, so the remote file stays.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.remove_only_the_history_record",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Replaced by newer upload",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.replaced_by_newer_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Replaced by newer upload",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.replaced_by_newer_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Revoke link…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.revoke_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Safe delete unavailable",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.safe_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Safe delete unavailable",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.safe_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Save a copy of the local original",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.save_a_copy_of_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Save a copy of the local original",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.save_a_copy_of_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Save a copy…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.save_a_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Save a redacted diagnostics package (.zip) for this upload",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.save_a_redacted_diagnostics_package",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Save as is already open.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.save_as_is_already_open",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Save as needs a selected file with a retained local original.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.save_as_needs_a_selected",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Save diagnostics for this upload",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.save_diagnostics_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Save diagnostics for this upload",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.save_diagnostics_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Save diagnostics…",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.save_diagnostics",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Save diagnostics…",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.save_diagnostics",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Save failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.save_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Save original file as — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.save_original_file_as_put",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Saved",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.saved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Saved",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.saved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Saved copy path copied.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.saved_copy_path_copied",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Search history",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.search_history",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Search history by file name",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.search_history_by_file_name",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Second copy",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.second_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Select a capture to preview",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.select_a_capture_to_preview",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Select a file in this capture",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.select_a_file_in_capture",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Selected item details copied.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.selected_item_details_copied",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Selected item details copied.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.selected_item_details_copied",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Selected items",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.selected_items",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Selection actions",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.selection_actions",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Selection count, total size, destinations and upload states",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.selection_count_total_size_destinations",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Share link changed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.share_link_changed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Share link not finished",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.share_link_finished",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Share link status unknown",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.share_link_status_unknown",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Show QR code",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.show_qr_code",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Show QR code",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.show_qr_code",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Show advanced receipt details",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.show_advanced_receipt_details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Show all active uploads in History",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.show_all_active_uploads_in",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Show all filters",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.show_all_filters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Show all filters",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.show_all_filters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Show all items",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.show_all_items",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Show all items",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.show_all_items",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Show details",
+   "occurrence": 1,
+   "count": 3,
+   "id": "history.window.show_details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Show details",
+   "occurrence": 2,
+   "count": 3,
+   "id": "history.window.show_details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Show details",
+   "occurrence": 3,
+   "count": 3,
+   "id": "history.window.show_details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Show details (Enter)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.show_details_enter",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Show history items",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.show_history_items",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Show in folder",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.show_in_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Show selected item details (Enter)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.show_selected_item_details_enter",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Show the link as a QR code",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.show_the_link_as_a",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Show the link as a QR code",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.show_the_link_as_a",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Size",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.size",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Skipped",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.skipped",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Status unknown",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.status_unknown",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Status unknown",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.status_unknown",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Stored at the destination",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.stored_at_the_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Stored link copied.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.stored_link_copied",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Stored share link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.stored_share_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Technical filters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.technical_filters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Temporary files cleared.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.temporary_files_cleared",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Text",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.text_3",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Text not copied because your clipboard changed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.text_copied_because_your_clipboard",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Text recognition failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.text_recognition_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Text recognition is still running",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.text_recognition_is_still_running",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Text recognition is still running",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.text_recognition_is_still_running",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Text recognition was cancelled.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.text_recognition_was_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "That file is not on the History page shown; search or page to it first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.that_file_is_on_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "That upload had already finished.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.that_upload_had_already_finished",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "The link was not copied.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.the_link_was_copied",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "The stored preview couldn't be read.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.the_stored_preview_couldnt_be",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "This device",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.device",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "This is already the saved local file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.is_already_the_saved_local",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Through",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.through",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Through date",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.through_date",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "To date",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.to_date",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Total size",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.total_size",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Type",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.type",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Unavailable destination",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.unavailable_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Unavailable destination",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.unavailable_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Unlock saved credentials",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.unlock_saved_credentials",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Unlock saved credentials",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.unlock_saved_credentials",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Unlocking saved credentials…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.unlocking_saved_credentials",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Upload",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.upload_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Upload retry requested",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.upload_retry_requested",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Upload state",
+   "occurrence": 1,
+   "count": 5,
+   "id": "history.window.upload_state",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Upload state",
+   "occurrence": 2,
+   "count": 5,
+   "id": "history.window.upload_state",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Upload state",
+   "occurrence": 3,
+   "count": 5,
+   "id": "history.window.upload_state",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Upload states",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.upload_states",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Upload status unknown",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.upload_status_unknown",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Uploading",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.uploading_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Uploading",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.uploading_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "View image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.view_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Wait for the current copy to finish.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.wait_the_current_copy_to",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Wait for the current share link request to finish.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.wait_the_current_share_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Waiting for deletion",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.waiting_deletion",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Waiting for deletion",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.waiting_deletion",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Waiting for local save",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.waiting_local_save",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Waiting for put.gd to finish starting…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.waiting_put_gd_to_finish",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Waiting to save",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.waiting_to_save",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Waiting to upload",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.waiting_to_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Waiting to upload",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.waiting_to_upload",
    "qt": {}
   },
   {
