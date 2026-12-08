@@ -5255,8 +5255,20 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
     if (heal) std::fill(kind.begin() + c, kind.begin() + e, uint8_t(kPane));
     c = e;
   }
-  std::vector<uint32_t> bg, column;
-  std::vector<uint8_t> sure, plain(static_cast<size_t>(H)), plainBot(static_cast<size_t>(H)), bgRow, buf;
+  // Each pane's own measures first. Panes with only a column or two between
+  // them are one pane to the eye, cut by a column the page moves in (the end
+  // of a box that floats over a list, a border the page's edge shares): they
+  // share one seam, so that what lies across them stays together.
+  struct Pane {
+    int c0 = 0, c1 = 0, x0 = 0, x1 = 0;
+    std::vector<uint32_t> bg;              // its plain row, per pixel column
+    std::vector<uint8_t> plain, plainBot;  // per screen row
+    int foot = -1;                         // the first row of a pinned part's filled surface in it, or -1
+    int seam = 0;
+  };
+  std::vector<Pane> panes;
+  std::vector<uint32_t> column;
+  std::vector<uint8_t> sure;
   for (int k = 0; k < C;) {
     if (kind[size_t(k)] != kPane) {
       ++k;
@@ -5266,6 +5278,7 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
     while (e < C && kind[size_t(e)] == kPane) ++e;
     const int c0 = k, c1 = e;
     k = e;
+    Pane pane;
     // The pane's own edge, inside the cell beside the run (the last pixels of
     // a pane and the border down its side): the pixel columns there, from the
     // run outwards, in which no pixel changed in any placed frame and which do
@@ -5277,6 +5290,7 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
     for (int x = c1 * P; c1 < C && x < std::min(W, (c1 + 1) * P) && edge(x); ++x) x1 = x + 1;
     const int n = x1 - x0;
     // The pane's plain row.
+    std::vector<uint32_t>& bg = pane.bg;
     bg.assign(static_cast<size_t>(n), 0);
     sure.assign(static_cast<size_t>(n), 0);
     std::unordered_map<uint32_t, long long> paneCount;
@@ -5302,24 +5316,28 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
       sure[size_t(x - x0)] = 2 * run >= column.size();
       if (sure[size_t(x - x0)]) paneCount[column[best]] += static_cast<long long>(run);
     }
-    uint32_t pane = pageColour_;
+    uint32_t ground = pageColour_;
     long long paneBest = 0;
     for (const auto& [colour, count] : paneCount)
-      if (count > paneBest || (count == paneBest && colour < pane)) {
+      if (count > paneBest || (count == paneBest && colour < ground)) {
         paneBest = count;
-        pane = colour;
+        ground = colour;
       }
     // A pane with no colour of its own in any column (a picture down its
     // whole height) is left as it was drawn.
     if (paneBest == 0) continue;
     for (int i = 0; i < n; ++i)
-      if (!sure[size_t(i)]) bg[size_t(i)] = pane;
+      if (!sure[size_t(i)]) bg[size_t(i)] = ground;
     // Its plain rows: the plain row itself in both frames, but for two pixels
     // in a hundred (the desktop beside the window, a pixel or two wide; none
     // in a pane only a few pixels wide). A row the excluded rectangle hid in
     // both frames over half the pane or more shows too little to be plain.
     // (plainBot: the same of the bottommost frame alone, 1 plain, 0 not plain,
     // 2 too little of the row shown in that frame to tell.)
+    std::vector<uint8_t>& plain = pane.plain;
+    std::vector<uint8_t>& plainBot = pane.plainBot;
+    plain.assign(static_cast<size_t>(H), 0);
+    plainBot.assign(static_cast<size_t>(H), 0);
     const int allowed = std::min(std::max(2, n / 50), n / 8);
     for (int y = y0; y < H; ++y) {
       int off = 0, seen = 0, offBot = 0, seenBot = 0;
@@ -5333,30 +5351,6 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
       }
       plain[size_t(y)] = off <= allowed && 2 * seen >= n;
       plainBot[size_t(y)] = offBot > allowed ? 0 : 2 * seenBot >= n ? 1 : 2;
-    }
-    // The seam: the end of the pane's longest run of plain rows when that is
-    // a real gap (the lowest of equals). Else the end of its lowest plain rows
-    // when what lies under them is thin. Else the frame's end: the whole pane
-    // at the top, once.
-    int seam = H;
-    {
-      int best = 0, bestEnd = H, lowestEnd = -1;
-      for (int y = y0; y < H;) {
-        if (!plain[size_t(y)]) {
-          ++y;
-          continue;
-        }
-        int e2 = y;
-        while (e2 < H && plain[size_t(e2)]) ++e2;
-        if (e2 - y >= best) {
-          best = e2 - y;
-          bestEnd = e2;
-        }
-        lowestEnd = e2;
-        y = e2;
-      }
-      if (best >= gap) seam = bestEnd;
-      else if (lowestEnd >= 0 && H - lowestEnd <= kStaticTail) seam = lowestEnd;
     }
     // But what the rules for pinned parts already draw at the image's end in
     // these columns (a box floating over the pane's foot, a widget there, the
@@ -5384,7 +5378,7 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
     {
       const int need = std::min(c1 - c0, std::max(2, (c1 - c0) / 8));
       std::vector<uint8_t> part(static_cast<size_t>(n));
-      std::vector<int> filled(static_cast<size_t>(n)), top(static_cast<size_t>(n));
+      std::vector<int> filled(static_cast<size_t>(n)), firstRow(static_cast<size_t>(n));
       // The first row of a filled surface in the part's block row r, or -1.
       const auto groundTop = [&](int r) {
         const int ya = r * BR, yb = std::min(H, (r + 1) * BR);
@@ -5399,29 +5393,86 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
             const int x = x0 + i;
             run = part[size_t(i)] && !hid(bot, x, y) && !sameColour(at(bot, x, y), bg[size_t(i)]) ? run + 1 : 0;
             if (run < P) continue;
-            if (filled[size_t(i)]++ == 0) top[size_t(i)] = y;
+            if (filled[size_t(i)]++ == 0) firstRow[size_t(i)] = y;
           }
         }
         int first = -1;
         for (int i = 0; i < n; ++i)
-          if (filled[size_t(i)] >= kStaticGroundRows && (first < 0 || top[size_t(i)] < first)) first = top[size_t(i)];
+          if (filled[size_t(i)] >= kStaticGroundRows && (first < 0 || firstRow[size_t(i)] < first)) first = firstRow[size_t(i)];
         return first;
       };
-      int foot = -1;
-      for (int r = 0; r < R && foot < 0; ++r) {
+      for (int r = 0; r < R && pane.foot < 0; ++r) {
         int feet = 0;
         for (int c = c0; c < c1; ++c) feet += anchored[size_t(r) * C + c] == 2;
-        if (feet >= need) foot = groundTop(r);
-      }
-      if (foot > y0) {
-        seam = foot;
-        // Up over rows that are not plain; a row the frame shows too little of stops it.
-        int up = seam;
-        const int reach = std::max(2 * BR, H / 16);
-        while (up > y0 && seam - up < reach && plainBot[size_t(up - 1)] == 0) --up;
-        if (up > y0 && plainBot[size_t(up - 1)] == 1) seam = up;
+        if (feet >= need) pane.foot = groundTop(r);
       }
     }
+    pane.c0 = c0;
+    pane.c1 = c1;
+    pane.x0 = x0;
+    pane.x1 = x1;
+    panes.push_back(std::move(pane));
+  }
+  // The seam of each pane, or of the panes that are one to the eye: a row is
+  // plain for them when it is plain in each, and the highest of their feet is
+  // the foot of all.
+  std::vector<uint8_t> plain(static_cast<size_t>(H)), plainBot(static_cast<size_t>(H));
+  for (size_t first = 0; first < panes.size();) {
+    size_t past = first + 1;
+    while (past < panes.size() && panes[past].c0 - panes[past - 1].c1 <= 2) ++past;
+    for (int y = y0; y < H; ++y) {
+      uint8_t both = 1, lower = 1;
+      for (size_t i = first; i < past; ++i) {
+        both = both && panes[i].plain[size_t(y)];
+        const uint8_t v = panes[i].plainBot[size_t(y)];
+        if (v == 0) lower = 0;
+        else if (v == 2 && lower != 0) lower = 2;
+      }
+      plain[size_t(y)] = both;
+      plainBot[size_t(y)] = lower;
+    }
+    // The seam: the end of the pane's longest run of plain rows when that is
+    // a real gap (the lowest of equals). Else the end of its lowest plain rows
+    // when what lies under them is thin. Else the frame's end: the whole pane
+    // at the top, once.
+    int seam = H;
+    {
+      int best = 0, bestEnd = H, lowestEnd = -1;
+      for (int y = y0; y < H;) {
+        if (!plain[size_t(y)]) {
+          ++y;
+          continue;
+        }
+        int e2 = y;
+        while (e2 < H && plain[size_t(e2)]) ++e2;
+        if (e2 - y >= best) {
+          best = e2 - y;
+          bestEnd = e2;
+        }
+        lowestEnd = e2;
+        y = e2;
+      }
+      if (best >= gap) seam = bestEnd;
+      else if (lowestEnd >= 0 && H - lowestEnd <= kStaticTail) seam = lowestEnd;
+    }
+    int foot = -1;
+    for (size_t i = first; i < past; ++i)
+      if (panes[i].foot > y0 && (foot < 0 || panes[i].foot < foot)) foot = panes[i].foot;
+    if (foot > y0) {
+      seam = foot;
+      // Up over rows that are not plain; a row the frame shows too little of stops it.
+      int up = seam;
+      const int reach = std::max(2 * BR, H / 16);
+      while (up > y0 && seam - up < reach && plainBot[size_t(up - 1)] == 0) --up;
+      if (up > y0 && plainBot[size_t(up - 1)] == 1) seam = up;
+    }
+    for (size_t i = first; i < past; ++i) panes[i].seam = seam;
+    first = past;
+  }
+  std::vector<uint8_t> bgRow, buf;
+  for (const Pane& pane : panes) {
+    const int c0 = pane.c0, c1 = pane.c1, x0 = pane.x0, x1 = pane.x1, n = x1 - x0, seam = pane.seam;
+    const std::vector<uint32_t>& bg = pane.bg;
     // A cell that changed in the last moving pair where the step had just
     // uncovered it may be the page's, seen once (a label in an empty margin
     // that only the last frame showed): the frames' own painting has it at its
