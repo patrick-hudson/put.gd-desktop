@@ -174,8 +174,10 @@ what follows reuse one process, its S3 client and its open connection (#2388).
 After a kept call the worker answers `idle` in place of exiting, and its result
 counts only once it has; when the operation ends, the idle workers are shut down
 and exit. A kept worker that ended while idle, sent anything while idle, was asked
-to cancel or returned a result that doesn't decode is not used again. Calls outside
-an operation (deletion, link refresh, Test connection) each start their own worker.
+to cancel or returned a result that doesn't decode is not used again. A call that a
+reused worker never acknowledged reached nothing in S3, so it runs once more on a new
+worker. Calls outside an operation (deletion, link refresh, Test connection) each
+start their own worker.
 Dispatch lanes and admission are bounded. SDK automatic retries are disabled,
 except for a request whose connection was never set up (no reply, and libcurl's
 "couldn't connect" or a failed TLS handshake) that is safe to send again: a read,
