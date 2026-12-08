@@ -146,7 +146,8 @@ QString activityLine(const QJsonObject& operation) {
  }
  return text;
 }
-QString activityText(const QJsonArray& observations) {
+// shown, when given, receives the ids of the operations that have a line.
+QString activityText(const QJsonArray& observations,QStringList* shown=nullptr) {
  auto earlier=[](const auto& a,const auto& b){
   const auto left=a["created"].toString(),right=b["created"].toString();return left==right?a["id"].toString()<b["id"].toString():left<right;
  };
@@ -156,7 +157,7 @@ QString activityText(const QJsonArray& observations) {
   if(position==displayed.end()&&displayed.size()==3)continue;
   displayed.insert(position,operation);if(displayed.size()>3)displayed.removeLast();
  }
- QStringList lines;for(const auto& operation:displayed)lines.append(activityLine(operation));
+ QStringList lines;for(const auto& operation:displayed){lines.append(activityLine(operation));if(shown)shown->append(operation["id"].toString());}
  if(observations.size()>3)lines.append(QString("%1 more in progress").arg(observations.size()-3));
  return lines.join('\n');
 }
@@ -398,7 +399,7 @@ TrayController::TrayController(OperationService& operations,
  connect(&operations_, &OperationService::resultReady, this, [this](const QString& id) {
   operations_.inspect(id, [guard = QPointer<TrayController>(this)](Error error, QJsonObject operation) {
    if (!guard || error) return;
-   for(const auto& value:operation["items"].toArray()){const auto item=value.toObject();if(item["uploadStatus"]=="uploaded")guard->failedItems_.remove(item["artifact"].toObject()["id"].toString());}if(guard->failedItems_.isEmpty()&&guard->attentionLabel_=="Failed uploads")guard->errorPending_=false;
+   for(const auto& value:operation["items"].toArray()){const auto item=value.toObject();if(item["uploadStatus"]=="uploaded")guard->failedItems_.remove(item["artifact"].toObject()["id"].toString());}if(guard->failedItems_.isEmpty()&&guard->attention_==Attention::FailedUploads)guard->errorPending_=false;
    const auto state = operation["state"].toString();
    bool failed=meaningfulError(operation["error"].toObject())||state=="failed"||state=="partial"||state=="interrupted";
    for(const auto& value:operation["items"].toArray()) {
@@ -496,21 +497,23 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
  const bool copiedEncrypted=copyInfo.contains("encrypted")?copyInfo["encrypted"].toBool():encrypted;
  const QString oneAtATime=links>1&&copyInfo["separately"].toBool()?QStringLiteral(" one at a time"):QString();
  const bool page=operation["action"]=="page";
- QString copied=copy=="copied"&&page?(copiedEncrypted?QStringLiteral("Encrypted album link copied to clipboard."):QStringLiteral("Album link copied to clipboard."))+(copiedEncrypted&&passphrase?QStringLiteral(" Send the passphrase separately."):QString()):
-  copy=="copied"?(localOnly?"Result copied to clipboard.":copiedEncrypted?(links>1?QStringLiteral("%1 encrypted links copied to clipboard%2.").arg(links).arg(oneAtATime):QStringLiteral("Encrypted link copied to clipboard."))+(passphrase?QStringLiteral(" Send the passphrase separately."):QString()):links>1?QStringLiteral("%1 links copied to clipboard%2.").arg(links).arg(oneAtATime):QStringLiteral("Link copied to clipboard.")):copy=="failed"?(localOnly?"Couldn't copy the result.":wanted>1?"Couldn't copy the links.":"Couldn't copy the link."):
-  copy=="suppressed"?(localOnly?"Result not copied because your clipboard changed. Copy it from History.":wanted>1?"Links not copied because your clipboard changed. Copy them from History.":"Link not copied because your clipboard changed. Copy it from History."):
-  // #2289: each_link copied some of several links, then a clipboard change or a failed copy stopped the rest.
-  copy=="partial"&&!localOnly&&!page&&links>0&&wanted>links?QStringLiteral("%1 of %2 %3 copied to clipboard%4. Copy the rest from History.").arg(links).arg(wanted).arg(copiedEncrypted?QStringLiteral("encrypted links"):QStringLiteral("links"),oneAtATime)+(copiedEncrypted&&passphrase?QStringLiteral(" Send the passphrase separately."):QString()):QString{};
+ // Every clipboard sentence is built whole from the copy's state; nothing is rewritten afterwards.
  // #2180: a Markdown or HTML copy says so, since the clipboard doesn't hold a bare link.
- if(const auto format=copyInfo["format"].toString();(copy=="copied"||copy=="partial")&&!localOnly&&(format=="markdown"||format=="html")){copied.replace(QStringLiteral("copied to clipboard"),format=="html"?QStringLiteral("copied as HTML"):QStringLiteral("copied as Markdown"));
-  // History's Copy link is the bare link, so the rest of a Markdown copy names the action that gives it back.
-  if(format=="markdown")copied.replace(QStringLiteral("Copy the rest from History."),QStringLiteral("Use Copy as Markdown in History for the rest."));
-  // History has no HTML copy: its Copy link gives the bare link.
-  else copied.replace(QStringLiteral("Copy the rest from History."),QStringLiteral("Copy the rest from History as plain links."));}
- // History's Copy link is the bare link, so a Markdown copy that didn't land names the action that gives it back.
- else if(copy=="suppressed"&&!localOnly&&format=="markdown")copied.replace(QRegularExpression(QStringLiteral("Copy (it|them) from History\\.$")),QStringLiteral("Use Copy as Markdown in History."));
+ const auto format=copyInfo["format"].toString();const bool asText=!localOnly&&(format=="markdown"||format=="html");
+ const QString copiedTo=!asText?QStringLiteral("copied to clipboard"):format=="html"?QStringLiteral("copied as HTML"):QStringLiteral("copied as Markdown");
+ const QString sendPassphrase=QStringLiteral(" Send the passphrase separately.");
  // #2289: links copied one at a time each replaced the one before, so a paste gives only the last.
- if(copy=="copied"&&!oneAtATime.isEmpty())copied.replace(QStringLiteral("one at a time."),QStringLiteral("one at a time. The clipboard holds the last one."));
+ const QString holdsLast=copy=="copied"&&!oneAtATime.isEmpty()?QStringLiteral(" The clipboard holds the last one."):QString();
+ // History's Copy link is the bare link, so the rest of a Markdown copy names the action that gives it back;
+ // History has no HTML copy, so the rest of one is plain links.
+ const QString rest=!asText?QStringLiteral("Copy the rest from History."):format=="markdown"?QStringLiteral("Use Copy as Markdown in History for the rest."):QStringLiteral("Copy the rest from History as plain links.");
+ // History's Copy link is the bare link, so a Markdown copy that didn't land names the action that gives it back.
+ const bool suppressedMarkdown=!localOnly&&format=="markdown";
+ QString copied=copy=="copied"&&page?(copiedEncrypted?QStringLiteral("Encrypted album link %1.").arg(copiedTo):QStringLiteral("Album link %1.").arg(copiedTo))+(copiedEncrypted&&passphrase?sendPassphrase:QString()):
+  copy=="copied"?(localOnly?QStringLiteral("Result copied to clipboard."):copiedEncrypted?(links>1?QStringLiteral("%1 encrypted links %2%3.").arg(links).arg(copiedTo,oneAtATime)+holdsLast:QStringLiteral("Encrypted link %1.").arg(copiedTo))+(passphrase?sendPassphrase:QString()):links>1?QStringLiteral("%1 links %2%3.").arg(links).arg(copiedTo,oneAtATime)+holdsLast:QStringLiteral("Link %1.").arg(copiedTo)):copy=="failed"?(localOnly?"Couldn't copy the result.":wanted>1?"Couldn't copy the links.":"Couldn't copy the link."):
+  copy=="suppressed"?(localOnly?QStringLiteral("Result not copied because your clipboard changed. Copy it from History."):wanted>1?QStringLiteral("Links not copied because your clipboard changed. ")+(suppressedMarkdown?QStringLiteral("Use Copy as Markdown in History."):QStringLiteral("Copy them from History.")):QStringLiteral("Link not copied because your clipboard changed. ")+(suppressedMarkdown?QStringLiteral("Use Copy as Markdown in History."):QStringLiteral("Copy it from History."))):
+  // #2289: each_link copied some of several links, then a clipboard change or a failed copy stopped the rest.
+  copy=="partial"&&!localOnly&&!page&&links>0&&wanted>links?QStringLiteral("%1 of %2 %3 %4%5. ").arg(links).arg(wanted).arg(copiedEncrypted?QStringLiteral("encrypted links"):QStringLiteral("links"),copiedTo,oneAtATime)+rest+(copiedEncrypted&&passphrase?sendPassphrase:QString()):QString{};
  // #1820: a covered upload whose original, before covering, couldn't be kept locally says so, whatever the upload's outcome.
  const QString originalNote=operation["sensitive"].toObject()["original"].toObject()["status"]=="failed"?QStringLiteral("Couldn't save the unredacted original locally."):QString();
  if(!QStringList{"failed","partial","interrupted"}.contains(state)) {
@@ -627,13 +630,13 @@ void TrayController::refreshMenu() {
  QHash<QString,QString> shortcuts;const auto settings=operations_.settingsSnapshot();const auto shortcutStatus=operations_.shortcutStatus();
  // The key the desktop holds for the configured one, as the Hotkeys page names it (KDE reports Ctrl+Shift+1 as Ctrl+!).
  for(const auto& action:Settings::shortcutOrder())if(const auto key=commandtext::boundHotkey(shortcutStatus,action,settings.actions.value(action).shortcut);!key.isEmpty())shortcuts.insert(action,key);
- const auto attention=attentionLabel_=="Failed uploads"?QString("Failed uploads (%1)").arg(failedItems_.size()):attentionLabel_;
+ const auto attention=attention_==Attention::FailedUploads?QString("Failed uploads (%1)").arg(failedItems_.size()):attentionLabel();
  int files=0,uploads=0;bool uploading=false;for(const auto& value:operations_.activeObservations()){
   const auto op=value.toObject();if(op["destination"].toObject()["providerId"].toString().isEmpty()||(op["action"]=="record"&&!recordingHandedOver(op)))continue;uploading=true;++uploads;
   for(const auto& v:op["items"].toArray()){const auto item=v.toObject();if(item["uploadStatus"]=="uploading"||item["uploadStatus"]=="pending")++files;}
  }
  traymenu::State state;
- for(const auto& value:operations_.activeObservations())if(const auto phase=commandtext::recordingPhase(value.toObject());!phase.isEmpty())state.recording=phase;
+ for(const auto& value:operations_.activeObservations())if(const auto phase=commandtext::recordingPhase(value.toObject());!phase.isEmpty()){const auto op=value.toObject();state.recording=phase;state.recordingPhase=op["phase"].toString(op["state"].toString());}
  state.upload=!uploading?QString{}:files?QString("Uploading %1 %2…").arg(files).arg(files==1?"file":"files"):QString("Preparing upload…");
  state.uploads=uploads;state.attention=errorPending_;state.attentionLabel=attention;state.shortcuts=shortcuts;
  // The words the window's status band and output popup use (commandtext::outputSummary).
@@ -732,9 +735,11 @@ void TrayController::refreshActivity() {
  if(workingStage(shown_)&&shown_!=target){if(!dwellTimer_.isActive())dwellTimer_.start(int(qMax(qint64(1),stageDwellMs-shownClock_.elapsed())));}
  else dwellTimer_.stop();
  const auto shown=shown_;
- QString recordingStatus;int recording=0;for(const auto& value:observations){const auto op=value.toObject();if(op["action"]=="record"&&op["state"]=="recording"){recordingStatus=phaseLabel(op);if(op["phase"]=="recording")recording=1;else if(op["phase"]=="paused"&&!recording)recording=2;}}
- auto activity=activityText(observations);if(!recordingStatus.isEmpty()&&!activity.contains(recordingStatus))activity+=(activity.isEmpty()?QString{}:"\n")+recordingStatus;
- auto text=activityStatus(shown,attentionLabel_,activity,completeUploaded_);
+ QString recordingStatus,recordingId;int recording=0;for(const auto& value:observations){const auto op=value.toObject();if(op["action"]=="record"&&op["state"]=="recording"){recordingStatus=phaseLabel(op);recordingId=op["id"].toString();if(op["phase"]=="recording")recording=1;else if(op["phase"]=="paused"&&!recording)recording=2;}}
+ // A recording without its own line (more than three operations run) gets one: whether it has a line is read from
+ // the operations shown, never from the words of the lines.
+ QStringList lined;auto activity=activityText(observations,&lined);if(!recordingStatus.isEmpty()&&!lined.contains(recordingId))activity+=(activity.isEmpty()?QString{}:"\n")+recordingStatus;
+ auto text=activityStatus(shown,attentionLabel(),activity,completeUploaded_);
  const auto color=activityColor(shown,Theme::trayTints(panel_.light()));
  // Uploading fills with the real progress while bytes move. Once they are confirmed (a share
  // link being made, or the walk to Complete) it is full; in a gap between transfers it keeps its level.
@@ -761,14 +766,24 @@ void TrayController::refreshActivity() {
  if(text!=activityText_||tooltipTitle!=activityTitle_)logging::debug(logUi(),"Tray tooltip changed",{{"title",tooltipTitle},{"activity",text}});
  iconColor_=color;iconPercent_=percent;iconRecording_=recording;iconGlyph_=glyph;iconDone_=done;activityText_=text;activityTitle_=tooltipTitle;
 }
+QString TrayController::attentionLabel()const{
+ switch(attention_){
+  case Attention::Action:return QStringLiteral("Action failed");
+  case Attention::FailedUploads:return QStringLiteral("Failed uploads");
+  case Attention::LocalSave:return QStringLiteral("Local save failed");
+  case Attention::Destination:return QStringLiteral("Destination error");
+  case Attention::Capture:return QStringLiteral("Capture failed");
+ }
+ return {};
+}
 void TrayController::latchFailure(const Error& error,const QJsonObject& operation) {
  auto cause=error;bool uploadFailed=false,localFailed=error.code=="archive_failed";
  for(const auto& value:operation["items"].toArray()){const auto item=value.toObject();const auto itemError=item["error"].toObject(),local=item["local"].toObject();uploadFailed|=item["uploadStatus"]!="uploaded"&&(item["uploadStatus"]=="failed"||meaningfulError(itemError)||operation["state"]=="interrupted")&&!operation["destination"].toObject()["providerId"].toString().isEmpty();localFailed|=local["status"]=="failed"||meaningfulError(local["error"].toObject());if(!cause&&meaningfulError(itemError))cause={itemError["code"].toString(),itemError["message"].toString(),itemError["details"].toObject()};}
- attentionOperation_=operation["id"].toString();attentionLabel_="Action failed";attentionView_="history";
+ attentionOperation_=operation["id"].toString();attention_=Attention::Action;attentionView_="history";
  const bool setup=QStringList{"output_required","profile_not_found","provider_unavailable","invalid_destination","destination_unavailable","s3_settings_invalid","b2_settings_invalid","config_invalid","credential_setup_required"}.contains(cause.code);
- if(uploadFailed){for(const auto& value:operation["items"].toArray()){const auto item=value.toObject();if(item["uploadStatus"]!="uploaded"&&(item["uploadStatus"]=="failed"||item["uploadStatus"]=="unknown"||meaningfulError(item["error"].toObject())||operation["state"]=="interrupted"))failedItems_.insert(item["artifact"].toObject()["id"].toString(operation["id"].toString()));}attentionLabel_="Failed uploads";attentionView_="historyFailed";}
- else if(localFailed||setup){attentionLabel_=localFailed?"Local save failed":"Destination error";const QJsonObject recovery{{"action",operation["action"].toString("region")},{"code",localFailed?"archive_failed":cause.code},{"message",localFailed&&cause.message.isEmpty()?"Couldn't save a local copy. Check the local-copy folder.":cause.message}};attentionView_="actionRecovery:"+QString::fromUtf8(QJsonDocument(recovery).toJson(QJsonDocument::Compact));}
- else if(!operation["id"].toString().isEmpty()&&operation["items"].toArray().isEmpty()&&QStringList{"region","window","desktop","edit","record"}.contains(operation["action"].toString()))attentionLabel_="Capture failed";
+ if(uploadFailed){for(const auto& value:operation["items"].toArray()){const auto item=value.toObject();if(item["uploadStatus"]!="uploaded"&&(item["uploadStatus"]=="failed"||item["uploadStatus"]=="unknown"||meaningfulError(item["error"].toObject())||operation["state"]=="interrupted"))failedItems_.insert(item["artifact"].toObject()["id"].toString(operation["id"].toString()));}attention_=Attention::FailedUploads;attentionView_="historyFailed";}
+ else if(localFailed||setup){attention_=localFailed?Attention::LocalSave:Attention::Destination;const QJsonObject recovery{{"action",operation["action"].toString("region")},{"code",localFailed?"archive_failed":cause.code},{"message",localFailed&&cause.message.isEmpty()?"Couldn't save a local copy. Check the local-copy folder.":cause.message}};attentionView_="actionRecovery:"+QString::fromUtf8(QJsonDocument(recovery).toJson(QJsonDocument::Compact));}
+ else if(!operation["id"].toString().isEmpty()&&operation["items"].toArray().isEmpty()&&QStringList{"region","window","desktop","edit","record"}.contains(operation["action"].toString()))attention_=Attention::Capture;
  flashError();
 }
 void TrayController::flashError() {

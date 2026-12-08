@@ -94,20 +94,14 @@ constexpr int total = sizeof(rows) / sizeof(rows[0]);
 // Output detail rows in order: the first six, then 38, 40 and 45.
 int outputIndex(int id) { return id >= 24 && id <= 29 ? id - 24 : id == 38 ? 6 : id == 40 ? 7 : id == 45 ? 8 : -1; }
 const Row& row(int id) { return rows[id - 1]; }
-// Concise recording phase inside "Show recording (<phase>)", fitting Omarchy's 24-glyph card.
-QString recordingRowLabel(const QString& recording) {
- if (recording.isEmpty()) return QStringLiteral("Show recording");
- QString shortPhase;
- if (recording == QLatin1String("Setting up the recording")) shortPhase = QStringLiteral("setup");
- else if (recording == QLatin1String("Ready to record")) shortPhase = QStringLiteral("ready");
- else if (recording == QLatin1String("Recording")) shortPhase = QStringLiteral("live");
- else if (recording == QLatin1String("Recording paused")) shortPhase = QStringLiteral("paused");
- else if (recording == QLatin1String("Stopping the recording")) shortPhase = QStringLiteral("ending");
- else if (recording == QLatin1String("Reviewing the recording")) shortPhase = QStringLiteral("review");
- else if (recording == QLatin1String("Saving a copy of the recording")) shortPhase = QStringLiteral("saving");
- else if (recording == QLatin1String("Encoding the recording")) shortPhase = QStringLiteral("encode");
- else if (recording.size() <= 7) shortPhase = recording.toLower();
- return shortPhase.isEmpty() ? QStringLiteral("Show recording") : QStringLiteral("Show recording (%1)").arg(shortPhase);
+// Concise recording phase inside "Show recording (<phase>)", fitting Omarchy's 24-glyph card. It is chosen by the
+// phase id (commandtext::recordingPhase's input), never by the phase's words; any other phase reads as live, as
+// commandtext::recordingPhase calls it Recording.
+QString recordingRowLabel(const State& state) {
+ if (state.recording.isEmpty()) return QStringLiteral("Show recording");
+ static const QHash<QString, QString> shortPhases{{"preparing", "setup"}, {"ready", "ready"}, {"recording", "live"}, {"paused", "paused"},
+  {"stopping", "ending"}, {"reviewing", "review"}, {"exporting", "saving"}, {"encoding", "encode"}};
+ return QStringLiteral("Show recording (%1)").arg(shortPhases.value(state.recordingPhase, QStringLiteral("live")));
 }
 }
 
@@ -149,7 +143,7 @@ Shown shown(int id, const State& state) {
  const bool block = !state.upload.isEmpty() || state.attention;
  switch (id) {
  case 16: s.conditional = true; s.visible = state.recording.isEmpty(); break;
- case 43: s.label = recordingRowLabel(state.recording); s.conditional = true; s.visible = !state.recording.isEmpty(); break;
+ case 43: s.label = recordingRowLabel(state); s.conditional = true; s.visible = !state.recording.isEmpty(); break;
  case 19: s.label = state.upload; s.conditional = true; s.visible = !state.upload.isEmpty(); break;
  case 20: s.label = state.uploads > 1 ? QStringLiteral("Cancel all uploads…") : QStringLiteral("Cancel upload"); s.conditional = true; s.visible = s.enabled = !state.upload.isEmpty(); break;
  case 22: s.label = state.attentionLabel; s.conditional = true; s.visible = state.attention; break;

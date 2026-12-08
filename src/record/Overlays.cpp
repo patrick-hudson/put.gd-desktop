@@ -175,11 +175,29 @@ QString formatHint(const QString& format, const QString& codec) {
     if (format == "gif") return QStringLiteral("Silent animation, up to 60 s and 1280 px");
     return QStringLiteral("Silent animated WebP, up to 60 s and 1280 px");
 }
+// A format's words in parts: its purpose ("Smaller video"), the purpose with its codec (the popup's title), and the
+// whole label with any recommendation. The format box shows each part from these, never by cutting the label.
+QString formatPurpose(const QString& format, const QString& codec) {
+    if (format == "mp4") return codec == "h265" ? QStringLiteral("Smaller video") : QStringLiteral("Compatible video");
+    if (format == "webm") return QStringLiteral("Browser video");
+    return format == "gif" ? QStringLiteral("Animated GIF") : QStringLiteral("Animated WebP");
+}
+QString formatTitle(const QString& format, const QString& codec) {
+    if (format == "mp4") return formatPurpose(format, codec) + (codec == "h265" ? QStringLiteral(" — MP4 (H.265)") : QStringLiteral(" — MP4 (H.264)"));
+    if (format == "webm") return formatPurpose(format, codec) + QStringLiteral(" — WebM (VP9)");
+    return format == "gif" ? formatPurpose(format, codec) : formatPurpose(format, codec) + QStringLiteral(" — silent");
+}
 QString formatLabel(const QString& format, const QString& codec) {
-    if (format == "mp4") return codec == "h265" ? QStringLiteral("Smaller video — MP4 (H.265)") : QStringLiteral("Compatible video — MP4 (H.264) · Recommended");
-    if (format == "webm") return QStringLiteral("Browser video — WebM (VP9)");
-    if (format == "gif") return QStringLiteral("Animated GIF");
-    return QStringLiteral("Animated WebP — silent");
+    return format == "mp4" && codec != "h265" ? formatTitle(format, codec) + QStringLiteral(" · Recommended") : formatTitle(format, codec);
+}
+namespace {
+void addFormat(QComboBox* box, const QString& format, const QString& codec) {
+    box->addItem(formatLabel(format, codec), QStringList{format, codec});
+    const int index = box->count() - 1;
+    box->setItemData(index, formatLabel(format, codec) + "\n" + formatHint(format, codec), Qt::ToolTipRole);
+    box->setItemData(index, formatTitle(format, codec), FormatBox::TitleRole);
+    box->setItemData(index, formatPurpose(format, codec), FormatBox::PurposeRole);
+}
 }
 
 namespace {
@@ -451,8 +469,8 @@ ControlBar::ControlBar(const Options& options, const RecordingConfig& config, QW
     format_->setToolTip("Recording and export format");
     for (const auto& format : options.formats) {
         const auto codecs = options.codecs[format].toArray();
-        if (codecs.isEmpty()) { format_->addItem(formatLabel(format, {}), QStringList{format, QString()}); format_->setItemData(format_->count() - 1, formatLabel(format, {}) + "\n" + formatHint(format, {}), Qt::ToolTipRole); }
-        for (const auto& codec : codecs) { format_->addItem(formatLabel(format, codec.toString()), QStringList{format, codec.toString()}); format_->setItemData(format_->count() - 1, formatLabel(format, codec.toString()) + "\n" + formatHint(format, codec.toString()), Qt::ToolTipRole); }
+        if (codecs.isEmpty()) addFormat(format_, format, {});
+        for (const auto& codec : codecs) addFormat(format_, format, codec.toString());
     }
     format_->setToolTip((options_.targetLabel.isEmpty() ? QString() : options_.targetLabel + QStringLiteral("\n")) + format_->currentData(Qt::ToolTipRole).toString());
     for (int i = 0; i < format_->count(); ++i) { const auto value = format_->itemData(i).toStringList(); if (value.size() == 2 && value[0] == config.format && value[1] == config.codec) format_->setCurrentIndex(i); }
@@ -597,7 +615,7 @@ void ControlBar::refresh() {
         : withSound && narrated ? QStringLiteral("System audio and microphone") : narrated ? QStringLiteral("With microphone") : withSound ? QStringLiteral("With system audio") : QStringLiteral("No audio"));
     lockedAudio_->setToolTip(audio_->toolTip());
     lockedAudio_->setAccessibleName(QStringLiteral("Audio: ") + lockedAudio_->text());
-    lockedFormat_->setText(format_->currentText().section(QStringLiteral(" — "), 0, 0));
+    lockedFormat_->setText(format_->currentData(FormatBox::PurposeRole).toString());
     lockedFacts_->setToolTip(options_.targetLabel + " · " + lockedAudio_->text() + " · " + format_->currentText());
     QStringList facts;
     for (const auto& fact : {options_.targetLabel, lockedAudio_->text(), lockedFormat_->text()}) if (!fact.isEmpty()) facts.append(fact);

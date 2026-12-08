@@ -131,7 +131,7 @@ private slots:
   QFile file(input);QVERIFY(file.open(QIODevice::ReadOnly));const auto original=file.readAll();file.close();
   for(const bool upload:{true,false}){
    auto session=std::make_shared<EditorSession>();EditorResult result;
-   std::thread worker([&]{result=EditorJob(staging,PUTGD_PRODUCT_UI_PATH).withTooLarge(true).runFile(input,256*1024*1024,"Upload to synthetic destination",64*1024*1024,session);});
+   std::thread worker([&]{result=EditorJob(staging,PUTGD_PRODUCT_UI_PATH).withTooLarge(true).withRoute("synthetic destination","share").runFile(input,256*1024*1024,"Upload to synthetic destination",64*1024*1024,session);});
    auto joined=qScopeGuard([&]{session->cancel();if(worker.joinable())worker.join();});
    QVERIFY(waitPhase(*session,"editing"));
    auto state=ask(*session,"inspect");QVERIFY2(!state.error,qPrintable(state.error.code));

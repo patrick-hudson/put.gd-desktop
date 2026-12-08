@@ -179,10 +179,10 @@ void ScrollCaptureService::complete(QJsonObject r){
  if(reason=="height_cap"){note=QString("Stopped at %1 px. The page continues below.").arg(QLocale(QLocale::English).toString(cap));warn=reason;}
  else if(reason=="top_not_reached"){note=QString("Could not reach the top of the page. The image starts partway down.");warn=reason;}
  else if(reason=="lost_track"){note=QString("Lost track of the page before finishing. The image ends where it last matched.");warn=reason;}
- else if(r["note"].toString().startsWith("nobody scrolled"))note=QString("Finished by itself after 10 minutes without scrolling.");
+ else if(r["noteCode"]=="idle")note=QString("Finished by itself after 10 minutes without scrolling.");
  // Auto-scroll stopped at a blank stretch it cannot tell from the end: said, as the page may go on.
- // The helper's notes are protocol, matched by their start here; the person reads the note set below.
- else if(reason=="done"&&!r["reachedEnd"].toBool()&&r["note"].toString().startsWith("auto-scroll stopped where the page showed nothing")){note=QString("Auto-scroll stopped where the page showed nothing. If the page goes on, scroll past the blank part yourself.");warn=reason;}
+ // The helper names its note with noteCode (protocol); its note's words are never read. The person reads the note set below.
+ else if(reason=="done"&&!r["reachedEnd"].toBool()&&r["noteCode"]=="blank_end"){note=QString("Auto-scroll stopped where the page showed nothing. If the page goes on, scroll past the blank part yourself.");warn=reason;}
  // The tracker lost the page while the person scrolled and found its place
  // again: a place among look-alike rows can be one repeat off, and the rows
  // between are then missing. Said with any end reason, which stays as it is.

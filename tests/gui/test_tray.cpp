@@ -4,6 +4,7 @@
 #include <QDBusConnectionInterface>
 #include "ui/TrayController.h"
 #include "ui/TrayMenuSettle.h"
+#include "ui/TrayMenu.h"
 #include <QElapsedTimer>
 #include <QScopeGuard>
 #include <QDir>
@@ -13,6 +14,7 @@
 #include <QAction>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QApplication>
 #include <QMenu>
 #include <QSystemTrayIcon>
@@ -21,6 +23,46 @@
 
 using namespace putgd;
 using namespace putgd::test;
+namespace {
+// The clipboard sentence as completionMessage built it before it was built whole from state: built, then rewritten
+// with replace(). Kept here only as the reference the new sentences must match byte for byte.
+QString clipboardSentenceBefore(const QJsonObject& operation){
+ const auto error=operation["error"].toObject();const auto items=operation["items"].toArray();const auto state=operation["state"].toString();
+ const auto copy=operation["copyStatus"].toString();
+ bool localOnly=!items.isEmpty();
+ for(const auto& value:items)localOnly=localOnly&&value.toObject()["uploadStatus"]=="local_only";
+ // A suppressed copy (#473) is deliberate: the clipboard moved on, or a newer
+ // copy took its place, between the capture and the link. Say so, and where
+ // the link still is.
+ bool encrypted=!items.isEmpty(),passphrase=false;
+ for(const auto& value:items){const auto encrypt=value.toObject()["encrypt"].toObject();encrypted&=encrypt["status"]=="encrypted";passphrase|=encrypt["passphrase"].toBool();}
+ // The notice counts the links the clipboard commits actually held (a removed or failed one isn't among
+ // them), and what was to be copied. With "list" (#2127) several links went once, as one list; with
+ // each_link (#2289) each went on its own as its file finished, so the clipboard holds the last.
+ const auto copyInfo=operation["copy"].toObject();
+ const int links=copyInfo.contains("copied")?copyInfo["copied"].toInt():1,wanted=copyInfo.contains("links")?copyInfo["links"].toInt():1;
+ const bool copiedEncrypted=copyInfo.contains("encrypted")?copyInfo["encrypted"].toBool():encrypted;
+ const QString oneAtATime=links>1&&copyInfo["separately"].toBool()?QStringLiteral(" one at a time"):QString();
+ const bool page=operation["action"]=="page";
+ QString copied=copy=="copied"&&page?(copiedEncrypted?QStringLiteral("Encrypted album link copied to clipboard."):QStringLiteral("Album link copied to clipboard."))+(copiedEncrypted&&passphrase?QStringLiteral(" Send the passphrase separately."):QString()):
+  copy=="copied"?(localOnly?"Result copied to clipboard.":copiedEncrypted?(links>1?QStringLiteral("%1 encrypted links copied to clipboard%2.").arg(links).arg(oneAtATime):QStringLiteral("Encrypted link copied to clipboard."))+(passphrase?QStringLiteral(" Send the passphrase separately."):QString()):links>1?QStringLiteral("%1 links copied to clipboard%2.").arg(links).arg(oneAtATime):QStringLiteral("Link copied to clipboard.")):copy=="failed"?(localOnly?"Couldn't copy the result.":wanted>1?"Couldn't copy the links.":"Couldn't copy the link."):
+  copy=="suppressed"?(localOnly?"Result not copied because your clipboard changed. Copy it from History.":wanted>1?"Links not copied because your clipboard changed. Copy them from History.":"Link not copied because your clipboard changed. Copy it from History."):
+  // #2289: each_link copied some of several links, then a clipboard change or a failed copy stopped the rest.
+  copy=="partial"&&!localOnly&&!page&&links>0&&wanted>links?QStringLiteral("%1 of %2 %3 copied to clipboard%4. Copy the rest from History.").arg(links).arg(wanted).arg(copiedEncrypted?QStringLiteral("encrypted links"):QStringLiteral("links"),oneAtATime)+(copiedEncrypted&&passphrase?QStringLiteral(" Send the passphrase separately."):QString()):QString{};
+ // #2180: a Markdown or HTML copy says so, since the clipboard doesn't hold a bare link.
+ if(const auto format=copyInfo["format"].toString();(copy=="copied"||copy=="partial")&&!localOnly&&(format=="markdown"||format=="html")){copied.replace(QStringLiteral("copied to clipboard"),format=="html"?QStringLiteral("copied as HTML"):QStringLiteral("copied as Markdown"));
+  // History's Copy link is the bare link, so the rest of a Markdown copy names the action that gives it back.
+  if(format=="markdown")copied.replace(QStringLiteral("Copy the rest from History."),QStringLiteral("Use Copy as Markdown in History for the rest."));
+  // History has no HTML copy: its Copy link gives the bare link.
+  else copied.replace(QStringLiteral("Copy the rest from History."),QStringLiteral("Copy the rest from History as plain links."));}
+ // History's Copy link is the bare link, so a Markdown copy that didn't land names the action that gives it back.
+ else if(copy=="suppressed"&&!localOnly&&format=="markdown")copied.replace(QRegularExpression(QStringLiteral("Copy (it|them) from History\\.$")),QStringLiteral("Use Copy as Markdown in History."));
+ // #2289: links copied one at a time each replaced the one before, so a paste gives only the last.
+ if(copy=="copied"&&!oneAtATime.isEmpty())copied.replace(QStringLiteral("one at a time."),QStringLiteral("one at a time. The clipboard holds the last one."));
+ (void)error;(void)state;
+ return copied;
+}
+}
 
 class ResidentTray final : public QObject {
  Q_OBJECT
@@ -215,6 +257,33 @@ private slots:
   // A Markdown copy that didn't land names the History action that gives it back (Copy link is bare).
   operation["copyStatus"]="suppressed";{auto info=copy(1,0,false);info["format"]="markdown";operation["copy"]=info;}
   QVERIFY2(TrayController::completionMessage(operation,false).contains("Link not copied because your clipboard changed. Use Copy as Markdown in History."),qPrintable(TrayController::completionMessage(operation,false)));
+ }
+ // Show recording's short phase comes from the phase id, never from the phase's words: with the words changed,
+ // each phase still gets its word, and an unknown phase reads as live.
+ void showRecordingRowFollowsThePhaseId() {
+  const QHash<QString,QString> expected{{"preparing","setup"},{"ready","ready"},{"recording","live"},{"paused","paused"},{"stopping","ending"},
+   {"reviewing","review"},{"exporting","saving"},{"encoding","encode"},{"something_new","live"}};
+  for(auto it=expected.cbegin();it!=expected.cend();++it){traymenu::State state;state.recording="Reworded phase";state.recordingPhase=it.key();
+   QCOMPARE(traymenu::shown(43,state).label,QString("Show recording (%1)").arg(it.value()));}
+  traymenu::State idle;QCOMPARE(traymenu::shown(43,idle).label,QString("Show recording"));QVERIFY(!traymenu::shown(43,idle).visible);
+ }
+ // The clipboard sentence is built whole from the copy's state, never by rewriting a built sentence: for every
+ // copy outcome, kind, count, format and encryption it reads byte for byte as the replace()-built one did.
+ void clipboardSentenceIsBuiltFromStateNotRewritten() {
+  int checked=0;
+  for(const QString copy:{"copied","failed","suppressed","partial","no_result"})for(const bool page:{false,true})for(const bool local:{false,true})
+  for(const bool encrypted:{false,true})for(const bool passphrase:{false,true})for(const int links:{0,1,2,3})for(const int wanted:{1,2,4})
+  for(const bool separately:{false,true})for(const QString format:{"","markdown","html"})for(const QString state:{"completed","failed"}){
+   if(state=="completed"&&local)continue;// a local-only success says its own words, with no clipboard sentence
+   QJsonArray items;for(int i=0;i<2;++i){QJsonObject item{{"uploadStatus",local?"local_only":state=="completed"?"uploaded":"failed"}};if(encrypted)item["encrypt"]=QJsonObject{{"status","encrypted"},{"passphrase",passphrase}};items.append(item);}
+   QJsonObject info{{"copied",links},{"links",wanted},{"encrypted",encrypted},{"separately",separately}};if(!format.isEmpty())info["format"]=format;
+   QJsonObject operation{{"state",state},{"copyStatus",copy},{"items",items},{"copy",info}};if(page)operation["action"]="page";
+   auto without=operation;without["copyStatus"]="none";
+   const auto before=clipboardSentenceBefore(operation);
+   const auto expected=TrayController::completionMessage(without,false)+(before.isEmpty()?QString():" "+before);
+   QCOMPARE(TrayController::completionMessage(operation,false),expected);++checked;
+  }
+  QVERIFY(checked>2000);
  }
  // #1820: an upload the sensitive text check covered says what it covered, never after a check that couldn't finish.
  void aCoveredUploadSaysWhatWasCovered() {

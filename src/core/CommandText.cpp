@@ -9,56 +9,71 @@ const QString nothing = QStringLiteral("Nothing is saved or uploaded");
 const QString unchosen = QStringLiteral("Choose a destination");
 bool uploads(const QJsonObject& route) { return route["destination"] == "upload" && !route["profileId"].toString().isEmpty(); }
 bool editsOrRecords(const QString& action) { return action == "edit" || action == "record"; }
-QString shortOutputMode(const QString& name) {
- if (name == nothing) return QStringLiteral("none");
- if (name == unchosen) return QStringLiteral("no destination");
- if (name.startsWith(QLatin1String("Private upload unavailable"))) return QStringLiteral("unavailable");
- const auto dot = name.indexOf(QStringLiteral(" · "));
- return dot >= 0 ? name.left(dot) : name;
-}
-}
-
-bool givesLinks(const QJsonObject& profile) {
- return profile["provider"] != QLatin1String("sftp") || profile["settings"].toObject()["publicUrlBase"].isString();
-}
-QString outputName(const QJsonObject& document, const QJsonObject& route) {
+// A route's output as data: what kind it is and, for an upload, its mode words and destination. Code decides by
+// these; the words are built from them (name) and never read back.
+struct Output {
+ enum class Kind { Nothing, Unchosen, LocalOnly, PrivateUpload, PrivateUnavailable, SharedLink, UploadOnly } kind = Kind::Nothing;
+ QString mode, name;  // mode: the words before " · " ("Shared link"), or the whole name without a destination
+};
+Output output(const QJsonObject& document, const QJsonObject& route) {
+ using enum Output::Kind;
  const bool local = document["archive"].toObject()["keepUploads"].toBool();
- if (route["destination"] == "local" || route["profileId"].toString().isEmpty()) return local ? QStringLiteral("Local only") : nothing;
+ if (route["destination"] == "local" || route["profileId"].toString().isEmpty()) return local ? Output{LocalOnly, QStringLiteral("Local only"), QStringLiteral("Local only")} : Output{Nothing, nothing, nothing};
  for (const auto& value : document["profiles"].toArray()) {
   const auto profile = value.toObject();
   if (profile["id"] != route["profileId"]) continue;
   const auto mode = route["publicationMode"].toString("default");
   const bool supportsPrivate = profile["provider"] == "proton-drive" || profile["provider"] == "google-drive" || profile["provider"] == "dropbox";
   const bool privateUpload = mode == "private" || (mode == "default" && supportsPrivate && !profile["settings"].toObject()["shareByDefault"].toBool(true));
-  return (privateUpload ? (supportsPrivate ? QStringLiteral("Private upload") : QStringLiteral("Private upload unavailable")) : givesLinks(profile) ? QStringLiteral("Shared link") : QStringLiteral("Upload only"))
-   + " · " + profile["label"].toString() + (local ? QStringLiteral(" + local copy") : QString{});
+  Output out;
+  out.kind = privateUpload ? (supportsPrivate ? PrivateUpload : PrivateUnavailable) : givesLinks(profile) ? SharedLink : UploadOnly;
+  out.mode = out.kind == PrivateUpload ? QStringLiteral("Private upload") : out.kind == PrivateUnavailable ? QStringLiteral("Private upload unavailable") : out.kind == SharedLink ? QStringLiteral("Shared link") : QStringLiteral("Upload only");
+  out.name = out.mode + " · " + profile["label"].toString() + (local ? QStringLiteral(" + local copy") : QString{});
+  return out;
  }
- return unchosen;
+ return {Unchosen, unchosen, unchosen};
+}
+QString shortOutputMode(const Output& output) {
+ switch (output.kind) {
+ case Output::Kind::Nothing: return QStringLiteral("none");
+ case Output::Kind::Unchosen: return QStringLiteral("no destination");
+ case Output::Kind::PrivateUnavailable: return QStringLiteral("unavailable");
+ default: return output.mode;
+ }
+}
 }
 
+bool givesLinks(const QJsonObject& profile) {
+ return profile["provider"] != QLatin1String("sftp") || profile["settings"].toObject()["publicUrlBase"].isString();
+}
+QString outputName(const QJsonObject& document, const QJsonObject& route) { return output(document, route).name; }
+
 OutputSummary outputSummary(const QJsonObject& document) {
+ using enum Output::Kind;
  OutputSummary summary;
  const bool keep = document["archive"].toObject()["keepUploads"].toBool();
  const auto defaults = document.contains("captureDefaults") ? document["captureDefaults"].toObject() : Settings::effectiveAction(document, "region");
- summary.defaultName = outputName(document, defaults);
+ const auto defaultOutput = output(document, defaults);
+ summary.defaultName = defaultOutput.name;
  const auto noLocalCopy = [&](const QJsonObject& route) { return !keep && uploads(route) ? QStringLiteral(" · No local copy") : QString{}; };
- // Exceptions with the same outcome share one row, in command order.
+ // Exceptions with the same outcome share one row, in command order: grouped by the route's data, not its words.
  QStringList keys; QHash<QString, QStringList> names; QHash<QString, QString> outcomes;
  QStringList onDefault;
  for (const auto& action : Settings::presentationOrder()) {
   const auto route = Settings::effectiveAction(document, action);
-  const auto output = outputName(document, route);
-  const bool differs = output != summary.defaultName || route["profileId"].toString() != defaults["profileId"].toString();
+  const auto shown = output(document, route);
+  // The same profile gives the same words, so the kind and the profile decide.
+  const bool differs = shown.kind != defaultOutput.kind || route["profileId"].toString() != defaults["profileId"].toString();
   const bool upload = uploads(route);
   // Editing and recording upload or save only when you choose to; the others right away.
   const auto timing = editsOrRecords(action) ? (upload ? QStringLiteral("Upload when you choose") : QStringLiteral("Save when you choose"))
                                              : (upload ? QStringLiteral("Uploads right away") : QStringLiteral("Saves locally"));
-  const auto outcome = output == nothing ? output : timing + " · " + output + noLocalCopy(route);
+  const auto outcome = shown.kind == Nothing ? shown.name : timing + " · " + shown.name + noLocalCopy(route);
   const auto label = Settings::actionLabel(action);
-  summary.output.insert(action, output); summary.differs.insert(action, differs); summary.detail.insert(action, label + ": " + outcome);
+  summary.output.insert(action, shown.name); summary.differs.insert(action, differs); summary.detail.insert(action, label + ": " + outcome);
   summary.mixed |= differs;
   if (!differs) { if (editsOrRecords(action)) onDefault << label; continue; }
-  const auto key = (upload ? route["profileId"].toString() : QString{}) + ":" + outcome;
+  const auto key = (upload ? route["profileId"].toString() : QString{}) + ":" + QString::number(int(shown.kind)) + ":" + (shown.kind == Nothing ? QString{} : QString::number(int(editsOrRecords(action))));
   if (!keys.contains(key)) { keys << key; outcomes.insert(key, outcome); }
   names[key] << label;
  }
@@ -66,13 +81,13 @@ OutputSummary outputSummary(const QJsonObject& document) {
  // The default row carries no timing, because it is not the same for every
  // action. The next row says it for the editing and recording actions on the
  // default, and only when the default has an output to keep.
- const bool usable = summary.defaultName != nothing && summary.defaultName != unchosen && !summary.defaultName.startsWith("Private upload unavailable");
+ const bool usable = defaultOutput.kind != Nothing && defaultOutput.kind != Unchosen && defaultOutput.kind != PrivateUnavailable;
  if (usable && !onDefault.isEmpty()) summary.rows << onDefault.join(" · ") + ": " + (uploads(defaults) ? QStringLiteral("Upload when you choose") : QStringLiteral("Save when you choose"));
  for (const auto& key : std::as_const(keys)) summary.rows << names.value(key).join(" · ") + ": " + outcomes.value(key);
  summary.exceptions = int(keys.size());
- summary.band = summary.mixed ? QStringLiteral("Mixed outputs") : summary.defaultName == "Local only" ? QStringLiteral("Captures save locally")
-  : summary.defaultName == nothing ? QStringLiteral("Captures have no output") : "Capture output: " + summary.defaultName;
- summary.tray = "Output: " + (summary.mixed ? QStringLiteral("mixed") : shortOutputMode(summary.defaultName));
+ summary.band = summary.mixed ? QStringLiteral("Mixed outputs") : defaultOutput.kind == LocalOnly ? QStringLiteral("Captures save locally")
+  : defaultOutput.kind == Nothing ? QStringLiteral("Captures have no output") : "Capture output: " + summary.defaultName;
+ summary.tray = "Output: " + (summary.mixed ? QStringLiteral("mixed") : shortOutputMode(defaultOutput));
  return summary;
 }
 

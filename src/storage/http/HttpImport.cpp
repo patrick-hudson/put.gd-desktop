@@ -1,6 +1,7 @@
 #include "HttpImport.h"
 #include "HttpTemplate.h"
 #include "core/Log.h"
+#include <utility>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -88,7 +89,7 @@ void importUploaderFile(SettingsService& settings, CredentialStore& credentials,
     if (params["allowInsecureHttp"].toBool()) {
         imported.settings["allowInsecureHttp"] = true;
         // The caller has made that choice: the note asking for it no longer applies.
-        imported.notes.removeAll(plainHttpNote());
+        if (imported.plainHttpNote >= 0) imported.notes.removeAt(std::exchange(imported.plainHttpNote, -1));
         if (!transportAllowed(QUrl(imported.settings["requestUrl"].toString()), false)) imported.notes.append("This destination sends files and credentials over plain HTTP, as allowed for it.");
     }
     if (auto error = validateSettings(imported.settings)) { reply(error, {}); return; }

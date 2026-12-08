@@ -58,7 +58,7 @@ QJsonObject BudgieSourceAdapter::capabilities()const{
 void BudgieSourceAdapter::captureActiveWindow(const ResourceLimits& limits,quint64 generation,std::function<void(QImage,Error)> complete){
  QPointer<BudgieSourceAdapter> guard(this);
  capture_.freezeActive([guard,complete,limits,generation](ImageCopyCapture::Toplevel target,Error error){
-  if(error){if(error.code=="capture_target"&&error.message.startsWith("No window"))error={"target_unavailable","No window is focused. Focus another app's window and capture again.",error.details};complete({},std::move(error));return;}
+  if(error){if(error.code=="capture_target"&&error.details.value("reason").toString()=="no_active_window")error={"target_unavailable","No window is focused. Focus another app's window and capture again.",error.details};complete({},std::move(error));return;}
   if(!guard){complete({},{"cancelled","Window capture cancelled.",{}});return;}
   if(ownAppId(target.appId)){complete({},{"target_unavailable","put.gd can't capture its own window. Focus another app's window and capture again.",{}});return;}
   guard->queryVisibility([guard,complete,limits,generation,id=target.identifier](bool visible){

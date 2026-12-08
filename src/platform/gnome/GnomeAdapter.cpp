@@ -8,6 +8,7 @@
 #include "GnomeExtensionSetup.h"
 #include "platform/NativeSession.h"
 #include "core/ImageJob.h"
+#include "core/RecordingModel.h"
 #include "core/Log.h"
 #include <QThread>
 #include <QDBusConnectionInterface>
@@ -361,6 +362,8 @@ void GnomeAdapter::showFrameImpl(const QJsonObject& shown,RecordingShell::Reply 
  // repainting while the frame shows, or a page that has come to rest gives
  // no frame to prove it (the extension's RecordingFrame has the measurement).
  auto frame=shown;if(scroll)frame["beat"]=true;
+ // The bar's marker: the extension matches the helper's bar window to what this says, never to words of its own.
+ frame["bar"]=QString::fromLatin1(recording::controlBarTitle);
  // The extension waits up to two seconds for the bar window to map before placing it.
  call("ShowRecordingFrame",{json(frame)},std::move(reply),4000);
 }

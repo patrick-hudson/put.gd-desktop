@@ -194,6 +194,7 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
  if(submissionError_)request["submissionError"]=QJsonObject{{"code",submissionError_.code},{"message",submissionError_.message}};
  request["destination"]=destination.left(200).isEmpty()?QStringLiteral("Upload"):destination.left(200);
  if(links_)request["links"]=*links_;
+ if(!sharingMode_.isEmpty()){request["sharingMode"]=sharingMode_.left(32);request["destinationLabel"]=routeLabel_.left(200);}
  if(!encrypt_.isEmpty()){QJsonObject encrypt{{"available",encrypt_.value("available").toBool()},{"on",encrypt_.value("on").toBool()}};if(encrypt_.value("reason").isString()&&!encrypt_.value("reason").toString().isEmpty())encrypt["reason"]=encrypt_.value("reason").toString().left(300);if(encrypt_.value("shown").isBool()&&!encrypt_.value("shown").toBool())encrypt["shown"]=false;request["encrypt"]=encrypt;}
  if(!upload_.isEmpty()){
   // Bounded and free of secrets: IDs, labels, sharing words and file rules only.

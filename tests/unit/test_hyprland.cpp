@@ -2,6 +2,7 @@
 // Omarchy 4.5 bind list, the bind plan (conflicts, stale and doubled put.gd
 // binds), Lua quoting, permission refusal frames and rules, and the shortcut
 // backend driven against a fake Hyprland IPC server that records every request.
+#include "core/Settings.h"
 #include "platform/hyprland/HyprlandClicks.h"
 #include "platform/hyprland/HyprlandIpc.h"
 #include "platform/hyprland/HyprlandShortcuts.h"
@@ -234,6 +235,30 @@ private slots:
  void planReloadsForABindItCannotRead(){
   auto binds=fixtureBinds();auto unreadable=ownBind("region",5,"");unreadable["key"]="";binds.append(unreadable);
   const auto plan=HyprlandShortcuts::plan(binds,{});QVERIFY(plan.reloadFirst);QVERIFY(plan.remove.isEmpty());
+ }
+ // put.gd finds its own binds by a frozen description per action, never by Settings' visible action labels: every
+ // hotkey action has one, each reads back to its action, and the strings are the ones older put.gd builds registered,
+ // so a bind left by an older build is recognized and kept where it already sits.
+ void ownBindsAreFoundByFrozenDescriptions(){
+  const QHash<QString,QString> registered{{"region","put.gd: Region capture"},{"window","put.gd: Window capture"},{"desktop","put.gd: Desktop capture"},{"monitor","put.gd: Monitor capture"},
+   {"repeat","put.gd: Repeat last region"},{"edit","put.gd: Region capture and edit"},{"scroll","put.gd: Capture scrolling region"},{"scrolledit","put.gd: Scrolling region capture and edit"},
+   {"text","put.gd: Copy text from region"},{"copyimage","put.gd: Copy image from region"},{"record","put.gd: Record screen"},{"clipboard","put.gd: Upload clipboard"},
+   {"regionencrypted","put.gd: Capture region (encrypted)"},{"uploadfiles","put.gd: Upload files…"},{"uploadencrypted","put.gd: Upload encrypted files…"},{"album","put.gd: Make an album"},
+   {"albumimages","put.gd: Make an album from images…"}};
+  for(const auto& action:putgd::Settings::shortcutOrder()){
+   QVERIFY2(registered.contains(action),qPrintable(action));QCOMPARE(HyprlandShortcuts::description(action),registered.value(action));
+   QCOMPARE(HyprlandShortcuts::ownAction(registered.value(action)),action);}
+  // Settings words "region" as "Capture region"; the bind keeps its own frozen words whatever Settings says.
+  QVERIFY(putgd::Settings::actionLabel("region")!=QStringLiteral("Region capture"));
+  QVERIFY(HyprlandShortcuts::ownAction("Screenshot").isEmpty());QVERIFY(HyprlandShortcuts::ownAction("put.gd: Capture region")!="region");
+  // A bind an older put.gd left on the wanted key is put.gd's and stays; one under another put.gd description goes.
+  const auto chord=*HyprlandShortcuts::chordFromPortable("Ctrl+Shift+1");
+  const QJsonObject kept{{"modmask",chord.modmask},{"key",chord.key},{"keycode",0},{"submap",""},{"mouse",false},{"catch_all",false},{"description",registered.value("region")},{"dispatcher","__lua"},{"arg","7"}};
+  auto plan=HyprlandShortcuts::plan(QJsonArray{kept},{{"region","Ctrl+Shift+1"}});
+  QVERIFY(plan.present.contains("region"));QVERIFY(plan.apply.isEmpty());QVERIFY(plan.remove.isEmpty());QVERIFY(plan.conflicts.isEmpty());
+  auto renamed=kept;renamed["description"]="put.gd: Capture region";
+  plan=HyprlandShortcuts::plan(QJsonArray{renamed},{{"region","Ctrl+Shift+1"}});
+  QVERIFY(plan.apply.contains("region"));QVERIFY(plan.conflicts.isEmpty());QCOMPARE(plan.remove.size(),1);
  }
  void luaQuoting(){
   QCOMPARE(putgd::HyprlandIpc::luaString("a\"b\\c\nd"),QString("\"a\\\"b\\\\c\\010d\""));

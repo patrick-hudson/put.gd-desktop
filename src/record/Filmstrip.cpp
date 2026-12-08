@@ -55,20 +55,21 @@ struct Source {
         if (format) avformat_close_input(&format);
         stream = -1;
     }
-    // An empty string on success, otherwise what failed.
-    QString open(const QString& clip) {
+    // An empty string on success, otherwise what failed; *reason as FrameSkimmer::frameFailed's.
+    QString open(const QString& clip, QString* reason = nullptr) {
         close();
+        QString unused;QString& why = reason ? *reason : unused;why.clear();
         path = clip;
         format = avformat_alloc_context();
-        if (!format) return QStringLiteral("Cannot open the working clip");
+        if (!format) return why = QStringLiteral("unreadable"), QStringLiteral("Cannot open the working clip");
         // A closing review window must not wait for a slow open or read.
         format->interrupt_callback = {&Source::interrupted, const_cast<std::atomic_bool*>(stop_)};
         int rc = avformat_open_input(&format, QFile::encodeName(clip).constData(), nullptr, nullptr);
-        if (rc < 0) return QStringLiteral("Cannot open the working clip: ") + avText(rc);
-        if ((rc = avformat_find_stream_info(format, nullptr)) < 0) return QStringLiteral("Cannot read the working clip: ") + avText(rc);
+        if (rc < 0) return why = QStringLiteral("unreadable"), QStringLiteral("Cannot open the working clip: ") + avText(rc);
+        if ((rc = avformat_find_stream_info(format, nullptr)) < 0) return why = QStringLiteral("unreadable"), QStringLiteral("Cannot read the working clip: ") + avText(rc);
         const AVCodec* decoder = nullptr;
         stream = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
-        if (stream < 0 || !decoder) return QStringLiteral("The working clip has no video");
+        if (stream < 0 || !decoder) return why = QStringLiteral("no_video"), QStringLiteral("The working clip has no video");
         codec = avcodec_alloc_context3(decoder);
         const AVStream* track = format->streams[stream];
         if (!codec || avcodec_parameters_to_context(codec, track->codecpar) < 0) return QStringLiteral("Cannot decode the working clip");
@@ -379,15 +380,15 @@ struct FrameSkimmer::Private final : QThread {
     std::atomic<quint64> cancelled{0};  // advances on cancel(): answers older than it are dropped
     // Guarded by mutex.
     bool openRequested = false, opened = false, havePending = false, openFailed = false;
-    QString clip, openError;
+    QString clip, openError, openReason;
     QSize canvas;
     qint64 pendingTime = 0;
     RecordingEdit pendingEdit;
     int pendingEdge = 0;
 
-    void fail(qint64 requested, quint64 generation, const QString& message) {
-        QMetaObject::invokeMethod(owner, [o = owner, d = this, generation, requested, message] {
-            if (d->cancelled.load() == generation) emit o->frameFailed(requested, message);
+    void fail(qint64 requested, quint64 generation, const QString& message, const QString& reason = {}) {
+        QMetaObject::invokeMethod(owner, [o = owner, d = this, generation, requested, message, reason] {
+            if (d->cancelled.load() == generation) emit o->frameFailed(requested, message, reason);
         }, Qt::QueuedConnection);
     }
     void run() override {
@@ -426,16 +427,18 @@ struct FrameSkimmer::Private final : QThread {
                 }
             }
             if (open) {
-                const QString error = source.open(clipPath);
+                QString reason;
+                const QString error = source.open(clipPath, &reason);
                 av_frame_unref(kept.get());
                 haveKept = decoderFollowsKept = false;
                 QMutexLocker lock(&mutex);
                 opened = error.isEmpty();
                 openFailed = !opened;
                 openError = error;
+                openReason = reason;
                 if (!opened) {
                     // A request waiting for the open is answered with the reason.
-                    if (havePending && !quit) fail(pendingTime, cancelled.load(), error);
+                    if (havePending && !quit) fail(pendingTime, cancelled.load(), error, reason);
                     havePending = false;
                     if (!quit) QMetaObject::invokeMethod(owner, [o = owner, error] { emit o->failed(error); }, Qt::QueuedConnection);
                 }
@@ -451,14 +454,14 @@ struct FrameSkimmer::Private final : QThread {
                 qint64 pts = 0;
                 if (!forward && !source.seekKey(target)) {
                     haveKept = decoderFollowsKept = false;
-                    if (!abort()) fail(time, generation, QStringLiteral("Reading the working clip failed"));
+                    if (!abort()) fail(time, generation, QStringLiteral("Reading the working clip failed"), QStringLiteral("unreadable"));
                     continue;
                 }
                 const bool decoded = source.decodeTo(target, frame.get(), pts, abort, yield, partial);
                 if (abort()) { decoderFollowsKept = false; continue; }
                 if (!decoded) {
                     haveKept = decoderFollowsKept = false;
-                    fail(time, generation, QStringLiteral("No frame could be decoded at this time"));
+                    fail(time, generation, QStringLiteral("No frame could be decoded at this time"), QStringLiteral("no_frame"));
                     continue;
                 }
                 av_frame_unref(kept.get());
@@ -536,7 +539,7 @@ void FrameSkimmer::request(qint64 timeUs, const RecordingEdit& edit, int maxEdge
     QMutexLocker lock(&d_->mutex);
     if (d_->openFailed) {
         // The clip could not be opened: every request is answered with why.
-        d_->fail(timeUs, d_->cancelled.load(), d_->openError);
+        d_->fail(timeUs, d_->cancelled.load(), d_->openError, d_->openReason);
         return;
     }
     d_->pendingTime = timeUs;

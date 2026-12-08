@@ -153,7 +153,8 @@ Error Settings::validateShortcut(const QString& portable) {
         key == Qt::Key_Control || key == Qt::Key_Shift || key == Qt::Key_Alt || key == Qt::Key_Meta ||
         key == Qt::Key_AltGr || key == Qt::Key_Super_L || key == Qt::Key_Super_R ||
         key == Qt::Key_Hyper_L || key == Qt::Key_Hyper_R)
-        return {QStringLiteral("shortcut_invalid"), QStringLiteral("That key can't be a hotkey."), {}};
+        // details.reason names the refusal for code that answers it in its own words (the Hotkeys recorder).
+        return {QStringLiteral("shortcut_invalid"), QStringLiteral("That key can't be a hotkey."), {{"reason", "key_not_allowed"}}};
     const bool hasMainMod = mods.testFlag(Qt::ControlModifier) || mods.testFlag(Qt::AltModifier) || mods.testFlag(Qt::MetaModifier);
     if (!hasMainMod && !isBareOrShiftAllowedKey(key)) {
         auto keyText = QKeySequence(key).toString(QKeySequence::NativeText);

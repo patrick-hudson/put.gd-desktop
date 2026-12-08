@@ -1,7 +1,6 @@
 #include "platform/wayland/EventPump.h"
 #include "HyprlandShortcuts.h"
 #include "HyprlandIpc.h"
-#include "core/Settings.h"
 #include "hyprland-global-shortcuts-v1-client-protocol.h"
 #include <QJsonDocument>
 #include <QKeySequence>
@@ -14,6 +13,10 @@
 
 namespace putgd {
 namespace {
+// Hyprland's j/binds reports a Lua bind only by its keys and description, so the description is the only identity
+// Hyprland gives back. These descriptions are frozen identifiers, one per action: put.gd finds its own binds by them,
+// including binds an older put.gd registered, which carry these same strings. They never come from Settings' action
+// labels or any other visible wording, so rewording a label can't strand a bind. Hyprland's own bind list shows them.
 const QString ownPrefix=QStringLiteral("put.gd: ");
 const QHash<QString,QString> labels{{"region","Region capture"},{"window","Window capture"},{"desktop","Desktop capture"},{"monitor","Monitor capture"},{"repeat","Repeat last region"},
  {"edit","Region capture and edit"},{"scroll","Capture scrolling region"},{"scrolledit","Scrolling region capture and edit"},{"text","Copy text from region"},{"copyimage","Copy image from region"},{"record","Record screen"},{"clipboard","Upload clipboard"},
@@ -233,8 +236,14 @@ QString HyprlandShortcuts::portable(const Chord& chord){
  const auto joined=parts.join('+');const auto sequence=QKeySequence::fromString(joined,QKeySequence::PortableText);
  return sequence.isEmpty()?joined:sequence.toString(QKeySequence::PortableText);
 }
-QString HyprlandShortcuts::description(const QString& action){const auto label=labels.value(action,Settings::actionLabel(action));return ownPrefix+(label.isEmpty()?action:label);}
+QString HyprlandShortcuts::description(const QString& action){return ownPrefix+labels.value(action,action);}
 bool HyprlandShortcuts::ownDescription(const QString& text){return text.startsWith(ownPrefix);}
+QString HyprlandShortcuts::ownAction(const QString& text){
+ if(!ownDescription(text))return {};
+ for(auto it=labels.cbegin();it!=labels.cend();++it)if(description(it.key())==text)return it.key();
+ // An action without a frozen description is bound under its id.
+ const auto id=text.mid(ownPrefix.size());return labels.contains(id)?QString{}:id;
+}
 QString HyprlandShortcuts::bindScript(const QString& action,const Chord& chord){
  return QStringLiteral("hl.bind(%1, hl.dsp.global(%2), { description = %3 })")
   .arg(HyprlandIpc::luaString(hyprlandKeys(chord)),HyprlandIpc::luaString(globalId(action)),HyprlandIpc::luaString(description(action)));
@@ -245,13 +254,14 @@ QString HyprlandShortcuts::layerRuleScript(){
 }
 HyprlandShortcuts::Plan HyprlandShortcuts::plan(const QJsonArray& binds,const QHash<QString,QString>& desired){
  Plan out;
- // put.gd's binds now: description -> chords.
+ // put.gd's binds now: action -> chords. A put.gd bind of no action this put.gd knows is keyed by its whole
+ // description, which never names an action, so it is never wanted and always goes.
  QHash<QString,QList<Chord>> ours;QList<QPair<Chord,QJsonObject>> others;
  for(const auto& value:binds){
   const auto bind=value.toObject();const auto text=bind["description"].toString();
   if(ownDescription(text)){
    // Even an unreadable put.gd bind is put.gd's to replace.
-   const auto chord=chordFromBind(bind);ours[text].append(chord.value_or(Chord{-1,{}}));continue;
+   const auto action=ownAction(text);const auto chord=chordFromBind(bind);ours[action.isEmpty()?text:action].append(chord.value_or(Chord{-1,{}}));continue;
   }
   if(const auto chord=chordFromBind(bind))others.append({*chord,bind});
  }
@@ -269,15 +279,15 @@ HyprlandShortcuts::Plan HyprlandShortcuts::plan(const QJsonArray& binds,const QH
   for(const auto& present:std::as_const(out.present))
    if(!conflict&&chordFromPortable(desired.value(present))==chord){out.conflicts.insert(action,QJsonObject{{"description",description(present)}});conflict=true;}
   if(conflict)continue;
-  wanted.insert(description(action));
-  const auto existing=ours.value(description(action));
+  wanted.insert(action);
+  const auto existing=ours.value(action);
   if(existing.size()==1&&existing.first()==*chord)out.present.insert(action);
   else out.apply.insert(action,*chord);
  }
  // Anything of put.gd's that is not exactly one wanted bind must go first.
  QList<Chord> leaving;
  for(auto it=ours.cbegin();it!=ours.cend();++it)if(!wanted.contains(it.key())||it.value().size()!=1)leaving+=it.value();
- for(auto it=out.apply.cbegin();it!=out.apply.cend();++it)leaving+=ours.value(description(it.key()));
+ for(auto it=out.apply.cbegin();it!=out.apply.cend();++it)leaving+=ours.value(it.key());
  // hl.unbind takes every bind on the chord in every submap, so anything else on it
  // (or a put.gd bind whose key can't be read) needs the reload.
  const auto heldByOthers=[&](const Chord& chord){
@@ -431,8 +441,8 @@ void HyprlandShortcuts::readBack(){
   bound_.clear();actual_.clear();
   for(const auto& value:document.array()){
    const auto bind=value.toObject();const auto text=bind["description"].toString();
-   if(!ownDescription(text))continue;
-   for(auto it=requested_.cbegin();it!=requested_.cend();++it)if(description(it.key())==text){
+   const auto action=ownAction(text);
+   for(auto it=requested_.cbegin();it!=requested_.cend();++it)if(!action.isEmpty()&&it.key()==action){
     const auto chord=chordFromBind(bind);
     actual_[it.key()].append(chord?portable(*chord):bind["key"].toString());
     if(!paused_&&chord&&chordFromPortable(it.value())==chord)bound_.insert(it.key());

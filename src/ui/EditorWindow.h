@@ -151,7 +151,10 @@ public:
  QStringList recentColors() const {return recentColors_;}
  // The output Upload uses, as the resident phrases it, shown in the footer.
  // `links`: whether the destination gives a link (commandtext::givesLinks); the mode comes from it.
- void setDestination(const QString&,bool links);
+ // The upload route as data: summary is what the bar says when nothing uploads; label is the destination's name and
+ // sharingMode the route's ("private", another upload mode, or "local"/empty for no upload). Nothing is read from
+ // the summary's words.
+ void setDestination(const QString& summary,const QString& label,const QString& sharingMode,bool links);
  // #2079: the Encrypt toggle beside Upload: {available, on, reason?}. Empty: no toggle (no upload route).
  void setEncrypt(const QJsonObject& encrypt);
  // The toggle as a click sets it; refused while encrypting isn't available here.
@@ -331,8 +334,8 @@ private:
  QGridLayout* toolbarGrid_=nullptr;QBoxLayout *toolsLayout_=nullptr,*actionsLayout_=nullptr;QWidget* actionsSeparator_=nullptr;bool toolbarWrapped_=false;
  QPushButton* encrypt_=nullptr;QString encryptReason_;bool encryptAvailable_=false;bool encryptUnsupported_=false;
  void describeEncrypt();void showEncryptReason();
- struct UploadChoice {QString profileId,label,summary;bool links=false,encrypt=true;ProviderCapabilities rules;};
- QList<UploadChoice> uploadChoices_;QString chosenProfile_,ownDestination_;bool ownLinks_=false,applyingChoice_=false,uploadNotice_=false;
+ struct UploadChoice {QString profileId,label,summary,sharingMode;bool links=false,encrypt=true;ProviderCapabilities rules;};
+ QList<UploadChoice> uploadChoices_;QString chosenProfile_,ownDestination_,ownLabel_,ownMode_;bool ownLinks_=false,applyingChoice_=false,uploadNotice_=false;
  qint64 refusedBytes_=0;quint64 refusedGeneration_=0;
  QComboBox* destinationChoice_=nullptr;QPushButton* uploadInstead_=nullptr;
  const UploadChoice* activeUpload() const;
