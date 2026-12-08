@@ -464,8 +464,10 @@ class ScrollTracker {
     uint32_t serial = 0;
     long long pos = 0;
     // The placed frame (serial) at which the columns that may be static were
-    // last brought up to date in px (keepCopy); 0 never.
+    // last brought up to date in px (keepCopy); 0 never. And per block, what
+    // the excluded rectangle covered in that frame.
     uint32_t syncedAt = 0;
+    std::vector<uint8_t> excl;
   };
   // Static columns: a column of the screen that never shows the page (a side
   // pane of a chat window, the window's own edge, a page's empty margin) looks
@@ -474,27 +476,36 @@ class ScrollTracker {
   // which drew whatever flat thing a row passed under. Such a column is drawn
   // as a taller window would show it: its top as the topmost frame shows it,
   // its bottom as the bottommost frame does, and its own plain row between.
-  // Counted per cell column over every placed pair, against the frame placed
-  // before (not the latest frame that stood still): the cells that ever
-  // differed (each once), by brightness or by the colour of two of their
-  // pixels (in a dark window much is equally bright), and those that came to
-  // show what a cell that looked otherwise showed where the page's step says
-  // it came from (the page's content arriving). A column out once is out for
-  // good.
+  // Watched per cell column over every placed pair, against the pixels of the
+  // frame placed before (not the latest frame that stood still): the cells
+  // that ever changed (each once), and whether the page's step ever brought
+  // something to the column (a cell that changed, shows something other than
+  // the first frame showed there, and shows what the cell a step away showed
+  // before). A column out once is out for good. The steps the page made are
+  // kept too: a page that repeats at every one of them (a table of equal rows
+  // scrolled by whole rows) never changes at any place of the screen either,
+  // and is told from a pane only by looking like itself a step away
+  // (drawStaticColumns).
   void noteStatic(const FrameView& frame, const Signature& cur, int d);
-  void tintRow(const FrameView& frame, int y, uint32_t* out) const;
+  uint32_t tintAt(const uint8_t* row, int c) const;
   // anchored: per block of a pinned part, 1 where its rules draw it at the image's top, 2 at its end.
   void drawStaticColumns(const std::vector<uint8_t>& anchored);
   std::vector<int> staticCols_;         // the cell columns still static, ascending
+  std::vector<uint8_t> isStatic_;       // the same per cell column
   std::vector<std::pair<int, int>> staticRuns_;  // the same as runs [first, past the last)
+  std::vector<std::pair<int, int>> trackRuns_;   // those runs with the cell on either side: what is watched
   void staticRuns();
   std::vector<uint32_t> colChanged_;    // per cell column: its cells that ever changed
   std::vector<uint8_t> colArrived_;     // per cell column: the page's step brought something to it
+  std::vector<int> stepsSeen_;          // the distinct distances the page moved between placed frames (the first 64)
   std::vector<uint8_t> everChanged_;    // per frame row and cell: it changed in some placed pair
+  std::vector<uint8_t> staticPx_;       // the last placed frame's pixels in the watched columns
+  std::vector<uint8_t> pxChanged_;      // per pixel column: a pixel of it changed in some placed pair while watched
+  std::vector<uint8_t> rowChanged_;     // per frame row: a watched pixel of it changed in the pair being placed
   std::vector<uint16_t> firstCell_, placedCell_;  // per frame row and cell: what the first and the last placed frame showed
-  std::vector<uint32_t> firstTint_, placedTint_, workTint_;  // and two of the cell's pixels, mixed
+  std::vector<uint32_t> firstTint_;     // per frame row and cell: two of the cell's pixels in the first frame, mixed
   std::vector<uint8_t> changedNow_;     // per block: a cell of a static column changed in the pair being placed
-  std::vector<uint8_t> exclEver_;       // per block: under the excluded rectangle at some time
+  std::vector<uint8_t> exclWas_;        // per block: under the excluded rectangle in the frame placed before
   int staticPairs_ = 0;                 // placed pairs counted
   bool staticOff_ = false;              // the whole view moved once: nothing is taken as static
   void keepCopy(const FrameView& frame, const Signature& cur, FrameCopy& copy, long long pos, bool all, int fromRow);

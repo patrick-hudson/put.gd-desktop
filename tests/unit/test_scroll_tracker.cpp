@@ -1129,6 +1129,24 @@ void testStaticPanes() {
     report("a rule and an equally bright box across empty margins: the page's, exact", r.wrong == 0 && bad == 0,
            counts(r) + fmt(", %d wrong%s, %lld pixels differ (row %d)", r.wrong, r.firstWrong.c_str(), bad, firstBad));
   }
+  {
+    // A page column that repeats at every step (a table's empty cells, a rule
+    // every 20 rows, scrolled by whole rows): no place of the screen changes
+    // there either, yet it is the page's, and its rules stay in every row.
+    const int W = 640, V = 400;
+    Image doc = columnPage(59, W, 3600, 200, 600, 160, 200, 600);
+    for (int y = 10; y < doc.h; y += 20)
+      for (int x = 16; x < 120; ++x) doc.at(x, y) = 0xC8CCD0;
+    SceneSpec ss;
+    ss.width = W;
+    ss.height = V;
+    const Scene scene(doc, ss);
+    const Played r = play(scene, steps(0, doc.h - V, [] { return 60; }));
+    int firstBad = 0;
+    const long long bad = differing(r, pageRows(doc, 0, doc.h, W), {}, 0, &firstBad);
+    report("a column of equal rows scrolled by whole rows beside the text: the page's, exact", r.wrong == 0 && bad == 0,
+           counts(r) + fmt(", %d wrong%s, %lld pixels differ (row %d)", r.wrong, r.firstWrong.c_str(), bad, firstBad));
+  }
 }
 
 // ------------------------------------------------------------------ the rest
