@@ -803,6 +803,8 @@ private slots:
   QTest::addColumn<QString>("change");
   QTest::newRow("plain-http")<<QStringLiteral("UPDATE operations SET data=json_set(data,'$.items[0].receipt.directUrl','http://files.example.invalid/f/x.html') WHERE id='%1'");
   QTest::newRow("https-without-host")<<QStringLiteral("UPDATE operations SET data=json_set(data,'$.items[0].receipt.directUrl','https:///f/x.html') WHERE id='%1'");
+  QTest::newRow("plain-http-renewed-as-https")<<QStringLiteral("UPDATE operations SET data=json_set(data,'$.items[0].receipt.directUrl','http://files.example.invalid/f/x.html') WHERE id='%1'; "
+                                                "UPDATE item_state SET data=json_set(data,'$.shareReceipt',json_set((SELECT json_extract(data,'$.items[0].receipt') FROM operations WHERE id='%1'),'$.directUrl','https://files.example.test/f/x.html')) WHERE operation_id='%1'");
   QTest::newRow("renewed-plain-http")<<QStringLiteral("UPDATE item_state SET data=json_set(data,'$.shareReceipt',json_set((SELECT json_extract(data,'$.items[0].receipt') FROM operations WHERE id='%1'),'$.directUrl','http://files.example.invalid/f/x.html')) WHERE operation_id='%1'");
  }
  void unsafeKeysLeftByAnOlderWriterAreForgottenAtStartup(){
@@ -811,13 +813,14 @@ private slots:
   const auto op=f.upload("a secret","secret.txt");const auto key=op.items.first().encrypt["key"].toString();QVERIFY(!key.isEmpty());
   f.operations.reset();
   {auto db=QSqlDatabase::addDatabase("QSQLITE","raw-2436");db.setDatabaseName(f.dir.filePath("data/history.sqlite"));QVERIFY(db.open());
-   QSqlQuery raw(db);QVERIFY(raw.exec(change.arg(op.id)));QVERIFY(raw.numRowsAffected()==1);
+   QSqlQuery raw(db);for(const auto& statement:change.arg(op.id).split("; ")){QVERIFY(raw.exec(statement));QCOMPARE(raw.numRowsAffected(),1);}
    raw.finish();db.close();}
   QSqlDatabase::removeDatabase("raw-2436");
   {HistoryStore before(f.dir.filePath("data/history.sqlite"));QCOMPARE(before.operation(op.id).items.first().encrypt["key"].toString(),key);}
   f.operations=std::make_unique<OperationService>(f.dir.filePath("data"),*f.settings,f.registry,f.source);PUTGD_TRY_VERIFY(f.operations->ready());
   const auto after=HistoryStore(f.operations->databasePath()).operation(op.id).items.first();
   QVERIFY(after.encrypt["key"].toString().isEmpty());QVERIFY(after.encrypt["keyForgotten"].toBool());QVERIFY(!after.linkAvailable());
+  QCOMPARE(after.error.code,QString("page_link_insecure"));  // History says why
   QVERIFY(!rawHistory(f.operations->databasePath()).contains(key.toUtf8()));
  }
  // A split upload whose data file comes back on plain http: its key is forgotten before anything records that address.

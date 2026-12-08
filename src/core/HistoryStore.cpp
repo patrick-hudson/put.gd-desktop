@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QMap>
 #include <QSqlQuery>
 #include <QSqlError>
 #include <QUuid>
@@ -109,16 +110,23 @@ Error HistoryStore::forgetUnsafeKeys() {
  // Every keyed encrypted item's addresses (its page's, its data file's and a renewed one), checked with the same rule
  // as every write; only operations that hold such a key are loaded and saved again.
  QSqlQuery q(db_);q.setForwardOnly(true);
- if(!q.exec("SELECT operations.id,json_extract(item.value,'$.receipt.directUrl'),json_extract(item.value,'$.encrypt.data.receipt.directUrl'),json_extract(item_state.data,'$.shareReceipt.directUrl') "
+ if(!q.exec("SELECT operations.id,json_extract(item.value,'$.artifact.id'),json_extract(item.value,'$.receipt.directUrl'),json_extract(item.value,'$.encrypt.data.receipt.directUrl'),json_extract(item_state.data,'$.shareReceipt.directUrl') "
             "FROM operations,json_each(operations.data,'$.items') AS item LEFT JOIN item_state ON item_state.id=json_extract(item.value,'$.artifact.id') "
             "WHERE json_extract(item.value,'$.encrypt.status')='encrypted' AND coalesce(json_extract(item.value,'$.encrypt.key'),'')<>''"))return sqlError();
  const auto unsafe=[](const QVariant& url){return !url.toString().isEmpty()&&!OperationItem::safePageLink(url.toString());};
- QStringList ids;while(q.next())if(!ids.contains(q.value(0).toString())&&(unsafe(q.value(1))||unsafe(q.value(2))||unsafe(q.value(3))))ids.append(q.value(0).toString());
+ // Items, not just operations: operation() reads a renewed link over the original, so a safe renewal would hide an
+ // unsafe original from the write's own check.
+ QMap<QString,QSet<QString>> unsafeItems;
+ while(q.next())if(unsafe(q.value(2))||unsafe(q.value(3))||unsafe(q.value(4)))unsafeItems[q.value(0).toString()].insert(q.value(1).toString());
  if(q.lastError().isValid())return sqlError();
  q.finish();
- for(const auto& id:ids){
-  Error e;auto op=operation(id,&e);if(e)return e;
-  // operation() reads a renewed link into the receipt; saveOperation forgets every unsafe item's key.
+ for(auto it=unsafeItems.cbegin();it!=unsafeItems.cend();++it){
+  Error e;auto op=operation(it.key(),&e);if(e)return e;
+  for(auto& item:op.items)if(it.value().contains(item.artifact.id)){
+   item.forgetKey();
+   // History says why the link is no longer given out.
+   if(item.uploadStatus==QLatin1String("uploaded"))item.error={"page_link_insecure",QStringLiteral("The destination's saved link uses plain http, so put.gd forgot this encrypted link's key: on plain http anyone on the network path could replace the page. What was uploaded can't be opened; Delete removes it."),{}};
+  }
   if(auto saved=saveOperation(op);saved)return saved;
  }
  return {};
