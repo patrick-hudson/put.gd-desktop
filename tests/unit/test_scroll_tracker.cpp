@@ -1001,7 +1001,7 @@ struct PaneWindow {
     int level = 0, text = 0;
   };
   // badge: a mark that has appeared on the widget at the left pane's foot.
-  Image frame(int pos, bool badge = false, Status status = {}) const {
+  Image frame(int pos, bool badge = false, Status status = {0, 0}) const {
     Image out = chrome;
     if (badge) fill(out, 160, V - 32, 172, V - 20, 0xE04040);
     if (status.level > 0) {

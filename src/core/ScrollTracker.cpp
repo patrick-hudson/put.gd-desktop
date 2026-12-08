@@ -5212,7 +5212,7 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
     return true;
   };
   std::vector<uint32_t> bg, column;
-  std::vector<uint8_t> sure, plain(static_cast<size_t>(H)), bgRow, buf;
+  std::vector<uint8_t> sure, plain(static_cast<size_t>(H)), plainBot(static_cast<size_t>(H)), bgRow, buf;
   for (size_t k = 0; k < staticCols_.size();) {
     if (!isPane(staticCols_[k])) {
       ++k;
@@ -5274,15 +5274,20 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
     // in a hundred (the desktop beside the window, a pixel or two wide; none
     // in a pane only a few pixels wide). A row the excluded rectangle hid in
     // both frames over half the pane or more shows too little to be plain.
+    // (plainBot: the same of the bottommost frame alone.)
     const int allowed = std::min(std::max(2, n / 50), n / 8);
     for (int y = y0; y < H; ++y) {
-      int off = 0, seen = 0;
-      for (int x = x0; x < x1 && off <= allowed; ++x) {
+      int off = 0, seen = 0, offBot = 0, seenBot = 0;
+      for (int x = x0; x < x1 && (off <= allowed || offBot <= allowed); ++x) {
         const bool t = !hid(top, x, y), b = !hid(bot, x, y);
+        const bool lower = b && !sameColour(at(bot, x, y), bg[size_t(x - x0)]);
         seen += t || b;
-        off += (t && !sameColour(at(top, x, y), bg[size_t(x - x0)])) || (b && !sameColour(at(bot, x, y), bg[size_t(x - x0)]));
+        seenBot += b;
+        off += (t && !sameColour(at(top, x, y), bg[size_t(x - x0)])) || lower;
+        offBot += lower;
       }
       plain[size_t(y)] = off <= allowed && 2 * seen >= n;
+      plainBot[size_t(y)] = offBot <= allowed && 2 * seenBot >= n;
     }
     // The seam: the end of the pane's longest run of plain rows when that is
     // a real gap (the lowest of equals). Else the end of its lowest plain rows
@@ -5312,7 +5317,10 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
     // these columns (a box floating over the pane's foot, a widget there, the
     // window's edge) goes there here too, whole: the seam is the top of the
     // highest such part, moved up over what is not plain right above it (the
-    // widget's own plain top, a box's shadow) where plain rows are near. A
+    // widget's own plain top, a box's shadow) where plain rows are near. Plain
+    // in the bottommost frame, which the part is drawn from: what the topmost
+    // frame shows above it (the last entries of a list, something that lay
+    // over them when the capture began) is not the part's. A
     // part counts from the row where it lies in two of the pane's columns and
     // an eighth of them or more (in a pane one column wide, in that one): the
     // block-wide rim of a part beside the pane is not in it.
@@ -5353,8 +5361,8 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
         seam = firstFoot * BR;
         int up = seam;
         const int reach = std::max(2 * BR, H / 16);
-        while (up > y0 && seam - up < reach && !plain[size_t(up - 1)]) --up;
-        if (up > y0 && plain[size_t(up - 1)]) seam = up;
+        while (up > y0 && seam - up < reach && !plainBot[size_t(up - 1)]) --up;
+        if (up > y0 && plainBot[size_t(up - 1)]) seam = up;
       }
     }
     // A cell that changed in the last moving pair where the step had just
