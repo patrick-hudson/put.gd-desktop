@@ -177,6 +177,57 @@ the intermediate runner and its configured deadline. Its file-backed stdout
 diagnostic is superseded by the [pipe-backed replay](evidence/pipe-backed-replay.json),
 which verifies the final runner and the complete large-output pipe regression.
 
+## Running desktop/resource acceptance (P6) again
+
+From 2026-12-08 the application keeps a session's Proton helper for 90 seconds
+after the last Proton action (`ProtonProvider::KeptHelperMs`, see "the session"
+in [../README.md](../README.md)). A P6 idle window that begins inside that time
+sees a second process and fails its one-process and no-helper gates although
+nothing is wrong. On every host, after the last Proton case and the normal UI
+exit and before the 180-second settle, run the wait as its own step against
+the same resident:
+
+    python3 tests/performance/wait_proton_helpers.py --cli /usr/bin/putgd-cli \
+        --socket SOCKET --pid RESIDENT_PID --output RUN/kept-helper-wait.json
+
+It reads the resident's `diagnostics` until `storage["proton-drive"]` reports
+`keptHelpers` 0 and `activeHelpers` 0 and no `putgd-proton-runtime` process of
+the user is left, and fails after 120 seconds (the keep plus a margin) with a
+message naming what is still there. On failure the run stops: do not start the
+settle or the windows, and never kill the helper to get past it (a helper
+killed while it refreshes the account's session loses the account). Count the
+180-second settle from when the wait passes, so the wait's own `diagnostics`
+call is not inside a window. Keep its JSON with the run and record in the
+receipt how long it waited and `heldWhileWaiting` (the kept helper's peak RSS
+and PSS): that is what put.gd holds right after an upload, reported beside the
+idle windows rather than counted in them. A driver that cannot run it waits at
+least 95 seconds after the last Proton action instead, and says so in its
+receipt. The observer `tests/performance/bench_ui_process.py`, the saved
+evidence and `evidence/p6/replay.py` stay as they are, as do the windows' gates
+(one process, no helper, 40 MiB RSS and PSS, CPU below 0.5% of one core, no
+swap, at least 300 seconds).
+
+The P6 drivers of record are not in this repository: #2025's
+`drivers/proton_accept.py` and `drivers/idle.py` (evidence record
+`2026-11-25-proton-helper-7fc568ce`), whose method #2322 and #2378 reused. Two of
+their checks assume the helper ends with its operation and need this change
+before they run against a build that keeps helpers:
+
+- `proton_accept.py` passes an upload case only when `helpers_gone(15)` finds
+  no `putgd-proton-runtime` process within 15 seconds of the operation's end.
+  After an upload the helper is now kept, so that case fails. After an upload,
+  check instead that within 15 seconds `activeHelpers` is 0 and every
+  `putgd-proton-runtime` process left is counted in `keptHelpers` (at most one
+  per account), and record `keptHelpers`. Keep the 15-second check after a
+  History action (share, inspect, revoke) and a setup action: those take the
+  kept helper, or end it first, and it ends with them. The driver's
+  `providerDiagnostics` reads `diagnostics.providers`, which does not exist;
+  the provider's counts are under `diagnostics.storage["proton-drive"]`.
+- `idle.py` starts its windows 180 seconds after the UI exit, which follows the
+  last Proton case, so it already waits a kept helper out by time alone. Run
+  the wait above before that settle anyway, so a helper that is still kept, for
+  whatever reason, stops the run with its cause instead of failing a window.
+
 ## Historical desktop/resource acceptance (helper 9fd4d72f)
 
 This section and its receipt describe an earlier helper, not the current helper

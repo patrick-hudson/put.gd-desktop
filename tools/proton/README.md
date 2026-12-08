@@ -207,7 +207,13 @@ first. When its time is up it is retired like a helper nobody used, and
 quitting ends it. Another process can get `proton_account_busy` during that
 time: a second resident or `proton_latency_probe` asking for the same account
 waits two seconds for the lock and gives up while a kept helper holds it.
-`diagnostics()` reports the number of kept helpers as `keptHelpers`.
+`diagnostics()` reports the number of kept helpers as `keptHelpers`; the session's
+`diagnostics` method shows it as `storage["proton-drive"].keptHelpers`. A kept helper
+is a second process of about 83 MiB PSS, so a measurement of the drained resident
+(an idle or settled post-use window, P6) starts only once `keptHelpers` and
+`activeHelpers` are 0 and no `putgd-proton-runtime` process is left:
+`tests/performance/wait_proton_helpers.py` waits for that, at most 120 seconds,
+and never ends the helper itself.
 
 The application checks the bundled runtime's SHA-512 before it starts a helper.
 Hashing the 110 MB file takes most of a second, so one verdict stands while the

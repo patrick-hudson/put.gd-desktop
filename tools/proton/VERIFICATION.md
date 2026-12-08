@@ -188,6 +188,43 @@ long as it is kept; before this campaign each upload would have had a new
 helper on a newly chosen connection. That is a kept helper slower than none.
 The cause on Proton's side was not traced.
 
+**Measuring the drained resident with a helper kept.** Every check that samples
+the resident's process family in an idle or settled post-use window assumed
+that each helper had exited when its operation ended; one that begins within
+90 seconds of the last Proton action now sees the kept helper (about 83 MiB
+PSS) and fails a one-process or no-helper gate although nothing is wrong. Such
+a window now starts only after `tests/performance/wait_proton_helpers.py` has
+passed: it polls the resident's `diagnostics` until `storage["proton-drive"]`
+reports `keptHelpers` 0 and `activeHelpers` 0 and no `putgd-proton-runtime`
+process is left, fails after 120 seconds with a message naming what is still
+there, never ends the helper, and records the helper's peak RSS and PSS while it
+waited (`heldWhileWaiting`), so the post-upload cost is reported, not hidden.
+The gates and the window lengths are unchanged. P6 runs it after the last
+Proton case and the UI exit, before the 180-second settle
+([native_relink/README.md](native_relink/README.md), "Running desktop/resource
+acceptance (P6) again"). Left unchanged:
+
+- `tests/performance/bench_ui_process.py`, the frozen observer: its SHA-256
+  `a28c94b0…` is in every saved P6 result (`harnessSha256`), beside each saved
+  copy and in `desktop-resource-current.json`; it launches no upload itself;
+- `native_relink/evidence/` (receipts, `p6/measurements.tar.gz` with its
+  archived workload, watcher and observer copies, `p6/replay.py`): saved
+  evidence for earlier helpers, bound by `notices/SOURCES.json` for 148d4c62;
+  the replay reads only saved samples and still passes;
+- the gate C idle-memory cell of the nightly desktop check and the cold-family
+  and view observers: a fresh resident with no Proton action, or a local-only
+  fixture;
+- `tools/lab/proton_lab.py` and the surface driver's cleanup: they quit the
+  resident, which ends a kept helper, before they look for leftover processes.
+
+The P6 drivers of record are outside this repository (#2025's
+`proton_accept.py` and `idle.py`, reused by #2322 and #2378). Their idle windows
+begin 180 seconds after the UI exit, which follows the last Proton case, so they
+would already wait a kept helper out by time alone; the wait makes that a
+checked condition. Their per-case check that the helper has gone within 15
+seconds of an upload no longer holds and must change before the next P6;
+native_relink/README.md says how.
+
 # Helper 148d4c62: native relink and P6 (#592, #2378)
 
 #2378 updated `@protontech/drive-sdk` to 0.25.0 and `ky` to 2.2.0, changing the
