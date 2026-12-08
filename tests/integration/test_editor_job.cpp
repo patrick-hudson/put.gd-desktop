@@ -233,6 +233,34 @@ private slots:
   QVERIFY2(warning.contains(encrypting?"Encrypted, this file uploads as a page of up to ":"This image is "),qPrintable(warning));
   QCOMPARE(session->phase(),QString("editing"));QVERIFY(!ask(*session,"cancel").error);
  }
+ // #2405: the refusal and its Upload to … instead follow the Encrypt toggle: off, the first destination that takes
+ // the PNG; on, the first that takes the encrypted page and can encrypt (and, over the inline limit, can serve a page
+ // with a data file beside it).
+ void uploadInsteadFollowsTheEncryptToggle(){
+  QTemporaryDir root;const auto staging=root.filePath("editing");
+  auto session=std::make_shared<EditorSession>();EditorResult result;session->setEncryptHandler([](bool){});
+  const auto rules=[](qint64 maximum,bool split=true){return QJsonObject{{"maximumObjectBytes",double(maximum)},{"encryptSplit",split}};};
+  const QJsonObject upload{{"profileId","own"},{"label","Tiny"},{"fileRules",rules(100)},
+   {"alternatives",QJsonArray{QJsonObject{{"profileId","plain"},{"label","Plain"},{"fileRules",rules(64*1024*1024)},{"encrypt",false}},
+                              QJsonObject{{"profileId","nosplit"},{"label","No split"},{"fileRules",rules(64*1024*1024,false)},{"encrypt",true}},
+                              QJsonObject{{"profileId","safe"},{"label","Safe"},{"fileRules",rules(64*1024*1024)},{"encrypt",true}}}},
+   // A tiny inline limit, so this edit's encrypted form is a page with a data file beside it.
+   {"encryptedForms",QJsonObject{{"inlineFrame",70000},{"splitFrame",69000},{"inlineLimit",1000}}}};
+  std::thread worker([&]{auto image=noise({160,90},12);result=EditorJob(staging,PUTGD_PRODUCT_UI_PATH).withLinks(true).withEncrypt({{"available",true},{"on",false}}).withUpload(upload).run(image,"Upload to Tiny · Shared link",64*1024*1024,session);});
+  auto joined=qScopeGuard([&]{session->cancel();if(worker.joinable())worker.join();});
+  QVERIFY(waitPhase(*session,"editing"));
+  QVERIFY(!ask(*session,"submit").error);
+  QJsonObject state;PUTGD_TRY_VERIFY((state=ask(*session,"inspect").result["upload"].toObject(),state["warning"].isString()));
+  QCOMPARE(state["action"].toString(),QString("Upload to Plain instead"));
+  QVERIFY(!ask(*session,"encrypt",{{"on",true}}).error);
+  PUTGD_TRY_COMPARE(ask(*session,"inspect").result["upload"].toObject()["action"].toString(),QString("Upload to Safe instead"));
+  state=ask(*session,"inspect").result["upload"].toObject();
+  QVERIFY2(state["warning"].toString().startsWith("Encrypted, "),qPrintable(state["warning"].toString()));
+  for(const auto& value:state["choices"].toArray()){const auto choice=value.toObject();if(choice["profileId"]=="plain"||choice["profileId"]=="nosplit")QVERIFY2(!choice["eligible"].toBool(),qPrintable(choice["profileId"].toString()));}
+  QVERIFY(!ask(*session,"encrypt",{{"on",false}}).error);
+  PUTGD_TRY_COMPARE(ask(*session,"inspect").result["upload"].toObject()["action"].toString(),QString("Upload to Plain instead"));
+  QVERIFY(!ask(*session,"cancel").error);
+ }
  // A destination that can't encrypt: the toggle shows its reason and refuses On.
  void encryptToggleRefusesOnWhereUnavailable(){
   QTemporaryDir root;const auto staging=root.filePath("editing");

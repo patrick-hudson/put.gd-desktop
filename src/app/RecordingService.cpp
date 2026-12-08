@@ -1191,7 +1191,8 @@ void RecordingService::exportTo(const QString& command, const QJsonObject& param
         // the limit and the saved destinations that would take it.
         const auto keep = [&](Error refusal) {
             s.keptExport = {{"path", output}, {"revision", double(edit.revision)}, {"config", config.toJson()}, {"bytes", double(file.size())}, {"durationUs", result.value("durationUs")}};
-            refusal.details.insert("export", QJsonObject{{"bytes", double(file.size())}, {"revision", double(edit.revision)}, {"config", config.toJson()}});
+            // With the request's Encrypt choice, which the review judges the refusal by (#2405).
+            refusal.details.insert("export", QJsonObject{{"bytes", double(file.size())}, {"revision", double(edit.revision)}, {"config", config.toJson()}, {"encrypt", requestedEncrypt.toBool()}});
             s.lastExport["status"] = "failed";
             s.lastExport["error"] = refusal.toJson();
             logging::warning(logRecording(), "Upload refused by its destination after export", {{"operationId", s.op.id}, {"error", logging::errorFields(refusal)}, {"bytes", double(file.size())}});

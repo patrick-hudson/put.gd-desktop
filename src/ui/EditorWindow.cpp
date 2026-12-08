@@ -415,7 +415,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  // do in the feedback line instead of turning on; a disabled button would say nothing.
  connect(encrypt_,&QPushButton::toggled,this,[this](bool on){
   if(on&&!encryptAvailable_){{const QSignalBlocker block(encrypt_);encrypt_->setChecked(false);}showEncryptReason();return;}
-  describeEncrypt();refreshUploadChoice();emit encryptToggled(on);});
+  describeEncrypt();refreshUploadRefusal();refreshUploadChoice();emit encryptToggled(on);});
  upload_=new QPushButton("Upload",uploadGroup);upload_->setObjectName("editorUpload");upload_->setIcon(Ui::icon("upload"));upload_->setProperty("uiIconBase",QSize(20,20));upload_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));Ui::role(upload_,"primary");upload_->setToolTip("Upload edited image (Ctrl+Enter)");upload_->setAutoDefault(false);uploadRow->addWidget(upload_);footerGrid_->addWidget(uploadGroup,2,4);
  root->addWidget(footer);
 
@@ -450,9 +450,10 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  connect(copyPath_,&QPushButton::clicked,this,&EditorWindow::copySavedPath);
  connect(chooseAnother_,&QPushButton::clicked,this,&EditorWindow::saveCopy);
  connect(keepEditing_,&QPushButton::clicked,this,[this]{setNotice({});canvas_->setFocus();});
+ // The destination the button names, never another.
  connect(uploadInstead_,&QPushButton::clicked,this,[this]{
-  const auto eligible=eligibleUploads(knownBytes());if(eligible.isEmpty())return;
-  QString refusal;if(chooseDestination(eligible.first()->profileId,&refusal))emit uploadRequested();});
+  if(insteadProfile_.isEmpty())return;
+  QString refusal;if(chooseDestination(insteadProfile_,&refusal))emit uploadRequested();});
  connect(saveInstead_,&QPushButton::clicked,this,&EditorWindow::saveCopy);
  connect(cancelCrop,&QPushButton::clicked,this,[this]{canvas_->cancelCrop();});
  auto undo=[this]{if(busy_||canvas_->editingText())return;if(doc_.undo()){canvas_->documentChanged();refresh();}};
@@ -1092,10 +1093,18 @@ QList<const EditorWindow::UploadChoice*> EditorWindow::eligibleUploads(qint64 by
   if(&choice==active)continue;
   // The capture's own destination took the Encrypt choice as it is; another must be able to encrypt.
   if(encrypt_->isChecked()&&&choice!=&uploadChoices_.first()&&!choice.encrypt)continue;
+  // Encrypted over the inline limit: a page with a data file beside it, which its links must serve.
+  if(encrypt_->isChecked()&&encryptedForms_.known()&&bytes>encryptedForms_.inlineLimit&&!destinationrules::servesSplit(choice.rules))continue;
   if(ruleProblem(choice,bytes))continue;
   eligible.append(&choice);
  }
  return eligible;
+}
+// The refusal said for the destination and Encrypt choice now: a change of Encrypt says it again, or clears it.
+void EditorWindow::refreshUploadRefusal(){
+ if(!uploadNotice_)return;
+ if(const auto problem=uploadProblem(knownBytes()))showUploadRefused(problem,knownBytes());
+ else{setNotice({});uploadInstead_->setVisible(false);insteadProfile_.clear();}
 }
 void EditorWindow::showUploadRefused(const Error& problem,qint64 bytes){
  refusedBytes_=bytes;refusedGeneration_=doc_.generation();
@@ -1105,6 +1114,7 @@ void EditorWindow::showUploadRefused(const Error& problem,qint64 bytes){
  if(busy_)showPreparationFailed(text);else setNotice(text);
  uploadNotice_=true;
  uploadInstead_->setText(eligible.isEmpty()?QString():QStringLiteral("Upload to %1 instead").arg(eligible.first()->label));
+ insteadProfile_=eligible.isEmpty()?QString():eligible.first()->profileId;
  uploadInstead_->setVisible(!eligible.isEmpty());
  refreshUploadChoice();
 }

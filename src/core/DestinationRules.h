@@ -18,6 +18,8 @@ inline constexpr int maximumTypeLength = 16;
 inline QJsonObject toJson(const ProviderCapabilities& caps) {
     QJsonObject rules;
     if (caps.maximumObjectBytes > 0) rules["maximumObjectBytes"] = double(caps.maximumObjectBytes);
+    // #2405: whether its links can serve an encrypted page with a data file beside it.
+    rules["encryptSplit"] = caps.encryptSplit && !caps.serverNamesObjects;
     const auto list = [](const QStringList& values) { QJsonArray out; for (const auto& value : values) if (out.size() < maximumTypes && value.size() <= maximumTypeLength) out.append(value); return out; };
     if (!caps.refusedTypes.isEmpty()) rules["refusedTypes"] = list(caps.refusedTypes);
     if (!caps.acceptedTypes.isEmpty()) rules["acceptedTypes"] = list(caps.acceptedTypes);
@@ -34,6 +36,8 @@ inline ProviderCapabilities fromJson(const QJsonObject& rules) {
     ProviderCapabilities caps;
     const auto bytes = [](const QJsonValue& value) -> qint64 { const double number = value.toDouble(-1); return number >= 1 && number <= 9e15 && number == std::floor(number) ? qint64(number) : 0; };
     caps.maximumObjectBytes = bytes(rules.value("maximumObjectBytes"));
+    // Absent (rules from before #2405): not known to refuse it; the resident checks it again.
+    caps.encryptSplit = rules.value("encryptSplit").toBool(true);
     const auto list = [](const QJsonValue& value) { QStringList out; for (const auto& entry : value.toArray()) if (entry.isString() && !entry.toString().isEmpty() && entry.toString().size() <= maximumTypeLength && out.size() < maximumTypes) out.append(entry.toString().toLower()); return out; };
     caps.refusedTypes = list(rules.value("refusedTypes"));
     caps.acceptedTypes = list(rules.value("acceptedTypes"));

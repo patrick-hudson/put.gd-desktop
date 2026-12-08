@@ -339,6 +339,8 @@ private:
  qint64 knownBytes() const;
  QList<const UploadChoice*> eligibleUploads(qint64 bytes) const;
  destinationrules::EncryptedForms encryptedForms_;
+ QString insteadProfile_;
+ void refreshUploadRefusal();
  Error ruleProblem(const UploadChoice&,qint64 bytes,const QString& subject=QStringLiteral("This file")) const;
  void refreshUploadChoice();
  QPushButton *upload_=nullptr,*save_=nullptr,*cancel_=nullptr,*place_=nullptr,*showFolder_=nullptr,*copyPath_=nullptr,*chooseAnother_=nullptr,*remove_=nullptr;

@@ -1365,7 +1365,8 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
         emit encryptToggled(on);
     });
     // Encrypting decides which destinations could take this upload instead.
-    connect(encrypt_, &QPushButton::toggled, this, [this] { refreshFooter(); });
+    // A change of the toggle is the user's choice from now on, over a refused request's own.
+    connect(encrypt_, &QPushButton::toggled, this, [this] { exportedSize_.remove("encrypt"); refreshFooter(); });
     actionRow->addWidget(encrypt_);
     actionRow->addWidget(upload_);
     for (auto* button : std::initializer_list<QWidget*>{format_, cancel_, save_, destinationChoice_, destinationMenu_, encrypt_, upload_}) {
@@ -2741,11 +2742,17 @@ std::optional<ReviewWindow::UploadSize> ReviewWindow::uploadSize() const {
     }
     return UploadSize{std::max<qint64>(1, qint64(bytes)), true};
 }
+// Whether the upload is encrypted: a refused export as it was requested (an agent may have set Encrypt apart from the
+// toggle), until the toggle changes; otherwise the toggle.
+bool ReviewWindow::uploadEncrypted() const {
+    if (exportedSize_.value("encrypt").isBool()) if (const auto size = uploadSize(); size && !size->estimated) return exportedSize_.value("encrypt").toBool();
+    return encrypt_ && encrypt_->isChecked();
+}
 Error ReviewWindow::uploadProblem(const UploadChoice& choice) const {
     const auto size = uploadSize();
     // Encrypted (#2405), what goes out is a page, not the clip: the page, and the data file beside it over the
     // inline limit, at their largest (the resident sends their frames). An estimate only warns, as below.
-    if (encrypt_ && encrypt_->isChecked()) {
+    if (uploadEncrypted()) {
         const auto forms = destinationrules::formsFromJson(options_.upload.value("encryptedForms").toObject());
         if (!forms.known()) return {};
         auto problem = destinationrules::encryptedProblem(choice.rules, size ? size->bytes : -1, forms, choice.label);
@@ -2769,11 +2776,15 @@ bool ReviewWindow::uploadBlocked() const {
 QList<const ReviewWindow::UploadChoice*> ReviewWindow::eligibleChoices() const {
     QList<const UploadChoice*> eligible;
     const auto* active = activeChoice();
-    const bool encrypting = encrypt_ && encrypt_->isChecked();
+    const bool encrypting = uploadEncrypted();
+    const auto forms = destinationrules::formsFromJson(options_.upload.value("encryptedForms").toObject());
+    const auto size = uploadSize();
     for (const auto& choice : uploadChoices_) {
         if (&choice == active) continue;
         // The recording's own destination took the Encrypt choice as it is; another must be able to encrypt.
         if (encrypting && &choice != &uploadChoices_.first() && !choice.encrypt) continue;
+        // Encrypted over the inline limit: a page with a data file beside it, which its links must serve.
+        if (encrypting && forms.known() && size && size->bytes > forms.inlineLimit && !destinationrules::servesSplit(choice.rules)) continue;
         if (uploadProblem(choice)) continue;
         eligible.append(&choice);
     }

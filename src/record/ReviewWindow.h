@@ -338,6 +338,7 @@ private:
     // estimated from the working clip for a video format), and the warning, the switcher and the
     // Upload button that follow from them.
     struct UploadChoice { QString profileId, label, summary, sharingMode; bool links = false, encrypt = true; ProviderCapabilities rules; };
+    bool uploadEncrypted() const;
     struct UploadSize { qint64 bytes = 0; bool estimated = false; };
     std::optional<UploadSize> uploadSize() const;
     // Why `choice` can't take this upload ({} when it can, or when its size isn't known yet).

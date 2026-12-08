@@ -2157,6 +2157,16 @@ private slots:
         window.findChild<QPushButton*>("reviewEncrypt")->setChecked(false);
         QVERIFY(!window.drive({{"action", "destination"}, {"profileId", ""}}).code.size());
         QVERIFY(window.inspect()["upload"].toObject()["warning"].isNull());
+        // An agent's encrypted upload refused while the toggle is off: judged as it was requested, with the switcher,
+        // until the toggle changes.
+        window.reopen(QStringLiteral("refused"), false, QJsonObject{{"bytes", double(10 * mib)}, {"revision", 1}, {"config", config().toJson()}, {"encrypt", true}});
+        state = window.inspect()["upload"].toObject();
+        QVERIFY2(state["warning"].toString().startsWith("Encrypted, this file uploads as a page of up to "), qPrintable(state["warning"].toString()));
+        QCOMPARE(state["action"].toString(), QString("Upload to Roomy instead"));
+        QVERIFY(!window.findChild<QPushButton*>("reviewEncrypt")->isChecked());
+        window.findChild<QPushButton*>("reviewEncrypt")->setChecked(true);
+        window.findChild<QPushButton*>("reviewEncrypt")->setChecked(false);
+        QVERIFY(window.inspect()["upload"].toObject()["warning"].isNull());
     }
     // A clip over its destination's limit is said above Upload before anything exports, with
     // its size and the limit; the switcher offers only destinations that would take it, and
