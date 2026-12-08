@@ -366,6 +366,8 @@ QString HistoryModel::statusText(const QJsonObject& r){
   auto text=failureLabel(r);if(!message.isEmpty()&&message!=text)text+=" · "+message;if(r["local"].toObject()["status"]=="saved")text+=localCopyUnavailable(r)?" · Saved previously · Local file unavailable":" · Saved locally";return text;
  }
  if(state=="cancelled"||op["cancelled"].toBool()||r["uploadStatus"]=="cancelled")return "Cancelled";
+ // #2436: a page whose link wasn't given out (the destination answered with plain http) says so, with the reason.
+ if(r["uploadStatus"]=="uploaded"&&r["error"].toObject()["code"]=="page_link_insecure")return QStringLiteral("Uploaded · Link not given out (plain http)");
  if(r["uploadStatus"]=="uploaded"&&op["copyStatus"]=="failed")return "Uploaded · Couldn't copy link";
  // The automatic copy was refused because the clipboard moved on (#473); Copy link is the way back.
  if(r["uploadStatus"]=="uploaded"&&op["copyStatus"]=="suppressed")return "Uploaded · Link not copied (clipboard changed)";

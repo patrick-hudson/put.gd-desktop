@@ -765,19 +765,27 @@ private slots:
   Fixture f({{"mode","on"}});PUTGD_TRY_VERIFY(f.operations->ready());
   const auto op=f.upload("a secret","secret.txt");const auto item=op.items.first();QVERIFY(item.linkAvailable());
   const auto key=item.encrypt["key"].toString();QVERIFY(!key.isEmpty());
-  QVERIFY(!QJsonDocument(op.publicJson()).toJson().contains(key.toUtf8()));
+  // Agents get the safe link whole (the tray opens it from there), never the key on its own.
+  QCOMPARE(op.publicJson()["items"].toArray()[0].toObject()["link"].toString(),item.link());
+  QVERIFY(!QJsonDocument(op.publicJson()["items"].toArray()[0].toObject()["encrypt"].toObject()).toJson().contains(key.toUtf8()));
   HistoryService history(*f.operations);
   const auto detail=[&]{QJsonObject out;bool done=false;history.detail(item.artifact.id,[&](Error,QJsonObject d){out=d;done=true;});(void)waitFor([&]{return done;},10000);return out;};
   auto shown=detail();QVERIFY(shown["link"].toString().endsWith("#"+key));QVERIFY(!shown["encrypt"].toObject().contains("key"));
   // An older record whose saved link is plain http elsewhere: no link, no key, no address in what clients get.
   HistoryStore journal(f.operations->databasePath());
   {auto doc=journal.operation(op.id).toJson();auto items=doc["items"].toArray();auto entry=items[0].toObject();auto receipt=entry["receipt"].toObject();
-   receipt["directUrl"]=QStringLiteral("http://files.example.invalid/f/")+entry["candidate"].toString();entry["receipt"]=receipt;items[0]=entry;doc["items"]=items;
+   receipt["directUrl"]=QStringLiteral("http://files.example.invalid/f/")+entry["candidate"].toString();
+   // A custom uploader also records the link in its reference.
+   auto reference=receipt["objectReference"].toObject();reference["url"]=receipt["directUrl"];receipt["objectReference"]=reference;
+   entry["receipt"]=receipt;items[0]=entry;doc["items"]=items;
    QVERIFY(!journal.saveOperation(Operation::fromJson(doc)));}
   shown=detail();
   QVERIFY(shown["link"].toString().isEmpty());QVERIFY(!shown["linkAvailable"].toBool());
   const auto text=QJsonDocument(shown).toJson(QJsonDocument::Compact);
   QVERIFY2(!text.contains(key.toUtf8())&&!text.contains("http://files.example.invalid"),text.constData());
+  // Nor in what a deletion's confirmation shows.
+  {QJsonObject prepared;bool done=false;history.prepareDelete({item.artifact.id},[&](Error,QJsonObject d){prepared=d;done=true;});(void)waitFor([&]{return done;},10000);
+   const auto deletion=QJsonDocument(prepared).toJson(QJsonDocument::Compact);QVERIFY2(!deletion.contains("http://files.example.invalid"),deletion.constData());}
   // The store keeps the receipt Delete needs.
   QVERIFY(journal.detail(item.artifact.id)["receipt"].toObject()["directUrl"].toString().startsWith("http://files.example.invalid"));
  }

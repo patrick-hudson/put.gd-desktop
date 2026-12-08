@@ -42,6 +42,12 @@ bool OperationItem::safePageLink(const QString& url) {
  const auto scheme=link.scheme().toLower();
  return scheme==QLatin1String("https")||(scheme==QLatin1String("http")&&QStringList{"localhost","127.0.0.1","::1"}.contains(link.host().toLower()));
 }
+QJsonObject OperationItem::publicPageReceipt(QJsonObject receipt) {
+ if(safePageLink(receipt.value("directUrl").toString()))return receipt;
+ receipt.remove("directUrl");
+ auto reference=receipt.value("objectReference").toObject();reference.remove("url");reference.remove("thumbnailUrl");receipt["objectReference"]=reference;
+ return receipt;
+}
 bool OperationItem::linkAvailable() const {return uploadStatus=="uploaded"&&!receipt.directUrl.isEmpty()&&(!encrypted()||!encrypt.value("key").toString().isEmpty())&&(!(encrypted()||isPage())||safePageLink(receipt.directUrl))&&!QStringList{"pending","unknown","revoked","private","failed","changed"}.contains(shareStatus)&&!QStringList{"removed","already_missing","changed","hidden_version_retained"}.contains(remoteStatus);}
 bool OperationItem::shareableRemote(const QString& remote) {return remote.isEmpty()||remote=="present"||remote=="not_requested";}
 bool OperationItem::linkFinishable() const {return uploadStatus=="uploaded"&&shareIntent=="create"&&(shareStatus=="unknown"||shareStatus=="private")&&receipt.directUrl.isEmpty()&&shareableRemote(remoteStatus);}
@@ -92,7 +98,9 @@ QJsonObject Operation::publicJson() const {
    item["encrypt"]=encrypt;}
   if(item.contains("page"))item["page"]=OperationItem::publicPage(item["page"].toObject());
   // #2436: a page link that isn't safe to give out isn't shown either.
-  if((items[index].encrypted()||items[index].isPage())&&!OperationItem::safePageLink(items[index].receipt.directUrl)){auto receipt=item["receipt"].toObject();receipt.remove("directUrl");item["receipt"]=receipt;}
+  if(items[index].encrypted()||items[index].isPage())item["receipt"]=OperationItem::publicPageReceipt(item["receipt"].toObject());
+  // The link to open or copy, with an encrypted link's key after #, only where it is safe to give out (link()).
+  item["link"]=items[index].link();
   array[index]=item;
  }
  result["items"]=array;

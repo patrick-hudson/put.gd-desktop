@@ -57,6 +57,9 @@ struct OperationItem {
  bool linkAvailable() const;
  // Whether a put.gd page (encrypted link or album) at this link opens safely: https, or http on this computer.
  static bool safePageLink(const QString& url);
+ // A receipt as clients (the window, agents, diagnostics) see it for a put.gd page (encrypted link or album): without
+ // its address, in either place a destination records it, when that address isn't safe to give out (#2436).
+ static QJsonObject publicPageReceipt(QJsonObject receipt);
  // An uploaded file whose wanted link was not confirmed or not yet made: one
  // link-only retry finishes it with the options kept at upload (#1496).
  bool linkFinishable() const;

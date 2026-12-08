@@ -60,7 +60,8 @@ QJsonObject itemSummary(const OperationItem& item,int attempts) {
   {"local",QJsonObject{{"status",item.local.status},{"path",item.local.path},{"error",item.local.error.toJson()}}},
   {"shareStatus",item.shareStatus},{"remoteStatus",item.remoteStatus},{"attempts",attempts}};
  if(item.error)result["error"]=item.error.toJson();
- if(!item.receipt.directUrl.isEmpty())result["directUrl"]=item.receipt.directUrl;
+ // #2436: a put.gd page's address that isn't safe to give out isn't in a package either.
+ if(!item.receipt.directUrl.isEmpty()&&(!(item.encrypted()||item.isPage())||OperationItem::safePageLink(item.receipt.directUrl)))result["directUrl"]=item.receipt.directUrl;
  if(item.objectReference.contains("key"))result["objectKey"]=item.objectReference["key"];
  // #2079: how it was encrypted, never its key.
  if(!item.encrypt.isEmpty()){QJsonObject encrypt{{"status",item.encrypt.value("status")},{"form",item.encrypt.value("form")},{"passphrase",item.encrypt.value("passphrase")},{"keyForgotten",item.encrypt.value("keyForgotten")}};
