@@ -152,7 +152,11 @@ reconciliation. Missing requires a complete successful scoped listing; denial
 is uncertain. Sharing checks the recorded account, folder, name, node, revision
 and marker. SDK link mutations have no atomic revision precondition, so an
 external revision change can race the mutation; a fresh post-check suppresses
-an unconfirmed URL. Do not treat a link as an immutable revision URL.
+an unconfirmed URL. For a new link on a file it has just uploaded, put.gd sends
+that check while the link is being made, which saves a fraction of a second. If
+someone else changes the file in that moment, usually under a second, put.gd
+does not notice before it returns the link. Do not treat a link as an immutable
+revision URL.
 
 Proton can answer a read made straight after an upload as if the new file were
 not there yet, or without the details put.gd stored with it. For the file the
@@ -189,15 +193,23 @@ closed as not planned on 2026-10-30. They would first need token refresh
 coordinated across helpers. Helper requests use bounded stdin/stdout;
 passwords and sessions never use argv.
 
-An upload's name check, transfer and link share one helper process, which the
-app keeps for that operation only and ends with it. The helper signs in once,
-keeps its connections, and answers each request in turn; the account stays
-locked to it meanwhile. The app starts it when the action is invoked, so it
-signs in while you choose a region or the capture is taken; Edit & upload
-starts it only when the edit is uploaded. A helper started for an action you
-cancel ends by itself. An upload you start while another is still waiting or
-running takes over that upload's helper when it finishes, already signed in,
-instead of starting its own. History actions and setup start a helper per request.
+An upload's name check, transfer and link share one helper process. The helper
+signs in once, keeps its connections, and answers each request in turn; the
+account stays locked to it meanwhile. The app starts it when the action is
+invoked, so it signs in during the region choice, the countdown, the capture and
+the sensitive text check; Edit & upload starts it only when the edit is
+uploaded. A helper started for an action you cancel ends by itself. An upload
+you start while another is still waiting or running takes over that upload's
+helper when it finishes, already signed in, instead of starting its own.
+
+After an upload, put.gd keeps the helper ready for 90 seconds, so the next
+capture or upload skips its start. A small file's link then arrives about a
+second sooner, and a large file gains nothing you would notice. Meanwhile it is one
+extra background process, `putgd-proton-runtime`, using about 83 MB of memory.
+It ends by itself after the 90 seconds, and at once when you quit put.gd.
+Nothing is needed from you. A kept helper that doesn't answer within 2.5
+seconds, or was just slow, is replaced by a new one. History actions use a kept
+helper when one is waiting; otherwise they and setup start a helper per request.
 
 Proton answers each connection from one of several backends, some several
 times slower than others, and stays with it. So the helper sends its first
