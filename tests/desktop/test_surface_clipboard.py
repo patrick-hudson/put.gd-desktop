@@ -90,8 +90,12 @@ class ClipboardLeaseTests(unittest.TestCase):
         else:
             # Legacy code executes at module scope and takes its state-file path.
             code = FAKE_QT + '\nsys.argv.append(sys.argv[1]);sys.argv[1]+="/clipboard-state"\nexec(compile(' + repr(source) + ',"clipboard_test","exec"))\n'
+        # Nothing reads stdout, and the helper prints its identity there, argv and all
+        # (this whole -c program, over 26 KiB). A pipe that never drains blocks
+        # that print before the ready file is written whenever the kernel hands out
+        # small pipes, which it does once the user holds pipe-user-pages-soft pages.
         process = subprocess.Popen([sys.executable, '-c', code, root], stdin=subprocess.PIPE,
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         self.addCleanup(self.stop, process)
         deadline = time.monotonic() + 3
         while not (Path(root) / 'clipboard-state').exists():
@@ -107,7 +111,7 @@ class ClipboardLeaseTests(unittest.TestCase):
         if process.poll() is None:
             process.kill()
         process.wait(timeout=2)
-        for stream in (process.stdin, process.stdout, process.stderr):
+        for stream in (process.stdin, process.stderr):
             stream.close()
 
     def test_runner_pipe_eof_restores_all_bytes_and_exits(self):
