@@ -7,6 +7,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QJsonArray>
 #include <QStandardItemModel>
 namespace putgd {
 namespace {
@@ -17,6 +18,8 @@ namespace {
 QString typeReason(const QJsonObject& profile,const QJsonObject& providers) {
  const auto provider=profile.value("provider").toString();
  if(provider=="sftp")return profile.value("settings").toObject().value("publicUrlBase").isString()?QString():QStringLiteral("Encrypted links need a Link address for this destination.");
+ // A custom uploader set to take Images only is an image host (HttpProvider::capabilities): its settings decide.
+ if(provider=="custom-http"){const auto accepts=profile.value("settings").toObject().value("accepts").toArray();if(accepts.size()==1&&accepts.first().toString()=="image")return QStringLiteral("This uploader takes only images, so it can't serve encrypted links.");}
  const auto caps=providers.value(provider).toObject();
  if(caps.contains("encryptedLinks"))return caps.value("encryptedLinks").toBool()?QString():caps.value("encryptUnavailable").toString(QStringLiteral("This destination type doesn't support encrypted links."));
  if(provider=="proton-drive")return QStringLiteral("Proton Drive already encrypts files end to end.");
@@ -25,11 +28,13 @@ QString typeReason(const QJsonObject& profile,const QJsonObject& providers) {
  if(provider=="dropbox")return QStringLiteral("Dropbox share links open a preview page instead of serving HTML files directly, so an encrypted page can't open there.");
  if(provider=="uguu")return QStringLiteral("Uguu servers refuse .html files by default and can't replace or delete a file, so an encrypted page can't be published there.");
  if(provider=="catbox")return QStringLiteral("Catbox serves HTML files as plain text, so an encrypted page can't open there.");
+ if(provider=="imgur")return QStringLiteral("Imgur only hosts images, so it can't serve encrypted links.");
  if(provider=="litterbox")return QStringLiteral("Litterbox serves HTML files as plain text, so an encrypted page can't open there.");
  if(provider=="sftp"&&!profile.value("settings").toObject().value("publicUrlBase").isString())return QStringLiteral("Encrypted links need a Link address for this destination.");
  return {};
 }
 }
+QString EncryptedLinksPanel::typeUnavailable(const QJsonObject& profile,const QJsonObject& providers){return typeReason(profile,providers);}
 EncryptedLinksPanel::EncryptedLinksPanel(QWidget* parent):QObject(parent) {}
 void EncryptedLinksPanel::build(QFormLayout* form,const Setting& setting) {
  form_=form;auto* parent=qobject_cast<QWidget*>(this->parent());

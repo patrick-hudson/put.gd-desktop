@@ -1670,6 +1670,33 @@ def create_server(adapter: CliAdapter) -> MCPServer:
                 params[key] = item
         return await adapter.call('ui.catboxDestination', params)
 
+    @server.tool(annotations=effect)
+    async def drive_imgur_destination(action: str, field: str = OMITTED, value: str = OMITTED, label: str = OMITTED,
+                                      provider: str = OMITTED, other_uploads: str = OMITTED, profile_id: str = OMITTED) -> Json:
+        """Drive the Imgur destination form, and the "Other uploads" card (Go to), in the open Destinations page as a user does. Imgur is a public image host the user doesn't control: put.gd uploads through imgur.com's own upload page in the user's browser, not an official Imgur API, and it takes only PNG, JPEG, GIF and APNG. Each action takes only its own fields; omit the others (null is refused). inspect (optional profile_id) reads the form: profileId, label, provider, scope, account (anonymous or signedIn), browser (auto, chromium or firefox), browserPath, browserChoice (the picker's text), browsers (what the last check found: label, name, path, kind, snap), signIn (unknown, signedIn or signedOut, from the last check, sign-in or sign-out; never kept in settings), signInText, busy (none, checking, signingIn or signingOut), removalNote (anonymous) or signInNote (signed in), apiNote, checkResult, typedBrowserPath and browserPathProblem when set, testLabel, testScope, saved, setupRunning, status, pendingOtherUploads ({for, profileId} until the file holds a destination added from Go to's Add destination…) and otherUploads: {shown, choices [{profileId, label}], otherUploads (profile id or null for Don't upload), line (the help under Go to), noneChoice, addChoice}. add (label) adds an Imgur destination. set (field, value, optional profile_id): account anonymous|signedIn; browser auto|chromium|firefox (the picker's first choice of that kind); browserPath an absolute path to the browser's program, or empty to use the one found on PATH. setOtherUploads (other_uploads, optional profile_id): a profileId from otherUploads.choices, or empty for Don't upload; works for any destination whose card is shown, such as a custom uploader that takes Images only. addOtherUploads (provider, label, optional profile_id) is Add destination… under Go to: adds a destination of that type (any type that takes every file, such as s3, cloudflare-r2 or webdav) and links it once it is saved. test presses Test upload and link: it uploads a small test image through the browser, fetches it back by its link and deletes it and its album. check presses Check browser: it opens Imgur's upload page out of sight and lists the browsers found; nothing is uploaded. signIn opens a visible browser window at imgur.com for a person to sign in (Firefox shows a striped robot address bar while put.gd drives it); signOut deletes the destination's browser profile. Setup steps run in the background: inspect until busy is none. Open Destinations first (ui.show destinations)."""
+        allowed = {'inspect': {'profile_id'}, 'add': {'label'}, 'set': {'field', 'value', 'profile_id'},
+                   'setOtherUploads': {'other_uploads', 'profile_id'}, 'addOtherUploads': {'provider', 'label', 'profile_id'},
+                   'test': {'profile_id'}, 'check': {'profile_id'}, 'signIn': {'profile_id'}, 'signOut': {'profile_id'}}
+        given = {k for k, item in (('field', field), ('value', value), ('label', label), ('provider', provider), ('other_uploads', other_uploads),
+                                   ('profile_id', profile_id)) if item is not OMITTED}
+        field, value, label, provider, other_uploads, profile_id = (None if item is OMITTED else item for item in (field, value, label, provider, other_uploads, profile_id))
+        if (action not in allowed or not given <= allowed[action] or
+                (action == 'set' and not ((field == 'account' and value in {'anonymous', 'signedIn'}) or
+                                          (field == 'browser' and value in {'auto', 'chromium', 'firefox'}) or
+                                          (field == 'browserPath' and isinstance(value, str) and len(value) <= 4096 and '\n' not in value))) or
+                (action in {'add', 'addOtherUploads'} and label is None) or
+                (action == 'addOtherUploads' and provider is None) or
+                (action == 'setOtherUploads' and (not isinstance(other_uploads, str) or len(other_uploads) > 64)) or
+                (provider is not None and not identifier(provider, 64)) or
+                (label is not None and not identifier(label, 128)) or
+                (profile_id is not None and not identifier(profile_id, 64))):
+            return invalid()
+        params: Json = {'action': action}
+        for key, item in (('field', field), ('value', value), ('label', label), ('provider', provider), ('otherUploads', other_uploads), ('profileId', profile_id)):
+            if item is not None:
+                params[key] = item
+        return await adapter.call('ui.imgurDestination', params)
+
     @server.tool(annotations=read)
     async def inspect_proton_destination() -> Json:
         """Read the Proton Drive destination shown in the open Destinations page (#2149), changing nothing on screen: profileId, label, provider, shown (a Proton destination is on screen), connected, account (the account line as shown), folder, setupRunning, status, and loading: {active, text (the line at the top of the page, such as "Loading your Proton account and folders…"), kind (connectAccount, createFolder, testDestination or inspectAccount, else null), visible}. loading.active turns on when Settings asks the Proton helper for something for this destination and off when its answer arrives, fails or another destination is shown. Open Destinations first (ui.show destinations)."""

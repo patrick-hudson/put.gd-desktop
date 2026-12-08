@@ -16,7 +16,7 @@
 class QAction;class QToolButton;class QTabWidget;class QListWidget;class QSpinBox;class QDoubleSpinBox;class QTimer;class QComboBox;class QLineEdit;class QCheckBox;class QLabel;class QPushButton;class QPlainTextEdit;class QDialog;class QFormLayout;class QGridLayout;class QProgressBar;
 namespace putgd {
 class ShortcutEditor;class CustomUploaderPanel;class DavDestinationPanel;class SftpPanel;
-class GcsPanel;class GDrivePanel;class DropboxPanel;class CatboxPanel;class UguuPanel;class ErrorLogPage;namespace Ui{class Banner;class ActivityStrip;}
+class GcsPanel;class GDrivePanel;class DropboxPanel;class CatboxPanel;class UguuPanel;class ImgurPanel;class OtherUploadsCard;class ErrorLogPage;namespace Ui{class Banner;class ActivityStrip;}
 class SettingsWindow final:public RetainedWindow {
  Q_OBJECT
 public:
@@ -106,6 +106,9 @@ public:
  void uguuCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
  // ui.catboxDestination: the Catbox and Litterbox form, as a user fills it; it carries no userhash out.
  void catboxCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
+ // ui.imgurDestination: the Imgur form and its "Other uploads go to" card, as a user uses them. Imgur
+ // takes no credentials; its sign-in happens in the browser window Sign in opens.
+ void imgurCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
  // ui.protonDestination (#2149): inspect reads the shown Proton destination: its account line,
  // folder and what the helper is loading for it now.
  void protonCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
@@ -284,6 +287,13 @@ private:
  void cancelDropboxSignIn();
  void revokeDropboxBeforeRemoving(const QString& profileId);
  bool dropboxSetupFinished(const QJsonObject& job,const QJsonObject& data,const Error& error,bool currentTest);
+ ImgurPanel* imgurPanel_=nullptr;
+ bool imgurSetupFinished(const QJsonObject& job,const QJsonObject& data,const Error& error,bool currentTest);
+ // "Other uploads go to" for the shown destination when it takes only some types; the destination an
+ // Add another destination… started from, and the new one to link to it once the file has both.
+ OtherUploadsCard* otherUploads_=nullptr;QString otherUploadsAddFor_,linkHost_,linkNew_;
+ void refreshOtherUploads();
+ void finishOtherUploadsLink();
  class EncryptedLinksPanel* encryptPanel_=nullptr;QWidget* encryptSection_=nullptr;void loadEncryptPanel(bool edited);QString revealEncryptFor_,revealEncryptFocus_;void revealEncryptedLinks();QString revealOtherUploadsFor_;void revealOtherUploads();std::function<void(Error,QJsonObject)> encryptTestReply_;QString encryptTestFor_;QHash<QString,QJsonObject> testOutcomes_;QString sftpInspected_;void inspectSftp();QString sftpInspectKey()const;
  // #1871: a Clear about to start; its setup job record carries the mark from then on.
  bool sftpClearPending_=false;

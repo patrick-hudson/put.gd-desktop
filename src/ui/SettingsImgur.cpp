@@ -1,0 +1,239 @@
+// Destinations for Imgur and "Other uploads go to": the Imgur panel's setup steps (Check browser,
+// Sign in, Sign out), the Other uploads card's choices and the link Add destination… makes
+// once the new destination is saved, and ui.imgurDestination. Kept out of SettingsWindow.cpp; the
+// form widgets live in ImgurPanel and OtherUploadsCard.
+#include "SettingsWindow.h"
+#include "EncryptedLinksPanel.h"
+#include "ImgurPanel.h"
+#include "OtherUploadsCard.h"
+#include "Ui.h"
+#include "core/ImageTypes.h"
+#include "storage/imgur/ImgurCommon.h"
+#include <QApplication>
+#include <QComboBox>
+#include <QJsonArray>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QPushButton>
+#include <QRadioButton>
+
+namespace putgd {
+namespace {
+QJsonObject profileIn(const QJsonArray& profiles, const QString& id) {
+    for (const auto& value : profiles)
+        if (value.toObject().value("id").toString() == id) return value.toObject();
+    return {};
+}
+}
+
+void SettingsWindow::refreshOtherUploads() {
+    if (!otherUploads_) return;
+    const auto profile = profileIndex_ >= 0 ? editedProfile() : QJsonObject{};
+    const bool show = !profile.isEmpty() && OtherUploadsCard::takesOnlySomeTypes(profile);
+    otherUploads_->setVisible(show);
+    if (!show) return;
+    // Only destinations the file holds: a link must name a saved destination (Settings::validate).
+    // What each can make of the uploads it would take: its provider's report, else the types known.
+    const auto providers = settings_.diagnostics().value("capabilities").toObject().value("providers").toObject();
+    QList<OtherUploadsCard::Choice> choices;
+    for (const auto& value : draft_["profiles"].toArray()) {
+        const auto other = value.toObject();
+        const auto id = other.value("id").toString();
+        if (!acceptedHas(id) || !OtherUploadsCard::eligible(profile, other)) continue;
+        const auto label = other.value("label").toString().trimmed();
+        const bool encrypts = EncryptedLinksPanel::typeUnavailable(other, providers).isEmpty();
+        const auto caps = providers.value(other.value("provider").toString()).toObject();
+        const bool albums = caps.contains("pages") ? caps.value("pages").toBool() && encrypts : encrypts;
+        choices.append({id, label.isEmpty() ? id : label, encrypts, albums});
+    }
+    // The types the destination takes, as its provider reports them (ProviderCapabilities::acceptedTypes).
+    const auto accepted = ImgurPanel::handles(profile.value("provider").toString()) ? imgur::acceptedTypes() : destinationrules::imageTypes();
+    const auto host = profileLabel_->text().trimmed();
+    otherUploads_->setChoices(host.isEmpty() ? profile.value("id").toString() : host, accepted, choices, profile.value("otherUploads").toString());
+}
+
+// A destination added from Add destination… becomes where the other uploads go once the
+// file holds both, as if the user had then chosen it: an add that was cancelled, removed or can't
+// take every type links nothing.
+void SettingsWindow::finishOtherUploadsLink() {
+    if (linkHost_.isEmpty()) return;
+    auto profiles = draft_["profiles"].toArray();
+    if (profileIn(profiles, linkHost_).isEmpty() || profileIn(profiles, linkNew_).isEmpty()) { linkHost_.clear(); linkNew_.clear(); return; }
+    if (!acceptedHas(linkHost_) || !acceptedHas(linkNew_)) return;
+    const auto hostId = std::exchange(linkHost_, {}), newId = std::exchange(linkNew_, {});
+    int index = -1;
+    for (int i = 0; i < profiles.size(); ++i)
+        if (profiles[i].toObject().value("id").toString() == hostId) index = i;
+    auto host = profiles[index].toObject();
+    const auto added = profileIn(profiles, newId);
+    if (!OtherUploadsCard::takesOnlySomeTypes(host) || !OtherUploadsCard::eligible(host, added)) return;
+    host["otherUploads"] = newId;
+    profiles[index] = host;
+    draft_["profiles"] = profiles;
+    dirty();
+    if (index == profileIndex_) queueEdit(otherUploads_, "/profiles/{profile}/otherUploads");
+    else queueWholeDestination(hostId, otherUploads_);
+    refreshOtherUploads();
+    refreshDestinationList();
+    updateCaptureInheritance();
+    emit viewStateChanged();
+}
+
+bool SettingsWindow::imgurSetupFinished(const QJsonObject& job, const QJsonObject& data, const Error& error, bool) {
+    const auto profileId = job["profileId"].toString();
+    const auto kind = job["kind"].toString();
+    if (!ImgurPanel::handles(profileIn(draft_["profiles"].toArray(), profileId).value("provider").toString())) return false;
+    const bool shown = profileId == profileId_->text() && ImgurPanel::handles(providerType_->currentData().toString());
+    const auto result = data["result"].toObject();
+    if (shown) imgurPanel_->setBusy(ImgurPanel::Busy::None);
+    // The test's answer is the shared one: its message and the row's state follow every destination's.
+    if (kind == QLatin1String("testDestination")) return false;
+    const auto signedIn = [&](bool yes) { if (shown) imgurPanel_->setSignIn(yes ? ImgurPanel::SignIn::SignedIn : ImgurPanel::SignIn::SignedOut); };
+    if (kind == QLatin1String("inspectAccount")) {
+        if (shown && result.contains("browsers")) imgurPanel_->setBrowsers(result["browsers"].toArray());
+        if (result.contains("signedIn")) signedIn(result["signedIn"].toBool());
+        if (error) {
+            if (error.code == QLatin1String("imgur_sign_in_required")) signedIn(false);
+            if (shown) imgurPanel_->setCheckResult(error.message, true);
+            status(error);
+            return true;
+        }
+        // Which browser and why, then what the page showed.
+        QString text = ImgurPanel::browserChoiceText(result) + QStringLiteral(" ");
+        if (result["checkAsked"].toBool()) text += QStringLiteral("Imgur's upload page opened, and Imgur is asking to check that a person is uploading. Your next upload opens a window for it");
+        else if (!result["pageReady"].toBool()) text += QStringLiteral("The browser started, but Imgur's upload page didn't get ready");
+        else text += QStringLiteral("Imgur's upload page opened");
+        if (!result["checkAsked"].toBool() && result["pageReady"].toBool() && result.contains("signedIn")) text += result["signedIn"].toBool() ? QStringLiteral(", signed in") : QStringLiteral(", not signed in");
+        text += QStringLiteral(". Nothing was uploaded.");
+        const bool usable = result["pageReady"].toBool() || result["checkAsked"].toBool();
+        if (shown) imgurPanel_->setCheckResult(text, !usable);
+        setupFeedback(text, usable);
+        return true;
+    }
+    if (kind == QLatin1String("connectAccount")) {
+        if (error) {
+            status(error);
+            return true;
+        }
+        signedIn(result["signedIn"].toBool());
+        if (result["signedIn"].toBool()) setupFeedback(QStringLiteral("Signed in to Imgur."), true);
+        else setupFeedback(QStringLiteral("The browser window closed before you signed in. Select Sign in to try again."));
+        return true;
+    }
+    if (kind == QLatin1String("signOut")) {
+        if (error) { status(error); return true; }
+        signedIn(false);
+        setupFeedback(result["profileRemoved"].toBool() ? QStringLiteral("Signed out. put.gd deleted this destination's browser profile.")
+                                                         : QStringLiteral("Signed out. There was no browser profile to delete."), true);
+        return true;
+    }
+    return false;
+}
+
+// ui.imgurDestination: the Imgur form as a person uses it. Settings values and button presses
+// only; Imgur takes no credentials, and signing in happens in the browser window Sign in opens.
+// setOtherUploads and addOtherUploads drive the "Other uploads go to" card of any destination that
+// shows it (a custom uploader that takes Images only too).
+void SettingsWindow::imgurCommand(const QJsonObject& params, std::function<void(Error, QJsonObject)> reply) {
+    const auto action = params["action"].toString();
+    const auto shown = [this](QWidget* widget) { return widget && widget->isVisibleTo(destinationPage_); };
+    const auto usable = [&shown](QWidget* widget) { return shown(widget) && widget->isEnabled(); };
+    const Error unavailable{"control_unavailable", "That control isn't shown or can't be used for this destination right now.", {}};
+    if (!destinationPage_ || !destinationPage_->isVisible()) { reply({"ui_view_closed", "Open Destinations before driving it.", {}}, {}); return; }
+    if (QApplication::activeModalWidget()) { reply(unavailable, {}); return; }
+    if (action == QLatin1String("add")) {
+        if (!usable(addDestination_)) { reply(unavailable, {}); return; }
+        const auto count = profile_->count();
+        addS3Profile(QStringLiteral("Imgur"), params["label"].toString(), QStringLiteral("imgur"));
+        if (profile_->count() == count) { reply({"profile_limit", "The destination could not be added.", {}}, {}); return; }
+        queueEdit(profileLabel_);
+    } else {
+        const auto requested = params["profileId"].toString();
+        if (!requested.isEmpty() && requested != profileId_->text()) {
+            const int index = profile_->findData(requested);
+            if (index < 0) { reply({"profile_not_found", "No destination has this ID.", {}}, {}); return; }
+            if (!usable(destinationList_)) { reply(unavailable, {}); return; }
+            profile_->setCurrentIndex(index);
+        }
+    }
+    const bool links = action == QLatin1String("setOtherUploads") || action == QLatin1String("addOtherUploads");
+    if (profileIndex_ < 0 || (!links && !ImgurPanel::handles(providerType_->currentData().toString()))) {
+        reply({"imgur_not_selected", "Select an Imgur destination in Destinations first, or name it with profileId.", {}}, {});
+        return;
+    }
+    if (links && !shown(otherUploads_)) {
+        reply({"other_uploads_unavailable", "This destination takes every type of file, so it has no Other uploads go to.", {}}, {});
+        return;
+    }
+    if (action == QLatin1String("set")) {
+        const auto field = params["field"].toString(), value = params["value"].toString();
+        if (field == QLatin1String("account")) {
+            auto* radio = findControl<QRadioButton*>(value == QLatin1String("signedIn") ? "imgurSignedIn" : "imgurAnonymous");
+            if (!usable(radio)) { reply(unavailable, {}); return; }
+            radio->click();
+        } else if (field == QLatin1String("browser")) {
+            // The first choice of that kind in the picker, as a person would pick it.
+            auto* box = findControl<QComboBox*>("imgurBrowser");
+            int index = -1;
+            for (int i = 0; box && i < box->count() && index < 0; ++i)
+                if (box->itemData(i).toJsonObject().value("kind").toString() == value) index = i;
+            if (index < 0 || !usable(box)) { reply(unavailable, {}); return; }
+            box->setCurrentIndex(index);
+            emit box->activated(index);
+        } else if (field == QLatin1String("browserPath")) {
+            auto* edit = findControl<QLineEdit*>("imgurBrowserPath");
+            if (!usable(edit)) { reply(unavailable, {}); return; }
+            edit->setText(value);
+            emit edit->editingFinished();
+        } else {
+            reply({"invalid_request", "Imgur sets account, browser or browserPath.", {}}, {});
+            return;
+        }
+    } else if (action == QLatin1String("setOtherUploads")) {
+        auto* box = findControl<QComboBox*>("otherUploads");
+        const int index = box ? box->findData(params["otherUploads"].toString()) : -1;
+        if (index < 0) { reply({"invalid_request", "otherUploads names a destination this one can send other uploads to, or is empty for Don\'t upload.", {}}, {}); return; }
+        if (!usable(box)) { reply(unavailable, {}); return; }
+        box->setCurrentIndex(index);
+        emit box->activated(index);
+    } else if (action == QLatin1String("addOtherUploads")) {
+        // Add destination… then the add menu's choice, as a person picks them.
+        if (!usable(addDestination_)) { reply(unavailable, {}); return; }
+        const auto type = params["provider"].toString();
+        QString name;
+        for (const auto& known : destinationTypes()) if (known.id == type) name = known.defaultName;
+        if (name.isEmpty() || type == QLatin1String("imgur")) { reply({"invalid_request", "provider is a destination type that takes every type of file.", {}}, {}); return; }
+        const auto host = profileId_->text();
+        const auto count = profile_->count();
+        addS3Profile(name, params["label"].toString(), type);
+        if (profile_->count() == count) { reply({"profile_limit", "The destination could not be added.", {}}, {}); return; }
+        linkHost_ = host;
+        linkNew_ = profileId_->text();
+        queueEdit(profileLabel_);
+        // The new destination is shown now; what the link will be is said for it.
+        reply({}, {{"profileId", linkNew_}, {"otherUploadsFor", host}, {"linked", false}});
+        return;
+    } else if (action == QLatin1String("test")) {
+        auto* button = findControl<QPushButton*>("testDestination");
+        if (!usable(button)) { reply(unavailable, {}); return; }
+        button->click();
+    } else if (action == QLatin1String("check") || action == QLatin1String("signIn") || action == QLatin1String("signOut")) {
+        auto* button = findControl<QPushButton*>(action == QLatin1String("check") ? "imgurCheckBrowser" : action == QLatin1String("signIn") ? "imgurSignInButton" : "imgurSignOutButton");
+        if (!usable(button)) { reply(unavailable, {}); return; }
+        button->click();
+    } else if (action != QLatin1String("inspect") && action != QLatin1String("add")) {
+        reply({"invalid_request", "Unknown action.", {}}, {});
+        return;
+    }
+    QJsonObject state = ImgurPanel::handles(providerType_->currentData().toString()) ? imgurPanel_->state() : QJsonObject{{"provider", providerType_->currentData().toString()}};
+    state["profileId"] = profileId_->text();
+    state["label"] = profileLabel_->text();
+    state["otherUploads"] = otherUploads_->state();
+    if (!linkHost_.isEmpty()) state["pendingOtherUploads"] = QJsonObject{{"for", linkHost_}, {"profileId", linkNew_}};
+    state["saved"] = !selectedDestinationChanged() && !savePending();
+    state["setupRunning"] = setupAccepting_ > 0 || !setupJobs_.isEmpty();
+    state["status"] = destinationStatus_ ? destinationStatus_->text() : QString();
+    reply({}, state);
+}
+}

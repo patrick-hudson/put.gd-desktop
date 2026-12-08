@@ -111,6 +111,10 @@ int railWidth();
 inline int pageHeaderTop() { return space(Space::l); }
 // Text vertically centred on its ink, elided to the rectangle.
 void paintText(QPainter&, const QRectF&, const QString&, const QColor&, const QFont&, Qt::Alignment = Qt::AlignLeft | Qt::AlignVCenter, Qt::TextElideMode = Qt::ElideRight);
+// A chip: a short fact about a row ("Images only"), metadata text in a quiet outlined box. The
+// "chip" role draws a QLabel this way; delegates paint the same with paintChip at its chipSize.
+QSize chipSize(const QString&);
+void paintChip(QPainter&, const QPointF& topLeft, const QString&, bool enabled = true);
 
 class Style final : public QProxyStyle {
     Q_OBJECT

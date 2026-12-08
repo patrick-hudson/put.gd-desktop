@@ -124,6 +124,16 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('drive_catbox_destination', {'action': 'set', 'field': 'expiry', 'value': '48h'}),
             ('drive_catbox_destination', {'action': 'add', 'label': 'Catbox', 'provider': 'imgur'}),
             ('drive_catbox_destination', {'action': 'store', 'value': 'secret'}),
+            # The Imgur form takes no credential, key or Client ID; each action only its own fields.
+            ('drive_imgur_destination', {'action': 'set', 'field': 'clientId', 'value': 'secret'}),
+            ('drive_imgur_destination', {'action': 'set', 'field': 'account', 'value': 'premium'}),
+            ('drive_imgur_destination', {'action': 'set', 'field': 'browser', 'value': 'safari'}),
+            ('drive_imgur_destination', {'action': 'set', 'field': 'browserPath', 'value': '/usr/bin/firefox\n--remote'}),
+            ('drive_imgur_destination', {'action': 'add'}),
+            ('drive_imgur_destination', {'action': 'addOtherUploads', 'label': 'R2'}),
+            ('drive_imgur_destination', {'action': 'setOtherUploads', 'other_uploads': None}),
+            ('drive_imgur_destination', {'action': 'signIn', 'value': 'password'}),
+            ('drive_imgur_destination', {'action': 'inspect', 'field': 'account'}),
             ('drive_file_dialog', {'dialog': 'gdriveClient', 'action': 'open', 'field': 'root'}),
             # Sol U4: encrypt opens only the upload picker, and only as open.
             ('drive_file_dialog', {'dialog': 'albumImages', 'action': 'open', 'encrypt': True}),
