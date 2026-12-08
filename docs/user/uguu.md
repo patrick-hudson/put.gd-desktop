@@ -35,7 +35,9 @@ network code for it. Uguu takes no account and no credentials, so put.gd keeps n
 4. Select **Test connection**.
 
 An address put.gd can't use stays in the field with the reason under it, and the last usable
-address stays saved.
+address stays saved. Turning **Allow plain HTTP** off while an `http://` address is saved leaves
+that address unusable, so it isn't kept: the destination shows **Needs a server** until you enter
+an `https://` address or turn the switch back on.
 
 ## Test connection
 
@@ -82,7 +84,7 @@ address) unless the server address is one too. put.gd doesn't resolve the name t
   accepted, because put.gd can't tell a domain's owner from its registry (`example.co.uk` beside
   `other.co.uk`) without the public suffix list;
 - a single stored file: no user, query or fragment; up to four folders of 1 to 64 letters,
-  digits, `_` or `-` (a `FILE_DOMAIN` such as `example.com/files`); then a name of 1 to 64
+  digits, `_` or `-` (a `FILE_DOMAIN` such as `example.com/files`); then a name of 1 to 255
   letters and digits with at most two extensions of 1 to 32 letters and digits (`.tar.gz`).
 
 Anything else is never recorded, copied or shown as a link, and the upload is shown as unknown
@@ -106,9 +108,12 @@ The message names the server and quotes Uguu's own words where it gave them:
 | `Rate limit, please wait …` (Uguu answers it with `500`) or `429` | `uguu_rate_limited` | The server limits uploads per visitor. Wait, then **Retry upload** |
 | Another refusal | `uguu_request_refused`, `uguu_server_error` | The status and the server's words say why |
 
-A refusal in Uguu's own JSON means nothing was stored. Without that JSON, a gateway timeout or
+A refusal below `500` (`400`, `413`, `415`) means nothing was stored. A gateway timeout or
 failure (`408`, `502`, `504`), or any other `5xx` after the whole file was sent, says nothing
-about what was stored, so the upload is unknown. Any other answer outside `2xx` and `3xx` without it is a refusal.
+about what was stored, even in Uguu's own JSON: Uguu answers some failures after it stored the
+file ("Failed to change file permissions", `500`) the same way it answers refusals before. Those
+uploads are unknown. Uguu's rate limit, checked before anything is stored, is the one `5xx`
+treated as a refusal.
 
 ## Self-signed and private certificates
 
