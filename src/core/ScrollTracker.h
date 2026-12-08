@@ -58,6 +58,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace putgd::scroll {
@@ -462,7 +463,40 @@ class ScrollTracker {
     std::vector<uint16_t> bands;   // full-frame band values when all blocks were kept
     uint32_t serial = 0;
     long long pos = 0;
+    // The placed frame (serial) at which the columns that may be static were
+    // last brought up to date in px (keepCopy); 0 never.
+    uint32_t syncedAt = 0;
   };
+  // Static columns: a column of the screen that never shows the page (a side
+  // pane of a chat window, the window's own edge, a page's empty margin) looks
+  // the same in every frame. No pair of frames can tell its flat cells from
+  // the page's, so they were left to the colour vote and to the plain fill,
+  // which drew whatever flat thing a row passed under. Such a column is drawn
+  // as a taller window would show it: its top as the topmost frame shows it,
+  // its bottom as the bottommost frame does, and its own plain row between.
+  // Counted per cell column over every placed pair, against the frame placed
+  // before (not the latest frame that stood still): the cells that ever
+  // differed (each once), by brightness or by the colour of two of their
+  // pixels (in a dark window much is equally bright), and those that came to
+  // show what a cell that looked otherwise showed where the page's step says
+  // it came from (the page's content arriving). A column out once is out for
+  // good.
+  void noteStatic(const FrameView& frame, const Signature& cur, int d);
+  void tintRow(const FrameView& frame, int y, uint32_t* out) const;
+  // anchored: per block of a pinned part, 1 where its rules draw it at the image's top, 2 at its end.
+  void drawStaticColumns(const std::vector<uint8_t>& anchored);
+  std::vector<int> staticCols_;         // the cell columns still static, ascending
+  std::vector<std::pair<int, int>> staticRuns_;  // the same as runs [first, past the last)
+  void staticRuns();
+  std::vector<uint32_t> colChanged_;    // per cell column: its cells that ever changed
+  std::vector<uint8_t> colArrived_;     // per cell column: the page's step brought something to it
+  std::vector<uint8_t> everChanged_;    // per frame row and cell: it changed in some placed pair
+  std::vector<uint16_t> firstCell_, placedCell_;  // per frame row and cell: what the first and the last placed frame showed
+  std::vector<uint32_t> firstTint_, placedTint_, workTint_;  // and two of the cell's pixels, mixed
+  std::vector<uint8_t> changedNow_;     // per block: a cell of a static column changed in the pair being placed
+  std::vector<uint8_t> exclEver_;       // per block: under the excluded rectangle at some time
+  int staticPairs_ = 0;                 // placed pairs counted
+  bool staticOff_ = false;              // the whole view moved once: nothing is taken as static
   void keepCopy(const FrameView& frame, const Signature& cur, FrameCopy& copy, long long pos, bool all, int fromRow);
   void placeFrame(const FrameView& frame, Signature& cur, const Signature* ref, int d, long long pos,
                   TrackResult& r);

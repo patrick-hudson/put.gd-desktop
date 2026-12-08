@@ -269,8 +269,11 @@ void testPinned() {
            counts(r) + fmt(", %d pinned parts, %lld pixels differ (row %d)", r.totals.pinnedRegions, bad, firstBad));
   }
   {
-    // A side bar as tall as the viewport: once, where the first screen
-    // shows it; below it a plain colour, its own background.
+    // A side bar as tall as the viewport, a list down its whole height in a
+    // frame of its own: the page never shows in its columns, so it is drawn
+    // as a taller window would show it. Its list once, where the first screen
+    // shows it; below that its own plain row, the borders down its sides
+    // going on; and its bottom edge at the image's end.
     SceneSpec ss;
     ss.width = W;
     ss.height = V;
@@ -279,11 +282,12 @@ void testPinned() {
     const Played r = play(scene, pos);
     Image expected = pageRows(doc.img, 0, doc.img.h, W);
     for (int y = 0; y < expected.h; ++y)
-      for (int x = 0; x < 104; ++x) expected.at(x, y) = y < V ? scene.part(0).at(x, y) : 0xEEF0F4;
+      for (int x = 0; x < 104; ++x)
+        expected.at(x, y) = scene.part(0).at(x, y < V - 1 ? y : y == expected.h - 1 ? V - 1 : V - 2);
     int firstBad = 0;
     const long long bad = differing(r, expected, {}, 0, &firstBad);
-    report("a side bar as tall as the viewport: once, then its background", r.wrong == 0 && bad == 0 && r.totals.skipped == 0,
-           counts(r) + fmt(", %lld pixels differ (row %d)", bad, firstBad));
+    report("a side bar as tall as the viewport: once, then its plain row, its edge at the end",
+           r.wrong == 0 && bad == 0 && r.totals.skipped == 0, counts(r) + fmt(", %lld pixels differ (row %d)", bad, firstBad));
   }
   {
     // A header that shows up once the page has scrolled (a title bar that
@@ -887,6 +891,243 @@ void testPinnedColumns() {
     }
     report("a notice over the margin in the first frame only: nothing of it in the image", r.wrong == 0 && left == 0,
            counts(r) + fmt(", %lld pixels of the notice", left));
+  }
+}
+
+// ------------------------------------------------------------------ static panes
+
+// A window in three panes, in a dark theme: side panes left and right that
+// never move, a title bar and a topic bar over the middle pane and an input
+// bar under it, and the desktop behind the window along the region's top,
+// bottom and right edges (a region dragged a little wider than the window).
+// Only the middle pane's messages scroll. Its colours are as dark themes have
+// them: the right pane, a box in it, the selected entry of the left pane and
+// the desktop under the window are all about as bright as the page's own
+// background, in other hues, so brightness alone cannot tell them apart. The
+// panes' edges do not fall on the tracker's 8-pixel cells.
+struct PaneWindow {
+  static constexpr int W = 960, V = 600;
+  static constexpr int L = 187;             // the left pane is [0, L), its border the column L
+  static constexpr int R = 771;             // the right pane is [R, W - 2), its border the column R - 1
+  static constexpr int T = 58, B = V - 52;  // the messages show in rows [T, B) of the columns (L, R - 1)
+  static constexpr int kSplit = 400;        // a row both side panes are plain in (the left one with its few entries)
+  static constexpr int kListSplit = 590;    // a plain row under the left pane's list when it fills the pane
+  bool fullList;
+  static constexpr uint32_t kPage = 0x1F2228, kLeft = 0x3A3F46, kRight = 0x1A2230, kBox = 0x402020, kSelected = 0x20242A,
+                            kDesk = 0x1A2444;
+  Image chrome, doc;
+
+  static void fill(Image& img, int x0, int y0, int x1, int y1, uint32_t colour) {
+    for (int y = std::max(0, y0); y < std::min(img.h, y1); ++y)
+      for (int x = std::max(0, x0); x < std::min(img.w, x1); ++x) img.at(x, y) = colour;
+  }
+
+  // fullList: the left pane holds a list down its whole height and nothing pinned at its foot.
+  PaneWindow(uint64_t seed, int docRows, bool list = false)
+      : fullList(list), chrome(W, V, kPage), doc(R - 1 - (L + 1), docRows, kPage) {
+    Rng rng(seed);
+    const int wx1 = W - 2, wy0 = 3, wy1 = V - 4;  // the window
+    fill(chrome, 0, 0, W, wy0, 0x2A1030);         // the desktop above it,
+    fill(chrome, 0, wy1, W, V, kDesk);            // under it
+    fill(chrome, wx1, 0, W, V, 0x101828);         // and beside it
+    fill(chrome, 0, wy0, wx1, 28, 0x24262C);      // title bar
+    drawTextLine(chrome, 10, 10, 120, rng, 0xC8C4BC);
+    // The left pane: a few entries (one selected), nothing for most of its
+    // height, a widget pinned at its foot.
+    fill(chrome, 0, 28, L, wy1, kLeft);
+    drawTextLine(chrome, 38, 12, 120, rng, 0xE4E6E8);
+    fill(chrome, 0, 58, L, 82, kSelected);
+    drawTextLine(chrome, 64, 24, 84, rng, 0xFFFFFF);
+    drawTextLine(chrome, 92, 24, 96, rng, 0xA4A8AC);
+    drawTextLine(chrome, 132, 12, 136, rng, 0xA4A8AC);
+    if (fullList) {
+      for (int y = 154; y + 12 < wy1 - 10; y += 22) drawTextLine(chrome, y, 24, 60 + rng.range(0, 100), rng, 0xA4A8AC);
+    } else {
+      fill(chrome, 0, wy1 - 34, L, wy1, 0x484D55);
+      drawTextLine(chrome, wy1 - 24, 12, 150, rng, 0xE4E6E8);
+    }
+    fill(chrome, L, 28, L + 1, wy1, 0x30343A);
+    // The middle pane's topic bar and input bar.
+    fill(chrome, L + 1, 28, R - 1, T, 0x262A30);
+    drawTextLine(chrome, 36, L + 16, L + 420, rng, 0xB0B4B8);
+    fill(chrome, L + 1, T - 1, R - 1, T, 0x34383E);
+    fill(chrome, L + 1, B, R - 1, wy1, 0x262A30);
+    fill(chrome, L + 13, B + 8, R - 13, wy1 - 8, 0x2C3038);
+    drawTextLine(chrome, B + 18, L + 24, L + 90, rng, 0xD0D4D8);
+    // The right pane: a heading, a box of another hue with two names, a list
+    // of names, nothing under it.
+    fill(chrome, R - 1, 28, R, wy1, 0x2A3550);
+    fill(chrome, R, 28, wx1, wy1, kRight);
+    fill(chrome, R, 28, wx1, 52, 0x343840);
+    drawTextLine(chrome, 34, R + 8, R + 44, rng, 0xBCBAB2);
+    fill(chrome, R, 60, wx1, 132, kBox);
+    drawTextLine(chrome, 70, R + 10, R + 84, rng, 0xE8C8C8);
+    drawTextLine(chrome, 94, R + 10, R + 76, rng, 0xE8C8C8);
+    drawTextLine(chrome, 146, R + 8, R + 70, rng, 0x9AA0A8);
+    for (int k = 0; k < 7; ++k) drawTextLine(chrome, 170 + 22 * k, R + 10, R + 50 + rng.range(0, 60), rng, 0xC8CCD0);
+    // The messages: a coloured name and a time, one to four lines, a square
+    // beside them; every fifth on a lighter band from wall to wall, and now
+    // and then a rule across the pane.
+    const uint32_t names[4] = {0x5FB4E8, 0x6CC070, 0xE0A040, 0xC878D8};
+    for (int y = 14, n = 0; y < docRows - 120; ++n) {
+      const int lines = rng.range(1, 4), h = 16 + 16 * lines;
+      if (n % 5 == 3) fill(doc, 0, y - 6, doc.w, y + h, 0x282C33);
+      if (n % 11 == 7) fill(doc, 0, y - 9, doc.w, y - 8, 0x3A3F46);
+      fill(doc, 14, y, 42, y + 28, names[size_t(n) % 4] & 0x7F7F7F);
+      drawTextLine(doc, y, 56, 56 + rng.range(40, 110), rng, names[size_t(n) % 4]);
+      drawTextLine(doc, y, doc.w - 70, doc.w - 16, rng, 0x70757D);
+      for (int i = 0; i < lines; ++i)
+        drawTextLine(doc, y + 16 + 16 * i, 56, 56 + int((doc.w - 140) * (0.3 + 0.7 * rng.unit())), rng, 0xC8CCD2);
+      y += h + rng.range(10, 18);
+    }
+  }
+  int end() const { return doc.h - (B - T); }
+  // badge: a mark that has appeared on the widget at the left pane's foot.
+  Image frame(int pos, bool badge = false) const {
+    Image out = chrome;
+    if (badge) fill(out, 160, V - 32, 172, V - 20, 0xE04040);
+    for (int y = T; y < B; ++y) {
+      const int row = pos + y - T;
+      if (row >= 0 && row < doc.h) std::memcpy(&out.px[size_t(y) * W + L + 1], doc.row(row), size_t(doc.w) * 4);
+    }
+    return out;
+  }
+  // The window as it would look were it tall enough for every message: what
+  // is above the messages at the top, what is under them at the end, and each
+  // side pane's top and foot with its own plain row between.
+  // last: the last screen's picture of the window (frame(end(), ...)).
+  Image expected(const Image& last) const {
+    const int rows = V + end();
+    Image e(W, rows, kPage);
+    for (int y = 0; y < rows; ++y)
+      for (int x = 0; x < W; ++x) {
+        const int fromEnd = y - (rows - V);  // the row of the last screen this is
+        if (x > L && x < R - 1) {
+          e.at(x, y) = y < T ? chrome.at(x, y) : y < T + doc.h ? doc.at(x - (L + 1), y - T) : last.at(x, fromEnd);
+        } else {
+          const int split = fullList && x <= L ? kListSplit : kSplit;
+          e.at(x, y) = y < split ? chrome.at(x, y) : fromEnd >= split ? last.at(x, fromEnd) : chrome.at(x, split);
+        }
+      }
+    return e;
+  }
+};
+
+void testStaticPanes() {
+  std::printf("\n[static panes] columns that never show the page are drawn as a taller window would show them\n");
+  Rng rng(79);
+  // The image's columns: each side pane out to its border, the page's few
+  // pixels in the 8-pixel cell it shares with that border, and the messages.
+  struct Zone {
+    const char* name;
+    int x0, x1;
+    long long bad = 0;
+  };
+  // The side panes are exact. The columns that do show the page are not yet:
+  // the tracker still tells flat cells apart by brightness alone, so the
+  // title bar's and the desktop's colours are voted into the page's pixels
+  // beside each border, and after a slow crawl into the input bar (#2390),
+  // and such a crawl stripes the flat squares at the page's end (#2391).
+  // Known limits, held where they are: the pixels that differ beside the left
+  // pane, in the messages and beside the right pane may not pass these counts
+  // (what the tracker gives now, and a tenth).
+  struct Limits {
+    long long left, messages, right;
+  };
+  // Plays the window at the given positions; from the frame `badgeFrom` on
+  // the mark is on the foot widget.
+  const auto run = [&](const PaneWindow& win, const char* what, const std::vector<int>& pos, Limits limits,
+                       size_t badgeFrom = SIZE_MAX) {
+    const Image expected = win.expected(win.frame(win.end(), badgeFrom != SIZE_MAX));
+    Played r;
+    MemoryCanvas canvas(PaneWindow::W);
+    ScrollTracker tracker(canvas);
+    for (size_t i = 0; i < pos.size(); ++i) {
+      const Image f = win.frame(pos[i], i >= badgeFrom);
+      const TrackResult t = tracker.addFrame(f.view());
+      r.results.push_back(t);
+      if (t.status != TrackStatus::Placed) continue;
+      ++r.placed;
+      if (t.position != pos[i] - pos[0]) {
+        ++r.wrong;
+        if (r.firstWrong.empty()) r.firstWrong = fmt(" frame %zu at %lld, page at %d", i, t.position, pos[i] - pos[0]);
+      }
+    }
+    r.totals = tracker.finish();
+    r.image = canvas.image(r.totals.top, r.totals.bottom);
+    r.width = PaneWindow::W;
+    const long long rows = r.totals.bottom - r.totals.top;
+    dump("panes-got", r.image.data(), r.width, int(rows));
+    dump("panes-want", reinterpret_cast<const uint8_t*>(expected.px.data()), expected.w, expected.h);
+    Zone zones[5] = {{"left pane", 0, PaneWindow::L + 1},
+                     {"beside it", PaneWindow::L + 1, 192},
+                     {"messages", 192, 768},
+                     {"beside the right pane", 768, PaneWindow::R - 1},
+                     {"right pane", PaneWindow::R - 1, PaneWindow::W}};
+    for (int y = 0; y < std::min<long long>(rows, expected.h); ++y)
+      for (Zone& z : zones)
+        for (int x = z.x0; x < z.x1; ++x) {
+          uint32_t v;
+          std::memcpy(&v, &r.image[(size_t(y) * r.width + x) * 4], 4);
+          z.bad += (v & 0xFFFFFF) != (expected.at(x, y) & 0xFFFFFF);
+        }
+    std::string detail = counts(r) + fmt(", %d wrong%s, %lld rows (want %d); pixels that differ:", r.wrong, r.firstWrong.c_str(), rows, expected.h);
+    for (const Zone& z : zones) detail += fmt(" %s %lld,", z.name, z.bad);
+    detail.pop_back();
+    report(fmt("three panes, %s: both side panes exact to their borders, top and foot once", what),
+           r.wrong == 0 && rows == expected.h && zones[0].bad == 0 && zones[4].bad == 0, detail);
+    report(fmt("three panes, %s: the page beside them within its known limits", what),
+           r.wrong == 0 && rows == expected.h && zones[1].bad <= limits.left && zones[2].bad <= limits.messages &&
+               zones[3].bad <= limits.right,
+           detail + fmt(" (limits %lld, %lld, %lld)", limits.left, limits.messages, limits.right));
+  };
+  {
+    const PaneWindow win(77, 3000);
+    const int end = win.end();
+    // A person's scrolling that slows to a crawl over the last rows, as a
+    // smooth scroll does when it comes to rest: every row of the page then
+    // spends many frames under what sits at the top of the side panes.
+    std::vector<int> slowing = steps(0, end - 240, [&] { return rng.range(0, 99) < 85 ? rng.range(1, 9) : rng.range(30, 250); });
+    while (slowing.back() < end) slowing.push_back(std::min(end, slowing.back() + rng.range(1, 3)));
+    run(win, "wheel steps", steps(0, end, [&] { return rng.range(60, 160); }), {9700, 60, 40});
+    run(win, "a person's scrolling, slowing at the end", slowing, {10000, 56000, 2300});
+    run(win, "from the end up, wheel steps", steps(end, 0, [&] { return rng.range(60, 160); }), {8800, 1100, 560});
+    // The page rests halfway down, and while it rests a mark appears on the
+    // widget at the left pane's foot: the foot is drawn as the last screen
+    // shows it, with the mark.
+    std::vector<int> paused = steps(0, end, [&] { return rng.range(60, 160); });
+    const size_t half = paused.size() / 2;
+    paused.insert(paused.begin() + std::ptrdiff_t(half), 3, paused[half]);
+    run(win, "a mark appears at the left pane's foot while the page rests", paused, {9700, 60, 40}, half + 2);
+  }
+  {
+    // The left pane holds a list down its whole height: the list is in the
+    // image once, whole, where the first screen shows it (not cut where the
+    // input bar begins beside it), and only the window's edge under it is at
+    // the image's end.
+    const PaneWindow win(83, 3000, true);
+    run(win, "a list down the whole left pane, wheel steps", steps(0, win.end(), [&] { return rng.range(60, 160); }),
+        {10700, 1050, 40});
+  }
+  {
+    // Nothing pinned, and the page's margins empty but for what crosses them:
+    // a thin rule across the page, and a box in the left margin as bright as
+    // the page in another hue. Their columns look static to brightness in
+    // most frames; they are the page's, and stay.
+    const int W = 640, V = 400;
+    Image doc = columnPage(53, W, 3600, 200, 600, 160, 8, W - 8);
+    for (int x = 8; x < W - 8; ++x) doc.at(x, 1500) = 0xC8CCD0;
+    for (int y = 1800; y < 2100; ++y)
+      for (int x = 16; x < 120; ++x) doc.at(x, y) = 0xFFF5EB;  // R+2G+B as the page's F5F5F5
+    SceneSpec ss;
+    ss.width = W;
+    ss.height = V;
+    const Scene scene(doc, ss);
+    const Played r = play(scene, steps(0, doc.h - V, [&] { return rng.range(60, 160); }));
+    int firstBad = 0;
+    const long long bad = differing(r, pageRows(doc, 0, doc.h, W), {}, 0, &firstBad);
+    report("a rule and an equally bright box across empty margins: the page's, exact", r.wrong == 0 && bad == 0,
+           counts(r) + fmt(", %d wrong%s, %lld pixels differ (row %d)", r.wrong, r.firstWrong.c_str(), bad, firstBad));
   }
 }
 
@@ -3043,6 +3284,7 @@ int main() {
   testOffsets();
   testPinned();
   testPinnedColumns();
+  testStaticPanes();
   testChangesAndRecovery();
   testExcluded();
   testLive();

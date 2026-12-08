@@ -2889,6 +2889,17 @@ void ScrollTracker::closeMask() {
 }
 
 namespace {
+// Two pixels are one colour within this much per channel. Colour, not
+// brightness: in a dark window a pane, a box in it and the desktop behind the
+// window are as bright as the page and of other hues.
+constexpr int kStaticSame = 2;
+
+bool sameColour(uint32_t a, uint32_t b) {
+  for (int s = 0; s < 24; s += 8)
+    if (std::abs(int((a >> s) & 255u) - int((b >> s) & 255u)) > kStaticSame) return false;
+  return true;
+}
+
 // Following a loose part (#1538): it is where it was pinned while this share
 // of its textured cells shows what they showed there; it has moved to an
 // offset where this share does, over at least kLooseCells cells; a few rows
@@ -3447,6 +3458,8 @@ void ScrollTracker::applyExcluded() {
       }
     }
   }
+  if (exclEver_.size() != excl_.size()) exclEver_.assign(excl_.size(), 0);
+  for (size_t i = 0; i < excl_.size(); ++i) exclEver_[i] |= excl_[i];
   for (size_t i = 0; i < excl_.size(); ++i)
     if (excl_[i]) {
       pinned_[i] = stayed_[i] = wandering_[i] = wanderingPage_[i] = wanderingEdge_[i] = stillNow_[i] = 0;
@@ -3477,7 +3490,41 @@ void ScrollTracker::keepCopy(const FrameView& f, const Signature& cur, FrameCopy
     // where a loose part lies.
     for (size_t i = 0; i < copy.tag.size() && i < excl_.size(); ++i)
       if (excl_[i] || ghost_[i]) copy.tag[i] = 0;
+    copy.syncedAt = frameSerial_;
     return;
+  }
+  // The columns that may turn out to be static (drawStaticColumns) are kept
+  // whole: every block of them when the copy missed a placed frame, else only
+  // the blocks that changed since the frame placed before (few, or the column
+  // would not be static). Row by row, runs of neighbouring cells at once.
+  {
+    const bool current = copy.syncedAt != 0 && copy.syncedAt + 1 == frameSerial_;
+    for (int r = 0; r < R; ++r) {
+      const uint8_t* changed = &changedNow_[size_t(r) * C];
+      for (const auto& [first, past] : staticRuns_)
+        for (int c = first; c < past;) {
+          if (current && !changed[c]) {
+            ++c;
+            continue;
+          }
+          int e = c + 1;
+          while (e < past && (!current || changed[e])) ++e;
+          const int x0 = c * P, x1 = std::min(width_, e * P);
+          for (int y = r * BR; y < std::min(height_, (r + 1) * BR); ++y)
+            std::memcpy(&copy.px[(size_t(y) * width_ + x0) * 4], f.row(y) + size_t(x0) * 4, size_t(x1 - x0) * 4);
+          c = e;
+        }
+      // And the cell on either side of a run, whole: a pane's edge seldom
+      // falls on a cell's, and drawStaticColumns looks for it there.
+      for (const auto& [first, past] : staticRuns_)
+        for (const int c : {first - 1, past}) {
+          if (c < 0 || c >= C) continue;
+          const int x0 = c * P, x1 = std::min(width_, x0 + P);
+          for (int y = r * BR; y < std::min(height_, (r + 1) * BR); ++y)
+            std::memcpy(&copy.px[(size_t(y) * width_ + x0) * 4], f.row(y) + size_t(x0) * 4, size_t(x1 - x0) * 4);
+        }
+    }
+    copy.syncedAt = frameSerial_;
   }
   copy.bands.clear();
   for (int r = std::max(0, fromRow) / BR; r < R; ++r)
@@ -4284,6 +4331,13 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     pinPic_.assign(size_t(height_) * cells_, 0);
     pinTex_.assign(size_t(height_) * cells_, 0);
     bandPinned16_.assign(size_t(blockRowCount_) * B, 0);
+    staticCols_.resize(size_t(cells_));
+    std::iota(staticCols_.begin(), staticCols_.end(), 0);
+    staticRuns();
+    colChanged_.assign(size_t(cells_), 0);
+    colArrived_.assign(size_t(cells_), 0);
+    everChanged_.assign(size_t(height_) * cells_, 0);
+    changedNow_.assign(blocks, 0);
     store_->init(cells_, B);
     applyExcluded();
   }
@@ -4302,6 +4356,10 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     hintKnown_ = false;
   }
   if (!hasFrame_) {
+    firstCell_ = placedCell_ = cur.cell;
+    firstTint_.resize(size_t(height_) * cells_);
+    for (int y = 0; y < height_; ++y) tintRow(frame, y, &firstTint_[size_t(y) * cells_]);
+    placedTint_ = workTint_ = firstTint_;
     placeFrame(frame, cur, nullptr, 0, 0, r);
     prevIsLast_ = true;
     prevPos_ = 0;
@@ -4899,6 +4957,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   const long long prevLastPos = lastPos_;
   followPinned(cur, ref, d);
   learn(cur, ref, d);
+  noteStatic(frame, cur, d);
   placeFrame(frame, cur, &ref, d, pos, r);
   if (d != 0 && !viewMoved_ && !r.onHint) observeOnce(*last_, *work_, pos, prevLastPos, &cands, pick, false);
   if (!viewMoved_ && !r.onHint && hasDyn_) snapshotDynamic(frame, pos, *last_, *work_, d);
@@ -4911,6 +4970,290 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   settledAt_ = frameAt_;
   r.state = state_ = capped_ ? TrackState::Capped : TrackState::Following;
   return r;
+}
+
+// ------------------------------------------------------------------ static columns
+
+namespace {
+// A column is static while no more than this share of its cells ever changed
+// (a badge that appears, a clock: not something that comes to cover the
+// column, which the frames' votes decide as before), and the page's step
+// never brought anything to it.
+constexpr double kStaticShare = 0.05;
+// Placed pairs before any column is taken as static.
+constexpr int kStaticMinPairs = 3;
+// A static pane stretches where its longest run of plain rows is a real gap:
+// this many rows, or a twelfth of the frame (the empty rest of a pane between
+// its list and what is pinned at its foot, not the space between two entries
+// or two sections of the list).
+constexpr int kStaticGap = 48;
+// Without such a gap, what lies under the pane's lowest plain rows still goes
+// to the image's end when it is this thin (a border, the window's edge), or
+// lies wholly beside what is under the page (a status bar across the window).
+constexpr int kStaticTail = 8;
+}  // namespace
+
+// Two pixels of each cell of a row, mixed: its colour where the brightness says nothing.
+void ScrollTracker::tintRow(const FrameView& f, int y, uint32_t* out) const {
+  const int P = opts_.cellPx;
+  const uint8_t* row = f.row(y);
+  for (int c = 0; c < cells_; ++c) {
+    const int xa = std::min(width_ - 1, c * P + 1), xb = std::min(width_ - 1, c * P + (P > 5 ? 5 : P - 1));
+    out[c] = px(row + size_t(xa) * 4) * 0x01000193u ^ px(row + size_t(xb) * 4);
+  }
+}
+
+void ScrollTracker::staticRuns() {
+  staticRuns_.clear();
+  for (size_t k = 0; k < staticCols_.size();) {
+    size_t e = k + 1;
+    while (e < staticCols_.size() && staticCols_[e] == staticCols_[e - 1] + 1) ++e;
+    staticRuns_.emplace_back(staticCols_[k], staticCols_[e - 1] + 1);
+    k = e;
+  }
+}
+
+void ScrollTracker::noteStatic(const FrameView& f, const Signature& cur, int d) {
+  const int H = height_, C = cells_, BR = opts_.blockRows;
+  std::fill(changedNow_.begin(), changedNow_.end(), 0);
+  ++staticPairs_;
+  // A move of the whole view (a bar opening above the page) takes every pane
+  // with it: what is static then is left to the rules there were.
+  if (viewMoved_ && !staticOff_) {
+    staticOff_ = true;
+    staticCols_.clear();
+    staticRuns_.clear();
+  }
+  if (staticCols_.empty()) return;
+  // Changed: strictly, as "stayed" is judged. Arrived: a little wider, text
+  // that moved is drawn again with other antialiasing.
+  const unsigned strict = unsigned(opts_.cellTolerance) / 8, moved = unsigned(opts_.cellTolerance) / 4;
+  for (int y = 0; y < H; ++y) {
+    const size_t block = size_t(std::min(y / BR, blockRowCount_ - 1)) * C;
+    const bool there = d != 0 && y + d >= 0 && y + d < H;
+    const size_t at = size_t(y) * C, src = there ? size_t(y + d) * C : at;
+    const size_t srcBlock = there ? size_t(std::min((y + d) / BR, blockRowCount_ - 1)) * C : block;
+    const uint16_t* a = cur.cellRow(y);
+    const uint16_t* b = &placedCell_[at];
+    const uint16_t* from = &placedCell_[src];
+    uint32_t* tint = &workTint_[at];
+    const uint8_t* row = f.row(y);
+    const int P = opts_.cellPx, xb = P > 5 ? 5 : P - 1;
+    for (const int c : staticCols_)
+      tint[c] = px(row + size_t(std::min(width_ - 1, c * P + 1)) * 4) * 0x01000193u ^
+                px(row + size_t(std::min(width_ - 1, c * P + xb)) * 4);
+    const uint32_t* was = &placedTint_[at];
+    const uint32_t* fromTint = &placedTint_[src];
+    uint8_t* ever = &everChanged_[at];
+    for (const int c : staticCols_) {
+      const bool bright = absDiff(a[c], b[c]) > strict;
+      if ((!bright && tint[c] == was[c]) || excl_[block + size_t(c)]) continue;
+      changedNow_[block + size_t(c)] = 1;
+      if (!ever[c]) {
+        ever[c] = 1;
+        ++colChanged_[size_t(c)];
+      }
+      // Arrived: it shows something the first frame did not show here, which
+      // the frame before showed a step away, in a cell that looked otherwise
+      // than this one did (else nothing says it came from there).
+      if (!there || excl_[srcBlock + size_t(c)] || absDiff(a[c], from[c]) > moved) continue;
+      if (absDiff(a[c], firstCell_[at + size_t(c)]) <= strict && tint[c] == firstTint_[at + size_t(c)]) continue;
+      if (absDiff(from[c], b[c]) > strict || (tint[c] == fromTint[c] && fromTint[c] != was[c])) colArrived_[size_t(c)] = 1;
+    }
+  }
+  placedCell_ = cur.cell;
+  placedTint_.swap(workTint_);
+  const uint32_t most = uint32_t(kStaticShare * H);
+  const size_t before = staticCols_.size();
+  std::erase_if(staticCols_, [&](int c) { return colChanged_[size_t(c)] > most || colArrived_[size_t(c)]; });
+  if (staticCols_.size() != before) staticRuns();
+}
+
+// The static columns, drawn over whatever the votes and the fills left in
+// them, run by run of neighbouring columns (a pane). The pane's plain row is
+// each pixel column's commonest colour over the rows the page moves through,
+// in the topmost and the bottommost frame (a border down the pane's side is
+// its own column's colour; a column with no colour in most of its rows, a
+// picture's, takes the pane's). The seam is where the pane's longest run of
+// plain rows ends: what is above it is drawn at the image's top as the topmost
+// frame shows it, what is under it (a widget pinned at the pane's foot, the
+// window's edge) at the image's end as the bottommost frame shows it, and the
+// plain row between. A pane with no such gap (a list down its whole height) is
+// at the top, as the first screen shows it, over its plain row; only what is
+// thin at its foot, or lies beside what is under the page, goes to the end.
+void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
+  const int C = cells_, R = blockRowCount_, P = opts_.cellPx, BR = opts_.blockRows, H = height_, W = width_;
+  if (staticOff_ || staticCols_.empty() || int(staticCols_.size()) == C || staticPairs_ < kStaticMinPairs) return;
+  const FrameCopy& top = topCopy_;
+  const FrameCopy& bot = bottomCopy_;
+  if (!top.syncedAt || !bot.syncedAt || bot.pos <= top.pos) return;
+  // The columns the page was proved to move in (never static, whatever their
+  // cells did), and the rows of the screen it moves through: those in which
+  // a pair proved it in two such columns or more. (learn's votes never reach
+  // the rows a step away from the frame's far edge; compose's proofs mark
+  // both ends of a move.)
+  int g0 = R, g1 = -1;
+  std::vector<uint8_t> pageCol(static_cast<size_t>(C), 0);
+  for (int i = 0; i < R * C; ++i)
+    if (pageMoved_[size_t(i)]) pageCol[size_t(i % C)] = 1;
+  for (int r = 0; r < R; ++r) {
+    int proved = 0;
+    for (int c = 0; c < C; ++c) proved += pageCol[size_t(c)] && (proofAt_[size_t(r) * C + c] || pageMoved_[size_t(r) * C + c]);
+    if (proved < 2) continue;
+    g0 = std::min(g0, r);
+    g1 = std::max(g1, r);
+  }
+  if (g1 < 0) return;
+  const int y0 = g0 * BR, y1 = std::min(H, (g1 + 1) * BR);
+  const int gap = std::max(kStaticGap, H / 12);
+  const auto at = [&](const FrameCopy& copy, int x, int y) { return px(&copy.px[(size_t(y) * W + size_t(x)) * 4]); };
+  // Not what the excluded rectangle ever covered (put.gd's own bar, wherever it lay).
+  const auto excluded = [&](int x, int y) { return exclEver_[size_t(std::min(y / BR, R - 1)) * C + size_t(x / P)] != 0; };
+  std::vector<uint32_t> bg, column;
+  std::vector<uint8_t> sure, plain(static_cast<size_t>(H)), bgRow, buf;
+  for (size_t k = 0; k < staticCols_.size();) {
+    if (pageCol[size_t(staticCols_[k])]) {
+      ++k;
+      continue;
+    }
+    size_t e = k + 1;
+    while (e < staticCols_.size() && staticCols_[e] == staticCols_[e - 1] + 1 && !pageCol[size_t(staticCols_[e])]) ++e;
+    const int c0 = staticCols_[k], c1 = staticCols_[e - 1] + 1;
+    k = e;
+    // The pane's own edge, inside the cell beside the run: the pixel columns
+    // there, from the run outwards, that show the same in both frames at
+    // every row and are not the page's colour in most of them (the last
+    // pixels of a pane and the border down its side, not the page's margin).
+    int x0 = c0 * P, x1 = std::min(W, c1 * P);
+    {
+      const auto paneColumn = [&](int x) {
+        int rows = 0, page = 0;
+        for (int y = 0; y < H; ++y) {
+          if (excluded(x, y)) continue;
+          const uint32_t v = at(top, x, y);
+          if (!sameColour(v, at(bot, x, y))) return false;
+          ++rows;
+          page += sameColour(v, pageColour_);
+        }
+        return rows > 0 && 2 * page < rows;
+      };
+      for (int x = c0 * P - 1; c0 > 0 && x >= (c0 - 1) * P && paneColumn(x); --x) x0 = x;
+      for (int x = c1 * P; c1 < C && x < std::min(W, (c1 + 1) * P) && paneColumn(x); ++x) x1 = x + 1;
+    }
+    const int n = x1 - x0;
+    // The pane's plain row.
+    bg.assign(static_cast<size_t>(n), 0);
+    sure.assign(static_cast<size_t>(n), 0);
+    std::unordered_map<uint32_t, long long> paneCount;
+    for (int x = x0; x < x1; ++x) {
+      column.clear();
+      for (int y = y0; y < H; ++y) {
+        if (excluded(x, y)) continue;
+        column.push_back(at(top, x, y));
+        column.push_back(at(bot, x, y));
+      }
+      if (column.empty()) continue;
+      std::sort(column.begin(), column.end());
+      size_t best = 0, run = 0;
+      for (size_t i = 0; i < column.size();) {
+        size_t j = i;
+        while (j < column.size() && column[j] == column[i]) ++j;
+        if (j - i > run) {
+          run = j - i;
+          best = i;
+        }
+        i = j;
+      }
+      bg[size_t(x - x0)] = column[best];
+      sure[size_t(x - x0)] = 2 * run >= column.size();
+      if (sure[size_t(x - x0)]) paneCount[column[best]] += static_cast<long long>(run);
+    }
+    uint32_t pane = pageColour_;
+    long long paneBest = 0;
+    for (const auto& [colour, count] : paneCount)
+      if (count > paneBest || (count == paneBest && colour < pane)) {
+        paneBest = count;
+        pane = colour;
+      }
+    // A pane with no colour of its own in any column (a picture down its
+    // whole height) is left as it was drawn.
+    if (paneBest == 0) continue;
+    for (int i = 0; i < n; ++i)
+      if (!sure[size_t(i)]) bg[size_t(i)] = pane;
+    // Its plain rows: the plain row itself in both frames, but for two pixels
+    // in a hundred (the desktop beside the window, a pixel or two wide).
+    const int allowed = std::max(2, n / 50);
+    for (int y = y0; y < H; ++y) {
+      int off = 0;
+      for (int x = x0; x < x1 && off <= allowed; ++x) {
+        if (excluded(x, y)) continue;
+        off += !sameColour(at(top, x, y), bg[size_t(x - x0)]) || !sameColour(at(bot, x, y), bg[size_t(x - x0)]);
+      }
+      plain[size_t(y)] = off <= allowed;
+    }
+    // The seam: the end of the pane's longest run of plain rows when that is
+    // a real gap (the lowest of equals). Else the end of its lowest plain rows
+    // when what lies under them is thin, or lies wholly beside what is under
+    // the page (the pane's part of a status bar goes down with the rest of
+    // it). Else the frame's end: the whole pane at the top, once.
+    int seam = H;
+    {
+      int best = 0, bestEnd = H, lowestEnd = -1;
+      for (int y = y0; y < H;) {
+        if (!plain[size_t(y)]) {
+          ++y;
+          continue;
+        }
+        int e2 = y;
+        while (e2 < H && plain[size_t(e2)]) ++e2;
+        if (e2 - y >= best) {
+          best = e2 - y;
+          bestEnd = e2;
+        }
+        lowestEnd = e2;
+        y = e2;
+      }
+      if (best >= gap) seam = bestEnd;
+      else if (lowestEnd >= 0 && H - lowestEnd <= std::max(kStaticTail, H - y1)) seam = lowestEnd;
+    }
+    // But what the rules for pinned parts already draw at the image's end in
+    // these columns (a box floating over the pane's foot, a widget there, the
+    // window's edge) goes there here too, whole: the seam is the top of the
+    // highest such part, moved up over what is not plain right above it (the
+    // widget's own plain top, a box's shadow) where plain rows are near.
+    {
+      int firstFoot = R;
+      for (int c = c0; c < c1; ++c)
+        for (int r = 0; r < firstFoot; ++r)
+          if (anchored[size_t(r) * C + c] == 2) firstFoot = r;
+      if (firstFoot < R && firstFoot * BR > y0) {
+        seam = firstFoot * BR;
+        int up = seam;
+        const int reach = std::max(2 * BR, H / 16);
+        while (up > y0 && seam - up < reach && !plain[size_t(up - 1)]) --up;
+        if (up > y0 && plain[size_t(up - 1)]) seam = up;
+      }
+    }
+    bgRow.resize(size_t(n) * 4);
+    buf.resize(size_t(n) * 4);
+    for (int i = 0; i < n; ++i) std::memcpy(&bgRow[size_t(i) * 4], &bg[size_t(i)], 4);
+    for (long long p = top_; p < bottom_; ++p) {
+      const long long yt = p - top.pos, yb = p - bot.pos;
+      const FrameCopy* from = yt < seam ? &top : yb >= seam ? &bot : nullptr;
+      const long long y = from == &top ? yt : yb;
+      if (!from || y < 0 || y >= H) {
+        canvas_.writeSpan(p, x0, x1, bgRow.data());
+        continue;
+      }
+      std::memcpy(buf.data(), &from->px[(size_t(y) * W + size_t(x0)) * 4], size_t(n) * 4);
+      for (int c = x0 / P; c <= (x1 - 1) / P; ++c)
+        if (exclEver_[size_t(std::min(int(y) / BR, R - 1)) * C + size_t(c)]) {
+          const int a = std::max(x0, c * P) - x0, b = std::min(x1, (c + 1) * P) - x0;
+          std::memcpy(&buf[size_t(a) * 4], &bgRow[size_t(a) * 4], size_t(b - a) * 4);
+        }
+      canvas_.writeSpan(p, x0, x1, buf.data());
+    }
+  }
 }
 
 // ------------------------------------------------------------------ finish
@@ -5518,6 +5861,13 @@ TrackTotals ScrollTracker::finish() {
       canvas_.writeSpan(p, x0, x1, &fill[size_t(x0) * 4]);
       c = e;
     }
+  {
+    // Per block of a pinned part, where its rules draw it: 1 at the image's top, 2 at its end.
+    std::vector<uint8_t> anchored(size_t(R) * C, 0);
+    for (size_t i = 0; i < anchored.size(); ++i)
+      if (label[i] >= 0) anchored[i] = topAnchored[size_t(label[i])] ? 1 : 2;
+    drawStaticColumns(anchored);
+  }
   return totals_;
 }
 
