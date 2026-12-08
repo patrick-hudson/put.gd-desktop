@@ -6057,15 +6057,18 @@ TrackTotals ScrollTracker::finish() {
   for (size_t i = 0; i < parts.size(); ++i) groupTop[size_t(find(int(i)))] = std::min(groupTop[size_t(find(int(i)))], parts[i].r0);
   std::vector<uint8_t> topAnchored(parts.size());
   for (size_t i = 0; i < parts.size(); ++i) topAnchored[i] = groupTop[size_t(find(int(i)))] * BR * 2 < height_;
-  // A pinned thing is in the image as its parts' boxes of blocks, so that the
-  // ragged edge of a side bar's list (an item's text a block longer than the
-  // mask) comes with it, and the flat rows between two of its parts one above
-  // the other, in the columns both span (a side bar's list with flat rows
-  // between its items). Inside the screen that shows it once, the rest of
-  // those boxes is what that screen showed there. Not the group's bounding
-  // box: a group shaped like an L (a topic bar joined to the top of a side
-  // bar, the side bar's foot far below) would take in all the page beside
-  // the side bar, and the first screen's bar under the page with it (#2458).
+  // A pinned thing is in the image as rectangles of blocks. The narrow parts
+  // of a group that share columns (a side bar's list, under a third of the
+  // width as above) are one rectangle, their bounding box, so that the
+  // ragged edge of the list (an item's text a block longer than the mask)
+  // and the flat rows between its items come with it. A wide part (a bar
+  // across the page) is its own box, and between two parts of the group one
+  // above the other so are the flat rows, in the columns both span. Inside
+  // the screen that shows it once, the rest of those rectangles is what that
+  // screen showed there. Not the group's bounding box: a group shaped like an
+  // L (a topic bar joined to the top of a side bar, the side bar's foot far
+  // below) would take in all the page beside the side bar under the topic
+  // bar, and the first screen's bar under the page with it (#2458).
   std::vector<int> boxOf(size_t(R) * C, -1);
   {
     for (size_t i = 0; i < parts.size(); ++i)
@@ -6078,11 +6081,44 @@ TrackTotals ScrollTracker::finish() {
         for (int c = std::max(0, c0 - 1); c <= std::min(C - 1, c1 + 1); ++c)
           if (boxOf[size_t(r) * C + c] < 0) boxOf[size_t(r) * C + c] = g;
     };
+    const auto narrow = [&](const Part& part) { return (part.c1 - part.c0 + 1) * 3 < C; };
     std::vector<std::vector<size_t>> members(parts.size());
     for (size_t i = 0; i < parts.size(); ++i) members[size_t(find(int(i)))].push_back(i);
     for (size_t g = 0; g < members.size(); ++g) {
       std::vector<size_t>& m = members[g];
+      if (m.empty()) continue;
       std::sort(m.begin(), m.end(), [&](size_t a, size_t b) { return parts[a].r0 < parts[b].r0; });
+      // The narrow parts, in runs that share columns: one bounding box each.
+      std::vector<Part> lists;
+      for (size_t k = 0; k < m.size(); ++k) {
+        const Part& part = parts[m[k]];
+        if (!narrow(part)) continue;
+        int into = -1;
+        for (size_t j = 0; j < lists.size(); ++j) {
+          if (part.c0 > lists[j].c1 || part.c1 < lists[j].c0) continue;
+          if (into < 0) {
+            into = int(j);
+          } else {  // it joins two runs
+            lists[size_t(into)].c0 = std::min(lists[size_t(into)].c0, lists[j].c0);
+            lists[size_t(into)].c1 = std::max(lists[size_t(into)].c1, lists[j].c1);
+            lists[size_t(into)].r0 = std::min(lists[size_t(into)].r0, lists[j].r0);
+            lists[size_t(into)].r1 = std::max(lists[size_t(into)].r1, lists[j].r1);
+            lists[j].r1 = -1;  // emptied
+            lists[j].c0 = 1 << 30;
+          }
+        }
+        if (into < 0) {
+          into = int(lists.size());
+          lists.push_back({});
+        }
+        Part& list = lists[size_t(into)];
+        list.r0 = std::min(list.r0, part.r0);
+        list.r1 = std::max(list.r1, part.r1);
+        list.c0 = std::min(list.c0, part.c0);
+        list.c1 = std::max(list.c1, part.c1);
+      }
+      for (const Part& list : lists)
+        if (list.r1 >= 0) box(list.r0, list.r1, list.c0, list.c1, int(g));
       // The part that reaches lowest so far, and the next one that starts under it.
       size_t low = 0;
       for (size_t k = 0; k < m.size(); ++k) {
