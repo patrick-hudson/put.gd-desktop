@@ -222,7 +222,7 @@ private slots:
    Operation refused;refused.id="operation-refused";refused.action="files";refused.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);refused.settings=settings.snapshot();
    refused.error=ruleRefusal({"files_rejected","gone.txt was moved or deleted. Select it again from where it is now.",{{"selected",QJsonObject{{"count",1}}}}});
    refused.restore(OperationState::Failed);QVERIFY(!ledger.saveOperation(refused));
-   Operation cancelled;cancelled.id="operation-cancelled";cancelled.action="region";cancelled.created=QDateTime::currentDateTimeUtc().addSecs(-30).toString(Qt::ISODateWithMs);cancelled.settings=settings.snapshot();
+   Operation cancelled;cancelled.id="operation-cancelled";cancelled.action="region";cancelled.created=QDateTime::currentDateTimeUtc().addDays(-1).toString(Qt::ISODateWithMs);cancelled.settings=settings.snapshot();
    cancelled.cancelled=true;cancelled.restore(OperationState::Cancelled);QVERIFY(!ledger.saveOperation(cancelled));}
   HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow window(fixture.session);window.show();
   auto* list=window.findChild<QListView*>("historyList");auto* model=qobject_cast<HistoryModel*>(list->model());PUTGD_TRY_COMPARE(model->rowCount(),2);
@@ -238,6 +238,9 @@ private slots:
   PUTGD_TRY_COMPARE(categories->item(0)->data(Ui::NavigationDelegate::TrailingRole).toString(),QString("3"));
   PUTGD_TRY_COMPARE(window.findChild<QWidget*>("historyCount")->accessibleName(),QString("3 items"));
   PUTGD_TRY_COMPARE(window.findChild<QLabel*>("historyPagePosition")->accessibleName(),QString("Items 1–3 of 3"));
+  // On a day no file shows, it still has its day's count (S15).
+  const auto dayOf=[&](const QString& id){for(int row=0;row<model->rowCount();++row)if(model->record(row)["id"].toString()==id)return model->index(row).data(HistoryModel::DayCountRole).toString();return QString("missing");};
+  PUTGD_TRY_COMPARE(dayOf("operation:operation-cancelled"),QString("1 item"));
   include->setChecked(false);PUTGD_TRY_COMPARE(model->rowCount(),2);
   PUTGD_TRY_COMPARE(categories->item(0)->data(Ui::NavigationDelegate::TrailingRole).toString(),QString("2"));
   PUTGD_TRY_COMPARE(window.findChild<QWidget*>("historyCount")->accessibleName(),QString("2 items"));
