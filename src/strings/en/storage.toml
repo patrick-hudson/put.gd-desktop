@@ -3826,3 +3826,936 @@ context = "Message text from src/storage/dav/DavWorkerMain.cpp."
 [storage.transport.the_transfer_stalled]
 text = "the transfer stalled"
 context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.common.cancelled]
+text = "Cancelled."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.couldnt_generate_secure_oauth_sign]
+text = "Couldn't generate secure OAuth sign-in parameters."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.couldnt_read_the_staged_file]
+text = "Couldn't read the staged file during reconciliation."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.couldnt_read_the_upload_file]
+text = "Couldn't read the upload file."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.enter_a_valid_folder_name]
+text = "Enter a valid folder name (1–255 UTF-8 bytes, without slashes or control characters)."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.found_2]
+text = "Not found"
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.in_to_put_gd]
+text = "Signed in to put.gd"
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.in_to_put_gd_you]
+text = "Signed in to put.gd — you can close this tab."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.invalid_host]
+text = "Invalid host"
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.invalid_request]
+text = "Invalid request"
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.invalid_upload_filename_publication_id]
+text = "Invalid upload filename or publication ID."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.method_allowed_2]
+text = "Method not allowed"
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.please_restart_sign_in_in]
+text = "Please restart sign-in in put.gd."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.request_timed_out]
+text = "Request timed out."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.response_exceeded_size_limit]
+text = "Response exceeded size limit."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.sign_in_check_failed]
+text = "Sign-in check failed"
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.sign_in_completed]
+text = "Sign-in not completed"
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.sign_in_incomplete]
+text = "Sign-in incomplete"
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.sign_in_link_didnt_match]
+text = "This sign-in link didn't match the active request. Return to put.gd and try again."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.the_staged_file_changed_before]
+text = "The staged file changed before upload."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.to_put_gd_to_finish]
+text = "Return to put.gd to finish signing in."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.common.too_many_requests_2]
+text = "Too many requests"
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.a_dropbox_link_already_exists]
+text = "A Dropbox link already exists for this file, but it isn't a public share link matching this upload. Inspect sharing in Dropbox."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.a_file_folder_with_that]
+text = "A file or folder with that name already exists in your Dropbox App folder."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.a_file_with_that_name]
+text = "A file with that name already exists in the selected Dropbox folder."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.a_matching_file_already_exists]
+text = "A matching file already exists in Dropbox, but Dropbox doesn't carry publication ownership metadata to prove it came from this upload. Check Dropbox before retrying."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.another_dropbox_share_link_is]
+text = "Another Dropbox share link is active on this file. Inspect sharing directly in Dropbox."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.app_folder_apps_put_gd]
+text = "App folder (/Apps/put.gd)"
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.cancelled_requests_already_sent_to]
+text = "Cancelled. Requests already sent to Dropbox may still have taken effect."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_check_the_progress_of]
+text = "Couldn't check the progress of the unfinished Dropbox upload."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_check_the_selected_dropbox]
+text = "Couldn't check the selected Dropbox folder."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_check_whether_a_file]
+text = "Couldn't check whether a file with that name already exists in Dropbox."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_check_whether_the_upload]
+text = "Couldn't check whether the upload reached Dropbox."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_confirm_revoking_the_test]
+text = "Couldn't confirm revoking the test share link in Dropbox."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_confirm_that_the_dropbox]
+text = "Couldn't confirm that the Dropbox file revision remained unchanged."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_confirm_whether_dropbox_created]
+text = "Couldn't confirm whether Dropbox created the share link."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_confirm_whether_dropbox_finished]
+text = "Couldn't confirm whether Dropbox finished committing the upload."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_create_the_folder_in]
+text = "Couldn't create the folder in Dropbox."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_exchange_the_dropbox_authorization]
+text = "Couldn't exchange the Dropbox authorization code for tokens. Check your App key and try again."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_inspect_the_file_in]
+text = "Couldn't inspect the file in Dropbox."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_list_dropbox_share_links]
+text = "Couldn't list Dropbox share links for this file."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_list_folders_in_your]
+text = "Couldn't list folders in your Dropbox App folder."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_open_any_local_callback]
+text = "Couldn't open any local callback port (127.0.0.1:45821–45824) for Dropbox sign-in. Close conflicting apps or another sign-in attempt and try again."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_reach_dropbox_check_your]
+text = "Couldn't reach Dropbox. Check your connection and try again."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_reach_dropboxs_token_service]
+text = "Couldn't reach Dropbox's token service to refresh sign-in. Check your connection and try again."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_read_dropbox_account_information]
+text = "Couldn't read Dropbox account information."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_refresh_dropbox_sign_in]
+text = "Couldn't refresh Dropbox sign-in. Try again."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_revoke_dropbox_access_on]
+text = "Couldn't revoke Dropbox access on Dropbox's servers."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_revoke_dropbox_access_without]
+text = "Couldn't revoke Dropbox access without a refresh token."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_revoke_the_dropbox_share]
+text = "Couldn't revoke the Dropbox share link."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_start_the_resumable_dropbox]
+text = "Couldn't start the resumable Dropbox upload."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_the_synthetic_test_file]
+text = "Couldn't delete the synthetic test file from Dropbox."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_upload_the_test_file]
+text = "Couldn't upload the test file to Dropbox."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_verify_that_the_dropbox]
+text = "Couldn't verify that the Dropbox share link was revoked."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_verify_the_file_in]
+text = "Couldn't verify the file in Dropbox."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_verify_the_file_in_2]
+text = "Couldn't verify the file in Dropbox before deleting."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.couldnt_verify_the_share_link]
+text = "Couldn't verify the public share link on the test file, so it wasn't revoked."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_access_scope_was_reduced]
+text = "Dropbox access scope was reduced. Select Sign in again… in Destinations."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_created_a_non_share]
+text = "Dropbox created a non-public share link that couldn't be confirmed revoked. Inspect sharing directly in Dropbox."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_didnt_advance_the_resumable]
+text = "Dropbox didn't advance the resumable upload. Try again."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_didnt_allow_a_share]
+text = "Dropbox didn't allow a public share link for this file (your account or team policy may restrict public links)."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_didnt_an_authorization_code]
+text = "Dropbox didn't return an authorization code. You can close this tab and try again in put.gd."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_didnt_an_offline_refresh]
+text = "Dropbox didn't return an offline refresh token. Disconnect put.gd in Dropbox Settings → Connected apps and sign in again."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_didnt_create_a_share]
+text = "Dropbox didn't create a public share link for the test file."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_rate_limit_reached_wait]
+text = "Dropbox rate limit reached. Wait a moment and try again."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_refused_action_the_in]
+text = "Dropbox refused this action for the signed-in account or folder."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_refused_the_resumable_upload]
+text = "Dropbox refused the resumable upload."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_refused_the_upload]
+text = "Dropbox refused the upload."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_refused_to_commit_the]
+text = "Dropbox refused to commit the upload."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_refused_to_create_a]
+text = "Dropbox refused to create a public share link for this file."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_refused_to_create_a_2]
+text = "Dropbox refused to create a public share link for the test file."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_refused_to_the_file]
+text = "Dropbox refused to delete the file."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_rejected_the_access_token]
+text = "Dropbox rejected the access token."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_rejected_the_access_token_2]
+text = "Dropbox rejected the access token while resuming upload."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_rejected_the_access_token_3]
+text = "Dropbox rejected the access token during upload."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_rejected_the_conditional_because]
+text = "Dropbox rejected the conditional delete because the file's revision changed since upload."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_reported_a_different_content]
+text = "Dropbox reported a different content_hash than what was uploaded."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_reported_an_existing_share]
+text = "Dropbox reported an existing share link for the test file, but put.gd couldn't verify its identity, so it wasn't revoked."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_reported_an_unexpected_offset]
+text = "Dropbox reported an unexpected offset when finishing the upload."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_reported_more_share_links]
+text = "Dropbox reported more share links without providing a pagination cursor."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_reports_a_share_link]
+text = "Dropbox reports a share link that put.gd didn't record. Inspect sharing directly in Dropbox."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_returned_a_malformed_share]
+text = "Dropbox returned a malformed share-link listing response."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_returned_a_share_link]
+text = "Dropbox returned a share link whose file identity doesn't match this upload."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_returned_a_share_link_2]
+text = "Dropbox returned a share link for a different file version. Inspect sharing in Dropbox."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_returned_an_incomplete_folder]
+text = "Dropbox returned an incomplete folder creation response."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_returned_an_invalid_resume]
+text = "Dropbox returned an invalid resume offset while probing an unfinished upload."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_returned_an_invalid_resume_2]
+text = "Dropbox returned an invalid resume offset."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_returned_an_invalid_share]
+text = "Dropbox returned an invalid share-link entry."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_returned_an_invalid_share_2]
+text = "Dropbox returned an invalid share link response."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_returned_an_unexpected_incomplete]
+text = "Dropbox returned an unexpected or incomplete file metadata response."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_returned_no_access_token]
+text = "Dropbox returned no access token."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_returned_no_upload_session]
+text = "Dropbox returned no upload session ID."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_returned_no_valid_account]
+text = "Dropbox returned no valid account identity."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_returned_non_file_metadata]
+text = "Dropbox returned non-file metadata for an uploaded file."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_returned_too_many_shared]
+text = "Dropbox returned too many shared-link pages to verify sharing state."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_sign_in_didnt_complete]
+text = "Dropbox sign-in didn't complete. Try again."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_sign_in_didnt_grant]
+text = "Dropbox sign-in didn't grant all required App folder permissions. Allow access and try again."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_sign_in_expired_was]
+text = "Dropbox sign-in expired or was revoked. Select Sign in again… in Destinations."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_sign_in_is_missing]
+text = "Dropbox sign-in is missing a required permission. Select Sign in again… in Destinations."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_sign_in_timed_out]
+text = "Dropbox sign-in timed out before completing in your browser. Select Sign in with Dropbox… to try again."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_sign_in_was_cancelled]
+text = "Dropbox sign-in was cancelled — you can close this tab."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_sign_in_was_cancelled_2]
+text = "Dropbox sign-in was cancelled or denied."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_still_reports_the_share]
+text = "Dropbox still reports the share link as active. Try revoking again."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_storage_quota_is_full]
+text = "Dropbox storage quota is full. Free up space in Dropbox and try again."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropbox_uploads_dont_overwrite_an]
+text = "Dropbox uploads don't overwrite an existing file by name."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.dropboxs_token_service_returned_no]
+text = "Dropbox's token service returned no access token."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.generated_dropbox_sign_in_url]
+text = "Generated Dropbox sign-in URL failed validation."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.in_to_dropbox]
+text = "Not signed in to Dropbox."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.invalid_dropbox_file_name]
+text = "Invalid Dropbox file name."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.invalid_dropbox_folder_path]
+text = "Invalid Dropbox folder path."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.invalid_parent_folder_path]
+text = "Invalid parent folder path."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.missing_filename_publication_id_reconciliation]
+text = "Missing filename or publication ID for reconciliation."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.put_gd_has_no_recorded]
+text = "put.gd has no recorded Dropbox share link URL for this item. Inspect the link first or change sharing in Dropbox."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.put_gds_recorded_share_link]
+text = "put.gd's recorded share link is gone, but another share link is still active in Dropbox."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.receipt_is_missing_an_immutable]
+text = "Receipt is missing an immutable Dropbox file ID."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.receipt_is_missing_an_immutable_2]
+text = "Receipt is missing an immutable Dropbox file ID or revision."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.receipt_is_missing_immutable_dropbox]
+text = "Receipt is missing immutable Dropbox file identity or revision."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.revoked_put_gds_share_link]
+text = "Revoked put.gd's share link, but another share link is still active on this file in Dropbox."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.the_dropbox_file_folder_was]
+text = "The Dropbox file or folder was not found."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.the_dropbox_share_link_wasnt]
+text = "The Dropbox share link wasn't reachable without signing in."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.the_dropbox_upload_didnt_finish]
+text = "The Dropbox upload didn't finish cleanly."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.the_file_in_dropbox_changed]
+text = "The file in Dropbox changed since upload."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.the_file_in_dropbox_changed_2]
+text = "The file in Dropbox changed since upload, so put.gd didn't delete it."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.the_recorded_dropbox_share_link]
+text = "The recorded Dropbox share link is still active but is not public. Revoke it or inspect sharing directly in Dropbox."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.the_resumable_dropbox_upload_was]
+text = "The resumable Dropbox upload was interrupted. Retry to resume."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.the_selected_dropbox_folder_was]
+text = "The selected Dropbox folder was deleted or moved. Choose another folder or create a new one in Destinations."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.the_selected_dropbox_path_is]
+text = "The selected Dropbox path is not a folder. Choose another folder or create a new one in Destinations."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.the_uploaded_file_is_no]
+text = "The uploaded file is no longer in Dropbox."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.too_many_unexpected_callback_requests]
+text = "Too many unexpected callback requests during Dropbox sign-in. Try again."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.unknown_dropbox_helper_method]
+text = "Unknown Dropbox helper method."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.unknown_dropbox_share_action]
+text = "Unknown Dropbox share action."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.dropbox_worker_main.upload_receipt_is_missing_the]
+text = "This upload receipt is missing the immutable Dropbox file ID and revision required for safe deletion."
+context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+
+[storage.gdrive_worker_main.a_file_with_that_name]
+text = "A file with that name already exists in the selected Google Drive folder."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.another_sharing_permission_is_still]
+text = "Another public sharing permission is still active on this file in Google Drive. Inspect sharing directly in Google Drive."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.appproperties_has_key_publication_property]
+text = "appProperties has { key='%{publication_property_key}' and value='%{publication_id}' } and trashed = false"
+params = {publication_property_key = "string", publication_id = "string"}
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.cancelled_requests_already_sent_to]
+text = "Cancelled. Requests already sent to Google Drive may still have taken effect."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.choose_an_upload_folder_create]
+text = "Choose an upload folder or create one in Destinations first."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_cancel_the_unfinished_resumable]
+text = "Couldn't cancel the unfinished resumable upload in Google Drive."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_check_the_progress_of]
+text = "Couldn't check the progress of the unfinished Google Drive upload."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_check_the_selected_google]
+text = "Couldn't check the selected Google Drive folder."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_check_whether_a_file]
+text = "Couldn't check whether a file with that name already exists in Google Drive."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_check_whether_the_upload]
+text = "Couldn't check whether the upload reached Google Drive."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_confirm_the_synthetic_test]
+text = "Couldn't confirm the synthetic test file before deleting it."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_confirm_whether_google_drive]
+text = "Couldn't confirm whether Google Drive created the share link."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_create_the_folder_in]
+text = "Couldn't create the folder in Google Drive."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_exchange_the_google_authorization]
+text = "Couldn't exchange the Google authorization code for tokens. Check your OAuth client settings and try again."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_inspect_the_file_in]
+text = "Couldn't inspect the file in Google Drive."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_list_google_drive_folders]
+text = "Couldn't list Google Drive folders."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_open_a_local_callback]
+text = "Couldn't open a local callback port for Google sign-in."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_reach_google_drive_check]
+text = "Couldn't reach Google Drive. Check your connection and try again."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_reach_googles_token_service]
+text = "Couldn't reach Google's token service to refresh sign-in. Check your connection and try again."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_read_google_drive_account]
+text = "Couldn't read Google Drive account information."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_read_google_drive_sharing]
+text = "Couldn't read Google Drive sharing permissions."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_refresh_google_drive_sign]
+text = "Couldn't refresh Google Drive sign-in. Try again."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_revoke_google_drive_access]
+text = "Couldn't revoke Google Drive access on Google's servers."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_revoke_the_google_drive]
+text = "Couldn't revoke the Google Drive share link."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_start_a_resumable_upload]
+text = "Couldn't start a resumable upload test in Google Drive."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_start_the_resumable_google]
+text = "Couldn't start the resumable Google Drive upload."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_the_synthetic_test_file]
+text = "Couldn't delete the synthetic test file from Google Drive."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_upload_the_test_file]
+text = "Couldn't upload the test file to Google Drive."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_verify_that_the_google]
+text = "Couldn't verify that the Google Drive share link was removed."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_verify_that_the_selected]
+text = "Couldn't verify that the selected Google Drive folder is private before uploading."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_verify_that_the_selected_2]
+text = "Couldn't verify that the selected Google Drive folder is private before testing."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_verify_the_file_in]
+text = "Couldn't verify the file in Google Drive."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_verify_the_file_in_2]
+text = "Couldn't verify the file in Google Drive before deleting."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.couldnt_verify_the_share_permission]
+text = "Couldn't verify the public share permission on the test file."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.generated_google_sign_in_url]
+text = "Generated Google sign-in URL failed validation."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_didnt_an_authorization_code]
+text = "Google didn't return an authorization code. You can close this tab and try again in put.gd."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_didnt_an_offline_refresh]
+text = "Google didn't return an offline refresh token. Remove put.gd in your Google Account security settings and sign in again."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_access_scope_was]
+text = "Google Drive access scope was reduced. Select Sign in again… in Destinations."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_didnt_advance_the]
+text = "Google Drive didn't advance the resumable upload. Try again."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_didnt_confirm_the]
+text = "Google Drive didn't confirm the completed upload."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_rate_limit_reached]
+text = "Google Drive rate limit reached. Wait a moment and try again."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_refused_action_the]
+text = "Google Drive refused this action for the signed-in account or folder."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_refused_the_resumable]
+text = "Google Drive refused the resumable upload."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_refused_the_upload]
+text = "Google Drive refused the upload."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_refused_to_create]
+text = "Google Drive refused to create a public share link for this file."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_refused_to_create_2]
+text = "Google Drive refused to create a public share link for the test file."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_refused_to_the]
+text = "Google Drive refused to delete the file."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_rejected_the_access]
+text = "Google Drive rejected the access token."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_rejected_the_access_2]
+text = "Google Drive rejected the access token during upload."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_reported_a_different]
+text = "Google Drive reported a different file checksum than what was uploaded."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_reports_link_sharing]
+text = "Google Drive reports link sharing that put.gd didn't record. Inspect sharing directly in Google Drive."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_returned_404_deleting]
+text = "Google Drive returned 404 while deleting this file, so put.gd couldn't confirm whether it was deleted or became inaccessible."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_returned_404_deleting_2]
+text = "Google Drive returned 404 while deleting the synthetic test file, so cleanup couldn't be confirmed."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_returned_404_file]
+text = "Google Drive returned 404 for this file, which can mean it was deleted or is no longer accessible to put.gd. Check Google Drive before removing it from History."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_returned_an_incomplete]
+text = "Google Drive returned an incomplete folder creation response."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_returned_an_invalid]
+text = "Google Drive returned an invalid resume offset while probing an unfinished upload."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_returned_an_invalid_2]
+text = "Google Drive returned an invalid resumable upload address."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_returned_an_invalid_3]
+text = "Google Drive returned an invalid resume offset."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_returned_an_invalid_4]
+text = "Google Drive returned an invalid resumable upload URI."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_returned_an_unexpected]
+text = "Google Drive returned an unexpected or incomplete file metadata response."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_returned_an_unexpected_2]
+text = "Google Drive returned an unexpected sharing permission."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_returned_no_account]
+text = "Google Drive returned no account identity."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_returned_too_many]
+text = "Google Drive returned too many pages while checking whether that file name already exists."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_returned_too_many_2]
+text = "Google Drive returned too many pages while checking whether the upload arrived."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_returned_too_many_3]
+text = "Google Drive returned too many permission pages to verify sharing state."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_sign_in_expired]
+text = "Google Drive sign-in expired or was revoked. Select Sign in again… in Destinations."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_still_reports_the]
+text = "Google Drive still reports the recorded share link permission as active. Try revoking again."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_storage_quota_is]
+text = "Google Drive storage quota is full. Free up space in Google Drive and try again."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_drive_uploads_dont_overwrite]
+text = "Google Drive uploads don't overwrite an existing file by name."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_returned_no_access_token]
+text = "Google returned no access token."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_sign_in_didnt_complete]
+text = "Google sign-in didn't complete. Try again."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_sign_in_didnt_grant]
+text = "Google sign-in didn't grant Drive file access (drive.file). Allow Google Drive access and try again."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_sign_in_timed_out]
+text = "Google sign-in timed out before completing in your browser. Select Sign in with Google… to try again."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_sign_in_was_cancelled]
+text = "Google sign-in was cancelled — you can close this tab."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.google_sign_in_was_cancelled_2]
+text = "Google sign-in was cancelled or denied."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.googles_token_service_returned_no]
+text = "Google's token service returned no access token."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.in_to_google_drive]
+text = "Not signed in to Google Drive."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.invalid_google_drive_file_name]
+text = "Invalid Google Drive file name."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.invalid_parent_folder_id]
+text = "Invalid parent folder ID."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.missing_publication_id_reconciliation]
+text = "Missing publication ID for reconciliation."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.my_drive_root]
+text = "My Drive (root)"
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.put_gd_has_no_recorded]
+text = "put.gd has no recorded permission ID for this link. Inspect the link first or change sharing in Google Drive."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.put_gds_recorded_link_permission]
+text = "put.gd's recorded link permission is gone, but another public sharing permission is still active in Google Drive."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.receipt_is_missing_google_drive]
+text = "Receipt is missing Google Drive fileId."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.refused_to_cancel_an_unrecognized]
+text = "Refused to cancel an unrecognized upload URI."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.removed_put_gds_share_link]
+text = "Removed put.gd's share link, but another public sharing permission is still active on this file in Google Drive."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.started_a_resumable_upload_test]
+text = "Started a resumable upload test, but couldn't confirm cancellation."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.the_file_in_google_drive]
+text = "The file in Google Drive changed since upload."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.the_file_in_google_drive_2]
+text = "The file in Google Drive changed since upload, so put.gd didn't delete it."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.the_google_drive_file_folder]
+text = "The Google Drive file or folder was not found or is no longer accessible to put.gd."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.the_google_drive_share_link]
+text = "The Google Drive share link wasn't reachable without signing in."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.the_google_drive_upload_didnt]
+text = "The Google Drive upload didn't finish cleanly."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.the_recorded_google_drive_permission]
+text = "The recorded Google Drive permission is no longer a public read-only link, so put.gd left it unchanged."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.the_resumable_google_drive_upload]
+text = "The resumable Google Drive upload was interrupted."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.the_selected_google_drive_folder]
+text = "The selected Google Drive folder was deleted or is no longer accessible to put.gd. Choose another folder or create a new one in Destinations."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.the_selected_google_drive_folder_2]
+text = "The selected Google Drive folder is in the trash or is no longer a folder. Choose another folder or create a new one in Destinations."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.the_selected_google_drive_folder_3]
+text = "The selected Google Drive folder is shared, so files uploaded into it would not stay private. Choose a private folder or switch Links to Create a share link."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.the_uploaded_file_is_no]
+text = "The uploaded file is no longer in Google Drive."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.too_many_unexpected_callback_requests]
+text = "Too many unexpected callback requests during Google sign-in. Try again."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.unknown_google_drive_helper_method]
+text = "Unknown Google Drive helper method."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.gdrive_worker_main.unknown_google_drive_share_action]
+text = "Unknown Google Drive share action."
+context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."

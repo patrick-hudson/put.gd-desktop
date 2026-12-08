@@ -67,9 +67,13 @@
   "storage.catbox_worker_main.service_answered_with_a_server": "%{service} answered with a server error (HTTP %{status}). Try again later.",
   "storage.catbox_worker_main.the_link_repeated_the_userhash": "the link repeated the userhash",
   "storage.catbox_worker_main.the_request_carried_an_unusable": "The request carried an unusable userhash",
+  "storage.common.cancelled": "Cancelled.",
   "storage.common.connect_timeout_must_be_1": "Connect timeout must be 1 to 120 seconds.",
   "storage.common.couldnt_create_a_temporary_test": "Couldn't create a temporary test file. Check free disk space and permissions in your temp folder.",
+  "storage.common.couldnt_generate_secure_oauth_sign": "Couldn't generate secure OAuth sign-in parameters.",
+  "storage.common.couldnt_read_the_staged_file": "Couldn't read the staged file during reconciliation.",
   "storage.common.couldnt_read_the_temporary_upload": "Couldn't read the temporary upload file. Capture or select the file again.",
+  "storage.common.couldnt_read_the_upload_file": "Couldn't read the upload file.",
   "storage.common.couldnt_reserve_a_temporary_test": "Couldn't reserve a temporary test file name. Try running Test upload and link again.",
   "storage.common.couldnt_save_progress_request": "Couldn't save progress for this request.",
   "storage.common.couldnt_save_progress_request_in": "Couldn't save progress for this request in time. Try again.",
@@ -79,22 +83,40 @@
   "storage.common.destination_does_store_named_values": "This destination does not store named values",
   "storage.common.destination_has_no_such_setup": "This destination has no such setup step.",
   "storage.common.destination_is_no_longer_saved": "This destination is no longer saved.",
+  "storage.common.enter_a_valid_folder_name": "Enter a valid folder name (1–255 UTF-8 bytes, without slashes or control characters).",
+  "storage.common.found_2": "Not found",
+  "storage.common.in_to_put_gd": "Signed in to put.gd",
+  "storage.common.in_to_put_gd_you": "Signed in to put.gd — you can close this tab.",
+  "storage.common.invalid_host": "Invalid host",
+  "storage.common.invalid_request": "Invalid request",
+  "storage.common.invalid_upload_filename_publication_id": "Invalid upload filename or publication ID.",
   "storage.common.invalid_worker_request": "Invalid worker request",
   "storage.common.link_does_expire": "This link does not expire",
+  "storage.common.method_allowed_2": "Method not allowed",
+  "storage.common.please_restart_sign_in_in": "Please restart sign-in in put.gd.",
   "storage.common.put_gd_couldnt_read_the": "put.gd couldn't read the earlier saved session from the keychain before replacing it.",
   "storage.common.put_gd_is_closing_so": "put.gd is closing, so the request didn't start.",
   "storage.common.put_gd_is_closing_so_2": "put.gd is closing, so sign-out didn't finish.",
   "storage.common.request_is_another_destination_type": "This request is for another destination type.",
+  "storage.common.request_timed_out": "Request timed out.",
   "storage.common.request_timeout_must_be_1": "Request timeout must be 1 second to 1 hour.",
   "storage.common.request_was_cancelled": "Request was cancelled.",
+  "storage.common.response_exceeded_size_limit": "Response exceeded size limit.",
   "storage.common.sign_in_cancelled": "Sign-in cancelled.",
+  "storage.common.sign_in_check_failed": "Sign-in check failed",
+  "storage.common.sign_in_completed": "Sign-in not completed",
+  "storage.common.sign_in_incomplete": "Sign-in incomplete",
+  "storage.common.sign_in_link_didnt_match": "This sign-in link didn't match the active request. Return to put.gd and try again.",
   "storage.common.the_link_carried_more_than": "the link carried more than a file address",
   "storage.common.the_link_did_name_one": "the link did not name one stored file",
   "storage.common.the_link_was_an_https": "the link was not an https address",
+  "storage.common.the_staged_file_changed_before": "The staged file changed before upload.",
   "storage.common.the_temporary_file_changed_before": "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.",
   "storage.common.the_temporary_file_upload_is": "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.",
   "storage.common.the_upload_failed": "The upload failed.",
   "storage.common.the_upload_request_is_incomplete": "The upload request is incomplete",
+  "storage.common.to_put_gd_to_finish": "Return to put.gd to finish signing in.",
+  "storage.common.too_many_requests_2": "Too many requests",
   "storage.common.unsupported_worker_method": "Unsupported worker method",
   "storage.common.upload_cancelled": "Upload cancelled",
   "storage.dav_provider.a_webdav_destination_has_no": "A WebDAV destination has no browser sign-in; store its user and password instead",
@@ -193,6 +215,116 @@
   "storage.dropbox_provider.timed_out_waiting_another_dropbox": "Timed out waiting for another Dropbox token refresh.",
   "storage.dropbox_provider.unlock_saved_dropbox_credentials_sign": "Unlock saved Dropbox credentials or sign in to Dropbox before uploading.",
   "storage.dropbox_provider.upload_receipt_is_missing_the": "This upload receipt is missing the immutable Dropbox file ID and revision required for safe conditional deletion.",
+  "storage.dropbox_worker_main.a_dropbox_link_already_exists": "A Dropbox link already exists for this file, but it isn't a public share link matching this upload. Inspect sharing in Dropbox.",
+  "storage.dropbox_worker_main.a_file_folder_with_that": "A file or folder with that name already exists in your Dropbox App folder.",
+  "storage.dropbox_worker_main.a_file_with_that_name": "A file with that name already exists in the selected Dropbox folder.",
+  "storage.dropbox_worker_main.a_matching_file_already_exists": "A matching file already exists in Dropbox, but Dropbox doesn't carry publication ownership metadata to prove it came from this upload. Check Dropbox before retrying.",
+  "storage.dropbox_worker_main.another_dropbox_share_link_is": "Another Dropbox share link is active on this file. Inspect sharing directly in Dropbox.",
+  "storage.dropbox_worker_main.app_folder_apps_put_gd": "App folder (/Apps/put.gd)",
+  "storage.dropbox_worker_main.cancelled_requests_already_sent_to": "Cancelled. Requests already sent to Dropbox may still have taken effect.",
+  "storage.dropbox_worker_main.couldnt_check_the_progress_of": "Couldn't check the progress of the unfinished Dropbox upload.",
+  "storage.dropbox_worker_main.couldnt_check_the_selected_dropbox": "Couldn't check the selected Dropbox folder.",
+  "storage.dropbox_worker_main.couldnt_check_whether_a_file": "Couldn't check whether a file with that name already exists in Dropbox.",
+  "storage.dropbox_worker_main.couldnt_check_whether_the_upload": "Couldn't check whether the upload reached Dropbox.",
+  "storage.dropbox_worker_main.couldnt_confirm_revoking_the_test": "Couldn't confirm revoking the test share link in Dropbox.",
+  "storage.dropbox_worker_main.couldnt_confirm_that_the_dropbox": "Couldn't confirm that the Dropbox file revision remained unchanged.",
+  "storage.dropbox_worker_main.couldnt_confirm_whether_dropbox_created": "Couldn't confirm whether Dropbox created the share link.",
+  "storage.dropbox_worker_main.couldnt_confirm_whether_dropbox_finished": "Couldn't confirm whether Dropbox finished committing the upload.",
+  "storage.dropbox_worker_main.couldnt_create_the_folder_in": "Couldn't create the folder in Dropbox.",
+  "storage.dropbox_worker_main.couldnt_exchange_the_dropbox_authorization": "Couldn't exchange the Dropbox authorization code for tokens. Check your App key and try again.",
+  "storage.dropbox_worker_main.couldnt_inspect_the_file_in": "Couldn't inspect the file in Dropbox.",
+  "storage.dropbox_worker_main.couldnt_list_dropbox_share_links": "Couldn't list Dropbox share links for this file.",
+  "storage.dropbox_worker_main.couldnt_list_folders_in_your": "Couldn't list folders in your Dropbox App folder.",
+  "storage.dropbox_worker_main.couldnt_open_any_local_callback": "Couldn't open any local callback port (127.0.0.1:45821–45824) for Dropbox sign-in. Close conflicting apps or another sign-in attempt and try again.",
+  "storage.dropbox_worker_main.couldnt_reach_dropbox_check_your": "Couldn't reach Dropbox. Check your connection and try again.",
+  "storage.dropbox_worker_main.couldnt_reach_dropboxs_token_service": "Couldn't reach Dropbox's token service to refresh sign-in. Check your connection and try again.",
+  "storage.dropbox_worker_main.couldnt_read_dropbox_account_information": "Couldn't read Dropbox account information.",
+  "storage.dropbox_worker_main.couldnt_refresh_dropbox_sign_in": "Couldn't refresh Dropbox sign-in. Try again.",
+  "storage.dropbox_worker_main.couldnt_revoke_dropbox_access_on": "Couldn't revoke Dropbox access on Dropbox's servers.",
+  "storage.dropbox_worker_main.couldnt_revoke_dropbox_access_without": "Couldn't revoke Dropbox access without a refresh token.",
+  "storage.dropbox_worker_main.couldnt_revoke_the_dropbox_share": "Couldn't revoke the Dropbox share link.",
+  "storage.dropbox_worker_main.couldnt_start_the_resumable_dropbox": "Couldn't start the resumable Dropbox upload.",
+  "storage.dropbox_worker_main.couldnt_the_synthetic_test_file": "Couldn't delete the synthetic test file from Dropbox.",
+  "storage.dropbox_worker_main.couldnt_upload_the_test_file": "Couldn't upload the test file to Dropbox.",
+  "storage.dropbox_worker_main.couldnt_verify_that_the_dropbox": "Couldn't verify that the Dropbox share link was revoked.",
+  "storage.dropbox_worker_main.couldnt_verify_the_file_in": "Couldn't verify the file in Dropbox.",
+  "storage.dropbox_worker_main.couldnt_verify_the_file_in_2": "Couldn't verify the file in Dropbox before deleting.",
+  "storage.dropbox_worker_main.couldnt_verify_the_share_link": "Couldn't verify the public share link on the test file, so it wasn't revoked.",
+  "storage.dropbox_worker_main.dropbox_access_scope_was_reduced": "Dropbox access scope was reduced. Select Sign in again… in Destinations.",
+  "storage.dropbox_worker_main.dropbox_created_a_non_share": "Dropbox created a non-public share link that couldn't be confirmed revoked. Inspect sharing directly in Dropbox.",
+  "storage.dropbox_worker_main.dropbox_didnt_advance_the_resumable": "Dropbox didn't advance the resumable upload. Try again.",
+  "storage.dropbox_worker_main.dropbox_didnt_allow_a_share": "Dropbox didn't allow a public share link for this file (your account or team policy may restrict public links).",
+  "storage.dropbox_worker_main.dropbox_didnt_an_authorization_code": "Dropbox didn't return an authorization code. You can close this tab and try again in put.gd.",
+  "storage.dropbox_worker_main.dropbox_didnt_an_offline_refresh": "Dropbox didn't return an offline refresh token. Disconnect put.gd in Dropbox Settings → Connected apps and sign in again.",
+  "storage.dropbox_worker_main.dropbox_didnt_create_a_share": "Dropbox didn't create a public share link for the test file.",
+  "storage.dropbox_worker_main.dropbox_rate_limit_reached_wait": "Dropbox rate limit reached. Wait a moment and try again.",
+  "storage.dropbox_worker_main.dropbox_refused_action_the_in": "Dropbox refused this action for the signed-in account or folder.",
+  "storage.dropbox_worker_main.dropbox_refused_the_resumable_upload": "Dropbox refused the resumable upload.",
+  "storage.dropbox_worker_main.dropbox_refused_the_upload": "Dropbox refused the upload.",
+  "storage.dropbox_worker_main.dropbox_refused_to_commit_the": "Dropbox refused to commit the upload.",
+  "storage.dropbox_worker_main.dropbox_refused_to_create_a": "Dropbox refused to create a public share link for this file.",
+  "storage.dropbox_worker_main.dropbox_refused_to_create_a_2": "Dropbox refused to create a public share link for the test file.",
+  "storage.dropbox_worker_main.dropbox_refused_to_the_file": "Dropbox refused to delete the file.",
+  "storage.dropbox_worker_main.dropbox_rejected_the_access_token": "Dropbox rejected the access token.",
+  "storage.dropbox_worker_main.dropbox_rejected_the_access_token_2": "Dropbox rejected the access token while resuming upload.",
+  "storage.dropbox_worker_main.dropbox_rejected_the_access_token_3": "Dropbox rejected the access token during upload.",
+  "storage.dropbox_worker_main.dropbox_rejected_the_conditional_because": "Dropbox rejected the conditional delete because the file's revision changed since upload.",
+  "storage.dropbox_worker_main.dropbox_reported_a_different_content": "Dropbox reported a different content_hash than what was uploaded.",
+  "storage.dropbox_worker_main.dropbox_reported_an_existing_share": "Dropbox reported an existing share link for the test file, but put.gd couldn't verify its identity, so it wasn't revoked.",
+  "storage.dropbox_worker_main.dropbox_reported_an_unexpected_offset": "Dropbox reported an unexpected offset when finishing the upload.",
+  "storage.dropbox_worker_main.dropbox_reported_more_share_links": "Dropbox reported more share links without providing a pagination cursor.",
+  "storage.dropbox_worker_main.dropbox_reports_a_share_link": "Dropbox reports a share link that put.gd didn't record. Inspect sharing directly in Dropbox.",
+  "storage.dropbox_worker_main.dropbox_returned_a_malformed_share": "Dropbox returned a malformed share-link listing response.",
+  "storage.dropbox_worker_main.dropbox_returned_a_share_link": "Dropbox returned a share link whose file identity doesn't match this upload.",
+  "storage.dropbox_worker_main.dropbox_returned_a_share_link_2": "Dropbox returned a share link for a different file version. Inspect sharing in Dropbox.",
+  "storage.dropbox_worker_main.dropbox_returned_an_incomplete_folder": "Dropbox returned an incomplete folder creation response.",
+  "storage.dropbox_worker_main.dropbox_returned_an_invalid_resume": "Dropbox returned an invalid resume offset while probing an unfinished upload.",
+  "storage.dropbox_worker_main.dropbox_returned_an_invalid_resume_2": "Dropbox returned an invalid resume offset.",
+  "storage.dropbox_worker_main.dropbox_returned_an_invalid_share": "Dropbox returned an invalid share-link entry.",
+  "storage.dropbox_worker_main.dropbox_returned_an_invalid_share_2": "Dropbox returned an invalid share link response.",
+  "storage.dropbox_worker_main.dropbox_returned_an_unexpected_incomplete": "Dropbox returned an unexpected or incomplete file metadata response.",
+  "storage.dropbox_worker_main.dropbox_returned_no_access_token": "Dropbox returned no access token.",
+  "storage.dropbox_worker_main.dropbox_returned_no_upload_session": "Dropbox returned no upload session ID.",
+  "storage.dropbox_worker_main.dropbox_returned_no_valid_account": "Dropbox returned no valid account identity.",
+  "storage.dropbox_worker_main.dropbox_returned_non_file_metadata": "Dropbox returned non-file metadata for an uploaded file.",
+  "storage.dropbox_worker_main.dropbox_returned_too_many_shared": "Dropbox returned too many shared-link pages to verify sharing state.",
+  "storage.dropbox_worker_main.dropbox_sign_in_didnt_complete": "Dropbox sign-in didn't complete. Try again.",
+  "storage.dropbox_worker_main.dropbox_sign_in_didnt_grant": "Dropbox sign-in didn't grant all required App folder permissions. Allow access and try again.",
+  "storage.dropbox_worker_main.dropbox_sign_in_expired_was": "Dropbox sign-in expired or was revoked. Select Sign in again… in Destinations.",
+  "storage.dropbox_worker_main.dropbox_sign_in_is_missing": "Dropbox sign-in is missing a required permission. Select Sign in again… in Destinations.",
+  "storage.dropbox_worker_main.dropbox_sign_in_timed_out": "Dropbox sign-in timed out before completing in your browser. Select Sign in with Dropbox… to try again.",
+  "storage.dropbox_worker_main.dropbox_sign_in_was_cancelled": "Dropbox sign-in was cancelled — you can close this tab.",
+  "storage.dropbox_worker_main.dropbox_sign_in_was_cancelled_2": "Dropbox sign-in was cancelled or denied.",
+  "storage.dropbox_worker_main.dropbox_still_reports_the_share": "Dropbox still reports the share link as active. Try revoking again.",
+  "storage.dropbox_worker_main.dropbox_storage_quota_is_full": "Dropbox storage quota is full. Free up space in Dropbox and try again.",
+  "storage.dropbox_worker_main.dropbox_uploads_dont_overwrite_an": "Dropbox uploads don't overwrite an existing file by name.",
+  "storage.dropbox_worker_main.dropboxs_token_service_returned_no": "Dropbox's token service returned no access token.",
+  "storage.dropbox_worker_main.generated_dropbox_sign_in_url": "Generated Dropbox sign-in URL failed validation.",
+  "storage.dropbox_worker_main.in_to_dropbox": "Not signed in to Dropbox.",
+  "storage.dropbox_worker_main.invalid_dropbox_file_name": "Invalid Dropbox file name.",
+  "storage.dropbox_worker_main.invalid_dropbox_folder_path": "Invalid Dropbox folder path.",
+  "storage.dropbox_worker_main.invalid_parent_folder_path": "Invalid parent folder path.",
+  "storage.dropbox_worker_main.missing_filename_publication_id_reconciliation": "Missing filename or publication ID for reconciliation.",
+  "storage.dropbox_worker_main.put_gd_has_no_recorded": "put.gd has no recorded Dropbox share link URL for this item. Inspect the link first or change sharing in Dropbox.",
+  "storage.dropbox_worker_main.put_gds_recorded_share_link": "put.gd's recorded share link is gone, but another share link is still active in Dropbox.",
+  "storage.dropbox_worker_main.receipt_is_missing_an_immutable": "Receipt is missing an immutable Dropbox file ID.",
+  "storage.dropbox_worker_main.receipt_is_missing_an_immutable_2": "Receipt is missing an immutable Dropbox file ID or revision.",
+  "storage.dropbox_worker_main.receipt_is_missing_immutable_dropbox": "Receipt is missing immutable Dropbox file identity or revision.",
+  "storage.dropbox_worker_main.revoked_put_gds_share_link": "Revoked put.gd's share link, but another share link is still active on this file in Dropbox.",
+  "storage.dropbox_worker_main.the_dropbox_file_folder_was": "The Dropbox file or folder was not found.",
+  "storage.dropbox_worker_main.the_dropbox_share_link_wasnt": "The Dropbox share link wasn't reachable without signing in.",
+  "storage.dropbox_worker_main.the_dropbox_upload_didnt_finish": "The Dropbox upload didn't finish cleanly.",
+  "storage.dropbox_worker_main.the_file_in_dropbox_changed": "The file in Dropbox changed since upload.",
+  "storage.dropbox_worker_main.the_file_in_dropbox_changed_2": "The file in Dropbox changed since upload, so put.gd didn't delete it.",
+  "storage.dropbox_worker_main.the_recorded_dropbox_share_link": "The recorded Dropbox share link is still active but is not public. Revoke it or inspect sharing directly in Dropbox.",
+  "storage.dropbox_worker_main.the_resumable_dropbox_upload_was": "The resumable Dropbox upload was interrupted. Retry to resume.",
+  "storage.dropbox_worker_main.the_selected_dropbox_folder_was": "The selected Dropbox folder was deleted or moved. Choose another folder or create a new one in Destinations.",
+  "storage.dropbox_worker_main.the_selected_dropbox_path_is": "The selected Dropbox path is not a folder. Choose another folder or create a new one in Destinations.",
+  "storage.dropbox_worker_main.the_uploaded_file_is_no": "The uploaded file is no longer in Dropbox.",
+  "storage.dropbox_worker_main.too_many_unexpected_callback_requests": "Too many unexpected callback requests during Dropbox sign-in. Try again.",
+  "storage.dropbox_worker_main.unknown_dropbox_helper_method": "Unknown Dropbox helper method.",
+  "storage.dropbox_worker_main.unknown_dropbox_share_action": "Unknown Dropbox share action.",
+  "storage.dropbox_worker_main.upload_receipt_is_missing_the": "This upload receipt is missing the immutable Dropbox file ID and revision required for safe deletion.",
   "storage.gcs.unsupported_upload_precondition_google_cloud": "Unsupported upload precondition for Google Cloud Storage.",
   "storage.gcs_common.a_google_cloud_storage_destination": "Not a Google Cloud Storage destination.",
   "storage.gcs_common.provide_a_google_cloud_service": "Provide a Google Cloud Service Account JSON key.",
@@ -292,6 +424,107 @@
   "storage.gdrive_provider.the_saved_google_drive_session_3": "The saved Google Drive session belongs to a different account or endpoint. Select Sign in again… to reconnect.",
   "storage.gdrive_provider.timed_out_saving_rotated_google": "Timed out while saving rotated Google Drive credentials.",
   "storage.gdrive_provider.timed_out_waiting_another_google": "Timed out waiting for another Google Drive token refresh.",
+  "storage.gdrive_worker_main.a_file_with_that_name": "A file with that name already exists in the selected Google Drive folder.",
+  "storage.gdrive_worker_main.another_sharing_permission_is_still": "Another public sharing permission is still active on this file in Google Drive. Inspect sharing directly in Google Drive.",
+  "storage.gdrive_worker_main.appproperties_has_key_publication_property": "appProperties has { key='%{publication_property_key}' and value='%{publication_id}' } and trashed = false",
+  "storage.gdrive_worker_main.cancelled_requests_already_sent_to": "Cancelled. Requests already sent to Google Drive may still have taken effect.",
+  "storage.gdrive_worker_main.choose_an_upload_folder_create": "Choose an upload folder or create one in Destinations first.",
+  "storage.gdrive_worker_main.couldnt_cancel_the_unfinished_resumable": "Couldn't cancel the unfinished resumable upload in Google Drive.",
+  "storage.gdrive_worker_main.couldnt_check_the_progress_of": "Couldn't check the progress of the unfinished Google Drive upload.",
+  "storage.gdrive_worker_main.couldnt_check_the_selected_google": "Couldn't check the selected Google Drive folder.",
+  "storage.gdrive_worker_main.couldnt_check_whether_a_file": "Couldn't check whether a file with that name already exists in Google Drive.",
+  "storage.gdrive_worker_main.couldnt_check_whether_the_upload": "Couldn't check whether the upload reached Google Drive.",
+  "storage.gdrive_worker_main.couldnt_confirm_the_synthetic_test": "Couldn't confirm the synthetic test file before deleting it.",
+  "storage.gdrive_worker_main.couldnt_confirm_whether_google_drive": "Couldn't confirm whether Google Drive created the share link.",
+  "storage.gdrive_worker_main.couldnt_create_the_folder_in": "Couldn't create the folder in Google Drive.",
+  "storage.gdrive_worker_main.couldnt_exchange_the_google_authorization": "Couldn't exchange the Google authorization code for tokens. Check your OAuth client settings and try again.",
+  "storage.gdrive_worker_main.couldnt_inspect_the_file_in": "Couldn't inspect the file in Google Drive.",
+  "storage.gdrive_worker_main.couldnt_list_google_drive_folders": "Couldn't list Google Drive folders.",
+  "storage.gdrive_worker_main.couldnt_open_a_local_callback": "Couldn't open a local callback port for Google sign-in.",
+  "storage.gdrive_worker_main.couldnt_reach_google_drive_check": "Couldn't reach Google Drive. Check your connection and try again.",
+  "storage.gdrive_worker_main.couldnt_reach_googles_token_service": "Couldn't reach Google's token service to refresh sign-in. Check your connection and try again.",
+  "storage.gdrive_worker_main.couldnt_read_google_drive_account": "Couldn't read Google Drive account information.",
+  "storage.gdrive_worker_main.couldnt_read_google_drive_sharing": "Couldn't read Google Drive sharing permissions.",
+  "storage.gdrive_worker_main.couldnt_refresh_google_drive_sign": "Couldn't refresh Google Drive sign-in. Try again.",
+  "storage.gdrive_worker_main.couldnt_revoke_google_drive_access": "Couldn't revoke Google Drive access on Google's servers.",
+  "storage.gdrive_worker_main.couldnt_revoke_the_google_drive": "Couldn't revoke the Google Drive share link.",
+  "storage.gdrive_worker_main.couldnt_start_a_resumable_upload": "Couldn't start a resumable upload test in Google Drive.",
+  "storage.gdrive_worker_main.couldnt_start_the_resumable_google": "Couldn't start the resumable Google Drive upload.",
+  "storage.gdrive_worker_main.couldnt_the_synthetic_test_file": "Couldn't delete the synthetic test file from Google Drive.",
+  "storage.gdrive_worker_main.couldnt_upload_the_test_file": "Couldn't upload the test file to Google Drive.",
+  "storage.gdrive_worker_main.couldnt_verify_that_the_google": "Couldn't verify that the Google Drive share link was removed.",
+  "storage.gdrive_worker_main.couldnt_verify_that_the_selected": "Couldn't verify that the selected Google Drive folder is private before uploading.",
+  "storage.gdrive_worker_main.couldnt_verify_that_the_selected_2": "Couldn't verify that the selected Google Drive folder is private before testing.",
+  "storage.gdrive_worker_main.couldnt_verify_the_file_in": "Couldn't verify the file in Google Drive.",
+  "storage.gdrive_worker_main.couldnt_verify_the_file_in_2": "Couldn't verify the file in Google Drive before deleting.",
+  "storage.gdrive_worker_main.couldnt_verify_the_share_permission": "Couldn't verify the public share permission on the test file.",
+  "storage.gdrive_worker_main.generated_google_sign_in_url": "Generated Google sign-in URL failed validation.",
+  "storage.gdrive_worker_main.google_didnt_an_authorization_code": "Google didn't return an authorization code. You can close this tab and try again in put.gd.",
+  "storage.gdrive_worker_main.google_didnt_an_offline_refresh": "Google didn't return an offline refresh token. Remove put.gd in your Google Account security settings and sign in again.",
+  "storage.gdrive_worker_main.google_drive_access_scope_was": "Google Drive access scope was reduced. Select Sign in again… in Destinations.",
+  "storage.gdrive_worker_main.google_drive_didnt_advance_the": "Google Drive didn't advance the resumable upload. Try again.",
+  "storage.gdrive_worker_main.google_drive_didnt_confirm_the": "Google Drive didn't confirm the completed upload.",
+  "storage.gdrive_worker_main.google_drive_rate_limit_reached": "Google Drive rate limit reached. Wait a moment and try again.",
+  "storage.gdrive_worker_main.google_drive_refused_action_the": "Google Drive refused this action for the signed-in account or folder.",
+  "storage.gdrive_worker_main.google_drive_refused_the_resumable": "Google Drive refused the resumable upload.",
+  "storage.gdrive_worker_main.google_drive_refused_the_upload": "Google Drive refused the upload.",
+  "storage.gdrive_worker_main.google_drive_refused_to_create": "Google Drive refused to create a public share link for this file.",
+  "storage.gdrive_worker_main.google_drive_refused_to_create_2": "Google Drive refused to create a public share link for the test file.",
+  "storage.gdrive_worker_main.google_drive_refused_to_the": "Google Drive refused to delete the file.",
+  "storage.gdrive_worker_main.google_drive_rejected_the_access": "Google Drive rejected the access token.",
+  "storage.gdrive_worker_main.google_drive_rejected_the_access_2": "Google Drive rejected the access token during upload.",
+  "storage.gdrive_worker_main.google_drive_reported_a_different": "Google Drive reported a different file checksum than what was uploaded.",
+  "storage.gdrive_worker_main.google_drive_reports_link_sharing": "Google Drive reports link sharing that put.gd didn't record. Inspect sharing directly in Google Drive.",
+  "storage.gdrive_worker_main.google_drive_returned_404_deleting": "Google Drive returned 404 while deleting this file, so put.gd couldn't confirm whether it was deleted or became inaccessible.",
+  "storage.gdrive_worker_main.google_drive_returned_404_deleting_2": "Google Drive returned 404 while deleting the synthetic test file, so cleanup couldn't be confirmed.",
+  "storage.gdrive_worker_main.google_drive_returned_404_file": "Google Drive returned 404 for this file, which can mean it was deleted or is no longer accessible to put.gd. Check Google Drive before removing it from History.",
+  "storage.gdrive_worker_main.google_drive_returned_an_incomplete": "Google Drive returned an incomplete folder creation response.",
+  "storage.gdrive_worker_main.google_drive_returned_an_invalid": "Google Drive returned an invalid resume offset while probing an unfinished upload.",
+  "storage.gdrive_worker_main.google_drive_returned_an_invalid_2": "Google Drive returned an invalid resumable upload address.",
+  "storage.gdrive_worker_main.google_drive_returned_an_invalid_3": "Google Drive returned an invalid resume offset.",
+  "storage.gdrive_worker_main.google_drive_returned_an_invalid_4": "Google Drive returned an invalid resumable upload URI.",
+  "storage.gdrive_worker_main.google_drive_returned_an_unexpected": "Google Drive returned an unexpected or incomplete file metadata response.",
+  "storage.gdrive_worker_main.google_drive_returned_an_unexpected_2": "Google Drive returned an unexpected sharing permission.",
+  "storage.gdrive_worker_main.google_drive_returned_no_account": "Google Drive returned no account identity.",
+  "storage.gdrive_worker_main.google_drive_returned_too_many": "Google Drive returned too many pages while checking whether that file name already exists.",
+  "storage.gdrive_worker_main.google_drive_returned_too_many_2": "Google Drive returned too many pages while checking whether the upload arrived.",
+  "storage.gdrive_worker_main.google_drive_returned_too_many_3": "Google Drive returned too many permission pages to verify sharing state.",
+  "storage.gdrive_worker_main.google_drive_sign_in_expired": "Google Drive sign-in expired or was revoked. Select Sign in again… in Destinations.",
+  "storage.gdrive_worker_main.google_drive_still_reports_the": "Google Drive still reports the recorded share link permission as active. Try revoking again.",
+  "storage.gdrive_worker_main.google_drive_storage_quota_is": "Google Drive storage quota is full. Free up space in Google Drive and try again.",
+  "storage.gdrive_worker_main.google_drive_uploads_dont_overwrite": "Google Drive uploads don't overwrite an existing file by name.",
+  "storage.gdrive_worker_main.google_returned_no_access_token": "Google returned no access token.",
+  "storage.gdrive_worker_main.google_sign_in_didnt_complete": "Google sign-in didn't complete. Try again.",
+  "storage.gdrive_worker_main.google_sign_in_didnt_grant": "Google sign-in didn't grant Drive file access (drive.file). Allow Google Drive access and try again.",
+  "storage.gdrive_worker_main.google_sign_in_timed_out": "Google sign-in timed out before completing in your browser. Select Sign in with Google… to try again.",
+  "storage.gdrive_worker_main.google_sign_in_was_cancelled": "Google sign-in was cancelled — you can close this tab.",
+  "storage.gdrive_worker_main.google_sign_in_was_cancelled_2": "Google sign-in was cancelled or denied.",
+  "storage.gdrive_worker_main.googles_token_service_returned_no": "Google's token service returned no access token.",
+  "storage.gdrive_worker_main.in_to_google_drive": "Not signed in to Google Drive.",
+  "storage.gdrive_worker_main.invalid_google_drive_file_name": "Invalid Google Drive file name.",
+  "storage.gdrive_worker_main.invalid_parent_folder_id": "Invalid parent folder ID.",
+  "storage.gdrive_worker_main.missing_publication_id_reconciliation": "Missing publication ID for reconciliation.",
+  "storage.gdrive_worker_main.my_drive_root": "My Drive (root)",
+  "storage.gdrive_worker_main.put_gd_has_no_recorded": "put.gd has no recorded permission ID for this link. Inspect the link first or change sharing in Google Drive.",
+  "storage.gdrive_worker_main.put_gds_recorded_link_permission": "put.gd's recorded link permission is gone, but another public sharing permission is still active in Google Drive.",
+  "storage.gdrive_worker_main.receipt_is_missing_google_drive": "Receipt is missing Google Drive fileId.",
+  "storage.gdrive_worker_main.refused_to_cancel_an_unrecognized": "Refused to cancel an unrecognized upload URI.",
+  "storage.gdrive_worker_main.removed_put_gds_share_link": "Removed put.gd's share link, but another public sharing permission is still active on this file in Google Drive.",
+  "storage.gdrive_worker_main.started_a_resumable_upload_test": "Started a resumable upload test, but couldn't confirm cancellation.",
+  "storage.gdrive_worker_main.the_file_in_google_drive": "The file in Google Drive changed since upload.",
+  "storage.gdrive_worker_main.the_file_in_google_drive_2": "The file in Google Drive changed since upload, so put.gd didn't delete it.",
+  "storage.gdrive_worker_main.the_google_drive_file_folder": "The Google Drive file or folder was not found or is no longer accessible to put.gd.",
+  "storage.gdrive_worker_main.the_google_drive_share_link": "The Google Drive share link wasn't reachable without signing in.",
+  "storage.gdrive_worker_main.the_google_drive_upload_didnt": "The Google Drive upload didn't finish cleanly.",
+  "storage.gdrive_worker_main.the_recorded_google_drive_permission": "The recorded Google Drive permission is no longer a public read-only link, so put.gd left it unchanged.",
+  "storage.gdrive_worker_main.the_resumable_google_drive_upload": "The resumable Google Drive upload was interrupted.",
+  "storage.gdrive_worker_main.the_selected_google_drive_folder": "The selected Google Drive folder was deleted or is no longer accessible to put.gd. Choose another folder or create a new one in Destinations.",
+  "storage.gdrive_worker_main.the_selected_google_drive_folder_2": "The selected Google Drive folder is in the trash or is no longer a folder. Choose another folder or create a new one in Destinations.",
+  "storage.gdrive_worker_main.the_selected_google_drive_folder_3": "The selected Google Drive folder is shared, so files uploaded into it would not stay private. Choose a private folder or switch Links to Create a share link.",
+  "storage.gdrive_worker_main.the_uploaded_file_is_no": "The uploaded file is no longer in Google Drive.",
+  "storage.gdrive_worker_main.too_many_unexpected_callback_requests": "Too many unexpected callback requests during Google sign-in. Try again.",
+  "storage.gdrive_worker_main.unknown_google_drive_helper_method": "Unknown Google Drive helper method.",
+  "storage.gdrive_worker_main.unknown_google_drive_share_action": "Unknown Google Drive share action.",
   "storage.http.custom_uploader": "Custom uploader",
   "storage.http.destination_has_no_request_url": "This destination has no Request URL yet. Enter one in Destinations, or import a .sxcu file.",
   "storage.http.imported_uploader": "Imported uploader",
@@ -2571,6 +2804,1270 @@
    "qt": {}
   },
   {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "A Dropbox link already exists for this file, but it isn't a public share link matching this upload. Inspect sharing in Dropbox.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.a_dropbox_link_already_exists",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "A file or folder with that name already exists in your Dropbox App folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.a_file_folder_with_that",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "A file with that name already exists in the selected Dropbox folder.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.dropbox_worker_main.a_file_with_that_name",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "A file with that name already exists in the selected Dropbox folder.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.dropbox_worker_main.a_file_with_that_name",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "A matching file already exists in Dropbox, but Dropbox doesn't carry publication ownership metadata to prove it came from this upload. Check Dropbox before retrying.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.a_matching_file_already_exists",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Add a Dropbox App key under Credentials first, then select Sign in with Dropbox…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox.add_a_dropbox_app_key",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Another Dropbox share link is active on this file. Inspect sharing directly in Dropbox.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.another_dropbox_share_link_is",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "App folder (/Apps/put.gd)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.app_folder_apps_put_gd",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Cancelled.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Cancelled. Requests already sent to Dropbox may still have taken effect.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.cancelled_requests_already_sent_to",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't check the progress of the unfinished Dropbox upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_check_the_progress_of",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't check the selected Dropbox folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_check_the_selected_dropbox",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't check whether a file with that name already exists in Dropbox.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_check_whether_a_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't check whether the upload reached Dropbox.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_check_whether_the_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't confirm revoking the test share link in Dropbox.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_confirm_revoking_the_test",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't confirm that the Dropbox file revision remained unchanged.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_confirm_that_the_dropbox",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't confirm whether Dropbox created the share link.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_confirm_whether_dropbox_created",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't confirm whether Dropbox finished committing the upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_confirm_whether_dropbox_finished",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't create the folder in Dropbox.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_create_the_folder_in",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't delete the synthetic test file from Dropbox.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_the_synthetic_test_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't exchange the Dropbox authorization code for tokens. Check your App key and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_exchange_the_dropbox_authorization",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't generate secure OAuth sign-in parameters.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.couldnt_generate_secure_oauth_sign",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't inspect the file in Dropbox.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_inspect_the_file_in",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't list Dropbox share links for this file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_list_dropbox_share_links",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't list folders in your Dropbox App folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_list_folders_in_your",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't open any local callback port (127.0.0.1:45821–45824) for Dropbox sign-in. Close conflicting apps or another sign-in attempt and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_open_any_local_callback",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't reach Dropbox's token service to refresh sign-in. Check your connection and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_reach_dropboxs_token_service",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't reach Dropbox. Check your connection and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_reach_dropbox_check_your",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't read Dropbox account information.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_read_dropbox_account_information",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't read the staged file during reconciliation.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.couldnt_read_the_staged_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't read the upload file.",
+   "occurrence": 1,
+   "count": 4,
+   "id": "storage.common.couldnt_read_the_upload_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't read the upload file.",
+   "occurrence": 2,
+   "count": 4,
+   "id": "storage.common.couldnt_read_the_upload_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't read the upload file.",
+   "occurrence": 3,
+   "count": 4,
+   "id": "storage.common.couldnt_read_the_upload_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't read the upload file.",
+   "occurrence": 4,
+   "count": 4,
+   "id": "storage.common.couldnt_read_the_upload_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't refresh Dropbox sign-in. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_refresh_dropbox_sign_in",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't revoke Dropbox access on Dropbox's servers.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.dropbox_worker_main.couldnt_revoke_dropbox_access_on",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't revoke Dropbox access on Dropbox's servers.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.dropbox_worker_main.couldnt_revoke_dropbox_access_on",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't revoke Dropbox access without a refresh token.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_revoke_dropbox_access_without",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't revoke the Dropbox share link.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_revoke_the_dropbox_share",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't start the resumable Dropbox upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_start_the_resumable_dropbox",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't upload the test file to Dropbox.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_upload_the_test_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't verify that the Dropbox share link was revoked.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_verify_that_the_dropbox",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't verify the file in Dropbox before deleting.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_verify_the_file_in_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't verify the file in Dropbox.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_verify_the_file_in",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Couldn't verify the public share link on the test file, so it wasn't revoked.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.couldnt_verify_the_share_link",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox access scope was reduced. Select Sign in again… in Destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_access_scope_was_reduced",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox created a non-public share link that couldn't be confirmed revoked. Inspect sharing directly in Dropbox.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_created_a_non_share",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox didn't advance the resumable upload. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_didnt_advance_the_resumable",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox didn't allow a public share link for this file (your account or team policy may restrict public links).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_didnt_allow_a_share",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox didn't create a public share link for the test file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_didnt_create_a_share",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox didn't return an authorization code. You can close this tab and try again in put.gd.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_didnt_an_authorization_code",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox didn't return an offline refresh token. Disconnect put.gd in Dropbox Settings → Connected apps and sign in again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_didnt_an_offline_refresh",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox rate limit reached. Wait a moment and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_rate_limit_reached_wait",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox refused the resumable upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_refused_the_resumable_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox refused the upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_refused_the_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox refused this action for the signed-in account or folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_refused_action_the_in",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox refused to commit the upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_refused_to_commit_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox refused to create a public share link for the test file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_refused_to_create_a_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox refused to create a public share link for this file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_refused_to_create_a",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox refused to delete the file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_refused_to_the_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox rejected the access token during upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_rejected_the_access_token_3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox rejected the access token while resuming upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_rejected_the_access_token_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox rejected the access token.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.dropbox_worker_main.dropbox_rejected_the_access_token",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox rejected the access token.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.dropbox_worker_main.dropbox_rejected_the_access_token",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox rejected the conditional delete because the file's revision changed since upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_rejected_the_conditional_because",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox reported a different content_hash than what was uploaded.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_reported_a_different_content",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox reported an existing share link for the test file, but put.gd couldn't verify its identity, so it wasn't revoked.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_reported_an_existing_share",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox reported an unexpected offset when finishing the upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_reported_an_unexpected_offset",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox reported more share links without providing a pagination cursor.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_reported_more_share_links",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox reports a share link that put.gd didn't record. Inspect sharing directly in Dropbox.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_reports_a_share_link",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox returned a malformed share-link listing response.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_returned_a_malformed_share",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox returned a share link for a different file version. Inspect sharing in Dropbox.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_returned_a_share_link_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox returned a share link whose file identity doesn't match this upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_returned_a_share_link",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox returned an incomplete folder creation response.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_returned_an_incomplete_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox returned an invalid resume offset while probing an unfinished upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_returned_an_invalid_resume",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox returned an invalid resume offset.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_returned_an_invalid_resume_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox returned an invalid share link response.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_returned_an_invalid_share_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox returned an invalid share-link entry.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_returned_an_invalid_share",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox returned an unexpected or incomplete file metadata response.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_returned_an_unexpected_incomplete",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox returned no access token.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_returned_no_access_token",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox returned no upload session ID.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_returned_no_upload_session",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox returned no valid account identity.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_returned_no_valid_account",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox returned non-file metadata for an uploaded file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_returned_non_file_metadata",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox returned too many shared-link pages to verify sharing state.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_returned_too_many_shared",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox sign-in didn't complete. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_sign_in_didnt_complete",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox sign-in didn't grant all required App folder permissions. Allow access and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_sign_in_didnt_grant",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox sign-in expired or was revoked. Select Sign in again… in Destinations.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.dropbox_worker_main.dropbox_sign_in_expired_was",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox sign-in expired or was revoked. Select Sign in again… in Destinations.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.dropbox_worker_main.dropbox_sign_in_expired_was",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox sign-in is missing a required permission. Select Sign in again… in Destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_sign_in_is_missing",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox sign-in timed out before completing in your browser. Select Sign in with Dropbox… to try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_sign_in_timed_out",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox sign-in was cancelled or denied.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_sign_in_was_cancelled_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox sign-in was cancelled — you can close this tab.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_sign_in_was_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox still reports the share link as active. Try revoking again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_still_reports_the_share",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox storage quota is full. Free up space in Dropbox and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_storage_quota_is_full",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox uploads don't overwrite an existing file by name.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropbox_uploads_dont_overwrite_an",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Dropbox's token service returned no access token.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.dropboxs_token_service_returned_no",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox.enter_a_valid_dropbox_app",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Enter a valid folder name (1–255 UTF-8 bytes, without slashes or control characters).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.enter_a_valid_folder_name",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Generated Dropbox sign-in URL failed validation.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.generated_dropbox_sign_in_url",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Invalid Dropbox file name.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.invalid_dropbox_file_name",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Invalid Dropbox folder path.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.invalid_dropbox_folder_path",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Invalid host",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.invalid_host",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Invalid parent folder path.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.invalid_parent_folder_path",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Invalid request",
+   "occurrence": 1,
+   "count": 3,
+   "id": "storage.common.invalid_request",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Invalid request",
+   "occurrence": 2,
+   "count": 3,
+   "id": "storage.common.invalid_request",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Invalid request",
+   "occurrence": 3,
+   "count": 3,
+   "id": "storage.common.invalid_request",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Invalid upload filename or publication ID.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.invalid_upload_filename_publication_id",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Method not allowed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.method_allowed_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Missing filename or publication ID for reconciliation.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.missing_filename_publication_id_reconciliation",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Not found",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.found_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Not signed in to Dropbox.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.dropbox_worker_main.in_to_dropbox",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Not signed in to Dropbox.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.dropbox_worker_main.in_to_dropbox",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Please restart sign-in in put.gd.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.please_restart_sign_in_in",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Receipt is missing an immutable Dropbox file ID or revision.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.receipt_is_missing_an_immutable_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Receipt is missing an immutable Dropbox file ID.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.receipt_is_missing_an_immutable",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Receipt is missing immutable Dropbox file identity or revision.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.receipt_is_missing_immutable_dropbox",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Request timed out.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.request_timed_out",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Response exceeded size limit.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.response_exceeded_size_limit",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Return to put.gd to finish signing in.",
+   "occurrence": 1,
+   "count": 6,
+   "id": "storage.common.to_put_gd_to_finish",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Return to put.gd to finish signing in.",
+   "occurrence": 2,
+   "count": 6,
+   "id": "storage.common.to_put_gd_to_finish",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Return to put.gd to finish signing in.",
+   "occurrence": 3,
+   "count": 6,
+   "id": "storage.common.to_put_gd_to_finish",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Return to put.gd to finish signing in.",
+   "occurrence": 4,
+   "count": 6,
+   "id": "storage.common.to_put_gd_to_finish",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Return to put.gd to finish signing in.",
+   "occurrence": 5,
+   "count": 6,
+   "id": "storage.common.to_put_gd_to_finish",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Return to put.gd to finish signing in.",
+   "occurrence": 6,
+   "count": 6,
+   "id": "storage.common.to_put_gd_to_finish",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Revoked put.gd's share link, but another share link is still active on this file in Dropbox.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.revoked_put_gds_share_link",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Sign-in cancelled.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.common.sign_in_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Sign-in cancelled.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.common.sign_in_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Sign-in check failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.sign_in_check_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Sign-in incomplete",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.sign_in_incomplete",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Sign-in not completed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.sign_in_completed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Signed in to put.gd",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.common.in_to_put_gd",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Signed in to put.gd",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.common.in_to_put_gd",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Signed in to put.gd — you can close this tab.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.in_to_put_gd_you",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "The Dropbox App key changed since you signed in. Select Sign in with Dropbox… again.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.dropbox.the_dropbox_app_key_changed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "The Dropbox App key changed since you signed in. Select Sign in with Dropbox… again.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.dropbox.the_dropbox_app_key_changed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "The Dropbox file or folder was not found.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.the_dropbox_file_folder_was",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "The Dropbox share link wasn't reachable without signing in.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.the_dropbox_share_link_wasnt",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "The Dropbox upload didn't finish cleanly.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.the_dropbox_upload_didnt_finish",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "The file in Dropbox changed since upload, so put.gd didn't delete it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.the_file_in_dropbox_changed_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "The file in Dropbox changed since upload.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.dropbox_worker_main.the_file_in_dropbox_changed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "The file in Dropbox changed since upload.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.dropbox_worker_main.the_file_in_dropbox_changed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "The recorded Dropbox share link is still active but is not public. Revoke it or inspect sharing directly in Dropbox.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.the_recorded_dropbox_share_link",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "The resumable Dropbox upload was interrupted. Retry to resume.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.the_resumable_dropbox_upload_was",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox.the_saved_dropbox_session_belongs_4",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox.the_saved_dropbox_session_belongs_3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "The selected Dropbox folder was deleted or moved. Choose another folder or create a new one in Destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.the_selected_dropbox_folder_was",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "The selected Dropbox path is not a folder. Choose another folder or create a new one in Destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.the_selected_dropbox_path_is",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "The staged file changed before upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_staged_file_changed_before",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "The uploaded file is no longer in Dropbox.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.dropbox_worker_main.the_uploaded_file_is_no",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "The uploaded file is no longer in Dropbox.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.dropbox_worker_main.the_uploaded_file_is_no",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "This sign-in link didn't match the active request. Return to put.gd and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.sign_in_link_didnt_match",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "This upload receipt is missing the immutable Dropbox file ID and revision required for safe deletion.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.upload_receipt_is_missing_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Too many requests",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.too_many_requests_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Too many unexpected callback requests during Dropbox sign-in. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.too_many_unexpected_callback_requests",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Unknown Dropbox helper method.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.unknown_dropbox_helper_method",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "Unknown Dropbox share action.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.unknown_dropbox_share_action",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "put.gd has no recorded Dropbox share link URL for this item. Inspect the link first or change sharing in Dropbox.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.put_gd_has_no_recorded",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxWorkerMain.cpp",
+   "text": "put.gd's recorded share link is gone, but another share link is still active in Dropbox.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_worker_main.put_gds_recorded_share_link",
+   "qt": {}
+  },
+  {
    "file": "src/storage/gcs/GcsCommon.cpp",
    "text": "Not a Google Cloud Storage destination.",
    "occurrence": 1,
@@ -3636,6 +5133,1161 @@
    "occurrence": 3,
    "count": 3,
    "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "A file with that name already exists in the selected Google Drive folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.a_file_with_that_name",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Add a Google OAuth Desktop client JSON under Credentials first, then select Sign in with Google…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive.add_a_google_oauth_desktop",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Another public sharing permission is still active on this file in Google Drive. Inspect sharing directly in Google Drive.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.another_sharing_permission_is_still",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Cancelled.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Cancelled. Requests already sent to Google Drive may still have taken effect.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.cancelled_requests_already_sent_to",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Choose an upload folder or create one in Destinations first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.choose_an_upload_folder_create",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't cancel the unfinished resumable upload in Google Drive.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_cancel_the_unfinished_resumable",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't check the progress of the unfinished Google Drive upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_check_the_progress_of",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't check the selected Google Drive folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_check_the_selected_google",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't check whether a file with that name already exists in Google Drive.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_check_whether_a_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't check whether the upload reached Google Drive.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_check_whether_the_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't confirm the synthetic test file before deleting it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_confirm_the_synthetic_test",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't confirm whether Google Drive created the share link.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_confirm_whether_google_drive",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't create the folder in Google Drive.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_create_the_folder_in",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't delete the synthetic test file from Google Drive.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_the_synthetic_test_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't exchange the Google authorization code for tokens. Check your OAuth client settings and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_exchange_the_google_authorization",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't generate secure OAuth sign-in parameters.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.couldnt_generate_secure_oauth_sign",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't inspect the file in Google Drive.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_inspect_the_file_in",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't list Google Drive folders.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_list_google_drive_folders",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't open a local callback port for Google sign-in.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_open_a_local_callback",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't reach Google Drive. Check your connection and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_reach_google_drive_check",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't reach Google's token service to refresh sign-in. Check your connection and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_reach_googles_token_service",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't read Google Drive account information.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_read_google_drive_account",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't read Google Drive sharing permissions.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_read_google_drive_sharing",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't read the staged file during reconciliation.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.couldnt_read_the_staged_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't read the upload file.",
+   "occurrence": 1,
+   "count": 3,
+   "id": "storage.common.couldnt_read_the_upload_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't read the upload file.",
+   "occurrence": 2,
+   "count": 3,
+   "id": "storage.common.couldnt_read_the_upload_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't read the upload file.",
+   "occurrence": 3,
+   "count": 3,
+   "id": "storage.common.couldnt_read_the_upload_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't refresh Google Drive sign-in. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_refresh_google_drive_sign",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't revoke Google Drive access on Google's servers.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_revoke_google_drive_access",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't revoke the Google Drive share link.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_revoke_the_google_drive",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't start a resumable upload test in Google Drive.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_start_a_resumable_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't start the resumable Google Drive upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_start_the_resumable_google",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't upload the test file to Google Drive.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_upload_the_test_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't verify that the Google Drive share link was removed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_verify_that_the_google",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't verify that the selected Google Drive folder is private before testing.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_verify_that_the_selected_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't verify that the selected Google Drive folder is private before uploading.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_verify_that_the_selected",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't verify the file in Google Drive before deleting.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_verify_the_file_in_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't verify the file in Google Drive.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_verify_the_file_in",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Couldn't verify the public share permission on the test file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.couldnt_verify_the_share_permission",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Enter a valid folder name (1–255 UTF-8 bytes, without slashes or control characters).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.enter_a_valid_folder_name",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Generated Google sign-in URL failed validation.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.generated_google_sign_in_url",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive access scope was reduced. Select Sign in again… in Destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_access_scope_was",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive didn't advance the resumable upload. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_didnt_advance_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive didn't confirm the completed upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_didnt_confirm_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive rate limit reached. Wait a moment and try again.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.gdrive_worker_main.google_drive_rate_limit_reached",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive rate limit reached. Wait a moment and try again.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.gdrive_worker_main.google_drive_rate_limit_reached",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive refused the resumable upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_refused_the_resumable",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive refused the upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_refused_the_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive refused this action for the signed-in account or folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_refused_action_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive refused to create a public share link for the test file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_refused_to_create_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive refused to create a public share link for this file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_refused_to_create",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive refused to delete the file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_refused_to_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive rejected the access token during upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_rejected_the_access_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive rejected the access token.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_rejected_the_access",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive reported a different file checksum than what was uploaded.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_reported_a_different",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive reports link sharing that put.gd didn't record. Inspect sharing directly in Google Drive.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_reports_link_sharing",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive returned 404 for this file, which can mean it was deleted or is no longer accessible to put.gd. Check Google Drive before removing it from History.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.gdrive_worker_main.google_drive_returned_404_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive returned 404 for this file, which can mean it was deleted or is no longer accessible to put.gd. Check Google Drive before removing it from History.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.gdrive_worker_main.google_drive_returned_404_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive returned 404 while deleting the synthetic test file, so cleanup couldn't be confirmed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_returned_404_deleting_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive returned 404 while deleting this file, so put.gd couldn't confirm whether it was deleted or became inaccessible.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_returned_404_deleting",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive returned an incomplete folder creation response.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_returned_an_incomplete",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive returned an invalid resumable upload URI.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_returned_an_invalid_4",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive returned an invalid resumable upload address.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_returned_an_invalid_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive returned an invalid resume offset while probing an unfinished upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_returned_an_invalid",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive returned an invalid resume offset.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_returned_an_invalid_3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive returned an unexpected or incomplete file metadata response.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_returned_an_unexpected",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive returned an unexpected sharing permission.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.gdrive_worker_main.google_drive_returned_an_unexpected_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive returned an unexpected sharing permission.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.gdrive_worker_main.google_drive_returned_an_unexpected_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive returned no account identity.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_returned_no_account",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive returned too many pages while checking whether that file name already exists.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_returned_too_many",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive returned too many pages while checking whether the upload arrived.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_returned_too_many_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive returned too many permission pages to verify sharing state.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_returned_too_many_3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive sign-in expired or was revoked. Select Sign in again… in Destinations.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.gdrive_worker_main.google_drive_sign_in_expired",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive sign-in expired or was revoked. Select Sign in again… in Destinations.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.gdrive_worker_main.google_drive_sign_in_expired",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive still reports the recorded share link permission as active. Try revoking again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_still_reports_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive storage quota is full. Free up space in Google Drive and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_storage_quota_is",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google Drive uploads don't overwrite an existing file by name.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_drive_uploads_dont_overwrite",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google didn't return an authorization code. You can close this tab and try again in put.gd.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_didnt_an_authorization_code",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google didn't return an offline refresh token. Remove put.gd in your Google Account security settings and sign in again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_didnt_an_offline_refresh",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google returned no access token.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_returned_no_access_token",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google sign-in didn't complete. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_sign_in_didnt_complete",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google sign-in didn't grant Drive file access (drive.file). Allow Google Drive access and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_sign_in_didnt_grant",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google sign-in timed out before completing in your browser. Select Sign in with Google… to try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_sign_in_timed_out",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google sign-in was cancelled or denied.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_sign_in_was_cancelled_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google sign-in was cancelled — you can close this tab.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.google_sign_in_was_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Google's token service returned no access token.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.googles_token_service_returned_no",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Invalid Google Drive file name.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.invalid_google_drive_file_name",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Invalid host",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.invalid_host",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Invalid parent folder ID.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.invalid_parent_folder_id",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Invalid request",
+   "occurrence": 1,
+   "count": 3,
+   "id": "storage.common.invalid_request",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Invalid request",
+   "occurrence": 2,
+   "count": 3,
+   "id": "storage.common.invalid_request",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Invalid request",
+   "occurrence": 3,
+   "count": 3,
+   "id": "storage.common.invalid_request",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Invalid upload filename or publication ID.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.invalid_upload_filename_publication_id",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Method not allowed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.method_allowed_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Missing publication ID for reconciliation.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.missing_publication_id_reconciliation",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "My Drive (root)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.my_drive_root",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Not found",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.found_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Not signed in to Google Drive.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.gdrive_worker_main.in_to_google_drive",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Not signed in to Google Drive.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.gdrive_worker_main.in_to_google_drive",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Please restart sign-in in put.gd.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.please_restart_sign_in_in",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Receipt is missing Google Drive fileId.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.gdrive_worker_main.receipt_is_missing_google_drive",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Receipt is missing Google Drive fileId.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.gdrive_worker_main.receipt_is_missing_google_drive",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Refused to cancel an unrecognized upload URI.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.refused_to_cancel_an_unrecognized",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Removed put.gd's share link, but another public sharing permission is still active on this file in Google Drive.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.removed_put_gds_share_link",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Request timed out.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.request_timed_out",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Response exceeded size limit.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.response_exceeded_size_limit",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Return to put.gd to finish signing in.",
+   "occurrence": 1,
+   "count": 6,
+   "id": "storage.common.to_put_gd_to_finish",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Return to put.gd to finish signing in.",
+   "occurrence": 2,
+   "count": 6,
+   "id": "storage.common.to_put_gd_to_finish",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Return to put.gd to finish signing in.",
+   "occurrence": 3,
+   "count": 6,
+   "id": "storage.common.to_put_gd_to_finish",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Return to put.gd to finish signing in.",
+   "occurrence": 4,
+   "count": 6,
+   "id": "storage.common.to_put_gd_to_finish",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Return to put.gd to finish signing in.",
+   "occurrence": 5,
+   "count": 6,
+   "id": "storage.common.to_put_gd_to_finish",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Return to put.gd to finish signing in.",
+   "occurrence": 6,
+   "count": 6,
+   "id": "storage.common.to_put_gd_to_finish",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Sign-in cancelled.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.common.sign_in_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Sign-in cancelled.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.common.sign_in_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Sign-in check failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.sign_in_check_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Sign-in incomplete",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.sign_in_incomplete",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Sign-in not completed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.sign_in_completed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Signed in to put.gd",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.common.in_to_put_gd",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Signed in to put.gd",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.common.in_to_put_gd",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Signed in to put.gd — you can close this tab.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.in_to_put_gd_you",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Started a resumable upload test, but couldn't confirm cancellation.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.started_a_resumable_upload_test",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "The Google Drive file or folder was not found or is no longer accessible to put.gd.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.the_google_drive_file_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "The Google Drive share link wasn't reachable without signing in.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.the_google_drive_share_link",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "The Google Drive upload didn't finish cleanly.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.the_google_drive_upload_didnt",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "The file in Google Drive changed since upload, so put.gd didn't delete it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.the_file_in_google_drive_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "The file in Google Drive changed since upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.the_file_in_google_drive",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "The recorded Google Drive permission is no longer a public read-only link, so put.gd left it unchanged.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.the_recorded_google_drive_permission",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "The resumable Google Drive upload was interrupted.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.the_resumable_google_drive_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "The selected Google Drive folder is in the trash or is no longer a folder. Choose another folder or create a new one in Destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.the_selected_google_drive_folder_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "The selected Google Drive folder is shared, so files uploaded into it would not stay private. Choose a private folder or switch Links to Create a share link.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.gdrive_worker_main.the_selected_google_drive_folder_3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "The selected Google Drive folder is shared, so files uploaded into it would not stay private. Choose a private folder or switch Links to Create a share link.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.gdrive_worker_main.the_selected_google_drive_folder_3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "The selected Google Drive folder was deleted or is no longer accessible to put.gd. Choose another folder or create a new one in Destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.the_selected_google_drive_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "The staged file changed before upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_staged_file_changed_before",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "The uploaded file is no longer in Google Drive.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.the_uploaded_file_is_no",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "This sign-in link didn't match the active request. Return to put.gd and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.sign_in_link_didnt_match",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "This upload receipt is missing the Google Drive file identity required for safe deletion.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive.upload_receipt_is_missing_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Too many requests",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.too_many_requests_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Too many unexpected callback requests during Google sign-in. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.too_many_unexpected_callback_requests",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Unknown Google Drive helper method.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.unknown_google_drive_helper_method",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "Unknown Google Drive share action.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.unknown_google_drive_share_action",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "appProperties has { key='%1' and value='%2' } and trashed = false",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.appproperties_has_key_publication_property",
+   "qt": {
+    "publication_property_key": "%1",
+    "publication_id": "%2"
+   }
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "put.gd has no recorded permission ID for this link. Inspect the link first or change sharing in Google Drive.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.put_gd_has_no_recorded",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveWorkerMain.cpp",
+   "text": "put.gd's recorded link permission is gone, but another public sharing permission is still active in Google Drive.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_worker_main.put_gds_recorded_link_permission",
    "qt": {}
   },
   {

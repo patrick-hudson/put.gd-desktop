@@ -35,6 +35,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include "putgd/strings/storage.h"
 
 #ifndef PUTGD_GDRIVE_OAUTH_CLIENT_ID
 #define PUTGD_GDRIVE_OAUTH_CLIENT_ID ""
@@ -94,7 +95,7 @@ Error checkpoint(const QJsonObject& journal) { return stdio.checkpoint(journal);
 
 Error stoppedError() {
     return {QStringLiteral("cancelled"),
-            QStringLiteral("Cancelled. Requests already sent to Google Drive may still have taken effect."), {}};
+            putgd::strings::storage::gdrive_worker_main::cancelled_requests_already_sent_to(), {}};
 }
 
 std::optional<QString> randomBase64Url(int byteCount) {
@@ -301,7 +302,7 @@ std::optional<OAuthClient> resolveOAuthClient(const QString& oauthClientJson, bo
     cleanse(builtInId);
     cleanse(builtInSecret);
     error = {QStringLiteral("gdrive_client_required"),
-             QStringLiteral("Add a Google OAuth Desktop client JSON under Credentials first, then select Sign in with Google…"),
+             putgd::strings::storage::gdrive::add_a_google_oauth_desktop(),
              {}};
     return std::nullopt;
 }
@@ -381,12 +382,12 @@ Response performHttp(QNetworkAccessManager& nam, const QByteArray& verb, const Q
 
     if (overflow) {
         out.transport = true;
-        out.detail = QStringLiteral("Response exceeded size limit.");
+        out.detail = putgd::strings::storage::common::response_exceeded_size_limit();
     } else if (out.aborted) {
-        out.detail = QStringLiteral("Cancelled.");
+        out.detail = putgd::strings::storage::common::cancelled();
     } else if (timedOut) {
         out.transport = true;
-        out.detail = QStringLiteral("Request timed out.");
+        out.detail = putgd::strings::storage::common::request_timed_out();
     } else if (out.status == 0) {
         out.transport = true;
         out.detail = reply->errorString();
@@ -405,35 +406,35 @@ Error mapApiError(const Response& r, const QString& fallbackCode, const QString&
     if (r.aborted) return stoppedError();
     if (r.transport)
         return {QStringLiteral("gdrive_transport_unknown"),
-                QStringLiteral("Couldn't reach Google Drive. Check your connection and try again."),
+                putgd::strings::storage::gdrive_worker_main::couldnt_reach_google_drive_check(),
                 {{"httpStatus", r.status}}};
     const QString reason = r.reason();
     QJsonObject details{{"httpStatus", r.status}};
     if (!reason.isEmpty()) details["reason"] = reason;
     if (r.status == 401)
         return {QStringLiteral("gdrive_auth_failed"),
-                QStringLiteral("Google Drive sign-in expired or was revoked. Select Sign in again… in Destinations."),
+                putgd::strings::storage::gdrive_worker_main::google_drive_sign_in_expired(),
                 details};
     if (r.status == 403) {
         if (reason == QLatin1String("storageQuotaExceeded"))
             return {QStringLiteral("gdrive_quota_exceeded"),
-                    QStringLiteral("Google Drive storage quota is full. Free up space in Google Drive and try again."),
+                    putgd::strings::storage::gdrive_worker_main::google_drive_storage_quota_is(),
                     details};
         if (reason == QLatin1String("rateLimitExceeded") || reason == QLatin1String("userRateLimitExceeded"))
             return {QStringLiteral("gdrive_rate_limited"),
-                    QStringLiteral("Google Drive rate limit reached. Wait a moment and try again."),
+                    putgd::strings::storage::gdrive_worker_main::google_drive_rate_limit_reached(),
                     details};
         return {QStringLiteral("gdrive_permission_denied"),
-                QStringLiteral("Google Drive refused this action for the signed-in account or folder."),
+                putgd::strings::storage::gdrive_worker_main::google_drive_refused_action_the(),
                 details};
     }
     if (r.status == 404)
         return {QStringLiteral("gdrive_not_found"),
-                QStringLiteral("The Google Drive file or folder was not found or is no longer accessible to put.gd."),
+                putgd::strings::storage::gdrive_worker_main::the_google_drive_file_folder(),
                 details};
     if (r.status == 429)
         return {QStringLiteral("gdrive_rate_limited"),
-                QStringLiteral("Google Drive rate limit reached. Wait a moment and try again."),
+                putgd::strings::storage::gdrive_worker_main::google_drive_rate_limit_reached(),
                 details};
     return {fallbackCode, fallbackMessage, details};
 }
@@ -483,7 +484,7 @@ bool refreshAccessToken(QNetworkAccessManager& nam, const OAuthClient& client, O
     if (r.aborted) { error = stoppedError(); return false; }
     if (r.transport) {
         error = {QStringLiteral("gdrive_transport_unknown"),
-                 QStringLiteral("Couldn't reach Google's token service to refresh sign-in. Check your connection and try again."),
+                 putgd::strings::storage::gdrive_worker_main::couldnt_reach_googles_token_service(),
                  {}};
         return false;
     }
@@ -491,11 +492,11 @@ bool refreshAccessToken(QNetworkAccessManager& nam, const OAuthClient& client, O
         const QString errCode = r.json["error"].toString();
         if (errCode == QLatin1String("invalid_grant") || errCode == QLatin1String("unauthorized_client") || r.status == 400 || r.status == 401) {
             error = {QStringLiteral("gdrive_auth_failed"),
-                     QStringLiteral("Google Drive sign-in expired or was revoked. Select Sign in again… in Destinations."),
+                     putgd::strings::storage::gdrive_worker_main::google_drive_sign_in_expired(),
                      {{"httpStatus", r.status}, {"reason", errCode}}};
         } else {
             error = {QStringLiteral("gdrive_token_refresh_failed"),
-                     QStringLiteral("Couldn't refresh Google Drive sign-in. Try again."),
+                     putgd::strings::storage::gdrive_worker_main::couldnt_refresh_google_drive_sign(),
                      {{"httpStatus", r.status}}};
         }
         return false;
@@ -503,13 +504,13 @@ bool refreshAccessToken(QNetworkAccessManager& nam, const OAuthClient& client, O
     const QString newAccess = r.json["access_token"].toString();
     if (newAccess.isEmpty()) {
         error = {QStringLiteral("gdrive_protocol"),
-                 QStringLiteral("Google's token service returned no access token."), {}};
+                 putgd::strings::storage::gdrive_worker_main::googles_token_service_returned_no(), {}};
         return false;
     }
     if (r.json["scope"].isString() && !r.json["scope"].toString().trimmed().isEmpty() &&
         !scopeContainsDriveFile(r.json["scope"].toString())) {
         error = {QStringLiteral("gdrive_auth_failed"),
-                 QStringLiteral("Google Drive access scope was reduced. Select Sign in again… in Destinations."), {}};
+                 putgd::strings::storage::gdrive_worker_main::google_drive_access_scope_was(), {}};
         return false;
     }
     const qint64 expiresIn = qMax<qint64>(60, parseInt64Field(r.json["expires_in"]).value_or(3600));
@@ -569,7 +570,7 @@ std::optional<AccountInfo> fetchAbout(DriveClient& dc, Error& error) {
     const Response r = dc.request("GET", url, {}, nullptr, qMax(15000, dc.connectTimeoutMs));
     if (!r.ok()) {
         error = mapApiError(r, QStringLiteral("gdrive_about_failed"),
-                            QStringLiteral("Couldn't read Google Drive account information."));
+                            putgd::strings::storage::gdrive_worker_main::couldnt_read_google_drive_account());
         return std::nullopt;
     }
     const auto user = r.json["user"].toObject();
@@ -581,7 +582,7 @@ std::optional<AccountInfo> fetchAbout(DriveClient& dc, Error& error) {
     if (info.accountId.isEmpty()) info.accountId = info.accountEmail;
     if (info.accountId.isEmpty()) {
         error = {QStringLiteral("gdrive_protocol"),
-                 QStringLiteral("Google Drive returned no account identity."), {}};
+                 putgd::strings::storage::gdrive_worker_main::google_drive_returned_no_account(), {}};
         return std::nullopt;
     }
     return info;
@@ -606,7 +607,7 @@ QJsonArray listAccessibleFolders(DriveClient& dc, Error& error) {
         const Response r = dc.request("GET", url, {}, nullptr, qMax(15000, dc.connectTimeoutMs));
         if (!r.ok()) {
             error = mapApiError(r, QStringLiteral("gdrive_list_failed"),
-                                QStringLiteral("Couldn't list Google Drive folders."));
+                                putgd::strings::storage::gdrive_worker_main::couldnt_list_google_drive_folders());
             return {};
         }
         for (const auto& val : r.json["files"].toArray()) {
@@ -629,11 +630,11 @@ QJsonArray listAccessibleFolders(DriveClient& dc, Error& error) {
 bool verifyFolder(DriveClient& dc, const QString& folderId, QString* liveFolderName, Error& error) {
     if (folderId.isEmpty()) {
         error = {QStringLiteral("gdrive_folder_required"),
-                 QStringLiteral("Choose an upload folder or create one in Destinations first."), {}};
+                 putgd::strings::storage::gdrive_worker_main::choose_an_upload_folder_create(), {}};
         return false;
     }
     if (folderId == rootFolderId) {
-        if (liveFolderName) *liveFolderName = QStringLiteral("My Drive (root)");
+        if (liveFolderName) *liveFolderName = putgd::strings::storage::gdrive_worker_main::my_drive_root();
         return true;
     }
     QUrl url(dc.apiBase() + QStringLiteral("/drive/v3/files/") + encodePathSegment(folderId));
@@ -643,18 +644,18 @@ bool verifyFolder(DriveClient& dc, const QString& folderId, QString* liveFolderN
     const Response r = dc.request("GET", url, {}, nullptr, qMax(15000, dc.connectTimeoutMs));
     if (r.status == 404) {
         error = {QStringLiteral("gdrive_folder_unavailable"),
-                 QStringLiteral("The selected Google Drive folder was deleted or is no longer accessible to put.gd. Choose another folder or create a new one in Destinations."),
+                 putgd::strings::storage::gdrive_worker_main::the_selected_google_drive_folder(),
                  {{"folderId", folderId}}};
         return false;
     }
     if (!r.ok()) {
         error = mapApiError(r, QStringLiteral("gdrive_folder_check_failed"),
-                            QStringLiteral("Couldn't check the selected Google Drive folder."));
+                            putgd::strings::storage::gdrive_worker_main::couldnt_check_the_selected_google());
         return false;
     }
     if (r.json["trashed"].toBool() || r.json["mimeType"].toString() != folderMimeType) {
         error = {QStringLiteral("gdrive_folder_unavailable"),
-                 QStringLiteral("The selected Google Drive folder is in the trash or is no longer a folder. Choose another folder or create a new one in Destinations."),
+                 putgd::strings::storage::gdrive_worker_main::the_selected_google_drive_folder_2(),
                  {{"folderId", folderId}}};
         return false;
     }
@@ -682,7 +683,7 @@ bool findExistingByName(DriveClient& dc, const QString& folderId, const QString&
         const Response r = dc.request("GET", url, {}, nullptr, qMax(15000, dc.connectTimeoutMs));
         if (!r.ok()) {
             error = mapApiError(r, QStringLiteral("gdrive_name_check_failed"),
-                                QStringLiteral("Couldn't check whether a file with that name already exists in Google Drive."));
+                                putgd::strings::storage::gdrive_worker_main::couldnt_check_whether_a_file());
             return false;
         }
         const auto files = r.json["files"].toArray();
@@ -697,7 +698,7 @@ bool findExistingByName(DriveClient& dc, const QString& folderId, const QString&
         if (pageToken.isEmpty()) return true;
     }
     error = {QStringLiteral("gdrive_name_check_failed"),
-             QStringLiteral("Google Drive returned too many pages while checking whether that file name already exists."), {}};
+             putgd::strings::storage::gdrive_worker_main::google_drive_returned_too_many(), {}};
     return false;
 }
 
@@ -718,13 +719,13 @@ std::optional<StorageReceipt> buildReceipt(const Destination& destination, const
     if (fileId.isEmpty() || returnedName != expectedName || !parsedSize || *parsedSize != expectedBytes ||
         version.isEmpty() || trashed || returnedPub != publicationId) {
         error = {QStringLiteral("gdrive_protocol"),
-                 QStringLiteral("Google Drive returned an unexpected or incomplete file metadata response."), {}};
+                 putgd::strings::storage::gdrive_worker_main::google_drive_returned_an_unexpected(), {}};
         return std::nullopt;
     }
     if (!expectedMd5Hex.isEmpty()) {
         if (md5.isEmpty() || md5.toLatin1() != expectedMd5Hex) {
             error = {QStringLiteral("gdrive_checksum_mismatch"),
-                     QStringLiteral("Google Drive reported a different file checksum than what was uploaded."), {}};
+                     putgd::strings::storage::gdrive_worker_main::google_drive_reported_a_different(), {}};
             return std::nullopt;
         }
     }
@@ -840,7 +841,7 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     auto verifierOpt = randomBase64Url(32);
     auto stateOpt = randomBase64Url(32);
     if (!verifierOpt || !stateOpt) {
-        error = {QStringLiteral("gdrive_crypto_failed"), QStringLiteral("Couldn't generate secure OAuth sign-in parameters."), {}};
+        error = {QStringLiteral("gdrive_crypto_failed"), putgd::strings::storage::common::couldnt_generate_secure_oauth_sign(), {}};
         return {};
     }
     QString codeVerifier = std::move(*verifierOpt);
@@ -852,7 +853,7 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     QTcpServer server;
     if (!server.listen(QHostAddress::LocalHost, 0)) {
         error = {QStringLiteral("gdrive_loopback_failed"),
-                 QStringLiteral("Couldn't open a local callback port for Google sign-in."), {}};
+                 putgd::strings::storage::gdrive_worker_main::couldnt_open_a_local_callback(), {}};
         return {};
     }
     const quint16 port = server.serverPort();
@@ -874,7 +875,7 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     authUrl.setQuery(authQuery);
 
     if (!authUrlAllowed(authUrl, destination.settings)) {
-        error = {QStringLiteral("gdrive_protocol"), QStringLiteral("Generated Google sign-in URL failed validation."), {}};
+        error = {QStringLiteral("gdrive_protocol"), putgd::strings::storage::gdrive_worker_main::generated_google_sign_in_url(), {}};
         return {};
     }
 
@@ -891,13 +892,13 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     while (!gotValidCallback) {
         if (isCancelled()) {
             server.close();
-            error = {QStringLiteral("gdrive_signin_cancelled"), QStringLiteral("Sign-in cancelled."), {}};
+            error = {QStringLiteral("gdrive_signin_cancelled"), putgd::strings::storage::common::sign_in_cancelled(), {}};
             return {};
         }
         if (totalTimer.elapsed() >= signInTimeoutMs) {
             server.close();
             error = {QStringLiteral("gdrive_signin_timeout"),
-                     QStringLiteral("Google sign-in timed out before completing in your browser. Select Sign in with Google… to try again."), {}};
+                     putgd::strings::storage::gdrive_worker_main::google_sign_in_timed_out(), {}};
             return {};
         }
         if (!server.waitForNewConnection(100)) continue;
@@ -906,11 +907,11 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
             if (!sock) continue;
             if (++requestCount > maxLoopbackRequests) {
                 sendHttpHtml(sock.get(), 429, "Too Many Requests",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Too many requests"),
-                                             QStringLiteral("Please restart sign-in in put.gd.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::too_many_requests_2(),
+                                             putgd::strings::storage::common::please_restart_sign_in_in()));
                 server.close();
                 error = {QStringLiteral("gdrive_signin_failed"),
-                         QStringLiteral("Too many unexpected callback requests during Google sign-in. Try again."), {}};
+                         putgd::strings::storage::gdrive_worker_main::too_many_unexpected_callback_requests(), {}};
                 return {};
             }
 
@@ -926,28 +927,28 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
             const int headerEnd = rawReq.indexOf("\r\n\r\n");
             if (headerEnd < 0) {
                 sendHttpHtml(sock.get(), 400, "Bad Request",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Invalid request"),
-                                             QStringLiteral("Return to put.gd to finish signing in.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::invalid_request(),
+                                             putgd::strings::storage::common::to_put_gd_to_finish()));
                 continue;
             }
             const QList<QByteArray> lines = rawReq.left(headerEnd).split('\n');
             if (lines.isEmpty()) {
                 sendHttpHtml(sock.get(), 400, "Bad Request",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Invalid request"),
-                                             QStringLiteral("Return to put.gd to finish signing in.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::invalid_request(),
+                                             putgd::strings::storage::common::to_put_gd_to_finish()));
                 continue;
             }
             const QList<QByteArray> parts = lines.first().trimmed().split(' ');
             if (parts.size() != 3 || !parts[2].startsWith("HTTP/1.")) {
                 sendHttpHtml(sock.get(), 400, "Bad Request",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Invalid request"),
-                                             QStringLiteral("Return to put.gd to finish signing in.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::invalid_request(),
+                                             putgd::strings::storage::common::to_put_gd_to_finish()));
                 continue;
             }
             if (parts[0] != "GET") {
                 sendHttpHtml(sock.get(), 405, "Method Not Allowed",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Method not allowed"),
-                                             QStringLiteral("Return to put.gd to finish signing in.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::method_allowed_2(),
+                                             putgd::strings::storage::common::to_put_gd_to_finish()));
                 continue;
             }
 
@@ -964,16 +965,16 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
             }
             if (hostCount != 1 || (hostHeader != expectedHostIp && hostHeader != expectedHostLocal)) {
                 sendHttpHtml(sock.get(), 400, "Bad Request",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Invalid host"),
-                                             QStringLiteral("Return to put.gd to finish signing in.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::invalid_host(),
+                                             putgd::strings::storage::common::to_put_gd_to_finish()));
                 continue;
             }
 
             const QUrl reqUrl(QStringLiteral("http://127.0.0.1") + QString::fromUtf8(parts[1]), QUrl::StrictMode);
             if (!reqUrl.isValid() || reqUrl.path() != QLatin1String("/callback")) {
                 sendHttpHtml(sock.get(), 404, "Not Found",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Not found"),
-                                             QStringLiteral("Return to put.gd to finish signing in.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::found_2(),
+                                             putgd::strings::storage::common::to_put_gd_to_finish()));
                 continue;
             }
 
@@ -990,8 +991,8 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
                 !constantTimeEquals(gotState.toUtf8(), expectedState.toUtf8())) {
                 // Keep listener alive on invalid state / stray local probes (RFC 8252).
                 sendHttpHtml(sock.get(), 400, "Bad Request",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Sign-in check failed"),
-                                             QStringLiteral("This sign-in link didn't match the active request. Return to put.gd and try again.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::sign_in_check_failed(),
+                                             putgd::strings::storage::common::sign_in_link_didnt_match()));
                 continue;
             }
 
@@ -1002,23 +1003,23 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
             if (errCount == 1 && !gotErr.isEmpty()) {
                 oauthError = gotErr;
                 sendHttpHtml(sock.get(), 200, "OK",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Sign-in not completed"),
-                                             QStringLiteral("Google sign-in was cancelled — you can close this tab.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::sign_in_completed(),
+                                             putgd::strings::storage::gdrive_worker_main::google_sign_in_was_cancelled()));
                 break;
             }
             if (codeCount != 1 || gotCode.isEmpty()) {
                 oauthError = QStringLiteral("missing_code");
                 sendHttpHtml(sock.get(), 400, "Bad Request",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Sign-in incomplete"),
-                                             QStringLiteral("Google didn't return an authorization code. You can close this tab and try again in put.gd.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::sign_in_incomplete(),
+                                             putgd::strings::storage::gdrive_worker_main::google_didnt_an_authorization_code()));
                 break;
             }
 
             authCode = gotCode;
             sendHttpHtml(sock.get(), 200, "OK",
-                         minimalHtmlPage(QStringLiteral("Signed in to put.gd"),
-                                         QStringLiteral("Signed in to put.gd"),
-                                         QStringLiteral("Signed in to put.gd — you can close this tab.")));
+                         minimalHtmlPage(putgd::strings::storage::common::in_to_put_gd(),
+                                         putgd::strings::storage::common::in_to_put_gd(),
+                                         putgd::strings::storage::common::in_to_put_gd_you()));
             break;
         }
     }
@@ -1026,10 +1027,10 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     if (!oauthError.isEmpty()) {
         if (oauthError == QLatin1String("access_denied")) {
             error = {QStringLiteral("gdrive_signin_denied"),
-                     QStringLiteral("Google sign-in was cancelled or denied."), {}};
+                     putgd::strings::storage::gdrive_worker_main::google_sign_in_was_cancelled_2(), {}};
         } else {
             error = {QStringLiteral("gdrive_signin_failed"),
-                     QStringLiteral("Google sign-in didn't complete. Try again."), {{"reason", oauthError}}};
+                     putgd::strings::storage::gdrive_worker_main::google_sign_in_didnt_complete(), {{"reason", oauthError}}};
         }
         return {};
     }
@@ -1058,12 +1059,12 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     cleanse(form);
 
     if (tokResp.aborted) {
-        error = {QStringLiteral("gdrive_signin_cancelled"), QStringLiteral("Sign-in cancelled."), {}};
+        error = {QStringLiteral("gdrive_signin_cancelled"), putgd::strings::storage::common::sign_in_cancelled(), {}};
         return {};
     }
     if (tokResp.transport || !tokResp.ok()) {
         error = {QStringLiteral("gdrive_token_exchange_failed"),
-                 QStringLiteral("Couldn't exchange the Google authorization code for tokens. Check your OAuth client settings and try again."),
+                 putgd::strings::storage::gdrive_worker_main::couldnt_exchange_the_google_authorization(),
                  {{"httpStatus", tokResp.status}, {"reason", tokResp.json["error"].toString()}}};
         return {};
     }
@@ -1074,7 +1075,7 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     const qint64 expiresIn = qMax<qint64>(60, parseInt64Field(tokResp.json["expires_in"]).value_or(3600));
 
     if (accessToken.isEmpty()) {
-        error = {QStringLiteral("gdrive_protocol"), QStringLiteral("Google returned no access token."), {}};
+        error = {QStringLiteral("gdrive_protocol"), putgd::strings::storage::gdrive_worker_main::google_returned_no_access_token(), {}};
         return {};
     }
     if (!grantedScope.trimmed().isEmpty() && !scopeContainsDriveFile(grantedScope)) {
@@ -1087,7 +1088,7 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
                     {{"Content-Type", "application/x-www-form-urlencoded"}}, &revDev, rev.size(), 10000);
         cleanse(rev);
         error = {QStringLiteral("gdrive_scope_missing"),
-                 QStringLiteral("Google sign-in didn't grant Drive file access (drive.file). Allow Google Drive access and try again."), {}};
+                 putgd::strings::storage::gdrive_worker_main::google_sign_in_didnt_grant(), {}};
         return {};
     }
     if (refreshToken.isEmpty()) {
@@ -1099,7 +1100,7 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
                     {{"Content-Type", "application/x-www-form-urlencoded"}}, &revDev, rev.size(), 10000);
         cleanse(rev);
         error = {QStringLiteral("gdrive_missing_refresh_token"),
-                 QStringLiteral("Google didn't return an offline refresh token. Remove put.gd in your Google Account security settings and sign in again."), {}};
+                 putgd::strings::storage::gdrive_worker_main::google_didnt_an_offline_refresh(), {}};
         return {};
     }
 
@@ -1140,7 +1141,7 @@ QJsonObject handleRefreshToken(const QJsonObject& request, Error& error) {
     if (!clientOpt) return {};
     auto sessionOpt = parseOAuthSessionJson(request["credentials"].toObject()[oauthSessionKey()].toString());
     if (!sessionOpt) {
-        error = {QStringLiteral("credential_setup_required"), QStringLiteral("Not signed in to Google Drive."), {}};
+        error = {QStringLiteral("credential_setup_required"), putgd::strings::storage::gdrive_worker_main::in_to_google_drive(), {}};
         return {};
     }
     OAuthClient client = std::move(*clientOpt);
@@ -1175,7 +1176,7 @@ QJsonObject handleSignOut(const QJsonObject& request, Error& error) {
     // Google returns 400 {"error":"invalid_token"} when the token was already revoked.
     if (r.status == 400 && r.json["error"].toString() == QLatin1String("invalid_token")) return {{"revoked", true}};
     error = mapApiError(r, QStringLiteral("gdrive_revoke_failed"),
-                        QStringLiteral("Couldn't revoke Google Drive access on Google's servers."));
+                        putgd::strings::storage::gdrive_worker_main::couldnt_revoke_google_drive_access());
     return {{"revoked", false}};
 }
 
@@ -1190,7 +1191,7 @@ bool initDriveClient(const QJsonObject& request, DriveClient& dc, Destination& d
     if (!clientOpt) return false;
     auto sessionOpt = parseOAuthSessionJson(request["credentials"].toObject()[oauthSessionKey()].toString());
     if (!sessionOpt) {
-        error = {QStringLiteral("credential_setup_required"), QStringLiteral("Not signed in to Google Drive."), {}};
+        error = {QStringLiteral("credential_setup_required"), putgd::strings::storage::gdrive_worker_main::in_to_google_drive(), {}};
         return false;
     }
     dc.settings = destination.settings;
@@ -1235,12 +1236,12 @@ QJsonObject handleCreateFolder(DriveClient& dc, const QJsonObject& request, Erro
     const QString name = request["name"].toString().trimmed();
     if (!validFileName(name)) {
         error = {QStringLiteral("gdrive_name_invalid"),
-                 QStringLiteral("Enter a valid folder name (1–255 UTF-8 bytes, without slashes or control characters)."), {}};
+                 putgd::strings::storage::common::enter_a_valid_folder_name(), {}};
         return attachUpdatedSession(dc, {});
     }
     const QString parentId = request["parentId"].toString().trimmed();
     if (!parentId.isEmpty() && !validFolderId(parentId)) {
-        error = {QStringLiteral("gdrive_settings_invalid"), QStringLiteral("Invalid parent folder ID."), {}};
+        error = {QStringLiteral("gdrive_settings_invalid"), putgd::strings::storage::gdrive_worker_main::invalid_parent_folder_id(), {}};
         return attachUpdatedSession(dc, {});
     }
 
@@ -1256,14 +1257,14 @@ QJsonObject handleCreateFolder(DriveClient& dc, const QJsonObject& request, Erro
     const Response r = dc.request("POST", url, {{"Content-Type", "application/json; charset=UTF-8"}}, &payload);
     if (!r.ok()) {
         error = mapApiError(r, QStringLiteral("gdrive_create_folder_failed"),
-                            QStringLiteral("Couldn't create the folder in Google Drive."));
+                            putgd::strings::storage::gdrive_worker_main::couldnt_create_the_folder_in());
         return attachUpdatedSession(dc, {});
     }
     const QString id = r.json["id"].toString();
     const QString returnedName = r.json["name"].toString();
     if (id.isEmpty() || returnedName.isEmpty()) {
         error = {QStringLiteral("gdrive_protocol"),
-                 QStringLiteral("Google Drive returned an incomplete folder creation response."), {}};
+                 putgd::strings::storage::gdrive_worker_main::google_drive_returned_an_incomplete(), {}};
         return attachUpdatedSession(dc, {});
     }
     return attachUpdatedSession(dc, {{"folderId", id}, {"folderName", returnedName}, {"created", true}});
@@ -1272,7 +1273,7 @@ QJsonObject handleCreateFolder(DriveClient& dc, const QJsonObject& request, Erro
 QJsonObject handleCheckName(DriveClient& dc, const Destination& destination, const QJsonObject& request, Error& error) {
     const QString candidate = request["candidate"].toString();
     if (!validFileName(candidate)) {
-        error = {QStringLiteral("gdrive_name_invalid"), QStringLiteral("Invalid Google Drive file name."), {}};
+        error = {QStringLiteral("gdrive_name_invalid"), putgd::strings::storage::gdrive_worker_main::invalid_google_drive_file_name(), {}};
         return attachUpdatedSession(dc, {});
     }
     const QString folderId = destination.settings["folderId"].toString();
@@ -1331,7 +1332,7 @@ QJsonObject uploadMultipart(DriveClient& dc, const Destination& destination, con
         if (!body.open(QIODevice::ReadOnly)) {
             Response failed;
             failed.transport = true;
-            failed.detail = QStringLiteral("Couldn't read the upload file.");
+            failed.detail = putgd::strings::storage::common::couldnt_read_the_upload_file();
             return failed;
         }
         stdio.progress(QStringLiteral("uploading"), 0, hashes.bytes);
@@ -1355,7 +1356,7 @@ QJsonObject uploadMultipart(DriveClient& dc, const Destination& destination, con
         dc.authExpired = true;
         uncertain = false;
         error = mapApiError(r, QStringLiteral("gdrive_auth_failed"),
-                            QStringLiteral("Google Drive rejected the access token."));
+                            putgd::strings::storage::gdrive_worker_main::google_drive_rejected_the_access());
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
     }
 
@@ -1367,7 +1368,7 @@ QJsonObject uploadMultipart(DriveClient& dc, const Destination& destination, con
     if (r.transport) {
         uncertain = sentAny;
         error = mapApiError(r, QStringLiteral("gdrive_transport_unknown"),
-                            QStringLiteral("The Google Drive upload didn't finish cleanly."));
+                            putgd::strings::storage::gdrive_worker_main::the_google_drive_upload_didnt());
         return attachUpdatedSession(dc, {{"status", sentAny ? QStringLiteral("unknown") : QStringLiteral("failed")}});
     }
     if (!r.ok()) {
@@ -1376,7 +1377,7 @@ QJsonObject uploadMultipart(DriveClient& dc, const Destination& destination, con
         const bool serverAmbiguous = sentAny && r.status >= 500;
         uncertain = serverAmbiguous;
         error = mapApiError(r, QStringLiteral("gdrive_upload_failed"),
-                            QStringLiteral("Google Drive refused the upload."));
+                            putgd::strings::storage::gdrive_worker_main::google_drive_refused_the_upload());
         return attachUpdatedSession(dc, {{"status", serverAmbiguous ? QStringLiteral("unknown") : QStringLiteral("failed")}});
     }
 
@@ -1423,7 +1424,7 @@ QJsonObject uploadResumable(DriveClient& dc, const Destination& destination, con
             } else {
                 uncertain = true;
                 error = {QStringLiteral("gdrive_protocol"),
-                         QStringLiteral("Google Drive returned an invalid resume offset while probing an unfinished upload."), {}};
+                         putgd::strings::storage::gdrive_worker_main::google_drive_returned_an_invalid(), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
             }
         } else if (probe.status == 404 || probe.status == 410) {
@@ -1433,7 +1434,7 @@ QJsonObject uploadResumable(DriveClient& dc, const Destination& destination, con
             // Transient or auth error: preserve the existing session URI rather than creating a second one.
             uncertain = true;
             error = mapApiError(probe, QStringLiteral("gdrive_transport_unknown"),
-                                QStringLiteral("Couldn't check the progress of the unfinished Google Drive upload."));
+                                putgd::strings::storage::gdrive_worker_main::couldnt_check_the_progress_of());
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
         }
     }
@@ -1461,8 +1462,8 @@ QJsonObject uploadResumable(DriveClient& dc, const Destination& destination, con
             &metaBytes, qMax(20000, dc.connectTimeoutMs));
         if (!init.ok() || !validUploadUri(init.location, dc.settings)) {
             error = init.ok()
-                        ? Error{QStringLiteral("gdrive_protocol"), QStringLiteral("Google Drive returned an invalid resumable upload address."), {}}
-                        : mapApiError(init, QStringLiteral("gdrive_upload_failed"), QStringLiteral("Couldn't start the resumable Google Drive upload."));
+                        ? Error{QStringLiteral("gdrive_protocol"), putgd::strings::storage::gdrive_worker_main::google_drive_returned_an_invalid_2(), {}}
+                        : mapApiError(init, QStringLiteral("gdrive_upload_failed"), putgd::strings::storage::gdrive_worker_main::couldnt_start_the_resumable_google());
             return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
         }
         dc.mutationStarted = true;
@@ -1495,7 +1496,7 @@ QJsonObject uploadResumable(DriveClient& dc, const Destination& destination, con
 
         OneShot chunkDev(filePath, offset, len);
         if (!chunkDev.open(QIODevice::ReadOnly)) {
-            error = {QStringLiteral("artifact_invalid"), QStringLiteral("Couldn't read the upload file."), {}};
+            error = {QStringLiteral("artifact_invalid"), putgd::strings::storage::common::couldnt_read_the_upload_file(), {}};
             return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
         }
         const QByteArray contentRange = "bytes " + QByteArray::number(offset) + "-" + QByteArray::number(end) + "/" + QByteArray::number(hashes.bytes);
@@ -1542,14 +1543,14 @@ QJsonObject uploadResumable(DriveClient& dc, const Destination& destination, con
             const auto confirmed = parseRangeConfirmedBytes(r.range, hashes.bytes);
             if (!confirmed) {
                 uncertain = true;
-                error = {QStringLiteral("gdrive_protocol"), QStringLiteral("Google Drive returned an invalid resume offset."), {}};
+                error = {QStringLiteral("gdrive_protocol"), putgd::strings::storage::gdrive_worker_main::google_drive_returned_an_invalid_3(), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
             }
             if (*confirmed <= offset) {
                 if (++noProgressAttempts > 3) {
                     uncertain = true;
                     error = {QStringLiteral("gdrive_upload_stalled"),
-                             QStringLiteral("Google Drive didn't advance the resumable upload. Try again."), {}};
+                             putgd::strings::storage::gdrive_worker_main::google_drive_didnt_advance_the(), {}};
                     return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
                 }
             } else {
@@ -1566,7 +1567,7 @@ QJsonObject uploadResumable(DriveClient& dc, const Destination& destination, con
             dc.authExpired = true;
             uncertain = true;
             error = mapApiError(r, QStringLiteral("gdrive_auth_failed"),
-                                QStringLiteral("Google Drive rejected the access token during upload."));
+                                putgd::strings::storage::gdrive_worker_main::google_drive_rejected_the_access_2());
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
         }
 
@@ -1594,19 +1595,19 @@ QJsonObject uploadResumable(DriveClient& dc, const Destination& destination, con
             }
             uncertain = true;
             error = mapApiError(r, QStringLiteral("gdrive_transport_unknown"),
-                                QStringLiteral("The resumable Google Drive upload was interrupted."));
+                                putgd::strings::storage::gdrive_worker_main::the_resumable_google_drive_upload());
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
         }
 
         // 404/410 means upload session expired; clean failure.
         uncertain = finalChunkSent;
         error = mapApiError(r, QStringLiteral("gdrive_upload_failed"),
-                            QStringLiteral("Google Drive refused the resumable upload."));
+                            putgd::strings::storage::gdrive_worker_main::google_drive_refused_the_resumable());
         return attachUpdatedSession(dc, {{"status", finalChunkSent ? QStringLiteral("unknown") : QStringLiteral("failed")}});
     }
 
     uncertain = true;
-    error = {QStringLiteral("gdrive_protocol"), QStringLiteral("Google Drive didn't confirm the completed upload."), {}};
+    error = {QStringLiteral("gdrive_protocol"), putgd::strings::storage::gdrive_worker_main::google_drive_didnt_confirm_the(), {}};
     return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
 }
 
@@ -1622,11 +1623,11 @@ QJsonObject handleUpload(DriveClient& dc, const Destination& destination, const 
 
     if (condition != QLatin1String("absent")) {
         error = {QStringLiteral("unsupported_capability"),
-                 QStringLiteral("Google Drive uploads don't overwrite an existing file by name."), {}};
+                 putgd::strings::storage::gdrive_worker_main::google_drive_uploads_dont_overwrite(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
     }
     if (!validFileName(candidate) || publicationId.isEmpty()) {
-        error = {QStringLiteral("gdrive_name_invalid"), QStringLiteral("Invalid upload filename or publication ID."), {}};
+        error = {QStringLiteral("gdrive_name_invalid"), putgd::strings::storage::common::invalid_upload_filename_publication_id(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
     }
     if (!verifyFolder(dc, folderId, nullptr, error)) {
@@ -1645,14 +1646,14 @@ QJsonObject handleUpload(DriveClient& dc, const Destination& destination, const 
         if (!listFilePermissions(dc, folderId, folderPerms, permErr)) {
             error = permErr ? permErr
                             : Error{QStringLiteral("gdrive_folder_sharing_unknown"),
-                                    QStringLiteral("Couldn't verify that the selected Google Drive folder is private before uploading."), {}};
+                                    putgd::strings::storage::gdrive_worker_main::couldnt_verify_that_the_selected(), {}};
             return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
         }
         for (const auto& v : folderPerms) {
             const QString ptype = v.toObject()["type"].toString();
             if (ptype == QLatin1String("anyone") || ptype == QLatin1String("domain")) {
                 error = {QStringLiteral("gdrive_folder_shared"),
-                         QStringLiteral("The selected Google Drive folder is shared, so files uploaded into it would not stay private. Choose a private folder or switch Links to Create a share link."),
+                         putgd::strings::storage::gdrive_worker_main::the_selected_google_drive_folder_3(),
                          {{"folderId", folderId}, {"permissionType", ptype}}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
             }
@@ -1664,11 +1665,11 @@ QJsonObject handleUpload(DriveClient& dc, const Destination& destination, const 
     if (!hashes) {
         error = isCancelled()
                     ? stoppedError()
-                    : Error{QStringLiteral("artifact_invalid"), QStringLiteral("Couldn't read the upload file."), {}};
+                    : Error{QStringLiteral("artifact_invalid"), putgd::strings::storage::common::couldnt_read_the_upload_file(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
     }
     if (hashes->bytes != artifact.bytes || (!artifact.sha256.isEmpty() && QString::fromLatin1(hashes->sha256Hex) != artifact.sha256.toLower())) {
-        error = {QStringLiteral("artifact_changed"), QStringLiteral("The staged file changed before upload."), {}};
+        error = {QStringLiteral("artifact_changed"), putgd::strings::storage::common::the_staged_file_changed_before(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
     }
 
@@ -1679,7 +1680,7 @@ QJsonObject handleUpload(DriveClient& dc, const Destination& destination, const 
     }
     if (!existing.isEmpty()) {
         error = {QStringLiteral("name_collision"),
-                 QStringLiteral("A file with that name already exists in the selected Google Drive folder."), {}};
+                 putgd::strings::storage::gdrive_worker_main::a_file_with_that_name(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("collision")}});
     }
 
@@ -1700,7 +1701,7 @@ QJsonObject handleStat(DriveClient& dc, const QJsonObject& request, Error& error
     const auto receipt = StorageReceipt::fromJson(request["receipt"].toObject());
     const QString fileId = receipt.objectReference["fileId"].toString();
     if (fileId.isEmpty()) {
-        error = {QStringLiteral("gdrive_protocol"), QStringLiteral("Receipt is missing Google Drive fileId."), {}};
+        error = {QStringLiteral("gdrive_protocol"), putgd::strings::storage::gdrive_worker_main::receipt_is_missing_google_drive(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}});
     }
 
@@ -1714,13 +1715,13 @@ QJsonObject handleStat(DriveClient& dc, const QJsonObject& request, Error& error
         // Under drive.file, Google Drive returns 404 both when a file is deleted and when the
         // file still exists but is no longer accessible to put.gd. Preserve unknown.
         error = {QStringLiteral("gdrive_not_found"),
-                 QStringLiteral("Google Drive returned 404 for this file, which can mean it was deleted or is no longer accessible to put.gd. Check Google Drive before removing it from History."),
+                 putgd::strings::storage::gdrive_worker_main::google_drive_returned_404_file(),
                  {{"httpStatus", 404}}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}});
     }
     if (!r.ok()) {
         error = mapApiError(r, QStringLiteral("gdrive_stat_failed"),
-                            QStringLiteral("Couldn't inspect the file in Google Drive."));
+                            putgd::strings::storage::gdrive_worker_main::couldnt_inspect_the_file_in());
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}});
     }
     if (r.json["trashed"].toBool()) {
@@ -1736,7 +1737,7 @@ QJsonObject handleReconcile(DriveClient& dc, const Destination& destination, con
     const QString publicationId = request["publicationId"].toString();
     const QString folderId = destination.settings["folderId"].toString();
     if (publicationId.isEmpty()) {
-        error = {QStringLiteral("gdrive_protocol"), QStringLiteral("Missing publication ID for reconciliation."), {}};
+        error = {QStringLiteral("gdrive_protocol"), putgd::strings::storage::gdrive_worker_main::missing_publication_id_reconciliation(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
     }
 
@@ -1744,7 +1745,7 @@ QJsonObject handleReconcile(DriveClient& dc, const Destination& destination, con
     if (!hashes) {
         error = isCancelled()
                     ? stoppedError()
-                    : Error{QStringLiteral("artifact_invalid"), QStringLiteral("Couldn't read the staged file during reconciliation."), {}};
+                    : Error{QStringLiteral("artifact_invalid"), putgd::strings::storage::common::couldnt_read_the_staged_file(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
     }
 
@@ -1759,8 +1760,7 @@ QJsonObject handleReconcile(DriveClient& dc, const Destination& destination, con
         QUrl url(dc.apiBase() + QStringLiteral("/drive/v3/files"));
         QUrlQuery q;
         q.addQueryItem(QStringLiteral("q"),
-                       QStringLiteral("appProperties has { key='%1' and value='%2' } and trashed = false")
-                           .arg(publicationPropertyKey, escapeQueryString(publicationId)));
+                       putgd::strings::storage::gdrive_worker_main::appproperties_has_key_publication_property(publicationPropertyKey, escapeQueryString(publicationId)));
         q.addQueryItem(QStringLiteral("fields"), QStringLiteral("nextPageToken,files(%1)").arg(fileMetaFields));
         q.addQueryItem(QStringLiteral("pageSize"), QStringLiteral("100"));
         q.addQueryItem(QStringLiteral("spaces"), QStringLiteral("drive"));
@@ -1770,7 +1770,7 @@ QJsonObject handleReconcile(DriveClient& dc, const Destination& destination, con
         const Response r = dc.request("GET", url, {}, nullptr, qMax(15000, dc.connectTimeoutMs));
         if (!r.ok()) {
             error = mapApiError(r, QStringLiteral("gdrive_reconcile_failed"),
-                                QStringLiteral("Couldn't check whether the upload reached Google Drive."));
+                                putgd::strings::storage::gdrive_worker_main::couldnt_check_whether_the_upload());
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
         }
         for (const auto& v : r.json["files"].toArray()) {
@@ -1787,7 +1787,7 @@ QJsonObject handleReconcile(DriveClient& dc, const Destination& destination, con
     }
     if (!complete) {
         error = {QStringLiteral("gdrive_reconcile_failed"),
-                 QStringLiteral("Google Drive returned too many pages while checking whether the upload arrived."), {}};
+                 putgd::strings::storage::gdrive_worker_main::google_drive_returned_too_many_2(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
     }
     if (matchedFiles.isEmpty()) {
@@ -1818,7 +1818,7 @@ bool listFilePermissions(DriveClient& dc, const QString& fileId, QJsonArray& per
         const Response r = dc.request("GET", url, {}, nullptr, qMax(15000, dc.connectTimeoutMs));
         if (!r.ok()) {
             error = mapApiError(r, QStringLiteral("gdrive_share_failed"),
-                                QStringLiteral("Couldn't read Google Drive sharing permissions."));
+                                putgd::strings::storage::gdrive_worker_main::couldnt_read_google_drive_sharing());
             return false;
         }
         for (const auto& p : r.json["permissions"].toArray()) permissionsOut.append(p);
@@ -1826,7 +1826,7 @@ bool listFilePermissions(DriveClient& dc, const QString& fileId, QJsonArray& per
         if (pageToken.isEmpty()) return true;
     }
     error = {QStringLiteral("gdrive_share_failed"),
-             QStringLiteral("Google Drive returned too many permission pages to verify sharing state."), {}};
+             putgd::strings::storage::gdrive_worker_main::google_drive_returned_too_many_3(), {}};
     return false;
 }
 
@@ -1844,7 +1844,7 @@ QJsonObject handleShare(DriveClient& dc, const QJsonObject& request, Error& erro
     auto progress = request["progress"].toObject();
     const QString fileId = receipt.objectReference["fileId"].toString();
     if (fileId.isEmpty()) {
-        error = {QStringLiteral("gdrive_protocol"), QStringLiteral("Receipt is missing Google Drive fileId."), {}};
+        error = {QStringLiteral("gdrive_protocol"), putgd::strings::storage::gdrive_worker_main::receipt_is_missing_google_drive(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}, {"receipt", receipt.toJson()}});
     }
 
@@ -1856,15 +1856,15 @@ QJsonObject handleShare(DriveClient& dc, const QJsonObject& request, Error& erro
 
     const Response live = dc.request("GET", fileUrl, {}, nullptr, qMax(15000, dc.connectTimeoutMs));
     if (live.status == 404 || (live.ok() && live.json["trashed"].toBool())) {
-        error = {QStringLiteral("gdrive_not_found"), QStringLiteral("The uploaded file is no longer in Google Drive."), {}};
+        error = {QStringLiteral("gdrive_not_found"), putgd::strings::storage::gdrive_worker_main::the_uploaded_file_is_no(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}, {"receipt", receipt.toJson()}, {"progress", progress}});
     }
     if (!live.ok()) {
-        error = mapApiError(live, QStringLiteral("gdrive_share_failed"), QStringLiteral("Couldn't verify the file in Google Drive."));
+        error = mapApiError(live, QStringLiteral("gdrive_share_failed"), putgd::strings::storage::gdrive_worker_main::couldnt_verify_the_file_in());
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
     }
     if (!liveFileMatchesReceipt(live.json, receipt)) {
-        error = {QStringLiteral("gdrive_file_changed"), QStringLiteral("The file in Google Drive changed since upload."), {}};
+        error = {QStringLiteral("gdrive_file_changed"), putgd::strings::storage::gdrive_worker_main::the_file_in_google_drive(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}, {"receipt", receipt.toJson()}, {"progress", progress}});
     }
     const QString link = fileWebViewLink(live.json);
@@ -1911,12 +1911,12 @@ QJsonObject handleShare(DriveClient& dc, const QJsonObject& request, Error& erro
         if (created.transport || created.aborted) {
             uncertain = true;
             error = mapApiError(created, QStringLiteral("gdrive_share_failed"),
-                                QStringLiteral("Couldn't confirm whether Google Drive created the share link."));
+                                putgd::strings::storage::gdrive_worker_main::couldnt_confirm_whether_google_drive());
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
         }
         if (!created.ok()) {
             error = mapApiError(created, QStringLiteral("gdrive_share_failed"),
-                                QStringLiteral("Google Drive refused to create a public share link for this file."));
+                                putgd::strings::storage::gdrive_worker_main::google_drive_refused_to_create());
             return attachUpdatedSession(dc, {{"status", QStringLiteral("private")}, {"receipt", receipt.toJson()}, {"progress", progress}});
         }
         const QString permId = created.json["id"].toString();
@@ -1931,7 +1931,7 @@ QJsonObject handleShare(DriveClient& dc, const QJsonObject& request, Error& erro
                            {}, nullptr, 15000);
             }
             error = {QStringLiteral("gdrive_protocol"),
-                     QStringLiteral("Google Drive returned an unexpected sharing permission."), {}};
+                     putgd::strings::storage::gdrive_worker_main::google_drive_returned_an_unexpected_2(), {}};
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
         }
 
@@ -1962,7 +1962,7 @@ QJsonObject handleShare(DriveClient& dc, const QJsonObject& request, Error& erro
             }
             if (hasAnyPublicPermission(perms)) {
                 error = {QStringLiteral("gdrive_share_ambiguous"),
-                         QStringLiteral("Another public sharing permission is still active on this file in Google Drive. Inspect sharing directly in Google Drive."), {}};
+                         putgd::strings::storage::gdrive_worker_main::another_sharing_permission_is_still(), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")},
                                                  {"receipt", receipt.toJson()},
                                                  {"progress", QJsonObject{}},
@@ -1996,14 +1996,14 @@ QJsonObject handleShare(DriveClient& dc, const QJsonObject& request, Error& erro
             return attachUpdatedSession(dc, {{"status", QStringLiteral("shared")}, {"receipt", receipt.toJson()}, {"progress", progress}});
         }
         error = {QStringLiteral("gdrive_share_ambiguous"),
-                 QStringLiteral("Google Drive reports link sharing that put.gd didn't record. Inspect sharing directly in Google Drive."), {}};
+                 putgd::strings::storage::gdrive_worker_main::google_drive_reports_link_sharing(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
     }
 
     if (action == QLatin1String("revoke")) {
         if (recordedPermId.isEmpty()) {
             error = {QStringLiteral("gdrive_share_unknown"),
-                     QStringLiteral("put.gd has no recorded permission ID for this link. Inspect the link first or change sharing in Google Drive."), {}};
+                     putgd::strings::storage::gdrive_worker_main::put_gd_has_no_recorded(), {}};
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
         }
         QJsonArray perms;
@@ -2014,7 +2014,7 @@ QJsonObject handleShare(DriveClient& dc, const QJsonObject& request, Error& erro
         if (!found) {
             if (hasAnyPublicPermission(perms)) {
                 error = {QStringLiteral("gdrive_share_ambiguous"),
-                         QStringLiteral("put.gd's recorded link permission is gone, but another public sharing permission is still active in Google Drive."), {}};
+                         putgd::strings::storage::gdrive_worker_main::put_gds_recorded_link_permission(), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")},
                                                  {"receipt", receipt.toJson()},
                                                  {"progress", QJsonObject{}},
@@ -2028,7 +2028,7 @@ QJsonObject handleShare(DriveClient& dc, const QJsonObject& request, Error& erro
         }
         if ((*found)["type"].toString() != QLatin1String("anyone") || (*found)["role"].toString() != QLatin1String("reader")) {
             error = {QStringLiteral("gdrive_share_changed"),
-                     QStringLiteral("The recorded Google Drive permission is no longer a public read-only link, so put.gd left it unchanged."), {}};
+                     putgd::strings::storage::gdrive_worker_main::the_recorded_google_drive_permission(), {}};
             return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}, {"receipt", receipt.toJson()}, {"progress", progress}});
         }
         dc.mutationStarted = true;
@@ -2050,21 +2050,21 @@ QJsonObject handleShare(DriveClient& dc, const QJsonObject& request, Error& erro
             if (!listFilePermissions(dc, fileId, afterPerms, listErr)) {
                 error = listErr ? listErr
                                 : Error{QStringLiteral("gdrive_share_revoke_failed"),
-                                        QStringLiteral("Couldn't verify that the Google Drive share link was removed."), {}};
+                                        putgd::strings::storage::gdrive_worker_main::couldnt_verify_that_the_google(), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")},
                                                  {"receipt", receipt.toJson()},
                                                  {"progress", progress}});
             }
             if (findPermission(afterPerms, recordedPermId).has_value()) {
                 error = {QStringLiteral("gdrive_share_revoke_failed"),
-                         QStringLiteral("Google Drive still reports the recorded share link permission as active. Try revoking again."), {}};
+                         putgd::strings::storage::gdrive_worker_main::google_drive_still_reports_the(), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")},
                                                  {"receipt", receipt.toJson()},
                                                  {"progress", progress}});
             }
             if (hasAnyPublicPermission(afterPerms)) {
                 error = {QStringLiteral("gdrive_share_ambiguous"),
-                         QStringLiteral("Removed put.gd's share link, but another public sharing permission is still active on this file in Google Drive."), {}};
+                         putgd::strings::storage::gdrive_worker_main::removed_put_gds_share_link(), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")},
                                                  {"receipt", receipt.toJson()},
                                                  {"progress", QJsonObject{}},
@@ -2078,12 +2078,12 @@ QJsonObject handleShare(DriveClient& dc, const QJsonObject& request, Error& erro
         }
         uncertain = del.transport || del.aborted;
         error = mapApiError(del, QStringLiteral("gdrive_share_revoke_failed"),
-                            QStringLiteral("Couldn't revoke the Google Drive share link."));
+                            putgd::strings::storage::gdrive_worker_main::couldnt_revoke_the_google_drive());
         return attachUpdatedSession(dc, {{"status", uncertain ? QStringLiteral("unknown") : QStringLiteral("failed")},
                                          {"receipt", receipt.toJson()}, {"progress", progress}});
     }
 
-    error = {QStringLiteral("invalid_request"), QStringLiteral("Unknown Google Drive share action."), {}};
+    error = {QStringLiteral("invalid_request"), putgd::strings::storage::gdrive_worker_main::unknown_google_drive_share_action(), {}};
     return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}, {"receipt", receipt.toJson()}});
 }
 
@@ -2093,7 +2093,7 @@ QJsonObject handleRemove(DriveClient& dc, const QJsonObject& request, Error& err
     const QString fileId = receipt.objectReference["fileId"].toString();
     if (fileId.isEmpty() || receipt.concurrencyToken.isEmpty() || receipt.publicationId.isEmpty()) {
         error = {QStringLiteral("unsupported_capability"),
-                 QStringLiteral("This upload receipt is missing the Google Drive file identity required for safe deletion."), {}};
+                 putgd::strings::storage::gdrive::upload_receipt_is_missing_the(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}, {"progress", progress}});
     }
 
@@ -2117,7 +2117,7 @@ QJsonObject handleRemove(DriveClient& dc, const QJsonObject& request, Error& err
         // Under drive.file, 404 cannot distinguish deletion from lost access to an existing file.
         uncertain = true;
         error = {QStringLiteral("gdrive_not_found"),
-                 QStringLiteral("Google Drive returned 404 for this file, which can mean it was deleted or is no longer accessible to put.gd. Check Google Drive before removing it from History."),
+                 putgd::strings::storage::gdrive_worker_main::google_drive_returned_404_file(),
                  {{"httpStatus", 404}}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"progress", progress}});
     }
@@ -2128,13 +2128,13 @@ QJsonObject handleRemove(DriveClient& dc, const QJsonObject& request, Error& err
     if (!live.ok()) {
         uncertain = live.transport || live.aborted;
         error = mapApiError(live, QStringLiteral("gdrive_delete_failed"),
-                            QStringLiteral("Couldn't verify the file in Google Drive before deleting."));
+                            putgd::strings::storage::gdrive_worker_main::couldnt_verify_the_file_in_2());
         return attachUpdatedSession(dc, {{"status", uncertain ? QStringLiteral("unknown") : QStringLiteral("failed")},
                                          {"progress", progress}});
     }
     if (!liveFileMatchesReceipt(live.json, receipt)) {
         error = {QStringLiteral("remote_changed"),
-                 QStringLiteral("The file in Google Drive changed since upload, so put.gd didn't delete it."), {}};
+                 putgd::strings::storage::gdrive_worker_main::the_file_in_google_drive_2(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("changed")}, {"progress", progress}});
     }
 
@@ -2145,13 +2145,13 @@ QJsonObject handleRemove(DriveClient& dc, const QJsonObject& request, Error& err
     if (del.status == 404) {
         uncertain = true;
         error = {QStringLiteral("gdrive_not_found"),
-                 QStringLiteral("Google Drive returned 404 while deleting this file, so put.gd couldn't confirm whether it was deleted or became inaccessible."),
+                 putgd::strings::storage::gdrive_worker_main::google_drive_returned_404_deleting(),
                  {{"httpStatus", 404}}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"progress", progress}});
     }
     uncertain = del.transport || del.aborted;
     error = mapApiError(del, QStringLiteral("gdrive_delete_failed"),
-                        QStringLiteral("Google Drive refused to delete the file."));
+                        putgd::strings::storage::gdrive_worker_main::google_drive_refused_to_the());
     return attachUpdatedSession(dc, {{"status", uncertain ? QStringLiteral("unknown") : QStringLiteral("failed")},
                                      {"progress", progress}});
 }
@@ -2160,13 +2160,13 @@ QJsonObject handleAbandon(DriveClient& dc, const QJsonObject& request, Error& er
     const QString uploadUri = request["journal"].toObject()["uploadId"].toString();
     if (uploadUri.isEmpty()) return attachUpdatedSession(dc, {{"abandoned", true}});
     if (!validUploadUri(uploadUri, dc.settings)) {
-        error = {QStringLiteral("gdrive_protocol"), QStringLiteral("Refused to cancel an unrecognized upload URI."), {}};
+        error = {QStringLiteral("gdrive_protocol"), putgd::strings::storage::gdrive_worker_main::refused_to_cancel_an_unrecognized(), {}};
         return attachUpdatedSession(dc, {{"abandoned", false}});
     }
     const bool ok = abortResumableSession(dc, uploadUri);
     if (!ok) {
         error = {QStringLiteral("gdrive_abandon_failed"),
-                 QStringLiteral("Couldn't cancel the unfinished resumable upload in Google Drive."), {}};
+                 putgd::strings::storage::gdrive_worker_main::couldnt_cancel_the_unfinished_resumable(), {}};
     }
     return attachUpdatedSession(dc, {{"abandoned", ok}});
 }
@@ -2186,14 +2186,14 @@ QJsonObject handleTestDestination(DriveClient& dc, const Destination& destinatio
         if (!listFilePermissions(dc, folderId, folderPerms, permErr)) {
             error = permErr ? permErr
                             : Error{QStringLiteral("gdrive_folder_sharing_unknown"),
-                                    QStringLiteral("Couldn't verify that the selected Google Drive folder is private before testing."), {}};
+                                    putgd::strings::storage::gdrive_worker_main::couldnt_verify_that_the_selected_2(), {}};
             return attachUpdatedSession(dc, {});
         }
         for (const auto& v : folderPerms) {
             const QString ptype = v.toObject()["type"].toString();
             if (ptype == QLatin1String("anyone") || ptype == QLatin1String("domain")) {
                 error = {QStringLiteral("gdrive_folder_shared"),
-                         QStringLiteral("The selected Google Drive folder is shared, so files uploaded into it would not stay private. Choose a private folder or switch Links to Create a share link."),
+                         putgd::strings::storage::gdrive_worker_main::the_selected_google_drive_folder_3(),
                          {{"folderId", folderId}, {"permissionType", ptype}}};
                 return attachUpdatedSession(dc, {});
             }
@@ -2242,7 +2242,7 @@ QJsonObject handleTestDestination(DriveClient& dc, const Destination& destinatio
                                    {{"Content-Type", "multipart/related; boundary=" + boundary}}, &body);
     if (!up.ok()) {
         error = mapApiError(up, QStringLiteral("gdrive_upload_failed"),
-                            QStringLiteral("Couldn't upload the test file to Google Drive."));
+                            putgd::strings::storage::gdrive_worker_main::couldnt_upload_the_test_file());
         return attachUpdatedSession(dc, {{"publicReachable", false}, {"cleanupStatus", QStringLiteral("unknown")}});
     }
     const auto receipt = buildReceipt(destination, up.json, candidate, folderId, about->accountId,
@@ -2272,9 +2272,9 @@ QJsonObject handleTestDestination(DriveClient& dc, const Destination& destinatio
             permResp.json["type"].toString() != QLatin1String("anyone") ||
             permResp.json["role"].toString() != QLatin1String("reader")) {
             shareErr = permResp.ok()
-                           ? Error{QStringLiteral("gdrive_share_failed"), QStringLiteral("Google Drive returned an unexpected sharing permission."), {}}
+                           ? Error{QStringLiteral("gdrive_share_failed"), putgd::strings::storage::gdrive_worker_main::google_drive_returned_an_unexpected_2(), {}}
                            : mapApiError(permResp, QStringLiteral("gdrive_share_failed"),
-                                         QStringLiteral("Google Drive refused to create a public share link for the test file."));
+                                         putgd::strings::storage::gdrive_worker_main::google_drive_refused_to_create_2());
         } else {
             createdPermId = permResp.json["id"].toString();
             QJsonArray perms;
@@ -2300,7 +2300,7 @@ QJsonObject handleTestDestination(DriveClient& dc, const Destination& destinatio
                         publicReachable = true;
                     } else {
                         shareErr = {QStringLiteral("gdrive_link_unreachable"),
-                                    QStringLiteral("The Google Drive share link wasn't reachable without signing in."),
+                                    putgd::strings::storage::gdrive_worker_main::the_google_drive_share_link(),
                                     {{"httpStatus", getLink.status}}};
                     }
                 } else {
@@ -2308,7 +2308,7 @@ QJsonObject handleTestDestination(DriveClient& dc, const Destination& destinatio
                 }
             } else if (!shareErr) {
                 shareErr = {QStringLiteral("gdrive_share_failed"),
-                            QStringLiteral("Couldn't verify the public share permission on the test file."), {}};
+                            putgd::strings::storage::gdrive_worker_main::couldnt_verify_the_share_permission(), {}};
             }
             // Durably checkpoint intent before revoking the test permission.
             CancelShield shield;
@@ -2349,15 +2349,15 @@ QJsonObject handleTestDestination(DriveClient& dc, const Destination& destinatio
                 if (del.ok()) cleanupStatus = QStringLiteral("removed");
                 else if (del.status == 404) {
                     cleanupErr = {QStringLiteral("gdrive_cleanup_unconfirmed"),
-                                  QStringLiteral("Google Drive returned 404 while deleting the synthetic test file, so cleanup couldn't be confirmed."),
+                                  putgd::strings::storage::gdrive_worker_main::google_drive_returned_404_deleting_2(),
                                   {{"httpStatus", 404}}};
                 } else {
                     cleanupErr = mapApiError(del, QStringLiteral("gdrive_cleanup_failed"),
-                                             QStringLiteral("Couldn't delete the synthetic test file from Google Drive."));
+                                             putgd::strings::storage::gdrive_worker_main::couldnt_the_synthetic_test_file());
                 }
             } else {
                 cleanupErr = {QStringLiteral("gdrive_cleanup_unconfirmed"),
-                              QStringLiteral("Couldn't confirm the synthetic test file before deleting it."), {}};
+                              putgd::strings::storage::gdrive_worker_main::couldnt_confirm_the_synthetic_test(), {}};
             }
             // Emit terminal cleanup checkpoint compatible with DestinationTestTrail::completed()
             // (phase "done" with target); only report removed/missing once durably acknowledged.
@@ -2423,15 +2423,15 @@ QJsonObject handleTestDestination(DriveClient& dc, const Destination& destinatio
                         resumableResult = {{"start", QStringLiteral("ok")}, {"cancel", cancelState}};
                         if (!canceled) {
                             resumableErr = {QStringLiteral("gdrive_resumable_cancel_failed"),
-                                            QStringLiteral("Started a resumable upload test, but couldn't confirm cancellation."), {}};
+                                            putgd::strings::storage::gdrive_worker_main::started_a_resumable_upload_test(), {}};
                         }
                     }
                 }
             } else {
                 resumableErr = init.ok()
-                                   ? Error{QStringLiteral("gdrive_protocol"), QStringLiteral("Google Drive returned an invalid resumable upload URI."), {}}
+                                   ? Error{QStringLiteral("gdrive_protocol"), putgd::strings::storage::gdrive_worker_main::google_drive_returned_an_invalid_4(), {}}
                                    : mapApiError(init, QStringLiteral("gdrive_resumable_failed"),
-                                                 QStringLiteral("Couldn't start a resumable upload test in Google Drive."));
+                                                 putgd::strings::storage::gdrive_worker_main::couldnt_start_a_resumable_upload());
                 resumableResult = {{"start", QStringLiteral("failed")}};
             }
         }
@@ -2475,7 +2475,7 @@ QJsonObject dispatch(QJsonObject& request, Error& error, bool& uncertain) {
     if (method == QLatin1String("abandon")) return handleAbandon(dc, request, error);
     if (method == QLatin1String("testDestination")) return handleTestDestination(dc, destination, error);
 
-    error = {QStringLiteral("gdrive_protocol"), QStringLiteral("Unknown Google Drive helper method."), {}};
+    error = {QStringLiteral("gdrive_protocol"), putgd::strings::storage::gdrive_worker_main::unknown_google_drive_helper_method(), {}};
     return {};
 }
 }
