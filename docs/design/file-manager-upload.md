@@ -362,8 +362,8 @@ with the operation, so a retry or a restarted resident uses the same one:
 1. the capture default destination (**Settings → Save & share → Capture output**)
    when it is an upload with a destination;
 2. otherwise the only destination, when there is exactly one;
-3. otherwise the request is refused with `destination_required` and Settings
-   opens on Destinations.
+3. otherwise the request is refused with `destination_required` and the
+   Destinations tab opens.
 
 Sharing follows the capture default's setting (destination default, share
 link or private). Keep a local copy still applies. Links are copied as for a

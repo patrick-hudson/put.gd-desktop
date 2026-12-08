@@ -20,8 +20,8 @@ resident itself opens no network connections for them.
    install's base address, keeping a subfolder install path such as
    `https://example.com/nextcloud`.
 3. Press **Sign in…**. Your browser opens Nextcloud's **Connect to your account** page. Log in
-   there and choose **Grant access**. Settings then shows **Signed in as** your name. Until you
-   finish, Settings says it is waiting; **Cancel sign-in** stops waiting and **Open browser
+   there and choose **Grant access**. The destination's page then shows **Signed in as** your name. Until you
+   finish, the page says it is waiting; **Cancel sign-in** stops waiting and **Open browser
    again** opens the page again (**Try opening browser again** when the browser didn't open).
    Sign-in stops by itself after 20 minutes.
 4. **Folder** is `put.gd` by default: a folder in your own files, such as `put.gd` or
