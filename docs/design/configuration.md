@@ -452,6 +452,19 @@ holding named values `oauthClientJson` (optional user Desktop OAuth client JSON)
 stay `off`. Validation performs no network or secret-store IO. See
 [Google Drive](../user/google-drive.md).
 
+`catbox` profiles hold exactly `apiUrl` (must be `https://catbox.moe/user/api.php`, or a literal
+loopback HTTP `127.0.0.1` / `::1` / `localhost` fixture for offline tests), `useUserhash` (boolean,
+default `false`: anonymous uploads; `true`: uploads carry the userhash, are kept permanently and can
+be deleted from History), `connectTimeoutMs` (1,000–120,000, default 10,000) and `requestTimeoutMs`
+(1,000–3,600,000, default 600,000) (schema `$defs/catboxSettings`). Credentials are a keychain or
+session reference (keychain default `putgd/catbox/<profile id>`) holding one optional named value,
+`userhash`. `litterbox` profiles hold exactly `apiUrl` (must be
+`https://litterbox.catbox.moe/resources/internals/api.php`, or a loopback fixture), `expiry` (`1h`,
+`12h`, `24h` or `72h`, default `24h`), `connectTimeoutMs` and `requestTimeoutMs` as above (schema
+`$defs/litterboxSettings`), and their credentials are `{"mode":"session","reference":null}`:
+Litterbox keeps none. `encrypt.mode` must stay `off` on both. Validation performs no network or
+secret-store IO. See [Catbox and Litterbox](../user/catbox.md).
+
 `nextcloud` profiles (#1872) hold exactly `server` (the install's base address: http(s), host,
 port and a subfolder install path, no `/index.php`, `/s/…`, `/remote.php/…` or trailing `/`;
 empty until it is entered), `folder` (a path below the user's files without a leading or
@@ -558,7 +571,9 @@ has the design.
   keychain reference that any destination's `credentials.reference` or another destination's
   passphrase also uses is refused. Saving one would replace the other.
 - `mode` `on` or `passphrase` is refused on Proton Drive, which already encrypts end to end,
-  and on Nextcloud, whose share links download HTML files.
+  on Nextcloud, whose share links download HTML files, on Google Drive and Dropbox, whose links
+  open a viewer page, and on Catbox and Litterbox, which serve HTML files as plain text. The
+  schema keeps the same list.
 - An invalid `encrypt` fails at `/profiles/encrypt` with "Choose Off, On or On with a passphrase
   for Encrypted links.", "This destination type can't encrypt links. Set Encrypted links to Off.", "The
   Encrypted links passphrase needs its own keychain reference, not the destination's." or "The
@@ -594,6 +609,8 @@ A record counts only while it matches the destination as saved now:
   | `dropbox` | `apiUrl`, `accountId`, `folderPath`, `shareByDefault` |
   | `google-drive` | `apiUrl`, `accountId`, `folderId`, `shareByDefault` |
   | `uguu` | `server`, `allowInsecureHttp` |
+  | `catbox` | `apiUrl`, `useUserhash` |
+  | `litterbox` | `apiUrl` (its `expiry` only changes how long files stay) |
   | `proton-drive` | `accountRootUid`, `folderUid` |
   | `custom-http` | `requestMethod`, `requestUrl`, `allowInsecureHttp`, `body`, `fileFormName`, `headers`, `parameters`, `arguments`, `secrets`, `data`, `dataSecret`, `responseUrl`, `deletionUrl`, `accepts` |
 
@@ -626,7 +643,7 @@ for the changed settings replaces it, and new credentials outdate it for good. R
 its record.
 
 **Session-only keys.** A destination in `mode: session` whose provider keeps keys (S3,
-Backblaze B2, Cloudflare R2, Google Cloud Storage, Dropbox, Google Drive, Nextcloud, WebDAV, a custom uploader with secret values) has its record and revision in
+Backblaze B2, Cloudflare R2, Google Cloud Storage, Dropbox, Google Drive, Nextcloud, WebDAV, Catbox with a userhash, a custom uploader with secret values) has its record and revision in
 memory only; neither is written to the file. Its keys end with the resident, so after
 a restart it is untested. A destination with no keys, such as a custom uploader
 without secret values (saved in `mode: session`), and every keychain destination are

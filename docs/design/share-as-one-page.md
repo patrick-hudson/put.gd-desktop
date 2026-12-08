@@ -398,11 +398,18 @@ never show a page, empty when it can. `capabilities` reports it per provider as 
 | **Nextcloud** | **No.** "Nextcloud share links download HTML files instead of opening them, so an album can't open there." | — | — |
 | **SFTP without a Link address** | **No.** "Albums need a Link address for this destination." | — | — |
 | **Proton Drive** | **No.** "Proton Drive share links open in Proton's own viewer, which can't show a put.gd album." | — | — |
+| **Catbox, Litterbox** | **No.** "Catbox serves HTML files as plain text, so an album can't open there." (or Litterbox) | — | — |
 
 A destination type that says nothing says "This destination type can't show put.gd albums." Retry sends
 the same page bytes, and an encrypted page keeps its key. A destination type that can never show a
 page doesn't appear in the composer's **To** list. One that can but whose check hasn't passed does
 appear, with what it needs.
+
+When destinations are saved and none of them can show a page, a new album can't start:
+`capabilities.album` (`OperationService::albumEntry()`) is unavailable with that reason, and the
+tray, the action bar and Settings → Hotkeys turn off **Make an album** and **Album from images…**
+and say why. An unfinished album still opens. With no destination at all, the composer opens and
+asks for one ([storage providers](storage-providers.md)).
 
 ## When something fails
 

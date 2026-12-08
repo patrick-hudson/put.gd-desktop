@@ -33,7 +33,7 @@ The resident keeps these costs in temporary helpers:
 | Recording, review, GStreamer and FFmpeg | `putgd-record` |
 | Text and QR code recognition: Tesseract, Leptonica and ZXing-cpp | `putgd-ocr`, one job then exit ([text recognition](text-recognition.md#bounds-and-budgets)) |
 | AWS SDK/module and TLS | `putgd-s3-worker`, per Linux driver call; while any upload operation runs, kept per lane, and released as each lane goes idle after the last one ends |
-| Native B2 HTTP; Google Cloud Storage JSON API and OpenSSL signing; Dropbox API v2 and OAuth2 PKCE; Google Drive API v3 and OAuth2 PKCE; custom uploader HTTP; Nextcloud and WebDAV HTTP; SFTP over the user's ssh; Proton SDK/account work | `putgd-b2-worker`; `putgd-gcs-worker`; `putgd-dropbox-worker`; `putgd-gdrive-worker`; `putgd-http-worker`; `putgd-webdav-worker`; `putgd-sftp-worker` (with `ssh` as its child); `putgd-proton-runtime` |
+| Native B2 HTTP; Google Cloud Storage JSON API and OpenSSL signing; Dropbox API v2 and OAuth2 PKCE; Google Drive API v3 and OAuth2 PKCE; Catbox and Litterbox HTTP; custom uploader HTTP; Nextcloud and WebDAV HTTP; SFTP over the user's ssh; Proton SDK/account work | `putgd-b2-worker`; `putgd-gcs-worker`; `putgd-dropbox-worker`; `putgd-gdrive-worker`; `putgd-catbox-worker`; `putgd-http-worker`; `putgd-webdav-worker`; `putgd-sftp-worker` (with `ssh` as its child); `putgd-proton-runtime` |
 | Update network checks and AppImage installation | short-lived `putgd-cli` |
 
 GNOME retains its authenticated Shell bridge. Native tray menus are rendered by

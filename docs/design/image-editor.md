@@ -235,6 +235,35 @@ Agents drive the panel with the editor's methods:
 - `editor.cancel` discards.
 - Any other editor command answers `editor_too_large`.
 
+## Destination limits before Upload
+
+A destination can refuse files over a size or of some types (Catbox: 200 MB; Litterbox: 1 GB;
+[storage providers](storage-providers.md#per-file-rules)). The editor's output is always
+`image.png` to these rules, so a refused type is known when the editor opens and a size only once
+Upload has the PNG.
+
+- The bootstrap's `upload` (`OperationService::uploadChoices`) carries the capture's destination
+  with its file rules and up to 20 other saved destinations that could take this upload's
+  sharing, each with its rules, label, summary and whether it can encrypt. It holds IDs, labels,
+  sharing words and rules only, never a secret.
+- A destination that never takes PNG files is said in the notice as the editor opens.
+- On Upload, the helper encodes the PNG and checks its exact size against the destination's
+  rules before handing anything off. Over the limit, nothing is handed off and editing resumes.
+  The notice gives the size and the limit and offers **Upload to … instead** (the first saved
+  destination that takes the image) beside **Keep editing** and **Save a copy…**. An **Upload
+  to** switcher beside Upload lists the capture's destination and the ones that take it. With
+  none, the notice says to crop the image. With **Encrypt** on, only destinations that can
+  encrypt are offered. Any later edit makes the size unknown again.
+- A choice in the switcher is sent to the resident, which records it while the editor is open
+  and applies it when the edit is submitted (`OperationService::rebindDestination`): the
+  operation's destination, its route in its own settings with the same sharing, and so its
+  History record. If that destination can't take the upload by then, the operation fails with
+  the reason. The resident checks the exact PNG again before anything is sent.
+
+Agents use `editor.destination {id, profileId}` and read `editor.inspect`'s `upload`
+([agent control](#agent-and-mcp-control)). The codes are in
+[errors](../user/errors.md#destination-limits).
+
 ## Process and privacy boundaries
 
 The resident never draws or decodes the editor image. It stages the input in a
@@ -254,8 +283,10 @@ generation `1`. UiControl's known frame types gained `editing`, `finalizing`,
 
 1. `bootstrap`: role, nonce, generation, build, input (`input.img`) and output descriptors
    (path, device, inode, bytes, sha256), limits (imagePixels, outputBytes) and a
-   destination label that `editor.inspect` reports to agents, and `recentColors`
-   (up to six `#rrggbb`) from settings. Files are opened
+   destination label that `editor.inspect` reports to agents, `recentColors`
+   (up to six `#rrggbb`) from settings, and optional `upload`: the destination's file rules and
+   up to 20 other saved destinations ([destination limits](#destination-limits-before-upload)).
+   The helper reports a switcher choice with a `destination` frame (`profileId`). Files are opened
    through a pinned directory descriptor with `O_NOFOLLOW`, identity and digest
    checks.
 2. `ready` with the matching build, then `activate`. The helper decodes with an
@@ -505,6 +536,7 @@ Every editor capability is available through session methods, the production
 | `editor.preview` | `preview_editor` | `id`, optional `maxEdge` 64–1600; sanitized PNG (base64 / MCP image) |
 | `editor.saveCopy` | `save_editor_copy` | `id`, absolute `.png` `path`, optional `overwrite` |
 | `editor.copy` | `copy_editor_image` | `id`; Copy image: the sanitized PNG on the clipboard; returns `copied`, `bytes`, `sha256`, `width`, `height` |
+| `editor.destination` | `choose_editor_destination` | `id`, `profileId` (MCP `profile_id`; `""` for the capture's own); the **Upload to** switcher. Answers `upload`: `checked`, `profileId`, `destination`, `chosen`, `bytes`, `warning`, `action`, `switcherShown` and `choices` `[{profileId, label, active, eligible, reason?, maximumBytes?}]`, which `editor.inspect` also reports. A refusal is `destination_unavailable` with the reason |
 | `editor.submit` | `submit_editor` | `id`; same as Upload |
 | `editor.cancel` | `cancel_editor` | `id`; discard without confirmation |
 | `editor.recognize` | `recognize_editor_text` | `id`; starts recognition for the current revision, as choosing Copy text does. Returns `state` and `result`. `editor.inspect` then has a `text` member: `state`, `result` (the identity of this recognition result), `words`, `codes`, `truncated` and `selection`, in source pixels |

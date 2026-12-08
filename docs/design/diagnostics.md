@@ -284,7 +284,7 @@ The last 10 records are kept in `unclean-exits.json`. `diagnostics.uncleanExit` 
 ## Crash records
 
 Every put.gd executable (`putgd`, `putgd-ui`, `putgd-capture`, `putgd-region`,
-`putgd-record`, `putgd-s3-worker`, `putgd-b2-worker`, `putgd-http-worker`, `putgd-webdav-worker`, `putgd-sftp-worker`, `putgd-gcs-worker`, `putgd-gdrive-worker` and `putgd-dropbox-worker`) links a small crash handler (#124,
+`putgd-record`, `putgd-s3-worker`, `putgd-b2-worker`, `putgd-http-worker`, `putgd-webdav-worker`, `putgd-sftp-worker`, `putgd-gcs-worker`, `putgd-gdrive-worker`, `putgd-dropbox-worker` and `putgd-catbox-worker`) links a small crash handler (#124,
 `src/core/CrashHandler.cpp`) that installs itself before `main`, from the
 executable's `.preinit_array`. ld.so runs that before any shared library's
 constructor, so the handler is in place before any other code in the process
@@ -333,7 +333,7 @@ audit rejects a crash-handled program that doesn't export it.
   `putgd-crash` lines become one `Helper crash record` (level `error`, field
   `crash`), outside the 64 KiB per-generation output bound, before `Helper crashed`.
   The storage workers (`putgd-b2-worker`, `putgd-http-worker`, `putgd-webdav-worker`,
-  `putgd-sftp-worker`, `putgd-gcs-worker`, `putgd-gdrive-worker`, `putgd-dropbox-worker`) are the exception: their stderr isn't kept, so a worker's crash record
+  `putgd-sftp-worker`, `putgd-gcs-worker`, `putgd-gdrive-worker`, `putgd-dropbox-worker`, `putgd-catbox-worker`) are the exception: their stderr isn't kept, so a worker's crash record
   is lost. The action it was running (an upload, deletion, destination test or setup job) still
   ends with an error, or with an unknown outcome when the worker stopped before answering.
 
@@ -754,6 +754,11 @@ skipped or failed upload still answers successfully with `path`, plus
   expires after 7 days: Proton reported a link created at 17:48:43Z expiring
   7 days later, and the link opened without a Proton session (checked live
   on 2026-10-20, [evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-round10-proton/README.md)).
+  On Catbox the warning says anyone with the link can download the package until it is deleted
+  in History, and on Litterbox until Litterbox deletes it at the destination's expiry, which can't
+  come sooner. An anonymous Catbox destination is refused, and nothing is uploaded
+  (`diagnostics_destination_unsuitable`), because the package could never be deleted.
+  `diagnostics.uploadTarget` answers `available: false` with that reason.
 - **History:** the upload is an ordinary history entry (operation action
   `diagnostics`). On S3 it can be deleted from the destination like any upload.
   Proton refuses remote deletion (`unsupported_capability`), as for every
@@ -771,6 +776,7 @@ The reply adds `upload` (`profileId`, `label`, `provider`, `publicLink`,
 | `diagnostics_no_destination` | No action uploads anywhere; the package is local only |
 | `diagnostics_destination_failing` | The last upload to this destination failed with a credential or configuration error (`details.lastError`, `details.operationId`); fix it in Settings first |
 | `diagnostics_destination_unavailable` | Test connection failed (`details.error`) |
+| `diagnostics_destination_unsuitable` | The destination is Catbox with anonymous uploads, whose files can't be deleted (`details.profileId`); choose another destination, or switch it to uploads with the userhash |
 | `diagnostics_link_unavailable` | Uploaded, but the destination gives it no link (an S3 profile without a public URL) |
 | a provider code | The upload itself failed, such as `s3_permission_denied`; `details.operationId` names the operation |
 

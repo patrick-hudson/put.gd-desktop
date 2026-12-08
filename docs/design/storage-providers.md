@@ -10,7 +10,8 @@ Backblaze B2's under `src/storage/b2/` ([b2.md](../user/b2.md)), Cloudflare R2's
 `src/storage/dropbox/` ([dropbox.md](../user/dropbox.md), [below](#dropbox)), Google Drive's under
 `src/storage/gdrive/` ([google-drive.md](../user/google-drive.md), [below](#google-drive)), the custom HTTP
 uploader's under `src/storage/http/` ([custom-uploader.md](../user/custom-uploader.md)), Nextcloud's and
-plain WebDAV's under `src/storage/dav/` ([nextcloud.md](../user/nextcloud.md)), and the SFTP
+plain WebDAV's under `src/storage/dav/` ([nextcloud.md](../user/nextcloud.md)), Catbox's and
+Litterbox's under `src/storage/catbox/` ([catbox.md](../user/catbox.md), [below](#catbox-and-litterbox)), and the SFTP
 destination's under `src/storage/sftp/` ([sftp.md](../user/sftp.md), [below](#sftp)).
 
 Nextcloud and WebDAV (#1872) are two provider IDs over one `DavProvider` class and one helper,
@@ -96,8 +97,8 @@ Providers with reliable upload-phase reporting override `reportsUploadProgress()
 to return true. The tray then waits for `uploading` or `finalizing` before turning
 green, remaining blue through provider setup and `preparing`. Other providers keep
 request-boundary activity tracking. All current production providers (S3, Cloudflare R2,
-Backblaze B2, Google Cloud Storage, Nextcloud, WebDAV, SFTP, custom HTTP uploaders and
-Proton Drive) declare phase reporting.
+Backblaze B2, Google Cloud Storage, Nextcloud, WebDAV, SFTP, custom HTTP uploaders,
+Catbox, Litterbox and Proton Drive) declare phase reporting.
 
 Capabilities explicitly describe conditional create/replace/delete, version addressing,
 stat, removal, URL availability, naming byte limits and deletion effects. Unsupported
@@ -144,10 +145,12 @@ Per provider:
 | SFTP | Empty with a Link address, else "Encrypted links need a Link address for this destination." | True with a Link address |
 | Custom uploader | Empty | False |
 | Proton Drive | "Proton Drive already encrypts files end to end." | False |
+| Catbox, Litterbox | "Catbox serves HTML files as plain text, so an encrypted page can't open there." (or Litterbox) | False |
 
 A non-empty `encryptUnavailable` also hides the ways to ask for encryption (#2145): Settings'
-**Encrypted links** card (Settings mirrors the rule in `EncryptedLinksPanel`, as it has no
-providers), the editor's and recording review's **Encrypt** toggle and the tray's **Capture
+**Encrypted links** card (`EncryptedLinksPanel` reads each type's `encryptUnavailable` from the
+`capabilities` the resident reports, `diagnostics.capabilities.providers`, and names the known
+types itself only before that report arrives; SFTP's answer depends on its Link address), the editor's and recording review's **Encrypt** toggle and the tray's **Capture
 region (encrypted)**, and file managers hide **Upload encrypted with put.gd** where they can
 (#2136). A mode or choice still on there keeps the card and the toggle, so **Off** stays reachable.
 
@@ -160,6 +163,16 @@ pair as `encryptedLinks` (true when `encryptUnavailable` is empty), `encryptSpli
 the provider: an HTML artifact under a random name and, in the two-file form, a second ordinary
 upload before it. It gets no `anticipate` warm-up, so a file put.gd refuses to encrypt never reaches the
 provider ([the pipeline](encrypted-links.md#the-pipeline)).
+
+`pageUnavailable` (#2179) is the same kind of sentence for [albums](share-as-one-page.md): why
+the destination type can never show a put.gd page, empty when it can. `capabilities` reports it as
+`pages` and `pageUnavailable`. `OperationService::albumEntry()` asks every saved destination's
+provider and reports `capabilities.album` `{available, reason?, reasonCode?}`. It is unavailable
+only when destinations are saved and none can show a page, as with Catbox, Litterbox, Proton
+Drive, Nextcloud, Google Drive, Dropbox or SFTP without a Link address. The tray, the action bar
+and Settings → Hotkeys then turn off **Make an album** and **Album from images…** with that reason,
+while an unfinished album still opens. A destination whose provider this build lacks counts for
+neither.
 
 `diagnosticSettings` is what a diagnostics package may show of a profile's settings;
 the custom uploader reduces rows to names and addresses to scheme and host.
@@ -207,6 +220,49 @@ changes saved receipt identity or accepted sharing/collision settings. A
 `collision` with `upload_draft_conflict` is evidence of an unfinished reservation,
 not publication or ownership; rename/skip can proceed only after reconciliation
 proves `missing`. A generic collision with missing/unknown proof remains unknown.
+
+## Per-file rules
+
+Some destinations refuse files by name or size before any request. `ProviderCapabilities` carries
+those rules, and every surface that offers an upload asks the same function:
+
+- `maximumObjectBytes`: the largest file the destination takes; zero for no fixed limit.
+- `refusedTypes`: extensions it never takes. `acceptedTypes`: the only extensions it takes (empty
+  takes any). `typeMaximumBytes`: a lower limit for some extensions (Catbox: `gif` at 20 MB).
+  Extensions are lowercase without the dot, and one ending in `*` matches every extension it
+  starts (`doc*` matches `.doc`, `.docx` and `.docm`).
+- `maximumBytesFor(fileName)` is the limit that applies to that name: the lowest of
+  `maximumObjectBytes` and any matching type limit.
+- `fileProblem(fileName, bytes, label)` answers `destination_type_unsupported` ("Catbox doesn't
+  accept .exe files.", `details.extension`) or `destination_object_too_large` ("This file is 287 MB.
+  Catbox accepts files up to 200 MB.", `details.bytes` and `maximumObjectBytes`), or no error.
+- `toJson` gives `refusedTypes`, `acceptedTypes` and `typeMaximumBytes` when they are set, in
+  `capabilities.providers` and `history.detail`'s `capabilities`.
+
+The shared destination check in `FileUploads` (`src/app/FileUploads.h`) builds on it:
+
+- `eligibleDestinations(settings, providers, policy, files, except)` lists, in Settings' order,
+  every saved destination but `except` that this upload could use at all (its provider is in this
+  build, its settings are valid, it uploads privately when the route does, and it can encrypt and
+  passed its encrypted-page check when the upload is encrypted) and that takes every one of the
+  files. With no files it lists every usable one, for the review and the editor to check
+  themselves.
+- `fit` gives the first refusal for a destination and those alternatives, and `withAlternatives`
+  adds them to the refusal: the message names up to three ("You can upload it to Backup S3 or
+  Litterbox instead.") and `details.alternatives` lists up to 10 as `{profileId, label}`.
+- `upload.files` applies `fileProblem` to each file before it accepts the request, and names the
+  alternatives with the refusal. `OperationService::uploadRefusal` is the check for an
+  operation: `ArtifactStore::acquire` asks it, through `FileRule::check`,
+  for every file before any byte is copied and again for the stored file by its upload name
+  (`recording.<extension>` for a recording). The recording review and the editor get each
+  destination's rules (`core/DestinationRules.h` serializes them, at most 64 types of up to 16
+  characters each) through `OperationService::uploadChoices`, warn before Upload and offer a
+  switch ([recording](recording.md#destination-limits-before-upload),
+  [editor](image-editor.md#destination-limits-before-upload)). A switch moves the operation
+  before it is admitted (`OperationService::rebindDestination`).
+
+A provider still checks the file itself before its request: the Catbox provider refuses a file
+`fileProblem` refuses without starting its helper.
 
 ## SFTP
 
@@ -776,3 +832,60 @@ optional share creation/verification/anonymous link reachability/checkpointed re
 `shareByDefault` is on, checkpointed conditional cleanup with terminal `done` checkpoint compatible
 with `DestinationTestTrail`, and checkpointed resumable initiate+cancel probing, stripping
 upload-session query parameters and tokens before journaling.
+
+## Catbox and Litterbox
+
+`catbox` and `litterbox` are two provider IDs over one `CatboxProvider` class and one helper,
+`putgd-catbox-worker`, started fresh for each request ([catbox.md](../user/catbox.md)). They are
+public third-party hosts the user doesn't control, offered under **Public file hosts** after the
+user's own storage. The resident and Settings link only the Qt Core rules (`putgd_catbox_rules`);
+the worker is the only Catbox target with `Qt6::Network`. A provider runs at most 3 requests at a
+time per destination.
+
+**Settings.** `apiUrl` must be the service's own address (`https://catbox.moe/user/api.php`, or
+`https://litterbox.catbox.moe/resources/internals/api.php`), or a literal loopback HTTP fixture in
+tests. Catbox adds `useUserhash`, Litterbox adds `expiry` (`1h`, `12h`, `24h` or `72h`). Both have
+`connectTimeoutMs` and `requestTimeoutMs` ([configuration](configuration.md)).
+
+**Capabilities.** The host names each upload (`serverNamesObjects`), so `checkName` sends nothing
+and answers absent with a fresh nonce, and `stat` and `reconcile` answer unknown with
+`unsupported_capability`. `privateUploads` and `sharing` are false. `maximumObjectBytes` is 200 MB
+for Catbox and 1 GB for Litterbox, with `typeMaximumBytes` `gif` at 20 MB on Catbox, and both
+refuse `exe`, `scr`, `cpl`, `doc*` and `jar` ([per-file rules](#per-file-rules)). `upload` checks
+`fileProblem` before it starts the helper. `encryptUnavailable` and `pageUnavailable` say that the
+host serves HTML files as plain text, so neither encrypted links nor albums are offered.
+
+**Uploads.** One `multipart/form-data` POST with `reqtype=fileupload`, the file as
+`fileToUpload` (its name reduced to letters, digits, `.`, `-` and `_`), the userhash for Catbox
+when the destination uses it, and `time` for Litterbox. The worker checks the staged file's size
+and SHA-256 before sending, never follows a redirect, keeps no cookies, uses HTTP/1.1 and a
+request body that can't be rewound, so Qt Network can't send an upload twice behind put.gd's back.
+A connection that never came up, or one that ended before the whole body was sent, is a failure:
+nothing was stored. A request sent with no complete reply, a redirect, a 408, 502 or 504, or a 5xx
+after the whole body is `catbox_outcome_unknown`. The reply must be exactly one https link on the
+service's file host (`files.catbox.moe`, `litter.catbox.moe`) with one path segment of letters,
+digits and one extension, no port, query, fragment or user info, and must not contain the
+userhash. Any other reply is `catbox_response_unusable` and leaves the upload unknown, with
+nothing recorded as a link. Reply text quoted in a message is one short printable line, with the
+userhash replaced. The receipt records the link, the nonce, the SHA-256 and size, whether a
+userhash was used (Catbox), and the expiry and `expiresAt` (Litterbox, counted from when the
+request started).
+
+**Deletion.** `receiptCapabilities` decides from the receipt, not today's settings: only a Catbox
+upload made with a userhash can be deleted, so adding a userhash later doesn't make earlier
+anonymous uploads deletable. Its `removeUnavailable` says why otherwise, with the expiry time for
+Litterbox. A deletion checkpoints `delete_intent`, then sends `reqtype=deletefiles` with the
+userhash and the stored file's name taken from the link. No reply, a redirect, or a 5xx after the
+whole request is unknown; a 401, 403 or 412 asks the user to check the userhash.
+
+**Test connection.** It uploads nothing, because an anonymous Catbox test file could never be
+deleted. The worker sends a GET to the service's site and reports `reachable`, `httpStatus` and
+`uploaded: false`, with `userhash` `anonymous`, `format_ok` or `missing` for Catbox, and `expiry`
+for Litterbox. A missing userhash fails it with `credential_setup_required`. The resident writes
+the test's result and error to a journal file under `destination-tests/` in its data folder.
+
+**Secrets.** Catbox keeps one optional named value, `userhash`, in `CredentialStore`
+([credentials](credentials.md)). It reaches the worker only in the request line on standard input,
+never in argv or the environment, and the worker overwrites it before it exits. A destination with
+`useUserhash` on never uploads anonymously: while the userhash is locked or missing, the name
+check and the upload fail with `credential_setup_required`. Litterbox keeps no credentials.
