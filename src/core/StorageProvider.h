@@ -139,7 +139,9 @@ public:
  // Lets the provider keep what it can reuse between one operation's requests to this
  // destination (Proton: one signed-in helper for the name check, upload and link) until
  // the handle is released. Requests made on the calling thread meanwhile use it. Release
- // the handle on that thread; a provider with nothing to keep returns none.
+ // the handle on that thread; a provider with nothing to keep returns none. A provider that
+ // runs requests in parallel may keep it for its requests from any thread (S3 keeps its
+ // workers and their connections until every handle is released).
  virtual std::shared_ptr<void> openSession(const Destination&) { return {}; }
  // A hint that requests to this destination are about to follow: an action that uploads
  // there was just invoked. The provider may get ready ahead of them (Proton starts and

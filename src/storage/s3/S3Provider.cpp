@@ -3,6 +3,7 @@
 #include "PublicUrl.h"
 #include "IpAddress.h"
 #include <condition_variable>
+#include <future>
 #include <mutex>
 #include <vector>
 namespace putgd {
@@ -44,6 +45,8 @@ struct S3Provider::State {
     std::mutex mutex;
     std::condition_variable drained;
     int queued = 0;
+    int sessions = 0;           // Operations holding openSession(); guarded by mutex.
+    int cleanups = 0;           // Kept workers being shut down; not requests, so not admission.
     bool closing = false;
     State(CredentialStore& store, S3UploadPolicy uploads, int laneLimit) : credentials(store), policy(uploads), maximumLanes(laneLimit) {
         lanes.push_back(std::make_unique<Lane>());
@@ -53,32 +56,58 @@ struct S3Provider::State {
         {
             std::unique_lock lock(mutex);
             closing = true;
-            drained.wait(lock, [this] { return queued == 0; });
+            drained.wait(lock, [this] { return queued == 0 && cleanups == 0; });
         }
         // Destroy clients and the last SDK owner on the same worker that made them.
         for (const auto& lane : lanes)
             if (lane->driver) lane->module->destroyDriver(lane->driver);
     }
-    void complete(Lane& lane, bool releaseIdleDriver = true) {
-        bool release = false;
-        {
-            std::lock_guard lock(mutex);
-            release = releaseIdleDriver && lane.queued == 1 && lane.driver;
-        }
-        if (release) {
+    // `cleanup`: the job closeSession() posted, counted apart from requests.
+    void complete(Lane& lane, bool releaseIdleDriver = true, bool cleanup = false) {
+        // Whether to release and the step to an idle lane happen under one lock, so a session that
+        // ends meanwhile either sees this job still queued (and this check then releases) or sees
+        // the lane idle (and posts its own release).
+        std::unique_lock lock(mutex);
+        if (releaseIdleDriver && lane.queued == 1 && lane.driver && sessions == 0) {
+            lock.unlock();
             // Keep this job counted until SDK shutdown finishes on its owner.
             // New admissions need not wait: their work is FIFO-queued behind
             // this cleanup and cannot access the driver until it returns.
             lane.module->destroyDriver(lane.driver);
             lane.driver = nullptr;
-            std::lock_guard lock(mutex);
+            lock.lock();
             lane.retained = false;
         }
-        std::lock_guard lock(mutex);
         --lane.queued;
-        --queued;
+        if (cleanup) --cleanups;
+        else --queued;
         queuedSnapshot.store(queued);
         drained.notify_all();
+    }
+    // The last session gone: each idle lane's kept worker is shut down on its own module worker.
+    void closeSession() {
+        // The caller (an operation ending, or Quit draining it) waits until those workers have exited,
+        // so none outlives the operation that kept it. Each release is queued on its lane while the
+        // admission lock is held, so no request admitted afterwards can run on the lane ahead of it.
+        std::vector<std::future<void>> exited;
+        std::vector<Lane*> unposted;
+        {
+            std::lock_guard lock(mutex);
+            if (--sessions > 0) return;
+            for (const auto& lane : lanes)
+                if (lane->queued == 0 && lane->driver) {
+                    ++lane->queued;
+                    ++cleanups;
+                    auto done = std::make_shared<std::promise<void>>();
+                    exited.push_back(done->get_future());
+                    auto* held = lane.get();
+                    try { held->module->post([this, held, done] { complete(*held, true, true); done->set_value(); }); }
+                    catch (...) { unposted.push_back(held); exited.pop_back(); }
+                }
+        }
+        // A release that couldn't be queued only gives its reservation back (complete() takes the lock).
+        for (auto* lane : unposted) complete(*lane, false, true);
+        for (auto& worker : exited) worker.wait();
     }
     // An idle lane first, then a new lane up to the limit, then the shortest queue.
     Lane& select() {
@@ -125,8 +154,12 @@ struct S3Provider::State {
                             [this](const QString& profile, const QJsonObject& reference) {
                                 return credentials.cached(profile, reference);
                             }, [&owner](const Destination& value) { return owner.readiness(value); }, error, cancellation);
-                        { std::lock_guard lock(mutex); lane->retained = lane->driver != nullptr; }
-                        if (lane->driver) work(*lane->driver);
+                        bool keep = false;
+                        { std::lock_guard lock(mutex); lane->retained = lane->driver != nullptr; keep = sessions > 0; }
+                        if (lane->driver) {
+                            lane->driver->keepWorker(keep);
+                            work(*lane->driver);
+                        }
                         else fail(error);
                     }
                 } catch (...) {
@@ -146,6 +179,14 @@ struct S3Provider::State {
         }
     }
 };
+std::shared_ptr<void> S3Provider::openSession(const Destination&) {
+    {
+        std::lock_guard lock(state_->mutex);
+        ++state_->sessions;
+    }
+    auto* state = state_.get();
+    return std::shared_ptr<void>(new char(0), [state](void* handle) { delete static_cast<char*>(handle); state->closeSession(); });
+}
 int S3Provider::maximumLanes() {
 #if defined(Q_OS_LINUX)
     return 32;

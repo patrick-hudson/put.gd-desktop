@@ -2242,6 +2242,9 @@ Operation OperationService::run(Job job) {
   if(!destination->acquire([&job]{return job.cancelled->load();})){op.cancelled=true;op.advance(OperationState::Cancelled);save();return op;}
   lease.held=destination;lease.session=provider->openSession(op.destination);
  }
+ // A provider that runs several requests at once can still keep what serves them, such as an S3 worker and its
+ // connection, from the name check to the link, until this operation ends.
+ else lease.session=provider->openSession(op.destination);
  op.advance(OperationState::Running);op.phase="preflight";if(!save())return op;
  // Check all pending names before the first PUT, including opaque references that
  // may identify one target despite differing proposed display names.
