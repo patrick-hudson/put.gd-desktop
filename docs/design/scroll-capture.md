@@ -284,9 +284,10 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     nothing in the rest that settles it) prevents the move and leaves the seam at the
     solid row. The
     part then goes to the end whole. The rules for pinned parts sometimes take the last
-    entry of a pane's list as pinned at the end: a line of text on the pane's own ground
-    shows the plain row between and inside its letters, so no run of it has a solid row,
-    and the entry stays with the list above it. A rule one or two rows
+    entry of a pane's list as pinned at the end: ordinary text on the pane's own
+    ground leaves enough of the plain row showing between and inside its letters to fail
+    that test (large or heavy lettering may not), and an entry that fails it stays with
+    the list above it. A rule one or two rows
     high is no foot either.
   - **What only the last frame shows.** A cell that changes in rows the page's step has
     just uncovered cannot be tested as an arrival: the frame before does not show where
