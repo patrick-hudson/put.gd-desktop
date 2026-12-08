@@ -186,7 +186,9 @@ OperationService::OperationService(QString root,SettingsService& settings,Provid
  host.follow=[this](const Operation& op,const QString& name,qint64 bytes,bool encrypt){
   // An encrypted clip its image-only destination can't encrypt goes where encrypted uploads go, whatever its format
   // (an encrypted GIF on an Images-only uploader); a plain one follows only a type refusal (CodeRabbit).
-  if(encrypt&&FileUploads::takesOnlySomeTypes(op.settings,providers_,op.destination.profileId)&&!encryptUnavailableFor(op.destination.profileId).isEmpty())
+  // The accepted destination, as the rest of this check reads op.settings (CodeRabbit).
+  const auto provider=providers_.find(op.destination.providerId);
+  if(encrypt&&FileUploads::takesOnlySomeTypes(op.settings,providers_,op.destination.profileId)&&(!provider||!provider->capabilities(op.destination).encryptUnavailable.isEmpty()))
    if(const auto link=encryptingProfile(op.settings,op.destination.profileId);!link.isEmpty()&&link!=op.destination.profileId)return link;
   const auto link=FileUploads::follow(op.settings,providers_,uploadPolicy(op,encrypt),op.destination.profileId,{name,bytes});
   return link?link->profileId:QString();

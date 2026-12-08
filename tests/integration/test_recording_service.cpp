@@ -726,6 +726,28 @@ private slots:
   // The review's own Upload with the destination's default Encrypt is refused the same way, with the reason shown.
   windowUpload(h,id);QVERIFY(refusedBeforeExport(h,id,QStringLiteral("encrypts with a passphrase")));
  }
+ // CodeRabbit: whether the image host can encrypt is read from the destination the recording accepted, as the rest of
+ // the route. A destination edited during review to one that can encrypt doesn't drop the link: the clip still goes,
+ // encrypted, to the linked destination, not refused and never to the image host.
+ void encryptedRecordingFollowsTheAcceptedDestinationsLink(){
+  Harness h(false);encryptable(h);PUTGD_TRY_VERIFY(h.operations->ready());
+  auto host=std::make_shared<OpaqueProvider>();host->acceptedTypes={"png","mp4"};h.registry.add("imghost",host);
+  auto doc=h.settings.snapshot().document;auto profiles=doc["profiles"].toArray();
+  auto files=profiles[0].toObject();files["encrypt"]=QJsonObject{{"mode","on"}};profiles[0]=files;
+  auto pics=files;pics["id"]="pics";pics["label"]="Pics";pics["provider"]="imghost";pics["otherUploads"]="test";pics.remove("encrypt");
+  profiles.append(pics);doc["profiles"]=profiles;
+  auto actions=doc["actions"].toObject();auto route=actions["region"].toObject();route["shortcut"]="";route["destination"]="upload";route["profileId"]="pics";actions["record"]=route;doc["actions"]=actions;
+  QVERIFY(h.settings.save(doc,h.settings.revision()));
+  const auto id=reviewing(h);QVERIFY(!id.isEmpty());
+  // During review, Pics becomes a destination of a type that can encrypt and takes every file.
+  doc=h.settings.snapshot().document;profiles=doc["profiles"].toArray();
+  for(int i=0;i<profiles.size();++i)if(profiles[i].toObject()["id"]=="pics"){auto edited=profiles[i].toObject();edited["provider"]=profiles[0].toObject()["provider"];edited.remove("otherUploads");profiles[i]=edited;}
+  doc["profiles"]=profiles;const auto edited=h.settings.save(doc,h.settings.revision());QVERIFY2(!edited.error,qPrintable(edited.error.message));
+  const auto uploaded=h.rec("upload",{{"id",id},{"revision",1},{"encrypt",true}});QVERIFY2(!uploaded.error,qPrintable(uploaded.error.message));
+  Operation op;QVERIFY(settled(h,id,op));QCOMPARE(op.stateName(),QString("completed"));
+  QCOMPARE(op.destination.profileId,QString("test"));QVERIFY(op.items.value(0).encrypted());
+  QCOMPARE(h.provider->uploads.load(),1);QCOMPARE(host->uploads.load(),0);
+ }
  // Another destination that can't take this upload is refused before the export, with the reason, and
  // the operation stays bound to its own destination.
  void anotherDestinationThatCantTakeTheUploadIsRefused(){
