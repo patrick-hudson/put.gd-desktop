@@ -3,6 +3,7 @@
 #include "PublicUrl.h"
 #include "IpAddress.h"
 #include <condition_variable>
+#include <future>
 #include <mutex>
 #include <vector>
 namespace putgd {
@@ -96,10 +97,16 @@ struct S3Provider::State {
                     idle.push_back(lane.get());
                 }
         }
+        // The caller (an operation ending, or Quit draining it) waits until those workers have exited,
+        // so none outlives the operation that kept it.
+        std::vector<std::future<void>> exited;
         for (auto* lane : idle) {
-            try { lane->module->post([this, lane] { complete(*lane, true, true); }); }
-            catch (...) { complete(*lane, false, true); }
+            auto done = std::make_shared<std::promise<void>>();
+            exited.push_back(done->get_future());
+            try { lane->module->post([this, lane, done] { complete(*lane, true, true); done->set_value(); }); }
+            catch (...) { complete(*lane, false, true); done->set_value(); }
         }
+        for (auto& worker : exited) worker.wait();
     }
     // An idle lane first, then a new lane up to the limit, then the shortest queue.
     Lane& select() {
