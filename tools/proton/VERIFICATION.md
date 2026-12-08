@@ -1244,3 +1244,82 @@ The rebuilt helper is
 `6ad0fbc08dcf81f374826adeffd028dbde9ef3bd33edbcee584fd756614dad4b`.
 `SOURCES.json` binds it and its overlay sources. Its native relink proof and
 desktop/resource acceptance (#2317) are at the top of this file.
+
+## Reads join the first connection choice (2026-12-08)
+
+A cold helper sent `GET /core/v4/users` and `GET /drive/v2/shares/my-files` a
+whole round after `GET /core/v4/addresses`, because every request waited for the
+six-connection race on the first read (2026-12-08 baseline, helper 148d4c62 on
+d69). A GET for the API origin that arrives while the first choice is open is now
+sent on every candidate too and answered from the winning connection's stream;
+anything that is not a GET still waits. No winner sends a joined read to the
+ordinary client; a joined read whose stream on the winner fails, or is answered
+421, 426 or 505, retires that connection and is sent once on the ordinary client;
+a cancelled one ends its streams at once. A cold start now sends each of its three
+reads on all six candidates, eighteen streams where there were six and then two,
+all with the same token.
+
+A joined read answered 401 is handed on like any other. In the pinned account
+client (`ApiClient.refreshSessionIfPossible`, upstream
+`incubating/account/js/src/apiClient.ts`, and `Credentials.setSessionInfo`, which
+holds a new token before it saves it), requests refused with the token that is
+still current share one refresh in flight, and a request refused with a token that
+has since been replaced is sent again without a refresh. A 401 that arrives after a
+refresh has failed can start another refresh with the same refresh token; that was
+so before this change. Joining makes a cold start's refusals arrive together,
+sharing one refresh, instead of a round later.
+
+`runtime.test.ts` adds 9 tests through the real `fastestConnectionFetch` with
+scripted connections: joined reads answered from the winner and sent on every
+candidate while a POST is sent once after the choice; no winner; a failed stream on
+the winner; a joined read cancelled before the choice; a first 401 with two joined
+reads making one refresh through the pinned `ApiClient` and `Credentials`; a joined
+read answered 421, 426 or 505 on the winner; one cancelled after the choice, before
+its own answer, which rejects with its abort and is not sent again; no candidate
+connecting before the choice times out (80 ms in the test), the first and joined
+reads each sent once on the ordinary client and every candidate stream ended; and a
+joined read still unanswered on the first winner when the second round replaces
+that connection, answered on the stream it was sent on. Each of the last four
+failed with the join broken the matching way (the status check ignored; the abort
+swallowed; the joined stream not tied to its own signal; no decision without a
+winner, which timed out; joined streams not ended with the race; the old connection
+destroyed instead of closed; a resend after the replacement) and passed restored;
+none found a defect. 88 helper tests pass in provisioning on m74 (79 before), and
+the 9 join tests passed 15 reruns each.
+
+Live check on d69 with the lab session, the helper from source under a
+metadata-only trace (method, path shape, milliseconds), the old (148d4c62 sources)
+and new helper alternating, a new `--session` helper per publish: 16 of 16
+publishes uploaded, shared and revoked. The new helper in that run also held the two
+changes below; neither touches the warm path these rows measure. Milliseconds, mean
+(range), n=4 each:
+
+| | 64 KiB old | 64 KiB new | 360 KB old | 360 KB new |
+| --- | --- | --- | --- | --- |
+| users / My files start after addresses start | 483 (465–516) | 5 / 9 | 487 (468–504) | 5 / 8 |
+| spawn to warm answer | 1079 (1045–1141) | 912 (883–937) | 1088 (1066–1122) | 992 (901–1258) |
+
+This is a sanity check, not the before/after benchmark.
+
+Two further changes were built, reviewed and set aside; they are kept on branch
+`perf/proton-helper-read-ahead-set-aside` (5fd265912). Starting the link's first
+ownership read when the upload completes would have saved about 50 ms per link. It
+was set aside because that read can begin a token refresh which is cut off when the
+application closes the helper's input and the process exits before the new token
+is saved, losing the account; because its answer was accepted for a share arriving
+up to 30 s later, so a change could be authorized by an old observation; and
+because a stalled started-ahead read could use up the share's whole deadline with
+no fallback.
+
+Starting the ownership read after a new link beside the link's own request would
+have saved about 190 ms per link. It was set aside because that read can confirm
+revision A, another client can replace the file before the link's request (or its
+retry) completes, and the helper would then report the link as `shared` for a
+revision it never checked after the change. The read after the link's request
+completes stays. Do not build either again without answering these.
+
+The rebuilt helper is
+`bedc910c9fde2829da29763a0b3d1f117fc4939bb088766d1c5e6a5fd75f99dd`, provisioned
+on m74 before and after `SOURCES.json` was edited. `SOURCES.json` binds it and its
+overlay sources; its native relink proof and desktop/resource acceptance are open
+gates.
