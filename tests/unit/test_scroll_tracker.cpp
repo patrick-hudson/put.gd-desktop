@@ -929,7 +929,8 @@ struct PaneWindow {
       for (int x = std::max(0, x0); x < std::min(img.w, x1); ++x) img.at(x, y) = colour;
   }
 
-  PaneWindow(uint64_t seed, int docRows, List leftList = List::None)
+  // topic: where the topic bar's text ends, in pixels from the pane's edge.
+  PaneWindow(uint64_t seed, int docRows, List leftList = List::None, int topic = 420)
       : list(leftList), chrome(W, V, kPage), doc(R - 1 - (L + 1), docRows, kPage) {
     Rng rng(seed);
     const int wx1 = W - 2, wy0 = 3, wy1 = V - 4;  // the window
@@ -960,7 +961,7 @@ struct PaneWindow {
     fill(chrome, L, 28, L + 1, list == List::Cut ? V : wy1, 0x30343A);
     // The middle pane's topic bar and input bar.
     fill(chrome, L + 1, 28, R - 1, T, 0x262A30);
-    drawTextLine(chrome, 36, L + 16, L + 420, rng, 0xB0B4B8);
+    drawTextLine(chrome, 36, L + 16, L + topic, rng, 0xB0B4B8);
     fill(chrome, L + 1, T - 1, R - 1, T, 0x34383E);
     fill(chrome, L + 1, B, R - 1, wy1, 0x262A30);
     fill(chrome, L + 13, B + 8, R - 13, wy1 - 8, 0x2C3038);
@@ -1122,6 +1123,15 @@ void testStaticPanes() {
         std::memcpy(&v, &r.image[(size_t(y) * r.width + x) * 4], 4);
         joinBad += (v & 0xFFFFFF) != (expected.at(x, y) & 0xFFFFFF);
       }
+    // And the last screen's input bar at the image's end, whole.
+    long long endBad = 0;
+    for (long long y = std::max<long long>(0, std::min<long long>(rows, expected.h) - (PaneWindow::V - PaneWindow::B));
+         y < std::min<long long>(rows, expected.h); ++y)
+      for (int x = 200; x < 768; ++x) {
+        uint32_t v;
+        std::memcpy(&v, &r.image[(size_t(y) * r.width + x) * 4], 4);
+        endBad += (v & 0xFFFFFF) != (expected.at(x, int(y)) & 0xFFFFFF);
+      }
     std::string detail = counts(r) + fmt(", %d wrong%s, %lld rows (want %d); pixels that differ:", r.wrong, r.firstWrong.c_str(), rows, expected.h);
     for (const Zone& z : zones) detail += fmt(" %s %lld,", z.name, z.bad);
     detail.pop_back();
@@ -1131,6 +1141,9 @@ void testStaticPanes() {
       report(fmt("three panes, %s: the first screen's input bar is not drawn again under it", what),
              r.wrong == 0 && rows == expected.h && joinBad == 0,
              detail + fmt("; under the first screen, rows %d to %d: %lld", PaneWindow::B - 8, PaneWindow::V + 7, joinBad));
+    if (firstJoin)
+      report(fmt("three panes, %s: the input bar at the image's end is whole", what), r.wrong == 0 && rows == expected.h && endBad == 0,
+             detail + fmt("; the image's last %d rows: %lld", PaneWindow::V - PaneWindow::B, endBad));
     if (status) return;
     report(fmt("three panes, %s: the page beside them within its known limits", what),
            r.wrong == 0 && rows == expected.h && zones[1].bad <= limits.left && zones[2].bad <= limits.messages &&
@@ -1139,6 +1152,7 @@ void testStaticPanes() {
   };
   {
     const PaneWindow win(77, 3000);
+    const PaneWindow shortTopic(77, 3000, PaneWindow::List::None, 100);
     const int end = win.end();
     // A person's scrolling that slows to a crawl over the last rows, as a
     // smooth scroll does when it comes to rest: every row of the page then
@@ -1182,6 +1196,11 @@ void testStaticPanes() {
         if (ease.range(0, 3) == 0) crawl.push_back(crawl.back());
       }
       run(win, fmt("eased wheel notches, then a crawl, seed %d", seed).c_str(), crawl, {710, 1700, 0}, SIZE_MAX, nullptr, true);
+      // A short topic, its text as narrow as the input field's and starting
+      // a cell from it: the two are one list to the grouping, anchored at the
+      // top, and the field's own text is still not drawn under the first
+      // screen.
+      run(shortTopic, fmt("a short topic, eased wheel notches, seed %d", seed).c_str(), eased, {710, 1700, 0}, SIZE_MAX, nullptr, true);
     }
     run(win, "from the end up, wheel steps", steps(end, 0, [&] { return rng.range(60, 160); }), {530, 1060, 0});
     // The page rests halfway down, and while it rests a mark appears on the

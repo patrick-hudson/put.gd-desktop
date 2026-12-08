@@ -6001,6 +6001,33 @@ TrackTotals ScrollTracker::finish() {
   // the screen is pinned at the top and is in the image once, as the topmost
   // frame shows it; what starts lower (a floating box, a cookie bar) is
   // pinned at the bottom, as the bottommost frame shows it.
+  // The screen's first and last block rows the page moved through (pageRows_,
+  // as known now). Under the last one the first screen shows what is under
+  // the page (an input bar, the window's edge), and above the first one the
+  // last screen shows what is over it.
+  int pageRow0 = 0, pageRow1 = R - 1;
+  while (pageRow0 < R && !pageRows_[size_t(pageRow0)]) ++pageRow0;
+  while (pageRow1 >= 0 && !pageRows_[size_t(pageRow1)]) --pageRow1;
+  // The columns the page was proved to move in (as drawStaticColumns takes them).
+  std::vector<uint8_t> pageCol(static_cast<size_t>(C), 0);
+  for (int i = 0; i < R * C; ++i)
+    if (pageMoved_[size_t(i)]) pageCol[size_t(i % C)] = 1;
+  // A part under the page's last row (or over its first), in columns the page
+  // moves in, is what the screen shows under (or over) the page: an input
+  // bar's field and its text. It is in the image once, at that end, as the
+  // last (or first) screen shows it, and is no item of a list over the page
+  // that it lines up with (#2458): 1 under the page, 2 over it, 0 else. It
+  // may start in the page's last row, which it shares with the page, and a
+  // block over it, as the mask is widened by one.
+  std::vector<uint8_t> endOf(parts.size(), 0);
+  if (pageRow0 <= pageRow1)
+    for (size_t i = 0; i < parts.size(); ++i) {
+      bool inPage = false;
+      for (int c = parts[i].c0; c <= parts[i].c1 && !inPage; ++c) inPage = pageCol[size_t(c)] != 0;
+      if (!inPage) continue;
+      if (pageRow1 < R - 1 && parts[i].r0 >= pageRow1 - 1 && parts[i].r1 > pageRow1) endOf[i] = 1;
+      else if (pageRow0 > 0 && parts[i].r1 <= pageRow0 + 1 && parts[i].r0 < pageRow0) endOf[i] = 2;
+    }
   std::vector<int> group(parts.size());
   std::iota(group.begin(), group.end(), 0);
   const auto find = [&](int i) {
@@ -6051,12 +6078,13 @@ TrackTotals ScrollTracker::finish() {
       // items between them may not have been learned): narrow parts, under a
       // third of the width, with their left or right edges aligned.
       const bool list = std::max(wu, wl) * 3 < C && (std::abs(A.c0 - Bp.c0) <= 2 || std::abs(A.c1 - Bp.c1) <= 2);
-      if (overlap * 2 >= narrower && (gap <= R / 4 || list) && !apart) group[size_t(find(int(a)))] = find(int(b));
+      if (overlap * 2 >= narrower && (gap <= R / 4 || list) && !apart && endOf[a] == endOf[b]) group[size_t(find(int(a)))] = find(int(b));
     }
   std::vector<int> groupTop(parts.size(), R);
   for (size_t i = 0; i < parts.size(); ++i) groupTop[size_t(find(int(i)))] = std::min(groupTop[size_t(find(int(i)))], parts[i].r0);
   std::vector<uint8_t> topAnchored(parts.size());
-  for (size_t i = 0; i < parts.size(); ++i) topAnchored[i] = groupTop[size_t(find(int(i)))] * BR * 2 < height_;
+  for (size_t i = 0; i < parts.size(); ++i)
+    topAnchored[i] = endOf[i] ? endOf[i] == 2 : groupTop[size_t(find(int(i)))] * BR * 2 < height_;
   // A pinned thing is in the image as a rectangle: its group's bounding
   // box of blocks, so that the ragged edge of a side bar's list (an item's
   // text a block longer than the mask) comes with it. Inside the screen that
@@ -6166,13 +6194,6 @@ TrackTotals ScrollTracker::finish() {
       }
     }
   }
-  // The screen's first and last block rows the page moved through (pageRows_,
-  // as known now). Under the last one the first screen shows what is under
-  // the page (an input bar, the window's edge), and above the first one the
-  // last screen shows what is over it.
-  int pageRow0 = 0, pageRow1 = R - 1;
-  while (pageRow0 < R && !pageRows_[size_t(pageRow0)]) ++pageRow0;
-  while (pageRow1 >= 0 && !pageRows_[size_t(pageRow1)]) --pageRow1;
   // Per block of the first and the last screen, the pinned group drawn there.
   std::vector<int> drawnTop(size_t(R) * C, -1), drawnBottom(size_t(R) * C, -1);
   auto overlay = [&](const FrameCopy& copy, bool topSide) {
@@ -6188,19 +6209,23 @@ TrackTotals ScrollTracker::finish() {
           }
           // The copy's row that shows this row of the thing.
           const int y = r * BR + k + shiftOf[size_t(g)];
-          // A box's cells that are none of its group's parts are not taken
-          // from beyond the page, where the screen shows what is pinned at
-          // the other end: the first screen's input bar is at the image's
-          // end, not under the first screen (#2458). Nor from the page's own
-          // first or last block row, which such a bar shares with it.
+          // Nothing is taken from beyond the page, where the screen shows
+          // what is pinned at the other end: the first screen's input bar,
+          // under the page, is at the image's end, not under the first screen
+          // (#2458), even where it was grouped with what is over the page (a
+          // field's text with a side bar's list). Nor from the page's own first
+          // or last block row, which such a bar shares with it. Beside the page
+          // (a side pane's foot, columns the page never moved in) a group's
+          // own parts still are; the rest of its box is not.
           const int yr = std::min(std::max(y, 0) / BR, R - 1);
           const bool beyond =
               pageRow0 <= pageRow1 && (topSide ? pageRow1 < R - 1 && yr >= pageRow1 : pageRow0 > 0 && yr <= pageRow0);
           const auto take = [&](int cc) {
             if (boxOf[size_t(r) * C + cc] != g || y < 0 || y >= height_ || copy.tag[size_t(yr) * C + cc] != copy.serial)
               return false;
+            if (!beyond) return true;
             const int l = label[size_t(r) * C + cc];
-            return !beyond || (l >= 0 && find(l) == g);
+            return !pageCol[size_t(cc)] && l >= 0 && find(l) == g;
           };
           if (!take(c)) {
             ++c;
@@ -6282,6 +6307,12 @@ TrackTotals ScrollTracker::finish() {
         for (int cc = std::max(0, c - 1); cc <= std::min(C - 1, c + 1); ++cc)
           if (owner[size_t(rr) * C + cc] < 0) owner[size_t(rr) * C + cc] = find(label[size_t(i)]);
     }
+    // A thing under the page (or over it) owns nothing past the page's last
+    // row over it (or first row under it): the topic bar can have the input
+    // bar's colour (#2458).
+    const auto atItsEnd = [&](int g, int r) {
+      return endOf[size_t(g)] == 0 || (endOf[size_t(g)] == 1 ? r >= pageRow1 - 1 : r <= pageRow0 + 1);
+    };
     std::vector<int> stack;
     for (int i = 0; i < R * C; ++i)
       if (owner[size_t(i)] >= 0) stack.push_back(i);
@@ -6293,7 +6324,7 @@ TrackTotals ScrollTracker::finish() {
       const int r = i / C, c = i % C;
       const int nb[4] = {r > 0 ? i - C : -1, r + 1 < R ? i + C : -1, c > 0 ? i - 1 : -1, c + 1 < C ? i + 1 : -1};
       for (int k : nb) {
-        if (k < 0 || owner[size_t(k)] >= 0) continue;
+        if (k < 0 || owner[size_t(k)] >= 0 || !atItsEnd(g, k / C)) continue;
         const int v = even(k);
         if (v < 0 || absDiff(uint16_t(v), uint16_t(bgOf[size_t(g)])) > tol) continue;
         owner[size_t(k)] = g;
@@ -6308,7 +6339,8 @@ TrackTotals ScrollTracker::finish() {
       const int v = even(i);
       if (v < 0) continue;
       for (size_t g = 0; g < parts.size(); ++g)
-        if (find(int(g)) == int(g) && bgOf[g] >= 0 && absDiff(uint16_t(v), uint16_t(bgOf[g])) <= unsigned(strict)) {
+        if (find(int(g)) == int(g) && bgOf[g] >= 0 && atItsEnd(int(g), i / C) &&
+            absDiff(uint16_t(v), uint16_t(bgOf[g])) <= unsigned(strict)) {
           owner[size_t(i)] = int(g);
           break;
         }
