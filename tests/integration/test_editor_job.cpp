@@ -31,11 +31,12 @@ QImage noise(QSize size,quint32 seed){
 }
 struct Answer {Error error;QJsonObject result;};
 // Commands are queued from this thread while the job worker supervises the helper.
+// The answer lives with the callback, so one arriving after the timeout writes nothing of the caller's.
 Answer ask(EditorSession& session,const QString& command,const QJsonObject& params={}){
- QSemaphore done;Answer answer;
- session.request(command,params,[&](Error e,QJsonObject r){answer={e,r};done.release();});
- if(!done.tryAcquire(1,15000))answer.error={"test_timeout","No editor answer",{}};
- return answer;
+ struct Pending {QSemaphore done;std::mutex mutex;Answer answer;};auto pending=std::make_shared<Pending>();
+ session.request(command,params,[pending](Error e,QJsonObject r){{std::lock_guard lock(pending->mutex);pending->answer={e,r};}pending->done.release();});
+ if(!pending->done.tryAcquire(1,15000))return {{"test_timeout","No editor answer",{}},{}};
+ std::lock_guard lock(pending->mutex);return pending->answer;
 }
 bool waitPhase(EditorSession& session,const QString& phase,int ms=20000){
  for(int waited=0;waited<ms;waited+=20){if(session.phase()==phase)return true;QTest::qSleep(20);}
