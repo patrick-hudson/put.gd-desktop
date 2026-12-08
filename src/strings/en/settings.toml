@@ -1,0 +1,14 @@
+# settings: The Settings window and its pages: src/ui/Settings*, the destination panels, ErrorLogPage, ShortcutEditor.
+# Every id here starts with settings. The entry format is in tools/strings/generate.py.
+
+[settings.error_log.clear_resolved]
+one = "Clear %{count} resolved entry from the error log?"
+other = "Clear %{count} resolved entries from the error log?"
+count = "count"
+params = {count = "int"}
+context = "Confirmation in the error log before it removes resolved entries."
+
+[settings.memory.limit]
+text = "Images waiting to be encoded can use up to %{size}."
+params = {size = "size"}
+context = "Settings description of the image memory limit. size is in bytes."

@@ -66,7 +66,7 @@ class SourceArchive(unittest.TestCase):
             self.assertTrue((root / name).is_file(), name)
             self.assertTrue(source_archive._included(name), name)
         # cmake/Strings.cmake runs the generator on the catalog.
-        for name in ('tools/strings/generate.py', 'src/strings/en.toml'):
+        for name in ('tools/strings/generate.py', 'src/strings/en/core.toml'):
             self.assertTrue(source_archive._included(name), name)
 
     def setUp(self):

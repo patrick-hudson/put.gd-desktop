@@ -1,0 +1,7 @@
+# gnome: The GNOME Shell extension: integrations/gnome (used_by = ["gnome"]).
+# Every id here starts with gnome. The entry format is in tools/strings/generate.py.
+
+[gnome.bridge.invalid_delay]
+text = "Invalid capture delay"
+used_by = ["gnome"]
+context = "GNOME Shell extension: the resident sent a capture delay the bridge can't use."

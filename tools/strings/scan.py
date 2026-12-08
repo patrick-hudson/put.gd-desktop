@@ -115,6 +115,38 @@ def area_of(path):
     return "other"
 
 
+# The catalog's areas: one file each, src/strings/en/<area>.toml, and one header,
+# putgd/strings/<area>.h. catalog_area() places a source file in one of them.
+CATALOG_AREAS = ("cli", "core", "editor", "encrypt", "filemanager", "gnome", "history", "mcp", "packaging", "platform",
+                 "record", "resident", "settings", "storage", "tray", "ui")
+_UI_AREAS = (
+    ("settings", re.compile(r"Settings\w*|\w+Panel|ErrorLogPage|ShortcutEditor|ShortcutKeyboard|PreferenceRows"
+                            r"|PortalSettings|AccountName|PanelTone")),
+    ("history", re.compile(r"History\w*|OtherUploadsCard|ActivityStrip")),
+    ("tray", re.compile(r"Tray\w*|NativeTray")),
+    ("editor", re.compile(r"EditorWindow|EditorText|ImageEditor|BlurRadius|QuickRedactRunner|QuickBackend")),
+)
+_DIR_AREAS = (("src/editor/", "editor"), ("src/record/", "record"), ("src/app/", "resident"), ("src/main.cpp", "resident"),
+              ("src/ipc/", "resident"), ("src/core/", "core"), ("src/secrets/", "core"), ("src/ocr/", "core"),
+              ("src/storage/", "storage"), ("src/cli/", "cli"), ("src/client/", "cli"), ("src/platform/", "platform"),
+              ("src/capture/", "platform"), ("src/encrypt/", "encrypt"), ("src/filemanager/", "filemanager"),
+              ("tools/mcp/", "mcp"), ("integrations/gnome/", "gnome"), ("packaging/", "packaging"))
+
+
+def catalog_area(path):
+    """The catalog area a source file's strings go to; every shipped file has one."""
+    if path.startswith("src/ui/"):
+        stem = Path(path).name.split(".")[0]
+        for area, pattern in _UI_AREAS:
+            if pattern.fullmatch(stem):
+                return area
+        return "ui"
+    for prefix, area in _DIR_AREAS:
+        if path.startswith(prefix):
+            return area
+    return "core"
+
+
 # ---------------------------------------------------------------- C and C++
 
 def lex_cpp(src):

@@ -1,11 +1,31 @@
 #!/usr/bin/env python3
-"""Generate put.gd's string outputs from src/strings/en.toml.
+"""Generate put.gd's string outputs from the catalog, src/strings/en/.
 
-The catalog is the one source of interface text. This script validates it, then
-writes, byte for byte the same on every run:
+The catalog is the one source of interface text: one TOML file per area,
+src/strings/en/<area>.toml, read in name order as one catalog. Every id in a file
+starts with that file's area, so an id is unique across files and its header is
+known from the file list alone. --catalog also takes a single TOML file, which the
+tests use for fixtures. docs/design/voice.md sets how each string reads.
+
+Each entry is a table keyed `area.topic.name` (lower case, digits and single
+underscores) with:
+  text                 the English, or
+  one + other + count  the English singular and plural, picked by the int param `count` names
+  params               {name = "string|int|size|path|code"}; written %{name} in the text
+  context              who reads it and where; required
+  translate = false    a brand, a code snippet or an identity read outside put.gd (Hyprland
+                       bind descriptions, the recording bar's window title, XDG tokens):
+                       never translated, never read from en.cat
+  used_by              the consumers that get it: cpp (the default), gnome, shell, c, mcp
+
+A literal {name} without % is refused: put it in a `code` param, since users already
+see {filename} tokens in naming templates.
+
+This script validates the catalog, then writes, byte for byte the same on every run:
 
   --headers DIR     putgd/strings/<area>.h: one typed accessor per C++ entry, holding
-                    its constexpr English and its slot in en.cat
+                    its constexpr English and its slot in en.cat; every area
+                    file gets its header, even one with no C++ entries yet
   --catalog-cpp F   the slot bases of each area and the build fingerprint, compiled
                     into putgd_strings so a lookup can tell its own build's en.cat
   --cat F           en.cat, the catalog the runtime maps (format below)
@@ -193,20 +213,55 @@ def _check(entry, errors):
         errors.append(f"{ident}: param {unused[0]} is declared but not used")
 
 
-def load(path):
+def _parse(path):
     try:
-        data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+        return tomllib.loads(Path(path).read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as error:
         # tomllib refuses a table defined twice, which is how a duplicate id shows up.
         raise CatalogError(f"{path}: {error} (a duplicate id is a table defined twice)") from None
+
+
+def area_files(path):
+    """(area, file) for each area file of a catalog directory, in name order."""
+    return [(file.stem, file) for file in sorted(Path(path).glob("*.toml"))]
+
+
+def areas(path):
+    """The catalog's areas: its file names for a directory, else the areas its C++ entries use."""
+    if Path(path).is_dir():
+        return [area for area, _ in area_files(path)]
+    return sorted({e.area for e in cpp_entries(load(path))})
+
+
+def load(path):
+    """Every entry of the catalog at path, a directory of area files or one TOML file."""
+    path = Path(path)
     raw, errors = [], []
-    _flatten(data, "", raw, errors)
-    entries, seen = [], set()
-    for ident, table in raw:
+    if path.is_dir():
+        files = area_files(path)
+        if not files:
+            raise CatalogError(f"{path}: no area files (<area>.toml)")
+        for area, file in files:
+            if not SEGMENT.fullmatch(area) or area in CPP_RESERVED:
+                errors.append(f"{file.name}: an area file is named <area>.toml, the area a lower-case segment")
+                continue
+            found = []
+            _flatten(_parse(file), "", found, errors)
+            for ident, table in found:
+                if ident.split(".")[0] != area:
+                    errors.append(f"{file.name}: {ident}: ids in {file.name} start with {area}.")
+                    continue
+                raw.append((ident, table, file.name))
+    else:
+        found = []
+        _flatten(_parse(path), "", found, errors)
+        raw = [(ident, table, path.name) for ident, table in found]
+    entries, seen = [], {}
+    for ident, table, where in raw:
         if ident in seen:
-            errors.append(f"{ident}: duplicate id")
+            errors.append(f"{ident}: duplicate id ({seen[ident]} and {where})")
             continue
-        seen.add(ident)
+        seen[ident] = where
         entry = Entry(ident, table)
         _check(entry, errors)
         entries.append(entry)
@@ -232,10 +287,11 @@ def cpp_entries(entries):
     return [e for e in entries if e.uses("cpp")]
 
 
-def layout(entries):
+def layout(entries, names=()):
     """Areas in order, each with its translatable entries' local slots. translate=false
-    entries have no slot: they never come from en.cat."""
-    areas = {}
+    entries have no slot: they never come from en.cat. names adds areas with no C++
+    entries, which still get a header."""
+    areas = {name: [] for name in names}
     for entry in cpp_entries(entries):
         areas.setdefault(entry.area, [])
     slots, base, bases = [], 0, {}
@@ -321,7 +377,7 @@ def _accessor(entry, local):
 
 
 def area_header(area, entries, local_slots):
-    out = ["// Generated by tools/strings/generate.py from src/strings/en.toml. Do not edit.",
+    out = ["// Generated by tools/strings/generate.py from src/strings/en/. Do not edit.",
            "#pragma once", '#include "core/Strings.h"', "#include <iterator>", "",
            f"namespace putgd::strings::detail {{ extern const quint32 base_{area}; }}", ""]
     slots = {e.id: local for e, local in local_slots}
@@ -345,7 +401,7 @@ def area_header(area, entries, local_slots):
 
 def catalog_cpp(entries, bases, slots):
     digest = fingerprint(slots)
-    out = ["// Generated by tools/strings/generate.py from src/strings/en.toml. Do not edit.",
+    out = ["// Generated by tools/strings/generate.py from src/strings/en/. Do not edit.",
            '#include "core/Strings.h"', "", "namespace putgd::strings::detail {",
            f"extern const quint32 slotCount = {len(slots)};",
            "extern const unsigned char expectedFingerprint[32] = {" + ", ".join(f"0x{b:02x}" for b in digest) + "};"]
@@ -375,7 +431,7 @@ def _table(entries):
 
 def js_module(entries):
     table = json.dumps(_table(_subset(entries, "gnome")), ensure_ascii=False, indent=4, sort_keys=True)
-    return f"""// Generated by tools/strings/generate.py from src/strings/en.toml. Do not edit.
+    return f"""// Generated by tools/strings/generate.py from src/strings/en/. Do not edit.
 // put.gd's English for the GNOME Shell extension: str('area.topic.name', {{param: value}}).
 
 const STRINGS = {table};
@@ -435,7 +491,7 @@ def sh_module(entries):
                          f"        _putgd_str_t={_sh_quote(entry.other)} ;;")
         else:
             cases.append(f"    {entry.id}) _putgd_str_t={_sh_quote(entry.text)} ;;")
-    return """# Generated by tools/strings/generate.py from src/strings/en.toml. Do not edit.
+    return """# Generated by tools/strings/generate.py from src/strings/en/. Do not edit.
 # put.gd's English for shell consumers (POSIX sh). Source it, then:
 #   putgd_str area.topic.name [name=value ...]
 # prints the English with each %{name} filled once; a value is never scanned again.
@@ -479,7 +535,7 @@ putgd_str() {
 
 
 def c_header(entries):
-    out = ["/* Generated by tools/strings/generate.py from src/strings/en.toml. Do not edit.",
+    out = ["/* Generated by tools/strings/generate.py from src/strings/en/. Do not edit.",
            " * put.gd's English for the file-manager plugins. A string with params is a template:",
            " * fill it with putgd_str_format(). */",
            "#ifndef PUTGD_STRINGS_H", "#define PUTGD_STRINGS_H", "#include <stddef.h>", "#include <string.h>", ""]
@@ -543,7 +599,7 @@ static inline int putgd_str_format(char *out, size_t size, const char *template_
 
 def py_module(entries):
     table = json.dumps(_table(_subset(entries, "mcp")), ensure_ascii=False, indent=4, sort_keys=True)
-    return f'''# Generated by tools/strings/generate.py from src/strings/en.toml. Do not edit.
+    return f'''# Generated by tools/strings/generate.py from src/strings/en/. Do not edit.
 # put.gd's English for the MCP helper: text('area.topic.name', param=value). The helper runs
 # from source, so this copy is committed; tests/ci/test_strings.py checks it is current.
 import re
@@ -604,9 +660,10 @@ def write(path, data):
     temporary.replace(path)
 
 
-def outputs(entries):
-    """Every output's bytes, keyed by option, with headers keyed by area."""
-    areas, bases, slots = layout(entries)
+def outputs(entries, names=()):
+    """Every output's bytes, keyed by option, with headers keyed by area; names are the
+    catalog's areas, each of which gets a header."""
+    areas, bases, slots = layout(entries, names)
     return {
         "headers": {area: area_header(area, entries, local) for area, local in areas.items()},
         "catalog_cpp": catalog_cpp(entries, bases, slots),
@@ -620,8 +677,8 @@ def outputs(entries):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--catalog", required=True, type=Path)
-    parser.add_argument("--list-areas", action="store_true", help="print the C++ areas, one per line, and stop")
+    parser.add_argument("--catalog", required=True, type=Path, help="src/strings/en, or one TOML file")
+    parser.add_argument("--list-areas", action="store_true", help="print the areas, one per line, and stop")
     parser.add_argument("--headers", type=Path)
     for option in ("catalog-cpp", "cat", "js", "sh", "c-header", "python"):
         parser.add_argument("--" + option, type=Path)
@@ -633,10 +690,11 @@ def main(argv=None):
     except CatalogError as error:
         print(error, file=sys.stderr)
         return 1
+    names = areas(args.catalog)
     if args.list_areas:
-        print("\n".join(sorted({e.area for e in cpp_entries(entries)})))
+        print("\n".join(names))
         return 0
-    result = outputs(entries)
+    result = outputs(entries, names)
     if args.check:
         if not args.check.is_file() or args.check.read_text(encoding="utf-8") != result["python"]:
             print(f"{args.check} is out of date: run tools/strings/generate.py --catalog {args.catalog} "

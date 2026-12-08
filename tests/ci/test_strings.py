@@ -1,4 +1,4 @@
-"""Interface text lives in src/strings/en.toml (tools/strings/generate.py).
+"""Interface text lives in the catalog, src/strings/en/<area>.toml (tools/strings/generate.py).
 
 Prose written as a literal anywhere else is invisible to the catalog: it can't be found,
 reviewed or translated, and code that compares or re-cases catalog output breaks when
@@ -28,7 +28,7 @@ import scan  # noqa: E402
 # every other check here already fails.
 ENFORCE = False
 
-CATALOG = ROOT / "src/strings/en.toml"
+CATALOG = ROOT / "src/strings/en"
 ALLOW = ROOT / "tools/strings/allow.tsv"
 MCP_MODULE = ROOT / "tools/mcp/share_mcp/strings.py"
 USAGE_BASES = (*scan.SCANNED, "tests/unit", "tests/integration")
@@ -78,12 +78,18 @@ def report(title, lines):
 class Catalog(unittest.TestCase):
     def test_catalog_is_valid_and_generates_the_same_bytes(self):
         entries = generate.load(CATALOG)
-        self.assertEqual(generate.outputs(entries), generate.outputs(generate.load(CATALOG)))
+        areas = generate.areas(CATALOG)
+        self.assertEqual(generate.outputs(entries, areas), generate.outputs(generate.load(CATALOG), areas))
+
+    def test_every_area_has_its_file(self):
+        # The migration's areas (tools/strings/scan.py catalog_area) each have a file, so
+        # their headers exist before the first entry lands.
+        self.assertEqual(sorted(generate.areas(CATALOG)), sorted(scan.CATALOG_AREAS))
 
     def test_mcp_module_is_current(self):
-        expected = generate.outputs(generate.load(CATALOG))["python"]
+        expected = generate.outputs(generate.load(CATALOG), generate.areas(CATALOG))["python"]
         self.assertEqual(MCP_MODULE.read_text(encoding="utf-8"), expected,
-                         "regenerate: python3 tools/strings/generate.py --catalog src/strings/en.toml "
+                         "regenerate: python3 tools/strings/generate.py --catalog src/strings/en "
                          "--python tools/mcp/share_mcp/strings.py")
 
 
@@ -113,7 +119,7 @@ class Usage(unittest.TestCase):
             for consumer, ident in uses:
                 known = macros if consumer == "c" else defined[consumer]
                 (used.add(ident) if ident in known else undefined.append(f"{rel}: {ident} ({consumer})"))
-        self.assertEqual(undefined, [], "ids used but not defined for that consumer in src/strings/en.toml")
+        self.assertEqual(undefined, [], "ids used but not defined for that consumer in src/strings/en/")
         unused = sorted(e.id for e in self.entries
                         if e.id not in used and not any(m.startswith(generate.c_macro(e)) for m in used))
         if ENFORCE:
@@ -189,7 +195,7 @@ class Tree(unittest.TestCase):
         allowed_keys = {(path, sha1) for path, sha1, _ in allowed}
         outside = [f"{r.file}:{r.line}\t{r.category}\t{r.text[:80]!r}" for r in prose if (r.file, r.sha1) not in allowed_keys]
         if ENFORCE:
-            self.assertEqual(outside, [], "move these into src/strings/en.toml, or allow one in tools/strings/allow.tsv "
+            self.assertEqual(outside, [], "move these into src/strings/en/<area>.toml, or allow one in tools/strings/allow.tsv "
                                           "with its sha1 (python3 -c 'import hashlib,sys; print(hashlib.sha1(sys.argv[1]."
                                           "encode()).hexdigest())' TEXT) and why it stays")
         else:

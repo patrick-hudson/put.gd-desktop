@@ -1,0 +1,7 @@
+# mcp: Text the MCP helper returns: tools/mcp (used_by = ["mcp"]).
+# Every id here starts with mcp. The entry format is in tools/strings/generate.py.
+
+[mcp.cli.unavailable]
+text = "Cannot launch the configured production CLI"
+used_by = ["mcp"]
+context = "MCP helper failure text when putgd-cli can't be started."

@@ -1,0 +1,7 @@
+# packaging: AppRun, launchers and installers: packaging/ (shell consumers use used_by = ["shell"]).
+# Every id here starts with packaging. The entry format is in tools/strings/generate.py.
+
+[packaging.appimage.start_refused]
+text = "put.gd can't start"
+used_by = ["cpp", "shell"]
+context = "Title of the notification or dialog when the AppImage refuses to start on this desktop."

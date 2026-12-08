@@ -1,0 +1,2 @@
+# editor: The image editor: src/editor and its windows in src/ui (EditorWindow, ImageEditor, Quick redact).
+# Every id here starts with editor. The entry format is in tools/strings/generate.py.

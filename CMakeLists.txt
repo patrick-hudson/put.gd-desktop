@@ -45,7 +45,7 @@ set(CMAKE_AUTORCC ON)
 include(cmake/BuildOptions.cmake)
 # The AWS SDK runtime library and the probe for its Curl transport.
 include(cmake/S3Runtime.cmake)
-# The English string catalog and its lookup (src/strings/en.toml).
+# The English string catalog and its lookup (src/strings/en/).
 include(cmake/Strings.cmake)
 # The log, core and credential libraries, and which package a build is for.
 include(cmake/Core.cmake)

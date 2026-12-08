@@ -91,7 +91,7 @@ class Catalog(unittest.TestCase):
 
     def test_outputs_are_the_same_bytes_every_run(self):
         out = Path(self.tmp.name)
-        args = ["--catalog", str(ROOT / "src/strings/en.toml")]
+        args = ["--catalog", str(ROOT / "src/strings/en")]
         for run in ("one", "two"):
             names = {"catalog-cpp": "catalog.cpp", "cat": "en.cat", "js": "strings.js", "sh": "strings.sh",
                      "c-header": "putgd-strings.h", "python": "strings.py"}
@@ -101,6 +101,43 @@ class Catalog(unittest.TestCase):
         two = {p.relative_to(out / "two"): p.read_bytes() for p in (out / "two").rglob("*") if p.is_file()}
         self.assertEqual(one, two)
         self.assertIn(Path("putgd/strings/tray.h"), one)
+        # An area file with no C++ entries still gets its header: CMake names them from the file list.
+        self.assertIn(Path("putgd/strings/history.h"), one)
+
+    def write_areas(self, files):
+        folder = Path(self.tmp.name) / "en"
+        folder.mkdir()
+        for name, text in files.items():
+            (folder / name).write_text(text, encoding="utf-8")
+        return folder
+
+    def test_area_files_read_as_one_catalog(self):
+        ok = 'context = "c"\n'
+        folder = self.write_areas({"tray.toml": '[tray.a.b]\ntext = "Hi"\n' + ok,
+                                   "history.toml": '[history.a.b]\ntext = "Ho"\n' + ok, "ui.toml": "# none yet\n"})
+        entries = generate.load(folder)
+        self.assertEqual([e.id for e in entries], ["history.a.b", "tray.a.b"])
+        self.assertEqual(generate.areas(folder), ["history", "tray", "ui"])
+        headers = generate.outputs(entries, generate.areas(folder))["headers"]
+        self.assertEqual(sorted(headers), ["history", "tray", "ui"])
+        self.assertNotIn("namespace putgd::strings::ui", headers["ui"])
+
+    def test_refuses_ids_outside_their_area_file(self):
+        ok = 'context = "c"\n'
+        cases = {
+            "ids in tray.toml start with tray.": {"tray.toml": '[history.a.b]\ntext = "Hi"\n' + ok},
+            "an area file is named": {"Tray-menu.toml": '[tray.a.b]\ntext = "Hi"\n' + ok},
+            "no area files": {},
+        }
+        for error, files in cases.items():
+            with self.subTest(error=error):
+                folder = self.write_areas(files)
+                with self.assertRaises(generate.CatalogError) as caught:
+                    generate.load(folder)
+                self.assertIn(error, str(caught.exception))
+                for child in folder.iterdir():
+                    child.unlink()
+                folder.rmdir()
 
     def test_en_cat_layout_and_fingerprint(self):
         entries = self.load('[a.b.c]\ntext = "Hi"\ncontext = "c"\n[a.b.d]\none = "%{n} file"\nother = "%{n} files"\n'
@@ -196,11 +233,11 @@ class Migrate(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         (self.root / "src/ui").mkdir(parents=True)
-        (self.root / "src/strings").mkdir(parents=True)
+        (self.root / "src/strings/en").mkdir(parents=True)
         (self.root / "tools/strings").mkdir(parents=True)
         self.source = self.root / "src/ui/Fixture.cpp"
         self.source.write_text(FIXTURE, encoding="utf-8")
-        (self.root / "src/strings/en.toml").write_text("", encoding="utf-8")
+        (self.root / "src/strings/en/ui.toml").write_text("", encoding="utf-8")
         self.inventory = self.root / "tools/strings/inventory.json"
 
     def run_migrate(self, mode):
@@ -224,7 +261,7 @@ class Migrate(unittest.TestCase):
         self.assertIn(f'a->setToolTip({ids["Open the folder", 1]});', source)
         self.assertIn('"Upload finished in the log"', source)
         self.assertIn('#include "ui/Fixture.h"\n#include "putgd/strings/ui.h"\n', source)
-        catalog = generate.load(self.root / "src/strings/en.toml")
+        catalog = generate.load(self.root / "src/strings/en")
         self.assertEqual(sorted(e.text for e in catalog), ["Open the folder", "Upload finished", "Upload finished"])
         self.assertEqual(self.entries(), [])
 
@@ -235,7 +272,7 @@ class Migrate(unittest.TestCase):
         self.assertEqual(self.run_migrate("check"), 1)
         self.assertEqual(self.run_migrate("apply"), 1)
         self.assertEqual(self.source.read_text(), moved)
-        self.assertEqual((self.root / "src/strings/en.toml").read_text(), "")
+        self.assertEqual((self.root / "src/strings/en/ui.toml").read_text(), "")
 
     def test_rebase_keeps_ids_and_plans_new_literals(self):
         self.run_migrate("plan")

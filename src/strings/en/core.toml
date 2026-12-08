@@ -1,0 +1,17 @@
+# core: Shared core: Error.message prose and status from src/core, src/secrets and src/ocr.
+# Every id here starts with core. The entry format is in tools/strings/generate.py.
+
+[core.name.product]
+text = "put.gd"
+translate = false
+context = "The product name, everywhere it appears. A brand, never translated."
+
+[core.save.failed]
+text = "Couldn't save %{path}: %{reason}."
+params = {path = "path", reason = "string"}
+context = "Error line when put.gd can't write a file. reason is an already-built sentence fragment."
+
+[core.failure.coded]
+text = "`%{code}` %{message}"
+params = {code = "code", message = "string"}
+context = "An error shown with its failure code first, as docs/user/errors.md lists it."

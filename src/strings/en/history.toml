@@ -1,0 +1,2 @@
+# history: The History window: src/ui/History*, OtherUploadsCard, ActivityStrip.
+# Every id here starts with history. The entry format is in tools/strings/generate.py.

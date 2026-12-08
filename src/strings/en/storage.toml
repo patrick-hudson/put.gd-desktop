@@ -1,0 +1,2 @@
+# storage: Storage workers and destinations: src/storage.
+# Every id here starts with storage. The entry format is in tools/strings/generate.py.

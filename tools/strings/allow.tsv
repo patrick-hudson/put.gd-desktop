@@ -1,3 +1,3 @@
-# Prose literals that stay outside src/strings/en.toml, checked by tests/ci/test_strings.py.
+# Prose literals that stay outside the catalog (src/strings/en/), checked by tests/ci/test_strings.py.
 # One per line: path<TAB>sha1 of the literal's text<TAB>why it stays. An entry that matches no
 # literal any more fails the check, so delete it with the literal.

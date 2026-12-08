@@ -1,0 +1,2 @@
+# ui: Every other window and shared widget in src/ui.
+# Every id here starts with ui. The entry format is in tools/strings/generate.py.

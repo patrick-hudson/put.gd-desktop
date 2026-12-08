@@ -4,8 +4,7 @@
 // filled once. Each layout runs a copy of this executable with --child, which never
 // creates a QCoreApplication.
 #include "core/Strings.h"
-#include "putgd/strings/app.h"
-#include "putgd/strings/errorlog.h"
+#include "putgd/strings/core.h"
 #include "putgd/strings/settings.h"
 #include "putgd/strings/tray.h"
 #include <QCryptographicHash>
@@ -30,7 +29,7 @@ int child() {
     // Several lookups, to show the failure line is written once, not per lookup.
     const auto title = strings::tray::update::title();
     strings::tray::update::body(QStringLiteral("1"));
-    strings::errorlog::clear::resolved(2);
+    strings::settings::error_log::clear_resolved(2);
     std::printf("state=%s\npath=%s\nearly=%s\ntitle=%s\n", qPrintable(strings::catalogState()), qPrintable(strings::catalogPath()),
                 early.toUtf8().constData(), title.toUtf8().constData());
     return 0;
@@ -147,13 +146,13 @@ private slots:
 
     void fillsParamsOnce() {
         // A value that looks like a placeholder is copied in, never filled again.
-        QCOMPARE(strings::app::save::failed(QStringLiteral("%{reason}"), QStringLiteral("disk %{path} full")),
+        QCOMPARE(strings::core::save::failed(QStringLiteral("%{reason}"), QStringLiteral("disk %{path} full")),
                  QStringLiteral("Couldn't save %{reason}: disk %{path} full."));
-        QCOMPARE(strings::app::failure::coded(QStringLiteral("upload_failed"), QStringLiteral("Try again.")),
+        QCOMPARE(strings::core::failure::coded(QStringLiteral("upload_failed"), QStringLiteral("Try again.")),
                  QStringLiteral("`upload_failed` Try again."));
         QCOMPARE(strings::tray::update::body(QStringLiteral("26.1208.1")),
                  QString::fromUtf8("put.gd 26.1208.1 is available. Download it in Settings → General → Updates."));
-        QCOMPARE(strings::app::name::product(), QStringLiteral("put.gd"));
+        QCOMPARE(strings::core::name::product(), QStringLiteral("put.gd"));
         QCOMPARE(strings::settings::memory::limit(64LL * 1024 * 1024), QStringLiteral("Images waiting to be encoded can use up to 64 MB."));
         // Halves round up; tests/unit/test_strings_tools.py holds the Python and JS labels to the same ties.
         QCOMPARE(strings::detail::size(2304), QStringLiteral("2.3 KB"));
@@ -162,9 +161,9 @@ private slots:
     }
 
     void picksEnglishPlurals() {
-        QCOMPARE(strings::errorlog::clear::resolved(1), QStringLiteral("Clear 1 resolved entry from the error log?"));
-        QCOMPARE(strings::errorlog::clear::resolved(0), QStringLiteral("Clear 0 resolved entries from the error log?"));
-        QCOMPARE(strings::errorlog::clear::resolved(1234), QStringLiteral("Clear 1234 resolved entries from the error log?"));
+        QCOMPARE(strings::settings::error_log::clear_resolved(1), QStringLiteral("Clear 1 resolved entry from the error log?"));
+        QCOMPARE(strings::settings::error_log::clear_resolved(0), QStringLiteral("Clear 0 resolved entries from the error log?"));
+        QCOMPARE(strings::settings::error_log::clear_resolved(1234), QStringLiteral("Clear 1234 resolved entries from the error log?"));
     }
 
     void findsTheCatalogOfEachLayout_data() {

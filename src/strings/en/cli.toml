@@ -1,0 +1,2 @@
+# cli: putgd-cli's output (src/cli, src/client).
+# Every id here starts with cli. The entry format is in tools/strings/generate.py.

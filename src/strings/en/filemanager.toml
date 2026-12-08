@@ -1,0 +1,7 @@
+# filemanager: File-manager plugins and their menu items: src/filemanager (C consumers use used_by = ["c"]).
+# Every id here starts with filemanager. The entry format is in tools/strings/generate.py.
+
+[filemanager.menu.upload]
+text = "Upload with put.gd"
+used_by = ["c"]
+context = "File manager context menu item that uploads the selected files."

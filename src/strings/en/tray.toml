@@ -1,0 +1,11 @@
+# tray: The tray icon and its menus: src/ui/Tray*, NativeTray.
+# Every id here starts with tray. The entry format is in tools/strings/generate.py.
+
+[tray.update.title]
+text = "Update available"
+context = "Notification title when a newer put.gd is published."
+
+[tray.update.body]
+text = "put.gd %{version} is available. Download it in Settings → General → Updates."
+params = {version = "string"}
+context = "Notification body under tray.update.title. version is a CalVer string."

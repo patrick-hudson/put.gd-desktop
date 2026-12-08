@@ -1,0 +1,2 @@
+# resident: The resident: src/app, src/main.cpp, src/ipc.
+# Every id here starts with resident. The entry format is in tools/strings/generate.py.

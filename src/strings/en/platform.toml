@@ -1,0 +1,2 @@
+# platform: Desktop adapters and capture: src/platform, src/capture.
+# Every id here starts with platform. The entry format is in tools/strings/generate.py.

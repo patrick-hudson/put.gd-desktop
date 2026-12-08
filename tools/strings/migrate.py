@@ -145,7 +145,7 @@ def _topic(rel):
 
 
 def suggest_id(rel, text, taken):
-    base = f"{scan.area_of(rel).replace('-', '_')}.{_topic(rel)}.{_slug(text)}"
+    base = f"{scan.catalog_area(rel)}.{_topic(rel)}.{_slug(text)}"
     ident, n = base, 2
     while ident in taken:
         ident, n = f"{base}_{n}", n + 1
@@ -191,7 +191,7 @@ def apply(root, entries, catalog):
     if refused:
         raise MigrationError("\n".join(f"{e['file']}: {e['id']}: {e['text']!r} has Qt placeholders; rewrite it by hand"
                                        for e in refused))
-    defined = {e.id for e in generate.load(catalog)} if catalog.is_file() else set()
+    defined = {e.id for e in generate.load(catalog)} if catalog.exists() else set()
     additions = []
     for rel, planned in sorted(spans.items()):
         path = root / rel
@@ -218,8 +218,9 @@ def apply(root, entries, catalog):
             src = src[:at] + "\n".join(includes) + "\n" + src[at:]
         path.write_text(src, encoding="utf-8")
     if additions:
-        with catalog.open("a", encoding="utf-8") as stream:
-            for entry in sorted(additions, key=lambda e: e["id"]):
+        for entry in sorted(additions, key=lambda e: e["id"]):
+            target = catalog / (entry["id"].split(".")[0] + ".toml") if catalog.is_dir() else catalog
+            with target.open("a", encoding="utf-8") as stream:
                 stream.write(f"\n[{entry['id']}]\ntext = {_toml_string(entry['text'])}\n"
                              f"context = {_toml_string('Moved from ' + entry['file'] + ' (' + entry['category'] + ').')}\n")
         generate.load(catalog)
@@ -233,12 +234,12 @@ def main(argv=None):
         mode.add_argument("--" + name, action="store_true")
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--inventory", type=Path, help="default: <root>/tools/strings/inventory.json")
-    parser.add_argument("--catalog", type=Path, help="default: <root>/src/strings/en.toml")
+    parser.add_argument("--catalog", type=Path, help="default: <root>/src/strings/en")
     parser.add_argument("--base", action="append", help="folders to scan (default: the shipped ones)")
     args = parser.parse_args(argv)
     root = args.root.resolve()
     inventory = args.inventory or root / "tools/strings/inventory.json"
-    catalog = args.catalog or root / "src/strings/en.toml"
+    catalog = args.catalog or root / "src/strings/en"
     bases = tuple(args.base or scan.SCANNED)
     try:
         existing = load_inventory(inventory)

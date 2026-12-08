@@ -2,7 +2,7 @@
 #include <QString>
 #include <cstddef>
 
-// put.gd's interface strings (docs/design/voice.md). src/strings/en.toml holds every one;
+// put.gd's interface strings (docs/design/voice.md). src/strings/en/ holds every one;
 // tools/strings/generate.py turns it into one header per area, putgd/strings/<area>.h,
 // with a typed accessor per id:
 //
