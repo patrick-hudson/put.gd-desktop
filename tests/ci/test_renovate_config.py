@@ -14,6 +14,53 @@ def python_pattern(text):
     return re.compile(text.replace('(?<', '(?P<'))
 
 
+def renovate_glob(pattern):
+    text = re.escape(pattern).replace(r'\*\*/', '(?:.*/)?').replace(r'\*\*', '.*').replace(r'\*', '[^/]*')
+    return re.compile(text + r'\Z')
+
+
+def renovate_pattern_matches(pattern, value):
+    if pattern.startswith('/') and pattern.endswith('/') and len(pattern) > 2:
+        return bool(python_pattern(pattern[1:-1]).search(value))
+    return bool(renovate_glob(pattern).match(value))
+
+
+def rule_matches(rule, path, dep_name, package_name, datasource, manager='custom.regex'):
+    if 'matchManagers' in rule and manager not in rule['matchManagers']:
+        return False
+    if 'matchDatasources' in rule and datasource not in rule['matchDatasources']:
+        return False
+    if 'matchFileNames' in rule and not any(renovate_pattern_matches(p, path) for p in rule['matchFileNames']):
+        return False
+    if 'excludeFileNames' in rule and any(renovate_pattern_matches(p, path) for p in rule['excludeFileNames']):
+        return False
+    if 'matchPackageNames' in rule and not any(renovate_pattern_matches(p, package_name) for p in rule['matchPackageNames']):
+        return False
+    if 'excludePackageNames' in rule and any(renovate_pattern_matches(p, package_name) for p in rule['excludePackageNames']):
+        return False
+    if 'matchDepNames' in rule and not any(renovate_pattern_matches(p, dep_name) for p in rule['matchDepNames']):
+        return False
+    if 'excludeDepNames' in rule and any(renovate_pattern_matches(p, dep_name) for p in rule['excludeDepNames']):
+        return False
+    return True
+
+
+def custom_manager_entries():
+    entries = []
+    for manager in CONFIG['customManagers']:
+        manager_name = f"custom.{manager['customType']}"
+        datasource = manager.get('datasourceTemplate')
+        for path in managed_files(manager):
+            text = (ROOT / path).read_text()
+            for pattern in manager['matchStrings']:
+                for match in python_pattern(pattern).finditer(text):
+                    groups = match.groupdict()
+                    dep_name = groups.get('depName') or manager.get('depNameTemplate')
+                    package_name = groups.get('packageName') or manager.get('packageNameTemplate') or dep_name
+                    entries.append((manager_name, path, dep_name, package_name, datasource))
+    return entries
+
+
 def managed_files(manager):
     patterns = [python_pattern(pattern.strip('/')) for pattern in manager['managerFilePatterns']]
     tracked = subprocess.check_output(['git', '-C', str(ROOT), 'ls-files'], text=True).splitlines()
@@ -57,10 +104,7 @@ class RenovateConfig(unittest.TestCase):
 
     def test_ignore_paths_never_hide_a_regex_managed_file(self):
         # Renovate skips ignorePaths before custom managers read their files.
-        def glob(pattern):
-            text = re.escape(pattern).replace(r'\*\*/', '(?:.*/)?').replace(r'\*\*', '.*').replace(r'\*', '[^/]*')
-            return re.compile(text + r'\Z')
-        ignored = [glob(pattern) for pattern in CONFIG['ignorePaths']]
+        ignored = [renovate_glob(pattern) for pattern in CONFIG['ignorePaths']]
         for manager in CONFIG['customManagers']:
             for path in managed_files(manager):
                 self.assertFalse(any(pattern.match(path) for pattern in ignored), path)
@@ -78,6 +122,57 @@ class RenovateConfig(unittest.TestCase):
         allowed = re.search(r"RENOVATE_ALLOWED_COMMANDS: '(.*)'", workflow)[1]
         for command in rules[0]['postUpgradeTasks']['commands']:
             self.assertTrue(any(re.fullmatch(pattern, command) for pattern in json.loads(allowed)))
+
+    def test_post_upgrade_task_covers_every_file_in_derived_pin_groups(self):
+        # Renovate merges branch config across all updates in a group: if any file in a
+        # group touching a derived-pin lock lacks postUpgradeTasks, the merged branch can
+        # drop refresh_pins.py and commit stale derived pins (#2360).
+        post_rules = [rule for rule in CONFIG['packageRules'] if 'postUpgradeTasks' in rule]
+        self.assertEqual(len(post_rules), 1)
+        post_task = post_rules[0]['postUpgradeTasks']
+        self.assertEqual(post_task['executionMode'], 'branch')
+        derived_locks = set(post_task['fileFilters'])
+        self.assertEqual(
+            derived_locks,
+            {'packaging/appimage/tools.lock.json', 'packaging/sbom/tools.lock.json', 'cmake/dependency-lock.json'},
+        )
+
+        resolved = []
+        for manager_name, path, dep_name, package_name, datasource in custom_manager_entries():
+            self.assertTrue(dep_name, path)
+            self.assertTrue(package_name, path)
+            enabled = True
+            group = None
+            has_post_upgrade = False
+            for rule in CONFIG['packageRules']:
+                if 'matchUpdateTypes' in rule:
+                    continue
+                if not rule_matches(rule, path, dep_name, package_name, datasource, manager_name):
+                    continue
+                if 'enabled' in rule:
+                    enabled = rule['enabled']
+                if 'groupName' in rule:
+                    group = rule['groupName']
+                if 'postUpgradeTasks' in rule:
+                    has_post_upgrade = bool(rule['postUpgradeTasks'].get('commands'))
+            if enabled:
+                branch_key = ('group', group) if group is not None else ('dep', dep_name)
+                resolved.append({
+                    'path': path,
+                    'package_name': package_name,
+                    'group': group,
+                    'branch_key': branch_key,
+                    'has_post_upgrade': has_post_upgrade,
+                })
+
+        self.assertEqual({entry['path'] for entry in resolved if entry['path'] in derived_locks}, derived_locks)
+        derived_branches = {entry['branch_key'] for entry in resolved if entry['path'] in derived_locks}
+        missing = sorted({
+            (entry['path'], entry['package_name'], entry['group'])
+            for entry in resolved
+            if entry['branch_key'] in derived_branches and not entry['has_post_upgrade']
+        })
+        self.assertEqual(missing, [], 'Custom-manager files sharing a Renovate branch with a derived-pin lock lack postUpgradeTasks')
 
     def test_dependabot_keeps_the_workflow_actions_current_on_nightly(self):
         text = (ROOT / '.github/dependabot.yml').read_text()

@@ -98,7 +98,13 @@
     {
       "description": "Version-only pins: re-derive their URLs, digests and commits.",
       "matchManagers": ["custom.regex"],
-      "matchFileNames": ["packaging/appimage/tools.lock.json", "packaging/sbom/tools.lock.json", "cmake/dependency-lock.json", "cmake/Dependencies.cmake"],
+      "matchFileNames": [
+        "packaging/appimage/tools.lock.json",
+        "packaging/sbom/tools.lock.json",
+        "cmake/dependency-lock.json",
+        "cmake/Dependencies.cmake",
+        "docs/user/s3.md"
+      ],
       "postUpgradeTasks": {
         "commands": ["python3 tools/maintenance/refresh_pins.py"],
         "fileFilters": ["packaging/appimage/tools.lock.json", "packaging/sbom/tools.lock.json", "cmake/dependency-lock.json"],
