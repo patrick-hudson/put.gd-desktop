@@ -569,6 +569,8 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
  if(savedLocally)text+=savedLocally==1?" A local copy was saved.":QString(" %1 local copies were saved.").arg(savedLocally);
  if(!originalNote.isEmpty())text+=" "+originalNote;
  if(!copied.isEmpty())text+=" "+copied;
+ // #2436: an uploaded page whose link wasn't given out says why here too, in a batch that partly failed.
+ for(const auto& value:items)if(const auto item=value.toObject();item["uploadStatus"]=="uploaded"&&item["error"].toObject()["code"]==QLatin1String("page_link_insecure")){text+=" "+item["error"].toObject()["message"].toString();break;}
  if(hasLink)text+=" Click to open in browser.";
  return text;
 }
