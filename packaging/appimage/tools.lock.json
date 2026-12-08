@@ -52,8 +52,8 @@
     "qt": "6.12.1",
     "layerShellQt": {
       "repository": "https://github.com/KDE/layer-shell-qt.git",
-      "release": "6.8.3",
-      "commit": "aec8e40027e62823d8e1ac696f9f593715c74965"
+      "release": "6.8.4",
+      "commit": "034a61bc3d1dce51906803eeaa8752abff4c297c"
     },
     "extraCmakeModules": {
       "repository": "https://github.com/KDE/extra-cmake-modules.git",
