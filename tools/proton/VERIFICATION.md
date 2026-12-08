@@ -13,31 +13,35 @@ Crypto stays at **2.2.0**, OpenPGP at **6.3.1** and Bun at **1.4.5**.
   also covers `x-pm-drive-platform-requirements` refusal through that hook.
   `provision_runtime.py` now copies and applies the full official
   `config/js/patches/@protontech%2Fcrypto@2.2.0.patch`, including its three
-  `WebStream` type casts, so `tsc --noEmit` passes with zero errors.
+  `WebStream` type casts, so `tsc --noEmit` passes with zero errors, and patches
+  upstream `httpClient.ts` / `apiClient.ts` so `ky` 2.x's stripped `throwHttpErrors`
+  and `timeout` options are preserved across token-refresh replay (covered by
+  new post-refresh 422/500, AccountApi 403, and timeout regressions in
+  `runtime.test.ts`).
   `cli/src/credentials/*` is unchanged, so `tools/lab/secret_bridge/proton.ts`
   requires no API change.
 - **Deterministic build, tests and search-scope guard.** On d69, repeated clean
   provisions reproduce helper SHA-256
-  `0c7ff1a70164b55d582474f4dbdc7fe3b899b0a3fb2d99ee57cc30e9d68b0cd2`. All 79 Bun
-  tests (610 assertions), `tsc --noEmit` (0 errors), the compiled `--version`
+  `148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b`. All 79 Bun
+  tests (617 assertions), `tsc --noEmit` (0 errors), the compiled `--version`
   check (`js@0.25.0`, Bun `1.4.5`), 12 no-account stdio cases, 3 session cases
   and the 1,048,337-byte stdout regression pass. `search_import_graph` confirms
   only `src/search/sdkCapabilities.ts` (2,697 bytes) and type-only `types.ts` (0
   bytes) enter the output; no search engine, vendor WASM or `@boltffi/runtime`
   code is bundled.
-- **Live Proton verification.** Under d69's Proton lock, helper `0c7ff1a70164`
+- **Live Proton verification.** Under d69's Proton lock, helper `148d4c6234bb`
   inspected the lab account, created the isolated folder
-  `putgd-lab-d69-025-20261208T004521Z`, and in one `--session` process ran `warm`,
-  `checkName` (`absent`), `upload` of a synthetic PNG with `linkFollows: true`
-  (3 progress events, exact node/revision receipt), `share` `create` (`shared`,
-  `linkAvailable: true`, service-confirmed `expiresAt`), `share` `inspect`
-  (`shared`), `share` `revoke` (`revoked`), `share` `inspect` (`private`),
-  `checkName` (`present`), `stat` (`own`) and `reconcile` (`own`). The lab
-  profile's existing `proton_lab.py check` passed before and after, and the Proton
-  lock was released cleanly. No session material or capability URL was printed or
-  retained.
+  `putgd-lab-d69-025-20261208T010055Z`, and in one `--session`
+  process ran `warm`, `checkName` (`absent`), `upload` of a synthetic PNG with
+  `linkFollows: true` (3 progress events, exact node/revision receipt), `share`
+  `create` (`shared`, `linkAvailable: true`, service-confirmed `expiresAt`),
+  `share` `inspect` (`shared`), `share` `revoke` (`revoked`), `share` `inspect`
+  (`private`), `checkName` (`present`), `stat` (`own`) and `reconcile` (`own`).
+  The lab profile's existing `proton_lab.py check` passed before and after, and
+  the Proton lock was released cleanly. No session material or capability URL
+  was printed or retained.
 - **Open gates.** Native Bun 1.4.5 modification/relink proof and P6 physical
-  desktop/resource and package acceptance remain open for helper `0c7ff1a70164`
+  desktop/resource and package acceptance remain open for helper `148d4c6234bb`
   in `notices/SOURCES.json`.
 
 The records below are historical and do not establish current acceptance.

@@ -158,6 +158,24 @@ def main():
                "export const CREDENTIALS_SERVICE = 'ch.proton.drive/putgd';")
     patch_once(upstream / 'cli/src/credentials/constants.ts', "export const CREDENTIALS_NAME = 'auth-session';",
                "export let CREDENTIALS_NAME = '';\nexport function configureCredentialsReference(reference: string) { CREDENTIALS_NAME = reference; }")
+    # ky 2.x strips throwHttpErrors and timeout from the normalized options passed to afterResponse
+    # hooks. Preserve timeout through context on HTTPClient calls and pass throwHttpErrors: false on
+    # the post-refresh replay so the outer ky call enforces the caller's original throwHttpErrors.
+    patch_once(upstream / 'cli/src/api/httpClient.ts',
+               '            headers: options.headers,\n            timeout: options.timeoutMs,\n            signal: options.signal,\n            throwHttpErrors: false,\n        });\n    }\n\n    async fetchBlob',
+               '            headers: options.headers,\n            timeout: options.timeoutMs,\n            context: { putgdTimeout: options.timeoutMs },\n            signal: options.signal,\n            throwHttpErrors: false,\n        });\n    }\n\n    async fetchBlob')
+    patch_once(upstream / 'cli/src/api/httpClient.ts',
+               '            body: options.body,\n            headers: options.headers,\n            timeout: options.timeoutMs,\n            signal: options.signal,\n            throwHttpErrors: false,\n        });\n    }\n}',
+               '            body: options.body,\n            headers: options.headers,\n            timeout: options.timeoutMs,\n            context: { putgdTimeout: options.timeoutMs },\n            signal: options.signal,\n            throwHttpErrors: false,\n        });\n    }\n}')
+    patch_once(upstream / 'incubating/account/js/src/apiClient.ts',
+               '            return this.authenticatedClient(request, { ...options, headers });',
+               '            const replayTimeout = (options.context as { putgdTimeout?: number | false } | undefined)?.putgdTimeout;\n'
+               '            return this.authenticatedClient(request, {\n'
+               '                ...options,\n'
+               '                headers,\n'
+               '                throwHttpErrors: false,\n'
+               '                ...(replayTimeout !== undefined ? { timeout: replayTimeout } : {}),\n'
+               '            });')
     shutil.copyfile(source / 'LICENSE.md', work / 'node_modules/@protontech/drive-sdk/LICENSE')
     crypto_override = apply_crypto_source(work, crypto_source, lock)
     patch_once(work / 'node_modules/@protontech/crypto/src/pmcrypto/openpgp.ts',
