@@ -3,3 +3,65 @@
 settings.error_log.clear_resolved	Demonstration entry the catalog's own tests use; no source literal.
 settings.memory.limit	Demonstration entry the catalog's own tests use; no source literal.
 settings.settings_window.package_includes_reports	Hand rewrite: "This package includes 1 false-alarm report" / "%1 false-alarm reports" glued to ", with pictures of your screen…" became one plural sentence; English unchanged.
+settings.custom_uploader_panel.header.add	Hand rewrite of "Add " + noun: one entry per row list; English unchanged.
+settings.custom_uploader_panel.header.name_label	Hand rewrite of noun + " name"; English unchanged.
+settings.custom_uploader_panel.header.value_label	Hand rewrite of noun + " value"; English unchanged.
+settings.custom_uploader_panel.header.value_of	Hand rewrite of "Value of " + noun + " " + name; English unchanged.
+settings.custom_uploader_panel.header.keep_secret	Hand rewrite of "Keep " + noun + " " + name + " secret"; English unchanged.
+settings.custom_uploader_panel.header.remove	Hand rewrite of "Remove " + noun; English unchanged.
+settings.custom_uploader_panel.header.remove_named	Hand rewrite of "Remove " + noun + " " + name; English unchanged.
+settings.custom_uploader_panel.parameter.add	Hand rewrite of "Add " + noun: one entry per row list; English unchanged.
+settings.custom_uploader_panel.parameter.name_label	Hand rewrite of noun + " name"; English unchanged.
+settings.custom_uploader_panel.parameter.value_label	Hand rewrite of noun + " value"; English unchanged.
+settings.custom_uploader_panel.parameter.value_of	Hand rewrite of "Value of " + noun + " " + name; English unchanged.
+settings.custom_uploader_panel.parameter.keep_secret	Hand rewrite of "Keep " + noun + " " + name + " secret"; English unchanged.
+settings.custom_uploader_panel.parameter.remove	Hand rewrite of "Remove " + noun; English unchanged.
+settings.custom_uploader_panel.parameter.remove_named	Hand rewrite of "Remove " + noun + " " + name; English unchanged.
+settings.custom_uploader_panel.field.add	Hand rewrite of "Add " + noun: one entry per row list; English unchanged.
+settings.custom_uploader_panel.field.name_label	Hand rewrite of noun + " name"; English unchanged.
+settings.custom_uploader_panel.field.value_label	Hand rewrite of noun + " value"; English unchanged.
+settings.custom_uploader_panel.field.value_of	Hand rewrite of "Value of " + noun + " " + name; English unchanged.
+settings.custom_uploader_panel.field.keep_secret	Hand rewrite of "Keep " + noun + " " + name + " secret"; English unchanged.
+settings.custom_uploader_panel.field.remove	Hand rewrite of "Remove " + noun; English unchanged.
+settings.custom_uploader_panel.field.remove_named	Hand rewrite of "Remove " + noun + " " + name; English unchanged.
+settings.custom_uploader_panel.secret_row.add	Hand rewrite of "Add " + noun: one entry per row list; English unchanged.
+settings.custom_uploader_panel.secret_row.name_label	Hand rewrite of noun + " name"; English unchanged.
+settings.custom_uploader_panel.secret_row.value_label	Hand rewrite of noun + " value"; English unchanged.
+settings.custom_uploader_panel.secret_row.value_of	Hand rewrite of "Value of " + noun + " " + name; English unchanged.
+settings.custom_uploader_panel.secret_row.keep_secret	Hand rewrite of "Keep " + noun + " " + name + " secret"; English unchanged.
+settings.custom_uploader_panel.secret_row.remove	Hand rewrite of "Remove " + noun; English unchanged.
+settings.custom_uploader_panel.secret_row.remove_named	Hand rewrite of "Remove " + noun + " " + name; English unchanged.
+settings.custom_uploader_panel.secrets_held	Hand rewrite of " %1 secret value%2 held … store %3: %4." with " is"/"s are" and "it"/"them": a real plural, joined to the notice with a space; English unchanged.
+settings.custom_uploader_panel.seconds_suffix	Was the suffix " seconds"; the separating space stays in code (a spin box suffix), so the English shown is unchanged.
+settings.dav_destination_panel.signed_in_as	Hand rewrite of "Signed in as " + accountName; English unchanged.
+settings.dropbox_panel.signed_in_as	Hand rewrite of "Signed in as " + accountName; English unchanged.
+settings.gdrive_panel.signed_in_as	Hand rewrite of "Signed in as " + accountName; English unchanged.
+settings.settings_dav.signed_in_as	Hand rewrite of "Signed in as " + name + "." (and + ". " + warning); English unchanged.
+settings.settings_dav.signed_in_share_password	Hand rewrite of "Signed in as " + name + ". This server requires…"; English unchanged.
+settings.settings_dav.signed_in_sharing_off	Hand rewrite of "Signed in as " + name + ". Public links are turned off…"; English unchanged.
+settings.settings_dav.revoke_failed	Hand rewrite of "Signed out here, but … (" + message + "). Revoke it…"; English unchanged.
+settings.settings_dropbox.signed_in_as	Hand rewrite of "Signed in as " + name + "." (and + ". " + warning); English unchanged.
+settings.settings_dropbox.signed_in_switched	Hand rewrite of "Signed in as " + name + ". Switched Dropbox account…"; English unchanged.
+settings.settings_dropbox.folder_created	Hand rewrite of "Folder \"" + name + "\" created and selected."; English unchanged.
+settings.settings_dropbox.revoke_failed	Hand rewrite of "Signed out locally, but … (" + message + "). You can disconnect…"; English unchanged.
+settings.settings_gdrive.signed_in_as	Hand rewrite of "Signed in as " + name + "." (and + ". " + warning); English unchanged.
+settings.settings_gdrive.signed_in_switched	Hand rewrite of "Signed in as " + name + ". Switched Google account…"; English unchanged.
+settings.settings_gdrive.folder_created	Hand rewrite of "Folder \"" + name + "\" created and selected."; English unchanged.
+settings.settings_gdrive.revoke_failed	Hand rewrite of "Signed out locally, but … (" + message + "). You can remove…"; English unchanged.
+settings.settings_imgur.check_asked	Hand rewrite of the browser check's pieces (+ ". Nothing was uploaded."); English unchanged.
+settings.settings_imgur.page_not_ready	Hand rewrite of the browser check's pieces (+ ". Nothing was uploaded."); English unchanged.
+settings.settings_imgur.page_opened	Hand rewrite of the browser check's pieces (+ ". Nothing was uploaded."); English unchanged.
+settings.settings_imgur.page_opened_signed_in	Hand rewrite of "Imgur's upload page opened" + ", signed in" + ". Nothing was uploaded."; English unchanged.
+settings.settings_imgur.page_opened_signed_out	Hand rewrite of "Imgur's upload page opened" + ", not signed in" + ". Nothing was uploaded."; English unchanged.
+settings.encrypted_links_panel.fails_until_then	Was " Until then, …" appended to the reason; the separating space stays in code, English unchanged.
+settings.encrypted_links_panel.fix_then_test	Was " Fix that, …" appended to the reason; the separating space stays in code, English unchanged.
+settings.encrypted_links_panel.fails_until_passes	Was " Encrypted uploads here fail…" appended to the status; the separating space stays in code, English unchanged.
+settings.sftp_panel.clear_password	Hand rewrite of "Clear the stored " + label.toLower(): one entry per secret; English unchanged.
+settings.sftp_panel.clear_password_tip	Hand rewrite of "Remove the stored " + label.toLower() + ", keeping the other secret"; English unchanged.
+settings.sftp_panel.clear_passphrase	Hand rewrite of "Clear the stored " + label.toLower(): one entry per secret; English unchanged.
+settings.sftp_panel.clear_passphrase_tip	Hand rewrite of "Remove the stored " + label.toLower() + ", keeping the other secret"; English unchanged.
+settings.sftp_panel.host_key_changed	Hand rewrite of the glued host-key banner (with a previous fingerprint); English unchanged.
+settings.sftp_panel.host_key_changed_now	Hand rewrite of the glued host-key banner (no previous fingerprint); English unchanged.
+settings.sftp_panel.host_key_unknown	Hand rewrite of the glued host-key banner; English unchanged.
+settings.sftp_panel.trust_new_host_key	Hand rewrite of "Trust the new host key " + fingerprint; English unchanged.
+settings.sftp_panel.trust_host_key	Hand rewrite of "Trust the host key " + fingerprint; English unchanged.

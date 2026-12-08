@@ -630,7 +630,7 @@ void GDrivePanel::sync() {
         break;
     case SignIn::Idle:
         statusText = signedIn
-                         ? QStringLiteral("Signed in as ") + (accountName_.isEmpty() ? accountId_ : accountName_)
+                         ? putgd::strings::settings::gdrive_panel::signed_in_as(accountName_.isEmpty() ? accountId_ : accountName_)
                          : putgd::strings::settings::gdrive_panel::out();
         break;
     }

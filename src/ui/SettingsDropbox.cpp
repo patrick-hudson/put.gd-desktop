@@ -174,12 +174,11 @@ bool SettingsWindow::dropboxSetupFinished(const QJsonObject& job, const QJsonObj
 
         const auto warning = result["revokeWarning"].toString();
         if (accountChanged) {
-            setupFeedback(QStringLiteral("Signed in as ") + newAccountName +
-                          QStringLiteral(". Switched Dropbox account, so the upload folder was reset to App folder (/Apps/put.gd)."));
+            setupFeedback(putgd::strings::settings::settings_dropbox::signed_in_switched(newAccountName));
         } else if (!warning.isEmpty()) {
-            setupFeedback(QStringLiteral("Signed in as ") + newAccountName + QStringLiteral(". ") + warning);
+            setupFeedback(putgd::strings::settings::settings_dropbox::signed_in_as(newAccountName) + QLatin1Char(' ') + warning);
         } else {
-            setupFeedback(QStringLiteral("Signed in as ") + newAccountName + QStringLiteral("."), true);
+            setupFeedback(putgd::strings::settings::settings_dropbox::signed_in_as(newAccountName), true);
         }
         return true;
     }
@@ -238,7 +237,7 @@ bool SettingsWindow::dropboxSetupFinished(const QJsonObject& job, const QJsonObj
             applySettings(s);
             dropboxPanel_->setNotice({});
         }
-        setupFeedback(QStringLiteral("Folder \"") + newName + QStringLiteral("\" created and selected."), true);
+        setupFeedback(putgd::strings::settings::settings_dropbox::folder_created(newName), true);
         return true;
     }
 
@@ -267,9 +266,7 @@ bool SettingsWindow::dropboxSetupFinished(const QJsonObject& job, const QJsonObj
         } else if (result["revoked"].toBool()) {
             setupFeedback(putgd::strings::settings::settings_dropbox::out_dropbox_access_was_revoked(), true);
         } else if (!revokeError.isEmpty()) {
-            setupFeedback(QStringLiteral("Signed out locally, but couldn't revoke access on Dropbox's servers (") +
-                          revokeError["message"].toString() +
-                          QStringLiteral("). You can disconnect put.gd in Dropbox under Settings → Connected apps."));
+            setupFeedback(putgd::strings::settings::settings_dropbox::revoke_failed(revokeError["message"].toString()));
         } else {
             setupFeedback(putgd::strings::settings::settings_dropbox::out(), true);
         }

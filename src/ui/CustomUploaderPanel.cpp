@@ -26,6 +26,55 @@ using Ui::space;
 using Ui::Space;
 namespace {
 QString titled(const QString& word) { return word.left(1).toUpper() + word.mid(1); }
+// The text of a row list's controls, by its list key; never built from a noun.
+enum class RowText { Add, NameLabel, ValueLabel, ValueOf, KeepSecret, Remove, RemoveNamed };
+QString rowText(const QString& list, RowText what, const QString& name = {}) {
+    namespace s = putgd::strings::settings::custom_uploader_panel;
+    if (list == u"headers") switch (what) {
+        case RowText::Add: return s::header::add();
+        case RowText::NameLabel: return s::header::name_label();
+        case RowText::ValueLabel: return s::header::value_label();
+        case RowText::ValueOf: return s::header::value_of(name);
+        case RowText::KeepSecret: return s::header::keep_secret(name);
+        case RowText::Remove: return s::header::remove();
+        case RowText::RemoveNamed: return s::header::remove_named(name);
+    }
+    if (list == u"parameters") switch (what) {
+        case RowText::Add: return s::parameter::add();
+        case RowText::NameLabel: return s::parameter::name_label();
+        case RowText::ValueLabel: return s::parameter::value_label();
+        case RowText::ValueOf: return s::parameter::value_of(name);
+        case RowText::KeepSecret: return s::parameter::keep_secret(name);
+        case RowText::Remove: return s::parameter::remove();
+        case RowText::RemoveNamed: return s::parameter::remove_named(name);
+    }
+    if (list == u"arguments") switch (what) {
+        case RowText::Add: return s::field::add();
+        case RowText::NameLabel: return s::field::name_label();
+        case RowText::ValueLabel: return s::field::value_label();
+        case RowText::ValueOf: return s::field::value_of(name);
+        case RowText::KeepSecret: return s::field::keep_secret(name);
+        case RowText::Remove: return s::field::remove();
+        case RowText::RemoveNamed: return s::field::remove_named(name);
+    }
+    switch (what) {
+        case RowText::Add: return s::secret_row::add();
+        case RowText::NameLabel: return s::secret_row::name_label();
+        case RowText::ValueLabel: return s::secret_row::value_label();
+        case RowText::ValueOf: return s::secret_row::value_of(name);
+        case RowText::KeepSecret: return s::secret_row::keep_secret(name);
+        case RowText::Remove: return s::secret_row::remove();
+        case RowText::RemoveNamed: return s::secret_row::remove_named(name);
+    }
+    return {};
+}
+// The row list's word in object names (uploaderHeaderName0, uploaderAddSecret): an identity, never shown.
+QString objectNoun(const QString& list) {
+    if (list == u"headers") return QStringLiteral("Header");
+    if (list == u"parameters") return QStringLiteral("Parameter");
+    if (list == u"arguments") return QStringLiteral("Field");
+    return QStringLiteral("Secret");
+}
 const QString storedPlaceholder = putgd::strings::settings::custom_uploader_panel::stored();
 // Leaving a multi-line field is its finished edit.
 class FocusOut final : public QObject {
@@ -41,13 +90,13 @@ private:
 };
 }
 
-UploaderRows::UploaderRows(const QString& list, const QString& noun, QWidget* parent, bool alwaysSecret) : QWidget(parent), list_(list), noun_(noun), alwaysSecret_(alwaysSecret) {
+UploaderRows::UploaderRows(const QString& list, QWidget* parent, bool alwaysSecret) : QWidget(parent), list_(list), alwaysSecret_(alwaysSecret) {
     setObjectName("uploader" + titled(list));
     column_ = new QVBoxLayout(this);
     column_->setContentsMargins(0, 0, 0, 0);
     column_->setSpacing(space(Space::s));
-    add_ = new QPushButton("Add " + noun, this);
-    add_->setObjectName("uploaderAdd" + titled(list == "secrets" ? QStringLiteral("secret") : noun));
+    add_ = new QPushButton(rowText(list, RowText::Add), this);
+    add_->setObjectName("uploaderAdd" + objectNoun(list));
     Ui::role(add_, "textAction");
     add_->setProperty("uiFlush", true);
     column_->addWidget(add_, 0, Qt::AlignLeft);
@@ -122,7 +171,7 @@ void UploaderRows::refreshRow(const Row& row) {
     row.value->setPlaceholderText(!secret ? putgd::strings::settings::custom_uploader_panel::value() : stored_.contains(key) ? storedPlaceholder : storedKnown_ ? putgd::strings::settings::custom_uploader_panel::stored_yet() : putgd::strings::settings::custom_uploader_panel::secret_value());
 }
 void UploaderRows::renumber() {
-    const auto noun = list_ == "secrets" ? putgd::strings::settings::custom_uploader_panel::secret_2() : titled(noun_);
+    const auto noun = objectNoun(list_);
     for (qsizetype i = 0; i < rows_.size(); ++i) {
         const auto& row = rows_[i];
         const auto index = QString::number(i);
@@ -130,12 +179,12 @@ void UploaderRows::renumber() {
         row.name->setObjectName("uploader" + noun + "Name" + index);
         row.value->setObjectName("uploader" + noun + "Value" + index);
         row.secret->setObjectName("uploader" + noun + "Secret" + index);
-        row.name->setAccessibleName(noun + " name");
-        row.value->setAccessibleName(name.isEmpty() ? noun + " value" : "Value of " + noun_ + " " + name);
-        row.secret->setAccessibleName(name.isEmpty() ? putgd::strings::settings::custom_uploader_panel::secret_2() : "Keep " + noun_ + " " + name + " secret");
+        row.name->setAccessibleName(rowText(list_, RowText::NameLabel));
+        row.value->setAccessibleName(name.isEmpty() ? rowText(list_, RowText::ValueLabel) : rowText(list_, RowText::ValueOf, name));
+        row.secret->setAccessibleName(name.isEmpty() ? putgd::strings::settings::custom_uploader_panel::secret_2() : rowText(list_, RowText::KeepSecret, name));
         if (auto* remove = row.box->findChild<QToolButton*>()) {
             remove->setObjectName("uploader" + noun + "Remove" + index);
-            remove->setAccessibleName(name.isEmpty() ? "Remove " + noun_ : "Remove " + noun_ + " " + name);
+            remove->setAccessibleName(name.isEmpty() ? rowText(list_, RowText::Remove) : rowText(list_, RowText::RemoveNamed, name));
             remove->setToolTip(remove->accessibleName());
         }
     }
@@ -243,7 +292,7 @@ void CustomUploaderPanel::build(const RowBuilder& row) {
     row(requestForm_, putgd::strings::settings::custom_uploader_panel::method(), method_, {});
     url_ = line("uploaderUrl", "https://example.com/api/upload");
     Ui::setMono(url_);
-    row(requestForm_, putgd::strings::settings::custom_uploader_panel::request_url(), url_, "Where uploads are sent. {filename} may fill part of the path.");
+    row(requestForm_, putgd::strings::settings::custom_uploader_panel::request_url(), url_, putgd::strings::settings::custom_uploader_panel::request_url_hint(QStringLiteral("{filename}")));
     insecure_ = new QCheckBox(putgd::strings::settings::custom_uploader_panel::allow_plain_http_destination(), this);
     insecure_->setObjectName("uploaderAllowHttp");
     insecureRow_ = row(requestForm_, putgd::strings::settings::custom_uploader_panel::plain_http(), insecure_, putgd::strings::settings::custom_uploader_panel::plain_http_sends_files_their());
@@ -255,14 +304,14 @@ void CustomUploaderPanel::build(const RowBuilder& row) {
     fileForm_ = line("uploaderFileFormName", "file");
     Ui::setMono(fileForm_);
     fileFormRow_ = row(requestForm_, putgd::strings::settings::custom_uploader_panel::file_form_name(), fileForm_, putgd::strings::settings::custom_uploader_panel::the_form_field_that_carries());
-    headers_ = new UploaderRows("headers", "header", this);
+    headers_ = new UploaderRows("headers", this);
     row(requestForm_, putgd::strings::settings::custom_uploader_panel::headers(), headers_, putgd::strings::settings::custom_uploader_panel::values_are_kept_in_the());
-    parameters_ = new UploaderRows("parameters", "parameter", this);
+    parameters_ = new UploaderRows("parameters", this);
     row(requestForm_, putgd::strings::settings::custom_uploader_panel::url_parameters(), parameters_, {});
-    arguments_ = new UploaderRows("arguments", "field", this);
-    argumentsRow_ = row(requestForm_, putgd::strings::settings::custom_uploader_panel::form_fields(), arguments_, "Use {filename} for the file name and {input} for uploaded text.");
-    secrets_ = new UploaderRows("secrets", putgd::strings::settings::custom_uploader_panel::secret_value_2(), this, true);
-    row(requestForm_, putgd::strings::settings::custom_uploader_panel::other_secret_values(), secrets_, "Stored values you can insert in the request or deletion URL as {secret:secrets/name}.");
+    arguments_ = new UploaderRows("arguments", this);
+    argumentsRow_ = row(requestForm_, putgd::strings::settings::custom_uploader_panel::form_fields(), arguments_, putgd::strings::settings::custom_uploader_panel::form_fields_hint(QStringLiteral("{filename}"), QStringLiteral("{input}")));
+    secrets_ = new UploaderRows("secrets", this, true);
+    row(requestForm_, putgd::strings::settings::custom_uploader_panel::other_secret_values(), secrets_, putgd::strings::settings::custom_uploader_panel::secrets_hint(QStringLiteral("{secret:secrets/name}")));
     auto* dataBox = new QWidget(this);
     dataBox->setObjectName("uploaderDataBox");
     auto* dataColumn = new QVBoxLayout(dataBox);
@@ -279,7 +328,7 @@ void CustomUploaderPanel::build(const RowBuilder& row) {
     dataSecret_->setAccessibleName(putgd::strings::settings::custom_uploader_panel::keep_the_body_text_secret());
     dataColumn->addWidget(data_);
     dataColumn->addWidget(dataSecret_);
-    dataRow_ = row(requestForm_, putgd::strings::settings::custom_uploader_panel::body_text(), dataBox, "The JSON or XML sent as the body. {input} is the text being uploaded and {filename} its name.");
+    dataRow_ = row(requestForm_, putgd::strings::settings::custom_uploader_panel::body_text(), dataBox, putgd::strings::settings::custom_uploader_panel::body_text_hint(QStringLiteral("{input}"), QStringLiteral("{filename}")));
     new FocusOut(data_, [this] { if (!loading_ && !dataSecret_->isChecked()) finished(); });
     connect(data_, &QPlainTextEdit::textChanged, this, [this] { if (!loading_ && dataSecret_->isChecked()) emit secretsEdited(); });
 
@@ -301,7 +350,7 @@ void CustomUploaderPanel::build(const RowBuilder& row) {
         auto* spin = Ui::wheelSafe<QSpinBox>(this);
         spin->setObjectName(name);
         spin->setRange(1, maximum);
-        spin->setSuffix(" seconds");
+        spin->setSuffix(QLatin1Char(' ') + putgd::strings::settings::custom_uploader_panel::seconds_suffix());
         connect(spin, &QSpinBox::editingFinished, this, [this] { finished(); });
         return spin;
     };
@@ -311,13 +360,13 @@ void CustomUploaderPanel::build(const RowBuilder& row) {
     row(requestForm_, putgd::strings::settings::custom_uploader_panel::request_timeout(), requestTimeout_, putgd::strings::settings::custom_uploader_panel::how_one_upload_can_take());
 
     responseForm_ = PreferenceRows::card(page, putgd::strings::settings::custom_uploader_panel::response(),
-        "Where the server's reply holds the link. Placeholders: {json:path}, {xml:xpath}, {regex:pattern|group}, {header:name}, {response}, and {responseurl}. "
-        "If a reply is lost, Retry upload sends the file again and may create a duplicate.");
+        putgd::strings::settings::custom_uploader_panel::response_hint(QStringLiteral("{json:path}"), QStringLiteral("{xml:xpath}"),
+            QStringLiteral("{regex:pattern|group}"), QStringLiteral("{header:name}"), QStringLiteral("{response}"), QStringLiteral("{responseurl}")));
     responseForm_->parentWidget()->setObjectName("uploaderResponseSection");
     responseUrl_ = line("uploaderResponseUrl", "{json:files[0].url}");
-    row(responseForm_, "URL", responseUrl_, putgd::strings::settings::custom_uploader_panel::the_link_to_the_upload());
+    row(responseForm_, putgd::strings::settings::custom_uploader_panel::url(), responseUrl_, putgd::strings::settings::custom_uploader_panel::the_link_to_the_upload());
     thumbnailUrl_ = line("uploaderThumbnailUrl");
-    row(responseForm_, "Thumbnail URL", thumbnailUrl_, putgd::strings::settings::custom_uploader_panel::optional());
+    row(responseForm_, putgd::strings::settings::custom_uploader_panel::thumbnail_url(), thumbnailUrl_, putgd::strings::settings::custom_uploader_panel::optional());
     deletionUrl_ = line("uploaderDeletionUrl");
     row(responseForm_, putgd::strings::settings::custom_uploader_panel::deletion_url(), deletionUrl_, putgd::strings::settings::custom_uploader_panel::optional_without_one_an_upload());
     errorMessage_ = line("uploaderErrorMessage");
@@ -488,9 +537,9 @@ Error CustomUploaderPanel::importBytes(const QByteArray& bytes) {
     // The notice never repeats the file's Name: it says what happened, not what was read.
     QString text = putgd::strings::settings::custom_uploader_panel::imported_uploader();
     if (!held.isEmpty())
-        text += QString(" %1 secret value%2 held in this window until you store %3: %4.").arg(held.size()).arg(held.size() == 1 ? " is" : "s are", held.size() == 1 ? "it" : "them", held.join(", "));
+        text += QLatin1Char(' ') + putgd::strings::settings::custom_uploader_panel::secrets_held(held.size(), held.join(", "));
     for (qsizetype i = 0; i < result.notes.size(); ++i)
-        text += " " + (plainHttpAllowed && i == result.plainHttpNote
+        text += QLatin1Char(' ') + (plainHttpAllowed && i == result.plainHttpNote
             ? putgd::strings::settings::custom_uploader_panel::destination_sends_files_credentials_over() : result.notes[i]);
     setNotice(text, true);
     emit edited();

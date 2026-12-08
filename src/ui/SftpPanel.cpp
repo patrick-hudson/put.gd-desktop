@@ -135,7 +135,7 @@ void SftpPanel::build(const RowBuilder& row, const RowBuilder& signInRow) {
         keyChooser_ = new FileDialog(this);
     }
     // Each secret field with a Clear beside it, shown while that secret is stored.
-    const auto secret = [&](const char* name, const QString& label, const QString& key, QPushButton*& clear) {
+    const auto secret = [&](const char* name, const QString& label, const QString& clearName, const QString& clearTip, const QString& key, QPushButton*& clear) {
         auto* box = new QWidget(this);
         box->setObjectName(QString::fromLatin1(name) + "Box");
         auto* layout = new QHBoxLayout(box);
@@ -147,16 +147,16 @@ void SftpPanel::build(const RowBuilder& row, const RowBuilder& signInRow) {
         layout->addWidget(field, 1);
         clear = new QPushButton(putgd::strings::settings::sftp_panel::clear(), box);
         clear->setObjectName(QString::fromLatin1(name) + "Clear");
-        clear->setAccessibleName("Clear the stored " + label.toLower());
-        clear->setToolTip("Remove the stored " + label.toLower() + ", keeping the other secret");
+        clear->setAccessibleName(clearName);
+        clear->setToolTip(clearTip);
         clear->hide();
         layout->addWidget(clear);
         connect(clear, &QPushButton::clicked, this, [this, key] { emit clearRequested(key); });
         addSignIn(label, box, {});
         return field;
     };
-    password_ = secret("sftpPassword", putgd::strings::settings::sftp_panel::password(), sftp::passwordKey(), clearPassword_);
-    passphrase_ = secret("sftpPassphrase", putgd::strings::settings::sftp_panel::key_passphrase(), sftp::passphraseKey(), clearPassphrase_);
+    password_ = secret("sftpPassword", putgd::strings::settings::sftp_panel::password(), putgd::strings::settings::sftp_panel::clear_password(), putgd::strings::settings::sftp_panel::clear_password_tip(), sftp::passwordKey(), clearPassword_);
+    passphrase_ = secret("sftpPassphrase", putgd::strings::settings::sftp_panel::key_passphrase(), putgd::strings::settings::sftp_panel::clear_passphrase(), putgd::strings::settings::sftp_panel::clear_passphrase_tip(), sftp::passphraseKey(), clearPassphrase_);
     // The passphrase only ever answers a key's own passphrase prompt, never a password prompt.
     passphrase_->setToolTip(putgd::strings::settings::sftp_panel::used_only_a_keys_passphrase());
     for (auto* field : {password_, passphrase_}) connect(field, &QLineEdit::textChanged, this, [this] { if (!loading_) emit secretsEdited(); });
@@ -366,13 +366,12 @@ void SftpPanel::showTestError(const QString& code, const QString& message, const
         hostKey_->setTone(changed ? Ui::Banner::Tone::Error : Ui::Banner::Tone::Warning);
         // The fingerprint on a line of its own, so it reads whole and compares at a glance.
         const auto previous = details["previousFingerprint"].toString();
-        hostKey_->setText(changed ? "This server's host key changed since you trusted it.\n" + (previous.isEmpty() ? QString() : "Was: " + previous + "\n") + "Now: " + fingerprint +
-                                        "\nTrust the new key only if your server's admin confirms it was replaced."
-                                  : "put.gd doesn't know this server's host key yet:\n" + fingerprint + "\nTrust it only if it matches the key your server's admin gave you.");
+        hostKey_->setText(changed ? (previous.isEmpty() ? putgd::strings::settings::sftp_panel::host_key_changed_now(fingerprint) : putgd::strings::settings::sftp_panel::host_key_changed(previous, fingerprint))
+                                  : putgd::strings::settings::sftp_panel::host_key_unknown(fingerprint));
         hostKey_->setToolTip(message);
         hostKey_->setAction(changed ? putgd::strings::settings::sftp_panel::trust_key_2() : putgd::strings::settings::sftp_panel::trust_key());
         hostKey_->actionButton()->setObjectName("sftpTrustKey");
-        hostKey_->actionButton()->setAccessibleName((changed ? "Trust the new host key " : "Trust the host key ") + fingerprint);
+        hostKey_->actionButton()->setAccessibleName(changed ? putgd::strings::settings::sftp_panel::trust_new_host_key(fingerprint) : putgd::strings::settings::sftp_panel::trust_host_key(fingerprint));
         hostKey_->show();
         hostKey_->announce();
     } else if (code == QLatin1String("sftp_folder_missing")) {

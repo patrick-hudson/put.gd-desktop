@@ -30,6 +30,7 @@
   "settings.custom_uploader_panel.binary_the_file_itself": "Binary (the file itself)",
   "settings.custom_uploader_panel.body": "Body",
   "settings.custom_uploader_panel.body_text": "Body text",
+  "settings.custom_uploader_panel.body_text_hint": "The JSON or XML sent as the body. %{input} is the text being uploaded and %{filename} its name.",
   "settings.custom_uploader_panel.cancel": "Cancel",
   "settings.custom_uploader_panel.choose_a_sharex_custom_uploader": "Choose a ShareX custom uploader file — put.gd",
   "settings.custom_uploader_panel.choose_file": "Choose file…",
@@ -45,6 +46,7 @@
   "settings.custom_uploader_panel.fills_form_from_a_sxcu": "Fills this form from a .sxcu file or pasted text. Its token stays in this window until you store it.",
   "settings.custom_uploader_panel.form_data_multipart": "Form data (multipart)",
   "settings.custom_uploader_panel.form_fields": "Form fields",
+  "settings.custom_uploader_panel.form_fields_hint": "Use %{filename} for the file name and %{input} for uploaded text.",
   "settings.custom_uploader_panel.form_url_encoded": "Form URL encoded",
   "settings.custom_uploader_panel.headers": "Headers",
   "settings.custom_uploader_panel.how_one_upload_can_take": "How long one upload can take, including the server's reply (default: 600 seconds).",
@@ -70,10 +72,12 @@
   "settings.custom_uploader_panel.request": "Request",
   "settings.custom_uploader_panel.request_timeout": "Request timeout",
   "settings.custom_uploader_panel.request_url": "Request URL",
+  "settings.custom_uploader_panel.request_url_hint": "Where uploads are sent. %{filename} may fill part of the path.",
   "settings.custom_uploader_panel.response": "Response",
+  "settings.custom_uploader_panel.response_hint": "Where the server's reply holds the link. Placeholders: %{json}, %{xml}, %{regex}, %{header}, %{response}, and %{responseurl}. If a reply is lost, Retry upload sends the file again and may create a duplicate.",
   "settings.custom_uploader_panel.secret_2": "Secret",
   "settings.custom_uploader_panel.secret_value": "Secret value",
-  "settings.custom_uploader_panel.secret_value_2": "secret value",
+  "settings.custom_uploader_panel.secrets_hint": "Stored values you can insert in the request or deletion URL as %{token}.",
   "settings.custom_uploader_panel.sharex_custom_uploader": "ShareX custom uploader",
   "settings.custom_uploader_panel.stored": "•••••••• stored",
   "settings.custom_uploader_panel.stored_yet": "Not stored yet",
@@ -81,8 +85,10 @@
   "settings.custom_uploader_panel.the_form_field_that_carries": "The form field that carries the file. Leave empty to send form fields only.",
   "settings.custom_uploader_panel.the_link_to_the_upload": "The link to the upload. Leave empty when the whole reply is the link.",
   "settings.custom_uploader_panel.the_request_put_gd_sends": "The request put.gd sends for each upload. Fill it in, or import a ShareX custom uploader file (.sxcu).",
+  "settings.custom_uploader_panel.thumbnail_url": "Thumbnail URL",
   "settings.custom_uploader_panel.type_the_body_text_then": "Type the body text, then store credentials",
   "settings.custom_uploader_panel.uploads": "Uploads",
+  "settings.custom_uploader_panel.url": "URL",
   "settings.custom_uploader_panel.url_parameters": "URL parameters",
   "settings.custom_uploader_panel.value": "Value",
   "settings.custom_uploader_panel.values_are_kept_in_the": "Values are kept in the credential store instead of the configuration file unless you turn off Secret.",
@@ -361,14 +367,17 @@
   "settings.imgur_panel.a_browser_that_isnt_on": "A browser that isn't on your PATH, such as one you unpacked yourself. Leave it empty to use the one found.",
   "settings.imgur_panel.a_chromium_family_browser": "A Chromium-family browser",
   "settings.imgur_panel.account": "Account",
+  "settings.imgur_panel.anonymous": "Anonymous",
   "settings.imgur_panel.automatic": "Automatic",
   "settings.imgur_panel.automatic_uses_your_browser_when": "Automatic uses your default browser when put.gd can drive it, otherwise the first of Chromium, Chrome, Brave, Edge, Vivaldi or Firefox it finds.",
   "settings.imgur_panel.browse": "Browse…",
   "settings.imgur_panel.browser": "Browser",
   "settings.imgur_panel.browser_check": "Browser check",
+  "settings.imgur_panel.browser_label": "Browser",
   "settings.imgur_panel.browser_program": "Browser program",
   "settings.imgur_panel.check_browser": "Check browser",
   "settings.imgur_panel.checked_yet_select_check_browser": "Not checked yet. Select Check browser to see.",
+  "settings.imgur_panel.checking": "Checking…",
   "settings.imgur_panel.choose_the_browser_program": "Choose the browser program",
   "settings.imgur_panel.choose_the_browser_program_put": "Choose the browser program — put.gd",
   "settings.imgur_panel.enter_the_full_path_to": "Enter the full path to the browser's program, such as /opt/firefox/firefox.",
@@ -458,8 +467,6 @@
   "settings.settings_gdrive.unsupported_google_drive_field": "Unsupported Google Drive field.",
   "settings.settings_imgur.destination_takes_every_type_of": "This destination takes every type of file, so it has no Other uploads go to.",
   "settings.settings_imgur.imgur_sets_account_browser_browserpath": "Imgur sets account, browser or browserPath.",
-  "settings.settings_imgur.in": ", signed in",
-  "settings.settings_imgur.in_2": ", not signed in",
   "settings.settings_imgur.in_to_imgur": "Signed in to Imgur.",
   "settings.settings_imgur.no_destination_has_id": "No destination has this ID.",
   "settings.settings_imgur.open_destinations_before_driving_it": "Open Destinations before driving it.",
@@ -1902,11 +1909,32 @@
   },
   {
    "file": "src/ui/CustomUploaderPanel.cpp",
+   "text": "Stored values you can insert in the request or deletion URL as {secret:secrets/name}.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.custom_uploader_panel.secrets_hint",
+   "qt": {
+    "token": "{secret:secrets/name}"
+   }
+  },
+  {
+   "file": "src/ui/CustomUploaderPanel.cpp",
    "text": "Text",
    "occurrence": 1,
    "count": 1,
    "id": "settings.custom_uploader_panel.text_label",
    "qt": {}
+  },
+  {
+   "file": "src/ui/CustomUploaderPanel.cpp",
+   "text": "The JSON or XML sent as the body. {input} is the text being uploaded and {filename} its name.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.custom_uploader_panel.body_text_hint",
+   "qt": {
+    "input": "{input}",
+    "filename": "{filename}"
+   }
   },
   {
    "file": "src/ui/CustomUploaderPanel.cpp",
@@ -1942,10 +1970,26 @@
   },
   {
    "file": "src/ui/CustomUploaderPanel.cpp",
+   "text": "Thumbnail URL",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.custom_uploader_panel.thumbnail_url",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/CustomUploaderPanel.cpp",
    "text": "Type the body text, then store credentials",
    "occurrence": 1,
    "count": 1,
    "id": "settings.custom_uploader_panel.type_the_body_text_then",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/CustomUploaderPanel.cpp",
+   "text": "URL",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.custom_uploader_panel.url",
    "qt": {}
   },
   {
@@ -1963,6 +2007,17 @@
    "count": 1,
    "id": "settings.custom_uploader_panel.uploads",
    "qt": {}
+  },
+  {
+   "file": "src/ui/CustomUploaderPanel.cpp",
+   "text": "Use {filename} for the file name and {input} for uploaded text.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.custom_uploader_panel.form_fields_hint",
+   "qt": {
+    "filename": "{filename}",
+    "input": "{input}"
+   }
   },
   {
    "file": "src/ui/CustomUploaderPanel.cpp",
@@ -1990,11 +2045,28 @@
   },
   {
    "file": "src/ui/CustomUploaderPanel.cpp",
-   "text": "secret value",
+   "text": "Where the server's reply holds the link. Placeholders: {json:path}, {xml:xpath}, {regex:pattern|group}, {header:name}, {response}, and {responseurl}. If a reply is lost, Retry upload sends the file again and may create a duplicate.",
    "occurrence": 1,
    "count": 1,
-   "id": "settings.custom_uploader_panel.secret_value_2",
-   "qt": {}
+   "id": "settings.custom_uploader_panel.response_hint",
+   "qt": {
+    "json": "{json:path}",
+    "xml": "{xml:xpath}",
+    "regex": "{regex:pattern|group}",
+    "header": "{header:name}",
+    "response": "{response}",
+    "responseurl": "{responseurl}"
+   }
+  },
+  {
+   "file": "src/ui/CustomUploaderPanel.cpp",
+   "text": "Where uploads are sent. {filename} may fill part of the path.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.custom_uploader_panel.request_url_hint",
+   "qt": {
+    "filename": "{filename}"
+   }
   },
   {
    "file": "src/ui/CustomUploaderPanel.cpp",
@@ -4486,6 +4558,14 @@
   },
   {
    "file": "src/ui/ImgurPanel.cpp",
+   "text": "Anonymous",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.imgur_panel.anonymous",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImgurPanel.cpp",
    "text": "Automatic",
    "occurrence": 1,
    "count": 1,
@@ -4506,6 +4586,14 @@
    "occurrence": 1,
    "count": 2,
    "id": "settings.imgur_panel.browser",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImgurPanel.cpp",
+   "text": "Browser",
+   "occurrence": 2,
+   "count": 2,
+   "id": "settings.imgur_panel.browser_label",
    "qt": {}
   },
   {
@@ -4554,6 +4642,14 @@
    "occurrence": 2,
    "count": 2,
    "id": "settings.imgur_panel.check_browser",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImgurPanel.cpp",
+   "text": "Checking…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.imgur_panel.checking",
    "qt": {}
   },
   {
@@ -5281,22 +5377,6 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_gdrive.sharebydefault_must_be",
-   "qt": {}
-  },
-  {
-   "file": "src/ui/SettingsImgur.cpp",
-   "text": ", not signed in",
-   "occurrence": 1,
-   "count": 1,
-   "id": "settings.settings_imgur.in_2",
-   "qt": {}
-  },
-  {
-   "file": "src/ui/SettingsImgur.cpp",
-   "text": ", signed in",
-   "occurrence": 1,
-   "count": 1,
-   "id": "settings.settings_imgur.in",
    "qt": {}
   },
   {

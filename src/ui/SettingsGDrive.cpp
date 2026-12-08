@@ -175,12 +175,11 @@ bool SettingsWindow::gdriveSetupFinished(const QJsonObject& job, const QJsonObje
 
         const auto warning = result["revokeWarning"].toString();
         if (accountChanged) {
-            setupFeedback(QStringLiteral("Signed in as ") + newAccountName +
-                          QStringLiteral(". Switched Google account, so the upload folder was cleared — choose or create a folder."));
+            setupFeedback(putgd::strings::settings::settings_gdrive::signed_in_switched(newAccountName));
         } else if (!warning.isEmpty()) {
-            setupFeedback(QStringLiteral("Signed in as ") + newAccountName + QStringLiteral(". ") + warning);
+            setupFeedback(putgd::strings::settings::settings_gdrive::signed_in_as(newAccountName) + QLatin1Char(' ') + warning);
         } else {
-            setupFeedback(QStringLiteral("Signed in as ") + newAccountName + QStringLiteral("."), true);
+            setupFeedback(putgd::strings::settings::settings_gdrive::signed_in_as(newAccountName), true);
         }
         return true;
     }
@@ -239,7 +238,7 @@ bool SettingsWindow::gdriveSetupFinished(const QJsonObject& job, const QJsonObje
             applySettings(s);
             gdrivePanel_->setNotice({});
         }
-        setupFeedback(QStringLiteral("Folder \"") + newName + QStringLiteral("\" created and selected."), true);
+        setupFeedback(putgd::strings::settings::settings_gdrive::folder_created(newName), true);
         return true;
     }
 
@@ -268,9 +267,7 @@ bool SettingsWindow::gdriveSetupFinished(const QJsonObject& job, const QJsonObje
         } else if (result["revoked"].toBool()) {
             setupFeedback(putgd::strings::settings::settings_gdrive::out_google_drive_access_was(), true);
         } else if (!revokeError.isEmpty()) {
-            setupFeedback(QStringLiteral("Signed out locally, but couldn't revoke access on Google's servers (") +
-                          revokeError["message"].toString() +
-                          QStringLiteral("). You can remove put.gd in your Google Account under Security → Third-party apps & services."));
+            setupFeedback(putgd::strings::settings::settings_gdrive::revoke_failed(revokeError["message"].toString()));
         } else {
             setupFeedback(putgd::strings::settings::settings_gdrive::out(), true);
         }

@@ -136,11 +136,11 @@ bool SettingsWindow::davSetupFinished(const QJsonObject& job, const QJsonObject&
         if (!applyAccount(name)) { setupFeedback(putgd::strings::settings::settings_dav::in_the_original_destination_select()); return true; }
         refreshCredentialHint();
         const auto warning = result["revokeWarning"].toString();
-        if (!warning.isEmpty()) { setupFeedback("Signed in as " + name + ". " + warning); return true; }
+        if (!warning.isEmpty()) { setupFeedback(putgd::strings::settings::settings_dav::signed_in_as(name) + QLatin1Char(' ') + warning); return true; }
         setupFeedback(result["sharePasswordEnforced"].toBool()
-            ? "Signed in as " + name + ". This server requires a password on every public link, which put.gd doesn't set, so uploads there won't get a link."
-            : result["sharing"].isBool() && !result["sharing"].toBool() ? "Signed in as " + name + ". Public links are turned off on this server, so uploads won't get a link."
-            : "Signed in as " + name + ".", true);
+            ? putgd::strings::settings::settings_dav::signed_in_share_password(name)
+            : result["sharing"].isBool() && !result["sharing"].toBool() ? putgd::strings::settings::settings_dav::signed_in_sharing_off(name)
+            : putgd::strings::settings::settings_dav::signed_in_as(name), true);
         return true;
     }
     if (kind == "inspectAccount") {
@@ -150,7 +150,7 @@ bool SettingsWindow::davSetupFinished(const QJsonObject& job, const QJsonObject&
         if (provider == dav::nextcloudId) {
             const auto name = result["accountName"].toString(result["userId"].toString());
             applyAccount(name);
-            setupFeedback("Signed in as " + name + ".", true);
+            setupFeedback(putgd::strings::settings::settings_dav::signed_in_as(name), true);
         } else setupFeedback(putgd::strings::settings::settings_dav::folder_found(), true);
         return true;
     }
@@ -160,8 +160,7 @@ bool SettingsWindow::davSetupFinished(const QJsonObject& job, const QJsonObject&
         refreshCredentialHint();
         const auto revokeError = result["revokeError"].toObject();
         setupFeedback(result["revoked"].toBool() ? putgd::strings::settings::settings_dav::out_put_gds_app_password()
-                      : !revokeError.isEmpty() ? "Signed out here, but put.gd couldn't revoke its app password on the server (" + revokeError["message"].toString() +
-                                                     "). Revoke it in Nextcloud under Personal settings → Security."
+                      : !revokeError.isEmpty() ? putgd::strings::settings::settings_dav::revoke_failed(revokeError["message"].toString())
                                                : putgd::strings::settings::settings_dav::out(), true);
         return true;
     }

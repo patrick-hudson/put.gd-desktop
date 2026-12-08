@@ -101,7 +101,7 @@ void ImgurPanel::build(const RowBuilder& row) {
 
     accountForm_ = PreferenceRows::card(page, putgd::strings::settings::imgur_panel::account());
     accountForm_->parentWidget()->setObjectName(QStringLiteral("imgurAccountSection"));
-    anonymous_ = new ChoiceRadio(QStringLiteral("Anonymous"), this);
+    anonymous_ = new ChoiceRadio(putgd::strings::settings::imgur_panel::anonymous(), this);
     anonymous_->setObjectName(QStringLiteral("imgurAnonymous"));
     signedIn_ = new ChoiceRadio(putgd::strings::settings::imgur_panel::in(), this);
     signedIn_->setObjectName(QStringLiteral("imgurSignedIn"));
@@ -163,7 +163,7 @@ void ImgurPanel::build(const RowBuilder& row) {
     browser_ = Ui::choiceBox(this);
     browser_->setObjectName(QStringLiteral("imgurBrowser"));
     browser_->setAccessibleName(putgd::strings::settings::imgur_panel::browser());
-    row(browserForm_, QStringLiteral("Browser"), browser_,
+    row(browserForm_, putgd::strings::settings::imgur_panel::browser_label(), browser_,
         putgd::strings::settings::imgur_panel::automatic_uses_your_browser_when());
     connect(browser_, &QComboBox::activated, this, [this] {
         if (loading_) return;
@@ -425,7 +425,7 @@ QString ImgurPanel::signInText() const {
     switch (busy_) {
     case Busy::SigningIn: return putgd::strings::settings::imgur_panel::waiting_you_to_sign_in();
     case Busy::SigningOut: return putgd::strings::settings::imgur_panel::signing_out();
-    case Busy::Checking: return QStringLiteral("Checking…");
+    case Busy::Checking: return putgd::strings::settings::imgur_panel::checking();
     case Busy::None: break;
     }
     return signIn_ == SignIn::SignedIn ? putgd::strings::settings::imgur_panel::in()

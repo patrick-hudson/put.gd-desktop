@@ -301,10 +301,6 @@ context = "User text from src/ui/CustomUploaderPanel.cpp."
 text = "Secret value"
 context = "User text from src/ui/CustomUploaderPanel.cpp."
 
-[settings.custom_uploader_panel.secret_value_2]
-text = "secret value"
-context = "User text from src/ui/CustomUploaderPanel.cpp."
-
 [settings.custom_uploader_panel.sharex_custom_uploader]
 text = "ShareX custom uploader"
 context = "User text from src/ui/CustomUploaderPanel.cpp."
@@ -1846,14 +1842,6 @@ context = "User text from src/ui/SettingsImgur.cpp."
 
 [settings.settings_imgur.imgur_sets_account_browser_browserpath]
 text = "Imgur sets account, browser or browserPath."
-context = "User text from src/ui/SettingsImgur.cpp."
-
-[settings.settings_imgur.in]
-text = ", signed in"
-context = "User text from src/ui/SettingsImgur.cpp."
-
-[settings.settings_imgur.in_2]
-text = ", not signed in"
 context = "User text from src/ui/SettingsImgur.cpp."
 
 [settings.settings_imgur.in_to_imgur]
@@ -5121,3 +5109,331 @@ other = "This package includes %{count} false-alarm reports, with pictures of yo
 count = "count"
 params = {count = "int"}
 context = "Diagnostics package dialog: what the package never holds, when it holds false-alarm reports."
+
+[settings.custom_uploader_panel.header.add]
+text = "Add header"
+context = "Custom uploader: button that adds a request header row."
+
+[settings.custom_uploader_panel.header.name_label]
+text = "Header name"
+context = "Custom uploader: accessible name of a header row's name field."
+
+[settings.custom_uploader_panel.header.value_label]
+text = "Header value"
+context = "Custom uploader: accessible name of an unnamed header row's value field."
+
+[settings.custom_uploader_panel.header.value_of]
+text = "Value of header %{name}"
+params = {name = "string"}
+context = "Custom uploader: accessible name of a header row's value field. name is the header name typed."
+
+[settings.custom_uploader_panel.header.keep_secret]
+text = "Keep header %{name} secret"
+params = {name = "string"}
+context = "Custom uploader: accessible name of a header row's Secret switch. name is the header name typed."
+
+[settings.custom_uploader_panel.header.remove]
+text = "Remove header"
+context = "Custom uploader: remove button of an unnamed header row."
+
+[settings.custom_uploader_panel.header.remove_named]
+text = "Remove header %{name}"
+params = {name = "string"}
+context = "Custom uploader: remove button of a header row. name is the header name typed."
+
+[settings.custom_uploader_panel.parameter.add]
+text = "Add parameter"
+context = "Custom uploader: button that adds a URL parameter row."
+
+[settings.custom_uploader_panel.parameter.name_label]
+text = "Parameter name"
+context = "Custom uploader: accessible name of a URL parameter row's name field."
+
+[settings.custom_uploader_panel.parameter.value_label]
+text = "Parameter value"
+context = "Custom uploader: accessible name of an unnamed URL parameter row's value field."
+
+[settings.custom_uploader_panel.parameter.value_of]
+text = "Value of parameter %{name}"
+params = {name = "string"}
+context = "Custom uploader: accessible name of a URL parameter row's value field. name is the parameter name typed."
+
+[settings.custom_uploader_panel.parameter.keep_secret]
+text = "Keep parameter %{name} secret"
+params = {name = "string"}
+context = "Custom uploader: accessible name of a URL parameter row's Secret switch. name is the parameter name typed."
+
+[settings.custom_uploader_panel.parameter.remove]
+text = "Remove parameter"
+context = "Custom uploader: remove button of an unnamed URL parameter row."
+
+[settings.custom_uploader_panel.parameter.remove_named]
+text = "Remove parameter %{name}"
+params = {name = "string"}
+context = "Custom uploader: remove button of a URL parameter row. name is the parameter name typed."
+
+[settings.custom_uploader_panel.field.add]
+text = "Add field"
+context = "Custom uploader: button that adds a form field row."
+
+[settings.custom_uploader_panel.field.name_label]
+text = "Field name"
+context = "Custom uploader: accessible name of a form field row's name field."
+
+[settings.custom_uploader_panel.field.value_label]
+text = "Field value"
+context = "Custom uploader: accessible name of an unnamed form field row's value field."
+
+[settings.custom_uploader_panel.field.value_of]
+text = "Value of field %{name}"
+params = {name = "string"}
+context = "Custom uploader: accessible name of a form field row's value field. name is the field name typed."
+
+[settings.custom_uploader_panel.field.keep_secret]
+text = "Keep field %{name} secret"
+params = {name = "string"}
+context = "Custom uploader: accessible name of a form field row's Secret switch. name is the field name typed."
+
+[settings.custom_uploader_panel.field.remove]
+text = "Remove field"
+context = "Custom uploader: remove button of an unnamed form field row."
+
+[settings.custom_uploader_panel.field.remove_named]
+text = "Remove field %{name}"
+params = {name = "string"}
+context = "Custom uploader: remove button of a form field row. name is the field name typed."
+
+[settings.custom_uploader_panel.secret_row.add]
+text = "Add secret value"
+context = "Custom uploader: button that adds an other-secret-values row."
+
+[settings.custom_uploader_panel.secret_row.name_label]
+text = "Secret name"
+context = "Custom uploader: accessible name of a secret value row's name field."
+
+[settings.custom_uploader_panel.secret_row.value_label]
+text = "Secret value"
+context = "Custom uploader: accessible name of an unnamed secret value row's value field."
+
+[settings.custom_uploader_panel.secret_row.value_of]
+text = "Value of secret value %{name}"
+params = {name = "string"}
+context = "Custom uploader: accessible name of a secret value row's value field. name is the secret's name typed."
+
+[settings.custom_uploader_panel.secret_row.keep_secret]
+text = "Keep secret value %{name} secret"
+params = {name = "string"}
+context = "Custom uploader: accessible name of a secret value row's (hidden) Secret switch. name is the secret's name typed."
+
+[settings.custom_uploader_panel.secret_row.remove]
+text = "Remove secret value"
+context = "Custom uploader: remove button of an unnamed secret value row."
+
+[settings.custom_uploader_panel.secret_row.remove_named]
+text = "Remove secret value %{name}"
+params = {name = "string"}
+context = "Custom uploader: remove button of a secret value row. name is the secret's name typed."
+
+[settings.custom_uploader_panel.secrets_held]
+one = "%{count} secret value is held in this window until you store it: %{names}."
+other = "%{count} secret values are held in this window until you store them: %{names}."
+count = "count"
+params = {count = "int", names = "string"}
+context = "Custom uploader import notice, after Imported uploader. names lists the secret values' labels, comma-separated."
+
+[settings.custom_uploader_panel.request_url_hint]
+text = "Where uploads are sent. %{filename} may fill part of the path."
+params = {filename = "code"}
+context = "Custom uploader: hint under Request URL. filename is the literal token {filename}."
+
+[settings.custom_uploader_panel.form_fields_hint]
+text = "Use %{filename} for the file name and %{input} for uploaded text."
+params = {filename = "code", input = "code"}
+context = "Custom uploader: hint under Form fields. filename and input are the literal tokens {filename} and {input}."
+
+[settings.custom_uploader_panel.secrets_hint]
+text = "Stored values you can insert in the request or deletion URL as %{token}."
+params = {token = "code"}
+context = "Custom uploader: hint under Other secret values. token is the literal {secret:secrets/name}."
+
+[settings.custom_uploader_panel.body_text_hint]
+text = "The JSON or XML sent as the body. %{input} is the text being uploaded and %{filename} its name."
+params = {input = "code", filename = "code"}
+context = "Custom uploader: hint under Body text. input and filename are the literal tokens {input} and {filename}."
+
+[settings.custom_uploader_panel.response_hint]
+text = "Where the server's reply holds the link. Placeholders: %{json}, %{xml}, %{regex}, %{header}, %{response}, and %{responseurl}. If a reply is lost, Retry upload sends the file again and may create a duplicate."
+params = {json = "code", xml = "code", regex = "code", header = "code", response = "code", responseurl = "code"}
+context = "Custom uploader: description of the Response card. Each param is a literal placeholder token such as {json:path}."
+
+[settings.custom_uploader_panel.seconds_suffix]
+text = "seconds"
+context = "Custom uploader: unit after a timeout spin box's number, separated by a space."
+
+[settings.custom_uploader_panel.url]
+text = "URL"
+context = "Custom uploader: label of the response's link field."
+
+[settings.custom_uploader_panel.thumbnail_url]
+text = "Thumbnail URL"
+context = "Custom uploader: label of the response's thumbnail link field."
+
+[settings.dav_destination_panel.signed_in_as]
+text = "Signed in as %{account}"
+params = {account = "string"}
+context = "Nextcloud destination: account status. account is the Nextcloud account name."
+
+[settings.dropbox_panel.signed_in_as]
+text = "Signed in as %{account}"
+params = {account = "string"}
+context = "Dropbox destination: account status. account is the Dropbox account name or id."
+
+[settings.gdrive_panel.signed_in_as]
+text = "Signed in as %{account}"
+params = {account = "string"}
+context = "Google Drive destination: account status. account is the Google account name or id."
+
+[settings.settings_dav.signed_in_as]
+text = "Signed in as %{account}."
+params = {account = "string"}
+context = "Nextcloud setup result. account is the Nextcloud account name. A server warning may follow as its own sentence."
+
+[settings.settings_dav.signed_in_share_password]
+text = "Signed in as %{account}. This server requires a password on every public link, which put.gd doesn't set, so uploads there won't get a link."
+params = {account = "string"}
+context = "Nextcloud setup result when the server enforces share passwords. account is the Nextcloud account name."
+
+[settings.settings_dav.signed_in_sharing_off]
+text = "Signed in as %{account}. Public links are turned off on this server, so uploads won't get a link."
+params = {account = "string"}
+context = "Nextcloud setup result when public sharing is off. account is the Nextcloud account name."
+
+[settings.settings_dav.revoke_failed]
+text = "Signed out here, but put.gd couldn't revoke its app password on the server (%{reason}). Revoke it in Nextcloud under Personal settings → Security."
+params = {reason = "string"}
+context = "Nextcloud sign-out result when revoking failed. reason is the server's error message."
+
+[settings.settings_dropbox.signed_in_as]
+text = "Signed in as %{account}."
+params = {account = "string"}
+context = "Dropbox sign-in result. account is the Dropbox account name. A warning may follow as its own sentence."
+
+[settings.settings_dropbox.signed_in_switched]
+text = "Signed in as %{account}. Switched Dropbox account, so the upload folder was reset to App folder (/Apps/put.gd)."
+params = {account = "string"}
+context = "Dropbox sign-in result after switching accounts. account is the new account name."
+
+[settings.settings_dropbox.folder_created]
+text = "Folder \"%{name}\" created and selected."
+params = {name = "string"}
+context = "Dropbox setup result after creating an upload folder. name is the folder's name."
+
+[settings.settings_dropbox.revoke_failed]
+text = "Signed out locally, but couldn't revoke access on Dropbox's servers (%{reason}). You can disconnect put.gd in Dropbox under Settings → Connected apps."
+params = {reason = "string"}
+context = "Dropbox sign-out result when revoking failed. reason is Dropbox's error message."
+
+[settings.settings_gdrive.signed_in_as]
+text = "Signed in as %{account}."
+params = {account = "string"}
+context = "Google Drive sign-in result. account is the Google account name. A warning may follow as its own sentence."
+
+[settings.settings_gdrive.signed_in_switched]
+text = "Signed in as %{account}. Switched Google account, so the upload folder was cleared — choose or create a folder."
+params = {account = "string"}
+context = "Google Drive sign-in result after switching accounts. account is the new account name."
+
+[settings.settings_gdrive.folder_created]
+text = "Folder \"%{name}\" created and selected."
+params = {name = "string"}
+context = "Google Drive setup result after creating an upload folder. name is the folder's name."
+
+[settings.settings_gdrive.revoke_failed]
+text = "Signed out locally, but couldn't revoke access on Google's servers (%{reason}). You can remove put.gd in your Google Account under Security → Third-party apps & services."
+params = {reason = "string"}
+context = "Google Drive sign-out result when revoking failed. reason is Google's error message."
+
+[settings.settings_imgur.check_asked]
+text = "Imgur's upload page opened, and Imgur is asking to check that a person is uploading. Your next upload opens a window for it. Nothing was uploaded."
+context = "Imgur browser check result, after the sentence saying which browser was used."
+
+[settings.settings_imgur.page_not_ready]
+text = "The browser started, but Imgur's upload page didn't get ready. Nothing was uploaded."
+context = "Imgur browser check result, after the sentence saying which browser was used."
+
+[settings.settings_imgur.page_opened]
+text = "Imgur's upload page opened. Nothing was uploaded."
+context = "Imgur browser check result, after the sentence saying which browser was used."
+
+[settings.settings_imgur.page_opened_signed_in]
+text = "Imgur's upload page opened, signed in. Nothing was uploaded."
+context = "Imgur browser check result when the page showed a signed-in account, after the sentence saying which browser was used."
+
+[settings.settings_imgur.page_opened_signed_out]
+text = "Imgur's upload page opened, not signed in. Nothing was uploaded."
+context = "Imgur browser check result when the page showed no account, after the sentence saying which browser was used."
+
+[settings.imgur_panel.anonymous]
+text = "Anonymous"
+context = "Imgur destination: the choice to upload without an account."
+
+[settings.imgur_panel.browser_label]
+text = "Browser"
+context = "Imgur destination: label of the browser choice."
+
+[settings.imgur_panel.checking]
+text = "Checking…"
+context = "Imgur destination: account status while put.gd checks the browser."
+
+[settings.encrypted_links_panel.fails_until_then]
+text = "Until then, encrypted uploads here fail. Choose Off to upload without encryption."
+context = "Encrypted links: sentence after the reason this destination can't take encrypted links."
+
+[settings.encrypted_links_panel.fix_then_test]
+text = "Fix that, then select Test upload and link again."
+context = "Encrypted links: sentence after why the destination failed the check."
+
+[settings.encrypted_links_panel.fails_until_passes]
+text = "Encrypted uploads here fail until it passes."
+context = "Encrypted links: sentence after what the destination still needs to pass."
+
+[settings.sftp_panel.clear_password]
+text = "Clear the stored password"
+context = "SFTP destination: accessible name of the Clear button beside the password field."
+
+[settings.sftp_panel.clear_password_tip]
+text = "Remove the stored password, keeping the other secret"
+context = "SFTP destination: tooltip of the Clear button beside the password field."
+
+[settings.sftp_panel.clear_passphrase]
+text = "Clear the stored key passphrase"
+context = "SFTP destination: accessible name of the Clear button beside the key passphrase field."
+
+[settings.sftp_panel.clear_passphrase_tip]
+text = "Remove the stored key passphrase, keeping the other secret"
+context = "SFTP destination: tooltip of the Clear button beside the key passphrase field."
+
+[settings.sftp_panel.host_key_changed]
+text = "This server's host key changed since you trusted it.\nWas: %{previous}\nNow: %{fingerprint}\nTrust the new key only if your server's admin confirms it was replaced."
+params = {previous = "code", fingerprint = "code"}
+context = "SFTP destination banner when the trusted host key changed. previous and fingerprint are SSH key fingerprints, each on a line of its own."
+
+[settings.sftp_panel.host_key_changed_now]
+text = "This server's host key changed since you trusted it.\nNow: %{fingerprint}\nTrust the new key only if your server's admin confirms it was replaced."
+params = {fingerprint = "code"}
+context = "SFTP destination banner when the trusted host key changed and the old fingerprint isn't known. fingerprint is an SSH key fingerprint on a line of its own."
+
+[settings.sftp_panel.host_key_unknown]
+text = "put.gd doesn't know this server's host key yet:\n%{fingerprint}\nTrust it only if it matches the key your server's admin gave you."
+params = {fingerprint = "code"}
+context = "SFTP destination banner for a server put.gd hasn't seen. fingerprint is an SSH key fingerprint on a line of its own."
+
+[settings.sftp_panel.trust_new_host_key]
+text = "Trust the new host key %{fingerprint}"
+params = {fingerprint = "code"}
+context = "SFTP destination: accessible name of the trust button when the host key changed."
+
+[settings.sftp_panel.trust_host_key]
+text = "Trust the host key %{fingerprint}"
+params = {fingerprint = "code"}
+context = "SFTP destination: accessible name of the trust button for an unknown host key."

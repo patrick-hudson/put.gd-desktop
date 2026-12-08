@@ -516,8 +516,8 @@ void DropboxPanel::sync() {
         break;
     case SignIn::Idle:
         if (!signedIn) statusText = putgd::strings::settings::dropbox_panel::out();
-        else if (!accountName_.isEmpty()) statusText = QStringLiteral("Signed in as ") + accountName_;
-        else if (!accountId_.isEmpty()) statusText = QStringLiteral("Signed in as ") + accountId_;
+        else if (!accountName_.isEmpty()) statusText = putgd::strings::settings::dropbox_panel::signed_in_as(accountName_);
+        else if (!accountId_.isEmpty()) statusText = putgd::strings::settings::dropbox_panel::signed_in_as(accountId_);
         else statusText = putgd::strings::settings::dropbox_panel::in();
         break;
     }

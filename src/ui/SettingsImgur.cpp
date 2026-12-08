@@ -126,12 +126,11 @@ bool SettingsWindow::imgurSetupFinished(const QJsonObject& job, const QJsonObjec
             return true;
         }
         // Which browser and why, then what the page showed.
-        QString text = ImgurPanel::browserChoiceText(result) + QStringLiteral(" ");
-        if (result["checkAsked"].toBool()) text += QStringLiteral("Imgur's upload page opened, and Imgur is asking to check that a person is uploading. Your next upload opens a window for it");
-        else if (!result["pageReady"].toBool()) text += QStringLiteral("The browser started, but Imgur's upload page didn't get ready");
-        else text += QStringLiteral("Imgur's upload page opened");
-        if (!result["checkAsked"].toBool() && result["pageReady"].toBool() && result.contains("signedIn")) text += result["signedIn"].toBool() ? putgd::strings::settings::settings_imgur::in() : putgd::strings::settings::settings_imgur::in_2();
-        text += QStringLiteral(". Nothing was uploaded.");
+        QString text = ImgurPanel::browserChoiceText(result) + QLatin1Char(' ');
+        if (result["checkAsked"].toBool()) text += putgd::strings::settings::settings_imgur::check_asked();
+        else if (!result["pageReady"].toBool()) text += putgd::strings::settings::settings_imgur::page_not_ready();
+        else if (!result.contains("signedIn")) text += putgd::strings::settings::settings_imgur::page_opened();
+        else text += result["signedIn"].toBool() ? putgd::strings::settings::settings_imgur::page_opened_signed_in() : putgd::strings::settings::settings_imgur::page_opened_signed_out();
         const bool usable = result["pageReady"].toBool() || result["checkAsked"].toBool();
         if (shown) imgurPanel_->setCheckResult(text, !usable);
         setupFeedback(text, usable);

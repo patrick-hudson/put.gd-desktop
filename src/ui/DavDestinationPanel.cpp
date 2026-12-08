@@ -245,7 +245,7 @@ void DavDestinationPanel::sync() {
     case SignIn::Starting: text = putgd::strings::settings::dav_destination_panel::opening_nextcloud_sign_in(); break;
     case SignIn::Waiting: text = putgd::strings::settings::dav_destination_panel::finish_signing_in_to_nextcloud(); break;
     case SignIn::BrowserFailed: text = putgd::strings::settings::dav_destination_panel::couldnt_open_the_browser_nextcloud(); break;
-    case SignIn::Idle: text = signedIn ? "Signed in as " + accountName_ : putgd::strings::settings::dav_destination_panel::out(); break;
+    case SignIn::Idle: text = signedIn ? putgd::strings::settings::dav_destination_panel::signed_in_as(accountName_) : putgd::strings::settings::dav_destination_panel::out(); break;
     }
     account_->setText(text);
     signInButton_->setText(signedIn ? putgd::strings::settings::dav_destination_panel::sign_in_again() : putgd::strings::settings::dav_destination_panel::sign_in());
