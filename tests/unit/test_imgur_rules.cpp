@@ -120,9 +120,13 @@ private slots:
             chosen = imgur::choose({{"browser", "chromium"}, {"browserPath", dir.filePath("inst/exports/bin/org.example.Browser")}}, chooser, error);
             QCOMPARE(error.code, QString("imgur_browser_missing"));
         }
-        // No launcher where flatpak says the app is: the browser still runs, shown by the flatpak program.
+        // No launcher where flatpak says the app is: the browser still runs, but it reports no path to save, never the
+        // flatpak program, which choose() would take for a native browser.
         QFile::remove(dir.filePath("inst/exports/bin/org.chromium.Chromium"));
-        QVERIFY(imgur::flatpakBrowsers(everything, env).value(0).launcher.isEmpty());
+        const auto bare = imgur::flatpakBrowsers(everything, env).value(0);
+        QVERIFY(bare.launcher.isEmpty());
+        QCOMPARE(bare.flatpak, QString("org.chromium.Chromium"));
+        QVERIFY(bare.toJson().value("path").toString().isEmpty());
         // Sign-out finds a Flatpak browser's sign-in in its own folder, and only a supported Flatpak's; a link there is never deleted.
         auto home = env; home.insert("HOME", dir.filePath("home")); home.insert("XDG_DATA_HOME", dir.filePath("home/.local/share"));
         QDir().mkpath(dir.filePath("home/.var/app/org.mozilla.firefox/putgd/imgur/dest-1"));

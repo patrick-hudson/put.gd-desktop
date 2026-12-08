@@ -545,8 +545,9 @@ QStringList flatpakRunArguments(const Browser& browser) {
     return {QStringLiteral("run"), pin, browser.flatpak};
 }
 QJsonObject Browser::toJson() const {
-    // A Flatpak's path is its launcher, the program a person would choose for it.
-    QJsonObject o{{"name", name}, {"path", launcher.isEmpty() ? path : launcher}, {"kind", kindName(kind)}, {"snap", snap}, {"flatpak", flatpak}, {"flatpakInstallation", flatpakInstallation}};
+    // A Flatpak's path is its launcher, the program a person would choose for it. One without a launcher has none: the
+    // flatpak program would be saved as a native browser, and choosing the entry means the first of its kind instead.
+    QJsonObject o{{"name", name}, {"path", flatpak.isEmpty() ? path : launcher}, {"kind", kindName(kind)}, {"snap", snap}, {"flatpak", flatpak}, {"flatpakInstallation", flatpakInstallation}};
     if (isDefault) o["default"] = true;
     return o;
 }
