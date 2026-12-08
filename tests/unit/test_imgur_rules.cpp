@@ -130,17 +130,6 @@ private slots:
         defaults("config/kde-mimeapps.list", "unset.desktop");
         QCOMPARE(imgur::detect(env).value(0).path, firefox);
         QVERIFY(imgur::detect(env).value(0).isDefault);
-        // With no valid Default Applications entry, the Added Associations and then mimeinfo.cache decide, as the
-        // desktop itself does (d69: an app that registered itself for https is what links open in).
-        defaults("config/kde-mimeapps.list", "gone.desktop");
-        file("config/mimeapps.list", "[Default Applications]\n");
-        file("data/applications/mimeinfo.cache", "[MIME Cache]\nx-scheme-handler/https=org.gnome.Epiphany.desktop;firefox.desktop;\n");
-        QCOMPARE(imgur::defaultBrowser(env)->desktopId, QString("org.gnome.Epiphany.desktop"));
-        QVERIFY(!imgur::defaultBrowser(env)->browser);
-        file("config/mimeapps.list", "[Added Associations]\nx-scheme-handler/https=firefox.desktop;\n");
-        QCOMPARE(imgur::defaultBrowser(env)->desktopId, QString("firefox.desktop"));
-        QVERIFY(QFile::remove(dir.filePath("data/applications/mimeinfo.cache")));
-        file("config/mimeapps.list", "[Default Applications]\n");
         // A default put.gd can't drive (Epiphany, a Flatpak Chromium) is named and the usual order is used.
         for (const QByteArray id : {"org.gnome.Epiphany.desktop", "org.chromium.Chromium.desktop"}) {
             defaults("config/kde-mimeapps.list", id);

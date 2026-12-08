@@ -588,17 +588,12 @@ std::optional<DefaultBrowser> defaultBrowser(const QProcessEnvironment& env) {
         found.browser = b;
         return found;
     };
-    // The spec's order for each scheme (https first): Default Applications in every list; then, with none valid,
-    // the Added Associations and each data folder's mimeinfo.cache, as the desktop itself falls back.
-    for (const auto* scheme : {"x-scheme-handler/https", "x-scheme-handler/http"}) {
-        const auto key = QString::fromLatin1(scheme);
-        QStringList ids;
-        for (const auto& list : std::as_const(lists)) ids += keyfileGroup(list, QStringLiteral("Default Applications")).value(key).split(QLatin1Char(';'), Qt::SkipEmptyParts);
-        for (const auto& list : std::as_const(lists)) ids += keyfileGroup(list, QStringLiteral("Added Associations")).value(key).split(QLatin1Char(';'), Qt::SkipEmptyParts);
-        for (const auto& dir : std::as_const(dataDirs)) ids += keyfileGroup(dir + "/applications/mimeinfo.cache", QStringLiteral("MIME Cache")).value(key).split(QLatin1Char(';'), Qt::SkipEmptyParts);
-        for (const auto& id : std::as_const(ids))
-            if (auto found = resolve(id.trimmed())) return found;
-    }
+    // Default Applications only, https first: the default the person (or their desktop) set. With none valid,
+    // there is no default and Automatic uses the usual order.
+    for (const auto* scheme : {"x-scheme-handler/https", "x-scheme-handler/http"})
+        for (const auto& list : std::as_const(lists))
+            for (const auto& id : keyfileGroup(list, QStringLiteral("Default Applications")).value(QString::fromLatin1(scheme)).split(QLatin1Char(';'), Qt::SkipEmptyParts))
+                if (auto found = resolve(id.trimmed())) return found;
     return std::nullopt;
 }
 QList<Browser> detect(const QProcessEnvironment& env) {
