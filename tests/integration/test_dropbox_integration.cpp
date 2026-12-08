@@ -291,7 +291,11 @@ private slots:
         srv.control({{"add_folder", QStringLiteral("/Work")}});
         srv.control({{"list_page_size", 2}});
 
-        // Occupy port 45821 to verify exact-match pool fallback to 45822.
+        // Occupy port 45821 to verify the worker falls back to another port in the
+        // exact-match pool. Other processes on a shared host can hold or free any of the
+        // pool's ports at any moment: the pool sits inside Linux's ephemeral range
+        // (32768-60999), so a parallel test's client socket sometimes lands on 45822.
+        // Only the port this test holds is under its control.
         QTcpServer blocker;
         const bool blockedFirst = blocker.listen(QHostAddress::LocalHost, redirectPortMin);
 
@@ -379,7 +383,8 @@ private slots:
         QVERIFY(authUrlAllowed(emittedAuthUrl, dest.settings));
         if (blockedFirst) {
             const QUrl redir(QUrlQuery(emittedAuthUrl).queryItemValue(QStringLiteral("redirect_uri"), QUrl::FullyDecoded));
-            QCOMPARE(redir.port(), int(redirectPortMin + 1));
+            QVERIFY2(redir.port() > int(redirectPortMin) && redir.port() <= int(redirectPortMax),
+                     qPrintable(QStringLiteral("redirect port %1 is not a pool port after the held 45821").arg(redir.port())));
         }
         QCOMPARE(setupResult["accountId"].toString(), QStringLiteral("dbid:AAH4f99T0taONIb-OurWxbNQ6ywGRopQngc"));
         QCOMPARE(setupResult["accountName"].toString(), QStringLiteral("Alex Synthetic"));
