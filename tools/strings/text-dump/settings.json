@@ -226,6 +226,7 @@
   "settings.error_log_page.copy_status": "Copy status",
   "settings.error_log_page.copy_text": "Copy text",
   "settings.error_log_page.credentials": "Credentials",
+  "settings.error_log_page.credentials_loaded": "Credentials loaded. Choose %{step} to try again.",
   "settings.error_log_page.deletion_2": "Deletion",
   "settings.error_log_page.deletion_id": "Deletion ID",
   "settings.error_log_page.deletion_outcome": "Deletion outcome",
@@ -236,6 +237,7 @@
   "settings.error_log_page.destination_test": "Destination test",
   "settings.error_log_page.details_copied": "Details copied.",
   "settings.error_log_page.diagnostics": "Diagnostics",
+  "settings.error_log_page.error_code": "Error code",
   "settings.error_log_page.error_log": "Error log",
   "settings.error_log_page.error_log_entries_newest_first": "Error log entries, newest first",
   "settings.error_log_page.error_log_entry_as_recorded": "Error log entry, as recorded",
@@ -264,6 +266,7 @@
   "settings.error_log_page.open_settings_before_driving_it": "Open Settings before driving it.",
   "settings.error_log_page.operation_id": "Operation ID",
   "settings.error_log_page.other_label": "Other",
+  "settings.error_log_page.page_range": "%{first}–%{last} of %{total} · %{open} open",
   "settings.error_log_page.problems_put_gd_ran_into": "Problems put.gd ran into, newest first. Select one to see what happened and what to do next. Entries are kept for 90 days, up to 500.",
   "settings.error_log_page.recording": "Recording",
   "settings.error_log_page.remove_from_history_only": "Remove from History only",
@@ -271,6 +274,7 @@
   "settings.error_log_page.removing_from_history": "Removing from History…",
   "settings.error_log_page.resolved": "Resolved",
   "settings.error_log_page.resolved_2": "Not resolved",
+  "settings.error_log_page.resolved_at": "Resolved %{time}: %{resolution}",
   "settings.error_log_page.retry_deletion": "Retry deletion",
   "settings.error_log_page.retry_local_copy": "Retry local copy",
   "settings.error_log_page.retry_started_entry_shows_resolved": "Retry started. This entry shows Resolved once it works.",
@@ -1196,9 +1200,11 @@
   "settings.shortcut_editor.budgies_owner_shortcut": "Budgie's %{owner} shortcut",
   "settings.shortcut_editor.changed_by_your_desktop": "Changed by your desktop.",
   "settings.shortcut_editor.changed_in_settings_name_from": "Changed in %{settings_name} from %{previous}.",
+  "settings.shortcut_editor.changed_in_to": "Changed in %{settings_name} to %{keys}.",
   "settings.shortcut_editor.check_again": "Check again",
   "settings.shortcut_editor.checked_again_hotkeys_are_still": "Checked again. Hotkeys are still declined in your desktop's dialog.",
   "settings.shortcut_editor.checking_desktop_hotkeys": "Checking desktop hotkeys",
+  "settings.shortcut_editor.clear_hotkey_tip": "Clear hotkey",
   "settings.shortcut_editor.clear_label_hotkey": "Clear %{label} hotkey",
   "settings.shortcut_editor.couldnt_change_to_draft_actual": "Couldn't change to %{draft}. %{actual_text} is still assigned.",
   "settings.shortcut_editor.couldnt_clear_action_hotkey_message": "Couldn't clear %{action} hotkey: %{message}",
@@ -1213,6 +1219,7 @@
   "settings.shortcut_editor.dup_already_uses_portable_press": "%{dup} already uses %{portable}. Press another key.",
   "settings.shortcut_editor.enter_asks_desktop_withdraws_the": "Enter asks desktop. Delete withdraws the request.",
   "settings.shortcut_editor.enter_records_a_key_clears": "Enter records a new key. Delete clears it.",
+  "settings.shortcut_editor.enter_records_key": "Enter records a key.",
   "settings.shortcut_editor.esc_cancels": "Esc cancels",
   "settings.shortcut_editor.finish_the_encrypted_links_check": "Finish the Encrypted links check in Destinations first.",
   "settings.shortcut_editor.hotkey_confirmed_select_check_again": "Hotkey not confirmed. Select Check again.",
@@ -3070,6 +3077,19 @@
   },
   {
    "file": "src/ui/ErrorLogPage.cpp",
+   "text": "%1–%2 of %3 · %4 open",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.error_log_page.page_range",
+   "qt": {
+    "first": "%1",
+    "last": "%2",
+    "total": "%3",
+    "open": "%4"
+   }
+  },
+  {
+   "file": "src/ui/ErrorLogPage.cpp",
    "text": "A Clear confirmation is already open; confirm or cancel it first.",
    "occurrence": 1,
    "count": 1,
@@ -3262,6 +3282,16 @@
   },
   {
    "file": "src/ui/ErrorLogPage.cpp",
+   "text": "Credentials loaded. Choose %1 to try again.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "settings.error_log_page.credentials_loaded",
+   "qt": {
+    "step": "%1"
+   }
+  },
+  {
+   "file": "src/ui/ErrorLogPage.cpp",
    "text": "Deletion",
    "occurrence": 1,
    "count": 1,
@@ -3354,6 +3384,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.error_log_page.diagnostics",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ErrorLogPage.cpp",
+   "text": "Error code",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.error_log_page.error_code",
    "qt": {}
   },
   {
@@ -3659,6 +3697,17 @@
    "count": 1,
    "id": "settings.error_log_page.resolved",
    "qt": {}
+  },
+  {
+   "file": "src/ui/ErrorLogPage.cpp",
+   "text": "Resolved %1: %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.error_log_page.resolved_at",
+   "qt": {
+    "time": "%1",
+    "resolution": "%2"
+   }
   },
   {
    "file": "src/ui/ErrorLogPage.cpp",
@@ -12540,6 +12589,17 @@
   },
   {
    "file": "src/ui/ShortcutEditor.cpp",
+   "text": "Changed in %1 to %2.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.shortcut_editor.changed_in_to",
+   "qt": {
+    "settings_name": "%1",
+    "keys": "%2"
+   }
+  },
+  {
+   "file": "src/ui/ShortcutEditor.cpp",
    "text": "Check again",
    "occurrence": 1,
    "count": 8,
@@ -12630,6 +12690,14 @@
   },
   {
    "file": "src/ui/ShortcutEditor.cpp",
+   "text": "Clear hotkey",
+   "occurrence": 1,
+   "count": 2,
+   "id": "settings.shortcut_editor.clear_hotkey_tip",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ShortcutEditor.cpp",
    "text": "Couldn't change to %1. %2 is still assigned.",
    "occurrence": 1,
    "count": 1,
@@ -12692,6 +12760,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.shortcut_editor.enter_asks_desktop_withdraws_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ShortcutEditor.cpp",
+   "text": "Enter records a key.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.shortcut_editor.enter_records_key",
    "qt": {}
   },
   {

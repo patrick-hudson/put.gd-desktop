@@ -41,13 +41,13 @@ struct Fact {QString id,label,value;bool mono=false;};
 struct DetailField {QString key,id,label;bool mono=false;};
 const QList<DetailField>& detailFields() {
  static const QList<DetailField> fields{
-  {"httpStatus","HTTPstatus",putgd::strings::settings::error_log_page::http_status()},{"serviceCode","Servicecode",putgd::strings::settings::error_log_page::service_code()},{"requestStage",putgd::strings::settings::error_log_page::stage(),putgd::strings::settings::error_log_page::stage()},{"stage",putgd::strings::settings::error_log_page::stage(),putgd::strings::settings::error_log_page::stage()},{"check",putgd::strings::settings::error_log_page::check(),putgd::strings::settings::error_log_page::check()},
+  {"httpStatus","HTTPstatus",putgd::strings::settings::error_log_page::http_status()},{"serviceCode","Servicecode",putgd::strings::settings::error_log_page::service_code()},{"requestStage","Stage",putgd::strings::settings::error_log_page::stage()},{"stage","Stage",putgd::strings::settings::error_log_page::stage()},{"check","Check",putgd::strings::settings::error_log_page::check()},
   {"requestId","S3requestID",putgd::strings::settings::error_log_page::s3_request_id(),true},{"extendedRequestId","S3extendedrequestID",putgd::strings::settings::error_log_page::s3_extended_request_id(),true},{"curlCode","Networkcode",putgd::strings::settings::error_log_page::network_code()},{"elapsedMs","Timetaken",putgd::strings::settings::error_log_page::time_taken()},
   {"deletionStatus","Deletionoutcome",putgd::strings::settings::error_log_page::deletion_outcome()},{"shareStatus","Linkstatus",putgd::strings::settings::error_log_page::link_status()},{"copyStatus","Copystatus",putgd::strings::settings::error_log_page::copy_status()},{"method","Sessionmethod",putgd::strings::settings::error_log_page::session_method()}};
  return fields;
 }
 QString detailValue(const QString& key,const QJsonValue& value) {
- if(key=="elapsedMs"&&value.isDouble())return QString::number(value.toDouble()/1000.0,'f',1)+" s";
+ if(key=="elapsedMs"&&value.isDouble())return putgd::strings::settings::error_log_page::seconds_taken(QString::number(value.toDouble()/1000.0,'f',1));
  if(value.isString())return value.toString();
  if(value.isDouble())return QString::number(value.toDouble());
  if(value.isBool())return value.toBool()?putgd::strings::settings::error_log_page::yes():putgd::strings::settings::error_log_page::no();
@@ -187,7 +187,7 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
    g->unlockPoll_->stop();g->stepRunning_=false;if(!g->selected_.isEmpty())g->showDetails(g->selected_);
    const auto error=e?e:Error{job["error"].toObject()["code"].toString(),job["error"].toObject()["message"].toString(),{}};
    if(error)g->feedback(error.message,true);
-   else g->feedback(QStringLiteral("Credentials loaded. Choose %1 to try again.").arg(ErrorLogPage::stepLabel("retry",g->unlockKind_)),false);
+   else g->feedback(putgd::strings::settings::error_log_page::credentials_loaded(ErrorLogPage::stepLabel("retry",g->unlockKind_)),false);
   });
  });
  // The selected entry gets the larger share: its buttons are what the page is for.
@@ -205,8 +205,8 @@ void ErrorLogPage::refresh() {load();}
 QString ErrorLogPage::timeText(const QString& iso) const {
  const auto time=QDateTime::fromString(iso,Qt::ISODateWithMs).toLocalTime();if(!time.isValid())return iso;
  const QLocale locale;
- if(time.date()==QDate::currentDate())return "Today "+locale.toString(time.time(),QLocale::ShortFormat);
- if(time.date()==QDate::currentDate().addDays(-1))return "Yesterday "+locale.toString(time.time(),QLocale::ShortFormat);
+ if(time.date()==QDate::currentDate())return putgd::strings::settings::error_log_page::today_at(locale.toString(time.time(),QLocale::ShortFormat));
+ if(time.date()==QDate::currentDate().addDays(-1))return putgd::strings::settings::error_log_page::yesterday_at(locale.toString(time.time(),QLocale::ShortFormat));
  return locale.toString(time,QLocale::ShortFormat);
 }
 void ErrorLogPage::load(std::function<void(Error)> done) {
@@ -217,7 +217,7 @@ void ErrorLogPage::load(std::function<void(Error)> done) {
  loading_=true;
  session_.request("errors.list",params,this,[g=QPointer<ErrorLogPage>(this),done](Error e,QJsonObject page){
   if(!g)return;g->loading_=false;
-  if(e){g->empty_->setText("Couldn't read the error log: "+e.message);g->empty_->show();g->table_->hide();if(done)done(e);return;}
+  if(e){g->empty_->setText(putgd::strings::settings::error_log_page::read_failed(e.message));g->empty_->show();g->table_->hide();if(done)done(e);return;}
   g->entries_=page["entries"].toArray();g->total_=page["total"].toInt();g->lastRevision_=page["revision"].toString();
   g->populate();if(done)done({});
  });
@@ -235,15 +235,15 @@ void ErrorLogPage::populate() {
   else if(!name.isEmpty())item->setIcon(ItemColumn,Ui::icon(entry["kind"]=="recording"?"video":"image"));
   item->setText(DestinationColumn,entry["destination"].toString());item->setToolTip(DestinationColumn,entry["destination"].toString());
   const int times=entry["occurrences"].toInt(1);
-  item->setText(MessageColumn,entry["title"].toString()+(times>1?QStringLiteral(" (%1 times)").arg(times):QString{}));item->setToolTip(MessageColumn,entry["message"].toString());
+  item->setText(MessageColumn,times>1?putgd::strings::settings::error_log_page::title_times(entry["title"].toString(),times):entry["title"].toString());item->setToolTip(MessageColumn,entry["message"].toString());
   const bool resolved=entry["resolved"].toBool();item->setText(StatusColumn,resolved?putgd::strings::settings::error_log_page::resolved():putgd::strings::settings::error_log_page::open());
   item->setToolTip(StatusColumn,resolved?entry["resolution"].toString():putgd::strings::settings::error_log_page::resolved_2());
-  item->setData(StatusColumn,Qt::AccessibleTextRole,resolved?QStringLiteral("Resolved: ")+entry["resolution"].toString():putgd::strings::settings::error_log_page::open());
+  item->setData(StatusColumn,Qt::AccessibleTextRole,resolved?putgd::strings::settings::error_log_page::resolved_as(entry["resolution"].toString()):putgd::strings::settings::error_log_page::open());
   item->setSizeHint(0,QSize(0,Ui::scaled(44)));
  }
  empty_->setText(search_->text().isEmpty()&&kind_->currentIndex()==0&&!openOnly_->isChecked()?putgd::strings::settings::error_log_page::no_errors():putgd::strings::settings::error_log_page::no_entries_match_these_filters());
  empty_->setVisible(entries_.isEmpty());table_->setVisible(!entries_.isEmpty());
- pageText_->setText(total_==0?QString{}:QStringLiteral("%1–%2 of %3 · %4 open").arg(offset_+1).arg(offset_+entries_.size()).arg(total_).arg(session_.errorLog()["unresolved"].toInt()));
+ pageText_->setText(total_==0?QString{}:putgd::strings::settings::error_log_page::page_range(offset_+1,offset_+entries_.size(),total_,session_.errorLog()["unresolved"].toInt()));
  newer_->setEnabled(offset_>0);older_->setEnabled(offset_+pageSize<total_);newer_->setVisible(total_>pageSize);older_->setVisible(total_>pageSize);
  clear_->setEnabled(total_>0||session_.errorLog()["total"].toInt()>0);
  // A pending link is shown as the link; otherwise the page keeps its row after a reload.
@@ -271,18 +271,18 @@ void ErrorLogPage::showDetails(const QJsonObject& entry) {
  const bool changed=selected_.value("id")!=entry["id"];selected_=entry;
  if(changed){feedback({},false);revealPackage_->hide();packagePath_.clear();}
  const auto kind=entry["kind"].toString(),name=entry["itemName"].toString();
- detailTitle_->setText(kindLabel(kind)+(name.isEmpty()?QString{}:QStringLiteral(": ")+name));
+ detailTitle_->setText(name.isEmpty()?kindLabel(kind):putgd::strings::settings::error_log_page::detail_title(kindLabel(kind),name));
  detailMessage_->setText(entry["message"].toString());
  const bool resolved=entry["resolved"].toBool();
- resolution_->setText(resolved?QStringLiteral("Resolved %1: %2").arg(timeText(entry["resolvedAt"].toString()),entry["resolution"].toString()):QString{});resolution_->setVisible(resolved);
+ resolution_->setText(resolved?putgd::strings::settings::error_log_page::resolved_at(timeText(entry["resolvedAt"].toString()),entry["resolution"].toString()):QString{});resolution_->setVisible(resolved);
  while(auto* item=facts_->takeAt(0)){delete item->widget();delete item;}
  QList<Fact> facts;
  const int times=entry["occurrences"].toInt(1);
- facts.append({putgd::strings::settings::error_log_page::when(),putgd::strings::settings::error_log_page::when(),timeText(entry["time"].toString())+(times>1?QStringLiteral(" (%1 times since %2)").arg(times).arg(timeText(entry["firstTime"].toString())):QString{})});
- facts.append({putgd::strings::settings::error_log_page::action(),putgd::strings::settings::error_log_page::action(),kindLabel(kind)});
- if(!name.isEmpty())facts.append({putgd::strings::settings::error_log_page::item(),putgd::strings::settings::error_log_page::item(),name+(entry.contains("itemPresent")&&!entry["itemPresent"].toBool()?QStringLiteral(" (no longer in History)"):QString{})});
- if(!entry["destination"].toString().isEmpty())facts.append({putgd::strings::settings::error_log_page::destination(),putgd::strings::settings::error_log_page::destination(),entry["destination"].toString()});
- facts.append({"Errorcode","Error code",entry["code"].toString(),true});
+ facts.append({"When",putgd::strings::settings::error_log_page::when(),times>1?putgd::strings::settings::error_log_page::time_times_since(timeText(entry["time"].toString()),times,timeText(entry["firstTime"].toString())):timeText(entry["time"].toString())});
+ facts.append({"Action",putgd::strings::settings::error_log_page::action(),kindLabel(kind)});
+ if(!name.isEmpty())facts.append({"Item",putgd::strings::settings::error_log_page::item(),entry.contains("itemPresent")&&!entry["itemPresent"].toBool()?putgd::strings::settings::error_log_page::item_gone(name):name});
+ if(!entry["destination"].toString().isEmpty())facts.append({"Destination",putgd::strings::settings::error_log_page::destination(),entry["destination"].toString()});
+ facts.append({"Errorcode",putgd::strings::settings::error_log_page::error_code(),entry["code"].toString(),true});
  const auto details=entry["details"].toObject();QSet<QString> shown;
  for(const auto& field:detailFields()){if(!details.contains(field.key)||shown.contains(field.id))continue;const auto text=detailValue(field.key,details[field.key]);if(text.isEmpty())continue;shown.insert(field.id);facts.append({field.id,field.label,text,field.mono});}
  for(const auto& field:QList<DetailField>{{"operationId","OperationID",putgd::strings::settings::error_log_page::operation_id(),true},{"historyId","ItemID",putgd::strings::settings::error_log_page::item_id(),true},{"deletionId","DeletionID",putgd::strings::settings::error_log_page::deletion_id(),true},{"sharingId","LinkchangeID",putgd::strings::settings::error_log_page::link_change_id(),true},{"setupId","SetupID",putgd::strings::settings::error_log_page::setup_id(),true}})
@@ -326,13 +326,13 @@ void ErrorLogPage::runStep(const QString& step,std::function<void(Error,QJsonObj
   if(step=="unlock_credentials"){
    // A destination's credentials come back as a setup job; an item's at once.
    const auto setupId=result["setupId"].toString();
-   if(setupId.isEmpty()){g->feedback(QStringLiteral("Credentials loaded. Choose %1 to try again.").arg(ErrorLogPage::stepLabel("retry",kind)),false);finish({},answer);return;}
+   if(setupId.isEmpty()){g->feedback(putgd::strings::settings::error_log_page::credentials_loaded(ErrorLogPage::stepLabel("retry",kind)),false);finish({},answer);return;}
    // Followed by the page's own timer until the job ends; the keyring may take its time.
    g->unlockSetupId_=setupId;g->unlockKind_=kind;g->stepRunning_=true;if(g->selected_.value("id")==id)g->showDetails(g->selected_);g->unlockPoll_->start();finish({},answer);return;
   }
   if(step=="save_diagnostics"){
    g->packagePath_=result["path"].toString();g->revealPackage_->setVisible(!g->packagePath_.isEmpty());
-   g->feedback("Diagnostics saved to "+QDir::toNativeSeparators(g->packagePath_)+". Nothing was uploaded.",false);finish({},answer);return;
+   g->feedback(putgd::strings::settings::error_log_page::diagnostics_saved(QDir::toNativeSeparators(g->packagePath_)),false);finish({},answer);return;
   }
   g->feedback(kind=="deletion"?putgd::strings::settings::error_log_page::deletion_retried_entry_shows_resolved():kind=="destination_test"?putgd::strings::settings::error_log_page::test_connection_started():putgd::strings::settings::error_log_page::retry_started_entry_shows_resolved(),false);
   finish({},answer);
@@ -383,8 +383,7 @@ void ErrorLogPage::openClear(bool resolvedOnly) {
  if(confirm_)return;
  clearResolvedOnly_=resolvedOnly;
  const int count=resolvedOnly?qMax(0,session_.errorLog()["total"].toInt()-session_.errorLog()["unresolved"].toInt()):session_.errorLog()["total"].toInt();
- const auto text=resolvedOnly?QStringLiteral("Clear %1 resolved %2 from the error log?\nOpen errors stay.").arg(count).arg(count==1?"entry":"entries")
-                             :QStringLiteral("Clear all %1 %2 from the error log?").arg(count).arg(count==1?"entry":"entries");
+ const auto text=resolvedOnly?putgd::strings::settings::error_log_page::clear_resolved_confirm(count):putgd::strings::settings::error_log_page::clear_all_confirm(count);
  confirm_=Ui::confirm(this,putgd::strings::settings::error_log_page::clear_error_log_put_gd(),text,resolvedOnly?putgd::strings::settings::error_log_page::clear_resolved():putgd::strings::settings::error_log_page::clear_all(),putgd::strings::settings::error_log_page::cancel(),true);confirm_->setObjectName("errorLogClearConfirm");
  connect(confirm_,&QMessageBox::finished,this,[this](int result){finishClear(result==QMessageBox::Yes);});
  confirm_->open();

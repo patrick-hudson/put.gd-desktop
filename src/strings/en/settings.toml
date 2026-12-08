@@ -5437,3 +5437,206 @@ context = "SFTP destination: accessible name of the trust button when the host k
 text = "Trust the host key %{fingerprint}"
 params = {fingerprint = "code"}
 context = "SFTP destination: accessible name of the trust button for an unknown host key."
+
+[settings.error_log_page.credentials_loaded]
+text = "Credentials loaded. Choose %{step} to try again."
+params = {step = "string"}
+context = "Error log feedback after unlocking credentials. step is the retry button's label."
+
+[settings.error_log_page.today_at]
+text = "Today %{time}"
+params = {time = "string"}
+context = "Error log time of an entry from today. time is the local short time."
+
+[settings.error_log_page.yesterday_at]
+text = "Yesterday %{time}"
+params = {time = "string"}
+context = "Error log time of an entry from yesterday. time is the local short time."
+
+[settings.error_log_page.read_failed]
+text = "Couldn't read the error log: %{reason}"
+params = {reason = "string"}
+context = "Error log page when the list can't be loaded. reason is the error message."
+
+[settings.error_log_page.title_times]
+text = "%{title} (%{count} times)"
+params = {title = "string", count = "int"}
+context = "Error log row for an error that happened more than once (count is always 2 or more). title is the error's title."
+
+[settings.error_log_page.resolved_as]
+text = "Resolved: %{resolution}"
+params = {resolution = "string"}
+context = "Error log row status read by screen readers. resolution says how the error was resolved."
+
+[settings.error_log_page.page_range]
+text = "%{first}–%{last} of %{total} · %{open} open"
+params = {first = "int", last = "int", total = "int", open = "int"}
+context = "Error log paging line: the rows shown, the total and how many are unresolved."
+
+[settings.error_log_page.detail_title]
+text = "%{action}: %{item}"
+params = {action = "string", item = "string"}
+context = "Error log details heading: the action that failed and the item's name."
+
+[settings.error_log_page.resolved_at]
+text = "Resolved %{time}: %{resolution}"
+params = {time = "string", resolution = "string"}
+context = "Error log details: when and how the error was resolved."
+
+[settings.error_log_page.time_times_since]
+text = "%{time} (%{count} times since %{first})"
+params = {time = "string", count = "int", first = "string"}
+context = "Error log details: when an error last happened, how often (always 2 or more) and since when."
+
+[settings.error_log_page.item_gone]
+text = "%{item} (no longer in History)"
+params = {item = "string"}
+context = "Error log details: an item that History no longer holds."
+
+[settings.error_log_page.error_code]
+text = "Error code"
+context = "Error log details: label of the failure code."
+
+[settings.error_log_page.diagnostics_saved]
+text = "Diagnostics saved to %{path}. Nothing was uploaded."
+params = {path = "path"}
+context = "Error log feedback after saving a diagnostics package. path is the package's file."
+
+[settings.error_log_page.clear_resolved_confirm]
+one = "Clear %{count} resolved entry from the error log?\nOpen errors stay."
+other = "Clear %{count} resolved entries from the error log?\nOpen errors stay."
+count = "count"
+params = {count = "int"}
+context = "Error log confirmation before it removes resolved entries."
+
+[settings.error_log_page.clear_all_confirm]
+one = "Clear all %{count} entry from the error log?"
+other = "Clear all %{count} entries from the error log?"
+count = "count"
+params = {count = "int"}
+context = "Error log confirmation before it removes every entry."
+
+[settings.error_log_page.seconds_taken]
+text = "%{seconds} s"
+params = {seconds = "string"}
+context = "Error log details: time an operation took. seconds is a number with one decimal, such as 2.5."
+
+[settings.shortcut_editor.clear_action_hotkey]
+text = "Clear %{action} hotkey"
+params = {action = "string"}
+context = "Hotkeys page: accessible name of a row's clear button. action is the hotkey row's label, such as Capture region."
+
+[settings.shortcut_editor.clear_hotkey_tip]
+text = "Clear hotkey"
+context = "Hotkeys page: tooltip of a row's clear button."
+
+[settings.shortcut_editor.kde_holds_keys]
+text = "KDE holds these keys. You can also change them in System Settings → Keyboard → Shortcuts."
+context = "Hotkeys page note on KDE Plasma."
+
+[settings.shortcut_editor.pausing_esc_cancels]
+text = "Pausing hotkeys… Esc cancels."
+context = "Hotkeys page: a row's note while put.gd pauses hotkeys to record a new one."
+
+[settings.shortcut_editor.press_keys]
+text = "Press keys…"
+context = "Hotkeys page: a row's key button while it records a hotkey; also sizes that button."
+
+[settings.shortcut_editor.press_then_release]
+text = "Press keys, then release. Esc cancels · Delete clears."
+context = "Hotkeys page: a row's note while it records a hotkey."
+
+[settings.shortcut_editor.waiting_for_desktop]
+text = "Waiting for the desktop…"
+context = "Hotkeys page: a row's note while the desktop confirms a hotkey change."
+
+[settings.shortcut_editor.changed_in_to]
+text = "Changed in %{settings_name} to %{keys}."
+params = {settings_name = "string", keys = "string"}
+context = "Hotkeys page: a row's note when the desktop's own settings changed the hotkey. settings_name names that settings app; keys lists the new keys, comma-separated."
+
+[settings.shortcut_editor.select_to_ask_desktop]
+text = "Select to ask desktop · Delete withdraws"
+context = "Hotkeys page: tooltip of a row's key button on a desktop that confirms hotkeys through its portal."
+
+[settings.shortcut_editor.select_to_change]
+text = "Select to change · Delete clears"
+context = "Hotkeys page: tooltip of a row's key button."
+
+[settings.shortcut_editor.enter_records_key]
+text = "Enter records a key."
+context = "Hotkeys page: accessible description of a row's key button with no hotkey set."
+
+[settings.shortcut_editor.budgie_refused]
+text = "Budgie gave put.gd no way to register hotkeys. %{reason}"
+params = {reason = "string"}
+context = "Hotkeys page banner on Budgie. reason is the desktop's error message as a sentence."
+
+[settings.shortcut_editor.portal_refused]
+text = "Your desktop's shortcut portal refused put.gd: %{reason}"
+params = {reason = "string"}
+context = "Hotkeys page banner when the shortcut portal refused. reason is the portal's error message as a sentence."
+
+[settings.shortcut_editor.pausing_hotkeys]
+text = "Pausing hotkeys…"
+context = "Hotkeys page status while put.gd pauses hotkeys."
+
+[settings.shortcut_editor.hotkeys_not_active]
+one = "%{count} hotkey isn't active."
+other = "%{count} hotkeys aren't active."
+count = "count"
+params = {count = "int"}
+context = "Hotkeys page status when some hotkeys can't fire."
+
+[settings.shortcut_editor.hotkeys_not_updated]
+one = "%{count} hotkey couldn't be updated."
+other = "%{count} hotkeys couldn't be updated."
+count = "count"
+params = {count = "int"}
+context = "Hotkeys page status when some hotkey changes didn't reach the desktop."
+
+[settings.shortcut_editor.waiting_to_confirm]
+one = "Waiting for the desktop to confirm %{count} hotkey."
+other = "Waiting for the desktop to confirm %{count} hotkeys."
+count = "count"
+params = {count = "int"}
+context = "Hotkeys page status while the desktop hasn't confirmed some hotkeys after 2 seconds."
+
+[settings.shortcut_editor.still_not_active]
+one = "Checked again. %{count} hotkey still isn't active."
+other = "Checked again. %{count} hotkeys still aren't active."
+count = "count"
+params = {count = "int"}
+context = "Hotkeys page announcement after Check again found the same hotkeys can't fire."
+
+[settings.shortcut_editor.still_not_updated]
+one = "Checked again. %{count} hotkey still couldn't be updated."
+other = "Checked again. %{count} hotkeys still couldn't be updated."
+count = "count"
+params = {count = "int"}
+context = "Hotkeys page announcement after Check again found the same hotkey changes still didn't reach the desktop."
+
+[settings.shortcut_editor.recording_failed]
+text = "Couldn't start recording: %{reason}"
+params = {reason = "string"}
+context = "Hotkeys page: why a row couldn't start recording a hotkey. reason is an error message as a sentence."
+
+[settings.shortcut_editor.restore_hotkeys_failed]
+text = "Couldn't restore hotkeys: %{reason}"
+params = {reason = "string"}
+context = "Hotkeys page announcement. reason is an error message as a sentence."
+
+[settings.shortcut_editor.clear_hotkey_failed]
+text = "Couldn't clear hotkey: %{reason}"
+params = {reason = "string"}
+context = "Hotkeys page: a row's error. reason is an error message as a sentence."
+
+[settings.shortcut_editor.check_hotkeys_failed]
+text = "Couldn't check hotkeys: %{reason}"
+params = {reason = "string"}
+context = "Hotkeys page status. reason is an error message as a sentence."
+
+[settings.shortcut_editor.restore_hotkey_failed]
+text = "Couldn't restore hotkey: %{reason}"
+params = {reason = "string"}
+context = "Hotkeys page: a row's error. reason is an error message as a sentence."

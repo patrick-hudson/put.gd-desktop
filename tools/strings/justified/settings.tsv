@@ -65,3 +65,36 @@ settings.sftp_panel.host_key_changed_now	Hand rewrite of the glued host-key bann
 settings.sftp_panel.host_key_unknown	Hand rewrite of the glued host-key banner; English unchanged.
 settings.sftp_panel.trust_new_host_key	Hand rewrite of "Trust the new host key " + fingerprint; English unchanged.
 settings.sftp_panel.trust_host_key	Hand rewrite of "Trust the host key " + fingerprint; English unchanged.
+settings.error_log_page.today_at	Hand rewrite of "Today " + time; English unchanged.
+settings.error_log_page.yesterday_at	Hand rewrite of "Yesterday " + time; English unchanged.
+settings.error_log_page.read_failed	Hand rewrite of "Couldn't read the error log: " + message; English unchanged.
+settings.error_log_page.title_times	Hand rewrite of title + " (%1 times)"; count is always 2 or more; English unchanged.
+settings.error_log_page.resolved_as	Hand rewrite of "Resolved: " + resolution; English unchanged.
+settings.error_log_page.detail_title	Hand rewrite of kindLabel + ": " + name; English unchanged.
+settings.error_log_page.time_times_since	Hand rewrite of time + " (%1 times since %2)"; count is always 2 or more; English unchanged.
+settings.error_log_page.item_gone	Hand rewrite of name + " (no longer in History)"; English unchanged.
+settings.error_log_page.diagnostics_saved	Hand rewrite of "Diagnostics saved to " + path + ". Nothing was uploaded."; English unchanged.
+settings.error_log_page.clear_resolved_confirm	Hand rewrite of "Clear %1 resolved %2 …" with "entry"/"entries": a real plural; English unchanged.
+settings.error_log_page.clear_all_confirm	Hand rewrite of "Clear all %1 %2 …" with "entry"/"entries": a real plural; English unchanged (count 1 still reads "all 1 entry", as before).
+settings.error_log_page.seconds_taken	Hand rewrite of number + " s"; English unchanged.
+settings.shortcut_editor.clear_action_hotkey	Hand rewrite of "Clear " + label + " hotkey"; English unchanged.
+settings.shortcut_editor.kde_holds_keys	The source wrote → as →; the same characters.
+settings.shortcut_editor.pausing_esc_cancels	The source wrote … as …; the same characters.
+settings.shortcut_editor.press_keys	The source wrote … as …; the same characters.
+settings.shortcut_editor.press_then_release	The source wrote · as ·; the same characters.
+settings.shortcut_editor.waiting_for_desktop	The source wrote … as …; the same characters.
+settings.shortcut_editor.select_to_ask_desktop	The source wrote · as ·; the same characters.
+settings.shortcut_editor.select_to_change	The source wrote · as ·; the same characters.
+settings.shortcut_editor.budgie_refused	Hand rewrite of "Budgie gave put.gd no way to register hotkeys. " + reason; English unchanged.
+settings.shortcut_editor.portal_refused	Hand rewrite of "Your desktop's shortcut portal refused put.gd: " + reason; English unchanged.
+settings.shortcut_editor.pausing_hotkeys	The source wrote … as …; the same characters.
+settings.shortcut_editor.hotkeys_not_active	Hand rewrite of a count == 1 ternary into a real plural; English unchanged.
+settings.shortcut_editor.hotkeys_not_updated	Hand rewrite of a count == 1 ternary into a real plural; English unchanged.
+settings.shortcut_editor.waiting_to_confirm	Hand rewrite of a count == 1 ternary into a real plural; English unchanged.
+settings.shortcut_editor.still_not_active	Hand rewrite of a count == 1 ternary into a real plural; English unchanged.
+settings.shortcut_editor.still_not_updated	Hand rewrite of a count == 1 ternary into a real plural; English unchanged.
+settings.shortcut_editor.recording_failed	Hand rewrite of "Couldn't start recording: " + reason; English unchanged.
+settings.shortcut_editor.restore_hotkeys_failed	Hand rewrite of "Couldn't restore hotkeys: " + reason; English unchanged.
+settings.shortcut_editor.clear_hotkey_failed	Hand rewrite of "Couldn't clear hotkey: " + reason; English unchanged.
+settings.shortcut_editor.check_hotkeys_failed	Hand rewrite of "Couldn't check hotkeys: " + reason; English unchanged.
+settings.shortcut_editor.restore_hotkey_failed	Hand rewrite of "Couldn't restore hotkey: " + reason; English unchanged.
