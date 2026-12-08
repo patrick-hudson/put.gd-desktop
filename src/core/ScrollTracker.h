@@ -493,7 +493,8 @@ class ScrollTracker {
   uint32_t printAt(const uint8_t* row, int c) const;
   // anchored: per block of a pinned part, 1 where its rules draw it at the image's top, 2 at its end.
   // fromFrames: per row of the image and cell (words per row), the cells a
-  // frame wrote; empty when not needed.
+  // frame wrote or three frames voted a plain colour for in the page's area;
+  // empty when not needed.
   void drawStaticColumns(const std::vector<uint8_t>& anchored, const std::vector<uint64_t>& fromFrames);
   std::vector<int> staticCols_;         // the cell columns still static, ascending
   std::vector<uint8_t> isStatic_;       // the same per cell column
@@ -581,6 +582,11 @@ class ScrollTracker {
   // them whole (keepCopy), and finish() draws what no frame's votes settled
   // there as those screens show it.
   std::vector<uint8_t> pageRows_;
+  // Per block row: only the page's own background colour counts as a plain vote there.
+  void strictRows(std::vector<uint8_t>& out, int* first = nullptr, int* last = nullptr) const;
+  // The excluded rectangle per block as it lay when last_ was taken (a moved bar
+  // uncovers cells that then differ from that frame without the screen changing).
+  std::vector<uint8_t> exclRef_;
 
   TrackerCanvas& canvas_;
   TrackerOptions opts_;

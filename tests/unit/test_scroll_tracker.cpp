@@ -1067,9 +1067,7 @@ void testStaticPanes() {
   // tenth), in pixels beside the left pane, in the messages and beside the
   // right pane: the page's first cell beside the left pane is held back with
   // the pane's edge in some pairs and filled from above (and the cell the
-  // pane shares with the page continues it); and after a crawl the page's
-  // last row has the colour of the input bar's first rows, which share a
-  // block row with it.
+  // pane shares with the page continues it).
   struct Limits {
     long long left, messages, right;
   };
@@ -1132,7 +1130,7 @@ void testStaticPanes() {
     std::vector<int> slowing = steps(0, end - 240, [&] { return rng.range(0, 99) < 85 ? rng.range(1, 9) : rng.range(30, 250); });
     while (slowing.back() < end) slowing.push_back(std::min(end, slowing.back() + rng.range(1, 3)));
     run(win, "wheel steps", steps(0, end, [&] { return rng.range(60, 160); }), {0, 0, 0});
-    run(win, "a person's scrolling, slowing at the end", slowing, {0, 640, 0});
+    run(win, "a person's scrolling, slowing at the end", slowing, {0, 0, 0});
     run(win, "from the end up, wheel steps", steps(end, 0, [&] { return rng.range(60, 160); }), {530, 1060, 0});
     // The page rests halfway down, and while it rests a mark appears on the
     // widget at the left pane's foot: the foot is drawn as the last screen
@@ -1177,6 +1175,19 @@ void testStaticPanes() {
     const PaneWindow win(87, 3000, PaneWindow::List::Cut);
     run(win, "a list cut at the left pane's foot, wheel steps", steps(0, win.end(), [&] { return rng.range(60, 160); }),
         {90, 185, 0});
+  }
+  {
+    // A marker two pixels wide down the page's right edge beside a run of
+    // messages, in the cell the right pane's border falls in. The frames voted
+    // it there, in the page's area, so it stays: the page's pixel beside the
+    // cell is drawn only into rows no frame settled. (Its own steps, so that
+    // the scenes after it play as they did.)
+    PaneWindow win(77, 3000);
+    for (int y = 1300; y < 1500; ++y)
+      for (int x = win.doc.w - 2; x < win.doc.w; ++x) win.doc.at(x, y) = 0x60A0E0;
+    Rng own(91);
+    run(win, "a marker down the page's edge beside the right pane, small steps", steps(0, win.end(), [&] { return own.range(20, 40); }),
+        {620, 775, 0});
   }
   {
     // Nothing pinned, and the page's margins empty but for what crosses them:
