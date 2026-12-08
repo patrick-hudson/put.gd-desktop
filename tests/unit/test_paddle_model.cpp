@@ -111,11 +111,12 @@ private slots:
   // Relative XDG_DATA_HOME is ignored per XDG Base Directory Specification.
   qputenv("XDG_DATA_HOME", "relative/path");
   QVERIFY(paddleModel::defaultDirectory().endsWith("/.local/share/putgd/models/paddleocr"));
-  // Messages name the folder in use, with the home folder as "~".
+  // Messages name the folder in use, never as a resolved path.
   QCOMPARE(paddleModel::displayDirectory(), QStringLiteral("~/.local/share/putgd/models/paddleocr"));
   qputenv("XDG_DATA_HOME", "/tmp/putgd-xdg-test");
-  QCOMPARE(paddleModel::displayDirectory(), QStringLiteral("/tmp/putgd-xdg-test/putgd/models/paddleocr"));
-  QCOMPARE(paddleModel::displayDirectory(QDir::homePath() + QStringLiteral("/data/paddleocr")), QStringLiteral("~/data/paddleocr"));
+  QCOMPARE(paddleModel::displayDirectory(), QStringLiteral("$XDG_DATA_HOME/putgd/models/paddleocr"));
+  QCOMPARE(paddleModel::displayDirectory(QStringLiteral("/tmp/putgd-xdg-test/putgd/models/paddleocr/")), QStringLiteral("$XDG_DATA_HOME/putgd/models/paddleocr"));
+  QCOMPARE(paddleModel::displayDirectory(QDir::homePath() + QStringLiteral("/data/paddleocr")), QStringLiteral("the PaddleOCR model folder"));
  }
 
  void inspectDetectsMissingValidTamperedTruncatedAndSymlinks() {
