@@ -191,7 +191,8 @@ public:
  // which saved destinations would take them (details.alternatives); no error when it can. The
  // alternatives always come from op.settings, the ones the review or editor offered; the Settings
  // argument is kept for callers and no longer read.
- Error uploadRefusal(const Operation&,const Settings& current,const QString& profileId,const QList<FileUploads::File>& files,bool encrypt) const;
+ // `upTo`: the sizes are only upper bounds (a folder before it is zipped; FileUploads::fileProblem).
+ Error uploadRefusal(const Operation&,const Settings& current,const QString& profileId,const QList<FileUploads::File>& files,bool encrypt,bool upTo=false) const;
  // Applies the editor's Upload to choice (destinationChoices_) to an edit being handed off; true when the
  // choice could no longer be used and the edit is only kept on this computer (History says why).
  bool applyEditorDestination(Operation&);

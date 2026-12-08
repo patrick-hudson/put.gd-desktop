@@ -9,13 +9,16 @@
 #include "app/LocalServer.h"
 #include "app/HistoryService.h"
 #include "core/HistoryStore.h"
+#include "core/ByteSize.h"
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
 #include <QBuffer>
 #include <QDir>
+#include <QDirIterator>
 #include <future>
+#include <atomic>
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <QTemporaryDir>
@@ -31,7 +34,8 @@ public:
  bool requireCheckpoint=false;std::atomic_bool checkpointAnswered{false};QStringList revisionsSeen;
  int maximumConcurrentRequests(const Destination&) const override {return concurrency;}
  int concurrency=1;
- ProviderCapabilities capabilities(const Destination& d) const override {auto c=storage.capabilities(d);c.encryptUnavailable=encryptUnavailable;c.encryptSplit=encryptSplit;c.privateUploads=privateUploads;return c;}
+ QStringList refusedTypes,acceptedTypes;
+ ProviderCapabilities capabilities(const Destination& d) const override {auto c=storage.capabilities(d);c.encryptUnavailable=encryptUnavailable;c.encryptSplit=encryptSplit;c.privateUploads=privateUploads;c.refusedTypes=refusedTypes;c.acceptedTypes=acceptedTypes;return c;}
  QString serializationKey(const Destination& d,const QJsonObject& o,const QString& n) const override {return storage.serializationKey(d,o,n);}
  Error validateSettings(const QJsonObject& s) const override {return storage.validateSettings(s);}
  void checkName(const Destination& d,const QString& n,std::function<void(NameCheck)> cb,std::shared_ptr<std::atomic_bool> c={}) override {storage.checkName(d,n,cb,c);}
@@ -98,6 +102,23 @@ struct Fixture {
   return journal.operation(id);
  }
  QJsonObject detail(const QString& id) {HistoryStore journal(operations->databasePath());return journal.detail(id);}
+ // Upload files…'s answer for one file: the refusal, or Error{} once an operation was accepted.
+ Error refusal(const QByteArray& bytes,const QString& name,const QJsonObject& encrypt={}) {
+  const auto path=fixture(dir.path(),name,bytes);
+  // The answer is kept by the callback itself: one arriving after a timeout writes nothing of this frame's.
+  struct Answer {Error error;std::atomic_bool done{false};};auto answer=std::make_shared<Answer>();
+  operations->uploadFiles({path},"test",{},[answer](Error e,QJsonObject){answer->error=e;answer->done=true;},"report",encrypt);
+  if(!waitFor([&]{return answer->done.load();},10000))return {"test_timeout","No answer to Upload files",{}};
+  if(!answer->error&&!waitFor([&]{return operations->diagnostics()["activeOperations"].toInt()==0;},120000))return {"test_timeout","The upload didn't finish",{}};
+  return answer->error;
+ }
+ // A second saved destination, on its own provider, that encrypts and has no limit.
+ std::shared_ptr<KeepingProvider> addRoomy() {
+  auto roomy=std::make_shared<KeepingProvider>();registry.add("roomy",roomy);
+  auto doc=settings->document();auto profiles=doc["profiles"].toArray();
+  profiles.append(QJsonObject{{"id","roomy"},{"label","Roomy"},{"provider","roomy"},{"settings",QJsonObject{{"workspace","fixture-workspace"}}},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}},{"encrypt",QJsonObject{{"mode","on"}}}});
+  doc["profiles"]=profiles;if(!settings->save(doc,settings->revision()))qFatal("settings");return roomy;
+ }
  // Several files in one upload.
  Operation uploadAll(const QStringList& names) {
   QStringList paths;for(const auto& name:names)paths.append(fixture(dir.path(),name,name.toUtf8()));QString id;
@@ -153,6 +174,9 @@ private slots:
   QVERIFY(item.encrypted());QCOMPARE(item.encrypt["form"].toString(),QString("inline"));QVERIFY(!item.encrypt["passphrase"].toBool());
   QVERIFY2(QRegularExpression("^[A-Za-z0-9]{12}\\.html$").match(item.candidate).hasMatch(),qPrintable(item.candidate));
   QCOMPARE(f.provider->count(),1);QVERIFY(!f.provider->file(item.candidate).contains("secret"));
+  // #2405: the size checked before upload is never smaller than the page sent, and only the meta record's room apart.
+  const auto bound=encrypt::encryptedSize(bytes.size(),false);const auto sentPage=f.provider->file(item.candidate).size();
+  QVERIFY2(sentPage<=bound.page&&bound.page-sentPage<=(encrypt::maximumMetaBytes+4)*4/3+4,qPrintable(QString("%1 %2").arg(sentPage).arg(bound.page)));QCOMPARE(bound.data,qint64(0));
   // The artifact is still the file: previews and local copies use it.
   QCOMPARE(item.artifact.name,QString("Screen-Capture-secret.txt"));
   const auto link=item.link();QVERIFY(link.startsWith(item.receipt.directUrl+"#v1."));QCOMPARE(link.size(),item.receipt.directUrl.size()+47);
@@ -521,7 +545,105 @@ private slots:
   QCOMPARE(f.provider->count(),2);
   // The page is the viewer and its data element only; the bytes are in the data file.
   QVERIFY(f.provider->file(item.candidate).size()<encrypt::viewer().size()+1024);
+  // #2405: the bound checked before upload covers both, and the data file only by the meta record's room.
+  const auto bound=encrypt::encryptedSize(bytes.size(),true);const auto sentData=f.provider->file(data["candidate"].toString()).size();
+  QCOMPARE(qint64(f.provider->file(item.candidate).size()),bound.page);
+  QVERIFY2(sentData<=bound.data&&bound.data-sentData<=encrypt::maximumMetaBytes+4,qPrintable(QString("%1 %2").arg(sentData).arg(bound.data)));
   QByteArray plain;encrypt::Meta meta;const auto e=open(*f.provider,item.link(),{},plain,meta);QVERIFY2(!e,qPrintable(e.message));QCOMPARE(plain,bytes);
+ }
+ // #2405: an encrypted upload is checked by what it sends, its page, before anything is encrypted: a file that
+ // fits the destination's limit as itself but not as a page is refused with the page's size, the limit and the
+ // saved destinations that take it encrypted. Unencrypted, the same file goes out.
+ void encryptedPageOverTheLimitIsRefusedBeforeEncrypting() {
+  Fixture f({{"mode","on"}});PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto bytes=pattern(30000);const auto page=encrypt::encryptedSize(bytes.size(),false).page;
+  f.provider->storage.maximumObjectBytes=page-1;QVERIFY(bytes.size()<f.provider->storage.maximumObjectBytes);
+  auto refused=f.refusal(bytes,"notes.txt");
+  QCOMPARE(refused.code,QString("destination_object_too_large"));
+  QVERIFY2(refused.message.contains("notes.txt: Encrypted, this file uploads as a page of up to ")&&refused.message.contains(". Synthetic opaque provider accepts files up to "),qPrintable(refused.message));
+  QCOMPARE(f.provider->count(),0);QCOMPARE(f.provider->storage.uploads.load(),0);
+  // A saved destination that takes the page is offered.
+  f.addRoomy();
+  refused=f.refusal(bytes,"notes-again.txt");QCOMPARE(refused.code,QString("destination_object_too_large"));
+  QVERIFY2(refused.message.endsWith("You can upload it to Roomy instead."),qPrintable(refused.message));
+  QCOMPARE(refused.details["alternatives"].toArray().first().toObject()["profileId"].toString(),QString("roomy"));
+  // Turned off for this upload, the file itself fits and goes out.
+  QVERIFY(!f.refusal(bytes,"notes-plain.txt",{{"enabled",false}}));QCOMPARE(f.provider->count(),1);
+ }
+ // Over 64 MB the data file beside the page is what's large, and it is checked too.
+ void encryptedDataFileOverTheLimitIsRefusedBeforeEncrypting() {
+  Fixture f({{"mode","on"}});f.operations->setEncryptLimitsForTesting(1024,1LL<<30);PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto bytes=pattern(200000);const auto sent=encrypt::encryptedSize(bytes.size(),true);
+  f.provider->storage.maximumObjectBytes=sent.data-1;QVERIFY(sent.page<f.provider->storage.maximumObjectBytes);
+  const auto refused=f.refusal(bytes,"clip.webm");
+  QCOMPARE(refused.code,QString("destination_object_too_large"));
+  QVERIFY2(refused.message.contains("clip.webm: Encrypted, this file's data uploads beside its page as a file of up to "),qPrintable(refused.message));QCOMPARE(f.provider->count(),0);
+ }
+ // The check before encrypting is never smaller than what is sent: at the bound itself the upload goes out,
+ // including where the meta record's allowance crosses a chunk and adds a tag.
+ void encryptedUploadAtTheBoundGoesOut_data(){
+  QTest::addColumn<qint64>("size");
+  QTest::newRow("small")<<qint64(30000);
+  // The bound's largest meta record takes the plaintext one byte into a second chunk; the real one doesn't.
+  QTest::newRow("chunk-minus-meta")<<qint64(encrypt::chunkBytes-encrypt::maximumMetaBytes-4+1);
+  QTest::newRow("chunk")<<qint64(encrypt::chunkBytes);
+ }
+ void encryptedUploadAtTheBoundGoesOut(){
+  QFETCH(qint64,size);Fixture f({{"mode","on"}});PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto bound=encrypt::encryptedSize(size,false).page;f.provider->storage.maximumObjectBytes=bound;
+  const auto bytes=pattern(size);const auto op=f.upload(bytes,"at-bound.bin");
+  QCOMPARE(op.stateName(),QString("completed"));const auto sent=qint64(f.provider->file(op.items.first().candidate).size());
+  QVERIFY2(sent<=bound&&bound-sent<=(encrypt::maximumMetaBytes+4+encrypt::tagBytes)*4/3+4,qPrintable(QString("%1 %2").arg(sent).arg(bound)));
+ }
+ // Over the inline limit, a saved destination whose links can't serve a page and a data file beside it isn't offered.
+ void alternativesForASplitUploadMustServeIt(){
+  Fixture f({{"mode","on"}});f.operations->setEncryptLimitsForTesting(1024,1LL<<30);PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto bytes=pattern(200000);f.provider->storage.maximumObjectBytes=encrypt::encryptedSize(bytes.size(),true).data-1;
+  auto roomy=f.addRoomy();roomy->encryptSplit=false;
+  auto refused=f.refusal(bytes,"clip.webm");QCOMPARE(refused.code,QString("destination_object_too_large"));
+  QVERIFY2(!refused.message.contains("You can upload it to"),qPrintable(refused.message));
+  roomy->encryptSplit=true;
+  refused=f.refusal(bytes,"clip-again.webm");QVERIFY2(refused.message.endsWith("You can upload it to Roomy instead."),qPrintable(refused.message));
+ }
+ // An image-only host (accepted types) takes an image, never the page an encrypted link uploads.
+ void imageOnlyHostTakesTheImageNotItsPage(){
+  Fixture f({{"mode","on"}});f.provider->acceptedTypes={"png"};PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto refused=f.refusal("synthetic png bytes","shot.png");
+  QCOMPARE(refused.code,QString("destination_type_unsupported"));QVERIFY2(refused.message.contains("doesn't accept .html files"),qPrintable(refused.message));
+  QVERIFY(!f.refusal("synthetic png bytes","shot-plain.png",{{"enabled",false}}));QCOMPARE(f.provider->count(),1);
+ }
+ // A destination that refuses .html files can't take an encrypted link, whatever the file is.
+ void encryptedPageOfARefusedTypeIsRefusedBeforeEncrypting() {
+  Fixture f({{"mode","on"}});f.provider->refusedTypes={"html"};PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto refused=f.refusal("plain text","notes.txt");
+  QCOMPARE(refused.code,QString("destination_type_unsupported"));
+  QVERIFY2(refused.message.contains("Synthetic opaque provider doesn't accept .html files, and encrypted, this file uploads as a .html page."),qPrintable(refused.message));
+  QCOMPARE(f.provider->count(),0);
+  QVERIFY(!f.refusal("plain text","notes-plain.txt",{{"enabled",false}}));QCOMPARE(f.provider->count(),1);
+ }
+ // A Retry that encrypts now (the first attempt stopped before encrypting) checks the page encrypting
+ // wrote, by its exact size, before it is sent; nothing goes out and the page isn't kept.
+ void retryThatEncryptsChecksTheExactPage() {
+  Fixture f({{"mode","on"}});f.checkState="failed";PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto op=f.upload("small secret","small.txt");QCOMPARE(op.items.first().error.code,QString("encrypt_check_required"));
+  const auto folder=QFileInfo(op.items.first().artifact.path).absolutePath();
+  const auto files=[&]{QStringList out;for(QDirIterator it(folder,QDir::Files);it.hasNext();){it.next();out.append(it.fileName());}out.sort();return out;};
+  const auto before=files();QVERIFY(!before.isEmpty());
+  f.checkState="passed";f.provider->storage.maximumObjectBytes=2048;
+  bool accepted=false;f.operations->retry(op.id,[&](Error e,QJsonObject){QVERIFY2(!e,qPrintable(e.message));accepted=true;});PUTGD_TRY_VERIFY(accepted);
+  HistoryStore journal(f.operations->databasePath());
+  PUTGD_TRY_VERIFY(!journal.operation(op.id).active()&&f.operations->diagnostics()["activeOperations"].toInt()==0);
+  const auto item=journal.operation(op.id).items.first();
+  QCOMPARE(item.error.code,QString("destination_object_too_large"));
+  QVERIFY2(item.error.message.startsWith("Encrypted, this file uploads as a ")&&item.error.message.contains(" page. Synthetic opaque provider accepts files up to "),qPrintable(item.error.message));
+  QVERIFY(item.error.details["encrypted"].toBool());QVERIFY(item.encrypt.isEmpty());
+  // The exact page encrypting wrote, not the bound the check before encrypting allowed for.
+  const auto exact=qint64(item.error.details["bytes"].toDouble()),bound=encrypt::encryptedSize(item.artifact.bytes,false).page;
+  QVERIFY2(exact<bound&&exact>bound-(encrypt::maximumMetaBytes+4)*4/3-4,qPrintable(QString("%1 %2").arg(exact).arg(bound)));
+  QVERIFY(item.error.message.contains(ByteSize::fileSummary(exact)));
+  QCOMPARE(f.provider->count(),0);QCOMPARE(f.provider->storage.uploads.load(),0);
+  // The refused page was removed: the operation's folder holds what it held before the Retry.
+  QCOMPARE(files(),before);
  }
  // An encrypted request that encrypting can't take is never sent unencrypted: it fails before anything
  // goes out, and Retry keeps it encrypted (#2079, the design's limits).

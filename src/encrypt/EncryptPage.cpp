@@ -1,5 +1,6 @@
 #include "EncryptPage.h"
 #include "CompiledViewers.h"
+#include "EncryptCrypto.h"
 #include <QCryptographicHash>
 #include <iterator>
 namespace putgd::encrypt {
@@ -89,6 +90,19 @@ QByteArray dataOpen(PageForm form,const QString& bin) {
  return inlineOpen;
 }
 QByteArray dataOpen(bool split,const QString& bin) {return dataOpen(split?PageForm::Split:PageForm::Inline,bin);}
+// The windows size an encrypted upload with destinationrules' copy of the container's layout: it must be this one.
+static_assert(destinationrules::containerHeaderBytes==headerBytes&&destinationrules::containerTagBytes==tagBytes&&destinationrules::containerChunkBytes==chunkBytes&&destinationrules::containerMetaBytes==4+maximumMetaBytes);
+static_assert(inlineLimit==67108864LL,"destinationrules::EncryptedForms' default inline limit");
+destinationrules::EncryptedForms encryptedForms(qint64 inlineLimit) {
+ // The page around its data element; a split page names a data file of EncryptJob::randomName's length.
+ static const qint64 inlineFrame=pagePrefix(false).size()+dataOpen(false).size()+dataClose().size()+pageSuffix().size();
+ static const qint64 splitFrame=pagePrefix(true).size()+dataOpen(true,QStringLiteral("AAAAAAAAAAAA.bin")).size()+dataClose().size()+pageSuffix().size();
+ return {inlineFrame,splitFrame,inlineLimit};
+}
+EncryptedSize encryptedSize(qint64 fileBytes,bool split) {
+ const auto sizes=destinationrules::encryptedSizes(encryptedForms(),fileBytes,split);
+ return {sizes.page,sizes.data};
+}
 Error parsePage(const QByteArray& page,ParsedPage& parsed) {
  // The current viewer first, then each earlier one; only viewers that show pages have the plain form.
  struct Candidate {QByteArray sha,bytes;bool pages;};
