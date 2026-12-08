@@ -1679,7 +1679,7 @@ int main(int argc,char** argv){
   if(!prompt("70b-sensitive-prompt-incomplete",partial))return 2;
   // PaddleOCR chosen with no model downloaded: the prompt says to download it, not that recognition is unavailable.
   SensitivePrompt::Model noModel=partial;noModel.findings.reason="model_missing";
-  if(!prompt("70i-sensitive-prompt-paddle-model-missing",noModel))return 2;
+  if(!prompt("70j-sensitive-prompt-paddle-model-missing",noModel))return 2;
   SensitivePrompt::Model files;files.findings.found={{"card",2}};files.editAllowed=false;files.file="File 2 of 3: receipt.png";files.preview=capture;files.destination=found.destination;files.falseAlarmAllowed=true;
   if(!prompt("70c-sensitive-prompt-files",files))return 2;
   // #1820: card numbers on Redact automatically, email on Warn: the card is covered already, the prompt asks about the email.
