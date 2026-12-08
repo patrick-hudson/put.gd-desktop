@@ -241,9 +241,9 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   judged cells with texture, that look the same at that place and not where the page's
   step carried the row to. When the step has carried the row out of the next frame
   there is nothing to compare it with there; a cell of the line is then given up only
-  where another frame voted the page's cell plain, and what no other frame showed clear
-  (a row only this frame held, a cell the excluded rectangle covered in the others) is
-  written. A cell seen in one
+  where another frame showed the page's cell plain (its vote stands, or the frame still
+  waits to be written), and what no other frame showed clear (a row only this frame
+  held, a cell the excluded rectangle covered in the others) is written. A cell seen in one
   frame only is written where the screen shows the page there: a stretch of a screen
   column with nothing held back in it (between stuck parts or the frame's edges) where the
   page moved within the last 8 placed frames. When the capture ends, the last placed
