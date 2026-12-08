@@ -35,9 +35,9 @@ MOVED_WORDS = re.compile(r'destination|sharing|share link|after uploading|local 
                          r'file name|name exists|unique suffix|duplicate|template|output|'
                          r'text recognition|redact|sensitive|language', re.I)
 # "Settings → Destinations" in any spelling: an arrow, ->, >, ›, a spaced dash, a slash, HTML's
-# arrow or > entities, bold Markdown or a line break between the parts. A bare hyphen is a file name
-# (settings-destinations.png), not a path.
-DESTINATIONS_RE = re.compile(r'Settings\**\s*(?:→|->|&rarr;|&gt;|>|›|/|\\u2192|\s[-–—]\s)\s*\**\s*Destinations')
+# arrow or > entities, bold or code Markdown or a line break between the parts. A bare hyphen is a
+# file name (settings-destinations.png), not a path.
+DESTINATIONS_RE = re.compile(r'Settings[*`]*\s*(?:→|->|&rarr;|&gt;|>|›|/|\\u2192|\s[-–—]\s)\s*[*`]*\s*Destinations')
 # Where in-app strings live (#2420). Tests keep fixed encryption vectors with old captions.
 DESTINATIONS_SCANNED = ('src',)
 
@@ -124,7 +124,8 @@ class SettingsPathTests(unittest.TestCase):
         for path in ('Settings → Destinations', 'Settings -> Destinations', 'Settings > Destinations',
                      'Settings &gt; Destinations', 'Settings - Destinations', 'Settings — Destinations',
                      'Settings›Destinations', 'Settings / Destinations', '**Settings → Destinations**',
-                     '**Settings** → **Destinations**', 'Settings →\n  Destinations',
+                     '**Settings** → **Destinations**', '`Settings` → `Destinations`',
+                     'Settings →\n  Destinations',
                      'Settings \\u2192 Destinations'):
             self.assertTrue(destination_paths(path), path)
         for fine in ('Destinations → Team bucket', 'settings-destinations.png', 'Settings → Save & share',
