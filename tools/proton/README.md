@@ -126,10 +126,14 @@ link on a file this process has just uploaded, the second read is sent while
 the link's own request (`POST /drive/shares/:id/urls`) is in flight, 25 ms after
 that request reaches the HTTP client, instead of after the link's answer. It is
 believed only when it ended without an error and found the file this
-publication's own. Any other answer (one that may predate the upload, one that
-cannot tell whose the file is, a failed read, or another revision, name, folder
-or trash) is read again after the link's answer, as for every other share, and
-that read decides. The trade: a change someone else makes to the file after
+publication's own. When the link was created and that read was not a clean
+`own` (one that may predate the upload, one that cannot tell whose the file is,
+a failed read, or another revision, name, folder or trash), or did not answer
+within one second of the link's answer, it is stopped and the file is read again
+after the link's answer, as for every other share, and that read decides. When
+the link's request fails, the read beside it is stopped and not waited for, and
+the share answers with that failure as before, with no ownership read after it.
+The trade: a change someone else makes to the file after
 that read and before the link's answer is not seen before the link is returned.
 That window is as long as the link's request takes, so a slow or retried
 request makes it longer. Inspect, revoke, a link for a file not uploaded just
@@ -352,7 +356,7 @@ Revoke removes URL access only. Changed identity/revision rejects mutation.
 After SDK sharing/inspection, ownership is checked again through fresh server
 reads (for a new link on a file just uploaded, one sent while the link's request
 is in flight, and read again after the link unless it found the file whole and
-this publication's own). Changed or unknown ownership suppresses the returned URL; there is no
+this publication's own within one second of the link's answer). Changed or unknown ownership suppresses the returned URL; there is no
 rollback touching other member shares. Expired URL access returns private with
 `linkAvailable:false`. Only active, unexpired URL access is returned as usable.
 Create and inspect results carry the service-confirmed `expiresAt` (ISO 8601 UTC)

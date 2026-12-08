@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { MemberRole, NodeType, RevisionState, NodeWithSameNameExistsValidationError, RateLimitedError, ServerError, ValidationError, type NodeEntity } from '@protontech/drive-sdk';
 import { checkName, createFolder, destinationFolder, readDestination, inspectAccount, keychainFailure, sessionUnread, sharePasswordTarget, stat, upload, share, serviceFailure, transferHost, REREAD_PAUSES_MS } from './runtime';
 import { ProtocolError, makeReceipt, type JsonObject } from './protocol';
+import { RequestCache } from './crypto-cache';
 import { LINK_AHEAD_MS, LinkAhead, LinkOpenPGP, SLOW_ANSWER_MS, SharedAccountReads, fastestConnectionFetch, keepUserDataAcrossRefresh, keychain, linkPasswordAhead, linkPreparation, saveToKeychain } from './account';
 import { initSharingModule } from '@protontech/drive-sdk/internal/sharing';
 import { Addresses } from 'proton-drive-sdk-account';
@@ -1497,10 +1498,13 @@ test('a file this process just uploaded is read again until the service shows it
 // the revision without its metadata; 'missing': not returned, the folder listing complete),
 // a failed read, or a change ('other-revision', 'renamed', 'moved', 'trashed'). The last answer
 // repeats. `sent` says whether the SDK sends a link request (it does not when it updates a
-// link the file already has).
+// link the file already has). The reads numbered in `stalls` are never answered, even when
+// stopped; `readMsOf` delays a numbered read. The entity cache is the helper's own, holding an
+// entry that answers whenever no read holds it.
 type FileAnswer = 'own' | 'early' | 'missing' | 'failed' | 'other-revision' | 'renamed' | 'moved' | 'trashed';
 async function shareJustUploaded(answers: FileAnswer[], options: { sent?: boolean; publicationId?: string; action?: string;
-    client?: SharedAccountReads; linkAnswer?: () => Promise<unknown>; readMs?: number } = {}) {
+    client?: SharedAccountReads; linkAnswer?: () => Promise<unknown>; readMs?: number; stalls?: number[];
+    readMsOf?: Record<number, number>; waitMs?: number } = {}) {
     const directory = await mkdtemp(join(tmpdir(), 'putgd-beside-'));
     const path = join(directory, 'synthetic.bin'), data = Buffer.alloc(32, 112);
     await writeFile(path, data, { mode: 0o600 });
@@ -1508,16 +1512,23 @@ async function shareJustUploaded(answers: FileAnswer[], options: { sent?: boolea
     const stub = sharingContext();
     const sdk = stub.ctx.sdk as any, whole = sdk.getNode, batch = sdk.iterateNodes;
     const events: string[] = [], at: Record<string, number> = {};
-    let linking = false, reads = 0, fresh = 0;
-    // Reads the entity cache must not answer, as `fresh` marks them; none may outlive the share.
-    (stub.ctx as any).fresh = async (read: () => Promise<unknown>) => { ++fresh; try { return await read(); } finally { --fresh; } };
+    let linking = false, reads = 0;
+    const signals: AbortSignal[] = [];
+    // Reads the entity cache must not answer, as `fresh` marks them; none may hold it past the share.
+    const cache = new RequestCache<string>();
+    await cache.setEntity('probe', 'cached');
+    const cacheAnswers = () => cache.getEntity('probe').then(() => true, () => false);
+    (stub.ctx as any).fresh = (read: () => Promise<unknown>, signal?: AbortSignal) => cache.fresh(read, signal);
     // The real client hook: the SDK's link request goes through it (see SharedAccountReads).
     if (options.client) (stub.ctx as any).linkRequested = (sent?: () => void) => options.client!.afterLinkRequest(sent);
     const answer = () => answers[Math.min(reads - 1, answers.length - 1)];
     sdk.iterateNodes = async function* (uids: string[], signal: AbortSignal) {
         if (linking && uids.includes('file-node')) {
             at['read ' + ++reads] ??= performance.now();
-            if (options.readMs) await settle(options.readMs);
+            signals[reads - 1] = signal;
+            if (options.stalls?.includes(reads)) { events.push('read ' + reads + ' stalls'); await new Promise(() => {}); }
+            const readMs = options.readMsOf?.[reads] ?? options.readMs;
+            if (readMs) await settle(readMs);
             if (answer() === 'failed') { events.push('read ' + reads); throw new ServerError('synthetic-private-provider-detail'); }
         }
         yield* batch.call(sdk, uids, signal);
@@ -1568,9 +1579,12 @@ async function shareJustUploaded(answers: FileAnswer[], options: { sent?: boolea
     const request = { ...stub.request, options: { ...stub.request.options, action: options.action ?? 'create' },
         receipt: { ...stub.request.receipt, objectReference: { ...stub.request.receipt.objectReference, sha256 } } };
     stub.calls.length = 0;
-    const result = await share(stub.ctx, request);
-    const freshAtAnswer = fresh;
-    return { result, events, at, stub, request, calls: stub.calls.map(call => call.method), reads: () => reads, freshAtAnswer };
+    const started = performance.now();
+    const result = await share(stub.ctx, request, options.waitMs);
+    const elapsed = performance.now() - started;
+    const freshAtAnswer = await cacheAnswers() ? 0 : 1;
+    return { result, events, at, stub, request, calls: stub.calls.map(call => call.method), reads: () => reads, freshAtAnswer,
+        elapsed, signals, cacheAnswers };
 }
 test('the request that creates a link is heard once, after it is on its way, and nothing else is', async () => {
     const reads = new SharedAccountReads({ fetchBlob: async () => new Response('blob'), fetchJson: async () => new Response('{}') } as any);
@@ -1668,11 +1682,79 @@ test('the read beside the link never outlives its share, and no later link reque
     await client.fetchJson({ url: 'https://drive-api.proton.me/drive/shares/other/urls', method: 'POST', json: {} } as any);
     run.stub.linkSent();
     await settle(60); expect(run.reads()).toBe(1);
-    // The link fails while the read beside it is in flight: the share answers only once that read has ended.
-    const failed = await shareJustUploaded(['own'], { readMs: 40, linkAnswer: async () => { await settle(5); throw new ServerError('synthetic-private-provider-detail'); } });
+    // The link fails while the read beside it is in flight: the share answers without waiting for that read, which is stopped.
+    const failed = await shareJustUploaded(['own'], { readMs: 40, linkAnswer: async () => { await settle(30); throw new ServerError('synthetic-private-provider-detail'); } });
     expect(failed.result.status).toBe('unknown'); expect(failed.result.receipt.directUrl).toBe('');
-    expect(failed.events).toEqual(['link sent', 'read 1']);
+    expect(failed.events).toEqual(['link sent']); expect(failed.signals[0].aborted).toBe(true);
     expect(failed.freshAtAnswer).toBe(0); expect(failed.stub.hearingLink()).toBe(false);
+});
+// What the next request of the same process meets after a share: its read is fresh (the cache
+// answers nothing while it runs) and the cache answers again once it has ended.
+async function nextRequestReadsFresh(run: Awaited<ReturnType<typeof shareJustUploaded>>) {
+    const sdk = run.stub.ctx.sdk as any, batch = sdk.iterateNodes;
+    let answeredDuring: boolean | undefined;
+    sdk.iterateNodes = async function* (uids: string[], signal: AbortSignal) {
+        answeredDuring = await run.cacheAnswers();
+        yield* batch.call(sdk, uids, signal);
+    };
+    const checked = await stat(run.stub.ctx, { ...run.request, method: 'stat' });
+    expect(answeredDuring).toBe(false);
+    expect(await run.cacheAnswers()).toBe(true);
+    return checked;
+}
+test('a link refused while the read beside it never answers returns the refusal at once, as before, and stops the read', async () => {
+    for (const refusal of [() => new ValidationError('synthetic-private-provider-detail', 2011), () => Object.assign(new ServerError('synthetic-private-provider-detail'), { statusCode: 403 }),
+        () => new RateLimitedError('synthetic-private-provider-detail')]) {
+        const linkAnswer = async () => { await settle(40); throw refusal(); };
+        const run = await shareJustUploaded(['own'], { stalls: [1], linkAnswer });
+        // The same answer as without the read beside the link (d136896a3's path), and no ownership read after the refusal.
+        const before = await shareJustUploaded(['own'], { sent: false, linkAnswer });
+        expect(run.result).toEqual(before.result);
+        expect(run.result.status).toBe('unknown'); expect(run.result.receipt.directUrl).toBe('');
+        expect(run.result.error.code).not.toBe('request_timeout'); expect(run.result.error.code).toBe(before.result.error.code);
+        expect(before.reads()).toBe(0); expect(run.reads()).toBe(1);
+        // Promptly: the refusal comes after 40 ms; the request's deadline is minutes away.
+        expect(run.elapsed).toBeLessThan(400);
+        expect(run.signals[0].aborted).toBe(true);
+        expect(run.freshAtAnswer).toBe(0); expect(run.stub.hearingLink()).toBe(false);
+        expect((await nextRequestReadsFresh(run)).status).toBe('own');
+    }
+    // The link's request is refused before the read beside it is sent: that read is never sent, and nothing waits.
+    const client = new SharedAccountReads({ fetchBlob: async () => new Response('blob'),
+        fetchJson: async () => { throw Object.assign(new ServerError('synthetic-private-provider-detail'), { statusCode: 403 }); } } as any);
+    const early = await shareJustUploaded(['own'], { client });
+    expect(early.result.error.code).toBe('permission_denied'); expect(early.reads()).toBe(0);
+    await settle(40); expect(early.reads()).toBe(0); expect(early.freshAtAnswer).toBe(0);
+});
+test('a link answered while the read beside it never answers waits the bound, stops that read, and the read after the link decides', async () => {
+    for (const [after, status] of [['own', 'shared'], ['other-revision', 'changed']] as const) {
+        const run = await shareJustUploaded(['own', after], { stalls: [1], waitMs: 80, linkAnswer: () => settle(40) });
+        expect(run.events).toEqual(['link sent', 'read 1 stalls', 'link answered', 'read 2']);
+        expect(run.result.status).toBe(status);
+        expect(run.result).toEqual((await shareJustUploaded([after], { sent: false })).result);
+        // After the bound, not at once and not at the request's deadline.
+        expect(run.at['read 2'] - run.at['read 1']).toBeGreaterThanOrEqual(40 + 70);
+        expect(run.elapsed).toBeLessThan(600);
+        expect(run.signals[0].aborted).toBe(true); expect(run.signals[1].aborted).toBe(false);
+        expect(run.freshAtAnswer).toBe(0); expect(run.stub.hearingLink()).toBe(false);
+        expect((await nextRequestReadsFresh(run)).status).toBe(after === 'own' ? 'own' : 'foreign');
+    }
+});
+test('a read beside the link that ends as the file\'s own within the bound after the link\'s answer is used; one ending later is stopped and read again', async () => {
+    // Ends 60 ms after the link's answer, inside an 200 ms bound: used, and no further read.
+    let run = await shareJustUploaded(['own'], { readMsOf: { 1: 100 }, waitMs: 200, linkAnswer: () => settle(40) });
+    expect(run.events).toEqual(['link sent', 'link answered', 'read 1']);
+    expect(run.result.status).toBe('shared'); expect(run.reads()).toBe(1);
+    expect(run.result).toEqual((await shareJustUploaded(['own'], { sent: false })).result);
+    expect(run.signals[0].aborted).toBe(false);
+    expect(run.freshAtAnswer).toBe(0);
+    expect((await nextRequestReadsFresh(run)).status).toBe('own');
+    // Ends past a 30 ms bound: stopped, not believed, and the read after the link decides.
+    run = await shareJustUploaded(['own', 'other-revision'], { readMsOf: { 1: 150 }, waitMs: 30, linkAnswer: () => settle(40) });
+    expect(run.result.status).toBe('changed'); expect(run.reads()).toBe(2);
+    expect(run.signals[0].aborted).toBe(true);
+    expect(run.freshAtAnswer).toBe(0);
+    expect((await nextRequestReadsFresh(run)).status).toBe('foreign');
 });
 test('accepted trade: a change made after the read beside the link and before the link\'s answer is not seen before the link is returned', async () => {
     // The read beside the link finds the file whole; someone replaces it before the link answers.

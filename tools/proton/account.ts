@@ -659,7 +659,7 @@ export async function openClient(opened: Awaited<ReturnType<typeof openAccount>>
         featureFlagProvider: { isEnabled: async flag => flag === FeatureFlags.DriveSmallFileUpload } });
     const drawLinkPassword = linkPasswordAhead(sdk, link);
     return { sdk, auth: account.auth, accountReferenceExists: opened.referenceExists(),
-        fresh: <R>(read: () => Promise<R>) => entities.fresh(read), warm: opened.warm, modulusAhead: opened.modulusAhead,
+        fresh: <R>(read: () => Promise<R>, signal?: AbortSignal) => entities.fresh(read, signal), warm: opened.warm, modulusAhead: opened.modulusAhead,
         // Hears of each request that carries a file's bytes, with the host it goes to.
         watchTransfers: (seen?: (host: string) => void) => { http.onTransfer = seen; },
         // Starts the next link's password work (see LinkAhead and linkPreparation).
