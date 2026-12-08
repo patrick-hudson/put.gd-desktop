@@ -348,7 +348,7 @@ private:
         receipt.objectReference = {{"schemaVersion", 1}, {"nonce", reference["nonce"]}, {"url", link}, {"sha256", artifact.sha256}, {"bytes", double(artifact.bytes)}};
         if (provider_ == catboxId) receipt.objectReference["userhash"] = !userhash_.isEmpty();
         if (provider_ == litterboxId) {
-            // Measured from when the request started: the file is gone by then at the latest.
+            // The expiry this upload asked for (1h, 12h, 24h or 72h).
             receipt.objectReference["expiry"] = expiry;
             // Measured from the reply: Litterbox stored the file before it answered, so the link is gone
             // by then at the latest. History shows it as the link's expiry, which can't be renewed.
