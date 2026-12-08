@@ -763,6 +763,128 @@ def _context(value):
     return contextlib.nullcontext(value)
 
 
+class Sweep:
+    """Stands in for proton_links.ts: answers the listing, then revokes the indexes it is sent."""
+
+    def __init__(self, test, links, account=True, complete=True):
+        self.test, self.requests = test, []
+        self.replies = [{'ok': True, 'accountMatches': account, 'complete': complete, 'sharedNodes': len(links),
+                         'unreadable': 0 if complete else 1, 'links': links}]
+        self.pid = 4242
+        self.stdin, self.stdout = self, self
+
+    def __call__(self, command, **options):
+        # While the sweep runs it holds the application's account lock, naming its own process.
+        lock = list(proton.ACCOUNT_LOCKS.glob('*.lock'))
+        self.test.assertEqual(len(lock), 1)
+        self.test.assertIn(self.pid, options['pass_fds'] and [self.pid])
+        return self
+
+    def write(self, text):
+        request = json.loads(text)
+        self.requests.append(request)
+        if 'revoke' in request:
+            self.replies.append({'ok': True, 'results': [{'index': index, 'revoke': 'revoked'} for index in request['revoke']]})
+
+    def flush(self):
+        pass
+
+    def close(self):
+        if None not in self.requests:  # input closed without a revoke list: the script answers no results
+            self.replies.append({'ok': True, 'results': []})
+        self.requests.append(None)
+
+    def readline(self):
+        return json.dumps(self.replies.pop(0)) + '\n' if self.replies else ''
+
+    def poll(self):
+        return 0
+
+    def wait(self, timeout=None):
+        return 0
+
+
+class LinkSweep(LendTest):
+    """The stale-link sweep (#2412). The account is also Patrick's own put.gd destination: only links
+    in lab folders, old enough not to be a running lab's, are revoked, and nothing it keeps holds a link."""
+
+    OLD, YOUNG = '2026-10-01T00:00:00.000Z', (START - datetime.timedelta(hours=11, minutes=58)).isoformat()
+
+    def setUp(self):
+        super().setUp()
+        self.tree = Path(self.layout.root) / 'helper-source'
+        (self.tree / Path(proton.BUN).parent).mkdir(parents=True)
+        (self.tree / 'account.ts').write_text('')
+        (self.tree / proton.BUN).write_text('')
+        locks = mock.patch.object(proton, 'ACCOUNT_LOCKS', Path(self.layout.root) / 'account-locks')
+        locks.start()
+        self.addCleanup(locks.stop)
+        registry = proton.read_registry(self.layout)
+        # Even a profile that selected `put.gd` never makes it a lab folder.
+        registry.update(account='lab@example.invalid', lastCheck={'folderName': 'put.gd'})
+        proton.write_registry(self.layout, registry)
+
+    def sweep(self, fake, **options):
+        return proton.sweep_links(self.layout, 'local_sweeper', 'sweeper', str(self.tree), clock=self.clock,
+                                  heartbeat=False, start=fake, **options)
+
+    def link(self, index, folder, created=OLD, top=True, **extra):
+        return dict(index=index, name=f'file{index}.png', folder=folder, topFolder=top, created=created, **extra)
+
+    def test_only_old_links_in_lab_folders_are_revoked_and_none_is_kept_as_a_link(self):
+        links = [self.link(0, 'put.gd'),                                             # Patrick's own folder
+                 self.link(1, 'putgd-lab-d69-check-2026-10-23T213912Z', url='https://drive.proton.me/urls/SYNTHETIC#key'),
+                 self.link(2, 'putgd-tier1-' + 'a' * 32),
+                 self.link(3, 'putgd-lab-m74-20261029T101500Z', created=self.YOUNG),  # maybe a running lab's
+                 self.link(4, 'putgd-tier1-' + 'b' * 32, top=False),                  # not directly in My files
+                 self.link(5, 'deps1130-20261130064852')]
+        fake = Sweep(self, links)
+        record = self.sweep(fake)
+        self.assertEqual(fake.requests[0], {'reference': 'putgd/proton/lab-d69', 'account': 'lab@example.invalid'})
+        self.assertEqual(fake.requests[1], {'revoke': [1, 2]})
+        self.assertEqual([(link['name'], link['revoke']) for link in record['links']],
+                         [('file1.png', 'revoked'), ('file2.png', 'revoked'), ('file3.png', 'kept')])
+        self.assertEqual((record['revoked'], record['outsideLabFolders'], record['failed']), (2, 3, 0))
+        self.assertEqual(record['labFolders'], list(proton.LAB_FOLDERS))
+        text = self.layout.registry.read_text()
+        self.assertNotIn('https://', text)
+        self.assertEqual(list(proton.ACCOUNT_LOCKS.iterdir()), [])
+        self.assertEqual(sorted(path.name for path in self.tree.iterdir()), ['account.ts', 'node_modules'])
+        self.assertEqual(self.lock().status()['state'], 'free')
+        self.assertFalse(proton.sweep_due(proton.read_registry(self.layout), self.clock))
+        with self.assertRaises(proton.LabFailure):
+            self.sweep(Sweep(self, links), older_than=1)
+
+    def test_another_account_revokes_nothing_and_an_incomplete_list_is_not_a_clean_sweep(self):
+        other = Sweep(self, [self.link(0, 'putgd-lab-d69-check-2026-10-23T213912Z')], account=False)
+        with self.assertRaises(proton.LabFailure):
+            self.sweep(other)
+        self.assertFalse([request for request in other.requests if request and 'revoke' in request])
+        self.assertTrue(proton.sweep_due(proton.read_registry(self.layout), self.clock))
+        # What could be read is still swept, but a list with unreadable items never counts as clean.
+        with self.assertRaises(proton.LabFailure):
+            self.sweep(Sweep(self, [self.link(0, 'putgd-lab-d69-check-2026-10-23T213912Z')], complete=False))
+        self.assertTrue(proton.sweep_due(proton.read_registry(self.layout), self.clock))
+        listed = Sweep(self, [self.link(0, 'putgd-lab-d69-check-2026-10-23T213912Z')])
+        self.sweep(listed, revoke=False)
+        self.assertFalse([request for request in listed.requests if request and 'revoke' in request])
+        self.assertTrue(proton.sweep_due(proton.read_registry(self.layout), self.clock))
+
+    def test_a_sweep_process_that_does_not_exit_keeps_the_lock_held_and_blocked(self):
+        hung = Sweep(self, [])
+        hung.pid = os.getpid()  # a process that is still alive
+        hung.wait = mock.Mock(side_effect=subprocess.TimeoutExpired('bun', proton.SWEEP_SECONDS))
+        with self.assertRaises(proton.SweepLeftRunning):
+            self.sweep(hung)
+        state = self.lock().status()
+        self.assertEqual(state['lock']['session'], 'local_sweeper')
+        self.assertIn(proton.SWEEP_RUNNING, state['blocked'])
+        self.assertEqual(len(list(proton.ACCOUNT_LOCKS.glob('*.lock'))), 1)  # still naming that process
+        # Not even the same session may use the session again while that process lives.
+        with self.assertRaisesRegex(proton.LabFailure, 'still running'):
+            self.lend(session='local_sweeper')
+
+
 class CommandLine(LendTest):
     def test_lend_takes_its_options_anywhere_and_the_test_command_after_the_separator(self):
         seen = {}

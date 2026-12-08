@@ -14,12 +14,18 @@ folder against it, uploads one synthetic PNG privately through the editor, then
 creates, inspects and revokes that upload's own link. It writes proton-smoke.json (nonsecret: names, IDs, states,
 no URLs) into the run, and quits the guest's put.gd. Proton files cannot be
 deleted through put.gd, so the folder and its one file stay for manual removal.
+
+Once a link is asked for it may exist, whatever its outcome says, so every way out of the run
+(a failed step, an unknown outcome, TERM or HUP) inspects it and revokes it. One that can't be
+settled stays `linkPending` in proton-smoke.json for --revoke HISTORY_ID, and the builder's
+proton_lab.py sweep-links revokes it after LINK_AGE_HOURS in any case (#2412).
 """
 import datetime
 import importlib.util
 import json
 import os
 from pathlib import Path
+import signal
 import sys
 import time
 
@@ -174,17 +180,33 @@ PY
         return kept
 
     def links(self, hold=None):
-        created = self.expect(self.sharing('history.share'), 'shared')
-        inspected = self.expect(self.sharing('history.inspectLink'), 'shared')
-        if hold:
-            self.hold(hold, 'before-revoke')  # frame the live link and its share page
-        revoked = self.expect(self.sharing('history.revokeLink'), 'revoked')
+        self.result['linkPending'] = True  # written with the next step, before the link is asked for
+        try:
+            created = self.expect(self.sharing('history.share'), 'shared')
+            inspected = self.expect(self.sharing('history.inspectLink'), 'shared')
+            if hold:
+                self.hold(hold, 'before-revoke')  # frame the live link and its share page
+            revoked = self.expect(self.sharing('history.revokeLink'), 'revoked')
+        except BaseException:
+            self.settle_link()
+            raise
+        self.result['linkPending'] = False
         if hold:
             self.hold(hold, 'after-revoke')  # frame the revoked state
         detail = self.cli('history.detail', {'id': self.result['historyId']})
         self.step('detail', detail={key: detail.get(key) for key in ('remoteStatus', 'shareStatus', 'shareExpiresAt',
                                                                       'uploadStatus')})
         self.result['links'] = {'created': scrub(created), 'inspected': scrub(inspected), 'revoked': scrub(revoked)}
+
+    def settle_link(self):
+        """After a failure or a stop between asking for the link and its revoke: inspect it and revoke
+        it if it exists. A link this can't settle stays `linkPending` for --revoke or the sweep."""
+        try:
+            self.revoke(self.result['historyId'])
+            self.result['linkPending'] = False
+            self.step('link_settled')
+        except BaseException as error:  # noqa: BLE001 - the first failure is the run's; this one is recorded
+            self.step('link_left', reason=type(error).__name__, historyId=self.result['historyId'])
 
     def expect(self, outcome, status):
         if outcome.get('status') != status:
@@ -196,10 +218,14 @@ PY
         """Finish an earlier run (lend --guest-reference gives back its keychain name): inspect its link,
         which an interrupted create leaves unknown, then revoke it if it exists."""
         self.result['historyId'] = history_id
+        # A sharing operation still running refuses another: wait for it to end first.
+        self.wait(lambda: self.cli('history.detail', {'id': history_id}).get('shareStatus') != 'pending',
+                  lambda value: value, 'the pending sharing operation')
         inspected = self.sharing('history.inspectLink')
         if inspected.get('status') == 'shared':
             self.expect(self.sharing('history.revokeLink'), 'revoked')
-        elif inspected.get('state') != 'completed' or inspected.get('status') == 'unknown':
+        elif inspected.get('state') != 'completed' or inspected.get('status') not in ('private', 'revoked'):
+            # Only a link known to be gone is settled; anything else (unknown, failed, changed) may still be public.
             raise lab.LabError('The link could not be settled: ' + json.dumps(inspected))
         detail = self.cli('history.detail', {'id': history_id})
         self.step('detail', detail={key: detail.get(key) for key in ('shareStatus', 'uploadStatus')})
@@ -274,6 +300,12 @@ def main():
         print('Run through proton_lab.py lend, which provides PUTGD_LAB_RUN and PUTGD_LAB_PROTON_REFERENCE')
         return 2
     smoke = Smoke(run, reference)
+
+    def stopped(number, frame):
+        raise lab.LabError('stopped by signal ' + signal.Signals(number).name)
+    # A lend's runner or the nightly's worker ends the run with TERM: the link is settled first.
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, stopped)
     revoke = sys.argv[sys.argv.index('--revoke') + 1] if '--revoke' in sys.argv[1:-1] else None
     try:
         if revoke:
