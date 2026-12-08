@@ -489,9 +489,8 @@ process per request ([imgur.md](../user/imgur.md)).
 - **Transport.** Chromium-family browsers are driven over `--remote-debugging-pipe` (the DevTools
   protocol on fds 3 and 4, NUL-delimited; no port). Firefox is driven over WebDriver BiDi on the
   loopback port it picks (`--remote-debugging-port=0`, read from its stderr) through a small
-  RFC 6455 client in the worker. The browser starts headless, in its own process group, with
-  `PR_SET_PDEATHSIG`. A guardian child kills the whole group when the worker ends, however it ends.
-  The group is killed while its first process is still unreaped, so its ID can't have been reused.
+  RFC 6455 client in the worker. The browser starts headless; how its processes are ended is
+  under **Ending a browser** below.
 - **Page.** A preload hook reports each call Imgur's page makes to `/3/album`, `/3/upload/checkcaptcha`
   and `/3/upload`, as it starts and with its answer. Every request outside Imgur's https hosts is
   refused (reCAPTCHA's hosts only in a visible window; none in the sign-in window, where a person
@@ -520,19 +519,38 @@ process per request ([imgur.md](../user/imgur.md)).
   it (`imgur::defaultBrowser`): the first valid, installed application that `[Default
   Applications]` names for `x-scheme-handler/https`, then `http`, reading `mimeapps.list` files
   in XDG order with the desktop's own `<desktop>-mimeapps.list` first. With no valid default,
-  Automatic uses the usual order. A default that is Firefox from Flathub resolves to that
-  Flatpak. It then looks on `PATH` for Chromium, Chrome, Brave, Edge, Vivaldi, then Firefox and
+  Automatic uses the usual order. A default that is a browser from Flathub that put.gd drives
+  resolves to that Flatpak. It then looks on `PATH` for Chromium, Chrome, Brave, Edge, Vivaldi, then Firefox and
   Firefox ESR. When the browser Automatic picked won't start, the worker tries the next one. Every
   browser runs with put.gd's own profile, never the user's. A distribution wrapper script that only execs a Snap (Ubuntu's
   `/usr/bin/firefox` and `/usr/bin/chromium-browser`) is resolved to that Snap
   (`imgur::snapBehindWrapper`), on `PATH` and as a chosen program path alike. A Flatpak export
-  found on `PATH` is skipped. Firefox from Flathub (`org.mozilla.firefox`) comes last: put.gd
-  asks `flatpak info` for its installation and `flatpak info --show-permissions` for network
-  access (BiDi's loopback port is reachable from the sandbox only with it), and starts it with
-  `flatpak run --user`, `--system` or `--installation=<name>`. A chosen `…/exports/bin/<id>`
-  launcher is accepted only for that Firefox. Chromium-family Flatpaks are not supported yet.
-- **Folders.** A Snap's profile and staged files live under `~/snap/<snap>/common/putgd/`, a
-  Flatpak Firefox's under `~/.var/app/org.mozilla.firefox/putgd/`, and any other browser's
+  found on `PATH` is skipped. Flatpaks come last (`imgur::flatpakBrowsers`), in the same order:
+  `org.chromium.Chromium`, `com.google.Chrome`, `com.brave.Browser`, `com.microsoft.Edge`,
+  `com.vivaldi.Vivaldi`, then `org.mozilla.firefox`. For each, put.gd asks `flatpak info` for its
+  installation, `flatpak info --show-permissions` for network access (without it the sandbox
+  reaches neither Imgur nor Firefox's loopback BiDi port) and `flatpak info --show-location` for
+  its exported `<installation>/exports/bin/<id>` launcher, and starts it with `flatpak run
+  --user`, `--system` or `--installation=<name>`. `flatpak run` hands fds 3 and 4 through to a
+  Chromium-family Flatpak, so it uses the same DevTools pipe as a native one and opens no port.
+  A Flatpak is reported (`detectBrowsers`) and saved by its launcher, and a chosen launcher is
+  accepted only for those six.
+- **Ending a browser.** The browser runs in its guardian's process group: the worker forks the
+  guardian first, as the group's leader, and the browser joins that group before it runs. A
+  group's number can't be handed out again while any process is in it, so the guardian's
+  signals reach only the browser's processes. The worker asks the browser to close and waits up
+  to 1.5 s for its first process to exit; if it hasn't, the worker sends the group SIGTERM and
+  waits up to another 2 s. Then it sends the group SIGKILL, which ends the guardian too. The
+  browser's first process gets a SIGKILL parent-death signal (`PR_SET_PDEATHSIG`), except a
+  Flatpak Chromium's (below). If the worker dies first, the guardian (its pipe closed without the worker's
+  "done" byte) sends SIGTERM to its group, waits 2 s, then sends SIGKILL. A Flatpak Chromium
+  gets no SIGKILL parent-death signal: its first process is bwrap, and a hard kill there would
+  leave the sandbox its zygote got from the Flatpak portal running. When the worker dies, the
+  pipe closes and the browser closes itself. A tab the worker opens (Vivaldi starts with no page)
+  is sent to about:blank before anything else, because Vivaldi answers nothing on it until it
+  navigates.
+- **Folders.** A Snap's profile and staged files live under `~/snap/<snap>/common/putgd/`,
+  a Flatpak's under `~/.var/app/<id>/putgd/`, and any other browser's
   signed-in profile under `<data home>/putgd/imgur/<profile id>/<browser kind>`, each 0700. A
   `putgd` folder that is a link is refused. Sign out (`signOut`) deletes every sign-in folder for
   the destination, whichever browser made it and whether or not it is still installed, and never

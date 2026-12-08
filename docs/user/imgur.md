@@ -27,7 +27,8 @@ With **Browser** set to **Automatic** (the default), put.gd uses your desktop's 
 browser when it can drive it: the browser `mimeapps.list` names for `https` links (then `http`)
 under `[Default Applications]`, your desktop's own list first. Otherwise it uses the first of
 these it finds: Chromium, Google Chrome, Brave, Microsoft Edge, Vivaldi, then Firefox (Firefox
-ESR too), from your distribution's packages or a Snap, and then Firefox installed with Flatpak.
+ESR too), from your distribution's packages or a Snap, and then the same browsers installed with
+Flatpak, in the same order.
 If the browser it picked won't start, Automatic tries the next one. Whichever it uses, it runs
 with put.gd's own profile. Chromium-family browsers are a little faster. You can choose one, or
 set the browser's program path, under **Upload with** in the Imgur panel. **Check browser** says
@@ -45,17 +46,17 @@ browser found."
   chose it as the browser's program.
 - Snap browsers can't read hidden folders, so put.gd keeps their profile and a copy of the image
   under `~/snap/<browser>/common/putgd/`.
-- **Firefox from Flathub** (`org.mozilla.firefox`) works when its sandbox has network access,
-  which it has unless you turned it off. put.gd asks `flatpak info` which installation it is in and
+- **Browsers from Flathub** work when their sandbox has network access, which they have unless
+  you turned it off: Chromium (`org.chromium.Chromium`), Google Chrome (`com.google.Chrome`), Brave
+  (`com.brave.Browser`), Microsoft Edge (`com.microsoft.Edge`), Vivaldi (`com.vivaldi.Vivaldi`) and
+  Firefox (`org.mozilla.firefox`). put.gd asks `flatpak info` which installation each is in and
   starts it with `flatpak run --user` or `flatpak run --system`. Its profile and the copy of the
-  image go under `~/.var/app/org.mozilla.firefox/putgd/`. When it is your default browser,
-  Automatic uses it. You can also choose its launcher
-  (`…/exports/bin/org.mozilla.firefox`) as the browser's program. Chromium-family browsers
-  installed with Flatpak are not supported yet.
+  image go under `~/.var/app/<id>/putgd/`, for example `~/.var/app/org.chromium.Chromium/putgd/`.
+  When one is your default browser, Automatic uses it. **Upload with** lists each one, and you
+  can also choose its launcher (`…/exports/bin/<id>`) as the browser's program.
 - Fedora Atomic desktops (Silverblue, Kinoite, Aurora, Bazzite) ship Firefox as a Flatpak, and
-  put.gd uses it. To use a Chromium-family browser there, layer it into the system image (for
-  example `rpm-ostree install chromium`); a browser inside a toolbox or distrobox isn't on
-  put.gd's path.
+  put.gd uses it. A Chromium-family browser from Flathub works there too. A browser inside a
+  toolbox or distrobox isn't on put.gd's path.
 - With **no** supported browser installed, an upload fails with `imgur_browser_missing`, and
   put.gd hands it to you: it opens imgur.com/upload in your default browser and, when it can,
   copies the image, so you can paste it there.
