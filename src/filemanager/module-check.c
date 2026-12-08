@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #define CHECK(condition, ...) do { if(!(condition)) { fprintf(stderr, "FAIL: " __VA_ARGS__); fputc('\n', stderr); return 1; } } while(0)
@@ -91,11 +92,38 @@ int main(int argc, char **argv) {
   CHECK(!g_strcmp0(only, "PutgdMenu::Upload"), "with the marker: %u items, first %s", g_list_length(hidden), only);
   g_free(only);
   g_list_free_full(hidden, g_object_unref);
-  CHECK(unlink(marker) == 0 && rmdir(folder) == 0, "cannot remove %s", marker);
+  CHECK(unlink(marker) == 0, "cannot remove %s", marker);
+  // An image host's marker: Upload with put.gd only for a selection of the types it lists.
+  char *images = g_build_filename(data_home, PUTGD_FM_IMAGES_ONLY, NULL);
+  CHECK(g_file_set_contents(images, "png\njp*\n", -1, NULL), "cannot write %s", images);
+  GList *mixed = fm_menu_provider_get_file_items(provider, files);
+  char *first = NULL;
+  if(g_list_length(mixed) == 1) g_object_get(mixed->data, "name", &first, NULL);
+  CHECK(!g_strcmp0(first, "PutgdMenu::UploadEncrypted"), "other files with the images-only marker: %u items, first %s", g_list_length(mixed), first);
+  g_free(first);
+  g_list_free_full(mixed, g_object_unref);
+  GList *pictures = g_list_append(g_list_append(NULL, check_file("file:///tmp/a.PNG", NULL)), check_file("recent:///b", "file:///tmp/b%20c.jpeg"));
+  GList *offered = fm_menu_provider_get_file_items(provider, pictures);
+  CHECK(g_list_length(offered) == 2, "images with the images-only marker: %u items", g_list_length(offered));
+  g_list_free_full(offered, g_object_unref);
+  g_list_free_full(pictures, g_object_unref);
+  // A local folder passes the images-only marker: the resident checks the files inside it (CodeRabbit).
+  char *album = g_build_filename(data_home, "pictures-folder", NULL), *album_uri = g_filename_to_uri(album, NULL, NULL);
+  CHECK(mkdir(album, 0700) == 0 && album_uri, "cannot make %s", album);
+  GList *folders = g_list_append(NULL, check_file(album_uri, NULL));
+  GList *for_folder = fm_menu_provider_get_file_items(provider, folders);
+  CHECK(g_list_length(for_folder) == 2, "a folder with the images-only marker: %u items", g_list_length(for_folder));
+  g_list_free_full(for_folder, g_object_unref);
+  g_list_free_full(folders, g_object_unref);
+  CHECK(rmdir(album) == 0, "cannot remove %s", album);
+  g_free(album_uri);
+  g_free(album);
+  CHECK(unlink(images) == 0 && rmdir(folder) == 0, "cannot remove %s", images);
+  g_free(images);
   char *parent = g_path_get_dirname(folder);
   CHECK(rmdir(parent) == 0 && rmdir(data_home) == 0, "cannot remove %s", parent);
   g_free(parent); g_free(folder); g_free(marker);
-  printf("{\"type\":\"%s\",\"items\":[%s],\"activated\":%s,\"hidesEncrypted\":true}\n", g_type_name(types[0]), json->str,
+  printf("{\"type\":\"%s\",\"items\":[%s],\"activated\":%s,\"hidesEncrypted\":true,\"imagesOnly\":true}\n", g_type_name(types[0]), json->str,
          activate == 1 ? "\"plain\"" : activate == 2 ? "\"encrypted\"" : "null");
   g_string_free(json, TRUE);
   g_list_free_full(items, g_object_unref);

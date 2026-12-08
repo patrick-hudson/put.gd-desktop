@@ -431,7 +431,16 @@ QJsonObject DiagnosticsBundles::build(const Context& context,const BundleRequest
   Error lookup;auto op=store.operation(request.operationId,&lookup);if(lookup){error=lookup;return {};}
   const auto created=QDateTime::fromString(op.created,Qt::ISODateWithMs);
   from=(created.isValid()?created:now).addSecs(-600);
+  // A part of a split request (image-only council 2026-12-08): the package names every part, and its log window covers
+  // them all (Sol A8). A sibling no longer in History is left out.
+  const auto parts=op.request.value("parts").toArray();
   operations.append(std::move(op));
+  for(const auto& value:parts){
+   const auto id=value.toString();if(id.isEmpty()||id==request.operationId)continue;
+   Error missing;auto sibling=store.operation(id,&missing);if(missing)continue;
+   if(const auto when=QDateTime::fromString(sibling.created,Qt::ISODateWithMs);when.isValid()&&when.addSecs(-600)<from)from=when.addSecs(-600);
+   operations.append(std::move(sibling));
+  }
  }else {
   Error query;operations=store.operationsSince(iso(from),{"failed","partial","interrupted"},maximumOperations,&query);if(query){error=query;return {};}
  }
@@ -466,8 +475,9 @@ QJsonObject DiagnosticsBundles::build(const Context& context,const BundleRequest
  QHash<QString,QByteArray> contents;
  for(const auto& name:std::as_const(files))contents.insert(name,readBounded(logs.filePath(name),64LL*1024*1024));
  if(!request.operationId.isEmpty()) {
-  QString last;const auto needle="\"operationId\":\""+request.operationId.toUtf8()+"\"";
-  for(const auto& name:std::as_const(files))for(const auto& line:contents.value(name).split('\n'))if(line.contains(needle)){const auto time=QJsonDocument::fromJson(line).object()["time"].toString();if(time>last)last=time;}
+  QString last;QList<QByteArray> needles;for(const auto& op:std::as_const(operations))needles.append("\"operationId\":\""+op.id.toUtf8()+"\"");
+  const auto mentions=[&needles](const QByteArray& line){for(const auto& needle:needles)if(line.contains(needle))return true;return false;};
+  for(const auto& name:std::as_const(files))for(const auto& line:contents.value(name).split('\n'))if(mentions(line)){const auto time=QJsonDocument::fromJson(line).object()["time"].toString();if(time>last)last=time;}
   const auto end=QDateTime::fromString(last,Qt::ISODateWithMs);
   to=end.isValid()?qMin(now,end.addSecs(600)):now;
  }

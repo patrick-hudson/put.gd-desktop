@@ -2,6 +2,7 @@
 #include "ByteSize.h"
 #include "StorageProvider.h"
 #include "EncryptedForms.h"
+#include "ImageTypes.h"
 #include <QJsonArray>
 #include <QJsonObject>
 #include <algorithm>

@@ -129,6 +129,7 @@ CONTROLS = {
     'trayQuit': 'Quit put.gd', 'trayRegionEncrypted': 'Capture region (encrypted)',
     'trayUploadFiles': 'Upload files…', 'trayUploadEncryptedFiles': 'Upload encrypted files…',
     'trayAlbum': 'Make an album', 'trayAlbumImages': 'Album from images…',
+    'trayAlbumHost': 'Add host for albums…',
 }
 
 

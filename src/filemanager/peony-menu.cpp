@@ -7,6 +7,8 @@
 // symbol is used. QT_NO_VERSION_TAGGING drops the reference a linked QtCore would satisfy.
 // #2136: the encrypted action is left out while the resident's marker exists, one
 // access() per menu (encrypted-entry.h).
+#include <QUrl>
+#include <QFileInfo>
 #include "encrypted-entry.h"
 #include <menu-plugin-iface.h>
 #include <QAction>
@@ -14,6 +16,8 @@
 #include <QObject>
 #include <QProcess>
 #include <cstdlib>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <unistd.h>
 
@@ -24,6 +28,23 @@ bool encryptedHidden() {
   const char *data=std::getenv("XDG_DATA_HOME"), *home=std::getenv("HOME");
   const std::string base=data && data[0] == '/' ? std::string(data) : std::string(home ? home : "") + "/.local/share";
   return access((base + "/" PUTGD_FM_ENCRYPTED_HIDDEN).c_str(), F_OK) == 0;
+}
+
+// The image host's marker (PUTGD_FM_IMAGES_ONLY): whether Upload with put.gd takes every selected item.
+bool plainTakes(const QStringList &selection) {
+  const char *data=std::getenv("XDG_DATA_HOME"), *home=std::getenv("HOME");
+  const std::string base=data && data[0] == '/' ? std::string(data) : std::string(home ? home : "") + "/.local/share";
+  std::ifstream marker(base + "/" PUTGD_FM_IMAGES_ONLY);
+  if(!marker) return true;
+  std::string list((std::istreambuf_iterator<char>(marker)), std::istreambuf_iterator<char>());
+  if(list.size() >= 4096) return true;
+  for(const auto &uri : selection) {
+    // A local folder passes: in "Upload each file" mode its files may all be images; the resident checks them.
+    const QUrl url(uri);const QString local=url.isLocalFile()?url.toLocalFile():uri.startsWith(QLatin1Char('/'))?uri:QString();
+    if(!local.isEmpty() && QFileInfo(local).isDir()) continue;
+    if(!putgd_fm_takes(list.c_str(), uri.toUtf8().constData())) return false;
+  }
+  return true;
 }
 
 class PutgdPeonyMenu : public QObject, public Peony::MenuPluginInterface {
@@ -50,7 +71,8 @@ public:
       });
       return item;
     };
-    QList<QAction *> actions{action(QStringLiteral("Upload with put.gd"), {QStringLiteral("--upload")})};
+    QList<QAction *> actions;
+    if(plainTakes(selection)) actions << action(QStringLiteral("Upload with put.gd"), {QStringLiteral("--upload")});
     if(!encryptedHidden()) actions << action(QStringLiteral("Upload encrypted with put.gd"), {QStringLiteral("--upload"), QStringLiteral("--encrypt")});
     return actions;
   }

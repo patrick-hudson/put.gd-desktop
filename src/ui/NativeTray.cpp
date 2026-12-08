@@ -206,7 +206,7 @@ public:
  void aboutToShow(){answeringAboutToShow_=true;emit q_->menuAboutToShow();answeringAboutToShow_=false;}
  void menuShowing(){emit q_->menuShown(false);}
  void setActivity(const QColor& color,const QString& description,int percent,int recording,const QString& title,IconArt::TrayGlyph glyph,bool done);
- void notify(const QString& title, const QString& message, bool warning, const QUrl& link, const QList<NotificationAction>& actions);
+ void notify(const QString& title, const QString& message, bool warning, const QUrl& link, const QList<NotificationAction>& actions, std::function<void()> undelivered);
  // The update entry's label, empty while it is hidden, and the layout revision
  // that changes with it.
  uint menuRevision() const { return menuRevision_; }
@@ -498,10 +498,11 @@ int NativeTray::notificationTimeoutMs(const QString& server,bool actions) {
  if(!actions||server=="gnome-shell"||server=="Plasma")return 10000;
  return 0;
 }
-void NativeTrayPrivate::notify(const QString& title, const QString& message, bool warning, const QUrl& link, const QList<NotificationAction>& actions) {
+void NativeTrayPrivate::notify(const QString& title, const QString& message, bool warning, const QUrl& link, const QList<NotificationAction>& actions, std::function<void()> undelivered) {
  // Notifications don't need a tray (#1105): GNOME without a StatusNotifier
  // extension has none, and a file-manager upload's result must still show.
- if (notificationsInFlight_ >= 8) return;
+ // Too many unanswered already: a notice that must not be lost is said another way (Sol A7).
+ if (notificationsInFlight_ >= 8) { if (undelivered) QTimer::singleShot(0, q_, undelivered); return; }
  auto call = QDBusMessage::createMethodCall(notificationService, notificationPath, notificationService, "Notify");
  QVariantMap hints{{"urgency", QVariant::fromValue(static_cast<uchar>(warning ? 2 : 1))}, {"desktop-entry", "putgd"}};
  // Critical until seen; transient only where the server would restore it after a restart (#1298).
@@ -509,6 +510,8 @@ void NativeTrayPrivate::notify(const QString& title, const QString& message, boo
  QStringList names=link.isEmpty()?QStringList{}:QStringList{"default","Open in browser"};
  QHash<QString,QString> values;
  for(const auto& action:actions)if(action.key!="default"){names<<action.key<<action.label;values.insert(action.key,action.value);}
+ // A click on a notification without a link does what its onClick button does.
+ if(link.isEmpty())for(const auto& action:actions)if(action.onClick&&action.key!="default"){names<<"default"<<action.label;values.insert("default",action.key+'\n'+action.value);break;}
  const int timeout=NativeTray::notificationTimeoutMs(notificationServer_,!values.isEmpty());
  // Cinnamon removes an app's non-resident notifications as soon as one of its
  // windows takes focus, buttons and all; a resident one stays until used (#151).
@@ -519,9 +522,11 @@ void NativeTrayPrivate::notify(const QString& title, const QString& message, boo
  const auto generation=notificationGeneration_;
  const auto serial=++notifySerial_;const auto summary=title.left(512);
  auto* pending = new QDBusPendingCallWatcher(bus_.asyncCall(call, callTimeoutMs), this);
- connect(pending, &QDBusPendingCallWatcher::finished, this, [this,generation,serial,summary,link,values,resident](QDBusPendingCallWatcher* p) {
+ connect(pending, &QDBusPendingCallWatcher::finished, this, [this,generation,serial,summary,link,values,resident,undelivered](QDBusPendingCallWatcher* p) {
   const QDBusPendingReply<uint> result=*p;
   --notificationsInFlight_; p->deleteLater();
+  // No notification server on the bus: the caller may say it another way.
+  if(undelivered&&result.isError()){const auto type=p->error().type();if(type==QDBusError::ServiceUnknown||type==QDBusError::UnknownObject||type==QDBusError::UnknownInterface||type==QDBusError::UnknownMethod||type==QDBusError::NoReply||type==QDBusError::Timeout||type==QDBusError::TimedOut)undelivered();}
   // closeNotifications() ran before this id was known: it is closed now.
   const bool late=generation==notificationGeneration_&&serial<=closeThrough_;
   if(late&&arriving_>0)--arriving_;
@@ -606,10 +611,12 @@ void NativeTrayPrivate::closeNotification(uint id) {
 void NativeTrayPrivate::notificationActivated(uint id,const QString& action) {
  // A button or a click on the body uses a resident notification up, and its token with it.
  closeNotification(id);const auto token=notificationTokens_.take(id);
- if(action!="default"&&notificationActions_.value(id).contains(action)) {
-  const auto value=notificationActions_.take(id).value(action);notificationLinks_.remove(id);
-  QTimer::singleShot(0,q_,[guard=QPointer<NativeTray>(q_),action,value,token] {
-   if(guard)emit guard->notificationAction(action,value,token);
+ if(notificationActions_.value(id).contains(action)) {
+  auto value=notificationActions_.take(id).value(action);notificationLinks_.remove(id);
+  // The body's click, as its onClick button.
+  auto key=action;if(action=="default"){key=value.section('\n',0,0);value=value.section('\n',1);}
+  QTimer::singleShot(0,q_,[guard=QPointer<NativeTray>(q_),key,value,token] {
+   if(guard)emit guard->notificationAction(key,value,token);
   });
   return;
  }
@@ -842,7 +849,7 @@ void NativeTrayPrivate::setMenu(const traymenu::State& state) {
 void NativeTrayPrivate::setUpdateLabel(const QString& label) {
  auto state=menuState_;state.update=label;setMenu(state);
 }
-void NativeTray::notify(const QString& title, const QString& message, bool warning, const QUrl& link, const QList<NotificationAction>& actions) { d_->notify(title, message, warning, link, actions); }
+void NativeTray::notify(const QString& title, const QString& message, bool warning, const QUrl& link, const QList<NotificationAction>& actions, std::function<void()> undelivered) { d_->notify(title, message, warning, link, actions, std::move(undelivered)); }
 int NativeTray::closeNotifications(std::function<void()> gone) { return d_->closeNotifications(std::move(gone)); }
 }
 #include "NativeTray.moc"

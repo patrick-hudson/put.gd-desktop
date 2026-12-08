@@ -1,0 +1,39 @@
+#pragma once
+#include <QString>
+#include <QStringList>
+#include <utility>
+namespace putgd::destinationrules {
+// Every image type put.gd knows: what an uploader set to take Images only takes (HttpUploaderProvider),
+// and what "images" means where a destination's accepted types are named (FileUploads::typePhrase).
+// Qt Core only, so the core-only provider rules can use it.
+inline QStringList imageTypes() {
+    return {QStringLiteral("png"), QStringLiteral("apng"), QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("gif"), QStringLiteral("webp"),
+            QStringLiteral("avif"), QStringLiteral("bmp"), QStringLiteral("tif"), QStringLiteral("tiff"), QStringLiteral("heic"), QStringLiteral("heif"),
+            QStringLiteral("jxl"), QStringLiteral("ico"), QStringLiteral("svg")};
+}
+// The type phrase T for a destination that takes only some types, from its accepted types: png and apng
+// read "PNG", jpg and jpeg "JPEG" ("PNG, JPEG and GIF" for Imgur), and "images" when every image type
+// put.gd knows is accepted (an uploader set to Images only). Empty for no list. The resident's notices
+// (FileUploads) and Settings' Other uploads card both say it, so it lives here.
+inline QString typePhrase(const QStringList& acceptedTypes) {
+    if (acceptedTypes.isEmpty()) return {};
+    QStringList lower;
+    for (const auto& type : acceptedTypes) lower.append(type.toLower());
+    bool everyImage = true;
+    for (const auto& type : imageTypes()) everyImage &= lower.contains(type);
+    if (everyImage) return QStringLiteral("images");
+    QStringList names;
+    for (const auto& type : std::as_const(lower)) {
+        const auto name = type == QLatin1String("png") || type == QLatin1String("apng") ? QStringLiteral("PNG")
+                        : type == QLatin1String("jpg") || type == QLatin1String("jpeg") ? QStringLiteral("JPEG") : type.toUpper();
+        if (!names.contains(name)) names.append(name);
+    }
+    if (names.size() < 2) return names.value(0);
+    const auto last = names.takeLast();
+    return names.join(QStringLiteral(", ")) + QStringLiteral(" and ") + last;
+}
+// R, the recovery sentence: "Choose where other uploads go in Destinations → Imgur, then upload again."
+inline QString otherUploadsRecovery(const QString& name) {
+    return QStringLiteral("Choose where other uploads go in Destinations → %1, then upload again.").arg(name.left(120));
+}
+}

@@ -508,10 +508,13 @@ private slots:
   QCOMPARE(qdbus_cast<WireLayout>(copySources.children.at(0).variant()).props["label"].toString(), QString("Copy text from region"));
   QCOMPARE(qdbus_cast<WireLayout>(copySources.children.at(1).variant()).id, 51);
   QCOMPARE(qdbus_cast<WireLayout>(copySources.children.at(1).variant()).props["label"].toString(), QString("Copy image from region"));
-  // Files & albums (#60): Upload files (#54), conditional Upload encrypted files (#55), separator (#62), Make an album (#56), Album from images (#57).
+  // Files & albums (#60): Upload files (#54), conditional Upload encrypted files (#55), separator (#62), Make an album (#56), Album from images (#57),
+  // and the conditional Add host for albums… (#63), hidden while a destination can show albums.
   const auto filesAlbums = qdbus_cast<WireLayout>(layout.children.at(9).variant());
   QCOMPARE(filesAlbums.id, 60); QCOMPARE(filesAlbums.props["children-display"].toString(), QString("submenu"));
-  QCOMPARE(filesAlbums.children.size(), 5);
+  QCOMPARE(filesAlbums.children.size(), 6);
+  QCOMPARE(qdbus_cast<WireLayout>(filesAlbums.children.at(5).variant()).id, 63);
+  QVERIFY(!qdbus_cast<WireLayout>(filesAlbums.children.at(5).variant()).props["visible"].toBool());
   QCOMPARE(qdbus_cast<WireLayout>(filesAlbums.children.at(0).variant()).id, 54);
   QCOMPARE(qdbus_cast<WireLayout>(filesAlbums.children.at(0).variant()).props["label"].toString(), QString("Upload files…"));
   QCOMPARE(qdbus_cast<WireLayout>(filesAlbums.children.at(1).variant()).id, 55);
@@ -530,10 +533,14 @@ private slots:
    QCOMPARE(qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{56,QString("label")}).arguments().first()).variant().toString(),QString("Continue album (4)"));
    // No destination can show an album (only Catbox, say): an unfinished one still opens, a new one can't start.
    state.albumsAvailable=false;tray.setMenu(state);
-   QVERIFY(traymenu::shown(56,state).enabled);QVERIFY(traymenu::shown(57,state).enabled);
+   QVERIFY(traymenu::shown(56,state).enabled);QVERIFY(traymenu::shown(57,state).enabled);QVERIFY(!traymenu::shown(63,state).visible);
    state.albumItems=0;tray.setMenu(state);
    QVERIFY(!traymenu::shown(56,state).enabled);QVERIFY(!traymenu::shown(57,state).enabled);
    QCOMPARE(qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{56,QString("enabled")}).arguments().first()).variant().toBool(),false);
+   // Under them, the one row that leads to a fix: Destinations (council 2026-12-08).
+   QVERIFY(qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{63,QString("visible")}).arguments().first()).variant().toBool());
+   QCOMPARE(qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{63,QString("label")}).arguments().first()).variant().toString(),QString("Add host for albums…"));
+   QVERIFY(traymenu::dispatches(63,state));QCOMPARE(traymenu::action(63),QString("album-host"));
    tray.setMenu({});}
   // The capture delay is a radio group one level down, None chosen until told otherwise.
   const auto delay = qdbus_cast<WireLayout>(layout.children.at(11).variant());
@@ -568,13 +575,15 @@ private slots:
   // Upload encrypted files… and Capture region (encrypted) while hidden start nothing.
   QCOMPARE(click(50).type(), QDBusMessage::ReplyMessage);
   QCOMPARE(click(55).type(), QDBusMessage::ReplyMessage);
+  // Add host for albums… is hidden while a destination can show albums, and starts nothing.
+  QCOMPARE(click(63).type(), QDBusMessage::ReplyMessage);
   QCOMPARE(click(1, "hovered").type(), QDBusMessage::ReplyMessage); QCOMPARE(click(99).type(), QDBusMessage::ErrorMessage);
   // Retired rows keep their IDs rather than shifting the others: 6, 10, 42, 49 (#2342) and 9, 11, 18.
   for(const int id:{6,9,10,11,18,42,49}){QCOMPARE(click(id).type(), QDBusMessage::ErrorMessage);QCOMPARE(call("/Menu", "com.canonical.dbusmenu", "GetProperty", {id, QString("label")}).type(), QDBusMessage::ErrorMessage);}
   // Show recording does nothing while no recording shows it.
   QCOMPARE(click(43).type(), QDBusMessage::ReplyMessage);
   QCOMPARE(actions.size(), ids.size());
-  // Group guards allow up to 128 items (above the 62-row table) and reject 129.
+  // Group guards allow up to 128 items (above the 63-row table) and reject 129.
   {QList<int> ids128(128, 1), ids129(129, 1);
    QCOMPARE(call("/Menu", "com.canonical.dbusmenu", "GetGroupProperties", {QVariant::fromValue(ids128), QStringList{"label"}}).type(), QDBusMessage::ReplyMessage);
    QCOMPARE(call("/Menu", "com.canonical.dbusmenu", "GetGroupProperties", {QVariant::fromValue(ids129), QStringList{"label"}}).type(), QDBusMessage::ErrorMessage);

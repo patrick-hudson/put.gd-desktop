@@ -1,4 +1,5 @@
 #include "HttpCommon.h"
+#include "core/ImageTypes.h"
 #include <functional>
 #include "HttpTemplate.h"
 #include "core/ByteSize.h"
@@ -121,6 +122,7 @@ bool acceptsKind(const QJsonObject& settings, const QString& kind) {
     const auto accepts = settings["accepts"].toArray();
     return accepts.contains("file") || accepts.contains(kind);
 }
+QStringList imageTypes() { return destinationrules::imageTypes(); }
 bool loopbackHost(const QString& host) { return QStringList{"127.0.0.1", "::1", "localhost"}.contains(host.toLower()); }
 bool transportAllowed(const QUrl& url, bool allowInsecureHttp) {
     if (url.scheme() == "https") return true;

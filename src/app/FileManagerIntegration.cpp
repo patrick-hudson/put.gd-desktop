@@ -1021,6 +1021,30 @@ Error FileManagerIntegration::setEncryptedEntryHidden(const QString& dataRoot,bo
  }
  return ioError("Cannot write the file manager's encrypted-entry marker",path);
 }
+QString FileManagerIntegration::imagesOnlyMarker(const QString& dataRoot) {
+ // The plugins read PUTGD_FM_IMAGES_ONLY (src/filemanager/encrypted-entry.h) below the data home.
+ return QDir(dataRoot).filePath(QStringLiteral("file-manager/upload-images-only"));
+}
+Error FileManagerIntegration::setImagesOnly(const QString& dataRoot,const QStringList& types,bool* changed) {
+ if(changed)*changed=false;
+ const auto path=imagesOnlyMarker(dataRoot);
+ const QFileInfo info(path);
+ if(types.isEmpty()) {
+  if(!info.exists()&&!info.isSymLink())return {};
+  if(!QFile::remove(path))return ioError("Cannot remove the file manager's images-only marker",path);
+  if(changed)*changed=true;
+  return {};
+ }
+ // The plugins read at most 4 KB of it.
+ QByteArray list;for(const auto& type:types){const auto line=type.toLower().toUtf8()+'\n';if(list.size()+line.size()>=4096)break;list+=line;}
+ switch(commit(path,list,dataMode,false)) {
+ case Write::Written:if(changed)*changed=true;return {};
+ case Write::Unchanged:return {};
+ case Write::Conflict:return ioError("The file manager's images-only marker isn't a file put.gd can replace",path);
+ case Write::Failed:break;
+ }
+ return ioError("Cannot write the file manager's images-only marker",path);
+}
 QString FileManagerIntegration::label() {return QStringLiteral("Upload with put.gd");}
 QString FileManagerIntegration::encryptedLabel() {return QStringLiteral("Upload encrypted with put.gd");}
 QByteArray FileManagerIntegration::earlierLauncherForTesting(const FileManagerContext& c) {

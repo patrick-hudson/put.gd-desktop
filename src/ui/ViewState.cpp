@@ -110,10 +110,10 @@ bool encryptDraft(const QJsonValue& value){
  return QStringList{"off","on","passphrase"}.contains(encrypt["mode"].toString())&&(!encrypt.contains("passphraseCredentials")||scalars(encrypt["passphraseCredentials"],{"mode","reference"}));
 }
 bool safeProfile(const QJsonValue& value){
- if(!fields(value,{"id","label","provider","settings","credentials","encrypt"}))return false;
+ if(!fields(value,{"id","label","provider","settings","credentials","encrypt","otherUploads"}))return false;
  const auto profile=value.toObject();const auto provider=profile["provider"].toString();
  return profile["id"].isString()&&profile["label"].isString()&&QStringList{"s3","proton-drive","backblaze-b2","cloudflare-r2","custom-http","nextcloud","webdav","sftp","gcs","google-drive","dropbox","uguu","catbox","litterbox"}.contains(provider)
-  &&providerSettings(provider,profile["settings"])&&scalars(profile["credentials"],{"mode","reference"})&&(!profile.contains("encrypt")||encryptDraft(profile["encrypt"]));
+  &&providerSettings(provider,profile["settings"])&&scalars(profile["credentials"],{"mode","reference"})&&(!profile.contains("encrypt")||encryptDraft(profile["encrypt"]))&&(!profile.contains("otherUploads")||profile["otherUploads"].isString());
 }
 bool safeDocument(const QJsonValue& value){
  if(!fields(value,{"schemaVersion","actions","profiles","archive","naming","limits","retention","preferences","captureDefaults"}))return false;

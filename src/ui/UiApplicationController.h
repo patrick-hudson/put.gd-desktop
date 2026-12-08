@@ -56,6 +56,11 @@ private:
  QString pendingAction_;QJsonObject pendingOptions_;QList<QPointer<QWidget>> actionWindows_;
  QString checkpointSequence_,closeSequence_,closeCancelSequence_;
  QPointer<QWidget> closing_;
+ // "Choose what happens": Destinations → that destination with Other uploads focused, or Destinations when it is gone.
+ void showOtherUploads(const QString& profileId);
+ // A destination rule's refusal (isRuleRefusal): "Upload didn't start — put.gd", the body, and "Choose what happens"
+ // (when profileId is set) and Close.
+ QMessageBox* showUploadRefused(QWidget* parent,const QString& message,const QString& profileId);
  QSet<QWidget*> openViews_;
  bool dirtyCheckpoint_=false,exiting_=false,quitting_=false,actionDispatching_=false,uploadFilesWaiting_=false;
  // Sol L4: a picker an acknowledged activation will open (it opens on the next turn of the event loop); a second

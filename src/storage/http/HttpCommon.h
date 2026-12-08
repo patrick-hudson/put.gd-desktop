@@ -40,6 +40,9 @@ QString secretLabel(const QString& key);
 QString artifactKind(const QString& mime, const QString& category);
 // Whether this uploader takes that kind: "file" takes everything.
 bool acceptsKind(const QJsonObject& settings, const QString& kind);
+// The file extensions an uploader that takes Images only is said to take (ProviderCapabilities::acceptedTypes):
+// the image formats put.gd itself makes or a file manager commonly holds. The worker still checks each file's kind.
+QStringList imageTypes();
 bool loopbackHost(const QString& host);
 // HTTPS, or HTTP to a literal loopback host, or any HTTP when the destination allows it.
 bool transportAllowed(const QUrl&, bool allowInsecureHttp);

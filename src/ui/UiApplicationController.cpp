@@ -13,6 +13,7 @@
 #include <QJsonArray>
 #include <QCloseEvent>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QWindow>
 #include <QTimer>
 #include <memory>
@@ -101,9 +102,33 @@ void UiApplicationController::requestUploadFiles(bool encrypt){
   uploadFilesWaiting_=true;QTimer::singleShot(actionDelay_.interval(),this,[this,encrypt]{uploadFilesWaiting_=false;requestUploadFiles(encrypt);});return;}
  if(main_&&main_->existingSettings())if(const auto error=main_->existingSettings()->actionSaveError();error){notify(error);return;}
  QJsonObject params{{"view","uploadFiles"}};if(encrypt)params["encrypt"]=true;
- session_.request("ui.show",params,this,[this](Error error,QJsonObject){if(error&&!exiting_&&error.code!="encrypt_check_required")notify(error);});
+ session_.request("ui.show",params,this,[this](Error error,QJsonObject){if(error&&!exiting_&&error.code!="encrypt_check_required")uploadRefused(error);});
+}
+void UiApplicationController::showOtherUploads(const QString& profileId){
+ if(!main_)return;
+ bool saved=false;for(const auto& value:session_.document()["profiles"].toArray())saved|=!profileId.isEmpty()&&value.toObject()["id"].toString()==profileId;
+ if(!saved){main_->navigate("destinations");return;}
+ main_->showDestination(profileId);main_->settings()->showOtherUploads(profileId);
+}
+QMessageBox* UiApplicationController::showUploadRefused(QWidget* parent,const QString& message,const QString& profileId){
+ // Not an error (image-only council 2026-12-08): the neutral dialog, with "Choose what happens" where Other uploads can fix it.
+ auto* box=Ui::notice(parent,QStringLiteral("Upload didn't start — put.gd"),message,Ui::DialogTone::Neutral);
+ box->setObjectName("uploadRefusedNotice");box->setWindowModality(Qt::NonModal);
+ if(!profileId.isEmpty()){
+  auto* choose=box->addButton(QStringLiteral("Choose what happens"),QMessageBox::AcceptRole);choose->setObjectName("uploadRefusedChoose");
+  // Never uploads or replays anything: it opens the setting.
+  connect(choose,&QPushButton::clicked,this,[this,profileId]{if(auto* window=view("destinations")){openViews_.insert(window);window->show();window->raise();window->activateWindow();}showOtherUploads(profileId);});
+  box->setDefaultButton(choose);
+ }
+ box->show();return box;
 }
 void UiApplicationController::uploadRefused(const Error& error){
+ // A destination rule's refusal is not an error: the neutral dialog instead of "Error — put.gd".
+ if(isRuleRefusal(error)){
+  QWidget* parent=QApplication::activeWindow();if(!parent)parent=main_.get();
+  showUploadRefused(parent,error.message,otherUploadsFixes(error.details)?error.details.value("profileId").toString():QString());
+  return;
+ }
  // #2118/#2119: the destination's Encrypted links card says why and offers Test upload and link; nothing uploaded.
  if(error.code=="encrypt_check_required"){const auto id=error.details.value("profileId").toString();if(auto* window=id.isEmpty()?nullptr:view("encryptedLinks:"+id)){openViews_.insert(window);window->show();window->raise();window->activateWindow();return;}}
  notify(error);
@@ -122,7 +147,7 @@ void UiApplicationController::addAlbumImages(const QStringList& paths){
   const QPointer<QWidget> focused=page->focusWidget();page->hide();page->show();page->raise();page->activateWindow();if(focused)focused->setFocus(Qt::ActiveWindowFocusReason);});
 }
 QWidget* UiApplicationController::view(const QString& name){
- if(name.startsWith("historyCancelAll:")||name=="historyFailed"||name.startsWith("actionRecovery:")||name.startsWith("errors:")||name.startsWith("encryptedLinks:")||QStringList{"settings","updates","history","activity","destinations","editFile","captureSettings","errors","uploadFiles","uploadFiles:encrypted","albumImages"}.contains(name)){
+ if(name.startsWith("historyCancelAll:")||name=="historyFailed"||name.startsWith("actionRecovery:")||name.startsWith("errors:")||name.startsWith("encryptedLinks:")||name.startsWith("otherUploads:")||name.startsWith("uploadRefused:")||QStringList{"settings","updates","history","activity","destinations","editFile","captureSettings","errors","uploadFiles","uploadFiles:encrypted","albumImages"}.contains(name)){
   if(!main_){
    main_=std::make_unique<MainWindow>(session_);
    connect(main_.get(),&MainWindow::settingsCreated,this,[this](SettingsWindow* settings){
@@ -181,6 +206,11 @@ QWidget* UiApplicationController::view(const QString& name){
   // #2118: "encryptedLinks:<profile id>" opens that destination at its Encrypted links card and its Test.
   // A destination that isn't there (removed meanwhile) refuses the activation rather than show another.
   if(name.startsWith("encryptedLinks:")){const auto id=name.mid(15);main_->showDestination(id);if(!main_->settings()->showEncryptedLinks(id))return nullptr;return main_.get();}
+  // "Choose what happens" (image-only council 2026-12-08): "otherUploads:<profile id>" opens that destination with its
+  // Other uploads "Go to" box focused; a destination removed meanwhile opens Destinations.
+  if(name.startsWith("otherUploads:")){showOtherUploads(name.mid(13));return main_.get();}
+  // A destination rule's refusal no notification server could show: the non-error dialog, over the main window.
+  if(name.startsWith("uploadRefused:")){const auto data=QJsonDocument::fromJson(name.mid(14).toUtf8()).object();QTimer::singleShot(0,this,[this,data]{if(main_)showUploadRefused(main_.get(),data["message"].toString(),data["profileId"].toString());});return main_.get();}
   if(name=="historyFailed"){main_->navigate("history");main_->history()->showFailedUploads();return main_.get();}
   // Settings → Error log (#1753); "errors:<target JSON>" opens it on one entry.
   if(name=="errors"||name.startsWith("errors:")){const auto target=name=="errors"?QJsonObject{}:QJsonDocument::fromJson(name.mid(7).toUtf8()).object();main_->navigate("settings");QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get()),target]{if(main)main->showErrorLog(target);});return main_.get();}

@@ -8,6 +8,8 @@
 #include "encrypt/EncryptPage.h"
 #include "fixtures/U2Fixtures.h"
 #include "fixtures/Waits.h"
+#include "core/HistoryStore.h"
+#include <QUuid>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -18,6 +20,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <atomic>
+#include <optional>
 #include <thread>
 #include <fcntl.h>
 #include <unistd.h>
@@ -76,6 +79,12 @@ class FileUploadsContract final:public QObject {
  QJsonObject finished(const QString& id){
   QJsonObject operation;
   putgd::test::waitFor([&]{operation=wait([&](JsonReply reply){operations_->inspect(id,std::move(reply));});return !Operation::activeState(operation["state"].toString());},30000);
+  return operation;
+ }
+ // Finished and no longer holding its slot: what operation.retry needs (a settling one answers operation_settling).
+ QJsonObject settled(const QString& id){
+  QJsonObject operation;
+  putgd::test::waitFor([&]{operation=wait([&](JsonReply reply){operations_->inspect(id,std::move(reply));});return !Operation::activeState(operation["state"].toString())&&!operation["settling"].toBool();},30000);
   return operation;
  }
 private slots:
@@ -348,6 +357,219 @@ private slots:
   wait([&](JsonReply reply){operations_->uploadFiles({folder,small},"test","system",std::move(reply));},&error);
   QVERIFY2(error.message.endsWith("You can upload them to Roomy instead.")||error.message.endsWith("You can upload it to Roomy instead."),qPrintable(error.message));
   QVERIFY(!error.message.contains("No zip"));
+ }
+ // "Other uploads go to": an image host refuses other files with the fix said, and sends them to the destination
+ // it links instead: a file batch splits into one operation per destination, clipboard text moves to the link,
+ // and the routes, the file manager's types and Settings' validation all agree.
+ void imageHostSendsOtherUploadsToItsLink() {
+  auto host=std::make_shared<test::OpaqueProvider>();host->acceptedTypes={"png","jp*"};registry_->add("imagehost",host);
+  const auto saved=settings_->document();
+  const auto restore=qScopeGuard([&]{settings_->save(saved,settings_->revision());});
+  const auto linked=[&](bool link){
+   auto document=saved;auto profiles=document["profiles"].toArray();
+   QJsonObject pics{{"id","pics"},{"label","Pics"},{"provider","imagehost"},{"settings",QJsonObject{{"workspace","pics"}}},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}};
+   if(link)pics["otherUploads"]="test";
+   profiles.append(pics);document["profiles"]=profiles;
+   auto actions=document["actions"].toObject();for(const auto& name:Settings::actionNames()){auto action=actions[name].toObject();action["destination"]="upload";action["profileId"]="pics";actions[name]=action;}document["actions"]=actions;
+   document["captureDefaults"]=QJsonObject{{"destination","upload"},{"profileId","pics"},{"publicationMode","default"}};
+   return document;
+  };
+  const auto png=write(files("photo.png"),"not really a png"),txt=write(files("notes.txt"),"plain text");
+  const int hostBefore=host->uploads.load(),otherBefore=provider_->uploads.load();
+  // No link: the whole selection is refused before anything is accepted, with the fix said.
+  QVERIFY(settings_->save(linked(false),settings_->revision()));
+  QCOMPARE(operations_->fileManagerTypes(),(QStringList{"png","jp*"}));
+  auto routes=operations_->routes();
+  QCOMPARE(routes["clipboard"].toObject()["reasonCode"].toString(),QString("destination_type_unsupported"));
+  QVERIFY2(routes["clipboard"].toObject()["reason"].toString().endsWith("Choose where other uploads go in Destinations → Pics, then upload again."),qPrintable(routes["clipboard"].toObject()["reason"].toString()));
+  QVERIFY(routes["clipboard"].toObject()["available"].toBool());QVERIFY(!routes["region"].toObject().contains("reason"));
+  QVERIFY(routes["record"].toObject().contains("reason"));
+  Error error;wait([&](JsonReply reply){operations_->uploadFiles({png,txt},{},"system",std::move(reply));},&error);
+  // Image-only council 2026-12-08: a rule refusal, the notice's exact body, and who refused it.
+  QCOMPARE(error.code,QString("destination_type_unsupported"));
+  QCOMPARE(error.message,QString("Pics doesn't accept 1 of these 2 files (notes.txt). Choose where other uploads go in Destinations → Pics, then upload again."));
+  QVERIFY(isRuleRefusal(error));QVERIFY(otherUploadsFixes(error.details));
+  QVERIFY(error.details["otherUploads"].isNull());QCOMPARE(error.details["refusedBy"].toString(),QString("pics"));
+  // Clipboard text is refused the same way, in History, and nothing is sent.
+  auto accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
+  QVERIFY2(!error,qPrintable(error.message));
+  auto operation=finished(accepted["operationId"].toString());
+  QCOMPARE(operation["state"].toString(),QString("failed"));QCOMPARE(operation.value("error").toObject().value("code").toString(),QString("destination_type_unsupported"));
+  QCOMPARE(operation.value("error").toObject().value("message").toString(),QString("Pics doesn't accept copied text. Choose where other uploads go in Destinations → Pics, then upload again."));
+  // Not a failure: nothing stored, History's "Didn't start".
+  QVERIFY(refusedByRule(operation));
+  QCOMPARE(host->uploads.load(),hostBefore);QCOMPARE(provider_->uploads.load(),otherBefore);
+  // Linked: the batch splits, the image to Pics and the text to the linked destination, each its own operation.
+  QVERIFY(settings_->save(linked(true),settings_->revision()));
+  QVERIFY(operations_->fileManagerTypes().isEmpty());
+  routes=operations_->routes();
+  QCOMPARE(routes["clipboard"].toObject()["otherUploads"].toString(),QString("test"));QVERIFY(!routes["clipboard"].toObject().contains("reason"));
+  accepted=wait([&](JsonReply reply){operations_->uploadFiles({txt,png},{},"system",std::move(reply));},&error);
+  QVERIFY2(!error,qPrintable(error.message));
+  const auto ids=accepted["operations"].toArray();QCOMPARE(ids.size(),2);QCOMPARE(accepted["operationId"].toString(),ids[0].toString());
+  const auto own=finished(ids[0].toString()),moved=finished(ids[1].toString());
+  QCOMPARE(own["state"].toString(),QString("completed"));QCOMPARE(own["destination"]["profileId"].toString(),QString("pics"));
+  QCOMPARE(own["items"].toArray().size(),1);QCOMPARE(own["items"][0]["artifact"]["name"].toString(),QString("photo.png"));
+  QCOMPARE(moved["state"].toString(),QString("completed"));QCOMPARE(moved["destination"]["profileId"].toString(),QString("test"));
+  QCOMPARE(moved["items"].toArray().size(),1);QCOMPARE(moved["items"][0]["artifact"]["name"].toString(),QString("notes.txt"));
+  QVERIFY2(moved["note"].toString().startsWith("Destination changed to ")&&moved["note"].toString().endsWith(" because Pics doesn't accept .txt files."),qPrintable(moved["note"].toString()));
+  // One notice for the request: both parts name it and each other (build note 1).
+  QCOMPARE(own["request"]["id"].toString(),moved["request"]["id"].toString());QCOMPARE(own["request"]["parts"].toArray(),ids);
+  // Clipboard text goes to the linked destination, and History says why.
+  accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
+  QVERIFY2(!error,qPrintable(error.message));
+  operation=finished(accepted["operationId"].toString());
+  QCOMPARE(operation["state"].toString(),QString("completed"));QCOMPARE(operation.value("destination").toObject().value("profileId").toString(),QString("test"));
+  QVERIFY2(operation["note"].toString().endsWith(" because Pics doesn't accept copied text."),qPrintable(operation["note"].toString()));
+  QCOMPARE(host->uploads.load(),hostBefore+1);QCOMPARE(provider_->uploads.load(),otherBefore+2);
+  // A copied file list mixing both splits after it is read (build note 4): each part recorded and named by the other,
+  // the image to Pics, the text to the linked destination.
+  source_->payload.kind="files";source_->payload.files={png,txt};source_->payload.bytes.clear();
+  const auto restoreSource=qScopeGuard([&]{source_->payload=test::textPayload();});
+  accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
+  QVERIFY2(!error,qPrintable(error.message));
+  operation=finished(accepted["operationId"].toString());
+  const auto parts=operation.value("request").toObject().value("parts").toArray();QCOMPARE(parts.size(),2);QCOMPARE(operation.value("operations").toArray(),parts);
+  const auto copiedOther=finished(parts[1].toString());
+  QCOMPARE(operation.value("state").toString(),QString("completed"));QCOMPARE(operation.value("destination").toObject().value("profileId").toString(),QString("pics"));
+  QCOMPARE(operation.value("items").toArray().size(),1);QCOMPARE(operation.value("items").toArray().first().toObject().value("artifact").toObject().value("name").toString(),QString("photo.png"));
+  QCOMPARE(copiedOther["state"].toString(),QString("completed"));QCOMPARE(copiedOther["destination"]["profileId"].toString(),QString("test"));
+  QCOMPARE(copiedOther["items"][0]["artifact"]["name"].toString(),QString("notes.txt"));
+  QCOMPARE(host->uploads.load(),hostBefore+2);QCOMPARE(provider_->uploads.load(),otherBefore+3);
+  // Sol A1: each part is under Largest batch, the whole copied selection is not. It is refused as one, as it was before
+  // it could split, and nothing is sent.
+  {auto limited=linked(true);auto limits=limited["limits"].toObject();limits["maxFileBytes"]=20;limits["maxBatchBytes"]=20;limited["limits"]=limits;
+   QVERIFY(settings_->save(limited,settings_->revision()));
+   accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
+   QVERIFY2(!error,qPrintable(error.message));
+   operation=finished(accepted["operationId"].toString());
+   QCOMPARE(operation.value("state").toString(),QString("failed"));QCOMPARE(operation.value("error").toObject().value("code").toString(),QString("input_excessive"));
+   QVERIFY(operation.value("request").toObject().isEmpty());
+   QCOMPARE(host->uploads.load(),hostBefore+2);QCOMPARE(provider_->uploads.load(),otherBefore+3);
+   QVERIFY(settings_->save(linked(true),settings_->revision()));}
+  // Sol A12: a copied folder this payload doesn't zip is refused by its acquisition, so the PNG beside it doesn't
+  // upload on its own either: all or nothing.
+  {const auto folder=files("copied-folder");write(folder+"/inside.txt","x");
+   source_->payload.files={png,folder};source_->payload.zipFolders=false;
+   accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
+   QVERIFY2(!error,qPrintable(error.message));
+   operation=finished(accepted["operationId"].toString());
+   QCOMPARE(operation.value("state").toString(),QString("failed"));QVERIFY(operation.value("request").toObject().value("parts").toArray().isEmpty());
+   QCOMPARE(host->uploads.load(),hostBefore+2);QCOMPARE(provider_->uploads.load(),otherBefore+3);
+   source_->payload.files={png,txt};}
+  // Sol A2: a retried part of a split is a request of its own; it names no siblings that ended long ago.
+  {provider_->failUpload=true;const auto restoreFail=qScopeGuard([&]{provider_->failUpload=false;});
+   accepted=wait([&](JsonReply reply){operations_->uploadFiles({txt,png},{},"system",std::move(reply));},&error);
+   QVERIFY2(!error,qPrintable(error.message));
+   const auto parts=accepted["operations"].toArray();QCOMPARE(parts.size(),2);
+   const auto failedPart=settled(parts[1].toString());QVERIFY2(QStringList({"failed","partial"}).contains(failedPart.value("state").toString()),qPrintable(failedPart.value("state").toString()));
+   QCOMPARE(failedPart.value("request").toObject().value("parts").toArray(),parts);
+   provider_->failUpload=false;
+   wait([&](JsonReply reply){operations_->retry(parts[1].toString(),std::move(reply));},&error);
+   QVERIFY2(!error,qPrintable(error.message));
+   const auto retried=finished(parts[1].toString());
+   QCOMPARE(retried.value("state").toString(),QString("completed"));
+   QVERIFY(!retried.value("request").toObject().contains("parts"));QVERIFY(!retried.value("request").toObject().contains("id"));
+   // Why it went there stays.
+   QVERIFY(retried.value("request").toObject().contains("routedFrom"));}
+  // Settings: one step to another saved destination; removing it unlinks.
+  const auto validator=[](const QString&,const QJsonObject&){return Error{};};
+  auto document=linked(true);auto profiles=document["profiles"].toArray();
+  auto self=profiles.last().toObject();self["otherUploads"]="pics";profiles[profiles.size()-1]=self;document["profiles"]=profiles;
+  QCOMPARE(Settings::validate(document,validator).details["path"].toString(),QString("/profiles/otherUploads"));
+  document=linked(true);profiles=document["profiles"].toArray();auto first=profiles.first().toObject();first["otherUploads"]="pics";profiles[0]=first;document["profiles"]=profiles;
+  QCOMPARE(Settings::validate(document,validator).details["path"].toString(),QString("/profiles/otherUploads"));
+  document=linked(true);profiles=document["profiles"].toArray();auto unlinked=profiles.last().toObject();unlinked["otherUploads"]="gone";profiles[profiles.size()-1]=unlinked;document["profiles"]=profiles;
+  QVERIFY(!Settings::validate(document,validator));
+  QVERIFY(!Settings::fromValidated(document).profiles.value("pics").contains("otherUploads"));
+ }
+ // Security (CodeRabbit, Sr Manager): an encrypted upload never reaches an image-only host, and when it follows that
+ // host's Other uploads link it keeps the host's passphrase rule on every route (upload.files, an encrypted capture, a
+ // recording) or is refused. A diagnostics package goes only where it was sent, never to Other uploads.
+ void imageHostLinkKeepsDiagnosticsAndPassphrase() {
+  auto host=std::make_shared<test::OpaqueProvider>();host->acceptedTypes={"png","jp*"};registry_->add("imagehost-sec",host);
+  const auto saved=settings_->document();
+  const auto restore=qScopeGuard([&]{settings_->save(saved,settings_->revision());provider_->encryptable=false;operations_->setEncryptHooks({},{});});
+  // The link's encrypted-page check has passed, so only the passphrase rule can refuse.
+  operations_->setEncryptHooks([](const QString&,const QJsonObject&){return QJsonObject{{"state","passed"}};},[](const QString&,const QJsonObject&){return QString();});
+  provider_->encryptable=true;
+  const auto settingsWith=[&](bool link,const QString& ownMode,const QString& linkMode){
+   auto document=saved;auto profiles=document["profiles"].toArray();
+   for(qsizetype i=0;i<profiles.size();++i){auto other=profiles[i].toObject();if(other["id"]=="test"){if(linkMode=="off")other.remove("encrypt");else other["encrypt"]=QJsonObject{{"mode",linkMode},{"passphraseCredentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}};profiles[i]=other;}}
+   QJsonObject pics{{"id","pics"},{"label","Pics"},{"provider","imagehost-sec"},{"settings",QJsonObject{{"workspace","pics"}}},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}};
+   if(link)pics["otherUploads"]="test";
+   if(ownMode!="off")pics["encrypt"]=QJsonObject{{"mode",ownMode},{"passphraseCredentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}};
+   profiles.append(pics);document["profiles"]=profiles;
+   auto actions=document["actions"].toObject();for(const auto& name:Settings::actionNames()){auto action=actions[name].toObject();action["destination"]="upload";action["profileId"]="pics";actions[name]=action;}document["actions"]=actions;
+   document["captureDefaults"]=QJsonObject{{"destination","upload"},{"profileId","pics"},{"publicationMode","default"}};
+   return document;
+  };
+  // A file manager's encrypted request, as upload.files runs it (LocalServer): the encrypted entry's check, then the upload.
+  const auto menuUpload=[&](const QStringList& paths){
+   if(auto refused=operations_->encryptRefusal(QString::fromLatin1(OperationService::fileManagerAction),{},"system"))return refused;
+   Error error;wait([&](JsonReply reply){operations_->uploadFiles(paths,{},"system",std::move(reply),"report",{{"enabled",true}});},&error);
+   return error;
+  };
+  const auto png=write(files("secret.png"),"not really a png");
+  // 1. No link: an encrypted upload to the image host is refused before anything is sent; it never reaches the host.
+  QVERIFY(settings_->save(settingsWith(false,"off","off"),settings_->revision()));
+  auto error=menuUpload({png});
+  QCOMPARE(error.code,QString("encrypt_unavailable"));QVERIFY(isRuleRefusal(error));
+  // 2. The host requires a passphrase and its link encrypts with a key only: refused on every route.
+  QVERIFY(settings_->save(settingsWith(true,"passphrase","on"),settings_->revision()));
+  error=menuUpload({png});
+  QCOMPARE(error.code,QString("encrypt_passphrase_required"));
+  wait([&](JsonReply reply){operations_->uploadFiles({png},{},"system",std::move(reply));},&error);
+  QCOMPARE(error.code,QString("encrypt_passphrase_required"));
+  wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply),{{"encrypt",true}});},&error);
+  QCOMPARE(error.code,QString("encrypt_passphrase_required"));
+  {Operation clip;clip.action=Settings::recordingActionName();clip.settings=settings_->snapshot();
+   const auto profile=clip.settings.profiles.value("pics");clip.destination={"imagehost-sec","pics",{},profile["settings"].toObject(),profile["credentials"].toObject()};
+   QCOMPARE(operations_->recordingUploadCheck(clip,"test","recording.mp4",-1,true).code,QString("encrypt_passphrase_required"));
+   QCOMPARE(operations_->recordingUploadCheck(clip,"test","recording.mp4",4096,true).code,QString("encrypt_passphrase_required"));
+   // Not encrypted, the clip follows the link as before: the passphrase rule is about encryption only.
+   QVERIFY(operations_->recordingUploadCheck(clip,"test","recording.mp4",4096,false).code!=QLatin1String("encrypt_passphrase_required"));}
+  // 3. A passphrase sent with the request keeps it passphrase-protected: that upload may follow the link.
+  QVERIFY(!operations_->passphraseCarried(settings_->snapshot(),"pics","test",true));
+  // Retry: an encrypted upload already routed to the key-only link (before this rule) is never sent again that way.
+  {Operation routed;routed.id=QUuid::createUuid().toString(QUuid::WithoutBraces);routed.action=QString::fromLatin1(OperationService::fileManagerAction);
+   routed.settings=settings_->snapshot();routed.settingsRevision=settings_->revision();routed.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+   const auto profile=routed.settings.profiles.value("test");routed.destination={profile["provider"].toString(),"test",settings_->revision(),profile["settings"].toObject(),profile["credentials"].toObject()};
+   routed.encrypt={{"requested",true}};routed.request={{"routedFrom",QJsonObject{{"profileId","pics"},{"label","Pics"}}},{"reason","encryptedLinks"}};
+   OperationItem item;item.artifact.id=QUuid::createUuid().toString(QUuid::WithoutBraces);item.artifact.name="secret.png";item.artifact.path=png;item.artifact.mime="image/png";item.artifact.bytes=16;
+   item.uploadStatus="failed";item.publicationId=QUuid::createUuid().toString(QUuid::WithoutBraces);routed.items.append(item);routed.restore(OperationState::Failed);
+   {HistoryStore store(operations_->databasePath());const auto saved=store.saveOperation(routed);QVERIFY2(!saved,qPrintable(saved.message));}
+   const int uploads=provider_->uploads.load();
+   Error retried;wait([&](JsonReply reply){operations_->retry(routed.id,std::move(reply));},&retried);
+   QCOMPARE(retried.code,QString("encrypt_passphrase_required"));QCOMPARE(provider_->uploads.load(),uploads);}
+  // 4. The link uses a passphrase too: the same rule holds there, so the upload goes to the link, never to the host.
+  QVERIFY(settings_->save(settingsWith(true,"passphrase","passphrase"),settings_->revision()));
+  QVERIFY(!operations_->passphraseCarried(settings_->snapshot(),"pics","test",false));
+  QCOMPARE(host->uploads.load(),0);
+  // A diagnostics package for Pics, which takes no .zip, stays with Pics and is refused there; nothing goes to its link
+  // (before the fix it followed Other uploads and reached the link's destination).
+  {QVERIFY(settings_->save(settingsWith(true,"off","off"),settings_->revision()));
+   const auto uploads=provider_->uploads.load();
+   const auto package=write(files("putgd-diagnostics-20261208-120000Z.zip"),"not really a zip");
+   Error refused;bool answered=false;std::optional<Operation> ended;
+   operations_->uploadDiagnostics(package,"pics",[&](Error e,QJsonObject){refused=e;answered=true;},[&](const Operation& op){ended=op;});
+   PUTGD_TRY_VERIFY(ended.has_value());
+   QVERIFY2(answered&&!refused,qPrintable(refused.message));
+   QCOMPARE(ended->destination.profileId,QString("pics"));QCOMPARE(ended->state(),OperationState::Failed);
+   QCOMPARE(ended->error.code,QString("destination_type_unsupported"));
+   QCOMPARE(provider_->uploads.load(),uploads);QCOMPARE(host->uploads.load(),0);}
+ }
+ // The words every refusal and the Settings card build on (image-only council 2026-12-08).
+ void imageHostWords() {
+  QCOMPARE(FileUploads::typePhrase({"png","apng","jpg","jpeg","gif"}),QString("PNG, JPEG and GIF"));
+  QCOMPARE(FileUploads::typePhrase(destinationrules::imageTypes()),QString("images"));
+  QCOMPARE(FileUploads::typePhrase({}),QString());
+  QCOMPARE(FileUploads::refusedPhrase({"payload.txt"},1),QString(".txt files"));
+  QCOMPARE(FileUploads::refusedPhrase({"README"},1),QString("files without an extension"));
+  QCOMPARE(FileUploads::refusedPhrase({"payload.txt","notes.zip"},2),QString("these 2 files (payload.txt and notes.zip)"));
+  QCOMPARE(FileUploads::refusedPhrase({"payload.txt"},5),QString("1 of these 5 files (payload.txt)"));
+  QCOMPARE(FileUploads::refusedPhrase({"payload.txt","notes.zip","tool.exe"},5),QString("3 of these 5 files (payload.txt, notes.zip and 1 more)"));
+  QVERIFY(FileUploads::shortName("a-very-long-file-name-that-goes-on-and-on.txt").size()<=28);
  }
  // A resident started for an upload holds it until its saved credentials are read (#1105).
  void uploadGateRefusesRetryably() {

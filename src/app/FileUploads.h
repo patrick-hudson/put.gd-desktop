@@ -55,6 +55,9 @@ struct Policy {
 };
 // The label a destination is known by, else its ID.
 QString label(const Settings&,const QString& profileId);
+// Why `profileId` isn't a candidate for this policy: it can't encrypt, it doesn't upload privately, or it can't take
+// uploads at all (code destination_unavailable).
+Error unusable(const Settings&,const ProviderRegistry&,const Policy&,const QString& profileId);
 // The candidate for `profileId`, or none when it isn't usable for this policy.
 std::optional<Candidate> candidate(const Settings&,const ProviderRegistry&,const Policy&,const QString& profileId);
 using File=std::pair<QString,qint64>; // upload name, bytes
@@ -87,9 +90,88 @@ Fit fit(const Settings&,const ProviderRegistry&,const QString& profileId,const P
 // `problem` with the alternatives said ("You can upload it to Backup S3 or Litterbox
 // instead.") and listed in details.alternatives [{profileId, label}], at most 10.
 Error withAlternatives(Error problem,const QList<Candidate>& alternatives);
+// "Other uploads go to" (otherUploads): a destination that takes only some files (an image
+// host such as Imgur) names another saved destination for the rest. Text, other files, video
+// recordings, encrypted links and albums it can't take go there without asking. Only a refusal
+// of the file's type follows the link: a file too large stays refused, with its alternatives.
+// The linked destination's ID, or empty when the destination names none (or it is gone).
+QString otherUploads(const Settings&,const QString& profileId);
+// The types the destination takes (ProviderCapabilities::acceptedTypes); empty when it takes every type.
+QStringList acceptedTypes(const Settings&,const ProviderRegistry&,const QString& profileId);
+// Whether `profileId` refuses a file of this name for its type (destination_type_unsupported).
+bool refusesType(const Settings&,const ProviderRegistry&,const QString& profileId,const QString& fileName);
+// A refusal by the linked destination of something `profileId` sent there for its type (the link's own `problem`: its
+// size, its type, or why it can't take the upload), as the whole request's rule refusal with refusedBy the link (build
+// note 6). Error{} when `problem` is empty.
+Error linkRefusal(const Settings&,const ProviderRegistry&,const Policy&,const QString& profileId,const QString& linkId,const File&,const Error& problem,bool copiedText=false);
+// Whether the destination takes only some types of file (ProviderCapabilities::acceptedTypes).
+bool takesOnlySomeTypes(const Settings&,const ProviderRegistry&,const QString& profileId);
+// Where a file `profileId` refuses for its type goes instead: its linked destination, when that
+// one is usable for this policy and takes the file. None when the file fits `profileId`, when the
+// refusal isn't about its type, or when there is no usable link that takes it.
+// Build note 6: `linkRefusal`, when given, receives why the linked destination itself won't take it (its type, its
+// size, or why it can't be used for this upload), so a refusal names the destination that really refused.
+std::optional<Candidate> follow(const Settings&,const ProviderRegistry&,const Policy&,const QString& profileId,const File&,bool upTo=false,Error* linkRefusal=nullptr);
+// A type refusal from a destination that takes only some types and links none: a rule refusal (ruleRefusal) whose
+// message is the destination's sentence and R ("Imgur doesn't accept .mp4 files. Choose where other uploads go in
+// Destinations → Imgur, then upload again."), details.otherUploads null. Anything else comes back as it was.
+Error withOtherUploadsFix(Error problem,const Settings&,const ProviderRegistry&,const QString& profileId);
+// The destination for something only some destinations can do (an encrypted link, an album):
+// `profileId` when `usable` says it can, else its linked destination when that one can, else empty.
+QString followFor(const Settings&,const QString& profileId,const std::function<bool(const QString&)>& usable);
 // A destination's file rules and label for the review window and the editor:
 // {profileId, label, fileRules, summary, encrypt?}.
 QJsonObject describe(const Settings&,const ProviderRegistry&,const Candidate&,const QString& publicationMode);
+// --- Refusals by a destination that takes only some types (image-only council 2026-12-08) ---
+// The type phrase T built from ProviderCapabilities::acceptedTypes, for the Settings card, the tray's Output summary
+// and the notices: png and apng read "PNG", jpg and jpeg "JPEG", any other type its extension in capitals, joined
+// "PNG, JPEG and GIF"; "images" when every image type put.gd knows is taken (destinationrules::imageTypes, an
+// uploader set to take Images only). Empty when it takes every type. Forwards to destinationrules::typePhrase
+// (core/ImageTypes.h), which Settings uses too.
+QString typePhrase(const QStringList& acceptedTypes);
+// R, the recovery sentence: "Choose where other uploads go in Destinations → Imgur, then upload again."
+QString recovery(const QString& label);
+// A file's type as a refusal says it: ".txt files", or "files without an extension".
+QString typeWords(const QString& fileName);
+// A file name in a notice, shortened in the middle to about 28 characters.
+QString shortName(const QString& name);
+// What a destination refused of a request of `total` items: ".txt files" when every item is refused and they share
+// one type; "these 2 files (payload.txt and notes.zip)" when every item is refused; else "1 of these 5 files
+// (payload.txt)". At most two names, then "and N more".
+QString refusedPhrase(const QStringList& names,int total);
+// Why a whole request didn't start because of destination rules, as the notice, History and agents say it. Each list
+// holds the items of the request refused for that reason.
+struct Refusals {
+ QString profileId;     // the destination the request was routed to (Imgur)
+ QList<File> linkUnusable;      // refused for their type; the link can't take this upload at all (linkProblem says why)
+ Error linkProblem;             // FileUploads::unusable for the link
+ QString linkId;        // its Other uploads destination; empty when it names none
+ Policy policy;         // for the alternatives listed in details (data only)
+ int total=0;           // items in the request
+ bool copiedText=false; // the request is copied text
+ QList<File> notTaken;          // refused for their type, with no link to take them
+ QList<File> neitherTakes;      // refused for their type, and the link refuses their type too
+ QList<File> tooLargeForLink;   // refused for their type; the link takes the type but not the size
+ QList<File> tooLarge;          // too large for the destination itself (never follows the link)
+ Error tooLargeProblem;         // the destination's own explanation for tooLarge, as it is
+};
+// The rule refusal (ruleRefusal) for these, or Error{} when every list is empty. Its message is the notice's body: the
+// cause sentences, then R where Other uploads can fix it. details: profileId, otherUploads (id or null), refusedBy,
+// files [{name, code, refusedBy}], cause (the body without R), alternatives [{profileId, label}].
+Error refusal(const Settings&,const ProviderRegistry&,const Refusals&);
+// Something only some destinations can do, refused by one that takes only some types: "Imgur can't make encrypted
+// links." or "Imgur can't show albums." (no link, fixable), or "Neither Imgur nor Files can …" when its link can't
+// either. `linkCan`: whether the link can (then Error{}). code: encrypt_unavailable or page_unavailable.
+enum class Capability { EncryptedLinks, Albums };
+Error capabilityRefusal(const Settings&,const QString& profileId,Capability,bool linkCan);
+// "doesn't accept .txt files", "doesn't accept these files", "can't make encrypted links": why an operation went to the
+// linked destination, said after the destination's name.
+QString followedBecause(Capability);
+// The History note on an operation that went to the linked destination: "Destination changed to Files because Imgur
+// doesn't accept .txt files."
+QString destinationChangedNote(const Settings&,const QString& to,const QString& from,const QString& because);
+// "doesn't accept .txt files" for one type among these names, else "doesn't accept these files"; copied text says so.
+QString typeBecause(const QStringList& names,bool copiedText);
 // The installation identity check, the first step of upload.files.
 Error matchInstallation(const QString& requested,const QString& resident);
 }

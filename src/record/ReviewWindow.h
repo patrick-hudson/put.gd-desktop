@@ -345,6 +345,9 @@ private:
     // Why `choice` can't take this upload ({} when it can, or when its size isn't known yet).
     Error uploadProblem(const UploadChoice& choice) const;
     const UploadChoice* activeChoice() const;
+    // "Other uploads go to": the destination the clip goes to with nothing chosen, when the recording's own
+    // refuses its format (an MP4 on an image host) and the one it links takes it; null otherwise.
+    const UploadChoice* followedChoice() const;
     // A refusal that is certain (a type it doesn't take, or an exact size over its limit) keeps Upload off.
     bool uploadBlocked() const;
     QList<const UploadChoice*> eligibleChoices() const;
@@ -584,6 +587,7 @@ private:
     QPushButton *errorDetails_ = nullptr, *upload_ = nullptr, *save_ = nullptr, *cancel_ = nullptr;
     QList<UploadChoice> uploadChoices_;  // the recording's own destination first
     QString chosenProfile_;              // the switcher's choice; empty: the recording's own
+    QString otherUploads_;               // the recording's own destination's "Other uploads go to", if any
     QJsonObject exportedSize_;           // a refused export's {bytes, revision, format, codec}
     qint64 workingBytes_ = 0;
     QWidget* uploadWarningStrip_ = nullptr;

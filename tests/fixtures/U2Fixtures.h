@@ -54,11 +54,13 @@ public:
  QHash<QString,QString> deletionResults;std::function<void(const DeleteRequest&)> checkpointObserver;
  static QString fileId(const QString& candidate) {return "opaque:α/%?#:"+QString::fromLatin1(QCryptographicHash::hash(candidate.toUtf8(),QCryptographicHash::Sha256).toHex());}
  bool reportsUploadProgress() const override {return prepareUploads;}
- ProviderCapabilities capabilities(const Destination&) const override {if(capabilitiesGate)capabilitiesGate();ProviderCapabilities c{true,true,true,true,true,allowDelete,true,255,"Remove only the recorded opaque file revision"};c.maximumObjectBytes=maximumObjectBytes;if(encryptable)c.encryptUnavailable.clear();if(pageable)c.pageUnavailable.clear();return c;}
+ ProviderCapabilities capabilities(const Destination&) const override {if(capabilitiesGate)capabilitiesGate();ProviderCapabilities c{true,true,true,true,true,allowDelete,true,255,"Remove only the recorded opaque file revision"};c.maximumObjectBytes=maximumObjectBytes;if(encryptable)c.encryptUnavailable.clear();if(pageable)c.pageUnavailable.clear();c.acceptedTypes=acceptedTypes;return c;}
  // #2079: whether this destination type can take an encrypted page (its Test check still decides).
  bool encryptable=false;
  // #2179: whether this destination type can show a put.gd page.
  bool pageable=false;
+ // The only file types it takes (an image host, "Other uploads go to"); empty takes any.
+ QStringList acceptedTypes;
  QString serializationKey(const Destination& d,const QJsonObject& ref,const QString& name) const override {return d.settings["workspace"].toString()+":"+(ref.isEmpty()?fileId(name):ref["fileId"].toString());}
  // Set by a test to make this destination's saved settings unusable from then on.
  std::atomic_bool refuseSettings{false};

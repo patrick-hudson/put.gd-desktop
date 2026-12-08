@@ -2282,6 +2282,45 @@ private slots:
         ReviewWindow plain(options(), config());
         QVERIFY(!plain.inspect()["upload"].toObject()["checked"].toBool());
     }
+    // "Other uploads go to": an image host takes the GIF itself, and an MP4 goes to the destination it links,
+    // said in the destination menu as the format changes; Upload names no destination, so the resident follows the link.
+    void imageHostSendsVideoToItsLinkedDestination() {
+        auto o = options();
+        o.destination = "Pics";
+        o.uploadSummary = "Upload to Pics · Shared link";
+        o.upload = QJsonObject{{"profileId", "pics"}, {"label", "Pics"}, {"fileRules", QJsonObject{{"acceptedTypes", QJsonArray{"png", "gif", "webp"}}}}, {"otherUploads", "r2"},
+            {"alternatives", QJsonArray{QJsonObject{{"profileId", "r2"}, {"label", "R2"}, {"fileRules", QJsonObject{}}, {"summary", "Upload to R2 · Shared link"}, {"sharingMode", "share"}, {"links", true}}}}};
+        ReviewWindow window(o, config());
+        QSignalSpy uploads(&window, &ReviewWindow::uploadRequested);
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        RecordingEdit edit;
+        edit.revision = 1;
+        window.setEdit(edit);
+        auto state = window.inspect()["upload"].toObject();
+        QCOMPARE(state["profileId"].toString(), QString("r2"));
+        QVERIFY(state["followed"].toBool());
+        QVERIFY(!state["chosen"].toBool());
+        QVERIFY(state["warning"].isNull());
+        QVERIFY(!state["blocked"].toBool());
+        QVERIFY(!state["switcherShown"].toBool());
+        auto* menu = window.findChild<QToolButton*>("uploadDestinationMenu");
+        QVERIFY(menu && menu->isVisible());
+        QVERIFY2(menu->text().startsWith("R2"), qPrintable(menu->text()));
+        QVERIFY2(menu->toolTip().contains("Pics doesn't accept MP4, so this clip goes to R2"), qPrintable(menu->toolTip()));
+        // A GIF is the image host's own.
+        for (auto* action : window.findChild<QMenu*>("formatMenu")->actions()) if (action->data().toStringList().value(0) == "gif") action->trigger();
+        state = window.inspect()["upload"].toObject();
+        QCOMPARE(state["profileId"].toString(), QString("pics"));
+        QVERIFY(!state["followed"].toBool());
+        QVERIFY2(menu->text().startsWith("Pics"), qPrintable(menu->text()));
+        // Back to MP4: Upload sends no destination of its own, and the resident sends it where the link says.
+        for (auto* action : window.findChild<QMenu*>("formatMenu")->actions()) if (action->data().toStringList().value(0) == "mp4") action->trigger();
+        QVERIFY(window.findChild<QPushButton*>("upload")->isEnabled());
+        window.findChild<QPushButton*>("upload")->click();
+        QCOMPARE(uploads.size(), 1);
+        QVERIFY(uploads[0][2].toString().isEmpty());
+    }
 };
 
 QTEST_MAIN(ReviewWindowTest)

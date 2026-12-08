@@ -934,7 +934,8 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
  const auto boundKeys = commandtext::boundHotkeys(entry);
  const QString firstBound = boundKeys.value(0);
 
- // Command readiness (§6), shown ONLY when the row has a key set or is actively recording (override #3).
+ // Command readiness (§6), shown when the row has a key set or is actively recording (override #3), and on a
+ // row whose command can't work at all also while it has none (council 2026-12-08).
  QString cmdNote, cmdReason;
  if (action == Settings::regionEncryptedActionName()) {
   const auto reg = capabilities_["encryptedRegion"].toObject();
@@ -979,13 +980,20 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
    cmdReason = QStringLiteral("no_destination");
   }
  }
+ // Every other routed command: what its destination can't take ("Other uploads go to", OperationService routes).
+ const auto route = capabilities_["routes"].toObject().value(action).toObject();
+ if (cmdNote.isEmpty() && !route.value("reason").toString().isEmpty()) {
+  cmdNote = route.value("reason").toString();
+  cmdReason = route.value("reasonCode").toString();
+ }
+ const bool cmdUnavailable = !cmdNote.isEmpty() && route.contains("available") && !route.value("available").toBool();
 
  if (locked) {
   p.editable = false;
   p.canClear = false;
   p.state = draft.isEmpty() ? QStringLiteral("unset") : QStringLiteral("set");
   p.shownKey = draft.isEmpty() ? QStringLiteral("Not set") : displayChord(draft);
-  if (!draft.isEmpty() && !cmdNote.isEmpty()) { p.commandNote = cmdNote; p.commandReason = cmdReason; }
+  if ((!draft.isEmpty() || cmdUnavailable) && !cmdNote.isEmpty()) { p.commandNote = cmdNote; p.commandReason = cmdReason; }
   return p;
  }
 
@@ -1139,6 +1147,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
   p.shownKey = QStringLiteral("Not set");
   p.canClear = false;
   if (!prepareErr.isEmpty()) { p.bindingNote = prepareErr; p.bindingTone = QStringLiteral("danger"); }
+  if (cmdUnavailable) { p.commandNote = cmdNote; p.commandReason = cmdReason; }
   return p;
  }
 

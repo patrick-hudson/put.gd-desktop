@@ -217,6 +217,17 @@ bool HistoryModel::scanDestinations()const{
 }
 QString HistoryModel::friendlyAction(const QString& action){if(action=="page")return "Album";if(action=="region")return "Region";if(action=="window")return "Window";if(action=="desktop")return "Full desktop";if(action=="monitor")return "Monitor";if(action=="clipboard")return "Clipboard";if(action=="files")return "File manager";if(action=="edit")return "Region & edit";if(action=="scroll")return "Scrolling region";if(action=="record")return "Recording";if(action=="images"||action=="image")return "Image";if(action=="text")return "Text";if(action=="videos"||action=="video")return "Video";return "File";}
 bool HistoryModel::storedNothing(const QJsonObject& r){return r["records"].toArray().isEmpty()&&r["operation"].toObject()["items"].toArray().isEmpty();}
+bool HistoryModel::refusedByRule(const QJsonObject& r){return storedNothing(r)&&putgd::refusedByRule(r["operation"].toObject());}
+QString HistoryModel::refusalCause(const QJsonObject& r){
+ const auto error=r["operation"].toObject()["error"].toObject();
+ // The notice's cause sentence without the recovery sentence.
+ const auto cause=error["details"].toObject()["cause"].toString();return cause.isEmpty()?error["message"].toString():cause;
+}
+QString HistoryModel::refusalProfile(const QJsonObject& r){
+ if(!refusedByRule(r))return {};
+ const auto details=r["operation"].toObject()["error"].toObject()["details"].toObject();
+ return otherUploadsFixes(details)?details["profileId"].toString():QString();
+}
 QString HistoryModel::encryptedLabel(const QJsonObject& r){
  if(!r["encrypted"].toBool())return {};
  return r["encrypt"].toObject()["keyForgotten"].toBool()?QStringLiteral("Encrypted, key forgotten"):QStringLiteral("Encrypted");
@@ -240,7 +251,7 @@ QString HistoryModel::failureLabel(const QJsonObject& r){
  }
  return {};
 }
-bool HistoryModel::failed(const QJsonObject& r){if(r["uploadStatus"]=="local_only")return localSaveFailed(r);const auto state=shownOperation(r).value("state");return localSaveFailed(r)||r["uploadStatus"]=="failed"||r["uploadStatus"]=="unknown"||state=="failed"||state=="partial";}
+bool HistoryModel::failed(const QJsonObject& r){if(r["uploadStatus"]=="local_only")return localSaveFailed(r);if(refusedByRule(r))return false;const auto state=shownOperation(r).value("state");return localSaveFailed(r)||r["uploadStatus"]=="failed"||r["uploadStatus"]=="unknown"||state=="failed"||state=="partial";}
 // An unknown outcome is retried like a failure, also after a crash left its operation interrupted: operation.retry accepts any non-active state (OperationService::retry).
 bool HistoryModel::retryUpload(const QJsonObject& r){const auto state=shownOperation(r).value("state");
  // #2287: a file cancelled on its own while its batch ran is sent again by the batch's Retry (OperationService::retry).
@@ -339,10 +350,13 @@ bool HistoryModel::localCopyUnavailable(const QJsonObject& r){return (r["local"]
 QString HistoryModel::statusText(const QJsonObject& r){return statusText(r,nullptr);}
 QString HistoryModel::statusText(const QJsonObject& r,bool* failureLead){
  if(failureLead)*failureLead=false;
- const auto op=shownOperation(r);if(!op["note"].toString().isEmpty()){
+ const auto op=shownOperation(r);
+ // A request a destination rule stopped before anything was stored (image-only council 2026-12-08): muted, not failed.
+ if(refusedByRule(r))return QStringLiteral("Didn't start · ")+refusalCause(r);
+ // A note says why, after the state words, never in their place: the row's own state says whether the upload succeeded.
+ if(!op["note"].toString().isEmpty()){
   auto plain=r;auto operation=op;operation.remove("note");plain["operation"]=operation;
-  if(rowActive(r)||op["state"]=="cancelled"||op["cancelled"].toBool()||r["uploadStatus"]=="cancelled"||r["uploadStatus"]=="failed"||op["state"]=="failed"||op["state"]=="partial"||localSaveFailed(r))return statusText(plain,failureLead)+" · "+op["note"].toString();
-  return op["note"].toString();
+  return statusText(plain,failureLead)+" · "+op["note"].toString();
  }const auto state=op["state"].toString();const auto phase=op["phase"].toString();
  if(rowActive(r)){
   if(op["action"]=="record"){
@@ -487,7 +501,11 @@ void HistoryModel::rebuild(){
   const bool uploading=query_.uploadStatus=="uploading"&&Operation::activeState(op["state"].toString())&&op["phase"]=="uploading";
   if(query_.offset||specific||(!query_.uploadStatus.isEmpty()&&!uploading)||(!Operation::activeState(op["state"].toString())&&!op["items"].toArray().isEmpty()))continue;
   if(!Operation::activeState(op["state"].toString())&&!QStringList{"failed","cancelled"}.contains(op["state"].toString()))continue;
-  QJsonObject group{{"id","operation:"+id},{"operationId",id},{"created",op["created"]},{"operation",op},{"name",friendlyAction(op["action"].toString())+(op["action"]=="files"?" upload":" capture")},{"records",QJsonArray{}}};
+  auto name=friendlyAction(op["action"].toString())+(op["action"]=="files"?" upload":" capture");
+  // A refused clipboard request names what was copied: "Copied text", "Copied file" or "Copied files".
+  if(putgd::refusedByRule(op)){const auto copied=op["error"].toObject()["details"].toObject()["copied"].toObject();const auto kind=copied["kind"].toString();
+   if(kind=="files")name=copied["count"].toInt()==1?QStringLiteral("Copied file"):QStringLiteral("Copied files");else if(!kind.isEmpty())name=QStringLiteral("Copied text");}
+  QJsonObject group{{"id","operation:"+id},{"operationId",id},{"created",op["created"]},{"operation",op},{"name",name},{"records",QJsonArray{}}};
   if(!query_.search.isEmpty()&&!group["name"].toString().contains(query_.search,Qt::CaseInsensitive))continue;
   groups.append(group);
  }

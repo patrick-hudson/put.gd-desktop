@@ -1865,7 +1865,10 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   // left unsaved (#1762); the form's routes stay unedited unless they were edited already.
   if(auto capture=draft_.value("captureDefaults").toObject();capture.value("profileId")==QJsonValue(id)){const auto file=accepted.value("captureDefaults");if(file.isObject()&&file.toObject().value("profileId")!=QJsonValue(id))draft_["captureDefaults"]=file;else{capture["destination"]="local";capture["profileId"]=QJsonValue::Null;draft_["captureDefaults"]=capture;}}
   {auto actions=draft_.value("actions").toObject();const auto saved=accepted.value("actions").toObject();for(auto it=actions.begin();it!=actions.end();++it){auto action=it.value().toObject();if(action.value("profileId")!=QJsonValue(id))continue;const auto file=saved.value(it.key()).toObject();if(file.value("profileId")!=QJsonValue(id)&&file.contains("destination")){for(const auto* key:{"destination","profileId","publicationMode"}){if(file.contains(key))action[key]=file.value(key);else action.remove(key);}}else{action["destination"]="local";action["profileId"]=QJsonValue::Null;}it.value()=action;}draft_["actions"]=actions;}
-  profiles.removeAt(index);if(index<profileEditors_.size())profileEditors_.removeAt(index);if(index<credentialDrafts_.size())credentialDrafts_.removeAt(index);draft_["profiles"]=profiles;rebuildProfiles(qMin(index,int(profiles.size())-1));queueRemoval(id);refreshDestinationList();});
+  profiles.removeAt(index);
+  // A destination that sent its other uploads here sends them nowhere now (Settings::normalized does the same for any document).
+  for(qsizetype i=0;i<profiles.size();++i){auto other=profiles.at(i).toObject();if(other.value("otherUploads")==QJsonValue(id)){other.remove("otherUploads");profiles[i]=other;}}
+  if(index<profileEditors_.size())profileEditors_.removeAt(index);if(index<credentialDrafts_.size())credentialDrafts_.removeAt(index);draft_["profiles"]=profiles;rebuildProfiles(qMin(index,int(profiles.size())-1));queueRemoval(id);refreshDestinationList();});
  connect(dev,&QPushButton::clicked,this,&SettingsWindow::importDevelopmentProfile);
  connect(s3_["region"],&QLineEdit::textChanged,this,[this](const QString& region){if(loading_)return;auto* endpoint=s3_["endpoint"];const auto previous=s3_["region"]->property("previousRegion").toString();if(endpoint->text()=="https://s3."+previous+".amazonaws.com")endpoint->setText("https://s3."+region+".amazonaws.com");s3_["region"]->setProperty("previousRegion",region);updateProviderVisibility_();});
  // A Region message follows Endpoint: moving a destination to Cloudflare R2, which ignores Region,
@@ -2035,7 +2038,7 @@ bool SettingsWindow::eventFilter(QObject* watched,QEvent* event){
  // A destination opened before its page was on screen scrolls to its Endpoint problem now (#1676).
  if(watched==destinationPage_&&event->type()==QEvent::Show&&!loading_)showS3SettingsProblems();
  // #2118: Encrypted links asked for before the page was on screen is scrolled to now, once laid out.
- if(watched==destinationPage_&&event->type()==QEvent::Show)revealEncryptedLinks();
+ if(watched==destinationPage_&&event->type()==QEvent::Show){revealEncryptedLinks();revealOtherUploads();}
  if(watched==destinationPage_&&event->type()==QEvent::Hide)s3_["endpoint"]->setProperty("revealedFor",{});
  if(revealUpdates_&&(event->type()==QEvent::Move||event->type()==QEvent::Resize)&&watched==updatesCard_)revealUpdates();
  if(event->type()==QEvent::Hide&&watched==generalPage_&&!event->spontaneous())revealUpdates_=false;
@@ -3751,6 +3754,24 @@ void SettingsWindow::revealEncryptedLinks(){
   for(auto* parent=section->parentWidget();parent;parent=parent->parentWidget())if(auto* scroll=qobject_cast<QScrollArea*>(parent)){if(auto* layout=scroll->widget()->layout())layout->activate();scroll->ensureWidgetVisible(section,24,24);scroll->ensureWidgetVisible(target,24,24);break;}
   target->setFocus(Qt::TabFocusReason);target->setAttribute(Qt::WA_KeyboardFocusChange);target->window()->setAttribute(Qt::WA_KeyboardFocusChange);target->update();
   revealEncryptFor_.clear();revealEncryptFocus_.clear();
+ });
+}
+bool SettingsWindow::showOtherUploads(const QString& profileId){
+ if(profileId.isEmpty()||profileIndex_<0||profileId_->text()!=profileId)return false;
+ // Kept until the card is on screen, as the Encrypted links card is.
+ revealOtherUploadsFor_=profileId;revealOtherUploads();return true;
+}
+void SettingsWindow::revealOtherUploads(){
+ if(revealOtherUploadsFor_.isEmpty())return;
+ QTimer::singleShot(0,this,[this]{
+  if(revealOtherUploadsFor_.isEmpty()||profileId_->text()!=revealOtherUploadsFor_){revealOtherUploadsFor_.clear();return;}
+  // The card's "Go to" box (OtherUploadsCard); a destination without the card opens as Destinations opens it.
+  auto* section=findControl<QWidget*>("otherUploadsSection");auto* box=findControl<QWidget*>("otherUploads");
+  if(!section||!box){revealOtherUploadsFor_.clear();return;}
+  if(!box->isVisible())return;
+  for(auto* parent=section->parentWidget();parent;parent=parent->parentWidget())if(auto* scroll=qobject_cast<QScrollArea*>(parent)){if(auto* layout=scroll->widget()->layout())layout->activate();scroll->ensureWidgetVisible(section,24,24);scroll->ensureWidgetVisible(box,24,24);break;}
+  box->setFocus(Qt::TabFocusReason);box->setAttribute(Qt::WA_KeyboardFocusChange);box->window()->setAttribute(Qt::WA_KeyboardFocusChange);box->update();
+  revealOtherUploadsFor_.clear();
  });
 }
 void SettingsWindow::showUpdates(){

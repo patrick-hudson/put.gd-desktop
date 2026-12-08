@@ -13,7 +13,8 @@
 namespace putgd {
 class NativeTrayPrivate;
 // A notification button: `label` is shown; invoking it emits notificationAction(key, value).
-struct NotificationAction {QString key, label, value;};
+// onClick: a click on the notification itself does the same (a notification without a link).
+struct NotificationAction {QString key, label, value; bool onClick = false;};
 // StatusNotifier and dbusmenu transport; no windowing application is required.
 // Rendering to a QImage is software-only. Native desktop acceptance is separate
 // from tests of these wire methods.
@@ -39,8 +40,10 @@ public:
  // separators left out ({id, name, label, visible, enabled, submenu}, with
  // `children` carrying submenu descendants in the same shape).
  QJsonObject menuActivity() const;
+ // `undelivered`: called when no notification server answered (none on the bus, or it never
+ // replied) or too many notifications were already waiting, so the caller can say it another way.
  void notify(const QString& title, const QString& message, bool warning = false, const QUrl& link = {},
-             const QList<NotificationAction>& actions = {});
+             const QList<NotificationAction>& actions = {}, std::function<void()> undelivered = {});
  // Closes every notification this tray sent that its server has not reported
  // closed (CloseNotification), buttons and links with them; how many it asked for,
  // those whose Notify has not been answered yet included (they are closed when

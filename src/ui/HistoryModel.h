@@ -56,6 +56,12 @@ public:
  // A video poster's length (#112): the PNG text key the helper writes, and m:ss.
  static constexpr const char* durationKey="putgd-duration-ms";
  static QString duration(qint64 milliseconds);
+ // A request a destination rule stopped before anything was stored (Error.h refusedByRule): "Didn't start", muted,
+ // not failed, no Retry and no diagnostics. Its cause (the notice without its recovery sentence), and the
+ // destination whose Other uploads would fix it (empty when that can't).
+ static bool refusedByRule(const QJsonObject& row);
+ static QString refusalCause(const QJsonObject& row);
+ static QString refusalProfile(const QJsonObject& row);
  static QString fileSize(qint64);static QString friendlyAction(const QString&);static QString statusText(const QJsonObject&);
  // failureLead is set when the text starts with the row's failure label (failureLabel).
  static QString statusText(const QJsonObject&,bool* failureLead);

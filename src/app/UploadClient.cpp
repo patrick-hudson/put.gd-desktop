@@ -578,6 +578,9 @@ int run(int argc,char** argv){
   if(error.code!="initializing"||ready.hasExpired())break;
   sleepMs(pollIntervalMs);
  }
+ // A destination rule's refusal (an image host's Other uploads, say): the resident says it with its own action
+ // ("Choose what happens"), not as a failure, so this client posts nothing of its own (build note 3).
+ if(isRuleRefusal(error))return 1;
  if(error){
   const auto fuseGone=unreachableOverFuse(error.details["files"].toArray(),qEnvironmentVariable("XDG_RUNTIME_DIR"));
   if(residentLacksUpload(error.code,[]{Error probe;request("upload.files",{},probe);return probe.code;}))refuse(QStringLiteral("put.gd was just updated. Select Quit put.gd in the tray menu or the main window, or log out and back in, then try again."));
@@ -596,8 +599,11 @@ int run(int argc,char** argv){
  }
  // Wait until put.gd holds its own copy: a KIO temporary copy or a GVfs file
  // must stay readable until then. Any state past acquiring ends the wait.
- const auto id=accepted["operationId"].toString();
- for(;;){
+ // A request that split (Other uploads) waits for every part's copy (build note 5).
+ QStringList ids;for(const auto& value:accepted["operations"].toArray())if(value.isString())ids.append(value.toString());
+ if(ids.isEmpty())ids.append(accepted["operationId"].toString());
+ int result=0;
+ for(const auto& id:std::as_const(ids))for(;;){
   Error inspectError;const auto operation=request("operation.inspect",{{"id",id}},inspectError);
   if(inspectError){
    if(inspectError.code=="client_unavailable"||inspectError.code=="client_timeout"||inspectError.code=="operation_not_found")
@@ -609,8 +615,10 @@ int run(int argc,char** argv){
   if(state=="accepted"||state=="acquiring"){sleepMs(pollIntervalMs);continue;}
   // The resident announces a failed operation itself; an interrupted one it doesn't.
   if(state=="interrupted"){notify(QStringLiteral("Upload interrupted"),QStringLiteral("put.gd stopped before the upload finished. Check History, then try again."),true);return 1;}
-  return state=="failed"||state=="cancelled"?1:0;
+  if(state=="failed"||state=="cancelled")result=1;
+  break;
  }
+ return result;
 }
 }
 #include "UploadClient.moc"
