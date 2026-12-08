@@ -21,7 +21,7 @@ lock = threading.RLock()
 barriers = {}
 # Requests held by 'together' rules so far, since the last reset or rules.
 gathered = {'arrived': 0}
-state = {'events': [], 'objects': {}, 'versioning': '', 'versionless': False, 'ignoreConditions': False, 'rules': [], 'sequence': 0, 'uploads': {}}
+state = {'events': [], 'objects': {}, 'versioning': '', 'versionless': False, 'ignoreConditions': False, 'refuseConditions': False, 'rules': [], 'sequence': 0, 'uploads': {}}
 # Large bodies (multipart parts and the objects they complete) stay out of the
 # JSON state so /__state remains bounded; events and versions record their digest.
 blobs = {}
@@ -106,7 +106,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == '/__reset':
                 state['normalisePath'] = False
                 blobs.clear()
-                state.update({'private': False, 'events': [], 'objects': {}, 'versioning': '', 'versioningReported': None, 'versionless': False, 'versionIgnored': False, 'ignoreConditions': False, 'rules': [], 'sequence': 0, 'uploads': {}, 'putPace': None})
+                state.update({'private': False, 'events': [], 'objects': {}, 'versioning': '', 'versioningReported': None, 'versionless': False, 'versionIgnored': False, 'ignoreConditions': False, 'refuseConditions': False, 'rules': [], 'sequence': 0, 'uploads': {}, 'putPace': None})
                 state.update(json.loads(body))
                 gathered['arrived'] = 0
                 state['sequence'] = max([state['sequence']] + [int(v['version']) for versions in state['objects'].values() for v in versions if v['version'].isdigit()])
@@ -210,6 +210,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(307, headers={'Location': rule.get('location', '') + self.path}); return
             if rule and rule.get('status'):
                 self.error(rule['status'], rule.get('code', 'AccessDenied')); return
+            # Like Backblaze B2's S3 API (#2398): 501 to a write or delete carrying If-None-Match or If-Match.
+            if state.get('refuseConditions') and self.command in ('PUT', 'POST', 'DELETE') and (self.headers.get('if-none-match') or self.headers.get('if-match')):
+                self.error(501, 'NotImplemented'); return
             # Like Cloudflare R2 (#145): writes return a version ID, but versions cannot be addressed.
             if state['versionless'] and 'versionId' in query:
                 self.error(501, 'NotImplemented'); return
