@@ -339,6 +339,34 @@ private slots:
   PUTGD_TRY_VERIFY(!settings.snapshot().debugLogging);
   PUTGD_TRY_VERIFY(!QFile::exists(dir.filePath("debug-logging.json")));
  }
+ // #2466: a destination rule's refusal isn't a failure. A refused hotkey or tray operation, and a refused request,
+ // leave no Error log entry; a real failure on the same operation (its local copy) still does.
+ void ruleRefusalsStayOutOfTheErrorLog() {
+  QTemporaryDir dir;logging::open(dir.filePath("logs"));
+  ProviderRegistry registry;registry.add("opaque",std::make_shared<DeniedProvider>());
+  SettingsService settings(dir.filePath("config.json"),[&registry](const auto& id,const auto& value){return registry.validate(id,value);});
+  QVERIFY(settings.save(test::configuration(dir.path()),{}));
+  test::Source source;OperationService operations(dir.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  ErrorLog errors(operations);
+  const auto refusal=ruleRefusal({"unsupported_type","Pics takes images only.",{{"profileId","pics"}}},true);
+  QVERIFY(!ErrorLog::userFacing(refusal));QVERIFY(ErrorLog::userFacing({"unsupported_type","Pics takes images only.",{}}));
+  const QJsonObject refusalJson{{"code",refusal.code},{"message",refusal.message},{"details",refusal.details}};
+  // The refused capture: nothing stored, the operation's error is the refusal.
+  emit operations.outcome({{"id","refused-op"},{"action","region"},{"state","failed"},{"items",QJsonArray{}},{"error",refusalJson},{"destination",QJsonObject{{"profileId","pics"},{"providerId","opaque"}}}});
+  // A split part the rule refused, whose local copy also failed: only the local copy is logged.
+  const QJsonObject local{{"status","failed"},{"error",QJsonObject{{"code","local_write_failed"},{"message","The disk is full."}}}};
+  const QJsonObject item{{"uploadStatus","failed"},{"error",refusalJson},{"artifact",QJsonObject{{"id","h1"},{"name","a.zip"}}},{"local",local}};
+  emit operations.outcome({{"id","part-op"},{"action","region"},{"state","failed"},{"error",refusalJson},{"items",QJsonArray{item}},{"destination",QJsonObject{{"profileId","pics"},{"providerId","opaque"}}}});
+  QJsonObject page;bool listing=false;
+  const auto poll=[&]{if(!listing){listing=true;errors.list({},[&](Error e,QJsonObject r){listing=false;if(!e)page=r;});}return page;};
+  PUTGD_TRY_VERIFY_WITH_TIMEOUT(!poll()["entries"].toArray().isEmpty(),10000);
+  // The log answers in order, behind its own writes: one more list after the first entry shows every write.
+  page={};PUTGD_TRY_VERIFY_WITH_TIMEOUT(!poll()["entries"].toArray().isEmpty(),10000);
+  const auto entries=page["entries"].toArray();
+  QCOMPARE(entries.size(),1);
+  QCOMPARE(entries.first().toObject()["kind"].toString(),QString("local_save"));QCOMPARE(entries.first().toObject()["code"].toString(),QString("local_write_failed"));
+  operations.shutdown();
+ }
  // Also the error log entry it leaves (#1753): its details, next steps and no secret on disk.
  void failedUploadIsLoggedWithoutPrivateContent() {
   QTemporaryDir dir;logging::open(dir.filePath("logs"));
