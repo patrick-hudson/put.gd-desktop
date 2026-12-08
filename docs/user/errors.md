@@ -384,13 +384,14 @@ exact file before it is uploaded.
 | `profile_not_found` | `profileId` | `recording.upload` named a destination that isn't saved, or `recording.review` `destination` named one its switcher doesn't offer |
 
 `details.alternatives` lists up to 10 saved destinations, in Settings' order, that would take
-this upload's sharing and Encrypt choice and every file put.gd checked: `[{profileId, label}]`.
+this upload's sharing and Encrypt choice and every file put.gd checked (in a selection of more
+than 10,000 files, such as a large folder, the first 10,000): `[{profileId, label}]`.
 For an **Upload files…** selection that means every file in it, the ones the first destination
 accepted included. The message names up to three ("You can upload it to Backup S3, Litterbox,
 Team WebDAV or another saved destination instead.").
 
 There are two kinds of refusal. A refused **Upload files…** or **Upload with put.gd**
-selection (`upload.files`) lists each refused file in `details.files` as
+selection (`upload.files`) lists each refused file in `details.files` (at most 200) as
 `[{path, code, message}]`, beside the optional `alternatives`. It keeps
 `destination_object_too_large` or `destination_type_unsupported` as its code only when every
 refused file has that one code, and otherwise is `files_rejected`. A single refused file, such as

@@ -251,7 +251,8 @@ Upload has the PNG.
   rules before handing anything off. Over the limit, nothing is handed off and editing resumes.
   The notice gives the size and the limit and offers **Upload to … instead** (the first saved
   destination that takes the image) beside **Keep editing** and **Save a copy…**. An **Upload
-  to** switcher beside Upload lists the capture's destination and the ones that take it. When
+  to** switcher beside Upload lists the destination Upload goes to now and the ones that take
+  the image; once another is chosen, the capture's own destination is left out if it can't take it. When
   no other destination takes it, the notice says to crop the image. With **Encrypt** on, only
   destinations that can encrypt are offered. Any later edit makes the size unknown again.
 - **Upload to … instead** chooses that destination and submits the edit at once. A choice in
