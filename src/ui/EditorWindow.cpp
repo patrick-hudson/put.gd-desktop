@@ -1093,8 +1093,7 @@ QList<const EditorWindow::UploadChoice*> EditorWindow::eligibleUploads(qint64 by
   if(&choice==active)continue;
   // The capture's own destination took the Encrypt choice as it is; another must be able to encrypt.
   if(encrypt_->isChecked()&&&choice!=&uploadChoices_.first()&&!choice.encrypt)continue;
-  // Encrypted over the inline limit: a page with a data file beside it, which its links must serve.
-  if(encrypt_->isChecked()&&encryptedForms_.known()&&bytes>encryptedForms_.inlineLimit&&!destinationrules::servesSplit(choice.rules))continue;
+  if(splitRefused(choice,bytes))continue;
   if(ruleProblem(choice,bytes))continue;
   eligible.append(&choice);
  }
@@ -1102,9 +1101,15 @@ QList<const EditorWindow::UploadChoice*> EditorWindow::eligibleUploads(qint64 by
 }
 // The refusal said for the destination and Encrypt choice now: a change of Encrypt says it again, or clears it.
 void EditorWindow::refreshUploadRefusal(){
- if(!uploadNotice_)return;
+ // Re-judged whenever this edit's PNG size is known (or a refusal shows), so turning Encrypt back on says it again.
+ if(!uploadNotice_&&knownBytes()<=0)return;
  if(const auto problem=uploadProblem(knownBytes()))showUploadRefused(problem,knownBytes());
- else{setNotice({});uploadInstead_->setVisible(false);insteadProfile_.clear();}
+ else if(uploadNotice_){setNotice({});uploadInstead_->setVisible(false);insteadProfile_.clear();}
+}
+// Whether a destination can't take this edit because it is encrypted over the inline limit, which goes out as a page with
+// a data file beside it, and its links can't serve that.
+bool EditorWindow::splitRefused(const UploadChoice& choice,qint64 bytes) const {
+ return encrypt_->isChecked()&&encryptedForms_.known()&&bytes>encryptedForms_.inlineLimit&&!destinationrules::servesSplit(choice.rules);
 }
 void EditorWindow::showUploadRefused(const Error& problem,qint64 bytes){
  refusedBytes_=bytes;refusedGeneration_=doc_.generation();
@@ -1126,6 +1131,7 @@ bool EditorWindow::chooseDestination(const QString& profileId,QString* refusal){
   for(const auto& choice:uploadChoices_)if(choice.profileId==profileId)found=&choice;
   if(!found){*refusal=QStringLiteral("No saved destination with this ID can take this image.");return false;}
   if(encrypt_->isChecked()&&!found->encrypt){*refusal=QStringLiteral("%1 can't take encrypted uploads. Turn off Encrypt or choose another destination.").arg(found->label);return false;}
+  if(splitRefused(*found,knownBytes())){*refusal=QStringLiteral("Encrypted, this image uploads as a page with a data file beside it, which %1's links can't serve. Turn off Encrypt or choose another destination.").arg(found->label);return false;}
   if(const auto problem=ruleProblem(*found,knownBytes(),QStringLiteral("This image"))){*refusal=problem.message;return false;}
  }
  const auto chosen=own?QString():profileId;

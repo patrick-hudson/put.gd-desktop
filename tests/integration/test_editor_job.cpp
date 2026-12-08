@@ -261,6 +261,25 @@ private slots:
   PUTGD_TRY_COMPARE(ask(*session,"inspect").result["upload"].toObject()["action"].toString(),QString("Upload to Plain instead"));
   QVERIFY(!ask(*session,"cancel").error);
  }
+ // #2405: a refusal Encrypt alone causes goes when Encrypt is turned off and comes back when it is turned on again,
+ // for as long as the edit's PNG size is known.
+ void encryptToggleSaysARefusalAgain(){
+  QTemporaryDir root;const auto staging=root.filePath("editing");
+  auto session=std::make_shared<EditorSession>();EditorResult result;session->setEncryptHandler([](bool){});
+  // The PNG fits 100 KB; its encrypted page (about 70 KB of viewer plus the PNG in base64) doesn't.
+  const QJsonObject upload{{"profileId","own"},{"label","Small"},{"fileRules",QJsonObject{{"maximumObjectBytes",100*1024}}},{"alternatives",QJsonArray{}},
+   {"encryptedForms",QJsonObject{{"inlineFrame",70000},{"splitFrame",69000},{"inlineLimit",64*1024*1024}}}};
+  std::thread worker([&]{auto image=noise({160,90},13);result=EditorJob(staging,PUTGD_PRODUCT_UI_PATH).withLinks(true).withEncrypt({{"available",true},{"on",true}}).withUpload(upload).run(image,"Upload to Small · Shared link",64*1024*1024,session);});
+  auto joined=qScopeGuard([&]{session->cancel();if(worker.joinable())worker.join();});
+  QVERIFY(waitPhase(*session,"editing"));
+  QVERIFY(!ask(*session,"submit").error);
+  PUTGD_TRY_VERIFY(ask(*session,"inspect").result["upload"].toObject()["warning"].toString().startsWith("Encrypted, "));
+  QVERIFY(!ask(*session,"encrypt",{{"on",false}}).error);
+  PUTGD_TRY_VERIFY(ask(*session,"inspect").result["upload"].toObject()["warning"].isNull());
+  QVERIFY(!ask(*session,"encrypt",{{"on",true}}).error);
+  PUTGD_TRY_VERIFY(ask(*session,"inspect").result["upload"].toObject()["warning"].toString().startsWith("Encrypted, "));
+  QVERIFY(!ask(*session,"cancel").error);
+ }
  // A destination that can't encrypt: the toggle shows its reason and refuses On.
  void encryptToggleRefusesOnWhereUnavailable(){
   QTemporaryDir root;const auto staging=root.filePath("editing");

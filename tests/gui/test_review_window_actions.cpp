@@ -2157,16 +2157,23 @@ private slots:
         window.findChild<QPushButton*>("reviewEncrypt")->setChecked(false);
         QVERIFY(!window.drive({{"action", "destination"}, {"profileId", ""}}).code.size());
         QVERIFY(window.inspect()["upload"].toObject()["warning"].isNull());
-        // An agent's encrypted upload refused while the toggle is off: judged as it was requested, with the switcher,
-        // until the toggle changes.
+        // An agent's encrypted upload refused while the toggle is off: the toggle shows the request's choice (and says it
+        // to the resident), so the warning, the other destinations and the next Upload agree.
+        QSignalSpy encrypts(&window, &ReviewWindow::encryptToggled);
         window.reopen(QStringLiteral("refused"), false, QJsonObject{{"bytes", double(10 * mib)}, {"revision", 1}, {"config", config().toJson()}, {"encrypt", true}});
+        QVERIFY(window.findChild<QPushButton*>("reviewEncrypt")->isChecked());
+        QCOMPARE(encrypts.size(), 1);
+        QVERIFY(encrypts[0][0].toBool());
         state = window.inspect()["upload"].toObject();
         QVERIFY2(state["warning"].toString().startsWith("Encrypted, this file uploads as a page of up to "), qPrintable(state["warning"].toString()));
         QCOMPARE(state["action"].toString(), QString("Upload to Roomy instead"));
-        QVERIFY(!window.findChild<QPushButton*>("reviewEncrypt")->isChecked());
-        window.findChild<QPushButton*>("reviewEncrypt")->setChecked(true);
-        window.findChild<QPushButton*>("reviewEncrypt")->setChecked(false);
-        QVERIFY(window.inspect()["upload"].toObject()["warning"].isNull());
+        // Its action uploads there, with Encrypt on.
+        auto* banner = window.findChild<Ui::Banner*>("uploadLimitWarning");
+        QVERIFY(banner && banner->isVisible());
+        banner->actionButton()->click();
+        QCOMPARE(uploads.size(), 1);
+        QCOMPARE(uploads[0][2].toString(), QString("lit"));
+        QVERIFY(window.findChild<QPushButton*>("reviewEncrypt")->isChecked());
     }
     // A clip over its destination's limit is said above Upload before anything exports, with
     // its size and the limit; the switcher offers only destinations that would take it, and

@@ -1366,7 +1366,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     });
     // Encrypting decides which destinations could take this upload instead.
     // A change of the toggle is the user's choice from now on, over a refused request's own.
-    connect(encrypt_, &QPushButton::toggled, this, [this] { exportedSize_.remove("encrypt"); refreshFooter(); });
+    connect(encrypt_, &QPushButton::toggled, this, [this] { refreshFooter(); });
     actionRow->addWidget(encrypt_);
     actionRow->addWidget(upload_);
     for (auto* button : std::initializer_list<QWidget*>{format_, cancel_, save_, destinationChoice_, destinationMenu_, encrypt_, upload_}) {
@@ -2522,6 +2522,9 @@ void ReviewWindow::reopen(const QString& error, bool retry, const QJsonObject& e
     // offers the destination that would take it, instead of an error line.
     if (!exported.isEmpty()) {
         exportedSize_ = exported;
+        // #2405: the refusal is of the upload as it was requested; an agent's Encrypt choice may differ from the toggle.
+        // The toggle shows it from now on, so the warning, the other destinations and the next Upload agree.
+        if (encrypt_ && exported.value("encrypt").isBool() && exported.value("encrypt").toBool() != encrypt_->isChecked()) encrypt_->setChecked(exported.value("encrypt").toBool());
         refreshAll();
         if (const auto* active = activeChoice(); active && uploadProblem(*active)) { uploadWarning_->announce(); return; }
     }
@@ -2742,11 +2745,15 @@ std::optional<ReviewWindow::UploadSize> ReviewWindow::uploadSize() const {
     }
     return UploadSize{std::max<qint64>(1, qint64(bytes)), true};
 }
-// Whether the upload is encrypted: a refused export as it was requested (an agent may have set Encrypt apart from the
-// toggle), until the toggle changes; otherwise the toggle.
-bool ReviewWindow::uploadEncrypted() const {
-    if (exportedSize_.value("encrypt").isBool()) if (const auto size = uploadSize(); size && !size->estimated) return exportedSize_.value("encrypt").toBool();
-    return encrypt_ && encrypt_->isChecked();
+// Whether the upload is encrypted: the Encrypt toggle, which a refused upload's own choice sets (reopen).
+bool ReviewWindow::uploadEncrypted() const { return encrypt_ && encrypt_->isChecked(); }
+// Whether a destination can't take this upload because it is encrypted over the inline limit, which goes out as a page
+// with a data file beside it, and its links can't serve that.
+bool ReviewWindow::splitRefused(const UploadChoice& choice) const {
+    if (!uploadEncrypted()) return false;
+    const auto forms = destinationrules::formsFromJson(options_.upload.value("encryptedForms").toObject());
+    const auto size = uploadSize();
+    return forms.known() && size && size->bytes > forms.inlineLimit && !destinationrules::servesSplit(choice.rules);
 }
 Error ReviewWindow::uploadProblem(const UploadChoice& choice) const {
     const auto size = uploadSize();
@@ -2777,14 +2784,11 @@ QList<const ReviewWindow::UploadChoice*> ReviewWindow::eligibleChoices() const {
     QList<const UploadChoice*> eligible;
     const auto* active = activeChoice();
     const bool encrypting = uploadEncrypted();
-    const auto forms = destinationrules::formsFromJson(options_.upload.value("encryptedForms").toObject());
-    const auto size = uploadSize();
     for (const auto& choice : uploadChoices_) {
         if (&choice == active) continue;
         // The recording's own destination took the Encrypt choice as it is; another must be able to encrypt.
         if (encrypting && &choice != &uploadChoices_.first() && !choice.encrypt) continue;
-        // Encrypted over the inline limit: a page with a data file beside it, which its links must serve.
-        if (encrypting && forms.known() && size && size->bytes > forms.inlineLimit && !destinationrules::servesSplit(choice.rules)) continue;
+        if (splitRefused(choice)) continue;
         if (uploadProblem(choice)) continue;
         eligible.append(&choice);
     }
@@ -3296,6 +3300,7 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
             const auto found = std::find_if(uploadChoices_.cbegin(), uploadChoices_.cend(), [&](const UploadChoice& choice) { return choice.profileId == id; });
             if (found == uploadChoices_.cend()) return {"profile_not_found", "No saved destination with this ID can take this recording", {{"profileId", id}}};
             if (encrypt_ && encrypt_->isChecked() && !found->encrypt) return {"destination_unavailable", QStringLiteral("%1 can't take encrypted uploads. Turn off Encrypt or choose another destination.").arg(found->label), {{"profileId", id}}};
+            if (splitRefused(*found)) return {"encrypt_split_unavailable", QStringLiteral("Encrypted, this recording uploads as a page with a data file beside it, which %1's links can't serve. Turn off Encrypt or choose another destination.").arg(found->label), {{"profileId", id}}};
             if (auto problem = uploadProblem(*found)) return {problem.code, problem.message, problem.details};
         }
         chosenProfile_ = own ? QString() : id;
