@@ -746,7 +746,10 @@ private slots:
   QCOMPARE(item.uploadStatus,QString("uploaded"));QVERIFY(item.encrypted());QCOMPARE(f.provider->count(),1);
   QCOMPARE(item.linkAvailable(),given);
   const auto record=f.detail(item.artifact.id);
-  if(given){QVERIFY(item.link().startsWith(base));QVERIFY(f.source.copiedTexts.contains(item.link()));QCOMPARE(record["link"].toString(),item.link());return;}
+  const QRegularExpression anyKey(QStringLiteral("v1\\.[A-Za-z0-9_-]{43}"));
+  const auto keyOnDisk=[&]{for(QDirIterator it(f.dir.path(),QDir::Files|QDir::Hidden,QDirIterator::Subdirectories);it.hasNext();){QFile file(it.next());if(file.open(QIODevice::ReadOnly)&&anyKey.match(QString::fromLatin1(file.readAll())).hasMatch())return true;}return false;};
+  // A safe link's key is kept (for its link and Forget key): the scan below finds keys where they are.
+  if(given){QVERIFY(item.link().startsWith(base));QVERIFY(f.source.copiedTexts.contains(item.link()));QCOMPARE(record["link"].toString(),item.link());QVERIFY(keyOnDisk());return;}
   QVERIFY(item.link().isEmpty());QCOMPARE(item.error.code,QString("page_link_insecure"));
   QVERIFY2(item.error.message.contains("plain http")&&item.error.message.contains("Its key was forgotten"),qPrintable(item.error.message));
   // The key is gone everywhere: the operation, an agent's view of it, History's record; nothing was copied.
@@ -757,6 +760,9 @@ private slots:
   QVERIFY(record["link"].toString().isEmpty());
   // What was uploaded stays in History, with its key forgotten, as Forget key leaves it (Delete stays offered there).
   QVERIFY(!record.isEmpty());QVERIFY(record["encrypt"].toObject()["keyForgotten"].toBool());
+  // No key is left anywhere put.gd wrote (its History database, freed pages included, journals, logs and files):
+  // nothing on disk can pair a key with the address that wasn't safe.
+  QVERIFY(!keyOnDisk());
  }
  // #2436: a key leaves put.gd only inside a link safe to give out. The operation as agents see it carries that link
  // (the tray opens it) but never the bare key, nor do History's replies, also for a record saved before this check whose

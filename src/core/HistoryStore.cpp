@@ -106,7 +106,9 @@ HistoryStore::HistoryStore(QString path):root_(QFileInfo(path).absolutePath()) {
 }
 HistoryStore::~HistoryStore() {db_.close();db_=QSqlDatabase{};QSqlDatabase::removeDatabase(connection_);}
 Error HistoryStore::initialize() {
- QSqlQuery q(db_);if(!q.exec("PRAGMA foreign_keys=ON")||!q.exec("PRAGMA user_version")||!q.next()) return sqlError(); const int version=q.value(0).toInt();
+ // #2436: a forgotten encrypted-link key (Forget key, or a link that wasn't safe to give out) leaves no copy in the
+ // file's freed pages: SQLite zeroes deleted and overwritten content.
+ QSqlQuery q(db_);if(!q.exec("PRAGMA secure_delete=ON")||!q.exec("PRAGMA foreign_keys=ON")||!q.exec("PRAGMA user_version")||!q.next()) return sqlError(); const int version=q.value(0).toInt();
  if(version>7) return {"history_version","This History database was created by a newer version of put.gd.",{}};
  // The error log table (#1753) is created beside schema 7 without raising the version, so an
  // older put.gd still opens this journal; it never reads the table.
