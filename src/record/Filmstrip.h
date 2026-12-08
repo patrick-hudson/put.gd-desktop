@@ -98,8 +98,10 @@ signals:
     // the request's time).
     void frameReady(qint64 requestedUs, qint64 frameUs, const QImage& frame, quint64 revision, bool exact);
     // A request was not answered: the clip could not be opened or read, or no
-    // frame decoded at that time. message says which (previewFrame's wording).
-    void frameFailed(qint64 requestedUs, const QString& message);
+    // frame decoded at that time. reason says which as code reads it, as previewFrame's
+    // details.reason does: "unreadable", "no_video", "no_frame", or empty for another
+    // failure; message is only for the debug log.
+    void frameFailed(qint64 requestedUs, const QString& message, const QString& reason);
     void failed(const QString& message);
 private:
     struct Private;

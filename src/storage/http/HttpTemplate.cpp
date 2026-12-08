@@ -287,6 +287,7 @@ struct Renderer {
     const RequestValues* request = nullptr;
     const ResponseValues* response = nullptr;
     QString* problem = nullptr;
+    bool* textOnly = nullptr;
     // A response rendered without stored values stays a template: see ResponseValues.
     bool symbolic() const { return response && response->keepSecrets; }
     QString sequence(const Template& nodes, bool top = true) const {
@@ -323,7 +324,7 @@ struct Renderer {
         }
         if (name == "input") {
             if (!request || !request->hasInput) {
-                if (problem && problem->isEmpty()) *problem = "This uploader sends text ({input}), so it can't upload a non-text file.";
+                if (problem && problem->isEmpty()) { *problem = "This uploader sends text ({input}), so it can't upload a non-text file."; if (textOnly) *textOnly = true; }
                 return {};
             }
             return encodeValue(request->input, request->encode);
@@ -502,7 +503,8 @@ QString migrateOldSyntax(const QString& text, const QStringList& regexList) {
     // An unpaired $ leaves an unclosed placeholder, which the parser reports.
     return out;
 }
-QString renderRequest(const QString& text, const RequestValues& values, QString* problem) {
+QString renderRequest(const QString& text, const RequestValues& values, QString* problem, bool* textOnly) {
+    if (textOnly) *textOnly = false;
     QString parse;
     const auto nodes = parseTemplate(text, &parse);
     if (!parse.isEmpty()) { if (problem) *problem = parse; return {}; }
@@ -510,6 +512,7 @@ QString renderRequest(const QString& text, const RequestValues& values, QString*
     renderer.request = &values;
     QString local;
     renderer.problem = problem ? problem : &local;
+    renderer.textOnly = textOnly;
     return renderer.sequence(nodes);
 }
 QString renderResponse(const QString& text, const ResponseValues& values) {

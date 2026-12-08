@@ -84,6 +84,24 @@ private slots:
    }
   }
  }
+ // Pages are found by their stable key, never by tab or rail text: with every page's tab and
+ // rail text changed, showPage, currentPage and ui.settingsPage still find each page by the
+ // same key agents send today, so rewording a page can't lose it.
+ void pagesAreFoundByKeyNotText(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();auto* settings=window.settings();
+  auto* tabs=settings->findChild<QTabWidget*>("settingsTabs");auto* rail=settings->findChild<QListWidget*>("settingsNavigation");QVERIFY(tabs&&rail);
+  QCOMPARE(tabs->count(),SettingsWindow::pageKeys().size());
+  for(int i=0;i<tabs->count();++i){tabs->setTabText(i,QStringLiteral("Renamed %1").arg(i));rail->item(i)->setText(QStringLiteral("Renamed %1").arg(i));}
+  for(const auto& key:SettingsWindow::pageKeys()){
+   QVERIFY2(!SettingsWindow::pageName(key).isEmpty(),qPrintable(key));
+   QVERIFY2(settings->showPage(key),qPrintable(key));QCOMPARE(settings->currentPage(),key);
+   QCOMPARE(tabs->currentIndex(),SettingsWindow::pageKeys().indexOf(key));
+   QJsonObject answer;Error failed;settings->settingsPageCommand({{"action","show"},{"page",key}},[&](Error e,QJsonObject r){failed=e;answer=r;});
+   QVERIFY2(!failed,qPrintable(failed.message));QCOMPARE(answer["page"].toString(),key);QCOMPARE(answer["current"].toBool(),true);
+  }
+  QVERIFY(!settings->showPage("Save & share"));QVERIFY(!settings->showPage("Renamed 2"));
+ }
  // Responsive layout (visual-language.md): Settings content follows the window up to one readable
  // column, or two where both fit; a caption never wraps while its row has room; nothing clips or
  // scrolls sideways at the minimum window; in two columns the sections, Tab order and agents read

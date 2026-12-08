@@ -34,11 +34,15 @@ enum Column {TimeColumn,ActionColumn,ItemColumn,DestinationColumn,MessageColumn,
 constexpr int IdRole=Qt::UserRole+1;
 const QStringList& stepOrder() {static const QStringList order{"unlock_credentials","open_destination","retry","remove_from_history","show_in_history","save_diagnostics"};return order;}
 // The details put.gd already records with an error, in plain names, in this order.
-const QList<std::pair<QString,QString>>& detailFields() {
- static const QList<std::pair<QString,QString>> fields{
-  {"httpStatus","HTTP status"},{"serviceCode","Service code"},{"requestStage","Stage"},{"stage","Stage"},{"check","Check"},
-  {"requestId","S3 request ID"},{"extendedRequestId","S3 extended request ID"},{"curlCode","Network code"},{"elapsedMs","Time taken"},
-  {"deletionStatus","Deletion outcome"},{"shareStatus","Link status"},{"copyStatus","Copy status"},{"method","Session method"}};
+// One fact of an entry: id names its widget (errorLogFact_<id>) and, for details, the fact shown once; mono sets
+// technical values (codes and IDs) in monospace. Neither is read from the label's words.
+struct Fact {QString id,label,value;bool mono=false;};
+struct DetailField {QString key,id,label;bool mono=false;};
+const QList<DetailField>& detailFields() {
+ static const QList<DetailField> fields{
+  {"httpStatus","HTTPstatus","HTTP status"},{"serviceCode","Servicecode","Service code"},{"requestStage","Stage","Stage"},{"stage","Stage","Stage"},{"check","Check","Check"},
+  {"requestId","S3requestID","S3 request ID",true},{"extendedRequestId","S3extendedrequestID","S3 extended request ID",true},{"curlCode","Networkcode","Network code"},{"elapsedMs","Timetaken","Time taken"},
+  {"deletionStatus","Deletionoutcome","Deletion outcome"},{"shareStatus","Linkstatus","Link status"},{"copyStatus","Copystatus","Copy status"},{"method","Sessionmethod","Session method"}};
  return fields;
 }
 QString detailValue(const QString& key,const QJsonValue& value) {
@@ -271,21 +275,21 @@ void ErrorLogPage::showDetails(const QJsonObject& entry) {
  const bool resolved=entry["resolved"].toBool();
  resolution_->setText(resolved?QStringLiteral("Resolved %1: %2").arg(timeText(entry["resolvedAt"].toString()),entry["resolution"].toString()):QString{});resolution_->setVisible(resolved);
  while(auto* item=facts_->takeAt(0)){delete item->widget();delete item;}
- QList<std::pair<QString,QString>> facts;
+ QList<Fact> facts;
  const int times=entry["occurrences"].toInt(1);
- facts.append({"When",timeText(entry["time"].toString())+(times>1?QStringLiteral(" (%1 times since %2)").arg(times).arg(timeText(entry["firstTime"].toString())):QString{})});
- facts.append({"Action",kindLabel(kind)});
- if(!name.isEmpty())facts.append({"Item",name+(entry.contains("itemPresent")&&!entry["itemPresent"].toBool()?QStringLiteral(" (no longer in History)"):QString{})});
- if(!entry["destination"].toString().isEmpty())facts.append({"Destination",entry["destination"].toString()});
- facts.append({"Error code",entry["code"].toString()});
+ facts.append({"When","When",timeText(entry["time"].toString())+(times>1?QStringLiteral(" (%1 times since %2)").arg(times).arg(timeText(entry["firstTime"].toString())):QString{})});
+ facts.append({"Action","Action",kindLabel(kind)});
+ if(!name.isEmpty())facts.append({"Item","Item",name+(entry.contains("itemPresent")&&!entry["itemPresent"].toBool()?QStringLiteral(" (no longer in History)"):QString{})});
+ if(!entry["destination"].toString().isEmpty())facts.append({"Destination","Destination",entry["destination"].toString()});
+ facts.append({"Errorcode","Error code",entry["code"].toString(),true});
  const auto details=entry["details"].toObject();QSet<QString> shown;
- for(const auto& [key,label]:detailFields()){if(!details.contains(key)||shown.contains(label))continue;const auto text=detailValue(key,details[key]);if(text.isEmpty())continue;shown.insert(label);facts.append({label,text});}
- for(const auto& [key,label]:QList<std::pair<QString,QString>>{{"operationId","Operation ID"},{"historyId","Item ID"},{"deletionId","Deletion ID"},{"sharingId","Link change ID"},{"setupId","Setup ID"}})
-  if(!entry[key].toString().isEmpty())facts.append({label,entry[key].toString()});
- int row=0;for(const auto& [label,value]:facts){
+ for(const auto& field:detailFields()){if(!details.contains(field.key)||shown.contains(field.id))continue;const auto text=detailValue(field.key,details[field.key]);if(text.isEmpty())continue;shown.insert(field.id);facts.append({field.id,field.label,text,field.mono});}
+ for(const auto& field:QList<DetailField>{{"operationId","OperationID","Operation ID",true},{"historyId","ItemID","Item ID",true},{"deletionId","DeletionID","Deletion ID",true},{"sharingId","LinkchangeID","Link change ID",true},{"setupId","SetupID","Setup ID",true}})
+  if(!entry[field.key].toString().isEmpty())facts.append({field.id,field.label,entry[field.key].toString(),field.mono});
+ int row=0;for(const auto& [id,label,value,mono]:facts){
   auto* caption=new QLabel(label,details_);Ui::role(caption,"meta");caption->setAlignment(Qt::AlignLeft|Qt::AlignTop);
-  auto* text=new QLabel(value,details_);text->setTextFormat(Qt::PlainText);text->setWordWrap(true);Ui::readOnlyText(text);text->setObjectName("errorLogFact_"+QString(label).remove(' '));
-  if(label.endsWith("ID")||label=="Error code")Ui::role(text,"mono");
+  auto* text=new QLabel(value,details_);text->setTextFormat(Qt::PlainText);text->setWordWrap(true);Ui::readOnlyText(text);text->setObjectName("errorLogFact_"+id);
+  if(mono)Ui::role(text,"mono");
   facts_->addWidget(caption,row,0);facts_->addWidget(text,row,1);++row;
  }
  const auto steps=entry["nextSteps"].toArray();

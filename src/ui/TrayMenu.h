@@ -13,6 +13,7 @@ namespace putgd::traymenu {
 // Everything a row's label, visibility and marks come from.
 struct State {
  QString recording;                     // the recording's phase in words; empty without one
+ QString recordingPhase;                // its phase id ("recording", "paused"…), which picks the Show recording row's word
  QString upload;                        // "Uploading 2 files…" / "Preparing upload…"; empty when nothing uploads
  int uploads = 0;                       // upload operations; more than one offers "Cancel all uploads…"
  bool attention = false;                // a failure or setup step waits to be looked at

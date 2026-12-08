@@ -29,8 +29,8 @@ namespace putgd::record {
 // through the resident) decides, and the helper shows only the bar.
 enum class SurfaceMode { X11, LayerShell, Compositor };
 SurfaceMode surfaceMode();
-// The window title the GNOME Shell extension uses to find and place the bar.
-inline constexpr const char* controlBarTitle = "put.gd recording controls";
+// The bar's window title; the resident passes it to the GNOME Shell extension, which finds the bar by it.
+inline constexpr const char* controlBarTitle = putgd::recording::controlBarTitle;
 // What the helper's bars share (the recording bar, the scroll capture's bar):
 // the screens in Qt logical pixels, X11 root pixels as a logical rectangle
 // (each screen's piece mapped at its own scale), and, on a layer-shell

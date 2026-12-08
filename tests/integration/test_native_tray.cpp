@@ -405,7 +405,7 @@ private slots:
   tray.setActivity(Theme::trayTints(false).error,"Failed uploads\nRecording paused",-2);QVERIFY(pixels()!=failed);QVERIFY(qdbus_cast<WireTooltip>(properties()["ToolTip"]).description.contains("Recording paused"));
   // The live block shows the upload and failure together; during a recording,
   // Show recording (<phase>) replaces Record screen in-place (#2342) and 42 is retired.
-  traymenu::State state;state.upload="Uploading a file";state.uploads=1;state.attention=true;state.recording="Recording paused";state.attentionLabel="Local save failed";tray.setMenu(state);
+  traymenu::State state;state.upload="Uploading a file";state.uploads=1;state.attention=true;state.recording="Recording paused";state.recordingPhase="paused";state.attentionLabel="Local save failed";tray.setMenu(state);
   auto property=[&](int id,const QString& name){return qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{id,name}).arguments().first()).variant();};
   QCOMPARE(property(22,"label").toString(),QString("Local save failed"));
   QCOMPARE(property(43,"label").toString(),QString("Show recording (paused)"));
@@ -418,7 +418,7 @@ private slots:
   click(16);PUTGD_VERIFY_STEADY(actions.isEmpty(),30);
   click(43);PUTGD_TRY_COMPARE(actions.size(),1);QCOMPARE(actions.first().first().toString(),QString("show-recording"));
   // A recording alone does not open the live upload/attention block (separator 21 stays hidden).
-  {traymenu::State recOnly;recOnly.recording="Recording";tray.setMenu(recOnly);
+  {traymenu::State recOnly;recOnly.recording="Recording";recOnly.recordingPhase="recording";tray.setMenu(recOnly);
    QCOMPARE(property(43,"label").toString(),QString("Show recording (live)"));
    QVERIFY(property(43,"visible").toBool());QVERIFY(!property(16,"visible").toBool());
    for(const int id:{19,20,22,21})QVERIFY(!property(id,"visible").toBool());}

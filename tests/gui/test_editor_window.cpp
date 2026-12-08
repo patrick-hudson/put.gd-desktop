@@ -28,6 +28,7 @@
 #include <QGridLayout>
 #include <QVBoxLayout>
 #include <QRegularExpression>
+#include <tuple>
 #include <QScopeGuard>
 #include <QScrollArea>
 #include <QTemporaryDir>
@@ -334,17 +335,30 @@ private slots:
   SensitivePrompt automatic(covered);
   QVERIFY2(automatic.findChild<QLabel*>("sensitiveSummary")->text().contains("put.gd already covered a QR code with a key."),qPrintable(automatic.findChild<QLabel*>("sensitiveSummary")->text()));
  }
+ // The upload bar names the destination and its sharing from the route's data, never from the summary's words: a
+ // reworded summary still shows the destination's name and the right sharing, and a route that doesn't upload
+ // shows its summary.
+ void uploadBarReadsTheRouteNotTheSummary(){
+  EditDocument doc(canvasImage());EditorWindow window(doc);window.resize(1000,700);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
+  auto* where=window.findChild<QLabel*>("editorDestination");auto* mode=window.findChild<QLabel*>("editorSharingMode");QVERIFY(where&&mode);
+  const QList<std::tuple<QString,bool,QString>> routes{{"private",false,"Private upload"},{"private",true,"Private upload"},{"share",true,"Shared link"},{"share",false,"Upload only"},{"default",true,"Shared link"}};
+  for(const auto& [sharing,links,expected]:routes){
+   window.setDestination("Reworded summary",QStringLiteral("Project archive"),sharing,links);
+   QCOMPARE(where->text(),QString("Project archive"));QCOMPARE(mode->text(),expected);}
+  window.setDestination("Save to the local archive","local","local",false);
+  QCOMPARE(where->text(),QString("Save to the local archive"));QVERIFY(mode->text().isEmpty());
+ }
  // An edited PNG over its destination's limit: Upload hands nothing off, the notice says the exact size and
  // the limit, and offers the saved destination that takes it, beside a switcher listing only those; choosing
  // one reports it to the resident and the next Upload goes there.
  void overLimitImageOffersADestinationThatTakesIt(){
   constexpr qint64 mib=1024*1024;
   EditDocument doc(canvasImage());EditorWindow window(doc);window.resize(1000,700);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
-  window.setDestination("Upload to Catbox · Shared link",true);
+  window.setDestination("Upload to Catbox · Shared link","Catbox","share",true);
   const auto rules=[](qint64 maximum){return QJsonObject{{"maximumObjectBytes",double(maximum)}};};
   window.setUploadChoices({{"profileId","cat"},{"label","Catbox"},{"fileRules",rules(20*mib)},{"alternatives",QJsonArray{
-   QJsonObject{{"profileId","lit"},{"label","Litterbox"},{"fileRules",rules(1024*mib)},{"summary","Upload to Litterbox · Shared link"},{"links",true}},
-   QJsonObject{{"profileId","tiny"},{"label","Tiny"},{"fileRules",rules(mib)},{"summary","Upload to Tiny"}}}}});
+   QJsonObject{{"profileId","lit"},{"label","Litterbox"},{"fileRules",rules(1024*mib)},{"summary","Upload to Litterbox · Shared link"},{"sharingMode","share"},{"links",true}},
+   QJsonObject{{"profileId","tiny"},{"label","Tiny"},{"fileRules",rules(mib)},{"summary","Upload to Tiny"},{"sharingMode","share"}}}}});
   // Nothing to say until Upload has the PNG.
   QVERIFY(window.uploadState()["warning"].isNull());QVERIFY(!window.uploadState()["switcherShown"].toBool());
   QVERIFY(!window.uploadProblem(5*mib));

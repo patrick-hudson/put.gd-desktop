@@ -755,7 +755,9 @@ void OperationService::runCheck(Job job) {
  session->setAppearance(editorAppearance_);
  const auto& op=job.op;
  const auto staging=root_+"/editing",destination=editorDestination(op),appearance=editorAppearance_;
- const bool links=uploadReviewOptions(op,providers_)["links"].toBool(false);
+ const auto review=uploadReviewOptions(op,providers_);const bool links=review["links"].toBool(false);
+ // The editor's upload bar names the destination and its sharing from these, never from the summary's words.
+ const auto routeLabel=review["destination"].toString(),sharingMode=review["sharingMode"].toString();
  const auto recentColors=settings_.snapshot().editorRecentColors;const auto languages=op.settings.textRecognitionLanguages;const bool allCores=op.settings.unhingedMode;
  const auto textEngine=op.settings.textRecognitionEngine;
  const auto textModelDir=textEngine==QLatin1String("paddle")?(ocrModels_?ocrModels_->modelDirectory():paddleModel::defaultDirectory()):QString();
@@ -780,7 +782,7 @@ void OperationService::runCheck(Job job) {
  auto clock=std::make_shared<QElapsedTimer>();clock->start();
  background([=](Error&){
   // #1893: Open in editor (the sensitive prompt) of a capture opens with its capture style on; a selected file's starts plain.
-  const auto make=[&](EditorJob::Check check){return EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(languages).withTextEngine(textEngine,textModelDir).withAllCores(allCores).withRedactList(terms,patterns).withLinks(links).withEncrypt(encryptStart).withUpload(uploadStart).withStyle(captureStyle,captureStyle.enabled&&QStringList{"region","window","monitor","desktop","scroll"}.contains(shared->op.action),styleLimit).withCheck(std::move(check));};
+  const auto make=[&](EditorJob::Check check){return EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(languages).withTextEngine(textEngine,textModelDir).withAllCores(allCores).withRedactList(terms,patterns).withLinks(links).withRoute(routeLabel,sharingMode).withEncrypt(encryptStart).withUpload(uploadStart).withStyle(captureStyle,captureStyle.enabled&&QStringList{"region","window","monitor","desktop","scroll"}.contains(shared->op.action),styleLimit).withCheck(std::move(check));};
   if(shared->payload.kind=="image"){
    // The original stays here for Upload anyway; the helper reads a staged copy.
    QImage copy=shared->payload.image;*outcome=make({categories,prompt,true,{},cover}).run(copy,destination,outputBytes,session);
@@ -1211,7 +1213,9 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
  if(!(payload.kind=="image"||(payload.kind=="files"&&payload.files.size()==1))){op.error={"edit_source_unsupported","The editor needs exactly one static PNG or JPEG image",{}};op.advance(OperationState::Failed);finish(op);return;}
  op.advance(OperationState::Editing);op.phase="editing";
  const auto path=databasePath(),staging=root_+"/editing",destination=editorDestination(op);
- const bool links=uploadReviewOptions(op,providers_)["links"].toBool(false);
+ const auto review=uploadReviewOptions(op,providers_);const bool links=review["links"].toBool(false);
+ // The editor's upload bar names the destination and its sharing from these, never from the summary's words.
+ const auto routeLabel=review["destination"].toString(),sharingMode=review["sharingMode"].toString();
  const auto route=routeOf(op);const Error submissionError=(route.destination!="upload"||route.profileId.isEmpty())&&!op.settings.archive.keepUploads?Error{"output_required","No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Save & share.",{}}:Error{};
  const auto recentColors=settings_.snapshot().editorRecentColors;const auto appearance=editorAppearance_;const auto textLanguages=op.settings.textRecognitionLanguages;const bool allCores=op.settings.unhingedMode;const auto redactTerms=op.settings.quickRedactTerms,redactPatterns=op.settings.quickRedactPatterns;
  const auto textEngine=op.settings.textRecognitionEngine;
@@ -1265,7 +1269,7 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
     const bool png=imageFormatHint(header)=="png",jpeg=header.startsWith(QByteArray::fromHex("ffd8ff"));
     const auto frames=header.indexOf("acTL"),data=header.indexOf("IDAT");
     if((!png&&!jpeg)||(png&&frames>=0&&(data<0||frames<data))){edited->error={"edit_source_unsupported","The editor opens static PNG or JPEG files",{}};return QJsonObject{};}
-    *edited=EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(textLanguages).withTextEngine(textEngine,textModelDir).withAllCores(allCores).withRedactList(redactTerms,redactPatterns).withSubmissionError(submissionError).withLinks(links).withEncrypt(encryptStart).withUpload(uploadStart).withStyle(style,styleStart,styleLimit).withTooLarge(scrolled,op.settings.sensitiveTextCheck&&!op.settings.sensitiveTextCategories.isEmpty()).runFile(file,maximum,destination,outputBytes,session);
+    *edited=EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(textLanguages).withTextEngine(textEngine,textModelDir).withAllCores(allCores).withRedactList(redactTerms,redactPatterns).withSubmissionError(submissionError).withLinks(links).withRoute(routeLabel,sharingMode).withEncrypt(encryptStart).withUpload(uploadStart).withStyle(style,styleStart,styleLimit).withTooLarge(scrolled,op.settings.sensitiveTextCheck&&!op.settings.sensitiveTextCategories.isEmpty()).runFile(file,maximum,destination,outputBytes,session);
     if(edited->error.code=="source_unsupported")edited->error={"edit_source_unsupported","The editor opens static PNG or JPEG files",{}};
     // #2183: Upload without editing hands back the staged original: the same PNG the panel was shown for.
     if(edited->check=="upload_original"){
@@ -1274,7 +1278,7 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
     }
     return QJsonObject{};
    }
-   *edited=EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(textLanguages).withTextEngine(textEngine,textModelDir).withAllCores(allCores).withRedactList(redactTerms,redactPatterns).withSubmissionError(submissionError).withLinks(links).withEncrypt(encryptStart).withUpload(uploadStart).withStyle(style,styleStart,styleLimit).run(*image,destination,outputBytes,session);
+   *edited=EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(textLanguages).withTextEngine(textEngine,textModelDir).withAllCores(allCores).withRedactList(redactTerms,redactPatterns).withSubmissionError(submissionError).withLinks(links).withRoute(routeLabel,sharingMode).withEncrypt(encryptStart).withUpload(uploadStart).withStyle(style,styleStart,styleLimit).run(*image,destination,outputBytes,session);
    return QJsonObject{};
   },[=,this](Error,QJsonObject) mutable {
    if(editingId_==op.id){editor_.reset();editingId_.clear();}

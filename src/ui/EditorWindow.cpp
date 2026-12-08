@@ -565,11 +565,12 @@ void EditorWindow::rebuildRecentColors(){
  recentLayout_->parentWidget()->setVisible(!recentColors_.isEmpty());
 }
 
-void EditorWindow::setDestination(const QString& destination,bool links){
- if(!applyingChoice_){ownDestination_=destination;ownLinks_=links;}
- auto summary=destination;QString mode;
- if(summary.startsWith("Private upload to ")){summary=summary.mid(18);mode="Private upload";}
- else if(summary.startsWith("Upload to ")){summary=summary.mid(10);if(!links)mode="Upload only";else{if(summary.endsWith(" · Shared link"))summary.chop(14);mode="Shared link";}}
+void EditorWindow::setDestination(const QString& destination,const QString& label,const QString& sharingMode,bool links){
+ if(!applyingChoice_){ownDestination_=destination;ownLabel_=label;ownMode_=sharingMode;ownLinks_=links;}
+ // An upload route names its destination and how it shares; any other route shows its summary.
+ const bool uploads=!sharingMode.isEmpty()&&sharingMode!=QLatin1String("local");
+ const QString summary=uploads?label:destination;
+ const QString mode=!uploads?QString():sharingMode==QLatin1String("private")?QStringLiteral("Private upload"):links?QStringLiteral("Shared link"):QStringLiteral("Upload only");
  sharingMode_->setText(mode);sharingMode_->setAccessibleName(mode);
  destination_->setText(summary);destination_->setAccessibleName(summary);// No upload route (local archive, or no output): the summary already says what the button does.
  const auto description=(mode.isEmpty()?summary:"Upload edited image to "+summary+(mode=="Private upload"?QString(" as a private upload"):mode=="Upload only"?QString(" without a link"):QString(" with a shared link")))+" (Ctrl+Enter)";upload_->setToolTip(description);upload_->setAccessibleDescription(description);placeDestination();}
@@ -1060,7 +1061,7 @@ bool EditorWindow::setEncryptOn(bool on,QString* refusal) {
 // ---- the destination check before Upload ----
 void EditorWindow::setUploadChoices(const QJsonObject& upload){
  uploadChoices_.clear();chosenProfile_.clear();encryptedForms_=destinationrules::formsFromJson(upload.value("encryptedForms").toObject());
- const auto choice=[](const QJsonObject& value){UploadChoice c;c.profileId=value.value("profileId").toString();c.label=value.value("label").toString(c.profileId);c.summary=value.value("summary").toString();c.links=value.value("links").toBool();c.encrypt=value.value("encrypt").toBool(true);c.rules=destinationrules::fromJson(value.value("fileRules").toObject());return c;};
+ const auto choice=[](const QJsonObject& value){UploadChoice c;c.profileId=value.value("profileId").toString();c.label=value.value("label").toString(c.profileId);c.summary=value.value("summary").toString();c.sharingMode=value.value("sharingMode").toString();c.links=value.value("links").toBool();c.encrypt=value.value("encrypt").toBool(true);c.rules=destinationrules::fromJson(value.value("fileRules").toObject());return c;};
  if(!upload.value("profileId").toString().isEmpty()){
   auto own=choice(upload);own.summary=ownDestination_;own.links=ownLinks_;uploadChoices_.append(own);
   for(const auto& value:upload.value("alternatives").toArray())if(const auto other=choice(value.toObject());!other.profileId.isEmpty()&&other.profileId!=own.profileId)uploadChoices_.append(other);
@@ -1136,7 +1137,7 @@ bool EditorWindow::chooseDestination(const QString& profileId,QString* refusal){
  }
  const auto chosen=own?QString():profileId;
  const bool changed=chosen!=chosenProfile_;chosenProfile_=chosen;
- applyingChoice_=true;setDestination(own?ownDestination_:found->summary,own?ownLinks_:found->links);applyingChoice_=false;
+ applyingChoice_=true;if(own)setDestination(ownDestination_,ownLabel_,ownMode_,ownLinks_);else setDestination(found->summary,found->label,found->sharingMode,found->links);applyingChoice_=false;
  // The notice was about the destination Upload went to before.
  if(changed&&uploadNotice_)setNotice({});
  refreshUploadChoice();

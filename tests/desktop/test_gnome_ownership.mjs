@@ -496,7 +496,9 @@ print('PASS recording bar placement prefers below, above, another monitor, then 
     let size = [400, 40], resized = null, connections = 0;
     // The extension watches the bar's end of life as well as its size, and releases every handler.
     const handlers = new Map();
-    const bar = {get_title: () => 'put.gd recording controls', get_pid: () => helperPid,
+    // The bar is reworded here: the resident's frame names it (`bar`), and that, not the extension, decides.
+    const marker = 'Reworded recording bar';
+    const bar = {get_title: () => marker, get_pid: () => helperPid,
         get_frame_rect: () => ({x: moved ? moved[0] : 700, y: moved ? moved[1] : 400, width: size[0], height: size[1]}),
         is_hidden: () => hidden-- > 0, is_above: () => above, make_above() {above = true;},
         move_frame(_user, x, y) {moved = undo-- > 0 ? [700, 400] : [x, y];},
@@ -513,7 +515,7 @@ print('PASS recording bar placement prefers below, above, another monitor, then 
     context.Main.layoutManager = {monitors: [{x: 0, y: 0, width: 1920, height: 1080}], getWorkAreaForMonitor: () => ({x: 0, y: 32, width: 1920, height: 1048})};
     const before = context.Main.uiGroup.get_children().length;
     const area = [600, 300, 640, 360];
-    const frame = state => JSON.stringify({rect: area, kind: 'region', state, pid: helperPid});
+    const frame = state => JSON.stringify({rect: area, kind: 'region', state, pid: helperPid, bar: marker});
     assert.deepEqual(await settle(bridge(extension, 'ShowRecordingFrameAsync', [frame('ready')])), {version: 1, bar: {placed: true, outside: true, rect: [600, 670, 400, 40]}});
     assert.equal(above, true);
     assert.deepEqual([...handlers.values()].sort(), ['size-changed', 'unmanaged', 'unmanaging']);
@@ -533,7 +535,7 @@ print('PASS recording bar placement prefers below, above, another monitor, then 
     size = [400, 40];
     // A whole monitor: the bar stays in the corner, and its handle goes to the corner too.
     const whole = [0, 32, 1920, 1048];
-    const full = state => JSON.stringify({rect: whole, kind: 'monitor', state, pid: helperPid});
+    const full = state => JSON.stringify({rect: whole, kind: 'monitor', state, pid: helperPid, bar: marker});
     assert.deepEqual((await settle(bridge(extension, 'ShowRecordingFrameAsync', [full('ready')]))).bar, {placed: true, outside: false, rect: [1510, 1030, 400, 40]});
     size = [90, 30]; resized();
     assert.deepEqual(moved, [1820, 1040]);
@@ -544,6 +546,15 @@ print('PASS recording bar placement prefers below, above, another monitor, then 
     const foreign = bridge(extension, 'ShowRecordingFrameAsync', [frame('ready')]);
     for (let i = 0; i < 41; i++) {await flush(); tick(50);}
     assert.deepEqual((await foreign).bar, {placed: false, outside: false}); assert.equal(moved, null);
+    // The resident's child, but the frame names another window: nothing is moved. A frame without `bar` (an older
+    // resident) names the legacy title, which this bar no longer has.
+    parent = residentPid;
+    for (const named of [{bar: 'put.gd recording controls'}, {}]) {
+        const other = bridge(extension, 'ShowRecordingFrameAsync', [JSON.stringify({rect: area, kind: 'region', state: 'ready', pid: helperPid, ...named})]);
+        for (let i = 0; i < 41; i++) {await flush(); tick(50);}
+        assert.deepEqual((await other).bar, {placed: false, outside: false}); assert.equal(moved, null);
+    }
+    assert.equal((await bridge(extension, 'ShowRecordingFrameAsync', [JSON.stringify({rect: area, kind: 'region', state: 'ready', bar: 7})])).error.code, 'bridge_protocol');
     parent = 4321;
     assert.equal((await bridge(extension, 'ShowRecordingFrameAsync', [JSON.stringify({rect: [0, 0, 0, 10], kind: 'region', state: 'ready'})])).error.code, 'bridge_protocol');
     assert.equal((await bridge(extension, 'ShowRecordingFrameAsync', [JSON.stringify({rect: area, kind: 'region', state: 'exporting'})])).error.code, 'bridge_protocol');

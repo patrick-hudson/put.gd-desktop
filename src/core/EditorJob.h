@@ -117,6 +117,9 @@ public:
  // Whether the destination gives a link (commandtext::givesLinks): the upload bar says so, not the
  // label. Unset, the editor promises no link.
  EditorJob& withLinks(bool links){links_=links;return *this;}
+ // The route as data beside the summary: the destination's name and its sharing mode ("private", another
+ // upload mode, or "local"), so the editor never reads them from the summary's words.
+ EditorJob& withRoute(QString label,QString sharingMode){routeLabel_=std::move(label);sharingMode_=std::move(sharingMode);return *this;}
  // #2079: the Encrypt toggle beside Upload, {available, on, reason?, shown?} (#2145: shown false hides it); its changes come back through the session's encrypt handler.
  EditorJob& withEncrypt(QJsonObject encrypt){encrypt_=std::move(encrypt);return *this;}
  // What the destination takes and where else the image could go (OperationService::uploadChoices):
@@ -172,7 +175,7 @@ private:
  QString root_,helperPath_,appearance_=QStringLiteral("dark"),textEngine_,textModelDirectory_;QStringList recentColors_,textLanguages_,redactTerms_,redactPatterns_;
  bool allCores_=false;
  Error submissionError_;
- std::optional<bool> links_;
+ std::optional<bool> links_;QString routeLabel_,sharingMode_;
  QJsonObject encrypt_,upload_;
  std::optional<Check> check_;
  bool tooLarge_=false,tooLargeChecks_=false;

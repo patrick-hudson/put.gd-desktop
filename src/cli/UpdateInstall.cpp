@@ -1,4 +1,5 @@
 #include "UpdateInstall.h"
+#include <QHash>
 #include "UpdateCheck.h"
 #include "Minisign.h"
 #include "Zsync.h"
@@ -138,7 +139,11 @@ QJsonObject installUpdate(const update::Build& build,const InstallOptions& optio
  }
  const auto key=options.publicKeys.value(options.channel,minisign::releaseKey(options.channel));
  QString trusted;
- if(auto failed=minisign::verify(sums,signature,key,&trusted)){error=failed;error.message="The release's SHA256SUMS signature isn't valid ("+failed.message.toLower()+"). Your current AppImage wasn't changed.";return {};}
+ if(auto failed=minisign::verify(sums,signature,key,&trusted)){
+  // The reason inside the sentence, by the check that failed (minisign's details.check), never by recasing its message.
+  static const QHash<QString,QString> reasons{{"key","this build has no usable release key"},{"format","the signature file is malformed"},{"algorithm","the signature uses an unknown algorithm"},
+   {"keyId","the signature was made with another key"},{"unavailable","this build can't check signatures"},{"signature","the signature doesn't match"},{"trustedComment","the signature's trusted comment doesn't match"}};
+  error=failed;error.message="The release's SHA256SUMS signature isn't valid ("+reasons.value(failed.details.value("check").toString(),failed.message)+"). Your current AppImage wasn't changed.";return {};}
  if(trusted!="put.gd "+tag+" "+options.channel){error={"update_signature_invalid","The SHA256SUMS signature is for a different release. Your current AppImage wasn't changed.",{{"check","release"},{"trustedComment",trusted}}};return {};}
  const auto expected=appimage::sumsLine(sums,name);
  if(expected.isEmpty()){error={"update_sums_unavailable","The release's SHA256SUMS doesn't list the AppImage",{{"name",name}}};return {};}

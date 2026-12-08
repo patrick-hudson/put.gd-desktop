@@ -20,7 +20,11 @@ public:
   // the row that starts a section and empty on the others. DayCountRole is
   // that section's stored files within the query ("14 items"), empty while
   // unknown. CreatedTipRole is the full timestamp behind the time column.
-  SectionRole, DayCountRole, CreatedTipRole };
+  SectionRole, DayCountRole, CreatedTipRole,
+  // The primary action as a RowAction (int). Code decides by this, never by PrimaryActionRole's words.
+  PrimaryKindRole };
+ // What a row's primary action does. Its label (PrimaryActionRole) is only what the button says.
+ enum class RowAction { None, RetryDeletion, EditAlbum, RetryUpload, CopyResult, FinishShareLink, RetryLocalSave, CopyLink };
  explicit HistoryModel(UiSession&,QObject* parent=nullptr);
  int rowCount(const QModelIndex& parent={})const override;
  QVariant data(const QModelIndex&,int role=Qt::DisplayRole)const override;
@@ -53,6 +57,8 @@ public:
  static constexpr const char* durationKey="putgd-duration-ms";
  static QString duration(qint64 milliseconds);
  static QString fileSize(qint64);static QString friendlyAction(const QString&);static QString statusText(const QJsonObject&);
+ // failureLead is set when the text starts with the row's failure label (failureLabel).
+ static QString statusText(const QJsonObject&,bool* failureLead);
  static QString remoteStateText(const QJsonObject&);
  static bool localCopyUnavailable(const QJsonObject&);
  // A failure that stored no file, such as an image too large to edit. There is
@@ -60,6 +66,9 @@ public:
  static bool storedNothing(const QJsonObject&);
  // Short failure label: what failed, not the error message.
  static QString failureLabel(const QJsonObject&);
+ // What failed, as code reads it: failureLabel is only its words.
+ enum class Failure { Upload, LocalSave, AlbumNotShared, Edit, TextRecognition, Capture };
+ static Failure failure(const QJsonObject&);
  // #2079: "Encrypted" or "Encrypted, key forgotten" for an encrypted record; empty otherwise.
  static QString encryptedLabel(const QJsonObject&);
  // #2179 Share as one page. A page is one History record (mime pageMime) whose `page` holds its manifest and
@@ -75,6 +84,10 @@ public:
  // does; empty when its upload completed before the cancel (a shared page: Edit as new page), when it isn't such
  // a page, or when it was shared again.
  static QString pageRecovery(const QJsonObject& record);
+ // The same recovery as an action: RowAction::EditAlbum, RowAction::RetryUpload or RowAction::None.
+ static RowAction pageRecoveryAction(const QJsonObject& record);
+ // The button text of a row action on this row ("Retry 3 uploads", "Finish share links").
+ static QString actionLabel(RowAction,const QJsonObject& record);
  // Edit as new page: only a page whose upload is done, not shared again and not running or settling.
  static bool pageEditableAsNew(const QJsonObject& record);
  // An untitled album, whose name already says "Album · N items", or "Page · N items" when it was shared before albums
@@ -93,9 +106,9 @@ public:
  // #2287: Retry upload re-runs the whole operation (OperationService::retry), so a file whose row offers it says how
  // many uploads it starts: "Retry upload", or "Retry 3 uploads" when other files of the same upload go again too,
  // which retryScope names; empty when only this file goes.
- static QString retryUploadLabel(const QJsonObject&);static bool isRetryUploadLabel(const QString&);static QString retryScope(const QJsonObject&);
+ static QString retryUploadLabel(const QJsonObject&);static QString retryScope(const QJsonObject&);
  // The same for Copy result, which copies every saved local result of the operation: "Copy 3 results".
- static QString copyResultLabel(const QJsonObject&);static bool isCopyResultLabel(const QString&);
+ static QString copyResultLabel(const QJsonObject&);
  // #2287: whether the row is running work it can cancel, and what its Cancel says: on a file of a batch it stops only
  // that file (operation.cancel itemId), so it says so ("Cancel this file"); the row menu, else, says "Cancel operation"
  // and the details pane "Cancel this upload". The feedback after a file's Cancel says the other files go on.
@@ -111,9 +124,9 @@ signals:void activityChanged();void busyChanged(bool);void loaded();void error(c
 private:
  void rebuild();void loadThumbnail(const QString&)const;void nextThumbnail()const;bool scanDestinations()const;
  // One counts request per change of the page's files (never per progress update).
- void requestCounts();QString section(int row)const;QString destination(int row)const;
+ void requestCounts();QString section(int row)const;QString destination(int row,bool* onDevice=nullptr)const;
  // What the row offers and whether it failed: fixed until the next rebuild.
- struct RowFacts {bool active=false,failed=false,draggable=false;QString primary;bool operator==(const RowFacts&)const=default;};
+ struct RowFacts {bool active=false,failed=false,draggable=false;RowAction action=RowAction::None;QString primary;bool operator==(const RowFacts&)const=default;};
  static RowFacts rowFacts(const QJsonObject&);
  QString dayLabel(int row)const;
  // Per row, kept with rows_: the parsed local creation time and facts that
