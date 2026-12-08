@@ -3,6 +3,7 @@
 #include "ipc/UiControl.h"
 #include "core/BuildInfo.h"
 #include "core/CaptureStyle.h"
+#include "core/ImageFormat.h"
 #include "core/CaptureStyleRender.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -89,7 +90,7 @@ QString styleCapture(PrivateFiles& files,const QJsonObject& styleObject,qint64 m
  const auto styled=style::render(capture,style,geometry,picture);
  if(styled.isNull())return "input_excessive";
  width=styled.width();height=styled.height();
- QImageWriter writer(&files.output,"png");
+ QImageWriter writer(&files.output,"png");writer.setQuality(capturePngQuality);
  if(!writer.write(styled))return files.output.excessive?"input_excessive":"image_job_io";
  return {};
 }

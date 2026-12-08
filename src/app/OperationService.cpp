@@ -977,7 +977,7 @@ void OperationService::styleCapture(Job& job,Operation& op) {
  QByteArray png;
  if(job.payload.kind=="png")png=job.payload.bytes;
  else if(!job.payload.encodedPng.isEmpty())png=job.payload.encodedPng;
- else{QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);if(!job.payload.image.save(&buffer,"PNG"))png.clear();}
+ else{QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);if(!job.payload.image.save(&buffer,"PNG",capturePngQuality))png.clear();}
  if(png.isEmpty())return; // the store reports the encoding failure as before
  QElapsedTimer clock;clock.start();
  Error error;QString note;auto styled=ImageJob().style(png,op.settings.captureStyle,op.settings.limits,error,&note,job.cancelled);

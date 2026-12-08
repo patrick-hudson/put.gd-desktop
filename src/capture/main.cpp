@@ -9,6 +9,7 @@
 #include "ipc/StdioDevice.h"
 #include "ui/Theme.h"
 #include "core/BuildInfo.h"
+#include "core/ImageFormat.h"
 #include <QApplication>
 #include <QWindow>
 #include <QScreen>
@@ -189,7 +190,7 @@ int main(int argc,char** argv){
      const qint64 pixels=qint64(image.width())*image.height();if(image.isNull()||pixels>acceptedLimits.imagePixels||image.sizeInBytes()>acceptedLimits.imageBytes){fail("input_excessive","image_limits");return;}
      const int fd=::open(QFile::encodeName(output).constData(),O_RDWR|O_CLOEXEC|O_NOFOLLOW);struct stat s{};if(fd<0||::fstat(fd,&s)||!identity(s,dev,ino)||s.st_size!=0){if(fd>=0)::close(fd);fail("capture_io","artifact_identity");return;}
      BoundedFile file(std::min(acceptedLimits.maxFileBytes,pixels*4+pixels*4/1000+encoded->height+65536));if(!file.open(fd,QIODevice::ReadWrite,QFileDevice::AutoCloseHandle)){::close(fd);fail("capture_io","artifact_open");return;}
-     if(!image.save(&file,"PNG")||!file.flush()){fail(file.exceeded()?"input_excessive":"encoding_failed",file.exceeded()?"png_budget":"png_write");return;}image={};encoded->bytes=file.size();if(encoded->bytes<45||encoded->bytes>acceptedLimits.maxFileBytes||encoded->bytes>pixels*4+pixels*4/1000+encoded->height+65536){fail("input_excessive","png_bytes");return;}file.seek(0);QCryptographicHash hash(QCryptographicHash::Sha256);if(!hash.addData(&file)){fail("capture_io","artifact_hash");return;}encoded->hash=QString::fromLatin1(hash.result().toHex());
+     if(!image.save(&file,"PNG",putgd::capturePngQuality)||!file.flush()){fail(file.exceeded()?"input_excessive":"encoding_failed",file.exceeded()?"png_budget":"png_write");return;}image={};encoded->bytes=file.size();if(encoded->bytes<45||encoded->bytes>acceptedLimits.maxFileBytes||encoded->bytes>pixels*4+pixels*4/1000+encoded->height+65536){fail("input_excessive","png_bytes");return;}file.seek(0);QCryptographicHash hash(QCryptographicHash::Sha256);if(!hash.addData(&file)){fail("capture_io","artifact_hash");return;}encoded->hash=QString::fromLatin1(hash.result().toHex());
     });
     auto* worker=encoder;QObject::connect(worker,&QThread::finished,&app,[&,worker,encoded]{encoder=nullptr;worker->deleteLater();if(settled||cancelled)return;if(encoded->error){finish(encoded->error);return;}putgd::Error changed;if(!native.unchanged(frozen,changed)){finish(changed);return;}resultSent=true;auto reply=envelope();reply["bytes"]=QString::number(encoded->bytes);reply["sha256"]=encoded->hash;reply["width"]=encoded->width;reply["height"]=encoded->height;
      // The resident remembers a captured region for Repeat last region (#1363).
