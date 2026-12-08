@@ -758,36 +758,29 @@ private slots:
   // What was uploaded stays in History, with its key forgotten, as Forget key leaves it (Delete stays offered there).
   QVERIFY(!record.isEmpty());QVERIFY(record["encrypt"].toObject()["keyForgotten"].toBool());
  }
- // #2436: a key leaves put.gd only inside a link safe to give out. The operation as agents see it never carries the bare
- // key, and History's replies to the window and agents keep neither the key nor a page address that isn't safe, also for
- // a record saved before this check (its stored link rewritten to plain http here). Delete still has its receipt.
- void keysAndUnsafePageLinksStayOutOfClientReplies(){
+ // #2436: a key leaves put.gd only inside a link safe to give out. The operation as agents see it carries that link
+ // (the tray opens it) but never the bare key, nor do History's replies, also for a record saved before this check whose
+ // link is plain http (rewritten here): it gives out no link. Its receipt stays whole, so Delete still has it.
+ void keysStayInsideSafeLinks(){
   Fixture f({{"mode","on"}});PUTGD_TRY_VERIFY(f.operations->ready());
   const auto op=f.upload("a secret","secret.txt");const auto item=op.items.first();QVERIFY(item.linkAvailable());
   const auto key=item.encrypt["key"].toString();QVERIFY(!key.isEmpty());
-  // Agents get the safe link whole (the tray opens it from there), never the key on its own.
   QCOMPARE(op.publicJson()["items"].toArray()[0].toObject()["link"].toString(),item.link());
   QVERIFY(!QJsonDocument(op.publicJson()["items"].toArray()[0].toObject()["encrypt"].toObject()).toJson().contains(key.toUtf8()));
   HistoryService history(*f.operations);
   const auto detail=[&]{QJsonObject out;bool done=false;history.detail(item.artifact.id,[&](Error,QJsonObject d){out=d;done=true;});(void)waitFor([&]{return done;},10000);return out;};
   auto shown=detail();QVERIFY(shown["link"].toString().endsWith("#"+key));QVERIFY(!shown["encrypt"].toObject().contains("key"));
-  // An older record whose saved link is plain http elsewhere: no link, no key, no address in what clients get.
   HistoryStore journal(f.operations->databasePath());
   {auto doc=journal.operation(op.id).toJson();auto items=doc["items"].toArray();auto entry=items[0].toObject();auto receipt=entry["receipt"].toObject();
-   receipt["directUrl"]=QStringLiteral("http://files.example.invalid/f/")+entry["candidate"].toString();
-   // A custom uploader also records the link in its reference.
-   auto reference=receipt["objectReference"].toObject();reference["url"]=receipt["directUrl"];receipt["objectReference"]=reference;
-   entry["receipt"]=receipt;items[0]=entry;doc["items"]=items;
+   receipt["directUrl"]=QStringLiteral("http://files.example.invalid/f/")+entry["candidate"].toString();entry["receipt"]=receipt;items[0]=entry;doc["items"]=items;
    QVERIFY(!journal.saveOperation(Operation::fromJson(doc)));}
   shown=detail();
   QVERIFY(shown["link"].toString().isEmpty());QVERIFY(!shown["linkAvailable"].toBool());
-  const auto text=QJsonDocument(shown).toJson(QJsonDocument::Compact);
-  QVERIFY2(!text.contains(key.toUtf8())&&!text.contains("http://files.example.invalid"),text.constData());
-  // Nor in what a deletion's confirmation shows.
-  {QJsonObject prepared;bool done=false;history.prepareDelete({item.artifact.id},[&](Error,QJsonObject d){prepared=d;done=true;});(void)waitFor([&]{return done;},10000);
-   const auto deletion=QJsonDocument(prepared).toJson(QJsonDocument::Compact);QVERIFY2(!deletion.contains("http://files.example.invalid"),deletion.constData());}
-  // The store keeps the receipt Delete needs.
-  QVERIFY(journal.detail(item.artifact.id)["receipt"].toObject()["directUrl"].toString().startsWith("http://files.example.invalid"));
+  QVERIFY2(!QJsonDocument(shown).toJson(QJsonDocument::Compact).contains(key.toUtf8()),"no key in History's reply");
+  // Delete is prepared from the whole receipt.
+  QJsonObject prepared;Error prepareError;bool done=false;history.prepareDelete({item.artifact.id},[&](Error e,QJsonObject d){prepareError=e;prepared=d;done=true;});PUTGD_TRY_VERIFY(done);
+  QVERIFY2(!prepareError,qPrintable(prepareError.code+": "+prepareError.message));QCOMPARE(prepared["targets"].toArray().size(),qsizetype(1));
+  QVERIFY(!QJsonDocument(prepared).toJson(QJsonDocument::Compact).contains(key.toUtf8()));
  }
  // A Retry that finds an earlier upload landed (reconciled as its own) applies the same rule as a fresh upload.
  void reconciledUploadOnPlainHttpGivesNoLink(){

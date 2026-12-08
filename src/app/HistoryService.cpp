@@ -25,24 +25,11 @@ QJsonObject publicProgress(QJsonObject progress){progress.remove("shareId");prog
 QJsonObject publicSharing(QJsonObject doc){if(doc.contains("progress"))doc["progress"]=publicProgress(doc["progress"].toObject());return doc;}
 // #2179: a file is there at exactly these bytes (one stat).
 bool presentAt(const QString& path,qint64 bytes){if(path.isEmpty()||bytes<0)return false;const QFileInfo info(path);return info.isFile()&&info.size()==bytes;}
-// #2436: what a client (the History window, agents) gets of a record: an encrypted link's key only inside its link,
-// and no page address that isn't safe to give out. The store keeps both for Delete and recovery.
+// #2436: what a client (the History window, agents) gets of a record: an encrypted link's key only inside its link
+// ("link", given only where it is safe), never on its own. The store keeps the key for the link and Forget key.
 QJsonObject forClients(QJsonObject record){
  if(record.contains("encrypt")){auto encrypt=record["encrypt"].toObject();encrypt.remove("key");record["encrypt"]=encrypt;}
- const bool page=record["encrypt"].toObject()["status"]==QLatin1String("encrypted")||!record["page"].toObject().isEmpty();
- if(page)record["receipt"]=OperationItem::publicPageReceipt(record["receipt"].toObject());
  return record;
-}
-// The same for a deletion's targets, in what a client gets back; the store keeps them whole for the deletion itself.
-QJsonObject publicDeletion(QJsonObject doc){
- for(const auto* list:{"targets","items"}){
-  if(!doc.contains(list))continue;auto targets=doc[list].toArray();
-  for(qsizetype i=0;i<targets.size();++i){auto target=targets[i].toObject();
-   if(target["page"].toBool()||target["encrypted"].toBool()){if(target.contains("receipt"))target["receipt"]=OperationItem::publicPageReceipt(target["receipt"].toObject());if(target.contains("encryptData")&&!OperationItem::safePageLink(target["receipt"].toObject()["directUrl"].toString()))target["encryptData"]=OperationItem::publicPageReceipt(target["encryptData"].toObject());}
-   targets[i]=target;}
-  doc[list]=targets;
- }
- return doc;
 }
 // The operations behind a page of records, each read once per request; null when its journal is gone.
 class OperationCache {
@@ -507,7 +494,6 @@ QJsonObject HistoryService::prepare(const QStringList& ids,const QJsonArray& pro
   if(current["id"].toString()!=receipt.destination.profileId)target["currentProfileId"]=current["id"];
   auto caps=provider->receiptCapabilities(receipt);if(!caps.safeRemoval()) {e={"unsupported_capability",caps.removeUnavailable.isEmpty()?QStringLiteral("This destination can't safely delete this file."):caps.removeUnavailable,{{"historyId",id}}};return {};}
   target["receipt"]=receipt.toJson();target["effect"]=caps.deletionEffect;
-  if(data["encrypt"].toObject()["status"]==QLatin1String("encrypted"))target["encrypted"]=true;
   // #2079: a split encrypted link's data file goes too, once its page is gone.
   if(const auto part=data["encrypt"].toObject()["data"].toObject();part["uploadStatus"]=="uploaded"&&!part["receipt"].toObject().isEmpty()) {
    target["encryptData"]=part["receipt"];
@@ -525,7 +511,7 @@ QJsonObject HistoryService::prepare(const QStringList& ids,const QJsonArray& pro
  const auto digest=QString::fromLatin1(QCryptographicHash::hash(QJsonDocument(targets).toJson(QJsonDocument::Compact),QCryptographicHash::Sha256).toHex());
  return {{"targets",targets},{"acknowledgement",digest},{"localCopiesPreserved",true},{"cacheNotice","Copies already cached by browsers or a CDN can stay visible for a while"}};
 }
-void HistoryService::prepareDelete(const QStringList& ids,JsonReply reply) {if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}const auto running=QSet<QString>(active_.keyBegin(),active_.keyEnd());operations_.background([this,ids,running](Error& e) {return publicDeletion(prepare(ids,currentProfiles(),running,e));},reply);}
+void HistoryService::prepareDelete(const QStringList& ids,JsonReply reply) {if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}const auto running=QSet<QString>(active_.keyBegin(),active_.keyEnd());operations_.background([this,ids,running](Error& e) {return prepare(ids,currentProfiles(),running,e);},reply);}
 namespace {Error quittingError() {return {"cancelled","put.gd is quitting. Try again after it restarts.",{}};}}
 void HistoryService::stopDeletions() {quitting_->store(true);}
 void HistoryService::deleteConfirmed(const QStringList& ids,const QString& acknowledgement,JsonReply reply) {
@@ -542,7 +528,7 @@ void HistoryService::deleteConfirmed(const QStringList& ids,const QString& ackno
  },[this,reply](Error e,QJsonObject doc) {if(e) {reply(e,{});return;}notifyChanged();
   // Accepted but not started: the next start recovers it as interrupted.
   if(quitting_->load()) {reply(quittingError(),{});return;}
-  const auto id=doc["id"].toString();auto flag=std::make_shared<std::atomic_bool>(false);active_.insert(id,flag);reply({},{{"deleteOperationId",id},{"deletion",publicDeletion(doc)}});runDelete(doc,flag);});
+  const auto id=doc["id"].toString();auto flag=std::make_shared<std::atomic_bool>(false);active_.insert(id,flag);reply({},{{"deleteOperationId",id},{"deletion",doc}});runDelete(doc,flag);});
 }
 void HistoryService::inspectSharing(const QString& id,JsonReply reply){if(stoppedSharing_.contains(id)){reply({},publicSharing(stoppedSharing_.value(id)));return;}const auto path=operations_.databasePath();operations_.background([path,id](Error& e){HistoryStore store(path);return publicSharing(store.sharing(id,&e));},std::move(reply));}
 void HistoryService::changeSharing(const QString& historyId,const QString& action,const QJsonObject& options,JsonReply reply){
@@ -839,7 +825,7 @@ void HistoryService::runDelete(QJsonObject doc,std::shared_ptr<std::atomic_bool>
   doc["state"]=cancelled->load()?"cancelled":"completed";doc["items"]=items;error=store.saveDeletion(doc);if(!error)committed();return doc;
  },[this,id=doc["id"].toString()](Error,QJsonObject finished) {active_.remove(id);if(finished["state"]=="completed"||finished["state"]=="cancelled")emit deletionFinished(finished);});
 }
-void HistoryService::inspectDelete(const QString& id,JsonReply reply) {const auto path=operations_.databasePath();operations_.background([path,id](Error& e) {HistoryStore store(path);return publicDeletion(store.deletion(id,&e));},reply);}
+void HistoryService::inspectDelete(const QString& id,JsonReply reply) {const auto path=operations_.databasePath();operations_.background([path,id](Error& e) {HistoryStore store(path);return store.deletion(id,&e);},reply);}
 void HistoryService::retryDelete(const QString& id,JsonReply reply) {
  if(quitting_->load()) {reply(quittingError(),{});return;}
  if(active_.contains(id)) {reply({"delete_busy","This deletion is already running.",{}},{});return;}
