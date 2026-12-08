@@ -685,6 +685,67 @@
   "storage.imgur_worker_main.the_test_image_was_deleted": "The test image was deleted, but its empty Imgur album may still be there.",
   "storage.imgur_worker_main.the_upload_was_cancelled_after": "The upload was cancelled after the file was handed to Imgur. It may already be uploaded.",
   "storage.imgur_worker_main.unknown_imgur_request": "Unknown Imgur request.",
+  "storage.sftp.cancelled": "Cancelled",
+  "storage.sftp.sftp_uploads_cant_replace_an": "SFTP uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
+  "storage.sftp_client.the_connection_to_the_server": "The connection to the server ended before it answered.",
+  "storage.sftp_client.the_file_changed_could_be": "The file changed or could not be read while it was uploading",
+  "storage.sftp_client.the_server_answered_with_sftp": "The server answered with SFTP version %{version}, but put.gd requires SFTP version 3.",
+  "storage.sftp_client.the_server_did_start_sftp": "The server did not start SFTP",
+  "storage.sftp_client.the_server_sent_an_unexpected": "The server sent an unexpected SFTP reply.",
+  "storage.sftp_client.the_server_sent_an_unexpected_2": "The server sent an unexpected reply to limits@openssh.com.",
+  "storage.sftp_client.the_server_sent_an_unexpected_3": "The server sent an unexpected reply to a path lookup.",
+  "storage.sftp_client.the_server_sent_an_unexpected_4": "The server sent an unexpected reply to a file check.",
+  "storage.sftp_client.the_server_sent_an_unexpected_5": "The server sent an unexpected reply to a file open.",
+  "storage.sftp_client.the_server_sent_an_unexpected_6": "The server sent an unexpected reply to a file write.",
+  "storage.sftp_client.the_server_sent_an_unexpected_7": "The server sent an unexpected reply to a file read.",
+  "storage.sftp_client.the_server_sent_malformed_sftp": "The server sent malformed SFTP transfer limits.",
+  "storage.sftp_client.the_server_stopped_acknowledging_the": "The server stopped acknowledging the upload",
+  "storage.sftp_client.the_server_stopped_responding": "The server stopped responding.",
+  "storage.sftp_client.the_servers_sftp_packet_limits": "The server's SFTP packet limits are too small to upload files.",
+  "storage.sftp_common.a_server_name_cant_start": "A server name can't start with a hyphen.",
+  "storage.sftp_common.a_trusted_host_key_is": "A trusted host key is recorded as its type and SHA256 fingerprint, such as ED25519 SHA256:….",
+  "storage.sftp_common.an_ipv6_address_in_brackets": "An IPv6 address in brackets needs its closing ].",
+  "storage.sftp_common.brackets_are_only_an_ipv6": "Brackets are only for an IPv6 address.",
+  "storage.sftp_common.dont_include_a_password_in": "Don't include a password in Server. Enter it in Password instead.",
+  "storage.sftp_common.enter_a_host_name_an": "Enter a host name, an IP address or a Host alias from ~/.ssh/config, such as files.example.com.",
+  "storage.sftp_common.enter_a_server_hostname_host": "Enter a Server hostname, host:port, or Host alias from ~/.ssh/config.",
+  "storage.sftp_common.enter_a_server_hostname_host_2": "Enter a Server hostname, host:port, or Host alias from ~/.ssh/config to finish setting up this destination.",
+  "storage.sftp_common.enter_the_address_without_a": "Enter the address without a query or fragment.",
+  "storage.sftp_common.enter_the_https_address_the": "Enter the HTTPS address the folder is served at, such as https://files.example.com/shots/, without a query or fragment.",
+  "storage.sftp_common.enter_the_servers_host_name": "Enter the server's host name or address.",
+  "storage.sftp_common.enter_the_user_name_on": "Enter the user name on the server, or leave it empty to use the one ssh would.",
+  "storage.sftp_common.folder_on_server_cant_contain": "Folder on server can't contain control characters.",
+  "storage.sftp_common.folder_on_server_must_be": "Folder on server must be at most 4 KB.",
+  "storage.sftp_common.port_must_be_a_number": "Port must be a number from 1 to 65535.",
+  "storage.sftp_common.put_a_port_number_after": "Put a port number after the colon, or remove it.",
+  "storage.sftp_common.put_the_port_after_the": "Put the port after the ] as :port.",
+  "storage.sftp_common.select_a_key_file_such": "Select a private key file (such as /home/alice/keys/id_ed25519), or leave SSH key empty.",
+  "storage.sftp_common.server_cant_contain_spaces_control": "Server can't contain spaces or control characters.",
+  "storage.sftp_common.server_holds_the_host_port": "Server holds the host and port only. Put the user name in User and the path in Folder on server.",
+  "storage.sftp_common.ssh_reads_in_a_key": "ssh reads % and ${ in a key path as its own placeholders. Rename the key or its folder, or name the key in ~/.ssh/config.",
+  "storage.sftp_common.stores_two_values": "An SFTP destination stores a password and a key passphrase, nothing else",
+  "storage.sftp_common.the_path_has_a_control": "The path has a control character in it.",
+  "storage.sftp_common.the_server_address_is_too": "The server address is too long.",
+  "storage.sftp_common.the_ssh_key_path_must": "The SSH key path must be at most 4 KB.",
+  "storage.sftp_common.user_may_only_contain_letters": "User may only contain letters, digits, dots, hyphens, $, or underscores.",
+  "storage.sftp_common.write_another_users_folder_as": "Write another user's folder as its full path, such as /home/alice/shots.",
+  "storage.sftp_provider.a_file_with_name_is": "A file with this name is already on the server",
+  "storage.sftp_provider.albums_need_a_link_address": "Albums need a Link address for this destination.",
+  "storage.sftp_provider.couldnt_start_the_sftp_helper": "Couldn't start the SFTP helper. Try again, or reinstall put.gd if it keeps failing.",
+  "storage.sftp_provider.create_folder_only_creates_the": "Create folder only creates the saved Folder on server. Save your settings first.",
+  "storage.sftp_provider.deletes_the_file_after_checking": "Deletes the file after checking that its size, modification time and owner are unchanged, and its contents for files up to 32 MB. SFTP has no atomic conditional delete, so a file replaced right after the check will still be deleted, and web caches may keep serving it.",
+  "storage.sftp_provider.deletion_keeps_no_journal": "This deletion keeps no journal",
+  "storage.sftp_provider.encrypted_links_need_a_link": "Encrypted links need a Link address for this destination.",
+  "storage.sftp_provider.put_gd_quit_the_sftp": "put.gd quit while the SFTP helper was running, so the file may already be on the server. Check the server before retrying.",
+  "storage.sftp_provider.request_keeps_no_journal": "This request keeps no journal",
+  "storage.sftp_provider.sftp_setup_step_doesnt_exist": "This SFTP setup step doesn't exist",
+  "storage.sftp_provider.the_sftp_helper_didnt_accept": "The SFTP helper didn't accept the request. Try again.",
+  "storage.sftp_provider.the_sftp_helper_exited_without": "The SFTP helper exited without confirming the result, so the file may already be on the server. Check the server before retrying.",
+  "storage.sftp_provider.the_sftp_helper_stopped_responding": "The SFTP helper stopped responding, so the file may already be on the server. Check the server before retrying.",
+  "storage.sftp_provider.the_sftp_request_failed": "The SFTP request failed",
+  "storage.sftp_provider.the_sftp_upload_failed": "The SFTP upload failed",
+  "storage.sftp_provider.uploads_record_lacks_the_server": "This upload's record lacks the server identity and file details put.gd checks before deleting it.",
+  "storage.sftp_wire.the_server_sent_an_invalid": "The server sent an invalid SFTP packet length (%{length}).",
   "storage.transport.connection_refused": "connection refused",
   "storage.transport.could_connect_in_time": "could not connect in time",
   "storage.transport.could_connect_within_the_connect": "could not connect within the connect timeout",
@@ -8033,6 +8094,562 @@
    "count": 1,
    "id": "storage.imgur_worker_main.put_gd_sign_in_to",
    "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpClient.cpp",
+   "text": "Cancelled",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp.cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpClient.cpp",
+   "text": "The connection to the server ended before it answered.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_client.the_connection_to_the_server",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpClient.cpp",
+   "text": "The file changed or could not be read while it was uploading",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_client.the_file_changed_could_be",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpClient.cpp",
+   "text": "The server answered with SFTP version %1, but put.gd requires SFTP version 3.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_client.the_server_answered_with_sftp",
+   "qt": {
+    "version": "%1"
+   }
+  },
+  {
+   "file": "src/storage/sftp/SftpClient.cpp",
+   "text": "The server did not start SFTP",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_client.the_server_did_start_sftp",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpClient.cpp",
+   "text": "The server sent an unexpected SFTP reply.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.sftp_client.the_server_sent_an_unexpected",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpClient.cpp",
+   "text": "The server sent an unexpected SFTP reply.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.sftp_client.the_server_sent_an_unexpected",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpClient.cpp",
+   "text": "The server sent an unexpected reply to a file check.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.sftp_client.the_server_sent_an_unexpected_4",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpClient.cpp",
+   "text": "The server sent an unexpected reply to a file check.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.sftp_client.the_server_sent_an_unexpected_4",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpClient.cpp",
+   "text": "The server sent an unexpected reply to a file open.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.sftp_client.the_server_sent_an_unexpected_5",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpClient.cpp",
+   "text": "The server sent an unexpected reply to a file open.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.sftp_client.the_server_sent_an_unexpected_5",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpClient.cpp",
+   "text": "The server sent an unexpected reply to a file read.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_client.the_server_sent_an_unexpected_7",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpClient.cpp",
+   "text": "The server sent an unexpected reply to a file write.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_client.the_server_sent_an_unexpected_6",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpClient.cpp",
+   "text": "The server sent an unexpected reply to a path lookup.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_client.the_server_sent_an_unexpected_3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpClient.cpp",
+   "text": "The server sent an unexpected reply to limits@openssh.com.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_client.the_server_sent_an_unexpected_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpClient.cpp",
+   "text": "The server sent malformed SFTP transfer limits.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_client.the_server_sent_malformed_sftp",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpClient.cpp",
+   "text": "The server stopped acknowledging the upload",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_client.the_server_stopped_acknowledging_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpClient.cpp",
+   "text": "The server stopped responding.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_client.the_server_stopped_responding",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpClient.cpp",
+   "text": "The server's SFTP packet limits are too small to upload files.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_client.the_servers_sftp_packet_limits",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "A server name can't start with a hyphen.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.a_server_name_cant_start",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "A trusted host key is recorded as its type and SHA256 fingerprint, such as ED25519 SHA256:….",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.a_trusted_host_key_is",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "An IPv6 address in brackets needs its closing ].",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.an_ipv6_address_in_brackets",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "An SFTP destination stores a password and a key passphrase, nothing else",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.stores_two_values",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Brackets are only for an IPv6 address.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.brackets_are_only_an_ipv6",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Don't include a password in Server. Enter it in Password instead.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.dont_include_a_password_in",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Enter a Server hostname, host:port, or Host alias from ~/.ssh/config to finish setting up this destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.enter_a_server_hostname_host_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Enter a Server hostname, host:port, or Host alias from ~/.ssh/config.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.sftp_common.enter_a_server_hostname_host",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Enter a Server hostname, host:port, or Host alias from ~/.ssh/config.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.sftp_common.enter_a_server_hostname_host",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Enter a host name, an IP address or a Host alias from ~/.ssh/config, such as files.example.com.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.enter_a_host_name_an",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Enter the HTTPS address the folder is served at, such as https://files.example.com/shots/, without a query or fragment.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.enter_the_https_address_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Enter the address without a query or fragment.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.enter_the_address_without_a",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Enter the server's host name or address.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.enter_the_servers_host_name",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Enter the user name on the server, or leave it empty to use the one ssh would.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.enter_the_user_name_on",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Folder on server can't contain control characters.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.folder_on_server_cant_contain",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Folder on server must be at most 4 KB.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.folder_on_server_must_be",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Port must be a number from 1 to 65535.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.sftp_common.port_must_be_a_number",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Port must be a number from 1 to 65535.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.sftp_common.port_must_be_a_number",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Put a port number after the colon, or remove it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.put_a_port_number_after",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Put the port after the ] as :port.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.put_the_port_after_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Select a private key file (such as /home/alice/keys/id_ed25519), or leave SSH key empty.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.select_a_key_file_such",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Server can't contain spaces or control characters.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.server_cant_contain_spaces_control",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Server holds the host and port only. Put the user name in User and the path in Folder on server.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.server_holds_the_host_port",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "The SSH key path must be at most 4 KB.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.the_ssh_key_path_must",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "The path has a control character in it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.the_path_has_a_control",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "The server address is too long.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.the_server_address_is_too",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "This destination does not store named values",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.destination_does_store_named_values",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "User may only contain letters, digits, dots, hyphens, $, or underscores.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.user_may_only_contain_letters",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "Write another user's folder as its full path, such as /home/alice/shots.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.write_another_users_folder_as",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpCommon.cpp",
+   "text": "ssh reads % and ${ in a key path as its own placeholders. Rename the key or its folder, or name the key in ~/.ssh/config.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_common.ssh_reads_in_a_key",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpProvider.cpp",
+   "text": "A file with this name is already on the server",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_provider.a_file_with_name_is",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpProvider.cpp",
+   "text": "Albums need a Link address for this destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_provider.albums_need_a_link_address",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpProvider.cpp",
+   "text": "Couldn't start the SFTP helper. Try again, or reinstall put.gd if it keeps failing.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_provider.couldnt_start_the_sftp_helper",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpProvider.cpp",
+   "text": "Create folder only creates the saved Folder on server. Save your settings first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_provider.create_folder_only_creates_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpProvider.cpp",
+   "text": "Deletes the file after checking that its size, modification time and owner are unchanged, and its contents for files up to 32 MB. SFTP has no atomic conditional delete, so a file replaced right after the check will still be deleted, and web caches may keep serving it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_provider.deletes_the_file_after_checking",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpProvider.cpp",
+   "text": "Encrypted links need a Link address for this destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_provider.encrypted_links_need_a_link",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpProvider.cpp",
+   "text": "SFTP uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp.sftp_uploads_cant_replace_an",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpProvider.cpp",
+   "text": "The SFTP helper didn't accept the request. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_provider.the_sftp_helper_didnt_accept",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpProvider.cpp",
+   "text": "The SFTP helper exited without confirming the result, so the file may already be on the server. Check the server before retrying.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_provider.the_sftp_helper_exited_without",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpProvider.cpp",
+   "text": "The SFTP helper stopped responding, so the file may already be on the server. Check the server before retrying.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_provider.the_sftp_helper_stopped_responding",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpProvider.cpp",
+   "text": "The SFTP request failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_provider.the_sftp_request_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpProvider.cpp",
+   "text": "The SFTP upload failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_provider.the_sftp_upload_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpProvider.cpp",
+   "text": "This SFTP setup step doesn't exist",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_provider.sftp_setup_step_doesnt_exist",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpProvider.cpp",
+   "text": "This deletion keeps no journal",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_provider.deletion_keeps_no_journal",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpProvider.cpp",
+   "text": "This request keeps no journal",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_provider.request_keeps_no_journal",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpProvider.cpp",
+   "text": "This upload's record lacks the server identity and file details put.gd checks before deleting it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_provider.uploads_record_lacks_the_server",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpProvider.cpp",
+   "text": "put.gd is closing, so the request didn't start.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpProvider.cpp",
+   "text": "put.gd is closing, so the request didn't start.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpProvider.cpp",
+   "text": "put.gd quit while the SFTP helper was running, so the file may already be on the server. Check the server before retrying.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_provider.put_gd_quit_the_sftp",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWire.cpp",
+   "text": "The server sent an invalid SFTP packet length (%1).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_wire.the_server_sent_an_invalid",
+   "qt": {
+    "length": "%1"
+   }
   },
   {
    "file": "src/storage/uguu/UguuCommon.cpp",

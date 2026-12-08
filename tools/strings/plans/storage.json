@@ -12208,579 +12208,6 @@
    "count": 1
   },
   {
-   "id": "storage.sftp.cancelled",
-   "file": "src/storage/sftp/SftpClient.cpp",
-   "line": 17,
-   "text": "Cancelled",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Cancelled",
-   "params": [],
-   "flags": [
-    "council"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_client.the_connection_to_the_server",
-   "file": "src/storage/sftp/SftpClient.cpp",
-   "line": 23,
-   "text": "The connection to the server ended before it answered.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The connection to the server ended before it answered.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_client.the_server_sent_an_unexpected",
-   "file": "src/storage/sftp/SftpClient.cpp",
-   "line": 53,
-   "text": "The server sent an unexpected SFTP reply.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server sent an unexpected SFTP reply.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.sftp_client.the_server_stopped_responding",
-   "file": "src/storage/sftp/SftpClient.cpp",
-   "line": 112,
-   "text": "The server stopped responding.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server stopped responding.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_client.the_server_did_start_sftp",
-   "file": "src/storage/sftp/SftpClient.cpp",
-   "line": 141,
-   "text": "The server did not start SFTP",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server did not start SFTP",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_client.the_server_answered_with_sftp",
-   "file": "src/storage/sftp/SftpClient.cpp",
-   "line": 142,
-   "text": "The server answered with SFTP version %1, but put.gd requires SFTP version 3.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server answered with SFTP version %{version}, but put.gd requires SFTP version 3.",
-   "params": [
-    {
-     "name": "version",
-     "type": "string",
-     "expr": "reply->version",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_client.the_server_sent_an_unexpected_2",
-   "file": "src/storage/sftp/SftpClient.cpp",
-   "line": 151,
-   "text": "The server sent an unexpected reply to limits@openssh.com.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server sent an unexpected reply to limits@openssh.com.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_client.the_server_sent_malformed_sftp",
-   "file": "src/storage/sftp/SftpClient.cpp",
-   "line": 153,
-   "text": "The server sent malformed SFTP transfer limits.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server sent malformed SFTP transfer limits.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_client.the_servers_sftp_packet_limits",
-   "file": "src/storage/sftp/SftpClient.cpp",
-   "line": 162,
-   "text": "The server's SFTP packet limits are too small to upload files.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server's SFTP packet limits are too small to upload files.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_client.the_server_sent_an_unexpected",
-   "file": "src/storage/sftp/SftpClient.cpp",
-   "line": 171,
-   "text": "The server sent an unexpected SFTP reply.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "The server sent an unexpected SFTP reply.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.sftp_client.the_server_sent_an_unexpected_3",
-   "file": "src/storage/sftp/SftpClient.cpp",
-   "line": 190,
-   "text": "The server sent an unexpected reply to a path lookup.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server sent an unexpected reply to a path lookup.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_client.the_server_sent_an_unexpected_4",
-   "file": "src/storage/sftp/SftpClient.cpp",
-   "line": 203,
-   "text": "The server sent an unexpected reply to a file check.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server sent an unexpected reply to a file check.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.sftp_client.the_server_sent_an_unexpected_4",
-   "file": "src/storage/sftp/SftpClient.cpp",
-   "line": 216,
-   "text": "The server sent an unexpected reply to a file check.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "The server sent an unexpected reply to a file check.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.sftp_client.the_server_sent_an_unexpected_5",
-   "file": "src/storage/sftp/SftpClient.cpp",
-   "line": 227,
-   "text": "The server sent an unexpected reply to a file open.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server sent an unexpected reply to a file open.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.sftp_client.the_server_sent_an_unexpected_5",
-   "file": "src/storage/sftp/SftpClient.cpp",
-   "line": 238,
-   "text": "The server sent an unexpected reply to a file open.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "The server sent an unexpected reply to a file open.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.sftp_client.the_file_changed_could_be",
-   "file": "src/storage/sftp/SftpClient.cpp",
-   "line": 259,
-   "text": "The file changed or could not be read while it was uploading",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The file changed or could not be read while it was uploading",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_client.the_server_sent_an_unexpected_6",
-   "file": "src/storage/sftp/SftpClient.cpp",
-   "line": 274,
-   "text": "The server sent an unexpected reply to a file write.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server sent an unexpected reply to a file write.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_client.the_server_stopped_acknowledging_the",
-   "file": "src/storage/sftp/SftpClient.cpp",
-   "line": 283,
-   "text": "The server stopped acknowledging the upload",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server stopped acknowledging the upload",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_client.the_server_sent_an_unexpected_7",
-   "file": "src/storage/sftp/SftpClient.cpp",
-   "line": 304,
-   "text": "The server sent an unexpected reply to a file read.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server sent an unexpected reply to a file read.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.an_ipv6_address_in_brackets",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 32,
-   "text": "An IPv6 address in brackets needs its closing ].",
-   "occurrence": 1,
-   "category": "message",
-   "english": "An IPv6 address in brackets needs its closing ].",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.brackets_are_only_an_ipv6",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 34,
-   "text": "Brackets are only for an IPv6 address.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Brackets are only for an IPv6 address.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.put_the_port_after_the",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 36,
-   "text": "Put the port after the ] as :port.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Put the port after the ] as :port.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.put_a_port_number_after",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 45,
-   "text": "Put a port number after the colon, or remove it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Put a port number after the colon, or remove it.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.port_must_be_a_number",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 53,
-   "text": "Port must be a number from 1 to 65535.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Port must be a number from 1 to 65535.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.sftp_common.port_must_be_a_number",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 58,
-   "text": "Port must be a number from 1 to 65535.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Port must be a number from 1 to 65535.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.sftp_common.enter_the_servers_host_name",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 60,
-   "text": "Enter the server's host name or address.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Enter the server's host name or address.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.a_server_name_cant_start",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 62,
-   "text": "A server name can't start with a hyphen.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "A server name can't start with a hyphen.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.enter_a_host_name_an",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 63,
-   "text": "Enter a host name, an IP address or a Host alias from ~/.ssh/config, such as files.example.com.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Enter a host name, an IP address or a Host alias from ~/.ssh/config, such as files.example.com.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.dont_include_a_password_in",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 67,
-   "text": "Don't include a password in Server. Enter it in Password instead.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Don't include a password in Server. Enter it in Password instead.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.user_may_only_contain_letters",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 68,
-   "text": "User may only contain letters, digits, dots, hyphens, $, or underscores.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "User may only contain letters, digits, dots, hyphens, $, or underscores.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.enter_the_https_address_the",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 76,
-   "text": "Enter the HTTPS address the folder is served at, such as https://files.example.com/shots/, without a query or fragment.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Enter the HTTPS address the folder is served at, such as https://files.example.com/shots/, without a query or fragment.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.enter_a_server_hostname_host",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 90,
-   "text": "Enter a Server hostname, host:port, or Host alias from ~/.ssh/config.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Enter a Server hostname, host:port, or Host alias from ~/.ssh/config.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.sftp_common.server_cant_contain_spaces_control",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 91,
-   "text": "Server can't contain spaces or control characters.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Server can't contain spaces or control characters.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.the_server_address_is_too",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 92,
-   "text": "The server address is too long.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server address is too long.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.enter_the_address_without_a",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 102,
-   "text": "Enter the address without a query or fragment.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Enter the address without a query or fragment.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.the_path_has_a_control",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 121,
-   "text": "The path has a control character in it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The path has a control character in it.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.enter_a_server_hostname_host",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 167,
-   "text": "Enter a Server hostname, host:port, or Host alias from ~/.ssh/config.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Enter a Server hostname, host:port, or Host alias from ~/.ssh/config.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.sftp_common.enter_a_server_hostname_host_2",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 169,
-   "text": "Enter a Server hostname, host:port, or Host alias from ~/.ssh/config to finish setting up this destination.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Enter a Server hostname, host:port, or Host alias from ~/.ssh/config to finish setting up this destination.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.server_holds_the_host_port",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 174,
-   "text": "Server holds the host and port only. Put the user name in User and the path in Folder on server.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Server holds the host and port only. Put the user name in User and the path in Folder on server.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.enter_the_user_name_on",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 176,
-   "text": "Enter the user name on the server, or leave it empty to use the one ssh would.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Enter the user name on the server, or leave it empty to use the one ssh would.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.folder_on_server_cant_contain",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 181,
-   "text": "Folder on server can't contain control characters.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Folder on server can't contain control characters.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.folder_on_server_must_be",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 182,
-   "text": "Folder on server must be at most 4 KB.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Folder on server must be at most 4 KB.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.write_another_users_folder_as",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 184,
-   "text": "Write another user's folder as its full path, such as /home/alice/shots.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Write another user's folder as its full path, such as /home/alice/shots.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.select_a_key_file_such",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 192,
-   "text": "Select a private key file (such as /home/alice/keys/id_ed25519), or leave SSH key empty.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Select a private key file (such as /home/alice/keys/id_ed25519), or leave SSH key empty.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.the_ssh_key_path_must",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 193,
-   "text": "The SSH key path must be at most 4 KB.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The SSH key path must be at most 4 KB.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.ssh_reads_in_a_key",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 196,
-   "text": "ssh reads % and ${ in a key path as its own placeholders. Rename the key or its folder, or name the key in ~/.ssh/config.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "ssh reads % and ${ in a key path as its own placeholders. Rename the key or its folder, or name the key in ~/.ssh/config.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_common.a_trusted_host_key_is",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 199,
-   "text": "A trusted host key is recorded as its type and SHA256 fingerprint, such as ED25519 SHA256:….",
-   "occurrence": 1,
-   "category": "message",
-   "english": "A trusted host key is recorded as its type and SHA256 fingerprint, such as ED25519 SHA256:….",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
    "id": "storage.sftp_common.is_one_of_them",
    "file": "src/storage/sftp/SftpCommon.cpp",
    "line": 205,
@@ -12792,7 +12219,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12807,7 +12234,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -12822,7 +12249,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12837,7 +12264,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -12850,7 +12277,8 @@
    "english": "chosen in SSH key",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_common.doesnt_exist_select_the_key",
@@ -12864,7 +12292,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12879,7 +12307,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12894,7 +12322,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12909,7 +12337,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12922,7 +12350,8 @@
    "english": "^(ssh|ecdsa|sk)-[A-Za-z0-9@.-]+[ \\t]+AAAA",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "literal: regular expression"
   },
   {
    "id": "storage.sftp_common.is_a_key_select",
@@ -12936,7 +12365,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12951,7 +12380,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12966,7 +12395,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12981,7 +12410,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12996,7 +12425,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13011,19 +12440,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.common.destination_does_store_named_values",
-   "file": "src/storage/sftp/SftpCommon.cpp",
-   "line": 263,
-   "text": "This destination does not store named values",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This destination does not store named values",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13039,7 +12456,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13055,7 +12472,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13071,7 +12488,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13087,7 +12504,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13103,7 +12520,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -13118,7 +12535,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13134,7 +12551,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -13149,7 +12566,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); compared: code reads its own text",
+   "refuse": "literal: matches the prompt text ssh prints",
    "count": 1
   },
   {
@@ -13164,235 +12581,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_provider.the_sftp_request_failed",
-   "file": "src/storage/sftp/SftpProvider.cpp",
-   "line": 22,
-   "text": "The SFTP request failed",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The SFTP request failed",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_provider.uploads_record_lacks_the_server",
-   "file": "src/storage/sftp/SftpProvider.cpp",
-   "line": 97,
-   "text": "This upload's record lacks the server identity and file details put.gd checks before deleting it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This upload's record lacks the server identity and file details put.gd checks before deleting it.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_provider.encrypted_links_need_a_link",
-   "file": "src/storage/sftp/SftpProvider.cpp",
-   "line": 110,
-   "text": "Encrypted links need a Link address for this destination.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Encrypted links need a Link address for this destination.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_provider.albums_need_a_link_address",
-   "file": "src/storage/sftp/SftpProvider.cpp",
-   "line": 113,
-   "text": "Albums need a Link address for this destination.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Albums need a Link address for this destination.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_provider.deletes_the_file_after_checking",
-   "file": "src/storage/sftp/SftpProvider.cpp",
-   "line": 115,
-   "text": "Deletes the file after checking that its size, modification time and owner are unchanged, and its contents for files up to 32 MB. SFTP has no atomic conditional delete, so a file replaced right after the check will still be deleted, and web caches may keep serving it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Deletes the file after checking that its size, modification time and owner are unchanged, and its contents for files up to 32 MB. SFTP has no atomic conditional delete, so a file replaced right after the check will still be deleted, and web caches may keep serving it.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.put_gd_is_closing_so",
-   "file": "src/storage/sftp/SftpProvider.cpp",
-   "line": 202,
-   "text": "put.gd is closing, so the request didn't start.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd is closing, so the request didn't start.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.sftp_provider.couldnt_start_the_sftp_helper",
-   "file": "src/storage/sftp/SftpProvider.cpp",
-   "line": 224,
-   "text": "Couldn't start the SFTP helper. Try again, or reinstall put.gd if it keeps failing.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't start the SFTP helper. Try again, or reinstall put.gd if it keeps failing.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_provider.the_sftp_helper_didnt_accept",
-   "file": "src/storage/sftp/SftpProvider.cpp",
-   "line": 236,
-   "text": "The SFTP helper didn't accept the request. Try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The SFTP helper didn't accept the request. Try again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.put_gd_is_closing_so",
-   "file": "src/storage/sftp/SftpProvider.cpp",
-   "line": 250,
-   "text": "put.gd is closing, so the request didn't start.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "put.gd is closing, so the request didn't start.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.sftp_provider.put_gd_quit_the_sftp",
-   "file": "src/storage/sftp/SftpProvider.cpp",
-   "line": 256,
-   "text": "put.gd quit while the SFTP helper was running, so the file may already be on the server. Check the server before retrying.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd quit while the SFTP helper was running, so the file may already be on the server. Check the server before retrying.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_provider.the_sftp_helper_stopped_responding",
-   "file": "src/storage/sftp/SftpProvider.cpp",
-   "line": 267,
-   "text": "The SFTP helper stopped responding, so the file may already be on the server. Check the server before retrying.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The SFTP helper stopped responding, so the file may already be on the server. Check the server before retrying.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_provider.request_keeps_no_journal",
-   "file": "src/storage/sftp/SftpProvider.cpp",
-   "line": 301,
-   "text": "This request keeps no journal",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This request keeps no journal",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_provider.the_sftp_helper_exited_without",
-   "file": "src/storage/sftp/SftpProvider.cpp",
-   "line": 314,
-   "text": "The SFTP helper exited without confirming the result, so the file may already be on the server. Check the server before retrying.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The SFTP helper exited without confirming the result, so the file may already be on the server. Check the server before retrying.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp.sftp_uploads_cant_replace_an",
-   "file": "src/storage/sftp/SftpProvider.cpp",
-   "line": 337,
-   "text": "SFTP uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "SFTP uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_provider.a_file_with_name_is",
-   "file": "src/storage/sftp/SftpProvider.cpp",
-   "line": 349,
-   "text": "A file with this name is already on the server",
-   "occurrence": 1,
-   "category": "message",
-   "english": "A file with this name is already on the server",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_provider.the_sftp_upload_failed",
-   "file": "src/storage/sftp/SftpProvider.cpp",
-   "line": 350,
-   "text": "The SFTP upload failed",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The SFTP upload failed",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_provider.deletion_keeps_no_journal",
-   "file": "src/storage/sftp/SftpProvider.cpp",
-   "line": 371,
-   "text": "This deletion keeps no journal",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This deletion keeps no journal",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_provider.create_folder_only_creates_the",
-   "file": "src/storage/sftp/SftpProvider.cpp",
-   "line": 394,
-   "text": "Create folder only creates the saved Folder on server. Save your settings first.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Create folder only creates the saved Folder on server. Save your settings first.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_provider.sftp_setup_step_doesnt_exist",
-   "file": "src/storage/sftp/SftpProvider.cpp",
-   "line": 400,
-   "text": "This SFTP setup step doesn't exist",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This SFTP setup step doesn't exist",
-   "params": [],
-   "flags": [],
+   "refuse": "literal: matches the prompt text ssh prints",
    "count": 1
   },
   {
@@ -14612,25 +13801,6 @@
    "count": 1
   },
   {
-   "id": "storage.sftp_wire.the_server_sent_an_invalid",
-   "file": "src/storage/sftp/SftpWire.cpp",
-   "line": 84,
-   "text": "The server sent an invalid SFTP packet length (%1).",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server sent an invalid SFTP packet length (%{length}).",
-   "params": [
-    {
-     "name": "length",
-     "type": "string",
-     "expr": "length",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
-   "count": 1
-  },
-  {
    "id": "storage.sftp_wire.the_server_sent_a_malformed",
    "file": "src/storage/sftp/SftpWire.cpp",
    "line": 101,
@@ -14649,7 +13819,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14664,7 +13834,8 @@
    "flags": [
     "council"
    ],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_wire.version",
@@ -14678,7 +13849,8 @@
    "flags": [
     "council"
    ],
-   "count": 2
+   "count": 2,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_wire.version",
@@ -14692,7 +13864,8 @@
    "flags": [
     "council"
    ],
-   "count": 2
+   "count": 2,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.common.status",
@@ -14706,7 +13879,8 @@
    "flags": [
     "council"
    ],
-   "count": 2
+   "count": 2,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.common.status",
@@ -14720,7 +13894,8 @@
    "flags": [
     "council"
    ],
-   "count": 2
+   "count": 2,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_wire.handle",
@@ -14734,7 +13909,8 @@
    "flags": [
     "council"
    ],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_wire.data",
@@ -14748,7 +13924,8 @@
    "flags": [
     "council"
    ],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_wire.name_list",
@@ -14762,7 +13939,8 @@
    "flags": [
     "council"
    ],
-   "count": 2
+   "count": 2,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_wire.name_list",
@@ -14776,7 +13954,8 @@
    "flags": [
     "council"
    ],
-   "count": 2
+   "count": 2,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_wire.attributes",
@@ -14790,7 +13969,8 @@
    "flags": [
     "council"
    ],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_wire.reply",
@@ -14804,7 +13984,8 @@
    "flags": [
     "council"
    ],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.common.couldnt_save_progress_request_in",

@@ -4763,3 +4763,357 @@ context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
 [storage.transport.the_secure_connection_failed]
 text = "the secure connection failed"
 context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.sftp_wire.malformed_packet]
+text = "The server sent a malformed SFTP packet"
+context = "Message text from src/storage/sftp/SftpWire.cpp."
+
+[storage.sftp_wire.malformed_version]
+text = "The server sent a malformed SFTP version"
+context = "Message text from src/storage/sftp/SftpWire.cpp."
+
+[storage.sftp_wire.malformed_status]
+text = "The server sent a malformed SFTP status"
+context = "Message text from src/storage/sftp/SftpWire.cpp."
+
+[storage.sftp_wire.malformed_handle]
+text = "The server sent a malformed SFTP handle"
+context = "Message text from src/storage/sftp/SftpWire.cpp."
+
+[storage.sftp_wire.malformed_data]
+text = "The server sent a malformed SFTP data"
+context = "Message text from src/storage/sftp/SftpWire.cpp."
+
+[storage.sftp_wire.malformed_name_list]
+text = "The server sent a malformed SFTP name list"
+context = "Message text from src/storage/sftp/SftpWire.cpp."
+
+[storage.sftp_wire.malformed_attributes]
+text = "The server sent a malformed SFTP attributes"
+context = "Message text from src/storage/sftp/SftpWire.cpp."
+
+[storage.sftp_wire.malformed_reply]
+text = "The server sent a malformed SFTP reply"
+context = "Message text from src/storage/sftp/SftpWire.cpp."
+
+[storage.sftp_common.settings_unknown_field]
+text = "Invalid SFTP settings: %{field} is not one of them"
+params = {field = "code"}
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.settings_missing_field]
+text = "Invalid SFTP settings: %{field} is missing"
+params = {field = "code"}
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.key_missing]
+text = "The SSH key file %{name} doesn't exist. Select the private key file again, or leave SSH key empty."
+params = {name = "string"}
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.key_missing_unnamed]
+text = "The SSH key file chosen in SSH key doesn't exist. Select the private key file again, or leave SSH key empty."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.key_unreadable]
+text = "Can't read the SSH key file %{name}. Select a readable private key file."
+params = {name = "string"}
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.key_unreadable_unnamed]
+text = "Can't read the SSH key file chosen in SSH key. Select a readable private key file."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.key_public_pair]
+text = "%{name} is a public key. Select %{private_key}, the private key next to it."
+params = {name = "string", private_key = "string"}
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.key_public]
+text = "%{name} is a public key. Select the private key file instead (usually the same name without .pub)."
+params = {name = "string"}
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.key_public_unnamed]
+text = "chosen in SSH key is a public key. Select the private key file instead (usually the same name without .pub)."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.key_putty]
+text = "%{name} is a PuTTY key, which OpenSSH can't read. Convert it to OpenSSH format with PuTTYgen (Conversions → Export OpenSSH key, or puttygen -O private-openssh), then select the converted file."
+params = {name = "string"}
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.key_putty_unnamed]
+text = "chosen in SSH key is a PuTTY key, which OpenSSH can't read. Convert it to OpenSSH format with PuTTYgen (Conversions → Export OpenSSH key, or puttygen -O private-openssh), then select the converted file."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.key_permissions]
+text = "ssh refuses %{name} because other users can read it. Make it private (chmod 600 on the file), then test again."
+params = {name = "string"}
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.key_permissions_unnamed]
+text = "ssh refuses chosen in SSH key because other users can read it. Make it private (chmod 600 on the file), then test again."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.stores_two_values]
+text = "An SFTP destination stores a password and a key passphrase, nothing else"
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.password_too_long]
+text = "The password is too long"
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.passphrase_too_long]
+text = "The key passphrase is too long"
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.password_line_break]
+text = "The password has a line break in it"
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.passphrase_line_break]
+text = "The key passphrase has a line break in it"
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp.cancelled]
+text = "Cancelled"
+context = "Message text from src/storage/sftp/SftpClient.cpp."
+
+[storage.sftp.sftp_uploads_cant_replace_an]
+text = "SFTP uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names."
+context = "Message text from src/storage/sftp/SftpProvider.cpp."
+
+[storage.sftp_client.the_connection_to_the_server]
+text = "The connection to the server ended before it answered."
+context = "Message text from src/storage/sftp/SftpClient.cpp."
+
+[storage.sftp_client.the_file_changed_could_be]
+text = "The file changed or could not be read while it was uploading"
+context = "Message text from src/storage/sftp/SftpClient.cpp."
+
+[storage.sftp_client.the_server_answered_with_sftp]
+text = "The server answered with SFTP version %{version}, but put.gd requires SFTP version 3."
+params = {version = "int"}
+context = "Message text from src/storage/sftp/SftpClient.cpp."
+
+[storage.sftp_client.the_server_did_start_sftp]
+text = "The server did not start SFTP"
+context = "Message text from src/storage/sftp/SftpClient.cpp."
+
+[storage.sftp_client.the_server_sent_an_unexpected]
+text = "The server sent an unexpected SFTP reply."
+context = "Message text from src/storage/sftp/SftpClient.cpp."
+
+[storage.sftp_client.the_server_sent_an_unexpected_2]
+text = "The server sent an unexpected reply to limits@openssh.com."
+context = "Message text from src/storage/sftp/SftpClient.cpp."
+
+[storage.sftp_client.the_server_sent_an_unexpected_3]
+text = "The server sent an unexpected reply to a path lookup."
+context = "Message text from src/storage/sftp/SftpClient.cpp."
+
+[storage.sftp_client.the_server_sent_an_unexpected_4]
+text = "The server sent an unexpected reply to a file check."
+context = "Message text from src/storage/sftp/SftpClient.cpp."
+
+[storage.sftp_client.the_server_sent_an_unexpected_5]
+text = "The server sent an unexpected reply to a file open."
+context = "Message text from src/storage/sftp/SftpClient.cpp."
+
+[storage.sftp_client.the_server_sent_an_unexpected_6]
+text = "The server sent an unexpected reply to a file write."
+context = "Message text from src/storage/sftp/SftpClient.cpp."
+
+[storage.sftp_client.the_server_sent_an_unexpected_7]
+text = "The server sent an unexpected reply to a file read."
+context = "Message text from src/storage/sftp/SftpClient.cpp."
+
+[storage.sftp_client.the_server_sent_malformed_sftp]
+text = "The server sent malformed SFTP transfer limits."
+context = "Message text from src/storage/sftp/SftpClient.cpp."
+
+[storage.sftp_client.the_server_stopped_acknowledging_the]
+text = "The server stopped acknowledging the upload"
+context = "Message text from src/storage/sftp/SftpClient.cpp."
+
+[storage.sftp_client.the_server_stopped_responding]
+text = "The server stopped responding."
+context = "Message text from src/storage/sftp/SftpClient.cpp."
+
+[storage.sftp_client.the_servers_sftp_packet_limits]
+text = "The server's SFTP packet limits are too small to upload files."
+context = "Message text from src/storage/sftp/SftpClient.cpp."
+
+[storage.sftp_common.a_server_name_cant_start]
+text = "A server name can't start with a hyphen."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.a_trusted_host_key_is]
+text = "A trusted host key is recorded as its type and SHA256 fingerprint, such as ED25519 SHA256:…."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.an_ipv6_address_in_brackets]
+text = "An IPv6 address in brackets needs its closing ]."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.brackets_are_only_an_ipv6]
+text = "Brackets are only for an IPv6 address."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.dont_include_a_password_in]
+text = "Don't include a password in Server. Enter it in Password instead."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.enter_a_host_name_an]
+text = "Enter a host name, an IP address or a Host alias from ~/.ssh/config, such as files.example.com."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.enter_a_server_hostname_host]
+text = "Enter a Server hostname, host:port, or Host alias from ~/.ssh/config."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.enter_a_server_hostname_host_2]
+text = "Enter a Server hostname, host:port, or Host alias from ~/.ssh/config to finish setting up this destination."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.enter_the_address_without_a]
+text = "Enter the address without a query or fragment."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.enter_the_https_address_the]
+text = "Enter the HTTPS address the folder is served at, such as https://files.example.com/shots/, without a query or fragment."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.enter_the_servers_host_name]
+text = "Enter the server's host name or address."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.enter_the_user_name_on]
+text = "Enter the user name on the server, or leave it empty to use the one ssh would."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.folder_on_server_cant_contain]
+text = "Folder on server can't contain control characters."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.folder_on_server_must_be]
+text = "Folder on server must be at most 4 KB."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.port_must_be_a_number]
+text = "Port must be a number from 1 to 65535."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.put_a_port_number_after]
+text = "Put a port number after the colon, or remove it."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.put_the_port_after_the]
+text = "Put the port after the ] as :port."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.select_a_key_file_such]
+text = "Select a private key file (such as /home/alice/keys/id_ed25519), or leave SSH key empty."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.server_cant_contain_spaces_control]
+text = "Server can't contain spaces or control characters."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.server_holds_the_host_port]
+text = "Server holds the host and port only. Put the user name in User and the path in Folder on server."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.ssh_reads_in_a_key]
+text = "ssh reads % and ${ in a key path as its own placeholders. Rename the key or its folder, or name the key in ~/.ssh/config."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.the_path_has_a_control]
+text = "The path has a control character in it."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.the_server_address_is_too]
+text = "The server address is too long."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.the_ssh_key_path_must]
+text = "The SSH key path must be at most 4 KB."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.user_may_only_contain_letters]
+text = "User may only contain letters, digits, dots, hyphens, $, or underscores."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_common.write_another_users_folder_as]
+text = "Write another user's folder as its full path, such as /home/alice/shots."
+context = "Message text from src/storage/sftp/SftpCommon.cpp."
+
+[storage.sftp_provider.a_file_with_name_is]
+text = "A file with this name is already on the server"
+context = "Message text from src/storage/sftp/SftpProvider.cpp."
+
+[storage.sftp_provider.albums_need_a_link_address]
+text = "Albums need a Link address for this destination."
+context = "Message text from src/storage/sftp/SftpProvider.cpp."
+
+[storage.sftp_provider.couldnt_start_the_sftp_helper]
+text = "Couldn't start the SFTP helper. Try again, or reinstall put.gd if it keeps failing."
+context = "Message text from src/storage/sftp/SftpProvider.cpp."
+
+[storage.sftp_provider.create_folder_only_creates_the]
+text = "Create folder only creates the saved Folder on server. Save your settings first."
+context = "Message text from src/storage/sftp/SftpProvider.cpp."
+
+[storage.sftp_provider.deletes_the_file_after_checking]
+text = "Deletes the file after checking that its size, modification time and owner are unchanged, and its contents for files up to 32 MB. SFTP has no atomic conditional delete, so a file replaced right after the check will still be deleted, and web caches may keep serving it."
+context = "Message text from src/storage/sftp/SftpProvider.cpp."
+
+[storage.sftp_provider.deletion_keeps_no_journal]
+text = "This deletion keeps no journal"
+context = "Message text from src/storage/sftp/SftpProvider.cpp."
+
+[storage.sftp_provider.encrypted_links_need_a_link]
+text = "Encrypted links need a Link address for this destination."
+context = "Message text from src/storage/sftp/SftpProvider.cpp."
+
+[storage.sftp_provider.put_gd_quit_the_sftp]
+text = "put.gd quit while the SFTP helper was running, so the file may already be on the server. Check the server before retrying."
+context = "Message text from src/storage/sftp/SftpProvider.cpp."
+
+[storage.sftp_provider.request_keeps_no_journal]
+text = "This request keeps no journal"
+context = "Message text from src/storage/sftp/SftpProvider.cpp."
+
+[storage.sftp_provider.sftp_setup_step_doesnt_exist]
+text = "This SFTP setup step doesn't exist"
+context = "Message text from src/storage/sftp/SftpProvider.cpp."
+
+[storage.sftp_provider.the_sftp_helper_didnt_accept]
+text = "The SFTP helper didn't accept the request. Try again."
+context = "Message text from src/storage/sftp/SftpProvider.cpp."
+
+[storage.sftp_provider.the_sftp_helper_exited_without]
+text = "The SFTP helper exited without confirming the result, so the file may already be on the server. Check the server before retrying."
+context = "Message text from src/storage/sftp/SftpProvider.cpp."
+
+[storage.sftp_provider.the_sftp_helper_stopped_responding]
+text = "The SFTP helper stopped responding, so the file may already be on the server. Check the server before retrying."
+context = "Message text from src/storage/sftp/SftpProvider.cpp."
+
+[storage.sftp_provider.the_sftp_request_failed]
+text = "The SFTP request failed"
+context = "Message text from src/storage/sftp/SftpProvider.cpp."
+
+[storage.sftp_provider.the_sftp_upload_failed]
+text = "The SFTP upload failed"
+context = "Message text from src/storage/sftp/SftpProvider.cpp."
+
+[storage.sftp_provider.uploads_record_lacks_the_server]
+text = "This upload's record lacks the server identity and file details put.gd checks before deleting it."
+context = "Message text from src/storage/sftp/SftpProvider.cpp."
+
+[storage.sftp_wire.the_server_sent_an_invalid]
+text = "The server sent an invalid SFTP packet length (%{length})."
+params = {length = "int"}
+context = "Message text from src/storage/sftp/SftpWire.cpp."
