@@ -4997,20 +4997,11 @@ constexpr int kStaticGap = 48;
 // than that stays at the top with the rest: the last entries of a list that
 // runs to the pane's foot are not a foot.
 constexpr int kStaticTail = 8;
-// A pinned part has a ground of its own where this many pixel rows of one of
-// its 8-row blocks are solid across a run of its pixel columns a cell wide or
-// more: not the pane's plain row in seven of eight of the run's pixels. (A
-// rule under a heading is a row or two; a line of text has no solid row.)
+// A pinned part has a ground of its own where, in this many pixel rows of one
+// of its 8-row blocks, the same stretch a cell wide shows no pixel of the
+// pane's plain row. (A rule under a heading is a row or two; a line of text
+// has no such stretch.)
 constexpr int kStaticGroundRows = 3;
-// A patch of a cell has changed its look when, row for row, its pixels'
-// brightness (R + 2G + B) less the patch's mean differs from before by this
-// much in sum. The patch is the cell's row and this many rows above and below.
-constexpr int kStaticLook = 48;
-constexpr int kStaticPatch = 2;
-// R + 2G + B of a pixel.
-int brightnessOf(uint32_t v) {
-  return int(v & 0xFF) + 2 * int((v >> 8) & 0xFF) + int((v >> 16) & 0xFF);
-}
 }  // namespace
 
 // A fingerprint of every pixel of a cell (FNV-1a over their colours): the
@@ -5090,20 +5081,17 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
           ++colChanged_[size_t(c)];
         }
         // Arrived: it shows something the first frame did not show here, and
-        // what the frame before showed a step away (where the rectangle did
-        // not cover it then). Either exactly, with an edge that came along:
-        // the rows of the cell right above and below show what lay above and
-        // below there too, and one of them is not this row. Or by its look
-        // (text that moved is drawn again with other antialiasing): a patch
-        // of the cell five rows high is about as bright as the patch a step
-        // away, and patterned like it, much more than like what this place
-        // showed before and than like what lay a few rows off the step. Something that comes and
-        // goes over a pane (a browser's status line fading in, a tooltip, its
-        // text changing) is for a frame about as bright as what was a step
-        // away, and a plain patch of it looks like the plain patch under it;
-        // but it stays patterned like what was here, only fainter or
-        // stronger, and a plain patch has no pattern: neither is the page
-        // arriving.
+        // exactly what the frame before showed a step away (where the
+        // rectangle did not cover it then), and the rows of the cell right
+        // above and below show what lay above and below there too. Then
+        // either an edge came along (one of those rows is not this row), or
+        // the row is plain like them and what was here before was a flat row
+        // of another colour, all of it gone. Only pixels that moved by the
+        // step say so. Something that comes and goes over a pane (a browser's
+        // status line fading in, a tooltip, its text changing) is for a frame
+        // about as bright as what was a step away; and where its text goes,
+        // the plain patch left looks like the plain patch under it, but it
+        // was there between the letters before: neither is the page arriving.
         // Where the step uncovered the row, nothing can tell: remembered
         // until the next moving pair (drawStaticColumns).
         if (!there) {
@@ -5135,80 +5123,16 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
           const uint8_t* other = f.row(y + dy);
           for (int x = cx0; !edge && x < cx1; ++x) edge = px(other + size_t(x) * 4) != px(row + size_t(x) * 4);
         }
-        if (moved && edge) {
-          colArrived_[size_t(c)] = 1;
-          continue;
+        if (!moved) continue;
+        // Without an edge: a flat row of another colour was here, every pixel
+        // of it, and is gone (a header's band or a rule that scrolled away,
+        // the page's ground a step under it in its place).
+        if (!edge) {
+          const uint32_t before = px(was + size_t(cx0) * 4);
+          edge = true;
+          for (int x = cx0; edge && x < cx1; ++x) edge = px(was + size_t(x) * 4) == before && px(row + size_t(x) * 4) != before;
         }
-        // By its look: over a patch of the cell five rows high around this
-        // row, each pixel's brightness less the patch's mean, now, a step
-        // away before, and in the same place before. (One row of text is
-        // matched by some row of any other text; five rows are not.) Rows
-        // outside a frame or under the excluded rectangle leave nothing to go by.
-        const int w = cx1 - cx0, reach = kStaticPatch, n = (2 * reach + 1) * w;
-        bool whole = y - reach >= 0 && y + reach < H && ys - reach >= 0 && ys + reach < H;
-        for (int dy = -reach; whole && dy <= reach; ++dy) {
-          const size_t here = size_t(std::min((y + dy) / BR, blockRowCount_ - 1)) * C + size_t(c);
-          const size_t from = size_t(std::min((ys + dy) / BR, blockRowCount_ - 1)) * C + size_t(c);
-          whole = !excl_[here] && !exclWas_[here] && !exclWas_[from];
-        }
-        if (!whole) continue;
-        const auto level = [&](const uint8_t* line, int x) { return static_cast<long long>(brightnessOf(px(line + size_t(x) * 4))); };
-        long long sumNow = 0, sumSrc = 0, sumWas = 0;
-        for (int dy = -reach; dy <= reach; ++dy) {
-          const uint8_t* now = f.row(y + dy);
-          const uint8_t* src = &staticPx_[size_t(ys + dy) * W * 4];
-          const uint8_t* same = &staticPx_[size_t(y + dy) * W * 4];
-          for (int x = cx0; x < cx1; ++x) {
-            sumNow += level(now, x);
-            sumSrc += level(src, x);
-            sumWas += level(same, x);
-          }
-        }
-        // About as bright: within a quarter of the cells' tolerance (in sixteenths per pixel).
-        if (std::llabs(sumNow - sumSrc) * 16 > static_cast<long long>(opts_.cellTolerance / 4) * n) continue;
-        long long likeSrc = 0, likeWas = 0, own = 0;  // times n
-        for (int dy = -reach; dy <= reach; ++dy) {
-          const uint8_t* now = f.row(y + dy);
-          const uint8_t* src = &staticPx_[size_t(ys + dy) * W * 4];
-          const uint8_t* same = &staticPx_[size_t(y + dy) * W * 4];
-          for (int x = cx0; x < cx1; ++x) {
-            const long long v = level(now, x) * n - sumNow;
-            likeSrc += std::llabs(v - (level(src, x) * n - sumSrc));
-            likeWas += std::llabs(v - (level(same, x) * n - sumWas));
-            own += std::llabs(v);
-          }
-        }
-        // The patch has a pattern of its own (where text went from a box, the
-        // plain patch left matches every other plain patch and says nothing),
-        // and the place's pattern changed for real, towards the pattern a
-        // step away: twice as close to that as to what was here, and within
-        // a third of the patch's own contrast.
-        const long long real = static_cast<long long>(kStaticLook) * (2 * reach + 1) * n;
-        if (own < real || likeWas < real || 2 * likeSrc > likeWas || 3 * likeSrc > own) continue;
-        // And the likeness must belong to that step: a few rows higher or
-        // lower the frame before must look half as much like it, at most. The
-        // upright edge of a box, the stem of a letter and a plain patch look
-        // the same at any height, and say nothing of a move up or down.
-        int tried = 0;
-        bool apart = true;
-        for (const int off : {-(reach + 1), reach + 1}) {
-          if (ys + off - reach < 0 || ys + off + reach >= H) continue;
-          bool clear = true;
-          for (int dy = -reach; clear && dy <= reach; ++dy)
-            clear = !exclWas_[size_t(std::min((ys + off + dy) / BR, blockRowCount_ - 1)) * C + size_t(c)];
-          if (!clear) continue;
-          long long sumAlt = 0, likeAlt = 0;
-          for (int dy = -reach; dy <= reach; ++dy)
-            for (int x = cx0; x < cx1; ++x) sumAlt += level(&staticPx_[size_t(ys + off + dy) * W * 4], x);
-          for (int dy = -reach; dy <= reach; ++dy) {
-            const uint8_t* now = f.row(y + dy);
-            const uint8_t* alt = &staticPx_[size_t(ys + off + dy) * W * 4];
-            for (int x = cx0; x < cx1; ++x) likeAlt += std::llabs((level(now, x) * n - sumNow) - (level(alt, x) * n - sumAlt));
-          }
-          ++tried;
-          apart = apart && 2 * likeSrc <= likeAlt;
-        }
-        if (tried > 0 && apart) colArrived_[size_t(c)] = 1;
+        if (edge) colArrived_[size_t(c)] = 1;
       }
     }
   }
@@ -5446,52 +5370,41 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
     // an eighth of them or more (in a pane one column wide, in that one): the
     // block-wide rim of a part beside the pane is not in it.
     // And only a part with a ground of its own is a foot: one of its 8-row
-    // blocks holds a filled surface in the bottommost frame. That is a run of
-    // neighbouring pixel columns of the part's cells, a cell wide or more, each
-    // showing something other than the pane's plain row somewhere in the
-    // block, with at least three solid pixel rows: rows in which seven in
-    // eight of the run's pixels are not the plain row (a box, a picture, a
-    // widget on another colour, also one a few rows high across two blocks).
-    // An entry of the pane's own list is text on the pane's ground: between
-    // and inside its letters the plain row shows, so no run of it has a solid
-    // row, and it stays with the list above it, whichever of the entries the
-    // rules for pinned parts happened to take as pinned at the end. The seam
-    // goes to the surface's first solid row.
+    // blocks holds a filled surface in the bottommost frame. That is a
+    // stretch of the part's cells a cell wide (8 neighbouring pixel columns)
+    // that shows something other than the pane's plain row in every pixel, in
+    // at least three pixel rows of the block (a box, a picture, a widget on
+    // another colour, also one a few rows high across two blocks, and the end
+    // of a box with its shadow and other things beside it). An entry of the
+    // pane's own list is text on the pane's ground: the plain row shows
+    // between and inside its letters, a letter's stem is narrower than a
+    // cell, and it stays with the list above it, whichever of the entries
+    // the rules for pinned parts happened to take as pinned at the end. The
+    // seam goes to the first row of such a surface.
     {
       const int need = std::min(c1 - c0, std::max(2, (c1 - c0) / 8));
-      std::vector<uint8_t> inked(static_cast<size_t>(n));
-      // The first solid row of a filled surface in the part's block row r, or -1.
+      std::vector<uint8_t> part(static_cast<size_t>(n));
+      std::vector<int> filled(static_cast<size_t>(n)), top(static_cast<size_t>(n));
+      // The first row of a filled surface in the part's block row r, or -1.
       const auto groundTop = [&](int r) {
         const int ya = r * BR, yb = std::min(H, (r + 1) * BR);
-        const auto off = [&](int x, int y) { return !hid(bot, x, y) && !sameColour(at(bot, x, y), bg[size_t(x - x0)]); };
-        std::fill(inked.begin(), inked.end(), 0);
-        for (int c = c0; c < c1; ++c) {
-          if (anchored[size_t(r) * C + c] != 2) continue;
-          for (int x = c * P; x < std::min(W, (c + 1) * P); ++x)
-            for (int y = ya; y < yb && !inked[size_t(x - x0)]; ++y) inked[size_t(x - x0)] = off(x, y);
+        std::fill(part.begin(), part.end(), 0);
+        for (int c = c0; c < c1; ++c)
+          if (anchored[size_t(r) * C + c] == 2) std::fill(part.begin() + (c * P - x0), part.begin() + (std::min(W, (c + 1) * P) - x0), 1);
+        // Per pixel column: the rows in which it ends 8 such pixels in a row, and the first of them.
+        std::fill(filled.begin(), filled.end(), 0);
+        for (int y = ya; y < yb; ++y) {
+          int run = 0;
+          for (int i = 0; i < n; ++i) {
+            const int x = x0 + i;
+            run = part[size_t(i)] && !hid(bot, x, y) && !sameColour(at(bot, x, y), bg[size_t(i)]) ? run + 1 : 0;
+            if (run < P) continue;
+            if (filled[size_t(i)]++ == 0) top[size_t(i)] = y;
+          }
         }
         int first = -1;
-        for (int xa = x0; xa < x1;) {
-          if (!inked[size_t(xa - x0)]) {
-            ++xa;
-            continue;
-          }
-          int xb = xa;
-          while (xb < x1 && inked[size_t(xb - x0)]) ++xb;
-          int solid = 0, top = -1;
-          for (int y = ya; y < yb && xb - xa >= P; ++y) {
-            int seen = 0, differ = 0;
-            for (int x = xa; x < xb; ++x) {
-              seen += !hid(bot, x, y);
-              differ += off(x, y);
-            }
-            if (2 * seen < xb - xa || 8 * differ < 7 * seen) continue;
-            ++solid;
-            if (top < 0) top = y;
-          }
-          if (solid >= kStaticGroundRows && (first < 0 || top < first)) first = top;
-          xa = xb;
-        }
+        for (int i = 0; i < n; ++i)
+          if (filled[size_t(i)] >= kStaticGroundRows && (first < 0 || top[size_t(i)] < first)) first = top[size_t(i)];
         return first;
       };
       int foot = -1;
