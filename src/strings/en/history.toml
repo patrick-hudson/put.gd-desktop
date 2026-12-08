@@ -3511,7 +3511,7 @@ context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.rows_selected]
 text = "%{rows} selected"
-params = {rows = "string"}
+params = {rows = "int"}
 context = "User text from src/ui/HistoryWindow.cpp."
 
 [history.window.save_a_copy_before_its]
