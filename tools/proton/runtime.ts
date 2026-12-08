@@ -3,7 +3,7 @@ import { open } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { MemberRole, NodeType, NodeWithSameNameExistsValidationError, RateLimitedError, ServerError, ValidationError, type NodeEntity, type ProtonDriveClient } from '@protontech/drive-sdk';
-import { APP_VERSION, SDK_VERSION, SECRET_SERVICE, initialize, keychain, openAccount, openClient, privateDataDirectory } from './account';
+import { APP_VERSION, SDK_VERSION, SECRET_SERVICE, initialize, keychain, openAccount, openClient, privateDataDirectory, sessionSaved } from './account';
 import { MAX_REQUEST_BYTES, ProtocolError, classifyNode, configured, days, failure, hash, makeReceipt,
     name, object, parseRequest, publicationClientUid, receipt, reference, revisionWithoutMetadata, shareOutcome, connectAction, text, requestTimeout, type JsonObject } from './protocol';
 import { AccountApiError } from 'proton-drive-sdk-account';
@@ -328,9 +328,11 @@ export async function share(ctx: Context, request: JsonObject, besideLinkWaitMs 
     // again after the link, as for every other share. A link that fails waits for nothing: the
     // read is stopped and no ownership read follows, as before. A read not used is stopped, and
     // stops holding the entity cache (`fresh`) at once. A token refresh it started inside the
-    // account client is not stopped with it, and in a `--session` process it completes and is
-    // saved while the process lives. The trade: a change someone else makes while the link's
-    // request is in flight is not seen before the link is returned.
+    // account client is not stopped with it: it goes on after the share has answered, and a
+    // `--session` process whose input ends meanwhile finishes it and saves the new session before
+    // it exits, for at most `SESSION_SAVE_WAIT_MS` (see `endSession`). A kill or a passed deadline
+    // still cuts it off, as it does any request. The trade: a change someone else makes while the
+    // link's request is in flight is not seen before the link is returned.
     const beside: { read?: Promise<JsonObject | undefined>; stop?: AbortController } = {};
     try {
         const uid = proof.objectReference.nodeUid;
@@ -523,6 +525,14 @@ async function timeout() {
     } else await writeFinal({ ok: false, error: deadlineError() });
     process.exit(0);
 }
+// Ends a `--session` process whose input has ended. A token refresh under way, or answered and
+// not yet saved, is finished first, for at most `boundMs` (see `sessionSaved`); with none, the
+// process ends at once, as it did before.
+export async function endSession(exit: (code: number) => void = code => process.exit(code), boundMs?: number) {
+    const saving = sessionSaved(boundMs);
+    if (saving) await saving;
+    exit(0);
+}
 // Reads, runs and answers one request. `wait` bounds the read; the request's own deadline
 // bounds the rest. A passed deadline answers and ends the process (see `timeout`).
 async function serve(read: () => Promise<JsonObject>, wait?: number) {
@@ -557,7 +567,7 @@ if (process.argv.length === 3 && process.argv[2] === '--version') {
             return request;
         });
     }
-    process.exit(0);
+    await endSession();
 } else {
     await writeFinal({ ok: false, error: failure('unsupported_request') }); process.exitCode = 2;
 }

@@ -596,6 +596,40 @@ export function useFastestApiConnection(): void {
     apiFetch = fastestConnectionFetch(API_ORIGIN, globalThis.fetch.bind(globalThis));
     globalThis.fetch = apiFetch;
 }
+// Proton replaces a session's refresh token when it answers a refresh, and the account client
+// saves the new session after that answer: `Credentials.setSessionInfo` holds the new token, then
+// saves it. The promise the pinned client returns for a refresh (`refreshSessionIfPossible`,
+// which the client's own 401 hook calls through `this`) ends only once that save has ended or
+// failed, so each one is kept here until then, from before its request is sent. A process that
+// ends by itself waits for them (`sessionSaved`): ended between the answer and the save, it
+// would lose the account.
+const refreshes = new Set<Promise<boolean>>();
+export class SessionApiClient extends ApiClient {
+    override refreshSessionIfPossible(rejectedAccessToken?: string): Promise<boolean> {
+        const refresh = super.refreshSessionIfPossible(rejectedAccessToken), ended = () => { refreshes.delete(refresh); };
+        refreshes.add(refresh);
+        refresh.then(ended, ended);
+        return refresh;
+    }
+}
+// How long a process that ends by itself waits for a refresh and its save. The app lets a helper
+// whose input it closed end by itself for up to 30 s, and kills it after 3 s only when another
+// request is waiting for the account (`Helper::finish` and `retire` in ProtonProvider.cpp).
+export const SESSION_SAVE_WAIT_MS = 10000;
+// Ends once no refresh is under way or waiting for its save, or after `boundMs`. With none, there
+// is nothing to wait for: undefined, at once.
+export function sessionSaved(boundMs = SESSION_SAVE_WAIT_MS): Promise<void> | undefined {
+    if (!refreshes.size) return undefined;
+    return new Promise(resolve => {
+        const timer = setTimeout(resolve, boundMs);
+        // A refresh started while others end is waited for too.
+        const check = () => {
+            if (refreshes.size) void Promise.allSettled([...refreshes]).then(check);
+            else { clearTimeout(timer); resolve(); }
+        };
+        check();
+    });
+}
 // The signed-in account: its session from the keychain and the API client that refreshes it.
 export async function openAccount(request: JsonObject) {
     const dataDir = await privateDataDirectory();
@@ -618,7 +652,7 @@ export async function openAccount(request: JsonObject) {
     }, logger);
     const userDataKept = keepUserDataAcrossRefresh(credentials);
     const requirementFailure = () => { throw new ProtocolError('unsupported_request'); };
-    const apiClient = new ApiClient({ baseUrl: 'drive-api.proton.me', appVersion: APP_VERSION, credentials, logger,
+    const apiClient = new SessionApiClient({ baseUrl: 'drive-api.proton.me', appVersion: APP_VERSION, credentials, logger,
         headers: { 'x-pm-drive-sdk-version': SDK_VERSION }, afterResponseHooks: accountResponseHooks(requirementFailure) });
     let account;
     try {

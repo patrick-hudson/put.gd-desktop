@@ -7,10 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { MemberRole, NodeType, RevisionState, NodeWithSameNameExistsValidationError, RateLimitedError, ServerError, ValidationError, type NodeEntity } from '@protontech/drive-sdk';
-import { checkName, createFolder, destinationFolder, readDestination, inspectAccount, keychainFailure, sessionUnread, sharePasswordTarget, stat, upload, share, serviceFailure, transferHost, REREAD_PAUSES_MS } from './runtime';
+import { checkName, createFolder, destinationFolder, endSession, readDestination, inspectAccount, keychainFailure, sessionUnread, sharePasswordTarget, stat, upload, share, serviceFailure, transferHost, REREAD_PAUSES_MS } from './runtime';
 import { ProtocolError, makeReceipt, type JsonObject } from './protocol';
 import { RequestCache } from './crypto-cache';
-import { LINK_AHEAD_MS, LinkAhead, LinkOpenPGP, SLOW_ANSWER_MS, SharedAccountReads, fastestConnectionFetch, keepUserDataAcrossRefresh, keychain, linkPasswordAhead, linkPreparation, saveToKeychain } from './account';
+import { LINK_AHEAD_MS, LinkAhead, LinkOpenPGP, SLOW_ANSWER_MS, SessionApiClient, SharedAccountReads, fastestConnectionFetch, keepUserDataAcrossRefresh, keychain, linkPasswordAhead, linkPreparation, saveToKeychain, sessionSaved } from './account';
 import { initSharingModule } from '@protontech/drive-sdk/internal/sharing';
 import { Addresses } from 'proton-drive-sdk-account';
 import { Credentials } from './upstream/cli/src/credentials/credentials';
@@ -1504,7 +1504,7 @@ test('a file this process just uploaded is read again until the service shows it
 type FileAnswer = 'own' | 'early' | 'missing' | 'failed' | 'other-revision' | 'renamed' | 'moved' | 'trashed';
 async function shareJustUploaded(answers: FileAnswer[], options: { sent?: boolean; publicationId?: string; action?: string;
     client?: SharedAccountReads; linkAnswer?: () => Promise<unknown>; readMs?: number; stalls?: number[];
-    readMsOf?: Record<number, number>; waitMs?: number } = {}) {
+    readMsOf?: Record<number, number>; waitMs?: number; onRead?: (read: number, signal: AbortSignal) => Promise<unknown> } = {}) {
     const directory = await mkdtemp(join(tmpdir(), 'putgd-beside-'));
     const path = join(directory, 'synthetic.bin'), data = Buffer.alloc(32, 112);
     await writeFile(path, data, { mode: 0o600 });
@@ -1529,6 +1529,7 @@ async function shareJustUploaded(answers: FileAnswer[], options: { sent?: boolea
             if (options.stalls?.includes(reads)) { events.push('read ' + reads + ' stalls'); await new Promise(() => {}); }
             const readMs = options.readMsOf?.[reads] ?? options.readMs;
             if (readMs) await settle(readMs);
+            await options.onRead?.(reads, signal);
             if (answer() === 'failed') { events.push('read ' + reads); throw new ServerError('synthetic-private-provider-detail'); }
         }
         yield* batch.call(sdk, uids, signal);
@@ -1725,6 +1726,77 @@ test('a link refused while the read beside it never answers returns the refusal 
     const early = await shareJustUploaded(['own'], { client });
     expect(early.result.error.code).toBe('permission_denied'); expect(early.reads()).toBe(0);
     await settle(40); expect(early.reads()).toBe(0); expect(early.freshAtAnswer).toBe(0);
+});
+// The pinned account code with the helper's client: a read with the expired token is answered
+// 401, a refresh is answered by `refreshAnswer`, and the new session's save takes `saveMs`.
+function refreshingAccount(refreshAnswer: () => Promise<Response>, saveMs: number) {
+    const saved: { token: string; at: number }[] = [];
+    let refreshes = 0;
+    const fetch = (async (input: Parameters<typeof globalThis.fetch>[0], init?: Parameters<typeof globalThis.fetch>[1]) => {
+        const request = new Request(input as RequestInfo, init);
+        if (new URL(request.url).pathname === '/auth/v4/refresh') { ++refreshes; return refreshAnswer(); }
+        return Response.json({}, { status: request.headers.get('authorization') === 'Bearer synthetic-new' ? 200 : 401 });
+    }) as typeof globalThis.fetch;
+    const logger = { debug() {}, info() {}, warn() {}, error() {} };
+    const credentials = new Credentials({ remove: async () => {},
+        save: async (snapshot: any) => { await settle(saveMs); saved.push({ token: snapshot.session.accessToken, at: performance.now() }); },
+        load: async () => ({ userKeyPassword: 'synthetic-key', session: { uid: 'synthetic-uid', accessToken: 'synthetic-expired', refreshToken: 'synthetic-refresh' } }) } as any, logger as any);
+    const client = () => new SessionApiClient({ baseUrl: SYNTHETIC, appVersion: 'external-drive-put_gd@0.1.1-alpha', credentials, logger });
+    return { fetch, credentials, client, saved, refreshes: () => refreshes };
+}
+const refreshed = () => Response.json({ Code: 1000, UID: 'synthetic-uid', AccessToken: 'synthetic-new', RefreshToken: 'synthetic-new-refresh' });
+test('a refresh the read beside a refused link started is saved before the session ends at the end of its input', async () => {
+    const account = refreshingAccount(async () => { await settle(30); return refreshed(); }, 300);
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = account.fetch;
+    try {
+        await account.credentials.load();
+        const client = account.client();
+        // The read beside the link is answered 401 at once, and the client starts a refresh; the link is refused 40 ms later.
+        const onRead = (read: number, signal: AbortSignal) => client.authenticatedRequest.get(SYNTHETIC + '/drive/v2/volumes/v/links', { signal, retry: 0, throwHttpErrors: false });
+        const linkAnswer = async () => { await settle(40); throw new ValidationError('synthetic-private-provider-detail', 2011); };
+        const run = await shareJustUploaded(['own'], { onRead, linkAnswer });
+        // The share still answers at once, without waiting for the refresh or its save, and the read is stopped.
+        expect(run.result.status).toBe('unknown'); expect(run.result.receipt.directUrl).toBe('');
+        expect(run.elapsed).toBeLessThan(250); expect(run.signals[0].aborted).toBe(true);
+        expect(account.refreshes()).toBe(1); expect(account.saved).toEqual([]);
+        // The input ends now: the process ends only once the refreshed session is saved.
+        let exitedAt: number | undefined;
+        const ending = endSession(() => { exitedAt = performance.now(); });
+        expect(exitedAt).toBeUndefined();
+        await ending;
+        expect(account.saved.map(save => save.token)).toEqual(['synthetic-new']);
+        expect(exitedAt).toBeGreaterThanOrEqual(account.saved[0].at);
+        expect(account.credentials.accessToken).toBe('synthetic-new'); expect(account.credentials.refreshToken).toBe('synthetic-new-refresh');
+        expect(sessionSaved()).toBeUndefined();
+    } finally { globalThis.fetch = originalFetch; }
+});
+test('a session whose refresh is not answered ends at the bound', async () => {
+    let answer: (response: Response) => void = () => {};
+    const account = refreshingAccount(() => new Promise(resolve => { answer = resolve; }), 0);
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = account.fetch;
+    try {
+        await account.credentials.load();
+        const read = account.client().authenticatedRequest.get(SYNTHETIC + '/drive/v2/volumes/v/links', { retry: 0, throwHttpErrors: false });
+        while (!account.refreshes()) await settle(1);
+        const started = performance.now();
+        let exitedAt: number | undefined;
+        const ending = endSession(() => { exitedAt = performance.now(); }, 60);
+        await settle(30); expect(exitedAt).toBeUndefined();
+        await ending;
+        expect(exitedAt! - started).toBeGreaterThanOrEqual(55); expect(exitedAt! - started).toBeLessThan(200);
+        expect(account.saved).toEqual([]);
+        // Answered after all (a failure here): the refresh is over and nothing is waited for any more.
+        answer(Response.json({ Code: 0 }, { status: 503 }));
+        expect((await read).status).toBe(401);
+        expect(sessionSaved()).toBeUndefined();
+    } finally { globalThis.fetch = originalFetch; }
+});
+test('a session with no refresh under way ends at once, within the call', () => {
+    let exited = false;
+    void endSession(() => { exited = true; });
+    expect(exited).toBe(true);
 });
 test('a link answered while the read beside it never answers waits the bound, stops that read, and the read after the link decides', async () => {
     for (const [after, status] of [['own', 'shared'], ['other-revision', 'changed']] as const) {
