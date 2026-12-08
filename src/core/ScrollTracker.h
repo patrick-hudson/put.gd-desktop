@@ -486,7 +486,7 @@ class ScrollTracker {
   // scrolled by whole rows) never changes at any place of the screen either,
   // and is told from a pane only by looking like itself a step away
   // (drawStaticColumns).
-  void noteStatic(const FrameView& frame, const Signature& cur, int d);
+  void noteStatic(const FrameView& frame, int d);
   uint32_t printAt(const uint8_t* row, int c) const;
   // anchored: per block of a pinned part, 1 where its rules draw it at the image's top, 2 at its end.
   void drawStaticColumns(const std::vector<uint8_t>& anchored);
@@ -502,7 +502,6 @@ class ScrollTracker {
   std::vector<uint8_t> staticPx_;       // the last placed frame's pixels in the watched columns
   std::vector<uint8_t> pxChanged_;      // per pixel column: a pixel of it changed in some placed pair while watched
   std::vector<uint8_t> rowChanged_;     // per frame row: a watched pixel of it changed in the pair being placed
-  std::vector<uint16_t> placedCell_;    // per frame row and cell: what the last placed frame showed
   std::vector<uint32_t> firstPrint_;    // per frame row and cell: a fingerprint of all the cell's pixels in the first frame
   std::vector<uint8_t> changedNow_;     // per block: a cell of a static column changed in the pair being placed
   std::vector<uint8_t> exclWas_;        // per block: under the excluded rectangle in the frame placed before

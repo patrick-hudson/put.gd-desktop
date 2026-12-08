@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <initializer_list>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -992,10 +993,35 @@ struct PaneWindow {
     }
   }
   int end() const { return doc.h - (B - T); }
+  // A status line over the left pane's foot, as a browser shows the address
+  // of the link under the pointer: it fades in and out (level 1 to 4 of 4, 0
+  // is none), its text changes, and it belongs to neither the pane nor the
+  // page.
+  struct Status {
+    int level = 0, text = 0;
+  };
   // badge: a mark that has appeared on the widget at the left pane's foot.
-  Image frame(int pos, bool badge = false) const {
+  Image frame(int pos, bool badge = false, Status status = {}) const {
     Image out = chrome;
     if (badge) fill(out, 160, V - 32, 172, V - 20, 0xE04040);
+    if (status.level > 0) {
+      const int w = 150, h = 23, top = V - 4 - h;
+      Image line(w, h, 0x2D2D2F);
+      fill(line, 0, 0, w, 1, 0x3A3A3D);
+      Rng ink(900 + uint64_t(status.text));
+      drawTextLine(line, 7, 6, 56 + 28 * status.text, ink, 0xE0E0E6);
+      for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+          if (y < 2 && x >= w - 2 + y) continue;  // its rounded corner
+          const uint32_t under = out.at(x, top + y), over = line.at(x, y);
+          uint32_t mixed = 0;
+          for (int shift = 0; shift < 24; shift += 8) {
+            const int a = int((under >> shift) & 0xFF), b = int((over >> shift) & 0xFF);
+            mixed |= uint32_t(a + (b - a) * status.level / 4) << shift;
+          }
+          out.at(x, top + y) = mixed;
+        }
+    }
     for (int y = T; y < B; ++y) {
       const int row = pos + y - T;
       if (row >= 0 && row < doc.h) std::memcpy(&out.px[size_t(y) * W + L + 1], doc.row(row), size_t(doc.w) * 4);
@@ -1045,15 +1071,17 @@ void testStaticPanes() {
     long long left, messages, right;
   };
   // Plays the window at the given positions; from the frame `badgeFrom` on
-  // the mark is on the foot widget.
+  // the mark is on the foot widget. `status`: what the status line shows in
+  // each frame (none in the first and the last), and then only the side panes
+  // are judged.
   const auto run = [&](const PaneWindow& win, const char* what, const std::vector<int>& pos, Limits limits,
-                       size_t badgeFrom = SIZE_MAX) {
+                       size_t badgeFrom = SIZE_MAX, const std::vector<PaneWindow::Status>* status = nullptr) {
     const Image expected = win.expected(win.frame(win.end(), badgeFrom != SIZE_MAX));
     Played r;
     MemoryCanvas canvas(PaneWindow::W);
     ScrollTracker tracker(canvas);
     for (size_t i = 0; i < pos.size(); ++i) {
-      const Image f = win.frame(pos[i], i >= badgeFrom);
+      const Image f = win.frame(pos[i], i >= badgeFrom, status ? (*status)[i] : PaneWindow::Status{});
       const TrackResult t = tracker.addFrame(f.view());
       r.results.push_back(t);
       if (t.status != TrackStatus::Placed) continue;
@@ -1086,6 +1114,7 @@ void testStaticPanes() {
     detail.pop_back();
     report(fmt("three panes, %s: both side panes exact to their borders, top and foot once", what),
            r.wrong == 0 && rows == expected.h && zones[0].bad == 0 && zones[4].bad == 0, detail);
+    if (status) return;
     report(fmt("three panes, %s: the page beside them within its known limits", what),
            r.wrong == 0 && rows == expected.h && zones[1].bad <= limits.left && zones[2].bad <= limits.messages &&
                zones[3].bad <= limits.right,
@@ -1109,6 +1138,24 @@ void testStaticPanes() {
     const size_t half = paused.size() / 2;
     paused.insert(paused.begin() + std::ptrdiff_t(half), 3, paused[half]);
     run(win, "a mark appears at the left pane's foot while the page rests", paused, {9700, 60, 40}, half + 2);
+    // The page moves by a few rows a frame, as a smooth scroll does, and a
+    // status line comes and goes over the left pane's foot: it fades in over
+    // four frames, its text changes, it fades out; later another is there at
+    // once and gone at once. While it fades it is, for a frame, about as
+    // bright as what was a step away, and where its text goes a plain patch
+    // is left that looks like the plain patch under it. Neither is the page
+    // arriving: the pane stays a pane, in every column, also the one the
+    // line's rounded end falls in.
+    const std::vector<int> smooth = steps(0, end, [&] { return rng.range(8, 14); });
+    std::vector<PaneWindow::Status> status(smooth.size());
+    const auto show = [&](size_t from, std::initializer_list<PaneWindow::Status> frames) {
+      for (const PaneWindow::Status& f : frames)
+        if (from + 1 < status.size()) status[from++] = f;
+    };
+    show(smooth.size() / 4, {{1, 0}, {2, 0}, {3, 0}, {4, 0}, {4, 0}, {4, 0}, {4, 0}, {4, 1}, {4, 1}, {4, 1}, {4, 2}, {4, 2}, {3, 2}, {2, 2}, {1, 2}});
+    show(smooth.size() / 2, {{4, 3}, {4, 3}, {4, 3}, {4, 0}, {4, 0}});
+    show(2 * smooth.size() / 3, {{1, 1}, {2, 1}, {3, 1}, {2, 1}, {1, 1}});
+    run(win, "a status line fades in and out over the left pane's foot", smooth, {0, 0, 0}, SIZE_MAX, &status);
   }
   {
     // The left pane holds a list down its whole height: the list is in the

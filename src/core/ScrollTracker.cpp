@@ -4358,7 +4358,6 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     hintKnown_ = false;
   }
   if (!hasFrame_) {
-    placedCell_ = cur.cell;
     firstPrint_.resize(size_t(height_) * cells_);
     staticPx_.resize(size_t(width_) * height_ * 4);
     for (int y = 0; y < height_; ++y) {
@@ -4963,7 +4962,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   const long long prevLastPos = lastPos_;
   followPinned(cur, ref, d);
   learn(cur, ref, d);
-  noteStatic(frame, cur, d);
+  noteStatic(frame, d);
   placeFrame(frame, cur, &ref, d, pos, r);
   if (d != 0 && !viewMoved_ && !r.onHint) observeOnce(*last_, *work_, pos, prevLastPos, &cands, pick, false);
   if (!viewMoved_ && !r.onHint && hasDyn_) snapshotDynamic(frame, pos, *last_, *work_, d);
@@ -5027,7 +5026,7 @@ void ScrollTracker::staticRuns() {
   }
 }
 
-void ScrollTracker::noteStatic(const FrameView& f, const Signature& cur, int d) {
+void ScrollTracker::noteStatic(const FrameView& f, int d) {
   const int H = height_, C = cells_, BR = opts_.blockRows, P = opts_.cellPx, W = width_;
   std::fill(changedNow_.begin(), changedNow_.end(), 0);
   ++staticPairs_;
@@ -5041,9 +5040,6 @@ void ScrollTracker::noteStatic(const FrameView& f, const Signature& cur, int d) 
   if (staticCols_.empty()) return;
   if (d != 0 && stepsSeen_.size() < 16 && std::find(stepsSeen_.begin(), stepsSeen_.end(), std::abs(d)) == stepsSeen_.end())
     stepsSeen_.push_back(std::abs(d));
-  // Arrived by brightness: a little wider than "the same", text that moved is
-  // drawn again with other antialiasing.
-  const unsigned strict = unsigned(opts_.cellTolerance) / 8, moved = unsigned(opts_.cellTolerance) / 4;
   std::fill(rowChanged_.begin(), rowChanged_.end(), 0);
   // What the pair before left untested has been seen again by now: it changed
   // again (and is judged below) or stayed while the page moved.
@@ -5055,10 +5051,6 @@ void ScrollTracker::noteStatic(const FrameView& f, const Signature& cur, int d) 
     const size_t srcBlock = size_t(std::min(ys / BR, blockRowCount_ - 1)) * C;
     const uint8_t* row = f.row(y);
     const uint8_t* was = &staticPx_[size_t(y) * W * 4];
-    const uint8_t* src = &staticPx_[size_t(ys) * W * 4];
-    const uint16_t* a = cur.cellRow(y);
-    const uint16_t* b = &placedCell_[at];
-    const uint16_t* from = &placedCell_[size_t(ys) * C];
     uint8_t* ever = &everChanged_[at];
     for (const auto& [first, past] : trackRuns_) {
       const int rx0 = first * P, rx1 = std::min(W, past * P);
@@ -5084,9 +5076,15 @@ void ScrollTracker::noteStatic(const FrameView& f, const Signature& cur, int d) 
           ++colChanged_[size_t(c)];
         }
         // Arrived: it shows something the first frame did not show here, and
-        // what the frame before showed a step away (where the rectangle did
-        // not cover it then): the same pixels, or about as bright in a cell
-        // that looked otherwise than this one did.
+        // exactly what the frame before showed a step away (where the
+        // rectangle did not cover it then), with an edge that came along: the
+        // rows of the cell right above and below show what lay above and below
+        // there too, and one of them is not this row. Only pixels that moved
+        // by the step say so. Something that comes and goes over a pane (a
+        // browser's status line fading in, a tooltip, its text changing) is
+        // for a frame about as bright as what was a step away, and a plain
+        // patch of it looks like the plain patch under it: neither is the
+        // page arriving.
         // Where the step uncovered the row, nothing can tell: remembered
         // until the next moving pair (drawStaticColumns).
         if (!there) {
@@ -5095,9 +5093,26 @@ void ScrollTracker::noteStatic(const FrameView& f, const Signature& cur, int d) 
         }
         if (exclWas_[srcBlock + size_t(c)]) continue;
         if (printAt(row, c) == firstPrint_[at + size_t(c)]) continue;
-        bool same = true;
-        for (int x = cx0; same && x < cx1; ++x) same = px(row + size_t(x) * 4) == px(src + size_t(x) * 4);
-        if (same || (absDiff(a[c], from[c]) <= moved && absDiff(from[c], b[c]) > strict)) colArrived_[size_t(c)] = 1;
+        // This cell's row y + dy shows what the frame before showed at ys + dy.
+        const auto cameFrom = [&](int dy) {
+          const uint8_t* now = f.row(y + dy);
+          const uint8_t* then = &staticPx_[size_t(ys + dy) * W * 4];
+          for (int x = cx0; x < cx1; ++x)
+            if (px(now + size_t(x) * 4) != px(then + size_t(x) * 4)) return false;
+          return true;
+        };
+        if (!cameFrom(0)) continue;
+        bool moved = true, edge = false;
+        for (const int dy : {-1, 1}) {
+          if (y + dy < 0 || y + dy >= H || ys + dy < 0 || ys + dy >= H) continue;
+          if (!cameFrom(dy)) {
+            moved = false;
+            break;
+          }
+          const uint8_t* beside = f.row(y + dy);
+          for (int x = cx0; !edge && x < cx1; ++x) edge = px(beside + size_t(x) * 4) != px(row + size_t(x) * 4);
+        }
+        if (moved && edge) colArrived_[size_t(c)] = 1;
       }
     }
   }
@@ -5110,7 +5125,6 @@ void ScrollTracker::noteStatic(const FrameView& f, const Signature& cur, int d) 
       std::memcpy(&staticPx_[(size_t(y) * W + size_t(rx0)) * 4], f.row(y) + size_t(rx0) * 4, size_t(rx1 - rx0) * 4);
     }
   }
-  placedCell_ = cur.cell;
   exclWas_ = excl_;
   const uint32_t most = uint32_t(kStaticShare * H);
   const size_t before = staticCols_.size();
