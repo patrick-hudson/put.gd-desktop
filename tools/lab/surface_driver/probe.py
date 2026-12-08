@@ -786,8 +786,12 @@ def hyprland_parse(clients, monitors, layers, active):
             continue
         rect = [int(v) for v in list(client['at']) + list(client['size'])]
         fullscreen = int(client.get('fullscreen') or 0) >= 2
-        over = covered.get((client.get('workspace') or {}).get('id'))
-        above_fullscreen = bool(over and client.get('floating') and not fullscreen and (
+        workspace = (client.get('workspace') or {}).get('id')
+        over = covered.get(workspace)
+        # Another shown workspace's fullscreen window (a special workspace drawn after this one)
+        # may still cover it, so it is lifted only when its own workspace's is the only one shown.
+        alone = not any(other != workspace and other in shown for other in covered)
+        above_fullscreen = bool(over and alone and client.get('floating') and not fullscreen and (
             client.get('allowedOverFullscreen') is True or client.get('pinned') is True
             or over & {str(a) for a in client.get('grouped') or []}))
         band = 3.5 if above_fullscreen else 3 if fullscreen else 2 if client.get('floating') else 1

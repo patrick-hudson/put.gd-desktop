@@ -76,6 +76,11 @@ class HyprlandWitness(unittest.TestCase):
         self.assertEqual(probe.hyprland_pick((800, 580), elsewhere)['window']['id'], '0xa2')
         self.assertFalse(next(w for w in elsewhere['windows'] if w['id'] == '0xa2')['stack'] >
                          next(w for w in elsewhere['windows'] if w['id'] == '0xa1')['stack'])
+        # A fullscreen window on a shown special workspace is drawn later and may cover it: no lift.
+        special = client('0xa3', 'scratch', [0, 0], [1280, 800], fullscreen=2, workspace=-98, focusHistoryID=2)
+        both = probe.hyprland_parse([history, dialog, special],
+                                    [dict(MONITORS[0], specialWorkspace={'id': -98})], {}, {'address': '0xa2'})
+        self.assertNotEqual(probe.hyprland_pick((800, 580), both)['window']['id'], '0xa2')
         shell = self.document([history, dialog])
         self.assertEqual(probe.hyprland_pick((900, 300), shell)['window']['wm_class'], 'omarchy-notifications')
 
