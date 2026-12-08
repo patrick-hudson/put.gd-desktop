@@ -685,6 +685,39 @@
   "storage.imgur_worker_main.the_test_image_was_deleted": "The test image was deleted, but its empty Imgur album may still be there.",
   "storage.imgur_worker_main.the_upload_was_cancelled_after": "The upload was cancelled after the file was handed to Imgur. It may already be uploaded.",
   "storage.imgur_worker_main.unknown_imgur_request": "Unknown Imgur request.",
+  "storage.proton_provider.another_upload_check_is_already": "Another upload or check is already using this Proton account. Wait a moment and try again.",
+  "storage.proton_provider.cancelled_before_the_request_was": "Cancelled before the request was sent.",
+  "storage.proton_provider.connect_your_proton_account_select": "Connect your Proton account and select an Upload folder before running Check account and folder.",
+  "storage.proton_provider.couldnt_create_a_temporary_folder": "Couldn't create a temporary folder for the Proton helper. Check free disk space and permissions in your temp folder.",
+  "storage.proton_provider.couldnt_create_the_folder_proton": "Couldn't create the private folder for Proton account locking. Check permissions in /tmp.",
+  "storage.proton_provider.couldnt_send_the_request_to": "Couldn't send the request to the Proton helper. Check Proton Drive before retrying.",
+  "storage.proton_provider.couldnt_start_the_bundled_proton": "Couldn't start the bundled Proton runtime. Try again, or reinstall put.gd if it keeps failing.",
+  "storage.proton_provider.file_too_large_for_plan": "Proton Drive refused this %{size} file because it exceeds your Proton plan's single-file limit. Upload a smaller file or upgrade your plan, then select Retry upload.",
+  "storage.proton_provider.invalid_proton_drive_sharing_timeout": "Invalid Proton Drive sharing or timeout settings. Check Link expiration and Request deadline.",
+  "storage.proton_provider.proton_a_keychain_account_reference": "Proton requires a keychain account reference",
+  "storage.proton_provider.proton_account_folder_identifiers_are": "Proton account and folder identifiers are invalid",
+  "storage.proton_provider.proton_drive_a_keychain_account": "Proton Drive requires a keychain account reference. Reconnect your account in Destinations.",
+  "storage.proton_provider.proton_drive_already_encrypts_files": "Proton Drive already encrypts files end to end.",
+  "storage.proton_provider.proton_drive_cant_safely_replace": "Proton Drive can't safely replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
+  "storage.proton_provider.proton_drive_request_failed": "Proton Drive request failed.",
+  "storage.proton_provider.proton_drive_share_links_open": "Proton Drive share links open in Proton's own viewer, which can't show a put.gd album.",
+  "storage.proton_provider.proton_folder_display_name_is": "Proton folder display name is invalid",
+  "storage.proton_provider.proton_settings_have_missing_unsupported": "Proton settings have missing or unsupported fields",
+  "storage.proton_provider.put_gd_cant_safely_a": "put.gd can't safely delete a specific file revision in Proton Drive. Revoke the share link instead, or delete the file in Proton Drive.",
+  "storage.proton_provider.remote_file_deletion_isnt_available": "Remote file deletion isn't available for Proton Drive because Proton doesn't support atomic revision-guarded deletes. Revoke share links separately.",
+  "storage.proton_provider.the_bundled_proton_runtime_is": "The bundled Proton runtime is missing or doesn't match this build. Reinstall put.gd.",
+  "storage.proton_provider.the_in_proton_account_no": "The signed-in Proton account no longer matches this destination. Select Reconnect account… before testing.",
+  "storage.proton_provider.the_proton_account_lock_folder": "The Proton account lock folder in /tmp isn't private. Fix its owner and permissions (mode 0700), then try again.",
+  "storage.proton_provider.the_proton_account_lock_path": "The Proton account lock path in /tmp isn't a valid folder. Remove it and try again.",
+  "storage.proton_provider.the_proton_helper_returned_an": "The Proton helper returned an unreadable reply. Check Proton Drive before retrying.",
+  "storage.proton_provider.the_proton_helper_returned_an_2": "The Proton helper returned an invalid final reply. Check Proton Drive before retrying.",
+  "storage.proton_provider.the_proton_helper_returned_an_3": "The Proton helper returned an incomplete reply. Check Proton Drive before retrying.",
+  "storage.proton_provider.the_proton_helper_sent_an": "The Proton helper sent an unexpected sign-in event. Select Reconnect account… to try again.",
+  "storage.proton_provider.the_proton_helper_sent_invalid": "The Proton helper sent invalid upload progress. Check Proton Drive before retrying.",
+  "storage.proton_provider.the_proton_helper_sent_too": "The Proton helper sent too much output, so put.gd stopped it. Check Proton Drive before retrying.",
+  "storage.proton_provider.the_request_to_the_proton": "The request to the Proton helper was too large.",
+  "storage.proton_provider.the_selected_upload_folder_is": "The selected Upload folder is no longer available. Select Refresh folders and pick a folder.",
+  "storage.proton_provider.use_a_secret_store_reference": "Use a secret-store reference for the share password",
   "storage.public_url.aws_global_is_only_amazon": "aws-global is only for Amazon S3. Enter the region this service gives for the bucket, such as us-east-1.",
   "storage.public_url.endpoint_takes_only_the_service": "Endpoint takes only the service address. Remove the path after the hostname, put the bucket name in Bucket, and put any subfolder in Folder in bucket.",
   "storage.public_url.endpoint_takes_only_the_service_2": "Endpoint takes only the service address. Remove \"%{typed}\" from the end of Endpoint, put the bucket name in Bucket, and put any subfolder in Folder in bucket.",
@@ -8256,6 +8289,304 @@
    "occurrence": 1,
    "count": 1,
    "id": "storage.imgur_worker_main.put_gd_sign_in_to",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Another upload or check is already using this Proton account. Wait a moment and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.another_upload_check_is_already",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Cancelled before the request was sent.",
+   "occurrence": 1,
+   "count": 4,
+   "id": "storage.proton_provider.cancelled_before_the_request_was",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Cancelled before the request was sent.",
+   "occurrence": 2,
+   "count": 4,
+   "id": "storage.proton_provider.cancelled_before_the_request_was",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Cancelled before the request was sent.",
+   "occurrence": 3,
+   "count": 4,
+   "id": "storage.proton_provider.cancelled_before_the_request_was",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Cancelled before the request was sent.",
+   "occurrence": 4,
+   "count": 4,
+   "id": "storage.proton_provider.cancelled_before_the_request_was",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Connect your Proton account and select an Upload folder before running Check account and folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.connect_your_proton_account_select",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Couldn't create a temporary folder for the Proton helper. Check free disk space and permissions in your temp folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.couldnt_create_a_temporary_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Couldn't create the private folder for Proton account locking. Check permissions in /tmp.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.couldnt_create_the_folder_proton",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Couldn't send the request to the Proton helper. Check Proton Drive before retrying.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.couldnt_send_the_request_to",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Couldn't start the bundled Proton runtime. Try again, or reinstall put.gd if it keeps failing.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.couldnt_start_the_bundled_proton",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Invalid Proton Drive sharing or timeout settings. Check Link expiration and Request deadline.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.invalid_proton_drive_sharing_timeout",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Proton Drive already encrypts files end to end.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.proton_drive_already_encrypts_files",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Proton Drive can't safely replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.proton_drive_cant_safely_replace",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Proton Drive refused this %1 file because it exceeds your Proton plan's single-file limit. Upload a smaller file or upgrade your plan, then select Retry upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.file_too_large_for_plan",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Proton Drive request failed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.proton_drive_request_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Proton Drive requires a keychain account reference. Reconnect your account in Destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.proton_drive_a_keychain_account",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Proton Drive share links open in Proton's own viewer, which can't show a put.gd album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.proton_drive_share_links_open",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Proton account and folder identifiers are invalid",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.proton_account_folder_identifiers_are",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Proton folder display name is invalid",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.proton_folder_display_name_is",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Proton requires a keychain account reference",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.proton_a_keychain_account_reference",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Proton settings have missing or unsupported fields",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.proton_settings_have_missing_unsupported",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Remote file deletion isn't available for Proton Drive because Proton doesn't support atomic revision-guarded deletes. Revoke share links separately.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.remote_file_deletion_isnt_available",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "The Proton account lock folder in /tmp isn't private. Fix its owner and permissions (mode 0700), then try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.the_proton_account_lock_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "The Proton account lock path in /tmp isn't a valid folder. Remove it and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.the_proton_account_lock_path",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "The Proton helper returned an incomplete reply. Check Proton Drive before retrying.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.the_proton_helper_returned_an_3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "The Proton helper returned an invalid final reply. Check Proton Drive before retrying.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.the_proton_helper_returned_an_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "The Proton helper returned an unreadable reply. Check Proton Drive before retrying.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.the_proton_helper_returned_an",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "The Proton helper sent an unexpected sign-in event. Select Reconnect account… to try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.the_proton_helper_sent_an",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "The Proton helper sent invalid upload progress. Check Proton Drive before retrying.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.the_proton_helper_sent_invalid",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "The Proton helper sent too much output, so put.gd stopped it. Check Proton Drive before retrying.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.the_proton_helper_sent_too",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "The bundled Proton runtime is missing or doesn't match this build. Reinstall put.gd.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.the_bundled_proton_runtime_is",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "The request to the Proton helper was too large.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.the_request_to_the_proton",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "The selected Upload folder is no longer available. Select Refresh folders and pick a folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.the_selected_upload_folder_is",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "The signed-in Proton account no longer matches this destination. Select Reconnect account… before testing.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.the_in_proton_account_no",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "Use a secret-store reference for the share password",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.use_a_secret_store_reference",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "put.gd can't safely delete a specific file revision in Proton Drive. Revoke the share link instead, or delete the file in Proton Drive.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.proton_provider.put_gd_cant_safely_a",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/proton/ProtonProvider.cpp",
+   "text": "put.gd is closing, so the request didn't start.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.put_gd_is_closing_so",
    "qt": {}
   },
   {
