@@ -17,6 +17,7 @@
 #include "core/StorageProvider.h"
 #include "storage/http/HttpCommon.h"
 #include "storage/worker/WorkerStdio.h"
+#include "storage/worker/TextList.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -43,6 +44,7 @@
 #include <cstring>
 #include <memory>
 #include <optional>
+#include "putgd/strings/storage.h"
 namespace putgd::dav {
 namespace {
 constexpr qint64 maximumLine = 256 * 1024;
@@ -50,7 +52,7 @@ constexpr qsizetype maximumReplyBytes = 4 * 1024 * 1024;
 worker::Stdio stdio{maximumLine, "webdav"};
 auto& cancelled = stdio.cancelled;
 Error checkpoint(const QJsonObject& journal) { return stdio.checkpoint(journal); }
-Error stoppedError() { return {"cancelled", "Cancelled. Requests already sent to the server may still have taken effect.", {}}; }
+Error stoppedError() { return {"cancelled", putgd::strings::storage::dav_worker_main::cancelled_requests_already_sent_to(), {}}; }
 using Headers = QList<QPair<QByteArray, QByteArray>>;
 
 // A request body read exactly once (a file range or bytes). Qt Network silently sends a
@@ -100,6 +102,7 @@ struct Reply {
     bool stopped = false, deadline = false;
     QString detail;            // bounded transport description, never request data
     QList<QSslError> tls;      // certificate problems the handshake met
+    bool tlsFailed = false;    // the secure connection failed, with or without a certificate problem named
     QString header(const char* name) const {
         for (const auto& [key, value] : headers) if (key.compare(name, Qt::CaseInsensitive) == 0) return QString::fromUtf8(value);
         return {};
@@ -111,16 +114,16 @@ struct Reply {
 };
 QString transportReason(QNetworkReply::NetworkError error) {
     switch (error) {
-    case QNetworkReply::ConnectionRefusedError: return QStringLiteral("connection refused");
-    case QNetworkReply::RemoteHostClosedError: return QStringLiteral("the server closed the connection");
-    case QNetworkReply::HostNotFoundError: return QStringLiteral("host not found");
-    case QNetworkReply::TimeoutError: return QStringLiteral("timed out");
+    case QNetworkReply::ConnectionRefusedError: return putgd::strings::storage::transport::connection_refused();
+    case QNetworkReply::RemoteHostClosedError: return putgd::strings::storage::transport::the_server_closed_the_connection();
+    case QNetworkReply::HostNotFoundError: return putgd::strings::storage::transport::host_found();
+    case QNetworkReply::TimeoutError: return putgd::strings::storage::transport::timed_out();
     case QNetworkReply::SslHandshakeFailedError: return QStringLiteral("the secure connection failed");
     case QNetworkReply::TemporaryNetworkFailureError:
-    case QNetworkReply::NetworkSessionFailedError: return QStringLiteral("the network is unavailable");
-    case QNetworkReply::ContentReSendError: return QStringLiteral("the connection closed before the reply");
-    case QNetworkReply::OperationCanceledError: return QStringLiteral("stopped");
-    default: return QStringLiteral("network error %1").arg(int(error));
+    case QNetworkReply::NetworkSessionFailedError: return putgd::strings::storage::transport::the_network_is_unavailable();
+    case QNetworkReply::ContentReSendError: return putgd::strings::storage::transport::the_connection_closed_before_the();
+    case QNetworkReply::OperationCanceledError: return putgd::strings::storage::transport::stopped();
+    default: return putgd::strings::storage::transport::network_error_error(int(error));
     }
 }
 class NoCookies final : public QNetworkCookieJar {
@@ -142,13 +145,16 @@ QString trustCommand() {
     return QStringLiteral("sudo cp server-ca.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates");
 }
 // Names a certificate carries, as one bounded line: they come from the server.
-QString certificateName(const QStringList& names) { return names.isEmpty() ? QStringLiteral("an unnamed authority") : http::boundedMessage(names.join(", "), 120); }
+QString certificateName(const QStringList& names) { return names.isEmpty() ? putgd::strings::storage::dav_worker_main::an_unnamed_authority() : http::boundedMessage(worker::commaList(names), 120); }
 // Why the secure connection to `url` failed, in words that say what to do.
 Error tlsError(const Reply& r, const QUrl& url) {
     QSslCertificate certificate;
     for (const auto& error : r.tls) if (!error.certificate().isNull()) { certificate = error.certificate(); break; }
     const auto fingerprint = certificate.isNull() ? QString() : QString::fromLatin1(certificate.digest(QCryptographicHash::Sha256).toHex(':')).toUpper();
-    const auto suffix = fingerprint.isEmpty() ? QString() : " Certificate SHA-256: " + fingerprint + ".";
+    // The certificate's fingerprint, when there is one, follows as a sentence of its own.
+    const auto withFingerprint = [&](const QString& message) {
+        return fingerprint.isEmpty() ? message : putgd::strings::storage::common::two_sentences(message, putgd::strings::storage::dav_worker_main::tls_fingerprint(fingerprint));
+    };
     QJsonObject details{{"host", url.host()}};
     if (!fingerprint.isEmpty()) details["sha256"] = fingerprint;
     QStringList kinds;
@@ -157,16 +163,13 @@ Error tlsError(const Reply& r, const QUrl& url) {
     for (const auto& error : r.tls) {
         switch (error.error()) {
         case QSslError::CertificateExpired:
-            return {"webdav_tls_failed", "The certificate of " + url.host() + " expired on " + certificate.expiryDate().toUTC().toString("yyyy-MM-dd") +
-                                             ". Renew it on the server, then test again." + suffix, details};
+            return {"webdav_tls_failed", withFingerprint(putgd::strings::storage::dav_worker_main::tls_expired(url.host(), certificate.expiryDate().toUTC().toString("yyyy-MM-dd"))), details};
         case QSslError::CertificateNotYetValid:
-            return {"webdav_tls_failed", "The certificate of " + url.host() + " is not valid until " + certificate.effectiveDate().toUTC().toString("yyyy-MM-dd") +
-                                             ". Check the clock on this computer and on the server." + suffix, details};
+            return {"webdav_tls_failed", withFingerprint(putgd::strings::storage::dav_worker_main::tls_not_yet_valid(url.host(), certificate.effectiveDate().toUTC().toString("yyyy-MM-dd"))), details};
         case QSslError::HostNameMismatch: {
             auto names = certificate.subjectAlternativeNames().values(QSsl::DnsEntry);
             if (names.isEmpty()) names = certificate.subjectInfo(QSslCertificate::CommonName);
-            return {"webdav_tls_failed", "The certificate of " + url.host() + " is for " + certificateName(names) + ", not " + url.host() +
-                                             ". Use the address the certificate names, or fix the certificate." + suffix, details};
+            return {"webdav_tls_failed", withFingerprint(putgd::strings::storage::dav_worker_main::tls_name_mismatch(url.host(), certificateName(names))), details};
         }
         default: break;
         }
@@ -174,10 +177,9 @@ Error tlsError(const Reply& r, const QUrl& url) {
     if (!r.tls.isEmpty()) {
         auto issuer = certificate.issuerInfo(QSslCertificate::Organization);
         if (issuer.isEmpty()) issuer = certificate.issuerInfo(QSslCertificate::CommonName);
-        return {"webdav_tls_failed", "This computer doesn't trust the certificate of " + url.host() + ", issued by " + certificateName(issuer) +
-                                         ". If that is your own certificate authority, add it to the system trust store (" + trustCommand() + "), then test again." + suffix, details};
+        return {"webdav_tls_failed", withFingerprint(putgd::strings::storage::dav_worker_main::tls_untrusted(url.host(), certificateName(issuer), trustCommand())), details};
     }
-    return {"webdav_tls_failed", "The secure connection to " + url.host() + " failed. Check that the server speaks HTTPS on this address and port.", details};
+    return {"webdav_tls_failed", putgd::strings::storage::dav_worker_main::tls_failed(url.host()), details};
 }
 
 class Client {
@@ -199,7 +201,7 @@ public:
                const std::function<void(qint64)>& sent = {}, int deadlineMs = requestTimeoutMs, const std::function<void(const QByteArray&)>& sink = {},
                int stallMs = stallTimeoutMs, const std::function<void()>& heartbeat = {}) {
         Reply out;
-        if (!http::transportAllowed(url, allowInsecure_)) { out.detail = QStringLiteral("plain HTTP is not allowed for this destination"); return out; }
+        if (!http::transportAllowed(url, allowInsecure_)) { out.detail = putgd::strings::storage::dav_worker_main::plain_http_is_allowed_destination(); return out; }
         QNetworkRequest request(url);
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
         request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
@@ -255,8 +257,9 @@ public:
         if (out.status == 0) {
             const auto failure = reply->error();
             const bool timedOut = !out.stopped && !out.deadline && (failure == QNetworkReply::OperationCanceledError || failure == QNetworkReply::TimeoutError);
-            out.detail = out.stopped ? QStringLiteral("cancelled") : out.deadline ? (connected ? QStringLiteral("no reply in time") : QStringLiteral("could not connect in time"))
-                       : timedOut ? QStringLiteral("the transfer stalled") : transportReason(failure);
+            out.tlsFailed = !out.stopped && !out.deadline && failure == QNetworkReply::SslHandshakeFailedError;
+            out.detail = out.stopped ? putgd::strings::storage::transport::cancelled() : out.deadline ? (connected ? putgd::strings::storage::transport::no_reply_in_time() : putgd::strings::storage::transport::could_connect_in_time())
+                       : timedOut ? putgd::strings::storage::transport::the_transfer_stalled() : transportReason(failure);
             // A connection that ended under a request whose bytes were all sent may have done its work.
             if (failure == QNetworkReply::RemoteHostClosedError || failure == QNetworkReply::ContentReSendError) out.reached = out.reached || connected;
         }
@@ -285,14 +288,14 @@ public:
         for (int hop = 0; hop < 4; ++hop) {
             if (!http::returnedAddressProblem(url, origin).isEmpty() || !http::transportAllowed(url, allowInsecure_)) {
                 out = {};
-                out.detail = QStringLiteral("the link leads to an address put.gd doesn't open");
+                out.detail = putgd::strings::storage::dav_worker_main::the_link_leads_to_an();
                 return out;
             }
             out = send("GET", url, {});
             if (!QList<int>{301, 302, 303, 307, 308}.contains(out.status)) return out;
             const auto target = url.resolved(QUrl(out.header("location")));
             if (!target.isValid() || (url.scheme() == "https" && target.scheme() != "https")) {
-                out.detail = QStringLiteral("the link redirects to an address put.gd doesn't follow");
+                out.detail = putgd::strings::storage::dav_worker_main::the_link_redirects_to_an();
                 return out;
             }
             url = target;
@@ -379,13 +382,13 @@ public:
     }
     QJsonObject run(Error& error, bool& uncertain) {
         const auto method = request_["method"].toString();
-        if (!isDav(provider_)) { error = {"webdav_protocol", "Not a Nextcloud or WebDAV destination", {}}; return {}; }
+        if (!isDav(provider_)) { error = {"webdav_protocol", putgd::strings::storage::dav_worker_main::a_nextcloud_webdav_destination(), {}}; return {}; }
         if (method == "signIn") return signIn(error);
         if (auto e = validateSettings(provider_, settings())) { error = e; return {}; }
-        if (provider_ == nextcloudId && settings()["server"].toString().isEmpty()) { error = {"webdav_settings_invalid", "Enter the Nextcloud Server address first.", {{"field", "server"}}}; return {}; }
-        if (provider_ == webdavId && settings()["address"].toString().isEmpty()) { error = {"webdav_settings_invalid", "Enter the WebDAV Folder address first.", {{"field", "address"}}}; return {}; }
+        if (provider_ == nextcloudId && settings()["server"].toString().isEmpty()) { error = {"webdav_settings_invalid", putgd::strings::storage::dav_worker_main::enter_the_nextcloud_server_address(), {{"field", "server"}}}; return {}; }
+        if (provider_ == webdavId && settings()["address"].toString().isEmpty()) { error = {"webdav_settings_invalid", putgd::strings::storage::dav_worker_main::enter_the_webdav_folder_address(), {{"field", "address"}}}; return {}; }
         if (method == "signOut") return signOut(error);
-        if (client_.anonymous()) { error = {"credential_setup_required", provider_ == nextcloudId ? "Sign in to Nextcloud first." : "Enter the WebDAV User and Password first.", {}}; return {}; }
+        if (client_.anonymous()) { error = {"credential_setup_required", provider_ == nextcloudId ? putgd::strings::storage::dav_worker_main::sign_in_to_nextcloud_first() : putgd::strings::storage::dav_worker_main::enter_the_webdav_user_password(), {}}; return {}; }
         if (method == "inspectAccount") return inspectAccount(error);
         if (method == "createFolder") return createFolder(error);
         if (method == "checkName") return checkName(error);
@@ -402,7 +405,7 @@ public:
         }
         if (method == "abandon") return abandon(error);
         if (method == "testDestination") return testDestination(error);
-        error = {"webdav_protocol", "Unsupported WebDAV worker method", {}};
+        error = {"webdav_protocol", putgd::strings::storage::dav_worker_main::unsupported_webdav_worker_method(), {}};
         return {};
     }
 private:
@@ -416,7 +419,6 @@ private:
     QJsonObject settings() const { return destination_.settings; }
     bool nextcloud() const { return provider_ == nextcloudId; }
     QString server() const { return settings()["server"].toString(); }
-    QString service() const { return nextcloud() ? QStringLiteral("Nextcloud") : QStringLiteral("The WebDAV server"); }
     QUrl origin() const { return QUrl(nextcloud() ? server() + "/" : settings()["address"].toString()); }
     QUrl folder() const { return folderUrl(settings(), provider_, userId_); }
     QUrl file(const QString& name) const { return fileUrl(settings(), provider_, userId_, name); }
@@ -432,28 +434,28 @@ private:
     Error failure(const Reply& r, const QUrl& url, const QString& stage) {
         Error e;
         if (r.status == 0) {
-            if (!r.tls.isEmpty() || r.detail == QLatin1String("the secure connection failed")) e = tlsError(r, url);
+            if (!r.tls.isEmpty() || r.tlsFailed) e = tlsError(r, url);
             else if (r.stopped) e = stoppedError();
             else if (!http::transportAllowed(url, settings()["allowInsecureHttp"].toBool()))
-                e = {"webdav_plain_http_refused", "Plain http:// addresses on other computers require Allow plain HTTP for this destination.", {}};
-            else e = {"webdav_unreachable", "Couldn't reach " + url.host() + ": " + r.detail + ".", {}};
+                e = {"webdav_plain_http_refused", putgd::strings::storage::dav_worker_main::plain_http_addresses_on_other(), {}};
+            else e = {"webdav_unreachable", putgd::strings::storage::dav_worker_main::unreachable(url.host(), r.detail), {}};
         } else if (r.status == 401) {
-            e = nextcloud() ? Error{"webdav_auth_failed", "Nextcloud rejected the saved app password (it may have been revoked). Select Sign in again… to reconnect.", {}}
-                            : Error{"webdav_auth_failed", "The WebDAV server rejected the User or Password. Check both, then select Save to keychain or Use for this session.", {}};
-        } else if (r.status == 403) e = {"webdav_forbidden", service() + " refused access (HTTP 403). Check that this account may write to the folder.", {}};
+            e = nextcloud() ? Error{"webdav_auth_failed", putgd::strings::storage::dav_worker_main::nextcloud_rejected_the_saved_app(), {}}
+                            : Error{"webdav_auth_failed", putgd::strings::storage::dav_worker_main::the_webdav_server_rejected_the(), {}};
+        } else if (r.status == 403) e = {"webdav_forbidden", (nextcloud() ? putgd::strings::storage::dav_worker_main::forbidden_nextcloud() : putgd::strings::storage::dav_worker_main::forbidden_webdav()), {}};
         else if (r.status == 507) e = quotaError();
-        else if (r.status == 413) e = {"webdav_too_large", service() + " refused a file this large (HTTP 413). Its upload size limit is lower than this file.", {}};
-        else if (r.status == 429) e = {"webdav_rate_limited", service() + " is limiting how often put.gd may do this (HTTP 429). Try again in a few minutes.", {}};
-        else if (r.status == 423) e = {"webdav_locked", service() + " says the file is locked by another app (HTTP 423). Try again later.", {}};
-        else if (r.status >= 500) e = {"webdav_server_error", QString("%1 had an internal error (HTTP %2). Try again later.").arg(service()).arg(r.status), {}};
-        else e = {"webdav_failed", QString("%1 returned HTTP %2.").arg(service()).arg(r.status), {}};
+        else if (r.status == 413) e = {"webdav_too_large", (nextcloud() ? putgd::strings::storage::dav_worker_main::too_large_nextcloud() : putgd::strings::storage::dav_worker_main::too_large_webdav()), {}};
+        else if (r.status == 429) e = {"webdav_rate_limited", (nextcloud() ? putgd::strings::storage::dav_worker_main::rate_limited_nextcloud() : putgd::strings::storage::dav_worker_main::rate_limited_webdav()), {}};
+        else if (r.status == 423) e = {"webdav_locked", (nextcloud() ? putgd::strings::storage::dav_worker_main::locked_nextcloud() : putgd::strings::storage::dav_worker_main::locked_webdav()), {}};
+        else if (r.status >= 500) e = {"webdav_server_error", (nextcloud() ? putgd::strings::storage::dav_worker_main::server_error_nextcloud(r.status) : putgd::strings::storage::dav_worker_main::server_error_webdav(r.status)), {}};
+        else e = {"webdav_failed", (nextcloud() ? putgd::strings::storage::dav_worker_main::returned_status_nextcloud(r.status) : putgd::strings::storage::dav_worker_main::returned_status_webdav(r.status)), {}};
         e.details["requestStage"] = stage;
         if (r.status) e.details["httpStatus"] = r.status;
         if (const auto code = r.ocs()["meta"].toObject().value("statuscode"); code.isDouble()) e.details["ocsStatus"] = code.toInt();
         return e;
     }
     Error quotaError() {
-        Error e{"webdav_quota", service() + " is out of storage space for this account. Free some space or ask the administrator for more, then select Retry upload.", {}};
+        Error e{"webdav_quota", (nextcloud() ? putgd::strings::storage::dav_worker_main::quota_nextcloud() : putgd::strings::storage::dav_worker_main::quota_webdav()), {}};
         if (nextcloud() && !userId_.isEmpty()) {
             // The account's own record carries its quota; /cloud/user may not.
             auto quota = account_["quota"].toObject();
@@ -465,17 +467,17 @@ private:
             const auto used = qint64(quota["used"].toDouble(-1));
             const auto size = [](qint64 bytes) { return ByteSize::localized(bytes, 1, QLocale::c()); };
             if (free > 0)
-                e.message = "Nextcloud refused the file because this account has " + size(free) + " left" + (total > 0 ? " of its " + size(total) + " quota" : QString()) +
-                            ". Free some space or ask the administrator for more, then select Retry upload.";
+                e.message = total > 0 ? putgd::strings::storage::dav_worker_main::quota_left_of_total(size(free), size(total))
+                                      : putgd::strings::storage::dav_worker_main::quota_left(size(free));
             else if (total > 0 && used >= 0)
-                e.message = "Nextcloud refused the file because this account has used " + size(used) + " of its " + size(total) + " quota. Free some space or ask the administrator for more, then select Retry upload.";
+                e.message = putgd::strings::storage::dav_worker_main::quota_used(size(used), size(total));
         }
         return e;
     }
     bool uncertainAfter(const Reply& r) const { return (r.status == 0 && r.reached) || (r.status >= 500 && r.reached); }
     Error signInAgain() const {
-        return {"credential_setup_required", nextcloud() ? "This app password belongs to a different Nextcloud account or address. Select Sign in again… to reconnect."
-                                                         : "These credentials were saved for a different address. Enter them again and select Save to keychain or Use for this session.", {}};
+        return {"credential_setup_required", nextcloud() ? putgd::strings::storage::dav_worker_main::app_password_belongs_to_a()
+                                                         : putgd::strings::storage::dav_worker_main::these_credentials_were_saved_a(), {}};
     }
 
     // Nextcloud: the account behind the app password (its DAV user is the OCS id, not the login
@@ -494,7 +496,7 @@ private:
         return {};
     }
     Error notNextcloud(const Reply& r) {
-        return {"nextcloud_not_found", server() + " doesn't look like a Nextcloud server. Check Server and enter the address you open Nextcloud at in a browser.", {{"httpStatus", r.status}}};
+        return {"nextcloud_not_found", putgd::strings::storage::dav_worker_main::not_nextcloud(server()), {{"httpStatus", r.status}}};
     }
     // Capabilities that couldn't be read leave the link rules unknown; only a confirmed "off" refuses.
     void loadCapabilities() {
@@ -522,10 +524,28 @@ private:
         return expiry["enforced"].toBool() ? qMax(1, expiry["days"].toInt(7)) : 0;
     }
     Error sharingDisabled() const {
-        return {"nextcloud_sharing_disabled", "Public links are turned off on this Nextcloud server, so put.gd can't make a link. Ask the administrator to allow sharing with public links.", {}};
+        return {"nextcloud_sharing_disabled", putgd::strings::storage::dav_worker_main::links_are_turned_off_on(), {}};
     }
     Error passwordRequired() const {
-        return {"nextcloud_share_password_required", "This Nextcloud server requires a password on every public link, which put.gd doesn't set. Ask the administrator to stop enforcing link passwords, or use another destination.", {}};
+        return {"nextcloud_share_password_required", putgd::strings::storage::dav_worker_main::nextcloud_server_a_password_on(), {}};
+    }
+    // Test upload and link's share step left no link: what it answered, in words.
+    static QString shareMissing(const QJsonValue& status) {
+        const auto value = status.toString();
+        if (!status.isString()) return putgd::strings::storage::dav_worker_main::share_missing_no_answer();
+        if (value == "private") return putgd::strings::storage::dav_worker_main::share_missing_private();
+        if (value == "changed") return putgd::strings::storage::dav_worker_main::share_missing_changed();
+        if (value == "unknown") return putgd::strings::storage::dav_worker_main::share_missing_unknown();
+        if (value == "failed") return putgd::strings::storage::dav_worker_main::share_missing_failed();
+        return putgd::strings::storage::dav_worker_main::share_missing_status(value);
+    }
+    // The test file stayed on the server: why, in words.
+    static QString testFileLeft(const QString& name, const QJsonValue& status) {
+        const auto value = status.toString();
+        if (!status.isString() || value == "unknown") return putgd::strings::storage::dav_worker_main::test_file_left_unknown(name);
+        if (value == "changed") return putgd::strings::storage::dav_worker_main::test_file_left_changed(name);
+        if (value == "failed") return putgd::strings::storage::dav_worker_main::test_file_left_failed(name);
+        return putgd::strings::storage::dav_worker_main::test_file_left_status(name, value);
     }
     QJsonObject accountJson() const {
         QJsonObject out{{"userId", userId_}, {"accountName", http::boundedMessage(account_["display-name"].toString(account_["displayname"].toString(userId_)), 200)}};
@@ -561,7 +581,7 @@ private:
         return {};
     }
     Error folderMissing() const {
-        return {"webdav_folder_missing", "The folder " + settings()["address"].toString() + " doesn't exist on the WebDAV server. Create it on the server, or select Create folder.", {{"createFolder", true}}};
+        return {"webdav_folder_missing", putgd::strings::storage::dav_worker_main::folder_missing(settings()["address"].toString()), {{"createFolder", true}}};
     }
     QJsonObject createFolder(Error& error) {
         if (nextcloud()) {
@@ -574,7 +594,7 @@ private:
         if (probe.status == 207) return {{"created", false}};
         const auto made = client_.send("MKCOL", folder(), {});
         if (made.status == 201) return {{"created", true}};
-        if (made.status == 409) { error = {"webdav_folder_missing", "The WebDAV server can't create this folder because the folder above it doesn't exist. Create the folders above it first.", {}}; return {}; }
+        if (made.status == 409) { error = {"webdav_folder_missing", putgd::strings::storage::dav_worker_main::the_webdav_server_cant_create(), {}}; return {}; }
         error = failure(made, folder(), "create_folder");
         return {};
     }
@@ -607,14 +627,14 @@ private:
     }
     QJsonObject checkName(Error& error) {
         const auto name = request_["candidate"].toString();
-        if (name.isEmpty() || name.toUtf8().size() > maximumNameBytes || name.contains('/')) { error = {"webdav_name_invalid", "The file name is empty, too long, or contains a /.", {}}; return {{"status", "inconclusive"}}; }
+        if (name.isEmpty() || name.toUtf8().size() > maximumNameBytes || name.contains('/')) { error = {"webdav_name_invalid", putgd::strings::storage::dav_worker_main::the_file_name_is_empty(), {}}; return {{"status", "inconclusive"}}; }
         if ((error = resolveAccount())) return {{"status", "inconclusive"}};
         const auto r = propfind(file(name));
         if (r.status == 404 || r.status == 409) return {{"status", "absent"}, {"objectReference", reference(name)}};
         if (r.status == 207) {
             // Present only on a readable answer that shows the file; anything else is not known.
             const auto entry = parsePropfind(r.body);
-            if (entry.malformed || !entry.found) { error = {"webdav_protocol", service() + " returned an unreadable response while checking the file name.", {{"requestStage", "check_name"}}}; return {{"status", "inconclusive"}}; }
+            if (entry.malformed || !entry.found) { error = {"webdav_protocol", (nextcloud() ? putgd::strings::storage::dav_worker_main::unreadable_check_name_nextcloud() : putgd::strings::storage::dav_worker_main::unreadable_check_name_webdav()), {{"requestStage", "check_name"}}}; return {{"status", "inconclusive"}}; }
             return {{"status", "present"}, {"objectReference", reference(name)}, {"concurrencyToken", entry.etag}};
         }
         error = failure(r, file(name), "check_name");
@@ -677,8 +697,8 @@ private:
         uncertain = false;
         const auto artifact = Artifact::fromJson(request_["artifact"].toObject());
         const auto name = request_["candidate"].toString();
-        if (request_["condition"].toString() != "absent") { error = {"unsupported_capability", (nextcloud() ? QStringLiteral("Nextcloud") : QStringLiteral("WebDAV")) + " uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.", {}}; return {{"status", "failed"}}; }
-        if (name.isEmpty() || name.toUtf8().size() > maximumNameBytes || name.contains('/')) { error = {"webdav_name_invalid", "The file name is empty, too long, or contains a /.", {}}; return {{"status", "failed"}}; }
+        if (request_["condition"].toString() != "absent") { error = {"unsupported_capability", putgd::strings::storage::dav_provider::replace_unsupported(nextcloud() ? QStringLiteral("Nextcloud") : QStringLiteral("WebDAV")), {}}; return {{"status", "failed"}}; }
+        if (name.isEmpty() || name.toUtf8().size() > maximumNameBytes || name.contains('/')) { error = {"webdav_name_invalid", putgd::strings::storage::dav_worker_main::the_file_name_is_empty(), {}}; return {{"status", "failed"}}; }
         progress("preparing", 0, artifact.bytes);
         if ((error = resolveAccount())) return {{"status", "failed"}};
         if (!referenceMatches(request_["objectReference"].toObject(), name)) { error = signInAgain(); return {{"status", "failed"}}; }
@@ -708,7 +728,7 @@ private:
         // A definite 412 is someone else's file at the name: a collision, never reconciled into ours.
         if (r.status == 412) return {{"status", "collision"}};
         if (!r.ok()) {
-            if (r.status == 404 || r.status == 409) { error = nextcloud() ? Error{"webdav_folder_missing", "The Nextcloud folder disappeared during the upload. Select Retry upload to recreate it and try again.", {}} : folderMissing(); return {{"status", "failed"}}; }
+            if (r.status == 404 || r.status == 409) { error = nextcloud() ? Error{"webdav_folder_missing", putgd::strings::storage::dav_worker_main::the_nextcloud_folder_disappeared_during(), {}} : folderMissing(); return {{"status", "failed"}}; }
             error = failure(r, target, "upload");
             uncertain = uncertainAfter(r);
             return {{"status", uncertain ? "unknown" : "failed"}};
@@ -851,14 +871,14 @@ private:
             return "unknown";
         }
         if (expected.concurrencyToken.isEmpty()) {
-            error = {"unsupported_capability", service() + " didn't return an ETag for this upload, so put.gd can't verify whether the file is still unchanged.", {{"reason", "identity_unconfirmed"}}};
+            error = {"unsupported_capability", (nextcloud() ? putgd::strings::storage::dav_worker_main::no_etag_nextcloud() : putgd::strings::storage::dav_worker_main::no_etag_webdav()), {{"reason", "identity_unconfirmed"}}};
             return "unknown";
         }
         const auto r = propfind(file(name));
         if (r.status == 404) return "missing";
         if (r.status != 207) { error = failure(r, file(name), "stat"); return "unknown"; }
         const auto found = parsePropfind(r.body);
-        if (found.malformed || !found.found) { error = {"webdav_protocol", service() + " returned an unreadable response.", {{"requestStage", "stat"}}}; return "unknown"; }
+        if (found.malformed || !found.found) { error = {"webdav_protocol", (nextcloud() ? putgd::strings::storage::dav_worker_main::unreadable_nextcloud() : putgd::strings::storage::dav_worker_main::unreadable_webdav()), {{"requestStage", "stat"}}}; return "unknown"; }
         if (entry) *entry = found;
         const auto fileId = expected.objectReference["fileId"].toString();
         if (!fileId.isEmpty() && !found.fileId.isEmpty() && fileId != found.fileId) return "foreign";
@@ -905,7 +925,7 @@ private:
             return QJsonObject{{"status", status}, {"progress", progress}};
         };
         if (!strongTag(expected.concurrencyToken)) {
-            error = {"unsupported_capability", service() + " gave no usable ETag for this upload, so put.gd can't delete it without risking another file.", {{"reason", "no_validator"}}};
+            error = {"unsupported_capability", (nextcloud() ? putgd::strings::storage::dav_worker_main::no_usable_etag_nextcloud() : putgd::strings::storage::dav_worker_main::no_usable_etag_webdav()), {{"reason", "no_validator"}}};
             return {{"status", "failed"}, {"progress", progress}};
         }
         const auto status = identity(expected, error);
@@ -933,7 +953,7 @@ private:
         if (journal["uploadId"].isString()) ids.append(journal["uploadId"].toString());
         for (const auto& id : std::as_const(ids)) if (!dropChunks(id)) left.append(id);
         if (!left.isEmpty())
-            error = {"webdav_cleanup_failed", "Couldn't remove the unfinished upload parts from Nextcloud. They will stay in Nextcloud's upload folder until its own cleanup removes them.", {{"remaining", left.size()}}};
+            error = {"webdav_cleanup_failed", putgd::strings::storage::dav_worker_main::couldnt_remove_the_unfinished_upload(), {{"remaining", left.size()}}};
         return {};
     }
 
@@ -963,7 +983,7 @@ private:
             // Only a readable OCS answer says anything about the share: a proxy's page doesn't.
             const auto data = r.data();
             if (r.ocs().isEmpty() || !(data.isArray() || data.isObject())) {
-                error = {"webdav_protocol", "Couldn't read Nextcloud's reply about the recorded share link.", {{"requestStage", "share_inspect"}, {"httpStatus", r.status}}};
+                error = {"webdav_protocol", putgd::strings::storage::dav_worker_main::couldnt_read_nextclouds_reply_about(), {{"requestStage", "share_inspect"}, {"httpStatus", r.status}}};
                 return std::nullopt;
             }
             const auto list = data.isArray() ? data.toArray() : QJsonArray{data};
@@ -972,7 +992,7 @@ private:
                 // An entry without an ID can't show the recorded share is gone.
                 const auto id = value.toObject().value("id").toVariant().toString();
                 if (!value.isObject() || id.isEmpty()) {
-                    error = {"webdav_protocol", "Couldn't read Nextcloud's reply about the recorded share link.", {{"requestStage", "share_inspect"}, {"httpStatus", r.status}}};
+                    error = {"webdav_protocol", putgd::strings::storage::dav_worker_main::couldnt_read_nextclouds_reply_about(), {{"requestStage", "share_inspect"}, {"httpStatus", r.status}}};
                     return std::nullopt;
                 }
                 if (id == recordedId) named.append(value.toObject());
@@ -980,7 +1000,7 @@ private:
             if (named.isEmpty()) { shareIdGone_ = true; return QJsonObject{}; }
             // Exactly one share with exactly that ID; anything else can't be told apart.
             if (named.size() != 1 || named.first()["share_type"].toInt(-1) != 3) {
-                error = {"webdav_protocol", "Nextcloud didn't return the expected share link record.", {{"requestStage", "share_inspect"}}};
+                error = {"webdav_protocol", putgd::strings::storage::dav_worker_main::nextcloud_didnt_the_expected_share(), {{"requestStage", "share_inspect"}}};
                 return std::nullopt;
             }
             // It must also be a link to this file and, when a link was recorded, that link; otherwise
@@ -995,7 +1015,7 @@ private:
                                 : !digest.isEmpty() ? (!listed.isEmpty() && QString::fromLatin1(QCryptographicHash::hash(listed.toUtf8(), QCryptographicHash::Sha256).toHex()) == digest)
                                                     : true;
             if (!sameFile || !sameLink) {
-                error = {"webdav_protocol", "The recorded share no longer matches this file or its saved link. put.gd won't use or revoke it.", {{"requestStage", "share_inspect"}}};
+                error = {"webdav_protocol", putgd::strings::storage::dav_worker_main::the_recorded_share_no_longer(), {{"requestStage", "share_inspect"}}};
                 return std::nullopt;
             }
             return share;
@@ -1004,7 +1024,7 @@ private:
         if (r.status == 404) return QJsonObject{};
         if (!r.ok()) { error = failure(r, QUrl(server()), "share_inspect"); return std::nullopt; }
         if (r.ocs().isEmpty() || !r.data().isArray()) {
-            error = {"webdav_protocol", "Couldn't read Nextcloud's list of shares for this file.", {{"requestStage", "share_inspect"}, {"httpStatus", r.status}}};
+            error = {"webdav_protocol", putgd::strings::storage::dav_worker_main::couldnt_read_nextclouds_list_of(), {{"requestStage", "share_inspect"}, {"httpStatus", r.status}}};
             return std::nullopt;
         }
         // The recorded link: the receipt's token, or the digest of it History passed with a revoke.
@@ -1018,7 +1038,7 @@ private:
             const auto share = value.toObject();
             // An entry that isn't a readable share can't show that put.gd's link is absent.
             if (!value.isObject() || share.value("id").toVariant().toString().isEmpty() || !share.value("share_type").isDouble()) {
-                error = {"webdav_protocol", "Couldn't read Nextcloud's list of shares for this file.", {{"requestStage", "share_inspect"}, {"httpStatus", r.status}}};
+                error = {"webdav_protocol", putgd::strings::storage::dav_worker_main::couldnt_read_nextclouds_list_of(), {{"requestStage", "share_inspect"}, {"httpStatus", r.status}}};
                 return std::nullopt;
             }
             if (share["share_type"].toInt(-1) != 3) continue;
@@ -1030,11 +1050,11 @@ private:
             if (match) found.append(share);
         }
         if (found.size() > 1) {
-            error = {"webdav_protocol", "Nextcloud has more than one link with this upload's label, so put.gd can't tell which one it created.", {{"requestStage", "share_inspect"}}};
+            error = {"webdav_protocol", putgd::strings::storage::dav_worker_main::nextcloud_has_more_than_one(), {{"requestStage", "share_inspect"}}};
             return std::nullopt;
         }
         if (found.isEmpty() && unmatchable) {
-            error = {"webdav_protocol", "Nextcloud lists a link to this file without its token, so put.gd can't tell whether its own link is still there.", {{"requestStage", "share_inspect"}}};
+            error = {"webdav_protocol", putgd::strings::storage::dav_worker_main::nextcloud_lists_a_link_to(), {{"requestStage", "share_inspect"}}};
             return std::nullopt;
         }
         return found.isEmpty() ? QJsonObject{} : found.first();
@@ -1057,7 +1077,7 @@ private:
         const auto receipt = StorageReceipt::fromJson(request_["receipt"].toObject());
         const auto options = request_["options"].toObject();
         const auto action = options["action"].toString();
-        if (!nextcloud()) { error = {"sharing_unsupported", "Plain WebDAV links come from the link address; there is no share step", {}}; return {}; }
+        if (!nextcloud()) { error = {"sharing_unsupported", putgd::strings::storage::dav_worker_main::plain_webdav_links_come_from(), {}}; return {}; }
         // A create that can't go ahead leaves the file uploaded and without a link, which History
         // offers to finish (Finish share link).
         const auto notMade = [&](Error e) { error = std::move(e); return action == "create" ? shareResult("private", receipt) : QJsonObject{{"status", "failed"}}; };
@@ -1080,12 +1100,12 @@ private:
             if (!r.ok() && r.status != 404) { error = failure(r, QUrl(server()), "share_revoke"); uncertain = r.status == 0; return {{"status", uncertain ? "unknown" : "failed"}}; }
             return shareResult("revoked", receipt);
         }
-        if (action != "create") { error = {"invalid_request", "Unknown sharing action", {}}; return {}; }
+        if (action != "create") { error = {"invalid_request", putgd::strings::storage::dav_worker_main::unknown_sharing_action(), {}}; return {}; }
         // put.gd's own link from an earlier attempt is the link.
         if (!existing->isEmpty() && publicReadOnly(*existing, receipt)) return shareResult("shared", receipt, *existing);
         // Without the file's ID put.gd couldn't tell its link apart later, nor remove it: none is made.
         if (receipt.objectReference["fileId"].toString().isEmpty())
-            return notMade({"webdav_protocol", "Nextcloud didn't report this file's ID, so put.gd didn't create a share link.", {{"requestStage", "share_create"}}});
+            return notMade({"webdav_protocol", putgd::strings::storage::dav_worker_main::nextcloud_didnt_report_files_id(), {{"requestStage", "share_create"}}});
         loadCapabilities();
         if (linkState() == 0) return notMade(sharingDisabled());
         if (passwordEnforced()) return notMade(passwordRequired());
@@ -1100,7 +1120,7 @@ private:
         if (r.ok()) {
             const auto made = r.data().toObject();
             const auto shareId = made["id"].toVariant().toString();
-            if (shareId.isEmpty() || made["token"].toString().isEmpty()) { error = {"webdav_protocol", "Nextcloud created a share without returning a link token. Check the file's shares in Nextcloud.", {}}; uncertain = true; return {{"status", "unknown"}}; }
+            if (shareId.isEmpty() || made["token"].toString().isEmpty()) { error = {"webdav_protocol", putgd::strings::storage::dav_worker_main::nextcloud_created_a_share_without(), {}}; uncertain = true; return {{"status", "unknown"}}; }
             // The share's ID is on record before the link is used.
             if (auto e = checkpoint({{"schemaVersion", 1}, {"phase", "created"}, {"shareId", shareId}})) { error = e; uncertain = true; return {{"status", "unknown"}}; }
             if (!publicReadOnly(made, receipt)) {
@@ -1109,7 +1129,7 @@ private:
                 // and the journaled share ID stays.
                 const auto removed = deleteShare(made);
                 if (removed.ok() || removed.status == 404)
-                    return notMade({"webdav_protocol", "Nextcloud made a link put.gd didn't ask for (not a public read-only link of this file), so put.gd removed it.", {{"requestStage", "share_create"}}});
+                    return notMade({"webdav_protocol", putgd::strings::storage::dav_worker_main::nextcloud_made_a_link_put(), {{"requestStage", "share_create"}}});
                 // The share ID stays in the journal only, never in the error.
                 error = failure(removed, QUrl(server()), "share_rollback");
                 uncertain = true;
@@ -1138,9 +1158,9 @@ private:
     QJsonObject signIn(Error& error) {
         const auto server = nextcloudServer(settings()["server"].toString());
         const bool insecure = settings()["allowInsecureHttp"].toBool();
-        if (server.isEmpty()) { error = {"webdav_settings_invalid", "Enter the Nextcloud Server address first.", {{"field", "server"}}}; return {}; }
+        if (server.isEmpty()) { error = {"webdav_settings_invalid", putgd::strings::storage::dav_worker_main::enter_the_nextcloud_server_address(), {{"field", "server"}}}; return {}; }
         if (!http::transportAllowed(QUrl(server), insecure)) {
-            error = {"webdav_plain_http_refused", "Signing in over plain http:// to another computer requires Allow plain HTTP for this destination.", {}};
+            error = {"webdav_plain_http_refused", putgd::strings::storage::dav_worker_main::signing_in_over_plain_http(), {}};
             return {};
         }
         destination_.settings["server"] = server;
@@ -1148,7 +1168,7 @@ private:
         const auto entered = QUrl(server);
         const auto start = client.send("POST", QUrl(server + "/index.php/login/v2"), {{"Accept", "application/json"}, {"User-Agent", "put.gd (" + QHostInfo::localHostName().left(64).toUtf8() + ")"}});
         if (start.status == 404 || start.status == 405) {
-            error = {"nextcloud_signin_unavailable", "This server doesn't support Nextcloud browser sign-in (Login Flow v2). Create an app password in Nextcloud's security settings, then select Use an app password instead.", {}};
+            error = {"nextcloud_signin_unavailable", putgd::strings::storage::dav_worker_main::server_doesnt_support_nextcloud_browser(), {}};
             return {};
         }
         if (!start.ok()) { error = failure(start, entered, "sign_in"); return {}; }
@@ -1157,12 +1177,12 @@ private:
         const QUrl endpoint(flow["poll"].toObject()["endpoint"].toString(), QUrl::StrictMode);
         const auto token = flow["poll"].toObject()["token"].toString();
         if (token.isEmpty() || !login.isValid() || !endpoint.isValid()) {
-            error = {"nextcloud_not_found", server + " doesn't look like a Nextcloud server. Check Server and enter the address you open Nextcloud at in a browser.", {}};
+            error = {"nextcloud_not_found", putgd::strings::storage::dav_worker_main::not_nextcloud(server), {}};
             return {};
         }
         // The browser page and the poll stay on the server the user entered, below its base.
         if (!loginPageAllowed(login, server, insecure) || !loginPageAllowed(endpoint, server, insecure)) {
-            error = {"nextcloud_server_mismatch", "Nextcloud returned a different address for sign-in. Its overwrite.cli.url or trusted proxy settings may be wrong. Enter the address Nextcloud uses, or ask the administrator.", {}};
+            error = {"nextcloud_server_mismatch", putgd::strings::storage::dav_worker_main::nextcloud_returned_a_different_address(), {}};
             return {};
         }
         stdio.emitLine({{"event", "signIn"}, {"url", login.toString(QUrl::FullyEncoded)}});
@@ -1171,9 +1191,9 @@ private:
         const auto timeout = qBound(1000, request_["timeoutMs"].toInt(signInTimeoutMs), signInTimeoutMs);
         QJsonObject granted;
         while (true) {
-            if (cancelled.load()) { error = {"nextcloud_signin_cancelled", "Sign-in cancelled.", {}}; return {}; }
+            if (cancelled.load()) { error = {"nextcloud_signin_cancelled", putgd::strings::storage::common::sign_in_cancelled(), {}}; return {}; }
             const auto remaining = timeout - int(clock.elapsed());
-            if (remaining <= 0) { error = {"nextcloud_signin_timeout", "Sign-in wasn't finished in the browser in time. Select Sign in… to try again.", {}}; return {}; }
+            if (remaining <= 0) { error = {"nextcloud_signin_timeout", putgd::strings::storage::dav_worker_main::sign_in_wasnt_finished_in(), {}}; return {}; }
             OneShot body("token=" + QUrl::toPercentEncoding(token));
             const auto poll = client.send("POST", endpoint, {{"Content-Type", "application/x-www-form-urlencoded"}, {"Accept", "application/json"}}, &body, false, {},
                                           qMin(requestTimeoutMs, remaining));
@@ -1190,7 +1210,7 @@ private:
         const QUrl returned(granted["server"].toString());
         const auto loginName = granted["loginName"].toString();
         auto appPassword = granted["appPassword"].toString();
-        if (loginName.isEmpty() || appPassword.isEmpty()) { error = {"webdav_protocol", "Nextcloud finished sign-in without returning an app password. Select Sign in… to try again.", {}}; return {}; }
+        if (loginName.isEmpty() || appPassword.isEmpty()) { error = {"webdav_protocol", putgd::strings::storage::dav_worker_main::nextcloud_finished_sign_in_without(), {}}; return {}; }
         Client signedIn(loginName, appPassword, insecure);
         // A grant put.gd won't keep goes back to the resident with the error, which revokes it in a
         // helper of its own: this one may be stopping (a cancelled sign-in sends nothing more).
@@ -1202,8 +1222,8 @@ private:
             return grant;
         };
         if (!sameOrigin(returned, entered) || !loginPageAllowed(QUrl(returned.toString() + "/"), server, insecure))
-            return drop({"nextcloud_server_mismatch", "Nextcloud finished sign-in for a different address. Enter that address in Server, or ask the administrator to fix overwrite.cli.url.", {}});
-        if (cancelled.load()) return drop({"nextcloud_signin_cancelled", "Sign-in cancelled.", {}});
+            return drop({"nextcloud_server_mismatch", putgd::strings::storage::dav_worker_main::nextcloud_finished_sign_in_a(), {}});
+        if (cancelled.load()) return drop({"nextcloud_signin_cancelled", putgd::strings::storage::common::sign_in_cancelled(), {}});
         const auto user = signedIn.ocs("GET", server, "/ocs/v2.php/cloud/user");
         if (!user.ok()) return drop(failure(user, entered, "account"));
         account_ = user.data().toObject();
@@ -1243,7 +1263,7 @@ private:
             if (linkState() == 0) { error = sharingDisabled(); return out; }
             if (passwordEnforced()) { error = passwordRequired(); return out; }
             if (const auto days = enforcedDays(); days > 0)
-                warn("nextcloud_share_expiry_enforced", QString("This server makes every public link expire after %1 days. Links created by put.gd will follow that limit.").arg(days));
+                warn("nextcloud_share_expiry_enforced", putgd::strings::storage::dav_worker_main::share_expiry_days(days));
             bool created = false;
             // The folder Test may create is journaled before it is.
             if ((error = checkpoint({{"schemaVersion", 1}, {"phase", "synthetic_folder_intent"}, {"folder", settings()["folder"]},
@@ -1257,19 +1277,19 @@ private:
             const auto product = QJsonDocument::fromJson(status.body).object();
             if (status.ok() && product["installed"].toBool() && product.contains("versionstring")) {
                 out["nextcloudDetected"] = true;
-                warn("webdav_is_nextcloud", "This is a Nextcloud server. Change Storage service to Nextcloud to use browser sign-in and share links.");
+                warn("webdav_is_nextcloud", putgd::strings::storage::dav_worker_main::is_a_nextcloud_server_change());
             }
             const auto probe = propfind(folder());
             if (probe.status == 404 || probe.status == 409) { error = folderMissing(); return out; }
             if (probe.status != 207) { error = failure(probe, folder(), probe.status == 0 ? "connect" : "folder"); return out; }
-            if (!parsePropfind(probe.body).collection) { error = {"webdav_folder_missing", "Folder address points to a file, not a folder. Enter a folder URL ending with /.", {{"field", "address"}}}; return out; }
+            if (!parsePropfind(probe.body).collection) { error = {"webdav_folder_missing", putgd::strings::storage::dav_worker_main::folder_address_points_to_a(), {{"field", "address"}}}; return out; }
         }
         const auto synthetic = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const auto bytes = QByteArray("put.gd connection test " + synthetic.toUtf8() + "\n");
         QTemporaryDir dir;
         const auto path = dir.filePath("synthetic.txt");
         QFile temporary(path);
-        if (!dir.isValid() || !temporary.open(QIODevice::WriteOnly) || temporary.write(bytes) != bytes.size()) { error = {"synthetic_artifact_failed", "Couldn't create a temporary test file. Check free disk space and permissions in your temp folder.", {}}; return out; }
+        if (!dir.isValid() || !temporary.open(QIODevice::WriteOnly) || temporary.write(bytes) != bytes.size()) { error = {"synthetic_artifact_failed", putgd::strings::storage::common::couldnt_create_a_temporary_test(), {}}; return out; }
         temporary.close();
         Artifact artifact;
         artifact.id = "synthetic-" + synthetic;
@@ -1291,7 +1311,7 @@ private:
         const auto uploaded = upload(error, uncertain);
         out["uploadStatus"] = uploaded["status"].toString(uncertain || !error ? "unknown" : "failed");
         if (error || uploaded["status"] != "uploaded") {
-            if (!error) error = {"synthetic_collision", "Couldn't reserve a temporary test file name. Try running Test upload and link again.", {}};
+            if (!error) error = {"synthetic_collision", putgd::strings::storage::common::couldnt_reserve_a_temporary_test(), {}};
             return out;
         }
         const auto receipt = StorageReceipt::fromJson(uploaded["receipt"].toObject());
@@ -1319,18 +1339,18 @@ private:
             fetchUrl = link;
             // Whether the server honours the preconditions put.gd relies on: a second create must be
             // refused. The probe sends the same bytes, so a server that ignores it changes nothing.
-            if (!validator) warn("webdav_no_etag", "The server didn't return a strong ETag for uploaded files, so deleting uploads from History isn't available for this destination.");
+            if (!validator) warn("webdav_no_etag", putgd::strings::storage::dav_worker_main::the_server_didnt_a_strong());
             else if (auto e = probeStep("conditional_create")) error = e;
             else {
                 OneShot again(bytes);
                 const auto second = client_.send("PUT", file(artifact.name), {{"If-None-Match", "*"}, {"Content-Type", "text/plain"}}, &again);
                 out["conditionalCreate"] = second.status == 412;
                 if (second.status != 412)
-                    warn("webdav_conditional_create_ignored", "The server doesn't refuse a second upload to the same name (If-None-Match). put.gd checks names first, but two uploads of the same name at the same moment could replace each other.");
+                    warn("webdav_conditional_create_ignored", putgd::strings::storage::dav_worker_main::the_server_doesnt_refuse_a());
             }
         }
         if (!error && nextcloud() && link.isEmpty())
-            error = {"public_url_unreachable", "The upload worked, but Nextcloud didn't create a share link (" + out["shareStatus"].toString("no answer") + "). Select Test upload and link to try again.", {}};
+            error = {"public_url_unreachable", shareMissing(out["shareStatus"]), {}};
         if (!link.isEmpty()) out["link"] = redactShareTokens(link);
         bool reachable = false;
         if (!fetchUrl.isEmpty()) {
@@ -1339,11 +1359,11 @@ private:
             out["linkStatus"] = fetched.status;
             if (!reachable && !error) {
                 const bool page = fetched.status == 200 && fetched.header("content-type").startsWith("text/html");
-                if (page) error = {"public_url_unreachable", nextcloud() ? "The upload worked, but the share link opened a web page (likely a sign-in page) instead of the file. Check the server's sharing settings."
-                                                                         : "The upload worked, but the link opened a web page (likely a sign-in page) instead of the file. Set Link address to where these files are served publicly.", {{"httpStatus", fetched.status}}};
-                else if (fetched.status == 0) error = {"public_url_unreachable", "The upload worked, but the link didn't open: " + fetched.detail + ".", {{"httpStatus", 0}}};
-                else error = {"public_url_unreachable", QString("The upload worked, but the link didn't open (HTTP %1). ").arg(fetched.status) +
-                                                         (nextcloud() ? QStringLiteral("Check the server's sharing settings.") : QStringLiteral("Set Link address to where these files are served publicly, or allow public reading on the server.")),
+                if (page) error = {"public_url_unreachable", nextcloud() ? putgd::strings::storage::dav_worker_main::the_upload_worked_but_the()
+                                                                         : putgd::strings::storage::dav_worker_main::the_upload_worked_but_the_2(), {{"httpStatus", fetched.status}}};
+                else if (fetched.status == 0) error = {"public_url_unreachable", putgd::strings::storage::dav_worker_main::test_link_failed(fetched.detail), {{"httpStatus", 0}}};
+                else error = {"public_url_unreachable", nextcloud() ? putgd::strings::storage::dav_worker_main::test_link_status_nextcloud(fetched.status)
+                                                                     : putgd::strings::storage::dav_worker_main::test_link_status_webdav(fetched.status),
                               {{"httpStatus", fetched.status}}};
             }
         }
@@ -1351,7 +1371,7 @@ private:
         if (!validator) {
             // Without a usable ETag put.gd can't be sure the file there is the test's: it stays.
             out["cleanupStatus"] = "retained";
-            warn("webdav_test_file_left", "Left the test file " + artifact.name + " on the server because put.gd couldn't confirm its ETag. Delete it on the server.");
+            warn("webdav_test_file_left", putgd::strings::storage::dav_worker_main::test_file_kept(artifact.name));
             return out;
         }
         if (!nextcloud()) {
@@ -1361,14 +1381,14 @@ private:
             out["conditionalDelete"] = refused.status == 412;
             if (refused.status != 412 && !refused.ok()) {
                 // Neither refused for the ETag nor done: the probe says nothing about If-Match.
-                warn("webdav_conditional_delete_unchecked", QString("Couldn't check whether the server honors If-Match on delete (HTTP %1).").arg(refused.status));
+                warn("webdav_conditional_delete_unchecked", putgd::strings::storage::dav_worker_main::couldnt_check_whether_the_server(refused.status));
             } else if (refused.status != 412) {
                 // The warning only once the file is confirmed gone: then the delete took effect.
                 const auto after = propfind(file(artifact.name));
                 if (after.status != 404)
-                    warn("webdav_conditional_delete_unchecked", QString("Couldn't check whether the server honors If-Match on delete (HTTP %1).").arg(refused.status));
+                    warn("webdav_conditional_delete_unchecked", putgd::strings::storage::dav_worker_main::couldnt_check_whether_the_server(refused.status));
                 else {
-                    warn("webdav_conditional_delete_ignored", "The server ignored If-Match and deleted the test file even though its ETag didn't match. A file replaced on the server after upload could still be deleted from History.");
+                    warn("webdav_conditional_delete_ignored", putgd::strings::storage::dav_worker_main::the_server_ignored_match_deleted());
                     // Removed only once that is on record.
                     if (auto e = checkpoint({{"schemaVersion", 1}, {"phase", "done"}, {"target", recorded.toJson()}})) { if (!error) error = e; out["cleanupStatus"] = "unknown"; return out; }
                     out["cleanupStatus"] = "removed";
@@ -1385,7 +1405,7 @@ private:
         out["cleanupProgress"] = removed["progress"];
         // Not removed (changed meanwhile, or unknown): the file stays, and the user is told which.
         if (!QStringList{"removed", "missing"}.contains(removed["status"].toString()))
-            warn("webdav_test_file_left", "The test file " + artifact.name + " was left on the server (" + removed["status"].toString("unknown") + "). Delete it there.");
+            warn("webdav_test_file_left", testFileLeft(artifact.name, removed["status"]));
         if (!error && cleanup) error = cleanup;
         return out;
     }

@@ -1615,66 +1615,6 @@
    "count": 1
   },
   {
-   "id": "storage.dav_worker_main.cancelled_requests_already_sent_to",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 53,
-   "text": "Cancelled. Requests already sent to the server may still have taken effect.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Cancelled. Requests already sent to the server may still have taken effect.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.connection_refused",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 114,
-   "text": "connection refused",
-   "occurrence": 1,
-   "category": "message",
-   "english": "connection refused",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.the_server_closed_the_connection",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 115,
-   "text": "the server closed the connection",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the server closed the connection",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.host_found",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 116,
-   "text": "host not found",
-   "occurrence": 1,
-   "category": "message",
-   "english": "host not found",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.timed_out",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 117,
-   "text": "timed out",
-   "occurrence": 1,
-   "category": "message",
-   "english": "timed out",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
    "id": "storage.transport.the_secure_connection_failed",
    "file": "src/storage/dav/DavWorkerMain.cpp",
    "line": 118,
@@ -1684,50 +1624,8 @@
    "english": "the secure connection failed",
    "params": [],
    "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.transport.the_network_is_unavailable",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 120,
-   "text": "the network is unavailable",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the network is unavailable",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.the_connection_closed_before_the",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 121,
-   "text": "the connection closed before the reply",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the connection closed before the reply",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.network_error_error",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 123,
-   "text": "network error %1",
-   "occurrence": 1,
-   "category": "message",
-   "english": "network error %{error}",
-   "params": [
-    {
-     "name": "error",
-     "type": "int",
-     "expr": "int(error)",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
-   "count": 1
+   "count": 2,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.dav_worker_main.sudo_cp_server_ca_crt",
@@ -1739,7 +1637,8 @@
    "english": "sudo cp server-ca.crt /etc/pki/ca-trust/source/anchors/ && sudo update-ca-trust",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "literal: shell command the user runs"
   },
   {
    "id": "storage.dav_worker_main.sudo_cp_server_ca_crt_2",
@@ -1751,7 +1650,8 @@
    "english": "sudo cp server-ca.crt /etc/pki/trust/anchors/ && sudo update-ca-certificates",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "literal: shell command the user runs"
   },
   {
    "id": "storage.dav_worker_main.sudo_trust_anchor_store_server",
@@ -1763,7 +1663,8 @@
    "english": "sudo trust anchor --store server-ca.crt",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "literal: shell command the user runs"
   },
   {
    "id": "storage.dav_worker_main.sudo_cp_server_ca_crt_3",
@@ -1775,7 +1676,8 @@
    "english": "sudo cp server-ca.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "literal: shell command the user runs"
   },
   {
    "id": "storage.dav_worker_main.an_unnamed_authority",
@@ -1787,7 +1689,8 @@
    "english": "an unnamed authority",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.dav_worker_main.certificate_sha_256",
@@ -1801,7 +1704,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1816,7 +1719,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1831,7 +1734,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 3
   },
   {
@@ -1846,7 +1749,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1861,7 +1764,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1876,7 +1779,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 3
   },
   {
@@ -1891,7 +1794,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1906,7 +1809,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1921,7 +1824,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1936,7 +1839,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 3
   },
   {
@@ -1951,7 +1854,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1966,7 +1869,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1981,7 +1884,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1996,7 +1899,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -2011,7 +1914,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -2026,7 +1929,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -2041,79 +1944,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.plain_http_is_allowed_destination",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 202,
-   "text": "plain HTTP is not allowed for this destination",
-   "occurrence": 1,
-   "category": "message",
-   "english": "plain HTTP is not allowed for this destination",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.could_connect_in_time",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 258,
-   "text": "could not connect in time",
-   "occurrence": 1,
-   "category": "message",
-   "english": "could not connect in time",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.no_reply_in_time",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 258,
-   "text": "no reply in time",
-   "occurrence": 1,
-   "category": "message",
-   "english": "no reply in time",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.the_transfer_stalled",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 259,
-   "text": "the transfer stalled",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the transfer stalled",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.the_link_leads_to_an",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 288,
-   "text": "the link leads to an address put.gd doesn't open",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the link leads to an address put.gd doesn't open",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.the_link_redirects_to_an",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 295,
-   "text": "the link redirects to an address put.gd doesn't follow",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the link redirects to an address put.gd doesn't follow",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -2128,80 +1959,8 @@
    "flags": [
     "latin1 wrapper"
    ],
-   "refuse": "compared: code reads its own text",
+   "refuse": "literal: JSON key or status value, an identifier",
    "count": 66
-  },
-  {
-   "id": "storage.dav_worker_main.a_nextcloud_webdav_destination",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 382,
-   "text": "Not a Nextcloud or WebDAV destination",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Not a Nextcloud or WebDAV destination",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.enter_the_nextcloud_server_address",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 385,
-   "text": "Enter the Nextcloud Server address first.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Enter the Nextcloud Server address first.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.dav_worker_main.enter_the_webdav_folder_address",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 386,
-   "text": "Enter the WebDAV Folder address first.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Enter the WebDAV Folder address first.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.enter_the_webdav_user_password",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 388,
-   "text": "Enter the WebDAV User and Password first.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Enter the WebDAV User and Password first.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.sign_in_to_nextcloud_first",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 388,
-   "text": "Sign in to Nextcloud first.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Sign in to Nextcloud first.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.unsupported_webdav_worker_method",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 405,
-   "text": "Unsupported WebDAV worker method",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Unsupported WebDAV worker method",
-   "params": [],
-   "flags": [],
-   "count": 1
   },
   {
    "id": "storage.dav_worker_main.the_webdav_server",
@@ -2213,7 +1972,8 @@
    "english": "The WebDAV server",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: the service function is gone, its messages written per service"
   },
   {
    "id": "storage.dav_worker_main.the_secure_connection_failed",
@@ -2227,20 +1987,8 @@
    "flags": [
     "latin1 wrapper"
    ],
-   "refuse": "compared: code reads its own text",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
-  },
-  {
-   "id": "storage.dav_worker_main.plain_http_addresses_on_other",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 438,
-   "text": "Plain http:// addresses on other computers require Allow plain HTTP for this destination.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Plain http:// addresses on other computers require Allow plain HTTP for this destination.",
-   "params": [],
-   "flags": [],
-   "count": 1
   },
   {
    "id": "storage.dav_worker_main.couldnt_reach",
@@ -2254,31 +2002,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.nextcloud_rejected_the_saved_app",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 441,
-   "text": "Nextcloud rejected the saved app password (it may have been revoked). Select Sign in again… to reconnect.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Nextcloud rejected the saved app password (it may have been revoked). Select Sign in again… to reconnect.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.the_webdav_server_rejected_the",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 442,
-   "text": "The WebDAV server rejected the User or Password. Check both, then select Save to keychain or Use for this session.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The WebDAV server rejected the User or Password. Check both, then select Save to keychain or Use for this session.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -2293,7 +2017,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -2308,7 +2032,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -2323,7 +2047,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -2338,7 +2062,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -2364,7 +2088,8 @@
     }
    ],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.dav_worker_main.service_returned_http_status",
@@ -2389,7 +2114,8 @@
     }
    ],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.dav_worker_main.is_out_of_storage_space",
@@ -2403,7 +2129,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -2418,7 +2144,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "literal: JSON key or status value, an identifier",
    "count": 4
   },
   {
@@ -2433,7 +2159,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "literal: JSON key or status value, an identifier",
    "count": 4
   },
   {
@@ -2448,7 +2174,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "literal: JSON key or status value, an identifier",
    "count": 4
   },
   {
@@ -2464,7 +2190,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -2479,7 +2205,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -2495,7 +2221,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -2510,7 +2236,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -2525,7 +2251,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -2540,7 +2266,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -2555,7 +2281,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -2570,31 +2296,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.app_password_belongs_to_a",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 477,
-   "text": "This app password belongs to a different Nextcloud account or address. Select Sign in again… to reconnect.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This app password belongs to a different Nextcloud account or address. Select Sign in again… to reconnect.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.these_credentials_were_saved_a",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 478,
-   "text": "These credentials were saved for a different address. Enter them again and select Save to keychain or Use for this session.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "These credentials were saved for a different address. Enter them again and select Save to keychain or Use for this session.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -2609,32 +2311,8 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
-  },
-  {
-   "id": "storage.dav_worker_main.links_are_turned_off_on",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 525,
-   "text": "Public links are turned off on this Nextcloud server, so put.gd can't make a link. Ask the administrator to allow sharing with public links.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Public links are turned off on this Nextcloud server, so put.gd can't make a link. Ask the administrator to allow sharing with public links.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.nextcloud_server_a_password_on",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 528,
-   "text": "This Nextcloud server requires a password on every public link, which put.gd doesn't set. Ask the administrator to stop enforcing link passwords, or use another destination.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This Nextcloud server requires a password on every public link, which put.gd doesn't set. Ask the administrator to stop enforcing link passwords, or use another destination.",
-   "params": [],
-   "flags": [],
-   "count": 1
   },
   {
    "id": "storage.dav_worker_main.quota",
@@ -2648,7 +2326,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "literal: JSON key or status value, an identifier",
    "count": 4
   },
   {
@@ -2661,7 +2339,8 @@
    "english": "application/xml; charset=utf-8",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "literal: HTTP header value"
   },
   {
    "id": "storage.dav_worker_main.doesnt_exist_on_the_webdav",
@@ -2675,7 +2354,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -2690,32 +2369,8 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.the_webdav_server_cant_create",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 577,
-   "text": "The WebDAV server can't create this folder because the folder above it doesn't exist. Create the folders above it first.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The WebDAV server can't create this folder because the folder above it doesn't exist. Create the folders above it first.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.the_file_name_is_empty",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 610,
-   "text": "The file name is empty, too long, or contains a /.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The file name is empty, too long, or contains a /.",
-   "params": [],
-   "flags": [],
-   "count": 2
   },
   {
    "id": "storage.common.status",
@@ -2727,7 +2382,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -2739,7 +2395,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -2751,7 +2408,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.returned_an_unreadable_response_checking",
@@ -2765,7 +2423,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -2778,7 +2436,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -2790,7 +2449,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -2802,7 +2462,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.uploads_cant_replace_an_existing",
@@ -2816,7 +2477,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -2829,19 +2490,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
-  },
-  {
-   "id": "storage.dav_worker_main.the_file_name_is_empty",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 681,
-   "text": "The file name is empty, too long, or contains a /.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "The file name is empty, too long, or contains a /.",
-   "params": [],
-   "flags": [],
-   "count": 2
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -2853,7 +2503,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -2865,7 +2516,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -2877,7 +2529,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -2889,7 +2542,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -2901,7 +2555,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -2913,19 +2568,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
-  },
-  {
-   "id": "storage.dav_worker_main.the_nextcloud_folder_disappeared_during",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 711,
-   "text": "The Nextcloud folder disappeared during the upload. Select Retry upload to recreate it and try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The Nextcloud folder disappeared during the upload. Select Retry upload to recreate it and try again.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -2937,7 +2581,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -2949,7 +2594,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -2961,7 +2607,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -2973,7 +2620,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.status",
@@ -2987,7 +2635,7 @@
    "flags": [
     "latin1 wrapper"
    ],
-   "refuse": "compared: code reads its own text",
+   "refuse": "literal: JSON key or status value, an identifier",
    "count": 66
   },
   {
@@ -3000,7 +2648,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3012,7 +2661,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3024,7 +2674,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3036,7 +2687,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3048,7 +2700,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3060,7 +2713,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3072,7 +2726,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3084,7 +2739,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -3096,7 +2752,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3108,7 +2765,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -3120,7 +2778,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -3132,7 +2791,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.didnt_an_etag_upload_so",
@@ -3146,7 +2806,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -3159,7 +2819,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -3171,7 +2832,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.returned_an_unreadable_response",
@@ -3185,7 +2847,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -3198,7 +2860,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3210,7 +2873,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3222,7 +2886,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3234,7 +2899,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -3246,7 +2912,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3258,7 +2925,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -3270,7 +2938,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3282,7 +2951,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3294,7 +2964,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -3306,7 +2977,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3318,7 +2990,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -3330,7 +3003,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3342,7 +3016,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3354,7 +3029,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -3366,7 +3042,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3378,7 +3055,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3390,7 +3068,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.changed",
@@ -3402,7 +3081,8 @@
    "english": "changed",
    "params": [],
    "flags": [],
-   "count": 4
+   "count": 4,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3414,7 +3094,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3426,7 +3107,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3438,7 +3120,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -3450,7 +3133,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3462,7 +3146,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.gave_no_usable_etag_upload",
@@ -3476,7 +3161,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -3489,7 +3174,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.changed",
@@ -3501,7 +3187,8 @@
    "english": "changed",
    "params": [],
    "flags": [],
-   "count": 4
+   "count": 4,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3513,7 +3200,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3525,7 +3213,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -3537,7 +3226,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3549,7 +3239,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3561,7 +3252,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.changed",
@@ -3573,7 +3265,8 @@
    "english": "changed",
    "params": [],
    "flags": [],
-   "count": 4
+   "count": 4,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3585,7 +3278,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3597,7 +3291,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -3609,115 +3304,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
-  },
-  {
-   "id": "storage.dav_worker_main.couldnt_remove_the_unfinished_upload",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 936,
-   "text": "Couldn't remove the unfinished upload parts from Nextcloud. They will stay in Nextcloud's upload folder until its own cleanup removes them.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't remove the unfinished upload parts from Nextcloud. They will stay in Nextcloud's upload folder until its own cleanup removes them.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.couldnt_read_nextclouds_reply_about",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 966,
-   "text": "Couldn't read Nextcloud's reply about the recorded share link.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't read Nextcloud's reply about the recorded share link.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.dav_worker_main.couldnt_read_nextclouds_reply_about",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 975,
-   "text": "Couldn't read Nextcloud's reply about the recorded share link.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Couldn't read Nextcloud's reply about the recorded share link.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.dav_worker_main.nextcloud_didnt_the_expected_share",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 983,
-   "text": "Nextcloud didn't return the expected share link record.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Nextcloud didn't return the expected share link record.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.the_recorded_share_no_longer",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 998,
-   "text": "The recorded share no longer matches this file or its saved link. put.gd won't use or revoke it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The recorded share no longer matches this file or its saved link. put.gd won't use or revoke it.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.couldnt_read_nextclouds_list_of",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1007,
-   "text": "Couldn't read Nextcloud's list of shares for this file.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't read Nextcloud's list of shares for this file.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.dav_worker_main.couldnt_read_nextclouds_list_of",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1021,
-   "text": "Couldn't read Nextcloud's list of shares for this file.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Couldn't read Nextcloud's list of shares for this file.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.dav_worker_main.nextcloud_has_more_than_one",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1033,
-   "text": "Nextcloud has more than one link with this upload's label, so put.gd can't tell which one it created.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Nextcloud has more than one link with this upload's label, so put.gd can't tell which one it created.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.nextcloud_lists_a_link_to",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1037,
-   "text": "Nextcloud lists a link to this file without its token, so put.gd can't tell whether its own link is still there.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Nextcloud lists a link to this file without its token, so put.gd can't tell whether its own link is still there.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3729,19 +3317,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
-  },
-  {
-   "id": "storage.dav_worker_main.plain_webdav_links_come_from",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1060,
-   "text": "Plain WebDAV links come from the link address; there is no share step",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Plain WebDAV links come from the link address; there is no share step",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3753,7 +3330,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.changed",
@@ -3765,7 +3343,8 @@
    "english": "changed",
    "params": [],
    "flags": [],
-   "count": 4
+   "count": 4,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3777,7 +3356,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -3789,7 +3369,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3801,7 +3382,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -3813,7 +3395,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3825,7 +3408,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -3837,43 +3421,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
-  },
-  {
-   "id": "storage.dav_worker_main.unknown_sharing_action",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1083,
-   "text": "Unknown sharing action",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Unknown sharing action",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.nextcloud_didnt_report_files_id",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1088,
-   "text": "Nextcloud didn't report this file's ID, so put.gd didn't create a share link.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Nextcloud didn't report this file's ID, so put.gd didn't create a share link.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.nextcloud_created_a_share_without",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1103,
-   "text": "Nextcloud created a share without returning a link token. Check the file's shares in Nextcloud.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Nextcloud created a share without returning a link token. Check the file's shares in Nextcloud.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3885,7 +3434,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -3897,7 +3447,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3909,7 +3460,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -3921,19 +3473,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
-  },
-  {
-   "id": "storage.dav_worker_main.nextcloud_made_a_link_put",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1112,
-   "text": "Nextcloud made a link put.gd didn't ask for (not a public read-only link of this file), so put.gd removed it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Nextcloud made a link put.gd didn't ask for (not a public read-only link of this file), so put.gd removed it.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3945,7 +3486,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -3957,7 +3499,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -3969,7 +3512,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -3981,7 +3525,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.allowed",
@@ -3993,7 +3538,7 @@
    "english": "not allowed",
    "params": [],
    "flags": [],
-   "refuse": "compared or searched with contains()",
+   "refuse": "literal: matches Nextcloud reply text",
    "count": 1
   },
   {
@@ -4006,7 +3551,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -4018,43 +3564,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
-  },
-  {
-   "id": "storage.dav_worker_main.enter_the_nextcloud_server_address",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1141,
-   "text": "Enter the Nextcloud Server address first.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Enter the Nextcloud Server address first.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.dav_worker_main.signing_in_over_plain_http",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1143,
-   "text": "Signing in over plain http:// to another computer requires Allow plain HTTP for this destination.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Signing in over plain http:// to another computer requires Allow plain HTTP for this destination.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.server_doesnt_support_nextcloud_browser",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1151,
-   "text": "This server doesn't support Nextcloud browser sign-in (Login Flow v2). Create an app password in Nextcloud's security settings, then select Use an app password instead.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This server doesn't support Nextcloud browser sign-in (Login Flow v2). Create an app password in Nextcloud's security settings, then select Use an app password instead.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.doesnt_look_like_a_nextcloud",
@@ -4068,79 +3579,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
-   "count": 2
-  },
-  {
-   "id": "storage.dav_worker_main.nextcloud_returned_a_different_address",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1165,
-   "text": "Nextcloud returned a different address for sign-in. Its overwrite.cli.url or trusted proxy settings may be wrong. Enter the address Nextcloud uses, or ask the administrator.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Nextcloud returned a different address for sign-in. Its overwrite.cli.url or trusted proxy settings may be wrong. Enter the address Nextcloud uses, or ask the administrator.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.sign_in_cancelled",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1174,
-   "text": "Sign-in cancelled.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Sign-in cancelled.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.dav_worker_main.sign_in_wasnt_finished_in",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1176,
-   "text": "Sign-in wasn't finished in the browser in time. Select Sign in… to try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Sign-in wasn't finished in the browser in time. Select Sign in… to try again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.nextcloud_finished_sign_in_without",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1193,
-   "text": "Nextcloud finished sign-in without returning an app password. Select Sign in… to try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Nextcloud finished sign-in without returning an app password. Select Sign in… to try again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.nextcloud_finished_sign_in_a",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1205,
-   "text": "Nextcloud finished sign-in for a different address. Enter that address in Server, or ask the administrator to fix overwrite.cli.url.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Nextcloud finished sign-in for a different address. Enter that address in Server, or ask the administrator to fix overwrite.cli.url.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.sign_in_cancelled",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1206,
-   "text": "Sign-in cancelled.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Sign-in cancelled.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -4162,31 +3601,8 @@
    "flags": [
     "plural-candidate"
    ],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.is_a_nextcloud_server_change",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1260,
-   "text": "This is a Nextcloud server. Change Storage service to Nextcloud to use browser sign-in and share links.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This is a Nextcloud server. Change Storage service to Nextcloud to use browser sign-in and share links.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.folder_address_points_to_a",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1265,
-   "text": "Folder address points to a file, not a folder. Enter a folder URL ending with /.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Folder address points to a file, not a folder. Enter a folder URL ending with /.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.dav_worker_main.put_gd_connection_test",
@@ -4200,19 +3616,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.common.couldnt_create_a_temporary_test",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1272,
-   "text": "Couldn't create a temporary test file. Check free disk space and permissions in your temp folder.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't create a temporary test file. Check free disk space and permissions in your temp folder.",
-   "params": [],
-   "flags": [],
+   "refuse": "literal: test file content, not shown as text",
    "count": 1
   },
   {
@@ -4225,7 +3629,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -4237,7 +3642,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -4249,19 +3655,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
-  },
-  {
-   "id": "storage.common.couldnt_reserve_a_temporary_test",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1294,
-   "text": "Couldn't reserve a temporary test file name. Try running Test upload and link again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't reserve a temporary test file name. Try running Test upload and link again.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.sharestatus",
@@ -4273,7 +3668,8 @@
    "english": "shareStatus",
    "params": [],
    "flags": [],
-   "count": 2
+   "count": 2,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -4285,7 +3681,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -4297,31 +3694,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
-  },
-  {
-   "id": "storage.dav_worker_main.the_server_didnt_a_strong",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1322,
-   "text": "The server didn't return a strong ETag for uploaded files, so deleting uploads from History isn't available for this destination.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server didn't return a strong ETag for uploaded files, so deleting uploads from History isn't available for this destination.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.the_server_doesnt_refuse_a",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1329,
-   "text": "The server doesn't refuse a second upload to the same name (If-None-Match). put.gd checks names first, but two uploads of the same name at the same moment could replace each other.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server doesn't refuse a second upload to the same name (If-None-Match). put.gd checks names first, but two uploads of the same name at the same moment could replace each other.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.select_test_upload_link_to",
@@ -4335,7 +3709,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -4350,7 +3724,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -4366,7 +3740,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -4379,31 +3753,8 @@
    "english": "shareStatus",
    "params": [],
    "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.dav_worker_main.the_upload_worked_but_the",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1342,
-   "text": "The upload worked, but the share link opened a web page (likely a sign-in page) instead of the file. Check the server's sharing settings.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The upload worked, but the share link opened a web page (likely a sign-in page) instead of the file. Check the server's sharing settings.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.the_upload_worked_but_the_2",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1343,
-   "text": "The upload worked, but the link opened a web page (likely a sign-in page) instead of the file. Set Link address to where these files are served publicly.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The upload worked, but the link opened a web page (likely a sign-in page) instead of the file. Set Link address to where these files are served publicly.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 2,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.the_upload_worked_but_the_3",
@@ -4417,7 +3768,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -4437,7 +3788,7 @@
     }
    ],
    "flags": [],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -4450,7 +3801,8 @@
    "english": "Check the server's sharing settings.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.dav_worker_main.set_link_address_to_where",
@@ -4462,7 +3814,8 @@
    "english": "Set Link address to where these files are served publicly, or allow public reading on the server.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.dav_worker_main.on_the_server_because_put",
@@ -4476,7 +3829,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -4491,57 +3844,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.dav_worker_main.couldnt_check_whether_the_server",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1364,
-   "text": "Couldn't check whether the server honors If-Match on delete (HTTP %1).",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't check whether the server honors If-Match on delete (HTTP %{status}).",
-   "params": [
-    {
-     "name": "status",
-     "type": "int",
-     "expr": "refused.status",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.dav_worker_main.couldnt_check_whether_the_server",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1369,
-   "text": "Couldn't check whether the server honors If-Match on delete (HTTP %1).",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Couldn't check whether the server honors If-Match on delete (HTTP %{status}).",
-   "params": [
-    {
-     "name": "status",
-     "type": "int",
-     "expr": "refused.status",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.dav_worker_main.the_server_ignored_match_deleted",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 1371,
-   "text": "The server ignored If-Match and deleted the test file even though its ETag didn't match. A file replaced on the server after upload could still be deleted from History.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server ignored If-Match and deleted the test file even though its ETag didn't match. A file replaced on the server after upload could still be deleted from History.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -4554,7 +3857,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.common.status",
@@ -4566,7 +3870,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.status",
@@ -4578,7 +3883,7 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "refuse": "compared or searched with contains()",
+   "refuse": "literal: JSON key or status value, an identifier",
    "count": 66
   },
   {
@@ -4593,7 +3898,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -4608,7 +3913,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -4623,7 +3928,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -4636,7 +3941,8 @@
    "english": "status",
    "params": [],
    "flags": [],
-   "count": 66
+   "count": 66,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dav_worker_main.unknown",
@@ -4648,7 +3954,8 @@
    "english": "unknown",
    "params": [],
    "flags": [],
-   "count": 26
+   "count": 26,
+   "refuse": "literal: JSON key or status value, an identifier"
   },
   {
    "id": "storage.dropbox_common.invalid_dropbox_settings",

@@ -112,6 +112,53 @@
   "storage.dav_provider.the_server_reported_no_etag": "The server reported no ETag for this upload, so put.gd can't delete it without risking another file.",
   "storage.dav_provider.the_webdav_request_failed": "The WebDAV request failed",
   "storage.dav_provider.these_credentials_were_saved_a": "These credentials were saved for a different WebDAV address. Enter them again and select Save to keychain or Use for this session.",
+  "storage.dav_worker_main.a_nextcloud_webdav_destination": "Not a Nextcloud or WebDAV destination",
+  "storage.dav_worker_main.an_unnamed_authority": "an unnamed authority",
+  "storage.dav_worker_main.app_password_belongs_to_a": "This app password belongs to a different Nextcloud account or address. Select Sign in again… to reconnect.",
+  "storage.dav_worker_main.cancelled_requests_already_sent_to": "Cancelled. Requests already sent to the server may still have taken effect.",
+  "storage.dav_worker_main.couldnt_check_whether_the_server": "Couldn't check whether the server honors If-Match on delete (HTTP %{status}).",
+  "storage.dav_worker_main.couldnt_read_nextclouds_list_of": "Couldn't read Nextcloud's list of shares for this file.",
+  "storage.dav_worker_main.couldnt_read_nextclouds_reply_about": "Couldn't read Nextcloud's reply about the recorded share link.",
+  "storage.dav_worker_main.couldnt_remove_the_unfinished_upload": "Couldn't remove the unfinished upload parts from Nextcloud. They will stay in Nextcloud's upload folder until its own cleanup removes them.",
+  "storage.dav_worker_main.enter_the_nextcloud_server_address": "Enter the Nextcloud Server address first.",
+  "storage.dav_worker_main.enter_the_webdav_folder_address": "Enter the WebDAV Folder address first.",
+  "storage.dav_worker_main.enter_the_webdav_user_password": "Enter the WebDAV User and Password first.",
+  "storage.dav_worker_main.folder_address_points_to_a": "Folder address points to a file, not a folder. Enter a folder URL ending with /.",
+  "storage.dav_worker_main.is_a_nextcloud_server_change": "This is a Nextcloud server. Change Storage service to Nextcloud to use browser sign-in and share links.",
+  "storage.dav_worker_main.links_are_turned_off_on": "Public links are turned off on this Nextcloud server, so put.gd can't make a link. Ask the administrator to allow sharing with public links.",
+  "storage.dav_worker_main.nextcloud_created_a_share_without": "Nextcloud created a share without returning a link token. Check the file's shares in Nextcloud.",
+  "storage.dav_worker_main.nextcloud_didnt_report_files_id": "Nextcloud didn't report this file's ID, so put.gd didn't create a share link.",
+  "storage.dav_worker_main.nextcloud_didnt_the_expected_share": "Nextcloud didn't return the expected share link record.",
+  "storage.dav_worker_main.nextcloud_finished_sign_in_a": "Nextcloud finished sign-in for a different address. Enter that address in Server, or ask the administrator to fix overwrite.cli.url.",
+  "storage.dav_worker_main.nextcloud_finished_sign_in_without": "Nextcloud finished sign-in without returning an app password. Select Sign in… to try again.",
+  "storage.dav_worker_main.nextcloud_has_more_than_one": "Nextcloud has more than one link with this upload's label, so put.gd can't tell which one it created.",
+  "storage.dav_worker_main.nextcloud_lists_a_link_to": "Nextcloud lists a link to this file without its token, so put.gd can't tell whether its own link is still there.",
+  "storage.dav_worker_main.nextcloud_made_a_link_put": "Nextcloud made a link put.gd didn't ask for (not a public read-only link of this file), so put.gd removed it.",
+  "storage.dav_worker_main.nextcloud_rejected_the_saved_app": "Nextcloud rejected the saved app password (it may have been revoked). Select Sign in again… to reconnect.",
+  "storage.dav_worker_main.nextcloud_returned_a_different_address": "Nextcloud returned a different address for sign-in. Its overwrite.cli.url or trusted proxy settings may be wrong. Enter the address Nextcloud uses, or ask the administrator.",
+  "storage.dav_worker_main.nextcloud_server_a_password_on": "This Nextcloud server requires a password on every public link, which put.gd doesn't set. Ask the administrator to stop enforcing link passwords, or use another destination.",
+  "storage.dav_worker_main.plain_http_addresses_on_other": "Plain http:// addresses on other computers require Allow plain HTTP for this destination.",
+  "storage.dav_worker_main.plain_http_is_allowed_destination": "plain HTTP is not allowed for this destination",
+  "storage.dav_worker_main.plain_webdav_links_come_from": "Plain WebDAV links come from the link address; there is no share step",
+  "storage.dav_worker_main.server_doesnt_support_nextcloud_browser": "This server doesn't support Nextcloud browser sign-in (Login Flow v2). Create an app password in Nextcloud's security settings, then select Use an app password instead.",
+  "storage.dav_worker_main.sign_in_to_nextcloud_first": "Sign in to Nextcloud first.",
+  "storage.dav_worker_main.sign_in_wasnt_finished_in": "Sign-in wasn't finished in the browser in time. Select Sign in… to try again.",
+  "storage.dav_worker_main.signing_in_over_plain_http": "Signing in over plain http:// to another computer requires Allow plain HTTP for this destination.",
+  "storage.dav_worker_main.the_file_name_is_empty": "The file name is empty, too long, or contains a /.",
+  "storage.dav_worker_main.the_link_leads_to_an": "the link leads to an address put.gd doesn't open",
+  "storage.dav_worker_main.the_link_redirects_to_an": "the link redirects to an address put.gd doesn't follow",
+  "storage.dav_worker_main.the_nextcloud_folder_disappeared_during": "The Nextcloud folder disappeared during the upload. Select Retry upload to recreate it and try again.",
+  "storage.dav_worker_main.the_recorded_share_no_longer": "The recorded share no longer matches this file or its saved link. put.gd won't use or revoke it.",
+  "storage.dav_worker_main.the_server_didnt_a_strong": "The server didn't return a strong ETag for uploaded files, so deleting uploads from History isn't available for this destination.",
+  "storage.dav_worker_main.the_server_doesnt_refuse_a": "The server doesn't refuse a second upload to the same name (If-None-Match). put.gd checks names first, but two uploads of the same name at the same moment could replace each other.",
+  "storage.dav_worker_main.the_server_ignored_match_deleted": "The server ignored If-Match and deleted the test file even though its ETag didn't match. A file replaced on the server after upload could still be deleted from History.",
+  "storage.dav_worker_main.the_upload_worked_but_the": "The upload worked, but the share link opened a web page (likely a sign-in page) instead of the file. Check the server's sharing settings.",
+  "storage.dav_worker_main.the_upload_worked_but_the_2": "The upload worked, but the link opened a web page (likely a sign-in page) instead of the file. Set Link address to where these files are served publicly.",
+  "storage.dav_worker_main.the_webdav_server_cant_create": "The WebDAV server can't create this folder because the folder above it doesn't exist. Create the folders above it first.",
+  "storage.dav_worker_main.the_webdav_server_rejected_the": "The WebDAV server rejected the User or Password. Check both, then select Save to keychain or Use for this session.",
+  "storage.dav_worker_main.these_credentials_were_saved_a": "These credentials were saved for a different address. Enter them again and select Save to keychain or Use for this session.",
+  "storage.dav_worker_main.unknown_sharing_action": "Unknown sharing action",
+  "storage.dav_worker_main.unsupported_webdav_worker_method": "Unsupported WebDAV worker method",
   "storage.dropbox.add_a_dropbox_app_key": "Add a Dropbox App key under Credentials first, then select Sign in with Dropbox…",
   "storage.dropbox.enter_a_valid_dropbox_app": "Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens).",
   "storage.dropbox.the_dropbox_app_key_changed": "The Dropbox App key changed since you signed in. Select Sign in with Dropbox… again.",
@@ -406,9 +453,11 @@
   "storage.imgur_worker_main.the_upload_was_cancelled_after": "The upload was cancelled after the file was handed to Imgur. It may already be uploaded.",
   "storage.imgur_worker_main.unknown_imgur_request": "Unknown Imgur request.",
   "storage.transport.connection_refused": "connection refused",
+  "storage.transport.could_connect_in_time": "could not connect in time",
   "storage.transport.could_connect_within_the_connect": "could not connect within the connect timeout",
   "storage.transport.host_found": "host not found",
   "storage.transport.network_error_error": "network error %{error}",
+  "storage.transport.no_reply_in_time": "no reply in time",
   "storage.transport.no_reply_within_the_request": "no reply within the request timeout",
   "storage.transport.stopped": "stopped",
   "storage.transport.the_connection_closed_before_the": "the connection closed before the reply",
@@ -416,6 +465,7 @@
   "storage.transport.the_network_is_unavailable": "the network is unavailable",
   "storage.transport.the_server_closed_the_connection": "the server closed the connection",
   "storage.transport.the_tls_handshake_failed_the": "the TLS handshake failed (the certificate may not be trusted)",
+  "storage.transport.the_transfer_stalled": "the transfer stalled",
   "storage.transport.the_transfer_timed_out": "the transfer timed out",
   "storage.transport.timed_out": "timed out",
   "storage.uguu.your_uguu_server": "your Uguu server",
@@ -1472,6 +1522,548 @@
    "occurrence": 1,
    "count": 1,
    "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Cancelled. Requests already sent to the server may still have taken effect.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.cancelled_requests_already_sent_to",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Couldn't check whether the server honors If-Match on delete (HTTP %1).",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.dav_worker_main.couldnt_check_whether_the_server",
+   "qt": {
+    "status": "%1"
+   }
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Couldn't check whether the server honors If-Match on delete (HTTP %1).",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.dav_worker_main.couldnt_check_whether_the_server",
+   "qt": {
+    "status": "%1"
+   }
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Couldn't create a temporary test file. Check free disk space and permissions in your temp folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.couldnt_create_a_temporary_test",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Couldn't read Nextcloud's list of shares for this file.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.dav_worker_main.couldnt_read_nextclouds_list_of",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Couldn't read Nextcloud's list of shares for this file.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.dav_worker_main.couldnt_read_nextclouds_list_of",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Couldn't read Nextcloud's reply about the recorded share link.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.dav_worker_main.couldnt_read_nextclouds_reply_about",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Couldn't read Nextcloud's reply about the recorded share link.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.dav_worker_main.couldnt_read_nextclouds_reply_about",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Couldn't remove the unfinished upload parts from Nextcloud. They will stay in Nextcloud's upload folder until its own cleanup removes them.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.couldnt_remove_the_unfinished_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Couldn't reserve a temporary test file name. Try running Test upload and link again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.couldnt_reserve_a_temporary_test",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Enter the Nextcloud Server address first.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.dav_worker_main.enter_the_nextcloud_server_address",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Enter the Nextcloud Server address first.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.dav_worker_main.enter_the_nextcloud_server_address",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Enter the WebDAV Folder address first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.enter_the_webdav_folder_address",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Enter the WebDAV User and Password first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.enter_the_webdav_user_password",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Folder address points to a file, not a folder. Enter a folder URL ending with /.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.folder_address_points_to_a",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Nextcloud created a share without returning a link token. Check the file's shares in Nextcloud.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.nextcloud_created_a_share_without",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Nextcloud didn't report this file's ID, so put.gd didn't create a share link.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.nextcloud_didnt_report_files_id",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Nextcloud didn't return the expected share link record.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.nextcloud_didnt_the_expected_share",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Nextcloud finished sign-in for a different address. Enter that address in Server, or ask the administrator to fix overwrite.cli.url.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.nextcloud_finished_sign_in_a",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Nextcloud finished sign-in without returning an app password. Select Sign in… to try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.nextcloud_finished_sign_in_without",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Nextcloud has more than one link with this upload's label, so put.gd can't tell which one it created.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.nextcloud_has_more_than_one",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Nextcloud lists a link to this file without its token, so put.gd can't tell whether its own link is still there.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.nextcloud_lists_a_link_to",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Nextcloud made a link put.gd didn't ask for (not a public read-only link of this file), so put.gd removed it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.nextcloud_made_a_link_put",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Nextcloud rejected the saved app password (it may have been revoked). Select Sign in again… to reconnect.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.nextcloud_rejected_the_saved_app",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Nextcloud returned a different address for sign-in. Its overwrite.cli.url or trusted proxy settings may be wrong. Enter the address Nextcloud uses, or ask the administrator.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.nextcloud_returned_a_different_address",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Not a Nextcloud or WebDAV destination",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.a_nextcloud_webdav_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Plain WebDAV links come from the link address; there is no share step",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.plain_webdav_links_come_from",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Plain http:// addresses on other computers require Allow plain HTTP for this destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.plain_http_addresses_on_other",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Public links are turned off on this Nextcloud server, so put.gd can't make a link. Ask the administrator to allow sharing with public links.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.links_are_turned_off_on",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Sign in to Nextcloud first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.sign_in_to_nextcloud_first",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Sign-in cancelled.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.common.sign_in_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Sign-in cancelled.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.common.sign_in_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Sign-in wasn't finished in the browser in time. Select Sign in… to try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.sign_in_wasnt_finished_in",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Signing in over plain http:// to another computer requires Allow plain HTTP for this destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.signing_in_over_plain_http",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "The Nextcloud folder disappeared during the upload. Select Retry upload to recreate it and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.the_nextcloud_folder_disappeared_during",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "The WebDAV server can't create this folder because the folder above it doesn't exist. Create the folders above it first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.the_webdav_server_cant_create",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "The WebDAV server rejected the User or Password. Check both, then select Save to keychain or Use for this session.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.the_webdav_server_rejected_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "The file name is empty, too long, or contains a /.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.dav_worker_main.the_file_name_is_empty",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "The file name is empty, too long, or contains a /.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.dav_worker_main.the_file_name_is_empty",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "The recorded share no longer matches this file or its saved link. put.gd won't use or revoke it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.the_recorded_share_no_longer",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "The server didn't return a strong ETag for uploaded files, so deleting uploads from History isn't available for this destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.the_server_didnt_a_strong",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "The server doesn't refuse a second upload to the same name (If-None-Match). put.gd checks names first, but two uploads of the same name at the same moment could replace each other.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.the_server_doesnt_refuse_a",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "The server ignored If-Match and deleted the test file even though its ETag didn't match. A file replaced on the server after upload could still be deleted from History.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.the_server_ignored_match_deleted",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "The upload worked, but the link opened a web page (likely a sign-in page) instead of the file. Set Link address to where these files are served publicly.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.the_upload_worked_but_the_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "The upload worked, but the share link opened a web page (likely a sign-in page) instead of the file. Check the server's sharing settings.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.the_upload_worked_but_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "These credentials were saved for a different address. Enter them again and select Save to keychain or Use for this session.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.these_credentials_were_saved_a",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "This Nextcloud server requires a password on every public link, which put.gd doesn't set. Ask the administrator to stop enforcing link passwords, or use another destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.nextcloud_server_a_password_on",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "This app password belongs to a different Nextcloud account or address. Select Sign in again… to reconnect.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.app_password_belongs_to_a",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "This is a Nextcloud server. Change Storage service to Nextcloud to use browser sign-in and share links.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.is_a_nextcloud_server_change",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "This server doesn't support Nextcloud browser sign-in (Login Flow v2). Create an app password in Nextcloud's security settings, then select Use an app password instead.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.server_doesnt_support_nextcloud_browser",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Unknown sharing action",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.unknown_sharing_action",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "Unsupported WebDAV worker method",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.unsupported_webdav_worker_method",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "an unnamed authority",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.an_unnamed_authority",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "connection refused",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.connection_refused",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "could not connect in time",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.could_connect_in_time",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "host not found",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.host_found",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "network error %1",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.network_error_error",
+   "qt": {
+    "error": "%1"
+   }
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "no reply in time",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.no_reply_in_time",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "plain HTTP is not allowed for this destination",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.plain_http_is_allowed_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "stopped",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.stopped",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "the connection closed before the reply",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.the_connection_closed_before_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "the link leads to an address put.gd doesn't open",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.the_link_leads_to_an",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "the link redirects to an address put.gd doesn't follow",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_worker_main.the_link_redirects_to_an",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "the network is unavailable",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.the_network_is_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "the server closed the connection",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.the_server_closed_the_connection",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "the transfer stalled",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.the_transfer_stalled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "timed out",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.timed_out",
    "qt": {}
   },
   {

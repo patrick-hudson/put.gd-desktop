@@ -3401,3 +3401,428 @@ context = "Message text from src/storage/http/HttpWorkerMain.cpp."
 [storage.http_worker_main.uploads_deletion_url_is_on]
 text = "This upload's deletion URL is on another host than its destination. put.gd does not send a stored value there, so it cannot delete this upload from the server."
 context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.dav_worker_main.an_unnamed_authority]
+text = "an unnamed authority"
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.tls_fingerprint]
+text = "Certificate SHA-256: %{fingerprint}."
+params = {fingerprint = "code"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.tls_expired]
+text = "The certificate of %{host} expired on %{date}. Renew it on the server, then test again."
+params = {host = "string", date = "string"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.tls_not_yet_valid]
+text = "The certificate of %{host} is not valid until %{date}. Check the clock on this computer and on the server."
+params = {host = "string", date = "string"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.tls_name_mismatch]
+text = "The certificate of %{host} is for %{names}, not %{host}. Use the address the certificate names, or fix the certificate."
+params = {host = "string", names = "string"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.tls_untrusted]
+text = "This computer doesn't trust the certificate of %{host}, issued by %{issuer}. If that is your own certificate authority, add it to the system trust store (%{command}), then test again."
+params = {host = "string", issuer = "string", command = "code"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.tls_failed]
+text = "The secure connection to %{host} failed. Check that the server speaks HTTPS on this address and port."
+params = {host = "string"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.unreachable]
+text = "Couldn't reach %{host}: %{reason}."
+params = {host = "string", reason = "string"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.forbidden_nextcloud]
+text = "Nextcloud refused access (HTTP 403). Check that this account may write to the folder."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.forbidden_webdav]
+text = "The WebDAV server refused access (HTTP 403). Check that this account may write to the folder."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.too_large_nextcloud]
+text = "Nextcloud refused a file this large (HTTP 413). Its upload size limit is lower than this file."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.too_large_webdav]
+text = "The WebDAV server refused a file this large (HTTP 413). Its upload size limit is lower than this file."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.rate_limited_nextcloud]
+text = "Nextcloud is limiting how often put.gd may do this (HTTP 429). Try again in a few minutes."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.rate_limited_webdav]
+text = "The WebDAV server is limiting how often put.gd may do this (HTTP 429). Try again in a few minutes."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.locked_nextcloud]
+text = "Nextcloud says the file is locked by another app (HTTP 423). Try again later."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.locked_webdav]
+text = "The WebDAV server says the file is locked by another app (HTTP 423). Try again later."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.server_error_nextcloud]
+text = "Nextcloud had an internal error (HTTP %{status}). Try again later."
+params = {status = "int"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.server_error_webdav]
+text = "The WebDAV server had an internal error (HTTP %{status}). Try again later."
+params = {status = "int"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.returned_status_nextcloud]
+text = "Nextcloud returned HTTP %{status}."
+params = {status = "int"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.returned_status_webdav]
+text = "The WebDAV server returned HTTP %{status}."
+params = {status = "int"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.quota_nextcloud]
+text = "Nextcloud is out of storage space for this account. Free some space or ask the administrator for more, then select Retry upload."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.quota_webdav]
+text = "The WebDAV server is out of storage space for this account. Free some space or ask the administrator for more, then select Retry upload."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.quota_left_of_total]
+text = "Nextcloud refused the file because this account has %{free} left of its %{total} quota. Free some space or ask the administrator for more, then select Retry upload."
+params = {free = "string", total = "string"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.quota_left]
+text = "Nextcloud refused the file because this account has %{free} left. Free some space or ask the administrator for more, then select Retry upload."
+params = {free = "string"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.quota_used]
+text = "Nextcloud refused the file because this account has used %{used} of its %{total} quota. Free some space or ask the administrator for more, then select Retry upload."
+params = {used = "string", total = "string"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.not_nextcloud]
+text = "%{server} doesn't look like a Nextcloud server. Check Server and enter the address you open Nextcloud at in a browser."
+params = {server = "string"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.share_missing_no_answer]
+text = "The upload worked, but Nextcloud didn't create a share link (no answer). Select Test upload and link to try again."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.share_missing_private]
+text = "The upload worked, but Nextcloud didn't create a share link (private). Select Test upload and link to try again."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.share_missing_changed]
+text = "The upload worked, but Nextcloud didn't create a share link (changed). Select Test upload and link to try again."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.share_missing_unknown]
+text = "The upload worked, but Nextcloud didn't create a share link (unknown). Select Test upload and link to try again."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.share_missing_failed]
+text = "The upload worked, but Nextcloud didn't create a share link (failed). Select Test upload and link to try again."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.share_missing_status]
+text = "The upload worked, but Nextcloud didn't create a share link (%{status}). Select Test upload and link to try again."
+params = {status = "code"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.test_file_left_unknown]
+text = "The test file %{name} was left on the server (unknown). Delete it there."
+params = {name = "string"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.test_file_left_changed]
+text = "The test file %{name} was left on the server (changed). Delete it there."
+params = {name = "string"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.test_file_left_failed]
+text = "The test file %{name} was left on the server (failed). Delete it there."
+params = {name = "string"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.test_file_left_status]
+text = "The test file %{name} was left on the server (%{status}). Delete it there."
+params = {name = "string", status = "code"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.folder_missing]
+text = "The folder %{address} doesn't exist on the WebDAV server. Create it on the server, or select Create folder."
+params = {address = "string"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.unreadable_check_name_nextcloud]
+text = "Nextcloud returned an unreadable response while checking the file name."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.unreadable_check_name_webdav]
+text = "The WebDAV server returned an unreadable response while checking the file name."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.no_etag_nextcloud]
+text = "Nextcloud didn't return an ETag for this upload, so put.gd can't verify whether the file is still unchanged."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.no_etag_webdav]
+text = "The WebDAV server didn't return an ETag for this upload, so put.gd can't verify whether the file is still unchanged."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.unreadable_nextcloud]
+text = "Nextcloud returned an unreadable response."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.unreadable_webdav]
+text = "The WebDAV server returned an unreadable response."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.no_usable_etag_nextcloud]
+text = "Nextcloud gave no usable ETag for this upload, so put.gd can't delete it without risking another file."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.no_usable_etag_webdav]
+text = "The WebDAV server gave no usable ETag for this upload, so put.gd can't delete it without risking another file."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.share_expiry_days]
+one = "This server makes every public link expire after %{days} day. Links created by put.gd will follow that limit."
+other = "This server makes every public link expire after %{days} days. Links created by put.gd will follow that limit."
+count = "days"
+params = {days = "int"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.test_link_failed]
+text = "The upload worked, but the link didn't open: %{reason}."
+params = {reason = "string"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.test_link_status_nextcloud]
+text = "The upload worked, but the link didn't open (HTTP %{status}). Check the server's sharing settings."
+params = {status = "int"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.test_link_status_webdav]
+text = "The upload worked, but the link didn't open (HTTP %{status}). Set Link address to where these files are served publicly, or allow public reading on the server."
+params = {status = "int"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.test_file_kept]
+text = "Left the test file %{name} on the server because put.gd couldn't confirm its ETag. Delete it on the server."
+params = {name = "string"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.a_nextcloud_webdav_destination]
+text = "Not a Nextcloud or WebDAV destination"
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.app_password_belongs_to_a]
+text = "This app password belongs to a different Nextcloud account or address. Select Sign in again… to reconnect."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.cancelled_requests_already_sent_to]
+text = "Cancelled. Requests already sent to the server may still have taken effect."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.couldnt_check_whether_the_server]
+text = "Couldn't check whether the server honors If-Match on delete (HTTP %{status})."
+params = {status = "int"}
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.couldnt_read_nextclouds_list_of]
+text = "Couldn't read Nextcloud's list of shares for this file."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.couldnt_read_nextclouds_reply_about]
+text = "Couldn't read Nextcloud's reply about the recorded share link."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.couldnt_remove_the_unfinished_upload]
+text = "Couldn't remove the unfinished upload parts from Nextcloud. They will stay in Nextcloud's upload folder until its own cleanup removes them."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.enter_the_nextcloud_server_address]
+text = "Enter the Nextcloud Server address first."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.enter_the_webdav_folder_address]
+text = "Enter the WebDAV Folder address first."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.enter_the_webdav_user_password]
+text = "Enter the WebDAV User and Password first."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.folder_address_points_to_a]
+text = "Folder address points to a file, not a folder. Enter a folder URL ending with /."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.is_a_nextcloud_server_change]
+text = "This is a Nextcloud server. Change Storage service to Nextcloud to use browser sign-in and share links."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.links_are_turned_off_on]
+text = "Public links are turned off on this Nextcloud server, so put.gd can't make a link. Ask the administrator to allow sharing with public links."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.nextcloud_created_a_share_without]
+text = "Nextcloud created a share without returning a link token. Check the file's shares in Nextcloud."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.nextcloud_didnt_report_files_id]
+text = "Nextcloud didn't report this file's ID, so put.gd didn't create a share link."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.nextcloud_didnt_the_expected_share]
+text = "Nextcloud didn't return the expected share link record."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.nextcloud_finished_sign_in_a]
+text = "Nextcloud finished sign-in for a different address. Enter that address in Server, or ask the administrator to fix overwrite.cli.url."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.nextcloud_finished_sign_in_without]
+text = "Nextcloud finished sign-in without returning an app password. Select Sign in… to try again."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.nextcloud_has_more_than_one]
+text = "Nextcloud has more than one link with this upload's label, so put.gd can't tell which one it created."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.nextcloud_lists_a_link_to]
+text = "Nextcloud lists a link to this file without its token, so put.gd can't tell whether its own link is still there."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.nextcloud_made_a_link_put]
+text = "Nextcloud made a link put.gd didn't ask for (not a public read-only link of this file), so put.gd removed it."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.nextcloud_rejected_the_saved_app]
+text = "Nextcloud rejected the saved app password (it may have been revoked). Select Sign in again… to reconnect."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.nextcloud_returned_a_different_address]
+text = "Nextcloud returned a different address for sign-in. Its overwrite.cli.url or trusted proxy settings may be wrong. Enter the address Nextcloud uses, or ask the administrator."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.nextcloud_server_a_password_on]
+text = "This Nextcloud server requires a password on every public link, which put.gd doesn't set. Ask the administrator to stop enforcing link passwords, or use another destination."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.plain_http_addresses_on_other]
+text = "Plain http:// addresses on other computers require Allow plain HTTP for this destination."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.plain_http_is_allowed_destination]
+text = "plain HTTP is not allowed for this destination"
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.plain_webdav_links_come_from]
+text = "Plain WebDAV links come from the link address; there is no share step"
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.server_doesnt_support_nextcloud_browser]
+text = "This server doesn't support Nextcloud browser sign-in (Login Flow v2). Create an app password in Nextcloud's security settings, then select Use an app password instead."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.sign_in_to_nextcloud_first]
+text = "Sign in to Nextcloud first."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.sign_in_wasnt_finished_in]
+text = "Sign-in wasn't finished in the browser in time. Select Sign in… to try again."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.signing_in_over_plain_http]
+text = "Signing in over plain http:// to another computer requires Allow plain HTTP for this destination."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.the_file_name_is_empty]
+text = "The file name is empty, too long, or contains a /."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.the_link_leads_to_an]
+text = "the link leads to an address put.gd doesn't open"
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.the_link_redirects_to_an]
+text = "the link redirects to an address put.gd doesn't follow"
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.the_nextcloud_folder_disappeared_during]
+text = "The Nextcloud folder disappeared during the upload. Select Retry upload to recreate it and try again."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.the_recorded_share_no_longer]
+text = "The recorded share no longer matches this file or its saved link. put.gd won't use or revoke it."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.the_server_didnt_a_strong]
+text = "The server didn't return a strong ETag for uploaded files, so deleting uploads from History isn't available for this destination."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.the_server_doesnt_refuse_a]
+text = "The server doesn't refuse a second upload to the same name (If-None-Match). put.gd checks names first, but two uploads of the same name at the same moment could replace each other."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.the_server_ignored_match_deleted]
+text = "The server ignored If-Match and deleted the test file even though its ETag didn't match. A file replaced on the server after upload could still be deleted from History."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.the_upload_worked_but_the]
+text = "The upload worked, but the share link opened a web page (likely a sign-in page) instead of the file. Check the server's sharing settings."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.the_upload_worked_but_the_2]
+text = "The upload worked, but the link opened a web page (likely a sign-in page) instead of the file. Set Link address to where these files are served publicly."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.the_webdav_server_cant_create]
+text = "The WebDAV server can't create this folder because the folder above it doesn't exist. Create the folders above it first."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.the_webdav_server_rejected_the]
+text = "The WebDAV server rejected the User or Password. Check both, then select Save to keychain or Use for this session."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.these_credentials_were_saved_a]
+text = "These credentials were saved for a different address. Enter them again and select Save to keychain or Use for this session."
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.unknown_sharing_action]
+text = "Unknown sharing action"
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.dav_worker_main.unsupported_webdav_worker_method]
+text = "Unsupported WebDAV worker method"
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.transport.could_connect_in_time]
+text = "could not connect in time"
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.transport.no_reply_in_time]
+text = "no reply in time"
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+
+[storage.transport.the_transfer_stalled]
+text = "the transfer stalled"
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."
