@@ -43,7 +43,13 @@ struct HelperSession {
  QString path,nonce=QUuid::createUuid().toString(QUuid::WithoutBraces),failure;
  QFile artifact;QProcess process;CaptureControl control{process};QProcessEnvironment environment=QProcessEnvironment::systemEnvironment();
  bool ready=false;int results=0,cancellations=0,errors=0,handoffs=0,cursorImages=0;bool observe=false;QJsonObject result,cursorImage;
- ~HelperSession(){if(process.state()!=QProcess::NotRunning){process.kill();process.waitForFinished(2000);}}
+ // A failed check shows how the helper ended and what it wrote to stderr, such as a
+ // sanitizer report: an exit code alone says nothing about why it is not 0.
+ ~HelperSession(){
+  if(process.state()!=QProcess::NotRunning){process.kill();process.waitForFinished(2000);}
+  if(QTest::currentTestFailed())qWarning().noquote()<<QStringLiteral("capture helper ended (%1, exit code %2); its stderr:\n%3")
+   .arg(process.exitStatus()==QProcess::NormalExit?"normal exit":"crashed or killed").arg(process.exitCode()).arg(QString::fromLocal8Bit(process.readAllStandardError()));
+ }
  QJsonObject command(const QString& cursor="0")const{return {{"nonce",nonce},{"generation","1"},{"cursor",cursor}};}
  QJsonObject preview(const QString& cursor="0",const QString& hold="0")const{auto frame=command(cursor);frame["hold"]=hold;return frame;}
  QJsonObject envelope()const{return {{"nonce",nonce},{"generation","1"}};}
