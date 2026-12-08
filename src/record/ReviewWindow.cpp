@@ -1366,7 +1366,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     });
     // Encrypting decides which destinations could take this upload instead.
     // A change of the toggle is the user's choice from now on, over a refused request's own.
-    connect(encrypt_, &QPushButton::toggled, this, [this] { refreshFooter(); });
+    connect(encrypt_, &QPushButton::toggled, this, [this] { encryptMismatch_ = false; refreshFooter(); });
     actionRow->addWidget(encrypt_);
     actionRow->addWidget(upload_);
     for (auto* button : std::initializer_list<QWidget*>{format_, cancel_, save_, destinationChoice_, destinationMenu_, encrypt_, upload_}) {
@@ -2529,6 +2529,9 @@ void ReviewWindow::reopen(const QString& error, bool retry, const QJsonObject& e
         // can't judge the refused upload: the resident's refusal says it, with the destinations that would take it.
         if (encrypt_ && exported.value("encrypt").isBool() && exported.value("encrypt").toBool() != encrypt_->isChecked()) {
             exportedSize_ = {};
+            // Nor does the window offer its own unencrypted warning or destination for it, until the user changes
+            // Encrypt or the destination.
+            encryptMismatch_ = true;
             refreshAll();
             if (!error.isEmpty()) showError(error, retry);
             return;
@@ -2764,6 +2767,8 @@ bool ReviewWindow::splitRefused(const UploadChoice& choice) const {
     return forms.known() && size && size->bytes > forms.inlineLimit && !destinationrules::servesSplit(choice.rules);
 }
 Error ReviewWindow::uploadProblem(const UploadChoice& choice) const {
+    // A refused encrypted upload the toggle can't show (reopen): the resident's message says it.
+    if (encryptMismatch_) return {};
     const auto size = uploadSize();
     // Encrypted (#2405), what goes out is a page, not the clip: the page, and the data file beside it over the
     // inline limit, at their largest (the resident sends their frames). An estimate only warns, as below.
@@ -3312,6 +3317,7 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
             if (auto problem = uploadProblem(*found)) return {problem.code, problem.message, problem.details};
         }
         chosenProfile_ = own ? QString() : id;
+        encryptMismatch_ = false;
         refreshAll();
         return done();
     }
