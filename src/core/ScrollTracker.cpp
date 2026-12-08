@@ -5178,10 +5178,13 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
             own += std::llabs(v);
           }
         }
-        // The place's pattern changed for real, towards the pattern a step
-        // away: twice as close to that as to what was here, and within a
-        // third of the patch's own contrast.
-        if (likeWas < static_cast<long long>(kStaticLook) * (2 * reach + 1) * n || 2 * likeSrc > likeWas || 3 * likeSrc > own) continue;
+        // The patch has a pattern of its own (where text went from a box, the
+        // plain patch left matches every other plain patch and says nothing),
+        // and the place's pattern changed for real, towards the pattern a
+        // step away: twice as close to that as to what was here, and within
+        // a third of the patch's own contrast.
+        const long long real = static_cast<long long>(kStaticLook) * (2 * reach + 1) * n;
+        if (own < real || likeWas < real || 2 * likeSrc > likeWas || 3 * likeSrc > own) continue;
         // And the likeness must belong to that step: a few rows higher or
         // lower the frame before must look half as much like it, at most. The
         // upright edge of a box, the stem of a letter and a plain patch look
