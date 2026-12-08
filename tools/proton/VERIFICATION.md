@@ -28,6 +28,13 @@ separate run. These rules are what the tests below hold the transport to:
   still report `proton_account_busy`. In the ordinary case it does not. Another
   process (a second resident, `proton_latency_probe`) can still get
   `proton_account_busy` while a helper is kept;
+- a request never reports `proton_account_busy`, and never starts a helper,
+  while this provider has a helper for that account waiting: after its wait for
+  retiring helpers, and again when the account lock is busy, it looks for one
+  (an action invoked meanwhile may have started one ahead) and takes it as any
+  waiting helper is taken. With none there after a busy lock it waits for this
+  provider's retiring helpers once more and makes one more start; only a second
+  busy lock is reported. At most two starts;
 - a helper that took more than 2.5 seconds (`KeptSlowMs`) to answer a name
   check, link request, `stat` or `reconcile` sent through a session is neither
   kept nor passed on: it is retired when that session ends, and the next action,
@@ -100,6 +107,39 @@ share just under the threshold, a new helper's slow first answer) pass there
 too; the slow-upload and first-answer rows failed against a provider that
 counted uploads and first answers. The six rows passed 200 of 200 runs in a
 loop and 50 of 50 pinned to one CPU beside a busy loop.
+
+**A request never finds the account busy while a helper of its own waits.**
+Review of 4522a2e9a found this ordering: an operation's helper is retired for
+being slow instead of passed to the operation waiting for the account; that
+operation's request waits for it to end; once it has, another action is
+invoked and starts a helper ahead, which takes the account's lock; the waiting
+request then went straight to `start()`, waited two seconds for that lock and
+reported `proton_account_busy`, with a good helper of the same provider in the
+waiting set. The same ordering followed any wait for a retiring helper (a late
+re-warm, an expired kept helper). The request now looks in the waiting set
+again after its wait and after a busy lock, and makes a second start after a
+second wait (the rule above). Tested on aurora-amd's `putgd-build` Toolbx
+(Fedora 45, Qt 6.11.2, dev preset): `proton_transport` (45 cases with init and
+cleanup; seven new rows, a test-only hook on the request's thread where its wait
+ends and just before it starts a helper, and the synthetic peer able to delay
+its exit after its input closes), `proton_contract`, `operations_contract`,
+`edit_operations_integration` and the full `ctest --preset dev` (182 of 182
+passed); the CI contract groups (proton, lab, observer, evidence, release,
+surface) passed on k72. The three rows for the ordering (an action invoked when
+the wait ends, one invoked just before the start, one invoked and ended unused
+before the start) each failed with `proton_account_busy` on 400bb8810 given only
+the hook; with the fix the request takes the helper started ahead, or waits for
+the unused one and starts its own, and a watcher polling every 2 ms saw at most
+one helper of the account running. A request waiting on a retirement that is
+cancelled, or whose provider shuts down, returns cancelled within 0.5 seconds,
+starts nothing and no longer hurries the retiring helper (two rows; they pass on
+400bb8810 too). With the account's lock held from outside, an upload reports
+`proton_account_busy` after two lock waits, about 4.0 seconds with Qt 6.11. New
+rows for a slow `stat` and a slow `reconcile` each fail when those two methods
+are taken out of the slow rule. The new rows passed 200 of 200 runs in a loop,
+100 on aurora-amd and 100 on m74 (Linux Mint 22.3, Qt 6.4.2, the test target
+rebuilt from the same sources), and 50 of 50 on m74 pinned to one CPU beside a
+busy loop.
 
 **Live resident run (2026-12-08, d69).** Debian 13, native Plasma Wayland, 4
 CPUs, the lab account through the real resident. Three variants were built from
@@ -179,14 +219,18 @@ the other two. Their share requests took 3303.6, 7180.0 and 12192.2 ms where
 about 1.0 s is normal (the largest normal share in the run was 1446.0 ms), after
 ordinary warm-ups of 1195, 211 and 215 ms; invoke to link for the second and
 third was 8567.1 and 15293.7 ms against 3012.1 and 4928.6 ms for BASE in the
-same round, whose uploads went through new helpers and were normal. The helper
-reads a file it has just uploaded again after pauses of 0.25, 0.5, 1, 2 and 4
-seconds while the service says it is not there yet, and Proton answers each
-connection from one backend for the connection's life, so a helper whose
-connection sits on a backend that lags behind its own writes stays slow for as
-long as it is kept; before this campaign each upload would have had a new
-helper on a newly chosen connection. That is a kept helper slower than none.
-The cause on Proton's side was not traced.
+same round, whose uploads went through new helpers and were normal. What was
+measured is those times: three uploads through one kept helper with link steps
+of 3.3, 7.2 and 12.2 s. That Proton answers a connection from one backend for
+the connection's life was measured earlier, on 2026-11-11 (recorded below).
+That this session's backend was lagging behind its own writes is an inference,
+not a measurement, drawn from the helper's re-read pauses: it reads a file it
+has just uploaded again after pauses of 0.25, 0.5, 1, 2 and 4 seconds while the
+service says it is not there yet. It was not traced. Before
+this campaign each upload would have had a new helper on a newly chosen
+connection, and here a kept helper was slower than none. The slow rule is a
+heuristic that ends such a helper whatever made it slow; it does not depend on
+that explanation being right.
 
 **Measuring the drained resident with a helper kept.** Every check that samples
 the resident's process family in an idle or settled post-use window assumed
