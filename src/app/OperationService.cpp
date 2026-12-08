@@ -1997,6 +1997,12 @@ Error OperationService::encryptRefusal(const QString& action,const QString& prof
   const auto source=action==Settings::repeatActionName()?QStringLiteral("region"):action;
   if(const auto route=settings_.snapshot().actions.value(source);route.destination=="upload")if(auto refused=imageHostEncryptRefusal(route.profileId))return refused;
   state=encryptStateFor(source);
+  // #2464: a capture asking to encrypt where its destination can never encrypt (Catbox, Proton Drive, SFTP
+  // without a Link address) captures nothing: refused before the selector opens, as a destination rule
+  // ("Upload didn't start"), not a failure. Uploading without encryption is the way on.
+  if(const auto profileId=state.value("profileId").toString();!profileId.isEmpty()&&!state.value("available").toBool())
+   if(const auto reason=encryptUnavailableFor(profileId);!reason.isEmpty())
+    return ruleRefusal({"encrypt_unavailable",reason+QStringLiteral(" Or upload it without encryption."),{{"profileId",profileId}}});
  }
  // #2136: a file manager's encrypted upload where encrypting can't work at all is refused before
  // anything is copied, with the provider's reason and the entry that does work.
