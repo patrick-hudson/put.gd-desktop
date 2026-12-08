@@ -435,6 +435,30 @@ notification server answers, the resident opens a non-error dialog with the same
 didn't start — put.gd", **Choose what happens** and **Close**) instead of dropping the refusal;
 the main window's **Upload files…** always uses that dialog.
 
+The setting is the **Other uploads** card (`OtherUploadsCard`), shown only on a destination that
+takes only some types: in the Imgur panel under **Upload with**, and on a custom uploader's
+page when it takes Images only. Its **Go to** row (accessible name "Other uploads go to", a
+`Ui::choiceBox()`) offers **Don't upload** (the default), each saved destination that takes every
+type and doesn't send its own uploads elsewhere (`OtherUploadsCard::eligible`), a separator, and
+**Add destination…**, which starts the add flow; cancelling it leaves the value as it was, and
+the new destination is chosen only if it is eligible. The line under it says what happens, from
+the type phrase and what the chosen destination can make:
+
+- Don't upload: "Imgur takes PNG, JPEG and GIF files only. An upload holding anything else, or
+  copied text, doesn't start. Encrypted links and albums don't upload either." ("<Name> takes
+  images only." when every image type is taken.)
+- Linked: "Copied text and files Imgur doesn't take, such as WebP or video recordings, go to
+  Files without asking. So do encrypted links and albums. Limits on Files still apply, and
+  images too large for Imgur aren't sent elsewhere." The "such as" clause names the recording
+  formats the destination refuses ("WebP" for .webp, "video recordings" for .mp4 and .webm). The
+  second sentence follows the linked destination: "So do encrypted links and albums.",
+  "Encrypted links and albums don't upload.", "So do encrypted links, but not albums." or "So do
+  albums, but not encrypted links."
+
+Agents drive the card with `ui.imgurDestination` `setOtherUploads` and `addOtherUploads` (MCP
+`drive_imgur_destination`) on any destination that shows it, and `ui.show`
+`{"view":"otherUploads","profileId":…}` opens it focused, as **Choose what happens** does.
+
 `OperationService::routes()` reports every hotkey command in `capabilities.routes` as
 `{available, profileId?, acceptedTypes?, otherUploads?, reason?, reasonCode?}`. It is routing
 information for the surfaces that offer a command, not a promise that an upload succeeds. A
@@ -451,6 +475,69 @@ The tray's Output submenu says it in its read-only summary, right after "All act
 it is. With mixed outputs, one line for each such destination in use: "Imgur: PNG, JPEG and GIF
 only" or "Imgur · other uploads: Files". Under the album rows it shows **Add host for albums…**
 while no destination can show an album, which opens Destinations.
+
+## Imgur
+
+The `imgur` provider (`src/storage/imgur/`) has no API key to use: Imgur gives none out. It uploads
+through imgur.com's own upload page in the user's installed browser, one `putgd-imgur-worker`
+process per request ([imgur.md](../user/imgur.md)).
+
+- **Transport.** Chromium-family browsers are driven over `--remote-debugging-pipe` (the DevTools
+  protocol on fds 3 and 4, NUL-delimited; no port). Firefox is driven over WebDriver BiDi on the
+  loopback port it picks (`--remote-debugging-port=0`, read from its stderr) through a small
+  RFC 6455 client in the worker. The browser starts headless, in its own process group, with
+  `PR_SET_PDEATHSIG`. A guardian child kills the whole group when the worker ends, however it ends.
+  The group is killed while its first process is still unreaped, so its ID can't have been reused.
+- **Page.** A preload hook reports each call Imgur's page makes to `/3/album`, `/3/upload/checkcaptcha`
+  and `/3/upload`, as it starts and with its answer. Every request outside Imgur's https hosts is
+  refused (reCAPTCHA's hosts only in a visible window; none in the sign-in window, where a person
+  may use Google or Apple). Before the file goes into `#file-input`, the page's origin is checked.
+- **Outcome.** From the moment the file is handed over, the upload is unknown unless the page says
+  for sure that nothing was sent: an album refused, a check asked for before the upload call
+  started, the anonymous size dialog, the type toast. The receipt takes only a link that
+  `imgur::acceptedLink` accepts, whose id matches the reported image, with the image's and the
+  album's delete keys and the client ID the page used. A check goes to a visible window on the same
+  profile (allow-list on, reCAPTCHA allowed), and the same upload continues there. A signed-in profile
+  that isn't signed in opens a visible sign-in window with no allow-list; once Imgur says it's signed
+  in, that window closes and the upload resumes in a new background session on the same profile, with
+  the allow-list on (a check there goes to a separate check window). Albums the unfinished attempts
+  made are deleted.
+- **Deletion.** Imgur's own delete calls run inside its page for the image and the album. The image
+  counts as deleted on Imgur's `success: true`, a 404, or its link redirecting to Imgur's removed image.
+  A lost answer leaves it unknown. An album that isn't confirmed leaves a retryable
+  `image_deleted` phase.
+- **Keys.** `deletehash` and `albumDeletehash` stay in History's store. `StorageReceipt::withoutDeleteKeys`
+  replaces them with `[redacted]` in every session reply (`LocalServer::response`), and
+  `Operation::publicJson` does the same for observations.
+- **Capabilities.** `acceptedTypes` png, apng, jpg, jpeg, gif; `maximumObjectBytes` is the GIF limit
+  (200 or 400 MiB), and each still type has its own 20 or 50 MiB. `encryptUnavailable` and
+  `pageUnavailable` are set, so [Other uploads go to](#other-uploads-go-to) applies.
+- **Browsers.** `imgur::detect` puts the desktop's default browser first when put.gd can drive
+  it (`imgur::defaultBrowser`): the first valid, installed application that `[Default
+  Applications]` names for `x-scheme-handler/https`, then `http`, reading `mimeapps.list` files
+  in XDG order with the desktop's own `<desktop>-mimeapps.list` first. With no valid default,
+  Automatic uses the usual order. A default that is Firefox from Flathub resolves to that
+  Flatpak. It then looks on `PATH` for Chromium, Chrome, Brave, Edge, Vivaldi, then Firefox and
+  Firefox ESR. When the browser Automatic picked won't start, the worker tries the next one. Every
+  browser runs with put.gd's own profile, never the user's. A distribution wrapper script that only execs a Snap (Ubuntu's
+  `/usr/bin/firefox` and `/usr/bin/chromium-browser`) is resolved to that Snap
+  (`imgur::snapBehindWrapper`), on `PATH` and as a chosen program path alike. A Flatpak export
+  found on `PATH` is skipped. Firefox from Flathub (`org.mozilla.firefox`) comes last: put.gd
+  asks `flatpak info` for its installation and `flatpak info --show-permissions` for network
+  access (BiDi's loopback port is reachable from the sandbox only with it), and starts it with
+  `flatpak run --user`, `--system` or `--installation=<name>`. A chosen `…/exports/bin/<id>`
+  launcher is accepted only for that Firefox. Chromium-family Flatpaks are not supported yet.
+- **Folders.** A Snap's profile and staged files live under `~/snap/<snap>/common/putgd/`, a
+  Flatpak Firefox's under `~/.var/app/org.mozilla.firefox/putgd/`, and any other browser's
+  signed-in profile under `<data home>/putgd/imgur/<profile id>/<browser kind>`, each 0700. A
+  `putgd` folder that is a link is refused. Sign out (`signOut`) deletes every sign-in folder for
+  the destination, whichever browser made it and whether or not it is still installed, and never
+  deletes through a link: a folder that is one fails sign-out with `imgur_browser_profile_denied`
+  and is named.
+- **No browser.** An upload's `imgur_browser_missing` carries `details.handoff`; Check browser's doesn't, and opens nothing. `OperationService::handOff`
+  copies the image and emits `browserHandoff`, and the resident opens imgur.com/upload.
+- **Lab only.** `PUTGD_IMGUR_FORCE_CHALLENGE=1` sends a headless attempt to the visible window
+  before anything is handed over, for live acceptance of that path. Production never sets it.
 
 ## SFTP
 
