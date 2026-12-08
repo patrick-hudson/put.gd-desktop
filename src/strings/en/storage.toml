@@ -5117,3 +5117,294 @@ context = "Message text from src/storage/sftp/SftpProvider.cpp."
 text = "The server sent an invalid SFTP packet length (%{length})."
 params = {length = "int"}
 context = "Message text from src/storage/sftp/SftpWire.cpp."
+
+[storage.sftp_ssh.config_unreadable]
+text = "ssh couldn't read your SSH settings for this server. Run ssh -G %{alias} in a terminal to see what it says."
+params = {alias = "code"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.connects_key_jump]
+text = "Connects to %{address} as %{user} with key %{key} through a jump host"
+params = {address = "code", user = "string", key = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.connects_key_proxy]
+text = "Connects to %{address} as %{user} with key %{key} through a proxy command"
+params = {address = "code", user = "string", key = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.connects_key]
+text = "Connects to %{address} as %{user} with key %{key}"
+params = {address = "code", user = "string", key = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.connects_key_agent_jump]
+text = "Connects to %{address} as %{user} with key %{key} (agent) through a jump host"
+params = {address = "code", user = "string", key = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.connects_key_agent_proxy]
+text = "Connects to %{address} as %{user} with key %{key} (agent) through a proxy command"
+params = {address = "code", user = "string", key = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.connects_key_agent]
+text = "Connects to %{address} as %{user} with key %{key} (agent)"
+params = {address = "code", user = "string", key = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.connects_agent_jump]
+text = "Connects to %{address} as %{user} with the agent's keys through a jump host"
+params = {address = "code", user = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.connects_agent_proxy]
+text = "Connects to %{address} as %{user} with the agent's keys through a proxy command"
+params = {address = "code", user = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.connects_agent]
+text = "Connects to %{address} as %{user} with the agent's keys"
+params = {address = "code", user = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.connects_password_jump]
+text = "Connects to %{address} as %{user} with a password through a jump host"
+params = {address = "code", user = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.connects_password_proxy]
+text = "Connects to %{address} as %{user} with a password through a proxy command"
+params = {address = "code", user = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.connects_password]
+text = "Connects to %{address} as %{user} with a password"
+params = {address = "code", user = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.connects_no_key_jump]
+text = "Connects to %{address} as %{user} with no key: no SSH agent or key file was found through a jump host"
+params = {address = "code", user = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.connects_no_key_proxy]
+text = "Connects to %{address} as %{user} with no key: no SSH agent or key file was found through a proxy command"
+params = {address = "code", user = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.connects_no_key]
+text = "Connects to %{address} as %{user} with no key: no SSH agent or key file was found"
+params = {address = "code", user = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.known_hosts_unreadable]
+text = "put.gd can't read the known_hosts file %{file}."
+params = {file = "path"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.known_hosts_not_regular]
+text = "Can't read the known_hosts file %{file} because it isn't a readable regular file."
+params = {file = "path"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.known_hosts_unchecked]
+text = "put.gd couldn't check the known_hosts file %{file} with ssh-keygen."
+params = {file = "path"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.pin_file_refused]
+text = "put.gd won't use its known_hosts file %{file}: %{why}"
+params = {file = "path", why = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.host_key_mismatch]
+text = "The server's host key no longer matches the one in %{file}. That can mean someone is intercepting the connection. If your server's admin replaced the key, remove the old one with ssh-keygen -R %{token} and test again."
+params = {file = "path", token = "code"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.host_not_found]
+text = "ssh couldn't find the server %{host}. Check its name, or the Host alias in ~/.ssh/config."
+params = {host = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.key_too_open]
+text = "ssh refused your key %{key} because other users can read it. Make it private (chmod 600 on the file), then test again."
+params = {key = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.passphrase_needed]
+text = "Your key %{key} needs its passphrase. Enter it in Key passphrase, or add the key to your SSH agent."
+params = {key = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.password_asked]
+text = "The server asked %{user} for a password and refused the keys put.gd offered. Enter the password in Password, or add your key to the server."
+params = {user = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.key_refused_passphrase]
+text = "The server refused to sign in %{user} with the key %{key}. Check the Key passphrase, the user name, and that the key's public half is in that user's ~/.ssh/authorized_keys on the server."
+params = {user = "string", key = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.key_refused]
+text = "The server refused to sign in %{user} with the key %{key}. Check the user name, and that the key's public half is in that user's ~/.ssh/authorized_keys on the server."
+params = {user = "string", key = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.no_credentials]
+text = "The server refused to sign in %{user}. No SSH agent, SSH key, or Password is set. Start ssh-agent with your key, select an SSH key, or enter a Password."
+params = {user = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.password_refused]
+text = "The server refused to sign in %{user} with the password put.gd sent. Check User and Password."
+params = {user = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.keys_refused]
+text = "The server refused to sign in %{user} with the keys put.gd offered. Check User and make sure the server accepts your key."
+params = {user = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.ssh_stopped]
+text = "ssh stopped before SFTP started (exit status %{exit_code}). Run ssh -v %{alias} in a terminal to see why."
+params = {exit_code = "int", alias = "code"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.ssh_ended_before_key]
+text = "ssh ended before the server sent its host key. Run ssh -v %{alias} in a terminal to see why."
+params = {alias = "code"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.pin_file_unwritten]
+text = "put.gd couldn't update its known_hosts file %{file}: %{why}"
+params = {file = "path", why = "string"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.cant_check_known_hosts_files]
+text = "Can't check known_hosts files because ssh-keygen isn't installed."
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.could_create_the_askpass_folder]
+text = "could not create the askpass folder"
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.could_open_the_askpass_socket]
+text = "could not open the askpass socket"
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.couldnt_create_a_temporary_file]
+text = "Couldn't create a temporary file for the host key. Check free disk space and permissions in your temp folder."
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.couldnt_parse_the_servers_host]
+text = "Couldn't parse the server's host key line."
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.it_cant_be_checked]
+text = "it can't be checked"
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.it_cant_be_locked]
+text = "it can't be locked"
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.it_cant_be_read]
+text = "it can't be read"
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.it_cant_be_written]
+text = "it can't be written"
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.it_changed_it_was_read]
+text = "it changed while it was read"
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.it_didnt_end_up_as]
+text = "it didn't end up as a private file"
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.it_is_larger_than_16]
+text = "it is larger than 16 MB"
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.it_isnt_a_regular_file]
+text = "it isn't a private regular file of yours"
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.it_isnt_a_regular_file_2]
+text = "it isn't a regular file"
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.its_folder_cant_be_made]
+text = "its folder can't be made"
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.its_folder_cant_be_made_2]
+text = "its folder can't be made private"
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.its_folder_isnt_a_folder]
+text = "its folder isn't a private folder of yours"
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.its_folder_isnt_a_folder_2]
+text = "its folder isn't a folder of yours"
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.put_gd_doesnt_know_servers]
+text = "put.gd doesn't know this server's host key yet. Test this destination in Destinations to see the key, and select Trust key only if it matches your server's."
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.put_gd_uploads_over_sftp]
+text = "put.gd uploads over SFTP with your OpenSSH client, and ssh isn't installed. Install it (openssh-client on Debian, Ubuntu and Mint, openssh-clients on Fedora, openssh on Arch), then test again."
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.put_gds_known_hosts_holds]
+text = "put.gd's known_hosts holds another key for this server than the one this destination trusted. Test again and compare the keys."
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.ssh_asked_a_keys_passphrase]
+text = "ssh asked for a key's passphrase, but two of your key files share the first 100 bytes of their path, which is all ssh shows, so put.gd didn't answer. Give one key a shorter path, or add it to your SSH agent."
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.ssh_timed_out_reading_your]
+text = "ssh timed out while reading your SSH settings. Try again."
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.the_askpass_socket_path_is]
+text = "the askpass socket path is too long"
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.the_server_asks_keyboard_interactive]
+text = "The server asks for keyboard-interactive sign-in (a one-time code, or a password typed into its own prompt), which put.gd can't answer. Sign in with a key or your SSH agent, or ask the server's admin to allow password authentication."
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.the_server_didnt_respond_on]
+text = "The server didn't respond on port %{port}. Check Server and your network."
+params = {port = "int"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.the_server_has_no_sftp]
+text = "The server has no SFTP service for this account. Ask its admin to enable the sftp subsystem. If your shell prints text on startup (for example in .bashrc), print it only in interactive shells so it doesn't break SFTP."
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.the_server_no_longer_holds]
+text = "The server no longer holds the host key it had when this file was uploaded, so put.gd won't check or delete the file there."
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.the_server_refused_the_connection]
+text = "The server refused the connection on port %{port}. Check Server and make sure its SSH service is running."
+params = {port = "int"}
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.the_servers_host_key_changed]
+text = "The server's host key changed since you trusted it in put.gd. Ask your server's admin whether it was replaced. Only select Trust new key in Destinations if they confirm it."
+context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_ssh.your_ssh_settings_name_a]
+text = "Your SSH settings name a known_hosts file with a token put.gd can't expand, so it can't tell which keys you trust."
+context = "Message text from src/storage/sftp/SftpSsh.cpp."

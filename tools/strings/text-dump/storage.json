@@ -745,6 +745,37 @@
   "storage.sftp_provider.the_sftp_request_failed": "The SFTP request failed",
   "storage.sftp_provider.the_sftp_upload_failed": "The SFTP upload failed",
   "storage.sftp_provider.uploads_record_lacks_the_server": "This upload's record lacks the server identity and file details put.gd checks before deleting it.",
+  "storage.sftp_ssh.cant_check_known_hosts_files": "Can't check known_hosts files because ssh-keygen isn't installed.",
+  "storage.sftp_ssh.could_create_the_askpass_folder": "could not create the askpass folder",
+  "storage.sftp_ssh.could_open_the_askpass_socket": "could not open the askpass socket",
+  "storage.sftp_ssh.couldnt_create_a_temporary_file": "Couldn't create a temporary file for the host key. Check free disk space and permissions in your temp folder.",
+  "storage.sftp_ssh.couldnt_parse_the_servers_host": "Couldn't parse the server's host key line.",
+  "storage.sftp_ssh.it_cant_be_checked": "it can't be checked",
+  "storage.sftp_ssh.it_cant_be_locked": "it can't be locked",
+  "storage.sftp_ssh.it_cant_be_read": "it can't be read",
+  "storage.sftp_ssh.it_cant_be_written": "it can't be written",
+  "storage.sftp_ssh.it_changed_it_was_read": "it changed while it was read",
+  "storage.sftp_ssh.it_didnt_end_up_as": "it didn't end up as a private file",
+  "storage.sftp_ssh.it_is_larger_than_16": "it is larger than 16 MB",
+  "storage.sftp_ssh.it_isnt_a_regular_file": "it isn't a private regular file of yours",
+  "storage.sftp_ssh.it_isnt_a_regular_file_2": "it isn't a regular file",
+  "storage.sftp_ssh.its_folder_cant_be_made": "its folder can't be made",
+  "storage.sftp_ssh.its_folder_cant_be_made_2": "its folder can't be made private",
+  "storage.sftp_ssh.its_folder_isnt_a_folder": "its folder isn't a private folder of yours",
+  "storage.sftp_ssh.its_folder_isnt_a_folder_2": "its folder isn't a folder of yours",
+  "storage.sftp_ssh.put_gd_doesnt_know_servers": "put.gd doesn't know this server's host key yet. Test this destination in Destinations to see the key, and select Trust key only if it matches your server's.",
+  "storage.sftp_ssh.put_gd_uploads_over_sftp": "put.gd uploads over SFTP with your OpenSSH client, and ssh isn't installed. Install it (openssh-client on Debian, Ubuntu and Mint, openssh-clients on Fedora, openssh on Arch), then test again.",
+  "storage.sftp_ssh.put_gds_known_hosts_holds": "put.gd's known_hosts holds another key for this server than the one this destination trusted. Test again and compare the keys.",
+  "storage.sftp_ssh.ssh_asked_a_keys_passphrase": "ssh asked for a key's passphrase, but two of your key files share the first 100 bytes of their path, which is all ssh shows, so put.gd didn't answer. Give one key a shorter path, or add it to your SSH agent.",
+  "storage.sftp_ssh.ssh_timed_out_reading_your": "ssh timed out while reading your SSH settings. Try again.",
+  "storage.sftp_ssh.the_askpass_socket_path_is": "the askpass socket path is too long",
+  "storage.sftp_ssh.the_server_asks_keyboard_interactive": "The server asks for keyboard-interactive sign-in (a one-time code, or a password typed into its own prompt), which put.gd can't answer. Sign in with a key or your SSH agent, or ask the server's admin to allow password authentication.",
+  "storage.sftp_ssh.the_server_didnt_respond_on": "The server didn't respond on port %{port}. Check Server and your network.",
+  "storage.sftp_ssh.the_server_has_no_sftp": "The server has no SFTP service for this account. Ask its admin to enable the sftp subsystem. If your shell prints text on startup (for example in .bashrc), print it only in interactive shells so it doesn't break SFTP.",
+  "storage.sftp_ssh.the_server_no_longer_holds": "The server no longer holds the host key it had when this file was uploaded, so put.gd won't check or delete the file there.",
+  "storage.sftp_ssh.the_server_refused_the_connection": "The server refused the connection on port %{port}. Check Server and make sure its SSH service is running.",
+  "storage.sftp_ssh.the_servers_host_key_changed": "The server's host key changed since you trusted it in put.gd. Ask your server's admin whether it was replaced. Only select Trust new key in Destinations if they confirm it.",
+  "storage.sftp_ssh.your_ssh_settings_name_a": "Your SSH settings name a known_hosts file with a token put.gd can't expand, so it can't tell which keys you trust.",
   "storage.sftp_wire.the_server_sent_an_invalid": "The server sent an invalid SFTP packet length (%{length}).",
   "storage.transport.connection_refused": "connection refused",
   "storage.transport.could_connect_in_time": "could not connect in time",
@@ -8639,6 +8670,274 @@
    "occurrence": 1,
    "count": 1,
    "id": "storage.sftp_provider.put_gd_quit_the_sftp",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "Can't check known_hosts files because ssh-keygen isn't installed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.cant_check_known_hosts_files",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "Couldn't create a temporary file for the host key. Check free disk space and permissions in your temp folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.couldnt_create_a_temporary_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "Couldn't parse the server's host key line.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.couldnt_parse_the_servers_host",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "The server asks for keyboard-interactive sign-in (a one-time code, or a password typed into its own prompt), which put.gd can't answer. Sign in with a key or your SSH agent, or ask the server's admin to allow password authentication.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.the_server_asks_keyboard_interactive",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "The server didn't respond on port %1. Check Server and your network.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.the_server_didnt_respond_on",
+   "qt": {
+    "port": "%1"
+   }
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "The server has no SFTP service for this account. Ask its admin to enable the sftp subsystem. If your shell prints text on startup (for example in .bashrc), print it only in interactive shells so it doesn't break SFTP.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.the_server_has_no_sftp",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "The server no longer holds the host key it had when this file was uploaded, so put.gd won't check or delete the file there.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.the_server_no_longer_holds",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "The server refused the connection on port %1. Check Server and make sure its SSH service is running.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.the_server_refused_the_connection",
+   "qt": {
+    "port": "%1"
+   }
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "The server's host key changed since you trusted it in put.gd. Ask your server's admin whether it was replaced. Only select Trust new key in Destinations if they confirm it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.the_servers_host_key_changed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "Your SSH settings name a known_hosts file with a token put.gd can't expand, so it can't tell which keys you trust.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.your_ssh_settings_name_a",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "could not create the askpass folder",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.could_create_the_askpass_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "could not open the askpass socket",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.could_open_the_askpass_socket",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "it can't be checked",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.sftp_ssh.it_cant_be_checked",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "it can't be checked",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.sftp_ssh.it_cant_be_checked",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "it can't be locked",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.it_cant_be_locked",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "it can't be read",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.it_cant_be_read",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "it can't be written",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.sftp_ssh.it_cant_be_written",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "it can't be written",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.sftp_ssh.it_cant_be_written",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "it changed while it was read",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.it_changed_it_was_read",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "it didn't end up as a private file",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.it_didnt_end_up_as",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "it is larger than 16 MB",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.it_is_larger_than_16",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "it isn't a private regular file of yours",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.it_isnt_a_regular_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "it isn't a regular file",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.it_isnt_a_regular_file_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "its folder can't be made",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.its_folder_cant_be_made",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "its folder can't be made private",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.its_folder_cant_be_made_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "its folder isn't a folder of yours",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.its_folder_isnt_a_folder_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "its folder isn't a private folder of yours",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.its_folder_isnt_a_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "put.gd doesn't know this server's host key yet. Test this destination in Destinations to see the key, and select Trust key only if it matches your server's.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.put_gd_doesnt_know_servers",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "put.gd uploads over SFTP with your OpenSSH client, and ssh isn't installed. Install it (openssh-client on Debian, Ubuntu and Mint, openssh-clients on Fedora, openssh on Arch), then test again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.put_gd_uploads_over_sftp",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "put.gd's known_hosts holds another key for this server than the one this destination trusted. Test again and compare the keys.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.put_gds_known_hosts_holds",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "ssh asked for a key's passphrase, but two of your key files share the first 100 bytes of their path, which is all ssh shows, so put.gd didn't answer. Give one key a shorter path, or add it to your SSH agent.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.ssh_asked_a_keys_passphrase",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "ssh timed out while reading your SSH settings. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.ssh_timed_out_reading_your",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpSsh.cpp",
+   "text": "the askpass socket path is too long",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_ssh.the_askpass_socket_path_is",
    "qt": {}
   },
   {

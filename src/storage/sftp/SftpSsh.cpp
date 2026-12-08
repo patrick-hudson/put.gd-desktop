@@ -24,6 +24,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <vector>
+#include "putgd/strings/storage.h"
 namespace putgd::sftp {
 namespace {
 QString expandHome(const QString& path, const QProcessEnvironment& env) {
@@ -74,8 +75,7 @@ QProcessEnvironment sshEnvironment() {
 QString sshProgram(const QProcessEnvironment& env) { return host::findProgram("ssh", env); }
 Error sshMissing() {
     return {"ssh_not_installed",
-            "put.gd uploads over SFTP with your OpenSSH client, and ssh isn't installed. Install it (openssh-client on Debian, Ubuntu and Mint, "
-            "openssh-clients on Fedora, openssh on Arch), then test again.",
+            putgd::strings::storage::sftp_ssh::put_gd_uploads_over_sftp(),
             {}};
 }
 QString agentSocket(const QProcessEnvironment& env) {
@@ -117,13 +117,13 @@ Resolved resolve(const QString& ssh, const QProcessEnvironment& env, const QJson
     if (!process.waitForFinished(15000)) {
         process.kill();
         process.waitForFinished(2000);
-        error = {"ssh_failed", "ssh timed out while reading your SSH settings. Try again.", {}};
+        error = {"ssh_failed", putgd::strings::storage::sftp_ssh::ssh_timed_out_reading_your(), {}};
         return resolved;
     }
     const auto address = parseServer(settings["server"].toString());
     resolved.alias = address ? address->host : QString();
     if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
-        error = {"ssh_config_invalid", "ssh couldn't read your SSH settings for this server. Run ssh -G " + resolved.alias + " in a terminal to see what it says.", {}};
+        error = {"ssh_config_invalid", putgd::strings::storage::sftp_ssh::config_unreadable(resolved.alias), {}};
         return resolved;
     }
     QString agentSetting;
@@ -163,15 +163,39 @@ Resolved resolve(const QString& ssh, const QProcessEnvironment& env, const QJson
     return resolved;
 }
 QString resolvedLine(const Resolved& r, bool password) {
-    auto line = "Connects to " + (r.host.contains(':') ? "[" + r.host + "]" : r.host) + (r.port != 22 ? ":" + QString::number(r.port) : QString()) + " as " + r.user;
-    if (!r.chosenKey.isEmpty()) line += " with key " + QFileInfo(r.chosenKey).fileName();
-    else if (!r.identityFiles.isEmpty()) line += " with key " + QFileInfo(r.identityFiles.first()).fileName() + (r.agent ? QStringLiteral(" (agent)") : QString());
-    else if (r.agent) line += QStringLiteral(" with the agent's keys");
-    else if (password) line += QStringLiteral(" with a password");
-    else line += QStringLiteral(" with no key: no SSH agent or key file was found");
-    if (r.proxyKind == QLatin1String("ProxyJump")) line += QStringLiteral(" through a jump host");
-    else if (!r.proxyKind.isEmpty()) line += QStringLiteral(" through a proxy command");
-    return line;
+    const auto address = (r.host.contains(':') ? "[" + r.host + "]" : r.host) + (r.port != 22 ? ":" + QString::number(r.port) : QString());
+    // How ssh signs in, and whether it goes through a jump host or a proxy: one whole sentence each.
+    enum class How { Key, KeyAgent, Agent, Password, NoKey };
+    QString key;
+    How how = How::NoKey;
+    if (!r.chosenKey.isEmpty()) { how = How::Key; key = QFileInfo(r.chosenKey).fileName(); }
+    else if (!r.identityFiles.isEmpty()) { how = r.agent ? How::KeyAgent : How::Key; key = QFileInfo(r.identityFiles.first()).fileName(); }
+    else if (r.agent) how = How::Agent;
+    else if (password) how = How::Password;
+    const bool jump = r.proxyKind == QLatin1String("ProxyJump"), proxy = !jump && !r.proxyKind.isEmpty();
+    switch (how) {
+    case How::Key:
+        return jump ? putgd::strings::storage::sftp_ssh::connects_key_jump(address, r.user, key)
+             : proxy ? putgd::strings::storage::sftp_ssh::connects_key_proxy(address, r.user, key)
+                     : putgd::strings::storage::sftp_ssh::connects_key(address, r.user, key);
+    case How::KeyAgent:
+        return jump ? putgd::strings::storage::sftp_ssh::connects_key_agent_jump(address, r.user, key)
+             : proxy ? putgd::strings::storage::sftp_ssh::connects_key_agent_proxy(address, r.user, key)
+                     : putgd::strings::storage::sftp_ssh::connects_key_agent(address, r.user, key);
+    case How::Agent:
+        return jump ? putgd::strings::storage::sftp_ssh::connects_agent_jump(address, r.user)
+             : proxy ? putgd::strings::storage::sftp_ssh::connects_agent_proxy(address, r.user)
+                     : putgd::strings::storage::sftp_ssh::connects_agent(address, r.user);
+    case How::Password:
+        return jump ? putgd::strings::storage::sftp_ssh::connects_password_jump(address, r.user)
+             : proxy ? putgd::strings::storage::sftp_ssh::connects_password_proxy(address, r.user)
+                     : putgd::strings::storage::sftp_ssh::connects_password(address, r.user);
+    case How::NoKey:
+        return jump ? putgd::strings::storage::sftp_ssh::connects_no_key_jump(address, r.user)
+             : proxy ? putgd::strings::storage::sftp_ssh::connects_no_key_proxy(address, r.user)
+                     : putgd::strings::storage::sftp_ssh::connects_no_key(address, r.user);
+    }
+    return {};
 }
 QJsonObject toJson(const Resolved& r) {
     QJsonArray keys;
@@ -182,17 +206,17 @@ QJsonObject toJson(const Resolved& r) {
 KnownLookup lookupHost(const QStringList& files, const QString& token, const QProcessEnvironment& env) {
     KnownLookup found;
     const auto keygen = host::findProgram("ssh-keygen", env);
-    if (keygen.isEmpty()) { found.error = {"ssh_known_hosts_unreadable", "Can't check known_hosts files because ssh-keygen isn't installed.", {}}; return found; }
+    if (keygen.isEmpty()) { found.error = {"ssh_known_hosts_unreadable", putgd::strings::storage::sftp_ssh::cant_check_known_hosts_files(), {}}; return found; }
     for (const auto& file : files) {
         struct stat info {};
         if (::stat(QFile::encodeName(file).constData(), &info) != 0) {
             if (errno == ENOENT) continue;  // a file that isn't there holds no key
-            found.error = {"ssh_known_hosts_unreadable", "put.gd can't read the known_hosts file " + file + ".", {}};
+            found.error = {"ssh_known_hosts_unreadable", putgd::strings::storage::sftp_ssh::known_hosts_unreadable(file), {}};
             return found;
         }
         // Only a readable regular file can say "no entry"; anything else decides nothing.
         if (!S_ISREG(info.st_mode) || ::access(QFile::encodeName(file).constData(), R_OK) != 0) {
-            found.error = {"ssh_known_hosts_unreadable", "Can't read the known_hosts file " + file + " because it isn't a readable regular file.", {}};
+            found.error = {"ssh_known_hosts_unreadable", putgd::strings::storage::sftp_ssh::known_hosts_not_regular(file), {}};
             return found;
         }
         QProcess lookup;
@@ -203,7 +227,7 @@ KnownLookup lookupHost(const QStringList& files, const QString& token, const QPr
         // 0: found, 1: not found; anything else is a lookup put.gd can't rely on.
         if (!ran || (lookup.exitCode() != 0 && lookup.exitCode() != 1)) {
             if (lookup.state() != QProcess::NotRunning) { lookup.kill(); lookup.waitForFinished(2000); }
-            found.error = {"ssh_known_hosts_unreadable", "put.gd couldn't check the known_hosts file " + file + " with ssh-keygen.", {}};
+            found.error = {"ssh_known_hosts_unreadable", putgd::strings::storage::sftp_ssh::known_hosts_unchecked(file), {}};
             return found;
         }
         if (lookup.exitCode() != 0) continue;
@@ -217,16 +241,16 @@ KnownLookup lookupHost(const QStringList& files, const QString& token, const QPr
     return found;
 }
 KnownLookup userKnownLookup(const Resolved& r, const QProcessEnvironment& env) {
-    if (r.knownHostsUnresolved) return {{}, {}, {"ssh_known_hosts_unreadable", "Your SSH settings name a known_hosts file with a token put.gd can't expand, so it can't tell which keys you trust.", {}}};
+    if (r.knownHostsUnresolved) return {{}, {}, {"ssh_known_hosts_unreadable", putgd::strings::storage::sftp_ssh::your_ssh_settings_name_a(), {}}};
     return lookupHost(r.userKnownHosts + r.globalKnownHosts, r.token(), env);
 }
 Error checkPinFile(const QString& file) {
-    const auto refuse = [&](const QString& why) { return Error{"sftp_known_hosts_failed", "put.gd won't use its known_hosts file " + file + ": " + why, {}}; };
+    const auto refuse = [&](const QString& why) { return Error{"sftp_known_hosts_failed", putgd::strings::storage::sftp_ssh::pin_file_refused(file, why), {}}; };
     struct stat info {};
     const auto folder = QFile::encodeName(QFileInfo(file).absolutePath());
-    if (::lstat(folder.constData(), &info) == 0 && (!S_ISDIR(info.st_mode) || info.st_uid != ::getuid())) return refuse(QStringLiteral("its folder isn't a private folder of yours"));
-    if (::lstat(QFile::encodeName(file).constData(), &info) != 0) return errno == ENOENT ? Error{} : refuse(QStringLiteral("it can't be checked"));
-    if (!S_ISREG(info.st_mode) || info.st_uid != ::getuid() || (info.st_mode & 0777) != 0600) return refuse(QStringLiteral("it isn't a private regular file of yours"));
+    if (::lstat(folder.constData(), &info) == 0 && (!S_ISDIR(info.st_mode) || info.st_uid != ::getuid())) return refuse(putgd::strings::storage::sftp_ssh::its_folder_isnt_a_folder());
+    if (::lstat(QFile::encodeName(file).constData(), &info) != 0) return errno == ENOENT ? Error{} : refuse(putgd::strings::storage::sftp_ssh::it_cant_be_checked());
+    if (!S_ISREG(info.st_mode) || info.st_uid != ::getuid() || (info.st_mode & 0777) != 0600) return refuse(putgd::strings::storage::sftp_ssh::it_isnt_a_regular_file());
     return {};
 }
 QString knownHostsOption(const Resolved& r, const QString& putgdFile, bool userKnows) {
@@ -338,18 +362,18 @@ bool Askpass::start(QProcessEnvironment& environment, QString program, QString* 
     auto base = qEnvironmentVariable("XDG_RUNTIME_DIR");
     if (base.isEmpty() || !QFileInfo(base).isDir()) base = QDir::tempPath();
     auto pattern = QFile::encodeName(base + "/putgd-sftp-XXXXXX");
-    if (!::mkdtemp(pattern.data())) { if (error) *error = QStringLiteral("could not create the askpass folder"); return false; }
+    if (!::mkdtemp(pattern.data())) { if (error) *error = putgd::strings::storage::sftp_ssh::could_create_the_askpass_folder(); return false; }
     directory_ = QFile::decodeName(pattern);
     ::chmod(pattern.constData(), 0700);
     socket_ = directory_ + "/a";
     const auto path = QFile::encodeName(socket_);
     sockaddr_un address{};
-    if (size_t(path.size()) >= sizeof address.sun_path) { if (error) *error = QStringLiteral("the askpass socket path is too long"); return false; }
+    if (size_t(path.size()) >= sizeof address.sun_path) { if (error) *error = putgd::strings::storage::sftp_ssh::the_askpass_socket_path_is(); return false; }
     listener_ = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     address.sun_family = AF_UNIX;
     std::memcpy(address.sun_path, path.constData(), size_t(path.size()));
     if (listener_ < 0 || ::bind(listener_, reinterpret_cast<sockaddr*>(&address), sizeof address) != 0 || ::listen(listener_, 4) != 0) {
-        if (error) *error = QStringLiteral("could not open the askpass socket");
+        if (error) *error = putgd::strings::storage::sftp_ssh::could_open_the_askpass_socket();
         return false;
     }
     ::chmod(path.constData(), 0600);
@@ -473,74 +497,69 @@ Error classify(const QByteArray& raw, const FailureContext& c) {
     const bool unknown = text.contains(QRegularExpression(QStringLiteral("No \\S+ host key is known for"))) || text.contains(QLatin1String("Host key verification failed"));
     // Checked against the key a receipt recorded: any host-key failure means it isn't that server.
     if (c.pinned && (changed || unknown))
-        return {"sftp_server_changed", "The server no longer holds the host key it had when this file was uploaded, so put.gd won't check or delete the file there.", {}};
+        return {"sftp_server_changed", putgd::strings::storage::sftp_ssh::the_server_no_longer_holds(), {}};
     // ssh's own lines are not repeated: put.gd says which file it had ssh check.
     if (changed && c.userFile.isEmpty())
         return {"ssh_trusted_key_changed",
-                "The server's host key changed since you trusted it in put.gd. Ask your server's admin whether it was replaced. Only select Trust new key in "
-                "Destinations if they confirm it.",
+                putgd::strings::storage::sftp_ssh::the_servers_host_key_changed(),
                 {}};
     if (changed)
         return {"ssh_host_key_changed",
-                "The server's host key no longer matches the one in " + c.userFile + ". That can mean someone is intercepting the connection. If your server's admin "
-                "replaced the key, remove the old one with ssh-keygen -R " + c.resolved.token() + " and test again.",
+                putgd::strings::storage::sftp_ssh::host_key_mismatch(c.userFile, c.resolved.token()),
                 {{"knownHostsFile", c.userFile}}};
     if (unknown)
-        return {"ssh_host_unknown_key", "put.gd doesn't know this server's host key yet. Test this destination in Destinations to see the key, and select Trust key only if it matches your server's.", {}};
+        return {"ssh_host_unknown_key", putgd::strings::storage::sftp_ssh::put_gd_doesnt_know_servers(), {}};
     if (text.contains(QLatin1String("Could not resolve hostname")) || text.contains(QLatin1String("Name or service not known")) ||
         text.contains(QLatin1String("Temporary failure in name resolution")))
-        return {"ssh_host_not_found", "ssh couldn't find the server " + c.resolved.host + ". Check its name, or the Host alias in ~/.ssh/config.", {}};
+        return {"ssh_host_not_found", putgd::strings::storage::sftp_ssh::host_not_found(c.resolved.host), {}};
     if (text.contains(QLatin1String("Connection refused")))
-        return {"ssh_connection_refused", QString("The server refused the connection on port %1. Check Server and make sure its SSH service is running.").arg(port), {}};
+        return {"ssh_connection_refused", putgd::strings::storage::sftp_ssh::the_server_refused_the_connection(port), {}};
     if (text.contains(QLatin1String("timed out")))
-        return {"ssh_connection_timeout", QString("The server didn't respond on port %1. Check Server and your network.").arg(port), {}};
+        return {"ssh_connection_timeout", putgd::strings::storage::sftp_ssh::the_server_didnt_respond_on(port), {}};
     // ssh skips a private key other users can read, then signs in without it: say how to fix the file.
     static const QRegularExpression tooOpen(QStringLiteral("Permissions 0[0-7]+ for '(.+)' are too open"));
     if (const auto open = tooOpen.match(text); open.hasMatch() && text.contains(QLatin1String("Permission denied")))
-        return {"ssh_key_permissions", "ssh refused your key " + QFileInfo(open.captured(1)).fileName() + " because other users can read it. Make it private (chmod 600 on the file), then test again.", {}};
+        return {"ssh_key_permissions", putgd::strings::storage::sftp_ssh::key_too_open(QFileInfo(open.captured(1)).fileName()), {}};
     static const QRegularExpression denied(QStringLiteral("Permission denied \\(([^)]*)\\)"));
     const auto methods = denied.match(text).captured(1).split(',', Qt::SkipEmptyParts);
     // put.gd turns keyboard-interactive off: a server that offers only that wants a prompt answered
     // (a one-time code, or a password typed into the server's own prompt).
     if (c.asked.contains(QLatin1String("other")) || (!methods.isEmpty() && methods == QStringList{QStringLiteral("keyboard-interactive")}))
         return {"ssh_needs_one_time_code",
-                "The server asks for keyboard-interactive sign-in (a one-time code, or a password typed into its own prompt), which put.gd can't answer. "
-                "Sign in with a key or your SSH agent, or ask the server's admin to allow password authentication.",
+                putgd::strings::storage::sftp_ssh::the_server_asks_keyboard_interactive(),
                 {}};
     if (text.contains(QLatin1String("Permission denied")) || text.contains(QLatin1String("Too many authentication failures"))) {
         const auto user = c.resolved.user;
         if (c.asked.contains(QLatin1String("ambiguous")))
             return {"ssh_auth_failed",
-                    "ssh asked for a key's passphrase, but two of your key files share the first 100 bytes of their path, which is all ssh shows, so put.gd "
-                    "didn't answer. Give one key a shorter path, or add it to your SSH agent.",
+                    putgd::strings::storage::sftp_ssh::ssh_asked_a_keys_passphrase(),
                     {}};
         if (c.asked.contains(QLatin1String("passphrase")) && !c.passphrase)
-            return {"ssh_auth_failed", "Your key " + QFileInfo(c.passphraseKey).fileName() + " needs its passphrase. Enter it in Key passphrase, or add the key to your SSH agent.", {}};
+            return {"ssh_auth_failed", putgd::strings::storage::sftp_ssh::passphrase_needed(QFileInfo(c.passphraseKey).fileName()), {}};
         if (c.asked.contains(QLatin1String("password")) && !c.password)
-            return {"ssh_auth_failed", "The server asked " + user + " for a password and refused the keys put.gd offered. Enter the password in Password, or add your key to the server.", {}};
+            return {"ssh_auth_failed", putgd::strings::storage::sftp_ssh::password_asked(user), {}};
         // ssh says nothing (below debug level) about a wrong passphrase: one that was asked and given
         // may be wrong, or the server may not know the key.
         if (!c.resolved.chosenKey.isEmpty() && !c.password)
-            return {"ssh_auth_failed", "The server refused to sign in " + user + " with the key " + QFileInfo(c.resolved.chosenKey).fileName() + ". " +
-                        (c.asked.contains(QLatin1String("passphrase")) ? QStringLiteral("Check the Key passphrase, the user name, and ") : QStringLiteral("Check the user name, and ")) +
-                        "that the key's public half is in that user's ~/.ssh/authorized_keys on the server.", {}};
+            return {"ssh_auth_failed", c.asked.contains(QLatin1String("passphrase"))
+                        ? putgd::strings::storage::sftp_ssh::key_refused_passphrase(user, QFileInfo(c.resolved.chosenKey).fileName())
+                        : putgd::strings::storage::sftp_ssh::key_refused(user, QFileInfo(c.resolved.chosenKey).fileName()), {}};
         if (!c.resolved.agent && c.resolved.identityFiles.isEmpty() && !c.password)
-            return {"ssh_auth_failed", "The server refused to sign in " + user + ". No SSH agent, SSH key, or Password is set. Start ssh-agent with your key, select an SSH key, or enter a Password.", {}};
-        return {"ssh_auth_failed", "The server refused to sign in " + user + (c.password ? QStringLiteral(" with the password put.gd sent. Check User and Password.")
-                               : QStringLiteral(" with the keys put.gd offered. Check User and make sure the server accepts your key.")), {}};
+            return {"ssh_auth_failed", putgd::strings::storage::sftp_ssh::no_credentials(user), {}};
+        return {"ssh_auth_failed", c.password ? putgd::strings::storage::sftp_ssh::password_refused(user)
+                                              : putgd::strings::storage::sftp_ssh::keys_refused(user), {}};
     }
     if (text.contains(QLatin1String("subsystem request failed")) || c.protocolNoise)
         return {"ssh_no_sftp",
-                "The server has no SFTP service for this account. Ask its admin to enable the sftp subsystem. If your shell prints text on startup "
-                "(for example in .bashrc), print it only in interactive shells so it doesn't break SFTP.",
+                putgd::strings::storage::sftp_ssh::the_server_has_no_sftp(),
                 {}};
-    return {"ssh_failed", QString("ssh stopped before SFTP started (exit status %1). Run ssh -v %2 in a terminal to see why.").arg(c.exitCode).arg(c.resolved.alias.isEmpty() ? c.resolved.host : c.resolved.alias),
+    return {"ssh_failed", putgd::strings::storage::sftp_ssh::ssh_stopped(c.exitCode, c.resolved.alias.isEmpty() ? c.resolved.host : c.resolved.alias),
             {{"exitStatus", c.exitCode}}};
 }
 
 QString probeHostKey(const QString& ssh, const QJsonObject& settings, Error& error) {
     QTemporaryDir folder;
-    if (!folder.isValid()) { error = {"ssh_failed", "Couldn't create a temporary file for the host key. Check free disk space and permissions in your temp folder.", {}}; return {}; }
+    if (!folder.isValid()) { error = {"ssh_failed", putgd::strings::storage::sftp_ssh::couldnt_create_a_temporary_file(), {}}; return {}; }
     const auto file = folder.filePath("known_hosts");
     QProcess process;
     // A fresh environment with no askpass: nothing can be asked, so nothing is answered.
@@ -568,38 +587,38 @@ QString probeHostKey(const QString& ssh, const QJsonObject& settings, Error& err
     context.exitCode = process.exitCode();
     error = classify(process.readAllStandardError(), context);
     if (error.code == QLatin1String("ssh_auth_failed") || error.code == QLatin1String("ssh_host_unknown_key") || error.code == QLatin1String("ssh_needs_one_time_code"))
-        error = {"ssh_failed", "ssh ended before the server sent its host key. Run ssh -v " + context.resolved.alias + " in a terminal to see why.", {}};
+        error = {"ssh_failed", putgd::strings::storage::sftp_ssh::ssh_ended_before_key(context.resolved.alias), {}};
     return {};
 }
 namespace {
-Error knownHostsError(const QString& path, const QString& why) { return {"sftp_known_hosts_failed", "put.gd couldn't update its known_hosts file " + path + ": " + why, {}}; }
+Error knownHostsError(const QString& path, const QString& why) { return {"sftp_known_hosts_failed", putgd::strings::storage::sftp_ssh::pin_file_unwritten(path, why), {}}; }
 }
 Error trustLine(const QString& path, const QString& line, const QString& previous) {
     const auto host = hostOfLine(line), fingerprint = fingerprintOfLine(line);
-    if (host.isEmpty() || fingerprint.isEmpty()) return {"sftp_protocol", "Couldn't parse the server's host key line.", {}};
+    if (host.isEmpty() || fingerprint.isEmpty()) return {"sftp_protocol", putgd::strings::storage::sftp_ssh::couldnt_parse_the_servers_host(), {}};
     // Its own folder, private: other users can't add keys put.gd would then trust. A symbolic
     // link, or anything but a folder of this user's, is refused.
     const auto folder = QFileInfo(path).absolutePath();
     struct stat place {};
     if (::lstat(QFile::encodeName(folder).constData(), &place) == 0) {
-        if (!S_ISDIR(place.st_mode) || place.st_uid != ::getuid()) return knownHostsError(path, QStringLiteral("its folder isn't a folder of yours"));
-    } else if (!QDir().mkpath(folder)) return knownHostsError(path, QStringLiteral("its folder can't be made"));
-    if (::chmod(QFile::encodeName(folder).constData(), 0700) != 0) return knownHostsError(path, QStringLiteral("its folder can't be made private"));
+        if (!S_ISDIR(place.st_mode) || place.st_uid != ::getuid()) return knownHostsError(path, putgd::strings::storage::sftp_ssh::its_folder_isnt_a_folder_2());
+    } else if (!QDir().mkpath(folder)) return knownHostsError(path, putgd::strings::storage::sftp_ssh::its_folder_cant_be_made());
+    if (::chmod(QFile::encodeName(folder).constData(), 0700) != 0) return knownHostsError(path, putgd::strings::storage::sftp_ssh::its_folder_cant_be_made_2());
     // One worker at a time reads, changes and writes the file.
     const int lock = ::open(QFile::encodeName(folder + "/known_hosts.lock").constData(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-    if (lock < 0 || ::flock(lock, LOCK_EX) != 0) { if (lock >= 0) ::close(lock); return knownHostsError(path, QStringLiteral("it can't be locked")); }
+    if (lock < 0 || ::flock(lock, LOCK_EX) != 0) { if (lock >= 0) ::close(lock); return knownHostsError(path, putgd::strings::storage::sftp_ssh::it_cant_be_locked()); }
     struct Unlock { int fd; ~Unlock() { ::flock(fd, LOCK_UN); ::close(fd); } } unlock{lock};
     struct stat info {};
     const auto encoded = QFile::encodeName(path);
     QStringList kept;
     if (::lstat(encoded.constData(), &info) == 0) {
-        if (!S_ISREG(info.st_mode)) return knownHostsError(path, QStringLiteral("it isn't a regular file"));
+        if (!S_ISREG(info.st_mode)) return knownHostsError(path, putgd::strings::storage::sftp_ssh::it_isnt_a_regular_file_2());
         // All of it is kept; a file too large to be put.gd's own is refused rather than cut short.
-        if (info.st_size > 16 * 1024 * 1024) return knownHostsError(path, QStringLiteral("it is larger than 16 MB"));
+        if (info.st_size > 16 * 1024 * 1024) return knownHostsError(path, putgd::strings::storage::sftp_ssh::it_is_larger_than_16());
         QFile existing(path);
-        if (!existing.open(QIODevice::ReadOnly)) return knownHostsError(path, QStringLiteral("it can't be read"));
+        if (!existing.open(QIODevice::ReadOnly)) return knownHostsError(path, putgd::strings::storage::sftp_ssh::it_cant_be_read());
         const auto content = existing.readAll();
-        if (content.size() != info.st_size) return knownHostsError(path, QStringLiteral("it changed while it was read"));
+        if (content.size() != info.st_size) return knownHostsError(path, putgd::strings::storage::sftp_ssh::it_changed_it_was_read());
         for (const auto& raw : QString::fromUtf8(content).split('\n')) {
             const auto trimmed = raw.trimmed();
             if (trimmed.isEmpty()) continue;
@@ -608,20 +627,20 @@ Error trustLine(const QString& path, const QString& line, const QString& previou
                 // the file changed since the key was shown.
                 const auto there = fingerprintOfLine(trimmed);
                 if (there != fingerprint && there != previous)
-                    return {"ssh_host_key_mismatch", "put.gd's known_hosts holds another key for this server than the one this destination trusted. Test again and compare the keys.", {}};
+                    return {"ssh_host_key_mismatch", putgd::strings::storage::sftp_ssh::put_gds_known_hosts_holds(), {}};
                 continue;
             }
             kept.append(trimmed);
         }
-    } else if (errno != ENOENT) return knownHostsError(path, QStringLiteral("it can't be checked"));
+    } else if (errno != ENOENT) return knownHostsError(path, putgd::strings::storage::sftp_ssh::it_cant_be_checked());
     kept.append(line.trimmed());
     QSaveFile out(path);
-    if (!out.open(QIODevice::WriteOnly)) return knownHostsError(path, QStringLiteral("it can't be written"));
+    if (!out.open(QIODevice::WriteOnly)) return knownHostsError(path, putgd::strings::storage::sftp_ssh::it_cant_be_written());
     out.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     out.write((kept.join('\n') + '\n').toUtf8());
-    if (!out.commit()) return knownHostsError(path, QStringLiteral("it can't be written"));
+    if (!out.commit()) return knownHostsError(path, putgd::strings::storage::sftp_ssh::it_cant_be_written());
     if (::lstat(encoded.constData(), &info) != 0 || !S_ISREG(info.st_mode) || (info.st_mode & 0777) != 0600 || info.st_uid != ::getuid())
-        return knownHostsError(path, QStringLiteral("it didn't end up as a private file"));
+        return knownHostsError(path, putgd::strings::storage::sftp_ssh::it_didnt_end_up_as());
     return {};
 }
 }

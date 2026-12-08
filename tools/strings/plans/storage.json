@@ -12585,30 +12585,6 @@
    "count": 1
   },
   {
-   "id": "storage.sftp_ssh.put_gd_uploads_over_sftp",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 77,
-   "text": "put.gd uploads over SFTP with your OpenSSH client, and ssh isn't installed. Install it (openssh-client on Debian, Ubuntu and Mint, openssh-clients on Fedora, openssh on Arch), then test again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd uploads over SFTP with your OpenSSH client, and ssh isn't installed. Install it (openssh-client on Debian, Ubuntu and Mint, openssh-clients on Fedora, openssh on Arch), then test again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.ssh_timed_out_reading_your",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 120,
-   "text": "ssh timed out while reading your SSH settings. Try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "ssh timed out while reading your SSH settings. Try again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
    "id": "storage.sftp_ssh.in_a_terminal_to_see",
    "file": "src/storage/sftp/SftpSsh.cpp",
    "line": 126,
@@ -12620,7 +12596,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12635,7 +12611,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12650,7 +12626,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12666,7 +12642,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -12681,7 +12657,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12697,7 +12673,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -12713,7 +12689,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12729,7 +12705,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12744,7 +12720,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12759,7 +12735,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12774,19 +12750,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.cant_check_known_hosts_files",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 185,
-   "text": "Can't check known_hosts files because ssh-keygen isn't installed.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Can't check known_hosts files because ssh-keygen isn't installed.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12801,7 +12765,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12816,7 +12780,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12831,7 +12795,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12846,7 +12810,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12861,19 +12825,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.your_ssh_settings_name_a",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 220,
-   "text": "Your SSH settings name a known_hosts file with a token put.gd can't expand, so it can't tell which keys you trust.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Your SSH settings name a known_hosts file with a token put.gd can't expand, so it can't tell which keys you trust.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12888,79 +12840,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.its_folder_isnt_a_folder",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 227,
-   "text": "its folder isn't a private folder of yours",
-   "occurrence": 1,
-   "category": "message",
-   "english": "its folder isn't a private folder of yours",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.it_cant_be_checked",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 228,
-   "text": "it can't be checked",
-   "occurrence": 1,
-   "category": "message",
-   "english": "it can't be checked",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.sftp_ssh.it_isnt_a_regular_file",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 229,
-   "text": "it isn't a private regular file of yours",
-   "occurrence": 1,
-   "category": "message",
-   "english": "it isn't a private regular file of yours",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.could_create_the_askpass_folder",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 341,
-   "text": "could not create the askpass folder",
-   "occurrence": 1,
-   "category": "message",
-   "english": "could not create the askpass folder",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.the_askpass_socket_path_is",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 347,
-   "text": "the askpass socket path is too long",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the askpass socket path is too long",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.could_open_the_askpass_socket",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 352,
-   "text": "could not open the askpass socket",
-   "occurrence": 1,
-   "category": "message",
-   "english": "could not open the askpass socket",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12975,31 +12855,7 @@
    "flags": [
     "latin1 wrapper"
    ],
-   "refuse": "compared or searched with contains()",
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.the_server_no_longer_holds",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 476,
-   "text": "The server no longer holds the host key it had when this file was uploaded, so put.gd won't check or delete the file there.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server no longer holds the host key it had when this file was uploaded, so put.gd won't check or delete the file there.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.the_servers_host_key_changed",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 480,
-   "text": "The server's host key changed since you trusted it in put.gd. Ask your server's admin whether it was replaced. Only select Trust new key in Destinations if they confirm it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server's host key changed since you trusted it in put.gd. Ask your server's admin whether it was replaced. Only select Trust new key in Destinations if they confirm it.",
-   "params": [],
-   "flags": [],
+   "refuse": "literal: matches text ssh prints",
    "count": 1
   },
   {
@@ -13014,7 +12870,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13029,7 +12885,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13044,19 +12900,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.put_gd_doesnt_know_servers",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 489,
-   "text": "put.gd doesn't know this server's host key yet. Test this destination in Destinations to see the key, and select Trust key only if it matches your server's.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd doesn't know this server's host key yet. Test this destination in Destinations to see the key, and select Trust key only if it matches your server's.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13071,7 +12915,7 @@
    "flags": [
     "latin1 wrapper"
    ],
-   "refuse": "compared or searched with contains()",
+   "refuse": "literal: matches text ssh prints",
    "count": 1
   },
   {
@@ -13086,7 +12930,7 @@
    "flags": [
     "latin1 wrapper"
    ],
-   "refuse": "compared or searched with contains()",
+   "refuse": "literal: matches text ssh prints",
    "count": 1
   },
   {
@@ -13101,7 +12945,7 @@
    "flags": [
     "latin1 wrapper"
    ],
-   "refuse": "compared or searched with contains()",
+   "refuse": "literal: matches text ssh prints",
    "count": 1
   },
   {
@@ -13116,7 +12960,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13131,7 +12975,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13146,26 +12990,7 @@
    "flags": [
     "latin1 wrapper"
    ],
-   "refuse": "compared or searched with contains()",
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.the_server_refused_the_connection",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 494,
-   "text": "The server refused the connection on port %1. Check Server and make sure its SSH service is running.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server refused the connection on port %{port}. Check Server and make sure its SSH service is running.",
-   "params": [
-    {
-     "name": "port",
-     "type": "int",
-     "expr": "port",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
+   "refuse": "literal: matches text ssh prints",
    "count": 1
   },
   {
@@ -13180,26 +13005,7 @@
    "flags": [
     "latin1 wrapper"
    ],
-   "refuse": "compared or searched with contains()",
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.the_server_didnt_respond_on",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 496,
-   "text": "The server didn't respond on port %1. Check Server and your network.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server didn't respond on port %{port}. Check Server and your network.",
-   "params": [
-    {
-     "name": "port",
-     "type": "int",
-     "expr": "port",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
+   "refuse": "literal: matches text ssh prints",
    "count": 1
   },
   {
@@ -13212,7 +13018,8 @@
    "english": "Permissions 0[0-7]+ for '(.+)' are too open",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "literal: regular expression over ssh output"
   },
   {
    "id": "storage.sftp_ssh.permission_denied",
@@ -13226,7 +13033,7 @@
    "flags": [
     "latin1 wrapper"
    ],
-   "refuse": "compared or searched with contains()",
+   "refuse": "literal: matches text ssh prints",
    "count": 2
   },
   {
@@ -13241,7 +13048,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13256,19 +13063,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.the_server_asks_keyboard_interactive",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 507,
-   "text": "The server asks for keyboard-interactive sign-in (a one-time code, or a password typed into its own prompt), which put.gd can't answer. Sign in with a key or your SSH agent, or ask the server's admin to allow password authentication.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server asks for keyboard-interactive sign-in (a one-time code, or a password typed into its own prompt), which put.gd can't answer. Sign in with a key or your SSH agent, or ask the server's admin to allow password authentication.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13283,7 +13078,7 @@
    "flags": [
     "latin1 wrapper"
    ],
-   "refuse": "compared or searched with contains()",
+   "refuse": "literal: matches text ssh prints",
    "count": 2
   },
   {
@@ -13298,19 +13093,7 @@
    "flags": [
     "latin1 wrapper"
    ],
-   "refuse": "compared or searched with contains()",
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.ssh_asked_a_keys_passphrase",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 514,
-   "text": "ssh asked for a key's passphrase, but two of your key files share the first 100 bytes of their path, which is all ssh shows, so put.gd didn't answer. Give one key a shorter path, or add it to your SSH agent.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "ssh asked for a key's passphrase, but two of your key files share the first 100 bytes of their path, which is all ssh shows, so put.gd didn't answer. Give one key a shorter path, or add it to your SSH agent.",
-   "params": [],
-   "flags": [],
+   "refuse": "literal: matches text ssh prints",
    "count": 1
   },
   {
@@ -13325,7 +13108,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13340,7 +13123,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13355,7 +13138,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13370,7 +13153,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13385,7 +13168,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13400,7 +13183,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 3
   },
   {
@@ -13415,7 +13198,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13430,7 +13213,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13445,7 +13228,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13460,7 +13243,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13475,7 +13258,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 3
   },
   {
@@ -13490,7 +13273,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13505,7 +13288,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 3
   },
   {
@@ -13520,7 +13303,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13535,19 +13318,7 @@
    "flags": [
     "latin1 wrapper"
    ],
-   "refuse": "compared or searched with contains()",
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.the_server_has_no_sftp",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 534,
-   "text": "The server has no SFTP service for this account. Ask its admin to enable the sftp subsystem. If your shell prints text on startup (for example in .bashrc), print it only in interactive shells so it doesn't break SFTP.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server has no SFTP service for this account. Ask its admin to enable the sftp subsystem. If your shell prints text on startup (for example in .bashrc), print it only in interactive shells so it doesn't break SFTP.",
-   "params": [],
-   "flags": [],
+   "refuse": "literal: matches text ssh prints",
    "count": 1
   },
   {
@@ -13573,19 +13344,8 @@
     }
    ],
    "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.couldnt_create_a_temporary_file",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 543,
-   "text": "Couldn't create a temporary file for the host key. Check free disk space and permissions in your temp folder.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't create a temporary file for the host key. Check free disk space and permissions in your temp folder.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_ssh.in_a_terminal_to_see_2",
@@ -13599,7 +13359,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13614,7 +13374,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13629,175 +13389,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.couldnt_parse_the_servers_host",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 579,
-   "text": "Couldn't parse the server's host key line.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't parse the server's host key line.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.its_folder_isnt_a_folder_2",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 585,
-   "text": "its folder isn't a folder of yours",
-   "occurrence": 1,
-   "category": "message",
-   "english": "its folder isn't a folder of yours",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.its_folder_cant_be_made",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 586,
-   "text": "its folder can't be made",
-   "occurrence": 1,
-   "category": "message",
-   "english": "its folder can't be made",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.its_folder_cant_be_made_2",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 587,
-   "text": "its folder can't be made private",
-   "occurrence": 1,
-   "category": "message",
-   "english": "its folder can't be made private",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.it_cant_be_locked",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 590,
-   "text": "it can't be locked",
-   "occurrence": 1,
-   "category": "message",
-   "english": "it can't be locked",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.it_isnt_a_regular_file_2",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 596,
-   "text": "it isn't a regular file",
-   "occurrence": 1,
-   "category": "message",
-   "english": "it isn't a regular file",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.it_is_larger_than_16",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 598,
-   "text": "it is larger than 16 MB",
-   "occurrence": 1,
-   "category": "message",
-   "english": "it is larger than 16 MB",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.it_cant_be_read",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 600,
-   "text": "it can't be read",
-   "occurrence": 1,
-   "category": "message",
-   "english": "it can't be read",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.it_changed_it_was_read",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 602,
-   "text": "it changed while it was read",
-   "occurrence": 1,
-   "category": "message",
-   "english": "it changed while it was read",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.put_gds_known_hosts_holds",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 611,
-   "text": "put.gd's known_hosts holds another key for this server than the one this destination trusted. Test again and compare the keys.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd's known_hosts holds another key for this server than the one this destination trusted. Test again and compare the keys.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_ssh.it_cant_be_checked",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 616,
-   "text": "it can't be checked",
-   "occurrence": 2,
-   "category": "message",
-   "english": "it can't be checked",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.sftp_ssh.it_cant_be_written",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 619,
-   "text": "it can't be written",
-   "occurrence": 1,
-   "category": "message",
-   "english": "it can't be written",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.sftp_ssh.it_cant_be_written",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 622,
-   "text": "it can't be written",
-   "occurrence": 2,
-   "category": "message",
-   "english": "it can't be written",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.sftp_ssh.it_didnt_end_up_as",
-   "file": "src/storage/sftp/SftpSsh.cpp",
-   "line": 624,
-   "text": "it didn't end up as a private file",
-   "occurrence": 1,
-   "category": "message",
-   "english": "it didn't end up as a private file",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
