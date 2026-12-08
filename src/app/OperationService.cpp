@@ -2586,12 +2586,12 @@ Operation OperationService::run(Job job) {
    data["receipt"]=part.receipt.toJson();data["uploadJournal"]=part.uploadJournal;data["error"]=part.error.toJson();encrypt["data"]=data;item.encrypt=encrypt;return commit(item,index);
   };
   const auto settle=[&](const QString& status,const Error& error){item.uploadStatus=status;item.phase=status;item.error=error;keep();return false;};
-  // #2436: a data file whose link isn't safe means its page's wouldn't be either: the key is forgotten at once (no record
-  // pairs it with that address) and the page isn't sent; the item says why.
-  const auto dataLinkSafe=[&]()->bool{
-   if(part.receipt.directUrl.isEmpty()||OperationItem::safePageLink(part.receipt.directUrl))return true;
+  // #2436: a data file whose link isn't safe means the page's link isn't safe to give out either: the key is forgotten
+  // at once, so no record pairs it with that address. The page is still sent, so the item settles as uploaded and Delete
+  // removes both; settledLink says why.
+  const auto forgetIfDataUnsafe=[&]{
+   if(part.receipt.directUrl.isEmpty()||OperationItem::safePageLink(part.receipt.directUrl))return;
    encrypt["key"]=QString();encrypt["keyForgotten"]=true;
-   return settle("failed",{"page_link_insecure",QStringLiteral("The destination answered with a plain http link, so put.gd didn't give out this encrypted link: on plain http anyone on the network path could replace the page. Its key was forgotten, so what was uploaded can't be opened; Delete removes it. Check the destination's link address, then select Test upload and link in %1.").arg(destinationPage(op.settings.profiles.value(op.destination.profileId).value("label").toString().trimmed())),{}});
   };
   const auto own=[&](const StatResult& stat){return stat.status=="own"&&!stat.receipt.validate()&&stat.receipt.publicationId==part.publicationId&&stat.receipt.destination.toJson()==op.destination.toJson();};
   if(part.uploadStatus=="uploaded")return true;
@@ -2599,7 +2599,7 @@ Operation OperationService::run(Job job) {
   if(part.uploadStatus=="unknown") {
    item.phase="reconciling";show(item,index);
    auto stat=storageRequest<StatResult>([&](auto cb){auto request=part.uploadRequest(op.destination,op.requestTimeoutMs);request.cancellation=cancel;provider->reconcile(request,cb);});
-   if(own(stat)){part.receipt=stat.receipt;part.uploadStatus="uploaded";part.uploadJournal={};part.error={};return dataLinkSafe()&&keep();}
+   if(own(stat)){part.receipt=stat.receipt;part.uploadStatus="uploaded";part.uploadJournal={};part.error={};forgetIfDataUnsafe();return keep();}
    if(stat.status!="missing")return settle("unknown",stat.error?stat.error:Error{"publication_unknown","Couldn't confirm whether the encrypted link's data file was uploaded. Check the destination before selecting Retry upload.",{}});
    part.uploadStatus="stored";
   }
@@ -2634,13 +2634,13 @@ Operation OperationService::run(Job job) {
   if(uploaded.status=="uploaded") {
    const bool matches=!uploaded.receipt.validate()&&uploaded.receipt.publicationId==part.publicationId&&uploaded.receipt.destination.toJson()==op.destination.toJson();
    if(!matches){part.uploadStatus="unknown";return settle("unknown",{"receipt_invalid","The destination's reply didn't match this upload. Check the destination before retrying.",{}});}
-   part.receipt=uploaded.receipt;part.uploadStatus="uploaded";part.uploadJournal={};part.error={};return dataLinkSafe()&&keep();
+   part.receipt=uploaded.receipt;part.uploadStatus="uploaded";part.uploadJournal={};part.error={};forgetIfDataUnsafe();return keep();
   }
   if(uploaded.status=="unknown"){part.uploadStatus="unknown";part.error=uploaded.error;return settle("unknown",uploaded.error);}
   if(uploaded.status=="collision") {
    // Ours from an earlier attempt whose reply was lost, or someone else's.
    auto stat=storageRequest<StatResult>([&](auto cb){auto request=part.uploadRequest(op.destination,op.requestTimeoutMs);request.cancellation=cancel;provider->reconcile(request,cb);});
-   if(own(stat)){part.receipt=stat.receipt;part.uploadStatus="uploaded";part.uploadJournal={};part.error={};return dataLinkSafe()&&keep();}
+   if(own(stat)){part.receipt=stat.receipt;part.uploadStatus="uploaded";part.uploadJournal={};part.error={};forgetIfDataUnsafe();return keep();}
    if(stat.status!="foreign"){part.uploadStatus="unknown";return settle("unknown",stat.error?stat.error:Error{"publication_unknown","Couldn't confirm whether the encrypted link's data file was uploaded. Check the destination before selecting Retry upload.",{}});}
    return settle("failed",{"encrypt_name_taken","The encrypted link's random data file name is already taken at the destination, so the upload didn't finish.",{}});
   }
@@ -2655,7 +2655,7 @@ Operation OperationService::run(Job job) {
  // record or log carries it. What was uploaded is useless without the key; History keeps it, not shared, with Delete
  // where the destination can delete, and says why.
  const auto settledLink=[&](OperationItem& item){
-  if(!(item.encrypted()||item.isPage())||OperationItem::safePageLink(item.receipt.directUrl))return;
+  if(!item.unsafePageAddress())return;
   if(item.encrypted()){item.encrypt["key"]=QString();item.encrypt["keyForgotten"]=true;}
   item.error={"page_link_insecure",QStringLiteral("The destination answered with a plain http link, so put.gd didn't give out this %1: on plain http anyone on the network path could replace the page.%2 Check the destination's link address, then select Test upload and link in %3.").arg(item.encrypted()?QStringLiteral("encrypted link"):QStringLiteral("album"),item.encrypted()?QStringLiteral(" Its key was forgotten, so what was uploaded can't be opened; Delete removes it."):QString(),destinationPage(op.settings.profiles.value(op.destination.profileId).value("label").toString().trimmed())),{}};
   logging::warning(logOperation(),"Page link not given out: plain http",{{"operationId",op.id},{"itemId",item.artifact.id},{"encrypted",item.encrypted()}});
