@@ -120,6 +120,10 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('drive_uguu_destination', {'action': 'set', 'field': 'allowInsecureHttp', 'value': 'yes'}),
             ('drive_uguu_destination', {'action': 'add'}),
             ('drive_uguu_destination', {'action': 'inspect', 'field': 'server'}),
+            ('drive_catbox_destination', {'action': 'set', 'field': 'userhash', 'value': 'secret'}),
+            ('drive_catbox_destination', {'action': 'set', 'field': 'expiry', 'value': '48h'}),
+            ('drive_catbox_destination', {'action': 'add', 'label': 'Catbox', 'provider': 'imgur'}),
+            ('drive_catbox_destination', {'action': 'store', 'value': 'secret'}),
             ('drive_file_dialog', {'dialog': 'gdriveClient', 'action': 'open', 'field': 'root'}),
             # Sol U4: encrypt opens only the upload picker, and only as open.
             ('drive_file_dialog', {'dialog': 'albumImages', 'action': 'open', 'encrypt': True}),
@@ -235,6 +239,9 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ({'action': 'setCutEdge', 'cut_id': 'c1', 'edge': 'start'}, {'action': 'setCutEdge', 'cutId': 'c1', 'edge': 'start'}),
             ({'action': 'scrollTimeline', 'start_us': 4000000}, {'action': 'scrollTimeline', 'start': 4000000}),
             ({'action': 'timelineZoom', 'level': 6144}, {'action': 'timelineZoom', 'level': 6144}),
+            # The destination switcher beside Upload; "" goes back to the recording's own.
+            ({'action': 'destination', 'profile_id': 'synthetic-litterbox'}, {'action': 'destination', 'profileId': 'synthetic-litterbox'}),
+            ({'action': 'destination', 'profile_id': ''}, {'action': 'destination', 'profileId': ''}),
         ]:
             adapter.call.reset_mock()
             result = await server.call_tool('drive_recording_review', {'id': 'r', **args})
@@ -246,7 +253,8 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                      {'action': 'frameStep', 'delta': 2}, {'action': 'viewerZoom', 'mode': 'big'}, {'action': 'panel'}, {'action': 'resize', 'width': 10, 'height': 900},
                      {'action': 'adjustCut', 'cut_id': 'c1', 'start_us': 0}, {'action': 'cut', 'edge': 'middle'},
                      {'action': 'setCutEdge', 'cut_id': 'c1'}, {'action': 'setCutEdge', 'edge': 'end'}, {'action': 'scrollTimeline'},
-                     {'action': 'placeMask', 'rect': [1, 2, 30, 40], 'at': [5, 6]}, {'action': 'placeMask', 'at': [5.5, 6]}]:
+                     {'action': 'placeMask', 'rect': [1, 2, 30, 40], 'at': [5, 6]}, {'action': 'placeMask', 'at': [5.5, 6]},
+                     {'action': 'destination'}, {'action': 'seek', 'time_us': 1, 'profile_id': 'x'}]:
             adapter.call.reset_mock()
             result = await server.call_tool('drive_recording_review', {'id': 'r', **args})
             envelope = result.structured_content or json.loads(result.content[0].text)
@@ -373,6 +381,9 @@ class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
                     ('get_text_recognition', {'id': 'synthetic-operation'}, 'text.inspect', {'id': 'synthetic-operation'}),
                     ('cancel_text_recognition', {'id': 'synthetic-operation'}, 'text.cancel', {'id': 'synthetic-operation'}),
                     ('recognize_editor_text', {'id': 'synthetic-operation'}, 'editor.recognize', {'id': 'synthetic-operation'}),
+                    # A destination that takes the file when its own can't: the editor's switcher and a recording's upload.
+                    ('choose_editor_destination', {'id': 'synthetic-operation', 'profile_id': 'synthetic-litterbox'}, 'editor.destination', {'id': 'synthetic-operation', 'profileId': 'synthetic-litterbox'}),
+                    ('upload_recording', {'id': 'synthetic-recording', 'revision': 2, 'profile_id': 'synthetic-litterbox'}, 'recording.upload', {'id': 'synthetic-recording', 'revision': 2, 'profileId': 'synthetic-litterbox'}),
                     ('select_editor_text', {'id': 'synthetic-operation', 'result': 3, 'from_word': 0, 'to_word': 12},
                      'editor.selectText', {'id': 'synthetic-operation', 'result': 3, 'from': 0, 'to': 12}),
                     ('copy_editor_text', {'id': 'synthetic-operation', 'result': 3, 'all': True},

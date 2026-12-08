@@ -265,7 +265,7 @@ void RecordSession::command(const QString& command, const QJsonObject& params, R
     if (command == "raise") {
         barHidden_ = false;
         if (bar_) { if (reviewing()) bar_->hide(); else { bar_->show(); bar_->raise(); } }
-        if (review_) review_->reopen(params["error"].toString(), params["retry"].toBool(true));
+        if (review_) review_->reopen(params["error"].toString(), params["retry"].toBool(true), params["export"].toObject());
         reply({}, {});
         return;
     }
@@ -941,6 +941,8 @@ void RecordSession::openReview() {
     options.links = reviewOptions_["links"].toBool(false);
     options.uploadSummary = reviewOptions_["summary"].toString();
     options.encrypt = reviewOptions_["encrypt"].toObject();
+    options.upload = reviewOptions_["upload"].toObject();
+    options.workingBytes = QFileInfo(workingClip_).size();
     options.durationUs = durationUs_;
     options.canvas = resolved_.canvas;
     for (const auto& value : capabilities_["formats"].toArray()) options.formats.append(value.toString());
@@ -958,7 +960,12 @@ void RecordSession::openReview() {
         guard->config_.budgetBytes = budget;
         emit guard->event({{"event", "configChanged"}, {"config", config.toJson()}, {"seq", double(seq)}});
     });
-    connect(review_, &ReviewWindow::uploadRequested, this, [guard](quint64 revision, const RecordingConfig& config) { if (guard) emit guard->event({{"event", "uploadRequested"}, {"revision", double(revision)}, {"config", config.toJson()}}); });
+    connect(review_, &ReviewWindow::uploadRequested, this, [guard](quint64 revision, const RecordingConfig& config, const QString& profileId) {
+        if (!guard) return;
+        QJsonObject event{{"event", "uploadRequested"}, {"revision", double(revision)}, {"config", config.toJson()}};
+        if (!profileId.isEmpty()) event["profileId"] = profileId;
+        emit guard->event(event);
+    });
     connect(review_, &ReviewWindow::retryExportRequested, this, [guard] { if (guard) emit guard->event({{"event", "retryExportRequested"}}); });
     connect(review_, &ReviewWindow::encryptToggled, this, [guard](bool on) { if (guard) emit guard->event({{"event", "encrypt"}, {"on", on}}); });
     connect(review_, &ReviewWindow::saveCopyRequested, this, [guard](const QString& path, quint64 revision) { if (guard) emit guard->event({{"event", "saveCopyRequested"}, {"path", path}, {"revision", double(revision)}}); });

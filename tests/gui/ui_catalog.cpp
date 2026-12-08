@@ -44,6 +44,7 @@
 #include <QSpinBox>
 #include <QStyleOptionSpinBox>
 #include <QComboBox>
+#include <QRadioButton>
 #include <QCheckBox>
 #include <QDateTime>
 #include <QDialog>
@@ -1408,6 +1409,21 @@ int main(int argc,char** argv){
    destinationScroll->verticalScrollBar()->setValue(0);if(!save("settings-uguu-plain-http"))return 2;
    server->setText("https://files.example.com");emit server->editingFinished();if(!waitUntil([&]{return window.settings()->flushAutosave();}))return 2;
   }
+  // Catbox under Public file hosts: its disclosure, anonymous uploads with Test connection in the
+  // Uploads card, then uploads with a userhash and its masked row in Credentials. Litterbox: its
+  // disclosure and expiry. No userhash is typed.
+  {
+   provider->setCurrentIndex(provider->findData("catbox"));
+   if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QWidget*>("catboxDisclosure")->isVisible();}))return 2;
+   destinationScroll->verticalScrollBar()->setValue(0);if(!save("settings-catbox"))return 2;
+   auto* userhash=window.findChild<QRadioButton*>("catboxUseUserhash");if(!userhash)return 2;userhash->click();
+   if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QLineEdit*>("catboxUserhash")->isVisible();}))return 2;
+   if(!save("settings-catbox-userhash",scrollPose(destinationScroll,window.findChild<QWidget*>("catboxUploadsSection"),40)))return 2;
+   if(auto* anonymous=window.findChild<QRadioButton*>("catboxAnonymous"))anonymous->click();if(!waitUntil([&]{return window.settings()->flushAutosave();}))return 2;
+   provider->setCurrentIndex(provider->findData("litterbox"));
+   if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QComboBox*>("litterboxExpiry")->isVisible();}))return 2;
+   destinationScroll->verticalScrollBar()->setValue(0);if(!save("settings-litterbox"))return 2;
+  }
   provider->setCurrentIndex(provider->findData("s3"));if(!waitUntil([&]{return window.settings()->flushAutosave();}))return 2;
  }
  // #1361: the custom uploader form: new, filled from an imported .sxcu with its token
@@ -1795,6 +1811,28 @@ int main(int argc,char** argv){
   review.showError("Export failed: The encoder stopped before the clip was finished (synthetic).");review.drive({{"action","showAdvice"}});
   if(auto* advice=review.findChild<QDialog*>("reviewAdvice")){putgd::test::settle(200);app.processEvents();if(!saveDialog(output,"41a-review-error-advice",*advice,captures))return 2;advice->close();}else return 2;
   review.showError({});
+  // A clip over its destination's limit, said above Upload before anything exports: with a saved
+  // destination that takes it (the switcher and "Upload to Litterbox instead"), and with none, after
+  // the exact export was refused (Upload off), each in both themes.
+  {constexpr qint64 mib=1024*1024;
+   const auto rules=[](qint64 maximum){return QJsonObject{{"maximumObjectBytes",double(maximum)},{"refusedTypes",QJsonArray{"exe","scr","cpl","doc*","jar"}}};};
+   const QJsonObject litterbox{{"profileId","synthetic-litterbox"},{"label","Litterbox"},{"fileRules",rules(1024*mib)},{"summary","Upload to Litterbox · Shared link"},{"sharingMode","share"},{"links",true},{"encrypt",false}};
+   for(const bool alternative:{true,false}){
+    auto lo=o;lo.destination="Catbox";lo.uploadSummary="Upload to Catbox · Shared link";lo.workingBytes=416*mib;
+    lo.upload=QJsonObject{{"profileId","synthetic-catbox"},{"label","Catbox"},{"fileRules",rules(200*mib)},{"alternatives",alternative?QJsonArray{litterbox}:QJsonArray{}}};
+    record::ReviewWindow limit(lo,config);limit.resize(record::ReviewWindow::defaultSize());limit.show();
+    if(auto* strip=limit.findChild<record::FilmstripTimeline*>())strip->setTileSource([&tileImages](qint64 at){return tileImages.value(int(at/4000000)%8);});
+    RecordingEdit whole;whole.revision=1;shown=whole;limit.setEdit(whole);
+    // With none to offer, the exact export was refused: the resident reopens the review with its size.
+    if(!alternative)limit.reopen({},false,QJsonObject{{"bytes",double(287*mib)},{"revision",1},{"config",config.toJson()}});
+    const auto name=alternative?QStringLiteral("43-review-upload-limit"):QStringLiteral("43b-review-upload-limit-none");
+    if(!shot(limit,name)||!inspected(limit,name))return 2;
+    const auto scheme=Theme::scheme();Theme::setScheme(Theme::Scheme::Light);
+    const auto light=alternative?QStringLiteral("43a-review-upload-limit-light"):QStringLiteral("43c-review-upload-limit-none-light");
+    const bool ok=shot(limit,light)&&inspected(limit,light);Theme::setScheme(scheme);if(!ok)return 2;
+    limit.hide();
+   }
+   shown=edit;}
   qunsetenv("PUTGD_RECORD_REVIEW_DELAY_MS");
   // The review window's own frame under real input (compact header).
   // Alone on the backdrop, so the driver locates and drives only this window.

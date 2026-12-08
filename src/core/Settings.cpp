@@ -25,6 +25,11 @@ QString sentence(QString text) {
 Error invalid(const QString& path, const QString& message) {
     return {QStringLiteral("config_invalid"), message, {{QStringLiteral("path"), path}}};
 }
+// Destination types whose links can't open a put.gd page (schemas/config.schema.json keeps the same list).
+const QStringList& encryptRefusingProviders() {
+    static const QStringList value{"proton-drive", "nextcloud", "google-drive", "dropbox", "uguu", "catbox", "litterbox"};
+    return value;
+}
 bool keys(const QJsonObject& object, const QStringList& expected) {
     if (object.size() != expected.size()) return false;
     for (const auto& key : expected) if (!object.contains(key)) return false;
@@ -345,9 +350,10 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
             if (!profile["encrypt"].isObject() || !keys(encrypt, encrypt.contains("passphraseCredentials") ? QStringList{"mode", "passphraseCredentials"} : QStringList{"mode"}) || !choice(encrypt["mode"], {"off", "on", "passphrase"}) ||
                 (encrypt["mode"] == "passphrase" && !passOk) || (encrypt.contains("passphraseCredentials") && !passOk))
                 return invalid("/profiles/encrypt", "Choose Off, On or On with a passphrase for Encrypted links.");
-            // Proton Drive is end-to-end encrypted already; Nextcloud and Google Drive links don't serve HTML pages directly,
-            // and Uguu servers refuse .html files by default.
-            if (encrypt["mode"] != "off" && (profile["provider"] == "proton-drive" || profile["provider"] == "nextcloud" || profile["provider"] == "google-drive" || profile["provider"] == "dropbox" || profile["provider"] == "uguu"))
+            // Proton Drive is end-to-end encrypted already; Nextcloud, Google Drive, Dropbox, Catbox and
+            // Litterbox links don't serve HTML pages directly, and Uguu servers refuse .html files by default. Mirrors those providers' encryptUnavailable
+            // for a hand-edited file; every other surface asks the provider's capabilities.
+            if (encrypt["mode"] != "off" && encryptRefusingProviders().contains(profile["provider"].toString()))
                 return invalid("/profiles/encrypt", "This destination type can't encrypt links. Set Encrypted links to Off.");
             if (pass["mode"] == "keychain" && pass["reference"] == profile["credentials"].toObject()["reference"])
                 return invalid("/profiles/encrypt", "The Encrypted links passphrase needs its own keychain reference, not the destination's.");

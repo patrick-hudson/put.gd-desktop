@@ -47,6 +47,14 @@ public:
         std::function<bool(const Operation&)> encryptChoice;
         // The desktop's shortcut status (capabilities()["shortcuts"]), for the hotkey a bar names; optional.
         std::function<QJsonObject()> shortcuts;
+        // The shared destination check: why the upload's destination (the operation's own, or `profileId`
+        // when the review chose another saved one) can't take a file of this name and size, saying which
+        // saved destinations can; no error when it can. Asked with bytes 0 before an export (the type
+        // alone) and with the exact size after it, before anything is admitted. Optional.
+        std::function<Error(const Operation&, const QString& profileId, const QString& fileName, qint64 bytes, bool encrypt)> uploadCheck;
+        // Moves the operation, not yet admitted, to the saved destination `profileId` for this upload;
+        // an error says why it can't, and the operation is unchanged. Optional.
+        std::function<Error(Operation&, const QString& profileId)> rebind;
     };
     RecordingService(QString stagingRoot, Host, QObject* parent = nullptr);
     ~RecordingService() override;
@@ -100,6 +108,10 @@ private:
         // The latest saveCopy/upload export: {command, status, revision, path?, bytes?, durationUs?, error?}.
         QJsonObject lastExport;
         QJsonObject lastExportRequest;
+        // An upload's export its destination refused after the export (too large, a type it doesn't take):
+        // {path, revision, config, bytes, durationUs}. Upload again at the same revision and output (to
+        // another destination) sends this file instead of exporting again; anything else discards it.
+        QJsonObject keptExport;
         // Each answered review-window proposal by number: {} when applied, else
         // its refusal {code, message, revision}. recording.review reads its own
         // proposals' outcomes here; the newest 128 are kept.
@@ -192,6 +204,8 @@ private:
     // given, runs with the export's outcome.
     void retryExport(JsonReply reply, JsonReply done = {});
     void exportTo(const QString& command, const QJsonObject& params, JsonReply reply, JsonReply done = {});
+    // The kept export for this revision and output, if any; a stale one is removed.
+    QJsonObject takeKeptExport(Session&, quint64 revision);
     RecordingBackend::Reply marshal(quint64 generation, std::function<void(Error, QJsonObject)>);
     // While the capture starts, records, is paused or stops, every event from the backend
     // restarts silence_; when it runs out the helper is taken as hung, and the

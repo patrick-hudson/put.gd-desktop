@@ -4,6 +4,7 @@
 #include <QDateTime>
 #include <QList>
 #include <atomic>
+#include <functional>
 #include <memory>
 namespace putgd {
 struct Artifact {
@@ -16,14 +17,24 @@ struct Artifact {
  static Artifact fromJson(const QJsonObject&);
 };
 struct Acquisition { QList<Artifact> artifacts; Error error; };
+// What a destination takes, asked of every file before any byte is copied and again of
+// the stored file by its upload name: a plain per-file limit (zero: none), or `check`,
+// which says why a file of this name and size can't go there (the resident's shared
+// destination check, ProviderCapabilities::fileProblem with its alternatives).
+struct FileRule {
+ FileRule(qint64 maximumBytes=0):maximumBytes(maximumBytes){}
+ qint64 maximumBytes=0;
+ std::function<Error(const QString& fileName,qint64 bytes)> check={};
+ bool empty() const {return !check&&maximumBytes<=0;}
+};
 class ArtifactStore {
 public:
  explicit ArtifactStore(QString root);
- // maximumObjectBytes is the destination's per-file limit (zero: none). Both it and
+ // `destination` is what the destination takes per file (empty: anything). Both it and
  // free disk space are checked before any byte is copied.
  Acquisition acquire(const QString& operationId,const ClipboardPayload&,const ResourceLimits&,
                      const QString& action="clipboard",const Settings& = Settings::fromValidated(Settings::defaults()),
-                     const QDateTime& actionTime = {},qint64 maximumObjectBytes=0);
+                     const QDateTime& actionTime = {},const FileRule& destination={});
  // The disk under the artifact root. The reserve is min(5% of the filesystem, 4 GiB)
  // and never under 1 GiB: GNOME warns of low space at 5% free, and 1 GiB keeps logs,
  // the session and updates working on a small disk, so imports and recordings never

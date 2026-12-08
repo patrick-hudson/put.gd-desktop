@@ -5,6 +5,8 @@
 #include <memory>
 #include <atomic>
 #include <QHash>
+#include <QMap>
+#include <QStringList>
 #include <optional>
 namespace putgd {
 struct ProviderCapabilities {
@@ -16,6 +18,21 @@ struct ProviderCapabilities {
  // Largest object the provider accepts in one upload; zero when it reports no
  // fixed limit (a server may still refuse a file for quota or plan reasons).
  qint64 maximumObjectBytes=0;
+ // What a destination takes, by file name, for hosts with their own rules (Catbox, Litterbox;
+ // an image-only host lists its image types). Extensions are lowercase without the dot, and
+ // one ending in '*' matches every extension it starts ("doc*": .doc, .docx, .docm).
+ // refusedTypes: never taken. acceptedTypes: the only ones taken; empty takes any.
+ // typeMaximumBytes: a lower limit than maximumObjectBytes for some types (Catbox: gif).
+ QStringList refusedTypes,acceptedTypes;
+ QMap<QString,qint64> typeMaximumBytes;
+ // The largest file of this name the destination takes; zero when it has no limit.
+ qint64 maximumBytesFor(const QString& fileName) const;
+ // Why a file of this name and size can't go to the destination `label` names (its
+ // label as the user knows it, or empty for "This destination"); empty when it can.
+ // Every surface that offers an upload asks this one rule, before anything is sent.
+ Error fileProblem(const QString& fileName,qint64 bytes,const QString& label={}) const;
+ // Whether the destination has any rule fileProblem applies.
+ bool hasFileRules() const {return maximumObjectBytes>0||!refusedTypes.isEmpty()||!acceptedTypes.isEmpty()||!typeMaximumBytes.isEmpty();}
  // The server names what it stores (a custom HTTP uploader, #1361): the proposed name
  // is only sent along, the collision policy does not apply, and an upload whose
  // outcome is unknown cannot be checked, so an explicit Retry sends it again.

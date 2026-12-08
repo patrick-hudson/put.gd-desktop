@@ -50,6 +50,7 @@ ALLOWED = {
     'storage/dropbox': {'core', 'secrets', 'storage/worker'},
     # Uguu reuses the custom uploader's plain-HTTP and returned-address rules.
     'storage/uguu': {'core', 'storage/http', 'storage/worker'},
+    'storage/catbox': {'core', 'secrets', 'storage/worker'},
     # #1941: the resident withholds a decoded code holding a secret from text.inspect with Quick redact's matcher
     # alone (the putgd_quick_redact library: Qt Core and Gui, no widgets); editor includes only core.
     'app': {'client', 'core', 'editor', 'ipc', 'secrets', 'encrypt'},
@@ -66,7 +67,7 @@ ALLOWED = {
     # The CLI checks replies with the session protocol every client shares (#2199).
     'cli': {'client', 'core', 'encrypt'},
     'main': {'app', 'core', 'platform', 'platform/budgie', 'platform/gnome', 'platform/hyprland', 'platform/kde', 'platform/wayland', 'platform/x11',
-             'storage/b2', 'storage/dav', 'storage/dropbox', 'storage/gcs', 'storage/gdrive', 'storage/http', 'storage/proton', 'storage/s3', 'storage/sftp', 'storage/uguu', 'ui'},
+             'storage/b2', 'storage/catbox', 'storage/dav', 'storage/dropbox', 'storage/gcs', 'storage/gdrive', 'storage/http', 'storage/proton', 'storage/s3', 'storage/sftp', 'storage/uguu', 'ui'},
 }
 
 # (including file, included module): why that file may still do it.
@@ -96,6 +97,8 @@ TOLERATED = {
     ('src/ui/SettingsWindow.cpp', 'storage/gdrive'): 'Settings reads Google Drive defaults and credential key names from the provider\'s rules',
     ('src/ui/DropboxPanel.cpp', 'storage/dropbox'): 'the Dropbox form validates App key overrides and folder settings with the provider\'s rules',
     ('src/ui/SettingsDropbox.cpp', 'storage/dropbox'): 'Settings validates Dropbox sign-in URLs and defaults with the provider\'s rules',
+    ('src/ui/CatboxPanel.cpp', 'storage/catbox'): 'the Catbox and Litterbox form reads expiry choices and the userhash rule from the provider\'s rules',
+    ('src/ui/SettingsWindow.cpp', 'storage/catbox'): 'Settings reads Catbox and Litterbox defaults and credential key names from the provider\'s rules',
     ('src/ui/SettingsWindow.cpp', 'storage/dropbox'): 'Settings reads Dropbox defaults and credential key names from the provider\'s rules',
     ('src/ui/UguuPanel.cpp', 'storage/uguu'): 'the Uguu form reduces a pasted server address and checks it with the provider\'s rules',
     ('src/ui/SettingsWindow.cpp', 'storage/uguu'): 'Settings reads Uguu defaults from the provider\'s rules',

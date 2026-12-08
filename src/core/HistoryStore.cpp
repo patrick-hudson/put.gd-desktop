@@ -33,7 +33,9 @@ QJsonObject publicRecord(QJsonObject data) {
  const auto file=OperationItem::fromJson(data);const bool available=file.linkAvailable();
  data["linkFinishable"]=file.linkFinishable();
  data["linkRefreshable"]=!expiry.isEmpty()&&available&&!QStringList{"pending","deleting","unknown","superseded"}.contains(data["remoteStatus"].toString())&&expires.isValid()&&expires<=QDateTime::currentDateTimeUtc()&&
-   !data["receipt"].toObject()["objectReference"].toObject()["linkExpiresAt"].toString().isEmpty();
+   !data["receipt"].toObject()["objectReference"].toObject()["linkExpiresAt"].toString().isEmpty()&&
+   // A host's own expiry (Litterbox deletes the file) has no new link to fetch.
+   data["receipt"].toObject()["objectReference"].toObject()["linkRenewable"].toBool(true);
  data["linkAvailable"]=available&&!(expires.isValid()&&expires<=QDateTime::currentDateTimeUtc());
  // #2079: the link to copy, open and show as a QR code: with an encrypted link's key after #.
  data["link"]=data["linkAvailable"].toBool()?OperationItem::recordLink(data):QString();

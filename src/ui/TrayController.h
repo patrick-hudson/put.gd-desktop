@@ -120,6 +120,8 @@ signals:
  void availabilityResolved();
 
 private:
+ // True (after saying why) when no destination can show an album and none is unfinished.
+ bool albumRefused();
  void invokeAction(const QString&, bool fromShortcut = false, const QJsonObject& options = {});
 #ifdef Q_OS_LINUX
  void openNotificationLink(const QUrl&);

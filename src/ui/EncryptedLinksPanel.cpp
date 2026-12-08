@@ -10,15 +10,22 @@
 #include <QStandardItemModel>
 namespace putgd {
 namespace {
-// What the destination's type and settings say before any check, as its provider's
-// encryptUnavailable does: Proton Drive and Nextcloud never encrypt, SFTP only with a Link address.
-QString typeReason(const QJsonObject& profile) {
+// What the destination's type and settings say before any check: its provider's own
+// encryptUnavailable, from the capabilities the resident reports for each destination type. Only
+// SFTP depends on its settings (a Link address), which a per-type answer can't know. Without that
+// report (a session that hasn't answered yet) the types known not to encrypt are named here.
+QString typeReason(const QJsonObject& profile,const QJsonObject& providers) {
  const auto provider=profile.value("provider").toString();
+ if(provider=="sftp")return profile.value("settings").toObject().value("publicUrlBase").isString()?QString():QStringLiteral("Encrypted links need a Link address for this destination.");
+ const auto caps=providers.value(provider).toObject();
+ if(caps.contains("encryptedLinks"))return caps.value("encryptedLinks").toBool()?QString():caps.value("encryptUnavailable").toString(QStringLiteral("This destination type doesn't support encrypted links."));
  if(provider=="proton-drive")return QStringLiteral("Proton Drive already encrypts files end to end.");
  if(provider=="nextcloud")return QStringLiteral("Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there.");
  if(provider=="google-drive")return QStringLiteral("Google Drive share links open a viewer page instead of serving HTML files directly, so an encrypted page can't open there.");
  if(provider=="dropbox")return QStringLiteral("Dropbox share links open a preview page instead of serving HTML files directly, so an encrypted page can't open there.");
  if(provider=="uguu")return QStringLiteral("Uguu servers refuse .html files by default and can't replace or delete a file, so an encrypted page can't be published there.");
+ if(provider=="catbox")return QStringLiteral("Catbox serves HTML files as plain text, so an encrypted page can't open there.");
+ if(provider=="litterbox")return QStringLiteral("Litterbox serves HTML files as plain text, so an encrypted page can't open there.");
  if(provider=="sftp"&&!profile.value("settings").toObject().value("publicUrlBase").isString())return QStringLiteral("Encrypted links need a Link address for this destination.");
  return {};
 }
@@ -56,7 +63,7 @@ void EncryptedLinksPanel::build(QFormLayout* form,const Setting& setting) {
  refresh();
 }
 void EncryptedLinksPanel::load(const QJsonObject& profile,const QJsonObject& status,bool passphraseLoaded,bool edited) {
- typeReason_=typeReason(profile);keepsMode_=profile.value("encrypt").toObject().value("mode").toString("off")!="off";if(profileId_!=profile.value("id").toString())hintFor_.clear();profileId_=profile.value("id").toString();
+ typeReason_=typeReason(profile,providers_);keepsMode_=profile.value("encrypt").toObject().value("mode").toString("off")!="off";if(profileId_!=profile.value("id").toString())hintFor_.clear();profileId_=profile.value("id").toString();
  // Where the passphrase itself is kept: its own reference when saved, else the destination's kind of storage.
  const auto passReference=profile.value("encrypt").toObject().value("passphraseCredentials").toObject();
  credentialMode_=(passReference.isEmpty()?profile.value("credentials").toObject():passReference).value("mode").toString("keychain");
@@ -69,6 +76,7 @@ void EncryptedLinksPanel::load(const QJsonObject& profile,const QJsonObject& sta
  if(!edited){const auto mode=profile.value("encrypt").toObject().value("mode").toString("off");mode_->setCurrentIndex(qMax(0,mode_->findData(mode)));passphrase_->clear();}
  refresh();
 }
+void EncryptedLinksPanel::setProviderCapabilities(const QJsonObject& providers) {providers_=providers;}
 void EncryptedLinksPanel::clearPassphrase() {if(passphrase_)passphrase_->clear();}
 void EncryptedLinksPanel::setPassphraseLoaded(bool loaded) {loaded_=loaded;hintFor_=profileId_;refresh();}
 void EncryptedLinksPanel::setTesting(bool running,bool startable) {if(testing_==running&&testStartable_==startable)return;testing_=running;testStartable_=startable;refresh();}

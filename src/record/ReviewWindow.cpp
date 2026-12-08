@@ -7,6 +7,7 @@
 #include "FilmstripTimeline.h"
 #include "Overlays.h"
 #include "ReviewPanel.h"
+#include "core/DestinationRules.h"
 #include "platform/HostOpen.h"
 #include "ui/FileDialog.h"
 #include "ui/Fonts.h"
@@ -19,6 +20,8 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QCloseEvent>
+#include <QComboBox>
+#include <QStandardItemModel>
 #include <QDialog>
 #include <QDir>
 #include <QElapsedTimer>
@@ -1321,6 +1324,18 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     actionRow->addWidget(cancel_);
     actionRow->addSpacing(12 - actionRow->spacing());
     actionRow->addWidget(save_);
+    // Where Upload goes, shown when the clip won't fit the recording's destination and another
+    // saved destination would take it (or one was chosen): only those destinations are offered.
+    destinationChoice_ = Ui::choiceBox(actions);
+    destinationChoice_->setObjectName("uploadDestinationChoice");
+    destinationChoice_->setAccessibleName(QStringLiteral("Upload to"));
+    destinationChoice_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    destinationChoice_->hide();
+    connect(destinationChoice_, qOverload<int>(&QComboBox::activated), this, [this](int index) {
+        if (fillingChoices_ || index < 0) return;
+        drive({{"action", "destination"}, {"profileId", destinationChoice_->itemData(index).toString()}});
+    });
+    actionRow->addWidget(destinationChoice_);
     actionRow->addWidget(destinationMenu_);
     // #2079: Encrypt, beside Upload: this upload only, starting from the destination's Encrypted links setting.
     encrypt_ = new QPushButton("Encrypt", actions);
@@ -1349,13 +1364,58 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
         if (on && !encryptAvailable_) { { const QSignalBlocker block(encrypt_); encrypt_->setChecked(false); } showEncryptReason(); return; }
         emit encryptToggled(on);
     });
+    // Encrypting decides which destinations could take this upload instead.
+    connect(encrypt_, &QPushButton::toggled, this, [this] { refreshFooter(); });
     actionRow->addWidget(encrypt_);
     actionRow->addWidget(upload_);
-    for (auto* button : std::initializer_list<QWidget*>{format_, cancel_, save_, destinationMenu_, encrypt_, upload_}) {
+    for (auto* button : std::initializer_list<QWidget*>{format_, cancel_, save_, destinationChoice_, destinationMenu_, encrypt_, upload_}) {
         // A click never takes the keys; Tab still reaches them (Q16).
         button->setFocusPolicy(Qt::TabFocus);
         button->setProperty("uiDensity", "compact");
         button->setFixedHeight(textControlHeight(button) + 4);
+    }
+    // The upload check's warning, just above Upload: the clip won't fit where Upload goes, with
+    // its size and that destination's limit, and the destination that would take it.
+    uploadWarningStrip_ = new QWidget(this);
+    uploadWarningStrip_->setObjectName("uploadWarningStrip");
+    auto* warningRow = new QHBoxLayout(uploadWarningStrip_);
+    warningRow->setContentsMargins(reviewSpace(Ui::Space::l), reviewSpace(Ui::Space::s), reviewSpace(Ui::Space::l), reviewSpace(Ui::Space::s));
+    uploadWarning_ = new Ui::Banner(Ui::Banner::Tone::Warning, {}, uploadWarningStrip_);
+    uploadWarning_->setObjectName("uploadLimitWarning");
+    uploadWarning_->actionButton()->setObjectName("uploadLimitSwitch");
+    connect(uploadWarning_->actionButton(), &QPushButton::clicked, this, [this] {
+        // Upload to that destination instead: it is chosen, and Upload goes there now.
+        const auto eligible = eligibleChoices();
+        if (eligible.isEmpty() || !drive({{"action", "destination"}, {"profileId", eligible.first()->profileId}}).code.isEmpty()) return;
+        upload();
+    });
+    warningRow->addWidget(uploadWarning_);
+    uploadWarningStrip_->hide();
+    frame->addWidget(uploadWarningStrip_);
+    {
+        // The recording's own destination first, then the others in Settings' order.
+        const auto choice = [](const QJsonObject& value) {
+            UploadChoice c;
+            c.profileId = value.value("profileId").toString();
+            c.label = value.value("label").toString(c.profileId);
+            c.summary = value.value("summary").toString();
+            c.sharingMode = value.value("sharingMode").toString();
+            c.links = value.value("links").toBool();
+            c.encrypt = value.value("encrypt").toBool(true);
+            c.rules = destinationrules::fromJson(value.value("fileRules").toObject());
+            return c;
+        };
+        if (!options_.upload.value("profileId").toString().isEmpty()) {
+            auto own = choice(options_.upload);
+            own.summary = options_.uploadSummary;
+            own.sharingMode = options_.sharingMode;
+            own.links = options_.links;
+            if (own.label.isEmpty()) own.label = options_.destination;
+            uploadChoices_.append(own);
+            for (const auto& value : options_.upload.value("alternatives").toArray())
+                if (const auto alternative = choice(value.toObject()); !alternative.profileId.isEmpty() && alternative.profileId != own.profileId) uploadChoices_.append(alternative);
+        }
+        workingBytes_ = options_.workingBytes > 0 ? options_.workingBytes : QFileInfo(options_.workingClip).size();
     }
     frame->addWidget(footer_);
     errorDetails_ = new QPushButton("Details…", this);
@@ -2423,7 +2483,7 @@ void ReviewWindow::setExporting(bool exporting, const QString& label) {
     if (exporting) { cancelPlacement(); chooser_->cancel(); if (adviceDialog_) { adviceDialog_->close(); adviceDialog_.clear(); } if (overlay_->isOpen()) overlay_->dismiss(); }
     if (exporting && discard_) answerDiscard(false);
     exporting_ = exporting;
-    for (auto* w : std::initializer_list<QWidget*>{toolRow_, transport_, timeline_, view_, panel_, upload_, save_, cancel_, format_, destinationMenu_}) w->setEnabled(!exporting);
+    for (auto* w : std::initializer_list<QWidget*>{toolRow_, transport_, timeline_, view_, panel_, upload_, save_, cancel_, format_, destinationMenu_, destinationChoice_}) w->setEnabled(!exporting);
     // Progress while it runs, then the result (a failure arrives through showError).
     message_ = label.isEmpty() ? StatusEntry{} : StatusEntry{label, exporting ? QStringLiteral("info") : QStringLiteral("success"), {}};
     if (!exporting && !label.isEmpty()) message_.actions = {{QStringLiteral("Dismiss"), QJsonObject{{"action", "dismissStatus"}}}};
@@ -2452,11 +2512,18 @@ void ReviewWindow::setNotice(const QString& text) {
     noticeBand_->setVisible(!text.isEmpty());
     refreshBanners();
 }
-void ReviewWindow::reopen(const QString& error, bool retry) {
+void ReviewWindow::reopen(const QString& error, bool retry, const QJsonObject& exported) {
     closing_ = false;
     show();
     raise();
     activateWindow();
+    // An export its destination refused: the warning above Upload says it with the exact size, and
+    // offers the destination that would take it, instead of an error line.
+    if (!exported.isEmpty()) {
+        exportedSize_ = exported;
+        refreshAll();
+        if (const auto* active = activeChoice(); active && uploadProblem(*active)) { uploadWarning_->announce(); return; }
+    }
     if (!error.isEmpty()) showError(error, retry);
 }
 void ReviewWindow::setLimits(qint64 animationMaxUs, int animationMaxEdge) {
@@ -2487,6 +2554,8 @@ void ReviewWindow::upload(std::optional<quint64> refusalsAtPress) {
     panel_->commitFields();
     // Mid-gesture or placing there is a change not yet made: nothing to upload.
     if (exporting_ || closing_ || placing_ || view_->dragging() || timeline_->dragging()) return;
+    // Where Upload goes can't take this clip (Ctrl+Enter with the button off): the warning says why.
+    if (uploadBlocked()) { uploadWarning_->announce(); return; }
     if (uploadWaiting_) {
         uploadNotice_ = {QStringLiteral("Upload already waiting for your last change to be saved."), QStringLiteral("info"), {}};
         refreshStatus();
@@ -2513,7 +2582,7 @@ bool ReviewWindow::tryUpload() {
     uploadNotice_ = {};  // "already waiting" is over once it is sent
     refreshAll();
     closing_ = true;
-    emit uploadRequested(edit_.revision, config_);
+    emit uploadRequested(edit_.revision, config_, chosenProfile_);
     close();
     return true;
 }
@@ -2645,6 +2714,120 @@ void ReviewWindow::refreshFooter() {
     upload_->setEnabled(!exporting_ && !placing_);
     save_->setEnabled(!exporting_ && !placing_);
     upload_->setToolTip(placing_ ? QStringLiteral("Place or cancel the cover first") : QStringLiteral("Upload edited clip (Ctrl+Enter). Preview is silent, but video formats keep recorded audio."));
+    refreshUploadCheck();
+}
+// ---- the destination check before Upload ----
+std::optional<ReviewWindow::UploadSize> ReviewWindow::uploadSize() const {
+    const auto sameOutput = [this](const RecordingConfig& other) {
+        return other.format == config_.format && other.codec == config_.codec && other.maxEdge == config_.maxEdge && other.audio.system == config_.audio.system && other.audio.microphone == config_.audio.microphone;
+    };
+    // Exact: an export its destination refused, or a saved copy, of this revision and output.
+    if (!exportedSize_.isEmpty() && quint64(exportedSize_.value("revision").toDouble()) == edit_.revision && exportedSize_.value("bytes").toDouble() >= 1) {
+        RecordingConfig exported;
+        auto json = exportedSize_.value("config").toObject();
+        for (const auto* key : {"mime", "budgetBytes"}) json.remove(key);
+        if (!recording::parseConfig(json, exported) && sameOutput(exported)) return UploadSize{qint64(exportedSize_.value("bytes").toDouble()), false};
+    }
+    if (!savedPath_.isEmpty() && savedCurrent())
+        if (const QFileInfo saved(savedPath_); saved.isFile() && saved.size() > 0) return UploadSize{saved.size(), false};
+    // Estimated, for a video format: the working clip's bytes for the kept time, scaled to the output's
+    // pixels. The working clip is recorded at a steady bitrate and the export by quality, so screen
+    // content usually exports smaller than this; the resident checks the exact file before sending it.
+    if (config_.animation() || workingBytes_ <= 0 || options_.durationUs <= 0) return std::nullopt;
+    double bytes = double(workingBytes_) * double(kept_.outputDuration()) / double(options_.durationUs);
+    if (!options_.canvas.isEmpty()) {
+        const auto out = recording::outputSize(options_.canvas, config_.maxEdge);
+        bytes *= std::min(1.0, double(out.width()) * out.height() / (double(options_.canvas.width()) * options_.canvas.height()));
+    }
+    return UploadSize{std::max<qint64>(1, qint64(bytes)), true};
+}
+Error ReviewWindow::uploadProblem(const UploadChoice& choice) const {
+    const auto size = uploadSize();
+    return destinationrules::warning(choice.rules, QStringLiteral("recording.") + config_.extension(), size ? size->bytes : 0, size && size->estimated, choice.label, QStringLiteral("This clip"));
+}
+const ReviewWindow::UploadChoice* ReviewWindow::activeChoice() const {
+    if (uploadChoices_.isEmpty()) return nullptr;
+    for (const auto& choice : uploadChoices_) if (!chosenProfile_.isEmpty() && choice.profileId == chosenProfile_) return &choice;
+    return &uploadChoices_.first();
+}
+bool ReviewWindow::uploadBlocked() const {
+    const auto* active = activeChoice();
+    if (!active) return false;
+    const auto problem = uploadProblem(*active);
+    // An estimate may be well above the export (see uploadSize): it warns, and the exact file decides.
+    return problem && !problem.details.value("estimated").toBool();
+}
+QList<const ReviewWindow::UploadChoice*> ReviewWindow::eligibleChoices() const {
+    QList<const UploadChoice*> eligible;
+    const auto* active = activeChoice();
+    const bool encrypting = encrypt_ && encrypt_->isChecked();
+    for (const auto& choice : uploadChoices_) {
+        if (&choice == active) continue;
+        // The recording's own destination took the Encrypt choice as it is; another must be able to encrypt.
+        if (encrypting && &choice != &uploadChoices_.first() && !choice.encrypt) continue;
+        if (uploadProblem(choice)) continue;
+        eligible.append(&choice);
+    }
+    return eligible;
+}
+void ReviewWindow::refreshUploadCheck() {
+    if (!uploadWarning_ || !destinationChoice_) return;
+    const auto* active = activeChoice();
+    const auto problem = active ? uploadProblem(*active) : Error{};
+    const auto eligible = eligibleChoices();
+    if (problem) {
+        auto text = problem.message;
+        if (eligible.isEmpty()) text += problem.code == "destination_type_unsupported" ? QStringLiteral(" Use another format.") : QStringLiteral(" Trim it or use a smaller format.");
+        uploadWarning_->setText(text);
+        uploadWarning_->setAction(eligible.isEmpty() ? QString() : QStringLiteral("Upload to %1 instead").arg(eligible.first()->label));
+    }
+    uploadWarningStrip_->setVisible(bool(problem) && !exporting_);
+    // The switcher: the destination Upload goes to, and the others that would take this clip.
+    const bool offer = active && ((problem && !eligible.isEmpty()) || !chosenProfile_.isEmpty());
+    if (offer) {
+        const QSignalBlocker block(destinationChoice_);
+        fillingChoices_ = true;
+        destinationChoice_->clear();
+        for (const auto& choice : uploadChoices_) {
+            if (&choice != active && !eligible.contains(&choice)) continue;
+            // The destination and its sharing, as the destination menu it stands in for says them.
+            destinationChoice_->addItem(QStringLiteral("%1 · %2").arg(choice.label, sharingName(choice.sharingMode, choice.links)), choice.profileId);
+            destinationChoice_->setItemData(destinationChoice_->count() - 1, choice.summary.isEmpty() ? choice.label : choice.summary, Qt::ToolTipRole);
+            if (&choice == active) destinationChoice_->setCurrentIndex(destinationChoice_->count() - 1);
+        }
+        fillingChoices_ = false;
+        destinationChoice_->setToolTip(QStringLiteral("Upload to: ") + (active->summary.isEmpty() ? active->label : active->summary));
+        destinationChoice_->setAccessibleDescription(destinationChoice_->toolTip());
+    }
+    destinationChoice_->setVisible(offer);
+    if (offer) destinationMenu_->hide();
+    if (uploadBlocked()) {
+        upload_->setEnabled(false);
+        upload_->setToolTip(uploadWarning_->textLabel()->text());
+    }
+}
+QJsonObject ReviewWindow::uploadState() const {
+    const auto* active = activeChoice();
+    if (!active) return {{"checked", false}};
+    const auto size = uploadSize();
+    const auto problem = uploadProblem(*active);
+    const auto eligible = eligibleChoices();
+    const auto name = QStringLiteral("recording.") + config_.extension();
+    QJsonArray choices;
+    for (const auto& choice : uploadChoices_) {
+        const auto refusal = uploadProblem(choice);
+        QJsonObject entry{{"profileId", choice.profileId}, {"label", choice.label}, {"active", &choice == active}, {"eligible", &choice == active ? !refusal : eligible.contains(&choice)}};
+        if (refusal) entry["reason"] = refusal.message;
+        else if (&choice != active && !eligible.contains(&choice)) entry["reason"] = QStringLiteral("%1 can't take encrypted uploads.").arg(choice.label);
+        if (const auto limit = choice.rules.maximumBytesFor(name); limit > 0) entry["maximumBytes"] = double(limit);
+        choices.append(entry);
+    }
+    return {{"checked", true}, {"profileId", active->profileId}, {"destination", active->label}, {"chosen", !chosenProfile_.isEmpty()},
+        {"bytes", size ? QJsonValue(double(size->bytes)) : QJsonValue(QJsonValue::Null)}, {"estimated", size && size->estimated},
+        {"warning", uploadWarningStrip_->isVisibleTo(this) ? QJsonValue(uploadWarning_->textLabel()->text()) : QJsonValue(QJsonValue::Null)},
+        {"code", problem ? QJsonValue(problem.code) : QJsonValue(QJsonValue::Null)},
+        {"action", uploadWarning_->actionButton()->isVisibleTo(this) ? QJsonValue(uploadWarning_->actionButton()->text()) : QJsonValue(QJsonValue::Null)},
+        {"blocked", uploadBlocked()}, {"uploadEnabled", upload_->isEnabled()}, {"switcherShown", destinationChoice_->isVisibleTo(this)}, {"choices", choices}};
 }
 void ReviewWindow::refreshPanel() {
     if (!panel_) return;
@@ -3032,6 +3215,7 @@ QJsonObject ReviewWindow::inspect() const {
         {"fileDialog", chooser_->state()},
         {"format", QJsonObject{{"format", config_.format}, {"codec", config_.codec}}},
         {"encrypt", QJsonObject{{"shown", encrypt_ && encrypt_->isVisibleTo(this)}, {"on", encrypt_ && encrypt_->isChecked()}, {"available", encryptAvailable_}, {"reason", encryptReason_}}},
+        {"upload", uploadState()},
         {"video", QJsonObject{{"rect", rect(video)}, {"share", double(video.width()) * video.height() / area}}},
         {"header", QJsonObject{{"visible", header_->isVisibleTo(this)}, {"rect", rect(header_->geometry())}, {"customFrame", Ui::WindowHeader::customFrame()}}}};
 }
@@ -3082,6 +3266,22 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     if (exporting_) return {"recording_state", "The review controls are disabled while an export runs", {}};
     if (!isVisible()) return {"recording_state", "The review window is closed", {}};
     if (chooser_->isOpen()) return {"recording_state", "The Save copy dialog is open; close it first (closeFileDialog)", {}};
+    // The destination switcher beside Upload: a saved destination that would take this clip, or "" for the recording's own.
+    if (action == "destination") {
+        if (!params["profileId"].isString()) return invalid("destination takes profileId: a saved destination's ID, or \"\" for the recording's own");
+        if (uploadChoices_.isEmpty()) return {"destination_unavailable", "This recording has no other destination to choose", {}};
+        const auto id = params["profileId"].toString();
+        const bool own = id.isEmpty() || id == uploadChoices_.first().profileId;
+        if (!own) {
+            const auto found = std::find_if(uploadChoices_.cbegin(), uploadChoices_.cend(), [&](const UploadChoice& choice) { return choice.profileId == id; });
+            if (found == uploadChoices_.cend()) return {"profile_not_found", "No saved destination with this ID can take this recording", {{"profileId", id}}};
+            if (encrypt_ && encrypt_->isChecked() && !found->encrypt) return {"destination_unavailable", QStringLiteral("%1 can't take encrypted uploads. Turn off Encrypt or choose another destination.").arg(found->label), {{"profileId", id}}};
+            if (auto problem = uploadProblem(*found)) return {problem.code, problem.message, problem.details};
+        }
+        chosenProfile_ = own ? QString() : id;
+        refreshAll();
+        return done();
+    }
     if (action == "saveCopyDialog") {
         if (placing_) return {"recording_state", "Place or cancel the cover first", {}};
         if (!saveWaitingPath_.isEmpty()) return {"recording_state", "A chosen copy is waiting for your last change to be saved", {}};

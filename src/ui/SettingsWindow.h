@@ -16,7 +16,7 @@
 class QAction;class QToolButton;class QTabWidget;class QListWidget;class QSpinBox;class QDoubleSpinBox;class QTimer;class QComboBox;class QLineEdit;class QCheckBox;class QLabel;class QPushButton;class QPlainTextEdit;class QDialog;class QFormLayout;class QGridLayout;class QProgressBar;
 namespace putgd {
 class ShortcutEditor;class CustomUploaderPanel;class DavDestinationPanel;class SftpPanel;
-class GcsPanel;class GDrivePanel;class DropboxPanel;class UguuPanel;class ErrorLogPage;namespace Ui{class Banner;class ActivityStrip;}
+class GcsPanel;class GDrivePanel;class DropboxPanel;class CatboxPanel;class UguuPanel;class ErrorLogPage;namespace Ui{class Banner;class ActivityStrip;}
 class SettingsWindow final:public RetainedWindow {
  Q_OBJECT
 public:
@@ -101,6 +101,8 @@ public:
  void dropboxCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
  // ui.uguuDestination: the Uguu form, its server address filled in and tested as a user does.
  void uguuCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
+ // ui.catboxDestination: the Catbox and Litterbox form, as a user fills it; it carries no userhash out.
+ void catboxCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
  // ui.protonDestination (#2149): inspect reads the shown Proton destination: its account line,
  // folder and what the helper is loading for it now.
  void protonCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
@@ -272,7 +274,8 @@ private:
  void revokeGDriveBeforeRemoving(const QString& profileId);
  bool gdriveSetupFinished(const QJsonObject& job,const QJsonObject& data,const Error& error,bool currentTest);
  UguuPanel* uguuPanel_=nullptr;
- DropboxPanel* dropboxPanel_=nullptr;QString dropboxSignInSetup_,dropboxRemoving_,dropboxAdoptedSetup_;bool dropboxCancelPending_=false;
+ DropboxPanel* dropboxPanel_=nullptr;
+ CatboxPanel* catboxPanel_=nullptr;QString dropboxSignInSetup_,dropboxRemoving_,dropboxAdoptedSetup_;bool dropboxCancelPending_=false;
  void dropboxSignInEvent(const QString& setupId,const QUrl& url);
  void openDropboxBrowser();
  void cancelDropboxSignIn();

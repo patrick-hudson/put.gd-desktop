@@ -642,6 +642,7 @@ void TrayController::refreshMenu() {
  // Make an album row counts the unfinished album.
  state.encryptedUpload=operations_.encryptedEntryState()["shown"].toBool();
  state.albumItems=pageDraft_.value("rows").toInt();state.albumTyped=pageDraft_.value("typed").toBool();
+ state.albumsAvailable=operations_.albumEntry()["available"].toBool();
 #ifdef Q_OS_LINUX
  if(native_){native_->setMenu(state);return;}
 #endif
@@ -825,7 +826,9 @@ void TrayController::runCommand(const QString& action) {
   if (!view.isEmpty()) showView(view);
   else if (refusal) notifyFailure(refusal);
  }
- // The album composer on the current draft, and the image picker that adds to it.
+ // The album composer on the current draft, and the image picker that adds to it. With no destination
+ // that can show an album and nothing unfinished, the reason is shown instead (OperationService::albumEntry).
+ else if ((action == "album" || action == "album-images") && albumRefused()) {}
  else if (action == "album") showView("page");
  else if (action == "album-images") showView("albumImages");
  else if (action == "capture-settings") showView("captureSettings");
@@ -865,10 +868,18 @@ void TrayController::invokeShortcut(const QString& action, const QString& activa
   else if (refusal) notifyFailure(refusal);
   return;
  }
+ if ((action == Settings::albumActionName() || action == Settings::albumImagesActionName()) && albumRefused()) return;
  if (action == Settings::albumActionName()) { showView("page"); return; }
  if (action == Settings::albumImagesActionName()) { showView("albumImages"); return; }
  // A hotkey starts at once: only a row chosen in the menu waits for the menu to go (runMenuCommand, #2081).
  invokeAction(action, true);
+}
+bool TrayController::albumRefused() {
+ if (pageDraft_.value("rows").toInt() > 0 || pageDraft_.value("typed").toBool()) return false;
+ const auto entry = operations_.albumEntry();
+ if (entry["available"].toBool()) return false;
+ notifyFailure({entry["reasonCode"].toString(), entry["reason"].toString(), {}});
+ return true;
 }
 void TrayController::invokeAction(const QString& action, bool fromShortcut, const QJsonObject& options) {
  // The tray opens or raises a recording; its shortcut toggles it.

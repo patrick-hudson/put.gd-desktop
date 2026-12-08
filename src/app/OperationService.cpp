@@ -26,6 +26,7 @@
 #include "encrypt/PageBundle.h"
 #include "core/HostEnvironment.h"
 #include "FileUploads.h"
+#include "core/DestinationRules.h"
 #include "FalseAlarmReports.h"
 #include "core/ImageJob.h"
 #include "core/ImageFormat.h"
@@ -151,6 +152,9 @@ OperationService::OperationService(QString root,SettingsService& settings,Provid
  RecordingService::Host host;
  host.reviewOptions=[this](const Operation& op){
   auto options=uploadReviewOptions(op,providers_);
+  // What the destination takes and where else the clip could go, so the review says a
+  // clip won't fit before Upload and offers a destination that would take it.
+  if(const auto choices=uploadChoices(op);!choices.isEmpty())options["upload"]=choices;
   // #2079: the review's Encrypt toggle starts from the destination's setting.
   // Shown for an upload route, whatever the destination is called.
   if(const auto encrypt=encryptToggle(op);!encrypt.isEmpty())options["encrypt"]=encrypt;
@@ -168,6 +172,8 @@ OperationService::OperationService(QString root,SettingsService& settings,Provid
   return {};
  };
  host.encryptChoice=[this](const Operation& op){return encryptOptions(op)["on"].toBool();};
+ host.uploadCheck=[this](const Operation& op,const QString& profileId,const QString& name,qint64 bytes,bool encrypt){return uploadRefusal(op,settings_.snapshot(),profileId,{{name,bytes}},encrypt);};
+ host.rebind=[this](Operation& op,const QString& profileId){return rebindDestination(op,profileId);};
  host.settings=[this]{return settings_.snapshot();};
  host.accept=[this](Operation& op){return acceptRecording(op);};
  host.persist=[this](const Operation& op,std::function<void(Error)> done){const auto path=databasePath();background([path,op](Error& e){HistoryStore store(path);e=store.saveOperation(op);return QJsonObject{};},[done](Error e,QJsonObject){done(e);});};
@@ -592,11 +598,28 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
  // Paths are checked before the destination is reported, so a bad file is named
  // even without one; the destination's largest object bounds the files when known.
  auto selected=std::make_shared<FileUploads::Selection>();const auto artifactsRoot=root_+"/artifacts";
- background([this,paths,snapshot,destination,selected,artifactsRoot](Error& e){
-  qint64 objectLimit=0;
-  if(!destination.providerId.isEmpty())if(auto provider=providers_.find(destination.providerId))objectLimit=provider->capabilities(destination).maximumObjectBytes;
-  *selected=FileUploads::select(paths,snapshot,fileManagerAction,objectLimit,ArtifactStore::diskBudget(artifactsRoot));
-  e=selected->error;return QJsonObject{};
+ // The shared destination check's policy: this upload's sharing, and its Encrypt choice (the request's, else the destination's).
+ const bool encrypting=encrypt.contains("enabled")?encrypt.value("enabled").toBool():snapshot.profiles.value(route.profileId).value("encrypt").toObject().value("mode").toString(QStringLiteral("off"))!="off";
+ Operation routed;routed.action=fileManagerAction;routed.settings=snapshot;routed.destination=destination;
+ if(!route.error)routed.settings=Settings::fromValidated(FileUploads::routedDocument(snapshot,route));
+ const auto policy=uploadPolicy(routed,encrypting);
+ background([this,paths,snapshot,destination,selected,artifactsRoot,policy](Error& e){
+  // Every file is asked the destination's own rules (Catbox: no .exe, 200 MB); when some
+  // don't fit, the saved destinations that take all of them are said with the refusal.
+  FileRule rule;QList<FileUploads::File> asked;
+  const auto provider=destination.providerId.isEmpty()?nullptr:providers_.find(destination.providerId);
+  if(provider){
+   const auto caps=provider->capabilities(destination);const auto label=FileUploads::label(snapshot,destination.profileId);
+   rule.check=[caps,label,&asked](const QString& name,qint64 bytes){if(asked.size()<10000)asked.push_back(FileUploads::File(name,bytes));return caps.fileProblem(name,bytes,label);};
+  }
+  *selected=FileUploads::select(paths,snapshot,fileManagerAction,rule,ArtifactStore::diskBudget(artifactsRoot));
+  e=selected->error;
+  bool destinationProblem=false;
+  for(const auto& value:e.details.value("files").toArray())if(value.toObject().value("code").toString().startsWith(QLatin1String("destination_")))destinationProblem=true;
+  if(e&&destinationProblem){
+   e=FileUploads::withAlternatives(e,FileUploads::eligibleDestinations(snapshot,providers_,policy,asked,destination.profileId));selected->error=e;
+  }
+  return QJsonObject{};
  },[this,snapshot,revision,route,destination,selected,reply,sensitiveMode,encrypt](Error e,QJsonObject) mutable {
   if(!e)e=route.error;
   if(e){
@@ -1194,6 +1217,11 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
  session->setEncryptHandler([owner=QPointer<OperationService>(this),id=op.id](bool on){
   QMetaObject::invokeMethod(QCoreApplication::instance(),[owner,id,on]{if(owner&&!owner->stopping_)owner->recordEncrypt(id,on);},Qt::QueuedConnection);
  });
+ // What the destination takes and the saved destinations the edit could go to instead; the switcher's choice applies at submission.
+ const auto uploadStart=uploadChoices(op);
+ session->setDestinationHandler([owner=QPointer<OperationService>(this),id=op.id](QString profileId){
+  QMetaObject::invokeMethod(QCoreApplication::instance(),[owner,id,profileId]{if(owner&&!owner->stopping_)owner->recordDestination(id,profileId);},Qt::QueuedConnection);
+ });
  session->setTextCopyHandler([owner=QPointer<OperationService>(this),id=op.id](QString text,std::function<void(Error)> done){
   QMetaObject::invokeMethod(QCoreApplication::instance(),[owner,id,text=std::move(text),done=std::move(done)]() mutable {
    if(!owner||owner->stopping_){done({"editor_closed","The editor closed before the text was copied",{}});return;}
@@ -1217,7 +1245,7 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
     const bool png=imageFormatHint(header)=="png",jpeg=header.startsWith(QByteArray::fromHex("ffd8ff"));
     const auto frames=header.indexOf("acTL"),data=header.indexOf("IDAT");
     if((!png&&!jpeg)||(png&&frames>=0&&(data<0||frames<data))){edited->error={"edit_source_unsupported","The editor opens static PNG or JPEG files",{}};return QJsonObject{};}
-    *edited=EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(textLanguages).withTextEngine(textEngine,textModelDir).withAllCores(allCores).withRedactList(redactTerms,redactPatterns).withSubmissionError(submissionError).withLinks(links).withEncrypt(encryptStart).withStyle(style,styleStart,styleLimit).withTooLarge(scrolled,op.settings.sensitiveTextCheck&&!op.settings.sensitiveTextCategories.isEmpty()).runFile(file,maximum,destination,outputBytes,session);
+    *edited=EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(textLanguages).withTextEngine(textEngine,textModelDir).withAllCores(allCores).withRedactList(redactTerms,redactPatterns).withSubmissionError(submissionError).withLinks(links).withEncrypt(encryptStart).withUpload(uploadStart).withStyle(style,styleStart,styleLimit).withTooLarge(scrolled,op.settings.sensitiveTextCheck&&!op.settings.sensitiveTextCategories.isEmpty()).runFile(file,maximum,destination,outputBytes,session);
     if(edited->error.code=="source_unsupported")edited->error={"edit_source_unsupported","The editor opens static PNG or JPEG files",{}};
     // #2183: Upload without editing hands back the staged original: the same PNG the panel was shown for.
     if(edited->check=="upload_original"){
@@ -1226,7 +1254,7 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
     }
     return QJsonObject{};
    }
-   *edited=EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(textLanguages).withTextEngine(textEngine,textModelDir).withAllCores(allCores).withRedactList(redactTerms,redactPatterns).withSubmissionError(submissionError).withLinks(links).withEncrypt(encryptStart).withStyle(style,styleStart,styleLimit).run(*image,destination,outputBytes,session);
+   *edited=EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(textLanguages).withTextEngine(textEngine,textModelDir).withAllCores(allCores).withRedactList(redactTerms,redactPatterns).withSubmissionError(submissionError).withLinks(links).withEncrypt(encryptStart).withUpload(uploadStart).withStyle(style,styleStart,styleLimit).run(*image,destination,outputBytes,session);
    return QJsonObject{};
   },[=,this](Error,QJsonObject) mutable {
    if(editingId_==op.id){editor_.reset();editingId_.clear();}
@@ -1236,15 +1264,33 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
    // #2183: the History row says why this capture went without the editor.
    // The capture's own note (a height cap, lost track) stays; this one follows it.
    if(edited->check=="upload_original"){const auto note=(routeOf(op).destination=="upload"&&!op.destination.profileId.isEmpty()?QStringLiteral("Too large to edit (%1 × %2 px), so it was sent without editing."):QStringLiteral("Too large to edit (%1 × %2 px), so it was kept without editing.")).arg(QLocale(QLocale::English).toString(edited->width),QLocale(QLocale::English).toString(edited->height));op.note=op.note.isEmpty()?note:op.note+" "+note;}
+   // The editor's destination switcher chose another saved destination: the edit goes there. The
+   // editor has closed, so a choice that can no longer be used neither drops the finished edit nor
+   // sends it anywhere the user didn't choose: it is only kept on this computer, and History says why.
+   bool keepOnly=false;
+   if(const auto chosen=destinationChoices_.take(op.id);!chosen.isEmpty())
+    if(auto e=rebindDestination(op,chosen)){
+     keepOnly=true;
+     // Kept in the operation itself, saved with the handoff below: a restart before it is stored
+     // recovers a local-only capture, never one routed to the destination the user moved away from.
+     {auto document=op.settings.document;auto actions=document.value("actions").toObject();
+      const auto local=[&](const QString& name){auto action=actions.value(name).toObject();action["destination"]="local";action["profileId"]=QJsonValue::Null;actions[name]=action;};
+      local(op.action);if(op.action==Settings::scrollEditActionName())local(QStringLiteral("edit"));
+      document["actions"]=actions;op.settings=Settings::fromValidated(document);}
+     const auto note=QStringLiteral("Not uploaded: the destination chosen in the editor couldn't take it (%1). It was kept on this computer.").arg(e.message);
+     op.note=op.note.isEmpty()?note:op.note+" "+note;
+     logging::info(logOperation(),"Editor destination choice not used",{{"operationId",op.id},{"profileId",chosen},{"code",e.code}});
+    }
    ClipboardPayload finalized;finalized.kind="png";finalized.bytes=std::move(edited->png);finalized.mime="image/png";
    op.advance(OperationState::Acquiring);op.phase="queued";
    // The editor is gone, but the sanitized bytes are not an artifact yet.
    // Persist the handoff before queueing: readers and crash recovery must no
    // longer treat this operation as an open, unsubmitted editor.
    background([path,op](Error& e){HistoryStore store(path);e=store.saveOperation(op);return QJsonObject{};},
-    [this,op,flag,finalized=std::move(finalized)](Error e,QJsonObject) mutable {
+    [this,op,flag,keepOnly,finalized=std::move(finalized)](Error e,QJsonObject) mutable {
      if(e){op.error=e;op.advance(OperationState::Failed);finish(op);return;}
-     enqueue({op,std::move(finalized),true,flag,{}});
+     Job job{op,std::move(finalized),true,flag,{}};job.localOnly=keepOnly;
+     enqueue(std::move(job));
     });
   });
  });
@@ -1707,6 +1753,112 @@ void OperationService::recordEncrypt(const QString& id,bool enabled) {
  {std::lock_guard lock(encryptHooksMutex_);if(!encryptOpen_.contains(id))return;encryptChoices_.insert(id,enabled);}
  logging::info(logOperation(),"Encrypt choice set",{{"operationId",id},{"enabled",enabled}});
 }
+// The shared destination check (Catbox, Litterbox): one rule for the review, the editor,
+// upload.files and the artifact store, so a file a destination can't take is said, with
+// the saved destinations that would take it, before anything is sent.
+FileUploads::Policy OperationService::uploadPolicy(const Operation& op,bool encrypt) const {
+ return {routeOf(op).publicationMode,encrypt,[this](const QString& profileId,const QJsonObject& profile){
+  std::function<QJsonObject(const QString&,const QJsonObject&)> check;
+  {std::lock_guard lock(encryptHooksMutex_);check=encryptCheck_;}
+  return check&&check(profileId,profile).value("state").toString()=="passed";
+ }};
+}
+namespace {
+// Why a saved destination can't take this upload at all, whatever the file.
+Error unusableDestination(const Settings& settings,const ProviderRegistry& providers,const FileUploads::Policy& policy,const QString& profileId){
+ const auto label=FileUploads::label(settings,profileId);
+ auto plain=policy;plain.encrypt=false;
+ if(policy.encrypt&&FileUploads::candidate(settings,providers,plain,profileId))
+  return {"destination_unavailable",QStringLiteral("%1 can't take encrypted uploads. Turn off Encrypt or choose another destination.").arg(label),{{"profileId",profileId}}};
+ plain.publicationMode=QStringLiteral("share");
+ if(FileUploads::candidate(settings,providers,plain,profileId))
+  return {"destination_unavailable",QStringLiteral("%1 doesn't support private uploads. Choose another destination.").arg(label),{{"profileId",profileId}}};
+ return {"destination_unavailable",QStringLiteral("%1 can't take uploads right now. Check it in Settings → Destinations.").arg(label),{{"profileId",profileId}}};
+}
+}
+Error OperationService::uploadRefusal(const Operation& op,const Settings&,const QString& profileId,const QList<FileUploads::File>& files,bool encrypt) const {
+ const auto route=routeOf(op);
+ if(route.destination!="upload"||op.destination.profileId.isEmpty()){
+  if(!profileId.isEmpty())return {"destination_unavailable","This capture isn't set to upload, so it can't go to another destination. Choose a destination in Settings → Save & share.",{{"profileId",profileId}}};
+  return {};
+ }
+ const auto policy=uploadPolicy(op,encrypt);
+ // Another destination is judged as the operation's own settings describe it, the ones its review
+ // or editor offered: a profile changed in Settings meanwhile can't send it somewhere else unseen.
+ if(!profileId.isEmpty()&&profileId!=op.destination.profileId){
+  const auto& offered=op.settings;
+  if(!offered.profiles.contains(profileId))return {"profile_not_found","No destination has this ID",{{"profileId",profileId}}};
+  if(!FileUploads::candidate(offered,providers_,policy,profileId))return unusableDestination(offered,providers_,policy,profileId);
+  const auto fit=FileUploads::fit(offered,providers_,profileId,policy,files);
+  return FileUploads::withAlternatives(fit.problem,fit.alternatives);
+ }
+ // The operation's own destination, as it was accepted.
+ const auto provider=providers_.find(op.destination.providerId);
+ if(!provider)return {};
+ const auto caps=provider->capabilities(op.destination);
+ const auto label=FileUploads::label(op.settings,op.destination.profileId);
+ Error problem;
+ for(const auto& [name,bytes]:files)if(auto e=caps.fileProblem(name,bytes,label)){problem=e;break;}
+ if(!problem)return {};
+ return FileUploads::withAlternatives(problem,FileUploads::eligibleDestinations(op.settings,providers_,policy,files,op.destination.profileId));
+}
+Error OperationService::rebindDestination(Operation& op,const QString& profileId) {
+ if(profileId.isEmpty()||profileId==op.destination.profileId)return {};
+ const auto route=routeOf(op);
+ if(route.destination!="upload"||op.destination.profileId.isEmpty())return {"destination_unavailable","This capture isn't set to upload, so it can't go to another destination. Choose a destination in Settings → Save & share.",{{"profileId",profileId}}};
+ // The destination as the operation's own settings describe it: what the review or editor offered.
+ const auto& current=op.settings;
+ if(!current.profiles.contains(profileId))return {"profile_not_found","No destination has this ID",{{"profileId",profileId}}};
+ // The Encrypt choice the window shows stays this upload's, whichever destination's setting it started from.
+ const bool encrypt=op.encrypt.contains("requested")?op.encrypt.value("requested").toBool():encryptOptions(op).value("on").toBool();
+ const auto policy=uploadPolicy(op,encrypt);
+ if(!FileUploads::candidate(current,providers_,policy,profileId))return unusableDestination(current,providers_,policy,profileId);
+ const auto profile=current.profiles.value(profileId);
+ Destination destination{profile.value("provider").toString(),profileId,op.destination.profileRevision,profile.value("settings").toObject(),profile.value("credentials").toObject()};
+ if(auto e=acceptDestination(destination))return e;
+ // The operation's own settings route its action there, with the same sharing.
+ auto document=op.settings.document;
+ auto actions=document.value("actions").toObject();
+ const auto routed=[&](const QString& name){auto action=actions.value(name).toObject();action["destination"]="upload";action["profileId"]=profileId;action["publicationMode"]=route.publicationMode;actions[name]=action;};
+ routed(op.action);
+ // #2183: Capture scrolling region & edit follows the edit route.
+ if(op.action==Settings::scrollEditActionName())routed(QStringLiteral("edit"));
+ document["actions"]=actions;
+ auto settings=Settings::fromValidated(document);
+ const auto moved=settings.actions.value(op.action);
+ if(moved.destination!="upload"||moved.profileId!=profileId)return {"destination_unavailable","This capture's route can't change, so it can't go to another destination.",{{"profileId",profileId}}};
+ const auto from=op.destination.profileId;
+ if(!op.encrypt.contains("requested"))op.encrypt["requested"]=encrypt;
+ op.settings=std::move(settings);op.destination=destination;
+ // A warm-up for the old destination is let go; enqueue() warms the new one.
+ anticipated_.remove(op.id);
+ logging::info(logOperation(),"Operation destination changed",{{"operationId",op.id},{"action",op.action},{"from",from},{"profileId",profileId},{"provider",destination.providerId}});
+ return {};
+}
+QJsonObject OperationService::uploadChoices(const Operation& op) const {
+ const auto route=routeOf(op);
+ if(route.destination!="upload"||op.destination.profileId.isEmpty())return {};
+ const auto provider=providers_.find(op.destination.providerId);
+ if(!provider)return {};
+ QJsonObject out{{"profileId",op.destination.profileId},{"label",FileUploads::label(op.settings,op.destination.profileId).left(120)},{"fileRules",destinationrules::toJson(provider->capabilities(op.destination))}};
+ // Offered from the operation's own settings, the same ones a choice is bound with (rebindDestination).
+ const auto& current=op.settings;
+ const auto plain=uploadPolicy(op,false),encrypted=uploadPolicy(op,true);
+ QJsonArray alternatives;
+ for(const auto& candidate:FileUploads::eligibleDestinations(current,providers_,plain,{},op.destination.profileId)){
+  if(alternatives.size()==20)break;
+  auto described=FileUploads::describe(current,providers_,candidate,route.publicationMode);
+  described["encrypt"]=FileUploads::candidate(current,providers_,encrypted,candidate.profileId).has_value();
+  alternatives.append(described);
+ }
+ out["alternatives"]=alternatives;
+ return out;
+}
+void OperationService::recordDestination(const QString& id,const QString& profileId) {
+ if(!active_.contains(id)||(editingId_!=id&&!checkSessions_.contains(id)))return;
+ if(profileId.isEmpty())destinationChoices_.remove(id);else destinationChoices_.insert(id,profileId.left(128));
+ logging::info(logOperation(),"Destination choice set",{{"operationId",id},{"profileId",profileId}});
+}
 // Encrypted links (#2079). An upload is encrypted when it asked to be (op.encrypt.requested), else when its
 // destination's Encrypted links setting is on. An encrypted item uploads an encrypted page under a random name
 // in place of its file; the file itself stays the item's artifact for previews and local copies.
@@ -2134,7 +2286,11 @@ Operation OperationService::run(Job job) {
  if(job.cancelled->load()){job.payload={};job.payloadLease.reset();op.cancelled=true;op.advance(OperationState::Cancelled);save();return op;}
  if(job.acquire) {op.phase="preparing";if(!save())return op;
   // An upload route rejects files its destination can never store before copying them.
-  qint64 objectLimit=0;{const auto output=routeOf(op);if(output.destination!="local"&&!output.profileId.isEmpty())if(auto destination=providers_.find(op.destination.providerId))objectLimit=destination->capabilities(op.destination).maximumObjectBytes;}
+  // The shared destination check, with the saved destinations (as this operation's settings list them) that would take a refused file.
+  FileRule objectLimit;{const auto output=routeOf(op);if(output.destination!="local"&&!output.profileId.isEmpty()&&!job.localOnly&&providers_.find(op.destination.providerId)){
+   const bool encrypt=encryptWanted(op);
+   objectLimit.check=[this,&op,encrypt](const QString& name,qint64 bytes){return uploadRefusal(op,op.settings,{},{{name,bytes}},encrypt);};
+  }}
   // A fixed waiting-uploads budget is checked against bytes already stored, so such
   // imports run one at a time. Without one, free disk is the only bound and its
   // reservation is atomic: a new action's import never waits behind a large copy.
@@ -2594,6 +2750,7 @@ Error settlingError() {return {"operation_settling","Previous attempt is still f
 }
 void OperationService::releaseActive(const QString& id) {
  {std::lock_guard lock(encryptHooksMutex_);encryptChoices_.remove(id);encryptOpen_.remove(id);}
+ destinationChoices_.remove(id);
  checkPassphrases_.remove(id);
  anticipated_.remove(id);
  releasePagePins(id);
@@ -2986,6 +3143,23 @@ void OperationService::copyHistoryQr(QByteArray png,JsonReply reply,quint64 tick
  CopyPayload payload;payload.kind="image";payload.encodedImage=std::move(png);
  deliverCopy(payload,[reply](Error e){reply(e,{{"copied",!e}});},[this,ticket,revision]{return ticket==invocation_&&revision==source_.clipboardRevision();});
 }
+QJsonObject OperationService::albumEntry() const {
+ // The composer offers only destinations that can show a page. With destinations but none that can
+ // (only Catbox or Proton Drive, say), the album actions say why instead of opening a composer that
+ // can't share; with none at all the composer opens as before and asks for one. Asked of each
+ // provider, never of its type's name.
+ // A destination whose provider this build lacks says nothing either way.
+ const auto snapshot=settings_.snapshot();
+ QString reason;int asked=0;
+ for(auto it=snapshot.profiles.cbegin();it!=snapshot.profiles.cend();++it){
+  const auto providerId=it.value().value("provider").toString();const auto provider=providers_.find(providerId);if(!provider)continue;
+  const auto unavailable=provider->capabilities({providerId,it.key(),{},it.value().value("settings").toObject(),it.value().value("credentials").toObject()}).pageUnavailable;
+  if(unavailable.isEmpty())return {{"available",true}};
+  if(reason.isEmpty())reason=unavailable;++asked;
+ }
+ if(!asked)return {{"available",true}};
+ return {{"available",false},{"reasonCode","page_unavailable"},{"reason",(asked==1?reason+" ":QString())+QStringLiteral("Add a destination that can show albums, such as S3 or WebDAV, in Destinations.")}};
+}
 QJsonObject OperationService::capabilities() const {
 #ifdef Q_OS_UNIX
  const bool editor=QFileInfo(QCoreApplication::applicationDirPath()+"/putgd-ui").isExecutable();
@@ -3009,7 +3183,7 @@ QJsonObject OperationService::capabilities() const {
     uploadFilesState["encryptedReasonCode"]=refusal.code;
    }
   }}
- return {{"source",sourceCapabilities},{"providers",providers_.capabilities()},{"uploadFiles",uploadFilesState},{"encryptedRegion",encryptedRegionEntry()},
+ return {{"source",sourceCapabilities},{"providers",providers_.capabilities()},{"uploadFiles",uploadFilesState},{"encryptedRegion",encryptedRegionEntry()},{"album",albumEntry()},
   {"editor",QJsonObject{{"available",editor},{"admissionPixels",double(EditorJob::admissionPixels)},{"open",!editingId_.isEmpty()},
    {"sources",QJsonArray{"region","window","desktop","clipboard","file","scroll"}},{"fileFormats",QJsonArray{"png","jpeg"}},{"output","png"},
    {"shapes",QJsonArray{"redact","blur","arrow","rectangle","text","highlight","step","pen","ellipse","line"}},{"blurStyles",QJsonArray{"blur","pixelate"}},

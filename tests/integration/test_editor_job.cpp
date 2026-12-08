@@ -188,6 +188,26 @@ private slots:
   PUTGD_TRY_COMPARE(changes.load(),1);QVERIFY(last.load());
   QVERIFY(!ask(*session,"submit").error);worker.join();QVERIFY2(!result.error,qPrintable(result.error.code+": "+result.error.message));
  }
+ // The Upload to switcher: choosing a saved destination there reaches the resident's destination
+ // handler, and the editor keeps running and hands off its image (the frame type was once unknown
+ // to the control channel, so the choice closed the editor).
+ void destinationChoiceReachesTheResidentAndTheEditorStaysOpen(){
+  QTemporaryDir root;const auto staging=root.filePath("editing");
+  auto session=std::make_shared<EditorSession>();EditorResult result;std::mutex mutex;QStringList chosen;
+  session->setDestinationHandler([&](QString profileId){std::lock_guard lock(mutex);chosen.append(profileId);});
+  const QJsonObject upload{{"profileId","own"},{"label","Own destination"},{"fileRules",QJsonObject{}},
+   {"alternatives",QJsonArray{QJsonObject{{"profileId","other"},{"label","Other destination"},{"summary","Upload to Other destination · Shared link"},{"links",true},{"encrypt",false},{"fileRules",QJsonObject{}}}}}};
+  std::thread worker([&]{auto image=noise({160,90},10);result=EditorJob(staging,PUTGD_PRODUCT_UI_PATH).withLinks(true).withUpload(upload).run(image,"Upload to Own destination · Shared link",64*1024*1024,session);});
+  auto joined=qScopeGuard([&]{session->cancel();if(worker.joinable())worker.join();});
+  QVERIFY(waitPhase(*session,"editing"));
+  const auto moved=ask(*session,"destination",{{"profileId","other"}});QVERIFY2(!moved.error,qPrintable(moved.error.code+": "+moved.error.message));
+  QCOMPARE(moved.result["profileId"].toString(),QString("other"));
+  PUTGD_TRY_COMPARE([&]{std::lock_guard lock(mutex);return chosen;}(),QStringList{"other"});
+  QCOMPARE(session->phase(),QString("editing"));
+  const auto back=ask(*session,"destination",{{"profileId",""}});QVERIFY2(!back.error,qPrintable(back.error.code+": "+back.error.message));
+  PUTGD_TRY_COMPARE([&]{std::lock_guard lock(mutex);return chosen;}(),(QStringList{"other",""}));
+  QVERIFY(!ask(*session,"submit").error);worker.join();QVERIFY2(!result.error,qPrintable(result.error.code+": "+result.error.message));
+ }
  // A destination that can't encrypt: the toggle shows its reason and refuses On.
  void encryptToggleRefusesOnWhereUnavailable(){
   QTemporaryDir root;const auto staging=root.filePath("editing");

@@ -665,7 +665,9 @@
                 "nextcloud",
                 "google-drive",
                 "dropbox",
-                "uguu"
+                "uguu",
+                "catbox",
+                "litterbox"
               ]
             }
           }
@@ -989,6 +991,38 @@
               "properties": {
                 "settings": {
                   "$ref": "#/$defs/uguuSettings"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "provider": {
+                  "const": "catbox"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "settings": {
+                  "$ref": "#/$defs/catboxSettings"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "provider": {
+                  "const": "litterbox"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "settings": {
+                  "$ref": "#/$defs/litterboxSettings"
                 }
               }
             }
@@ -2386,6 +2420,84 @@
           "type": "boolean",
           "default": true,
           "description": "When true, uploads create a public read-only Dropbox share link; when false, uploads stay private unless overridden in Save & share."
+        },
+        "connectTimeoutMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 120000,
+          "default": 10000
+        },
+        "requestTimeoutMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 3600000,
+          "default": 600000
+        }
+      }
+    },
+    "catboxSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "apiUrl",
+        "useUserhash",
+        "connectTimeoutMs",
+        "requestTimeoutMs"
+      ],
+      "properties": {
+        "apiUrl": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2048,
+          "default": "https://catbox.moe/user/api.php",
+          "description": "Catbox API address. Production accepts only https://catbox.moe/user/api.php; tests may use a literal loopback HTTP fixture."
+        },
+        "useUserhash": {
+          "type": "boolean",
+          "default": false,
+          "description": "When true, uploads carry the userhash kept in the keychain (never in this file): files are permanent and History can delete them. When false, uploads are anonymous: kept until 2 years without views, and they can't be deleted."
+        },
+        "connectTimeoutMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 120000,
+          "default": 10000
+        },
+        "requestTimeoutMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 3600000,
+          "default": 600000
+        }
+      }
+    },
+    "litterboxSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "apiUrl",
+        "expiry",
+        "connectTimeoutMs",
+        "requestTimeoutMs"
+      ],
+      "properties": {
+        "apiUrl": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2048,
+          "default": "https://litterbox.catbox.moe/resources/internals/api.php",
+          "description": "Litterbox API address. Production accepts only https://litterbox.catbox.moe/resources/internals/api.php; tests may use a literal loopback HTTP fixture."
+        },
+        "expiry": {
+          "type": "string",
+          "enum": [
+            "1h",
+            "12h",
+            "24h",
+            "72h"
+          ],
+          "default": "24h",
+          "description": "How long Litterbox keeps each upload before it expires. Files can't be deleted earlier."
         },
         "connectTimeoutMs": {
           "type": "integer",

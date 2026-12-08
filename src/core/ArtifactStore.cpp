@@ -152,13 +152,22 @@ void ArtifactStore::discardIncomplete() {
 
 Error ArtifactStore::verify(const Artifact& a) const {QFile f(a.path); if(!f.open(QIODevice::ReadOnly)) return {"artifact_missing","put.gd's saved copy of this file is missing.",{}}; QCryptographicHash hash(QCryptographicHash::Sha256); if(!hash.addData(&f)||f.size()!=a.bytes||QString::fromLatin1(hash.result().toHex())!=a.sha256) return {"artifact_changed","put.gd's saved copy of this file changed.",{}}; return {};}
 Acquisition ArtifactStore::acquire(const QString& op,const ClipboardPayload& p,const ResourceLimits& limits,
-                                   const QString& action,const Settings& settings,const QDateTime& actionTime,qint64 maximumObjectBytes) {
+                                   const QString& action,const Settings& settings,const QDateTime& actionTime,const FileRule& destination) {
  Acquisition result; const QString staging=root_+"/."+op+"-"+QUuid::createUuid().toString(QUuid::WithoutBraces), target=root_+"/"+op;
  if(!QDir().mkpath(staging)) {result.error={"artifact_io","Couldn't create put.gd's private queue folder.",{}}; return result;}
  QFile::setPermissions(staging,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
  auto fail=[&](QString code,QString message,int index) {result.error={code,message,{{"itemIndex",index}}}; result.artifacts.clear(); QDir(staging).removeRecursively();};
  auto failWith=[&](Error error,int index) {error.details.insert("itemIndex",index); result.error=error; result.artifacts.clear(); QDir(staging).removeRecursively();};
  int count=p.kind=="files"||p.kind=="recording"?p.files.size():1;
+ // Why the destination can't take a file of this name and size: its own check's answer, or the plain limit's.
+ const qint64 maximumObjectBytes=destination.check?0:destination.maximumBytes;
+ const auto refused=[&](const QString& name,qint64 bytes,int index)->Error{
+  Error e;
+  if(destination.check)e=destination.check(name,bytes);
+  else if(maximumObjectBytes>0&&bytes>maximumObjectBytes)e={"destination_object_too_large",QStringLiteral("%1 is %2. This destination accepts files up to %3.").arg(name.left(255),size(bytes),size(maximumObjectBytes)),{{"bytes",double(bytes)},{"maximumObjectBytes",double(maximumObjectBytes)}}};
+  if(e)e.details.insert("itemIndex",index);
+  return e;
+ };
  if(count<1 || count>limits.maxFiles) {fail("input_excessive","Too many files in this batch.",0); return result;}
  qint64 total=0,existing=bytes();
  const auto acquiredAt=actionTime.isValid()?actionTime.toLocalTime():QDateTime::currentDateTime();
@@ -176,6 +185,7 @@ Acquisition ArtifactStore::acquire(const QString& op,const ClipboardPayload& p,c
    const QJsonObject details{{"itemIndex",i},{"bytes",double(plan.sourceBytes)},{"archiveBoundBytes",double(plan.finalBound)}};
    auto refuse=[&](QString code,QString message){result.error={code,message,details};QDir(staging).removeRecursively();return result;};
    if(maximumObjectBytes>0&&plan.sourceBytes>maximumObjectBytes)return refuse("destination_object_too_large",QStringLiteral("%1. This destination accepts files up to %2.").arg(totals,size(maximumObjectBytes)));
+   if(destination.check)if(auto e=refused(plan.archiveName,std::max(plan.sourceBytes,plan.finalBound),i)){result.error=e;QDir(staging).removeRecursively();return result;}
    if(plan.sourceBytes>limits.maxFileBytes)return refuse("input_excessive",QStringLiteral("%1. The Largest file limit is %2.").arg(totals,size(limits.maxFileBytes)));
    if(plan.sourceBytes>limits.maxBatchBytes-planned)return refuse("input_excessive",QStringLiteral("%1. This batch would pass the Largest batch limit of %2.").arg(totals,size(limits.maxBatchBytes)));
    if(maximumObjectBytes>0&&plan.finalBound>maximumObjectBytes)return refuse("destination_object_too_large",QStringLiteral("%1. This destination accepts files up to %2.").arg(zipped,size(maximumObjectBytes)));
@@ -184,9 +194,9 @@ Acquisition ArtifactStore::acquire(const QString& op,const ClipboardPayload& p,c
    required+=plan.peakBytes;planned+=plan.sourceBytes;folders[i]=plan;continue;
   }
   if(!source.isFile())continue;
-  if(maximumObjectBytes>0&&source.size()>maximumObjectBytes){
-   result.error={"destination_object_too_large",QStringLiteral("%1 is %2. This destination accepts files up to %3.").arg(source.fileName().left(255),size(source.size()),size(maximumObjectBytes)),{{"itemIndex",i},{"bytes",double(source.size())},{"maximumObjectBytes",double(maximumObjectBytes)}}};
-   QDir(staging).removeRecursively();return result;
+  // A recording is uploaded as recording.<its type>; a file under its own name.
+  if(auto e=refused(p.kind=="recording"?"recording."+source.suffix():source.fileName(),source.size(),i)){
+   result.error=e;QDir(staging).removeRecursively();return result;
   }
   required+=source.size();planned+=source.size();
  }
@@ -211,7 +221,7 @@ Acquisition ArtifactStore::acquire(const QString& op,const ClipboardPayload& p,c
    QFile archive(a.path);QCryptographicHash hash(QCryptographicHash::Sha256);
    if(!archive.open(QIODevice::ReadOnly)||!hash.addData(&archive)) {fail("artifact_io","Cannot read the folder archive",i);return result;}
    a.bytes=archive.size();archive.close();
-   if(maximumObjectBytes>0&&a.bytes>maximumObjectBytes) {fail("destination_object_too_large",QStringLiteral("%1 is %2. This destination accepts files up to %3.").arg(a.name.left(255),size(a.bytes),size(maximumObjectBytes)),i); return result;}
+   if(auto e=refused(a.name,a.bytes,i)) {failWith(e,i); return result;}
    if(a.bytes>limits.maxFileBytes) {fail("input_excessive",QStringLiteral("%1 is %2. The Largest file limit is %3.").arg(a.name.left(255),size(a.bytes),size(limits.maxFileBytes)),i); return result;}
    if(a.bytes>limits.maxBatchBytes-total) {fail("input_excessive",QStringLiteral("This batch is over the Largest batch limit of %1.").arg(size(limits.maxBatchBytes)),i); return result;}
    if(a.bytes>limits.pendingArtifactBytes-existing-total) {fail("input_excessive",QStringLiteral("Queued files would pass the Space for queued files limit of %1.").arg(size(limits.pendingArtifactBytes)),i); return result;}
@@ -242,7 +252,8 @@ Acquisition ArtifactStore::acquire(const QString& op,const ClipboardPayload& p,c
   if(named.error) {fail(named.error.code,named.error.message,i);return result;}
   a.name=named.name;a.namingPrepared=true;
   const qint64 expected=input.isOpen()?input.size():encoded.size();
-  if(maximumObjectBytes>0&&expected>maximumObjectBytes) {fail("destination_object_too_large",QStringLiteral("This file is %1. This destination accepts files up to %2.").arg(size(expected),size(maximumObjectBytes)),i); return result;}
+  if(destination.check){if(auto e=refused(a.name,expected,i)) {failWith(e,i); return result;}}
+  else if(maximumObjectBytes>0&&expected>maximumObjectBytes) {fail("destination_object_too_large",QStringLiteral("This file is %1. This destination accepts files up to %2.").arg(size(expected),size(maximumObjectBytes)),i); return result;}
   if(expected>limits.maxFileBytes) {fail("input_excessive",QStringLiteral("This file is %1. The Largest file limit is %2.").arg(size(expected),size(limits.maxFileBytes)),i); return result;}
   if(expected>limits.maxBatchBytes-total) {fail("input_excessive",QStringLiteral("This batch is over the Largest batch limit of %1.").arg(size(limits.maxBatchBytes)),i); return result;}
   if(expected>limits.pendingArtifactBytes-existing-total) {fail("input_excessive",QStringLiteral("Queued files would pass the Space for queued files limit of %1.").arg(size(limits.pendingArtifactBytes)),i); return result;}

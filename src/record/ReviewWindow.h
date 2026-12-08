@@ -1,6 +1,7 @@
 #pragma once
 #include "core/KeptSpans.h"
 #include "core/RecordingModel.h"
+#include "core/StorageProvider.h"
 #include "MaskNames.h"
 #include <QElapsedTimer>
 #include <QImage>
@@ -19,6 +20,7 @@
 
 class QAction;
 class QActionGroup;
+class QComboBox;
 class QHBoxLayout;
 class QLabel;
 class QMenu;
@@ -28,7 +30,7 @@ class QVBoxLayout;
 class QThread;
 class QToolButton;
 namespace putgd { class FileDialog; }
-namespace putgd::Ui { class WindowHeader; }
+namespace putgd::Ui { class WindowHeader; class Banner; }
 
 namespace putgd::record {
 class EditsOverlay;
@@ -242,7 +244,13 @@ public:
         // #2079: the Encrypt toggle beside Upload, {available, on, reason?}; empty shows none.
         QJsonObject encrypt; qint64 durationUs = 0; QSize canvas; QStringList formats; QJsonObject codecs; bool audioRecorded = false; QSize availableSize;
         // #1364: what the recorded track holds; with neither set, a recorded track is system audio.
-        bool systemRecorded = false, microphoneRecorded = false; };
+        bool systemRecorded = false, microphoneRecorded = false;
+        // What the destination takes and the saved destinations the clip could go to instead
+        // (OperationService::uploadChoices): {profileId, label, fileRules, alternatives: [{profileId,
+        // label, fileRules, summary, sharingMode, links, encrypt}]}; empty: no rules to check.
+        QJsonObject upload;
+        // The working clip's size, for the upload size estimate (zero: read from workingClip).
+        qint64 workingBytes = 0; };
     ReviewWindow(const Options&, const RecordingConfig&, QWidget* parent = nullptr);
     ~ReviewWindow() override;
     // The resident's edit. answer, when this push answers one of the window's
@@ -259,8 +267,10 @@ public:
     void showError(const QString& message, bool retryExport = true);
     // A standing banner above the viewer (why the recording stopped); empty hides it.
     void setNotice(const QString& text);
-    // Upload closes the window; a refused export brings it back with the reason.
-    void reopen(const QString& error, bool retry = true);
+    // Upload closes the window; a refused export brings it back with the reason. `exported`
+    // {bytes, revision, format, codec}: an export its destination refused for its size; the
+    // window then says that exact size and keeps Upload to that destination off.
+    void reopen(const QString& error, bool retry = true, const QJsonObject& exported = {});
     // The resident's animation limits, for a warning before an export is refused.
     void setLimits(qint64 animationMaxUs, int animationMaxEdge);
     // #283: the review session method (recording.review) drives the window as a
@@ -295,7 +305,8 @@ signals:
     // seq numbers the window's output choices 1, 2, …; the resident echoes the last it applied.
     void configChanged(const RecordingConfig&, quint64 seq);
     // The revision and the output the window shows; the resident refuses any other.
-    void uploadRequested(quint64 revision, const RecordingConfig& config);
+    // profileId: the saved destination the switcher chose, or empty for the recording's own.
+    void uploadRequested(quint64 revision, const RecordingConfig& config, const QString& profileId);
     // #2079: the Encrypt toggle changed; the resident applies it when the upload starts.
     void encryptToggled(bool on);
     void retryExportRequested();
@@ -322,6 +333,21 @@ private:
     void refreshStatus();
     // #2118: why Encrypt can't turn on here, in the status band.
     void showEncryptReason();
+    // The destination check before Upload: what each destination takes, the size this upload
+    // would have (exact from a saved copy or a refused export of this revision and output, else
+    // estimated from the working clip for a video format), and the warning, the switcher and the
+    // Upload button that follow from them.
+    struct UploadChoice { QString profileId, label, summary, sharingMode; bool links = false, encrypt = true; ProviderCapabilities rules; };
+    struct UploadSize { qint64 bytes = 0; bool estimated = false; };
+    std::optional<UploadSize> uploadSize() const;
+    // Why `choice` can't take this upload ({} when it can, or when its size isn't known yet).
+    Error uploadProblem(const UploadChoice& choice) const;
+    const UploadChoice* activeChoice() const;
+    // A refusal that is certain (a type it doesn't take, or an exact size over its limit) keeps Upload off.
+    bool uploadBlocked() const;
+    QList<const UploadChoice*> eligibleChoices() const;
+    void refreshUploadCheck();
+    QJsonObject uploadState() const;
     void refreshAll();
     void refreshTransport();
     void refreshTools();
@@ -554,6 +580,14 @@ private:
     QLabel* destinationFull_ = nullptr;
     QPushButton* encrypt_ = nullptr; bool encryptAvailable_ = false, encryptUnsupported_ = false; QString encryptReason_;
     QPushButton *errorDetails_ = nullptr, *upload_ = nullptr, *save_ = nullptr, *cancel_ = nullptr;
+    QList<UploadChoice> uploadChoices_;  // the recording's own destination first
+    QString chosenProfile_;              // the switcher's choice; empty: the recording's own
+    QJsonObject exportedSize_;           // a refused export's {bytes, revision, format, codec}
+    qint64 workingBytes_ = 0;
+    QWidget* uploadWarningStrip_ = nullptr;
+    Ui::Banner* uploadWarning_ = nullptr;
+    QComboBox* destinationChoice_ = nullptr;
+    bool fillingChoices_ = false;
     FileDialog* chooser_ = nullptr;
     QTimer frameTimer_;  // only with PUTGD_RECORD_REVIEW_DELAY_MS (tests, the catalog): frames asked that long after a seek
     // The worker deletes itself when it finishes; the guard forgets it then, so

@@ -962,6 +962,13 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
    cmdNote = QStringLiteral("Finish the Encrypted links check in Destinations first.");
    cmdReason = QStringLiteral("encrypt_check_required");
   }
+ } else if (action == Settings::albumActionName() || action == Settings::albumImagesActionName()) {
+  // No destination can show an album (Catbox, Litterbox, Proton Drive…): the key would open nothing useful.
+  const auto album = capabilities_["album"].toObject();
+  if (album.contains("available") && !album["available"].toBool()) {
+   cmdNote = album["reason"].toString();
+   cmdReason = album["reasonCode"].toString(QStringLiteral("page_unavailable"));
+  }
  } else if (action == Settings::uploadFilesActionName()) {
   const auto uf = capabilities_["uploadFiles"].toObject();
   if (!uf["unavailableReason"].toString().isEmpty()) {

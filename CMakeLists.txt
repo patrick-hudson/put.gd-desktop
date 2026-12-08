@@ -78,6 +78,8 @@ include(cmake/GDrive.cmake)
 include(cmake/Dropbox.cmake)
 # Uguu destination (self-hosted nokonoko/Uguu)
 include(cmake/Uguu.cmake)
+# Catbox and Litterbox destinations
+include(cmake/Catbox.cmake)
 # The crash handler and debug splitting for every product binary.
 include(cmake/ProductBinaries.cmake)
 # The file-manager menu plugins.
@@ -130,6 +132,8 @@ include(cmake/GDriveTests.cmake)
 include(cmake/DropboxTests.cmake)
 # Uguu destination tests
 include(cmake/UguuTests.cmake)
+# Catbox and Litterbox destination tests
+include(cmake/CatboxTests.cmake)
 # The scroll-capture stitcher, control loop and helper session tests.
 include(cmake/TestsScroll.cmake)
 # Package metadata.
