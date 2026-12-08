@@ -2242,62 +2242,64 @@ QString originalDestination(const QJsonObject& receipt,const QJsonArray& profile
 }
 }
 QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& preparation,const QHash<QString,QString>& names,const QJsonArray& profiles,int skipped,const QSet<QString>& pages){
- auto* dialog=new QDialog(parent);dialog->setObjectName("confirmAction");dialog->setWindowTitle("Delete from destination — put.gd");dialog->setModal(true);Ui::frameDialog(dialog);
+ namespace del=strings::history::deletion;
+ auto* dialog=new QDialog(parent);dialog->setObjectName("confirmAction");dialog->setWindowTitle(del::title());dialog->setModal(true);Ui::frameDialog(dialog);
  auto* box=new QVBoxLayout(dialog);box->setContentsMargins(space(Space::xl),space(Space::l)+space(Space::xs),space(Space::xl),space(Space::l));box->setSpacing(space(Space::m));const auto targets=preparation["targets"].toArray();
- const auto first=names.value(targets.first().toObject()["historyId"].toString(),"this file");
- auto* heading=new QLabel(targets.size()==1?QString("Delete “%1” from its destination?").arg(first):QString("Delete %1 files from their destinations?").arg(targets.size()),dialog);heading->setObjectName("deleteConfirmationHeading");heading->setTextFormat(Qt::PlainText);heading->setWordWrap(true);Ui::role(heading,"sectionTitle");box->addWidget(heading);
+ const auto first=names.value(targets.first().toObject()["historyId"].toString(),del::this_file());
+ auto* heading=new QLabel(targets.size()==1?del::heading_one(first):del::heading_files(targets.size()),dialog);heading->setObjectName("deleteConfirmationHeading");heading->setTextFormat(Qt::PlainText);heading->setWordWrap(true);Ui::role(heading,"sectionTitle");box->addWidget(heading);
  const bool proton=std::any_of(targets.begin(),targets.end(),[](const QJsonValue& value){return value.toObject()["receipt"].toObject()["destination"].toObject()["providerId"]=="proton-drive";});
- if(proton){heading->setText(targets.size()==1?"This file can't be deleted from Proton Drive":"These files can't be deleted from Proton Drive");dialog->setWindowTitle("Can't delete from Proton Drive — put.gd");}
+ if(proton){heading->setText(targets.size()==1?del::heading_proton_one():del::heading_proton_many());dialog->setWindowTitle(del::title_proton());}
  // #1759: a destination removed from Destinations can't be reached; the file stays where it went.
  QStringList removed,forgettable;int sharing=0;for(const auto& value:targets)if(value.toObject()["destinationRemoved"].toBool()){removed<<value.toObject()["historyId"].toString();if(value.toObject()["forgettable"].toBool())forgettable<<value.toObject()["historyId"].toString();else if(value.toObject()["retainedBy"]=="sharing")++sharing;}
- if(!removed.isEmpty()){heading->setText(removed.size()==1?QString("Can't delete “%1” — its destination was removed").arg(names.value(removed.first(),"This file")):QString("Can't delete %1 files — their destinations were removed").arg(removed.size()));dialog->setWindowTitle("Destination removed — put.gd");}
+ if(!removed.isEmpty()){heading->setText(removed.size()==1?del::heading_removed_one(names.value(removed.first(),del::this_file_start())):del::heading_removed_many(removed.size()));dialog->setWindowTitle(del::title_removed());}
  // #2179: deleting a page leaves its items alone, and an item on a live page stays on that page.
  QSet<QString> pageTargets;int pageCount=0;
  QStringList pageNames;
  for(const auto& value:targets){const auto target=value.toObject();const auto id=target.value("historyId").toString();if(pages.contains(id)||target.value("mime").toString()==QLatin1String(HistoryModel::pageMime)||target.value("page").isObject()){pageTargets.insert(id);++pageCount;pageNames.append(names.value(id,target.value("name").toString()).trimmed());}}
  // One page is a page, not "each file below"; a batch of pages and files deletes "each item below".
  const bool onePage=targets.size()==1&&pageCount==1;
- QString consequence=proton?"This selection includes Proton Drive files that put.gd can't safely delete, so nothing will be deleted.":onePage?"Deletes this album from its destination. Copies already cached by browsers or a CDN may stay visible for a while.":QString("Deletes each %1 below from its destination. Copies already cached by browsers or a CDN may stay visible for a while.").arg(!pageCount?QStringLiteral("file"):pageCount==targets.size()?QStringLiteral("album"):QStringLiteral("item"));
- if(!removed.isEmpty())consequence=QString("The destination for %1 was removed from Destinations, so put.gd can't delete %2 remotely. %3 stays at the destination. Select Remove from History only, or add a destination for the same place again to delete %2.").arg(removed.size()==1?QStringLiteral("this file"):QStringLiteral("these files"),removed.size()==1?QStringLiteral("it"):QStringLiteral("them"),removed.size()==1?QStringLiteral("The file"):QStringLiteral("Each file"))+(removed.size()<targets.size()?QString("\n%1 other selected %2 can be deleted separately.").arg(targets.size()-removed.size()).arg(targets.size()-removed.size()==1?"file":"files"):QString{})
+ // Paragraphs, one per line.
+ QStringList consequence{proton?del::proton():onePage?del::one_album():!pageCount?del::each_file():pageCount==targets.size()?del::each_album():del::each_item()};
+ if(!removed.isEmpty()){
+  consequence={removed.size()==1?del::removed_one():del::removed_many()};
+  if(removed.size()<targets.size())consequence<<del::others_separately(targets.size()-removed.size());
   // Each record kept says why: an earlier deletion that may have reached the destination, or a link change not settled yet.
-  +(removed.size()-forgettable.size()-sharing>0?QString("\n%1 can't be removed from History yet because an earlier deletion may have reached the destination. Check the file there.").arg(removed.size()-forgettable.size()-sharing):QString{})
-  +(sharing>0?QString("\n%1 can't be removed from History yet because a share link change hasn't finished. Check its link in History first.").arg(sharing):QString{});
- if(skipped>0)consequence+=QString("\n%1 other selected %2 no confirmed upload and will be skipped.").arg(skipped).arg(skipped==1?"file has":"files have");
- auto* text=new QLabel(consequence,dialog);text->setObjectName("deleteConfirmationText");text->setTextFormat(Qt::PlainText);text->setWordWrap(true);box->addWidget(text);
+  if(removed.size()-forgettable.size()-sharing>0)consequence<<del::kept_earlier(removed.size()-forgettable.size()-sharing);
+  if(sharing>0)consequence<<del::kept_sharing(sharing);
+ }
+ if(skipped>0)consequence<<del::skipped(skipped);
+ auto* text=new QLabel(consequence.join('\n'),dialog);text->setObjectName("deleteConfirmationText");text->setTextFormat(Qt::PlainText);text->setWordWrap(true);box->addWidget(text);
  bool unsupported=!removed.isEmpty();QStringList effects;QMap<QString,int> providerCounts;for(const auto& value:targets)++providerCounts[value.toObject()["receipt"].toObject()["destination"].toObject()["providerId"].toString()];
- for(auto it=providerCounts.cbegin();it!=providerCounts.cend();++it){const bool plural=it.value()>1;QString effect;
+ for(auto it=providerCounts.cbegin();it!=providerCounts.cend();++it){const bool plural=it.value()>1;QString effect;using Effect=QString(*)();const auto said=[plural](Effect one,Effect many){return plural?many():one();};
   if(!removed.isEmpty())break;
-  if(it.key()=="proton-drive"){unsupported=true;effect=QString("Safe deletion of %1 isn't available on Proton Drive. Revoke share links separately.").arg(plural?"these files":"this file");}
-  else if(it.key()=="cloudflare-r2")effect=QString("Deletes %1 from Cloudflare R2 after checking that the recorded identity still matches. R2 ignores conditional deletes, so an object replaced right after the check will still be deleted.").arg(plural?"the selected objects":"the selected object");
-  else if(it.key()=="s3"){bool versioned=true;for(const auto& value:targets){const auto receipt=value.toObject()["receipt"].toObject();if(receipt["destination"].toObject()["providerId"]==it.key()&&receipt["objectReference"].toObject()["versionId"].toString().isEmpty())versioned=false;}effect=versioned?QString("Deletes only %1 from S3. Older versions stay in the bucket.").arg(plural?"the selected object versions":"the selected object version"):QString("Deletes %1 from S3 after checking that the recorded identity still matches. On S3-compatible services that ignore conditional deletes, an object replaced right after the check will still be deleted.").arg(plural?"the selected objects":"the selected object");}
-  else if(it.key()=="sftp")effect=QString("Deletes %1 via SFTP after checking that %2 unchanged. Checks size, modification time and owner, plus file contents for files up to 32 MB. SFTP has no atomic conditional delete, so a file replaced right after the check is still deleted.").arg(plural?"the selected files":"the selected file",plural?"each is":"it is");
-  else if(it.key()=="backblaze-b2")effect=QString("Deletes only %1 from Backblaze B2 by %2. An older hidden version may become visible, and authorized links stop working when they expire.").arg(plural?"the selected file versions":"the selected file version",plural?"their IDs":"its ID");
-  else if(it.key()=="gcs")effect=QString("Deletes only %1 from Google Cloud Storage if %2 generation and metageneration still match. Browser or CDN caches may keep serving %3.").arg(plural?"the selected object generations":"the selected object generation",plural?"their":"its",plural?"them":"it");
-  else if(it.key()=="google-drive")effect=QString("Permanently deletes %1 from Google Drive (bypassing trash) after checking that %2 identity, version and checksum still match. Google Drive has no atomic conditional delete, so a file replaced right after the check is still deleted. Share links stop working.").arg(plural?"the selected files":"the selected file",plural?"their":"its");
-  else if(it.key()=="dropbox")effect=QString("Deletes %1 from your Dropbox App folder only if %2 server revision (parent_rev) still matches. Deleted files stay in Dropbox's deleted files recovery window per your plan, and share links stop working.").arg(plural?"the selected files":"the selected file",plural?"their":"its");
+  if(it.key()=="proton-drive"){unsupported=true;effect=said(&del::effect_proton_one,&del::effect_proton_many);}
+  else if(it.key()=="cloudflare-r2")effect=said(&del::effect_r2_one,&del::effect_r2_many);
+  else if(it.key()=="s3"){bool versioned=true;for(const auto& value:targets){const auto receipt=value.toObject()["receipt"].toObject();if(receipt["destination"].toObject()["providerId"]==it.key()&&receipt["objectReference"].toObject()["versionId"].toString().isEmpty())versioned=false;}effect=versioned?said(&del::effect_s3_versions_one,&del::effect_s3_versions_many):said(&del::effect_s3_one,&del::effect_s3_many);}
+  else if(it.key()=="sftp")effect=said(&del::effect_sftp_one,&del::effect_sftp_many);
+  else if(it.key()=="backblaze-b2")effect=said(&del::effect_b2_one,&del::effect_b2_many);
+  else if(it.key()=="gcs")effect=said(&del::effect_gcs_one,&del::effect_gcs_many);
+  else if(it.key()=="google-drive")effect=said(&del::effect_google_drive_one,&del::effect_google_drive_many);
+  else if(it.key()=="dropbox")effect=said(&del::effect_dropbox_one,&del::effect_dropbox_many);
   else for(const auto& value:targets){const auto target=value.toObject();if(target["receipt"].toObject()["destination"].toObject()["providerId"]==it.key()&&!target["effect"].toString().isEmpty()&&!effects.contains(target["effect"].toString()))effects.append(target["effect"].toString());}
   if(!effect.isEmpty())effects.append(effect);
  }if(!effects.isEmpty()){auto* effect=new QLabel(effects.join("\n"),dialog);effect->setObjectName("deleteConfirmationEffect");effect->setTextFormat(Qt::PlainText);effect->setWordWrap(true);Ui::role(effect,"secondary");box->addWidget(effect);}
- if(pageCount&&targets.size()>1&&removed.isEmpty()&&!proton)heading->setText(QString("Delete %1 items from their destinations?").arg(targets.size()));
+ if(pageCount&&targets.size()>1&&removed.isEmpty()&&!proton)heading->setText(del::heading_items(targets.size()));
  // A page in this deletion gets its own sentence after the pages that keep their copies, since its own
  // deletion can fail; this goes right after what the deletion does, before the provider's mechanics.
  {QStringList lines;QList<QJsonArray> onPages;int items=0;bool alsoItems=false;
   QStringList itemNames;
   for(const auto& value:targets){const auto target=value.toObject();if(pageTargets.contains(target.value("historyId").toString()))continue;++items;const auto on=target.value("onPages").toArray();onPages.append(on);itemNames.append(names.value(target.value("historyId").toString()));for(const auto& page:on){const auto o=page.toObject();if(pageTargets.contains(o.value("historyId").toString())){alsoItems=true;if(pageNames.isEmpty()||pageNames.first().isEmpty())pageNames=QStringList{o.value("title").toString().trimmed()};}}}
   // Name the page being deleted: "this page" is ambiguous when an item's other pages are named next.
-  const auto onDeleted=pageCount==1&&!pageNames.value(0).isEmpty()?"in “"+pageNames.value(0)+"”":pageCount==1?QStringLiteral("in that album"):QStringLiteral("in those albums");
-  if(pageCount)lines<<(alsoItems?"Items "+onDeleted+" that you didn't select keep their own History entries and uploads.":pageCount==1?QStringLiteral("The items in it keep their own History entries and uploads."):QStringLiteral("The items in these albums keep their own History entries and uploads."));
+  if(pageCount)lines<<(alsoItems?(pageCount==1&&!pageNames.value(0).isEmpty()?del::items_in_named(del::quoted(pageNames.value(0))):pageCount==1?del::items_in_that():del::items_in_those())
+                               :pageCount==1?del::items_keep_one():del::items_keep_many());
   lines+=pagesLine(onPages,items,pageTargets,targets.size()>1?itemNames:QStringList{});
   // #2179: a selected page that may have a second or partial copy keeps it even when its deletion succeeds.
   {QStringList left;bool seconds=false,partials=false;
    for(const auto& value:targets){const auto target=value.toObject();const auto id=target.value("historyId").toString();if(!pageTargets.contains(id))continue;
     const bool second=target.value("secondCopy").toBool(),partial=target.value("partialCopy").toBool();if(!second&&!partial)continue;
-    seconds|=second;partials|=partial;const auto title=names.value(id).trimmed();left<<(title.isEmpty()?QStringLiteral("An untitled album"):"“"+title+"”");}
-   if(!left.isEmpty()){
-    const auto which=left.size()==1?left.first():QString("%1 of the selected albums").arg(left.size());
-    const auto what=left.size()==1?(seconds&&partials?QStringLiteral("a second copy and a partial copy"):seconds?QStringLiteral("a second copy"):QStringLiteral("a partial copy"))
-                                   :(seconds&&partials?QStringLiteral("second or partial copies"):seconds?QStringLiteral("second copies"):QStringLiteral("partial copies"));
-    lines<<which+" may have "+what+" put.gd can't delete, which deleting "+(left.size()==1?QStringLiteral("it"):QStringLiteral("them"))+" doesn't take down.";}}
+    seconds|=second;partials|=partial;const auto title=names.value(id).trimmed();left<<(title.isEmpty()?del::an_untitled_album():del::quoted(title));}
+   if(left.size()==1)lines<<(seconds&&partials?del::left_both(left.first()):seconds?del::left_second(left.first()):del::left_partial(left.first()));
+   else if(!left.isEmpty())lines<<(seconds&&partials?del::left_both_many(left.size()):seconds?del::left_seconds_many(left.size()):del::left_partials_many(left.size()));}
   // One label per paragraph, closer to each other than to the rest of the dialog.
   if(!lines.isEmpty()){auto* note=new QWidget(dialog);note->setObjectName("deleteConfirmationPages");auto* paragraphs=new QVBoxLayout(note);paragraphs->setContentsMargins(0,0,0,0);paragraphs->setSpacing(space(Space::s));
    for(const auto& line:std::as_const(lines)){auto* label=new QLabel(line,note);label->setObjectName("deleteConfirmationPagesLine");label->setTextFormat(Qt::PlainText);label->setWordWrap(true);paragraphs->addWidget(label);}
@@ -2310,25 +2312,25 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
   auto* name=new QLabel(names.value(target["historyId"].toString(),target["historyId"].toString()),list);name->setTextFormat(Qt::PlainText);name->setWordWrap(true);Ui::role(name,"strong");grid->addWidget(name,0,0,1,2);
   // Each field says whether its value is technical (monospace); the label's words never decide.
   struct Field {QString label,value;bool mono=true;};
-  QList<Field> fields{{"Destination",originalDestination(receipt,profiles),false}};
-  if(receipt["destination"].toObject()["providerId"]!="proton-drive"){if(!reference["key"].toString().isEmpty())fields.append({"Key",reference["key"].toString(),true});
-  for(const auto& [key,label]:QList<std::pair<QString,QString>>{{"versionId","Version"},{"fileId","File version"},{"revisionUid","Revision"},{"nodeUid","Node"}})if(!reference[key].toString().isEmpty())fields.append({label,reference[key].toString(),true});
-  if(reference["key"].toString().isEmpty()&&fields.size()==1)fields.append({"Target",receipt["directUrl"].toString().isEmpty()?QString("Recorded remote file (see technical details)"):receipt["directUrl"].toString(),true});
+  QList<Field> fields{{hw::destination(),originalDestination(receipt,profiles),false}};
+  if(receipt["destination"].toObject()["providerId"]!="proton-drive"){if(!reference["key"].toString().isEmpty())fields.append({del::field_key(),reference["key"].toString(),true});
+  for(const auto& [key,label]:QList<std::pair<QString,QString>>{{"versionId",del::field_version()},{"fileId",del::field_file_version()},{"revisionUid",del::field_revision()},{"nodeUid",del::field_node()}})if(!reference[key].toString().isEmpty())fields.append({label,reference[key].toString(),true});
+  if(reference["key"].toString().isEmpty()&&fields.size()==1)fields.append({del::field_target(),receipt["directUrl"].toString().isEmpty()?del::recorded_target():receipt["directUrl"].toString(),true});
   }
   int line=1;for(const auto& field:fields){auto* l=new QLabel(field.label,list);Ui::role(l,"meta");auto* v=new QLabel(field.value,list);v->setTextFormat(Qt::PlainText);v->setWordWrap(true);v->setTextInteractionFlags(Qt::TextSelectableByMouse);if(field.mono)Ui::role(v,"mono");grid->addWidget(l,line,0,Qt::AlignTop);grid->addWidget(v,line,1);++line;}
   rows->addLayout(grid);
  }
- auto* scroll=new QScrollArea(dialog);scroll->setObjectName("deleteConfirmationTargets");scroll->setAccessibleName("Remote targets to delete");scroll->setWidget(list);scroll->setWidgetResizable(true);scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);scroll->setFrameShape(QFrame::NoFrame);Ui::transparentView(scroll);
+ auto* scroll=new QScrollArea(dialog);scroll->setObjectName("deleteConfirmationTargets");scroll->setAccessibleName(del::targets_name());scroll->setWidget(list);scroll->setWidgetResizable(true);scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);scroll->setFrameShape(QFrame::NoFrame);Ui::transparentView(scroll);
  scroll->setMinimumHeight(0);box->addWidget(Ui::rule(dialog));box->addWidget(scroll,1);box->addWidget(Ui::rule(dialog));
- auto* toggle=new QToolButton(dialog);toggle->setObjectName("deleteConfirmationDetailsExpanded");toggle->setText("Technical details");Ui::disclosure(toggle);toggle->setProperty("uiFlush",true);toggle->setAccessibleName("Show the full deletion preparation");box->addWidget(toggle,0,Qt::AlignLeft);
+ auto* toggle=new QToolButton(dialog);toggle->setObjectName("deleteConfirmationDetailsExpanded");toggle->setText(del::technical());Ui::disclosure(toggle);toggle->setProperty("uiFlush",true);toggle->setAccessibleName(del::technical_name());box->addWidget(toggle,0,Qt::AlignLeft);
  // dialog-frame: the receipt is a resizable text viewer beside the confirmation.
- auto* detailsDialog=new QDialog(dialog);detailsDialog->setWindowTitle("Deletion technical details — put.gd");auto* detailsBox=new QVBoxLayout(detailsDialog);auto* details=new QPlainTextEdit(QString::fromUtf8(QJsonDocument(preparation).toJson(QJsonDocument::Indented)),detailsDialog);details->setObjectName("deleteConfirmationDetails");details->setReadOnly(true);details->setLineWrapMode(QPlainTextEdit::NoWrap);Ui::role(details,"diagnostics");details->setAccessibleName("Deletion preparation receipt");detailsBox->addWidget(details);auto* copyDetails=new QPushButton("Copy technical details",detailsDialog);copyDetails->setObjectName("copyDeletionTechnicalDetails");detailsBox->addWidget(copyDetails);QObject::connect(copyDetails,&QPushButton::clicked,details,[details]{QApplication::clipboard()->setText(details->toPlainText());});detailsDialog->resize(Ui::scaled(520),Ui::scaled(320));
+ auto* detailsDialog=new QDialog(dialog);detailsDialog->setWindowTitle(del::technical_title());auto* detailsBox=new QVBoxLayout(detailsDialog);auto* details=new QPlainTextEdit(QString::fromUtf8(QJsonDocument(preparation).toJson(QJsonDocument::Indented)),detailsDialog);details->setObjectName("deleteConfirmationDetails");details->setReadOnly(true);details->setLineWrapMode(QPlainTextEdit::NoWrap);Ui::role(details,"diagnostics");details->setAccessibleName(del::receipt_name());detailsBox->addWidget(details);auto* copyDetails=new QPushButton(del::copy_technical(),detailsDialog);copyDetails->setObjectName("copyDeletionTechnicalDetails");detailsBox->addWidget(copyDetails);QObject::connect(copyDetails,&QPushButton::clicked,details,[details]{QApplication::clipboard()->setText(details->toPlainText());});detailsDialog->resize(Ui::scaled(520),Ui::scaled(320));
  QObject::connect(toggle,&QToolButton::toggled,detailsDialog,[detailsDialog](bool on){detailsDialog->setVisible(on);});QObject::connect(detailsDialog,&QDialog::finished,toggle,[toggle]{toggle->setChecked(false);});
- auto* buttons=new QHBoxLayout;buttons->setSpacing(space(Space::s));buttons->addStretch();auto* cancel=new QPushButton(unsupported?"Close":"Cancel",dialog);cancel->setObjectName("confirmCancel");cancel->setAutoDefault(true);cancel->setDefault(true);buttons->addWidget(cancel);QPushButton* action=nullptr;if(!unsupported){action=new QPushButton(pageCount&&targets.size()==1?QStringLiteral("Delete album"):pageCount?QStringLiteral("Delete %1 items").arg(targets.size()):QString("Delete %1 %2").arg(targets.size()).arg(targets.size()==1?"file":"files"),dialog);action->setObjectName("confirmActionButton");action->setAccessibleName(action->text());action->setAutoDefault(false);Ui::role(action,"danger");buttons->addWidget(action);}box->addLayout(buttons);
+ auto* buttons=new QHBoxLayout;buttons->setSpacing(space(Space::s));buttons->addStretch();auto* cancel=new QPushButton(unsupported?del::close():del::cancel(),dialog);cancel->setObjectName("confirmCancel");cancel->setAutoDefault(true);cancel->setDefault(true);buttons->addWidget(cancel);QPushButton* action=nullptr;if(!unsupported){action=new QPushButton(pageCount&&targets.size()==1?del::delete_album():pageCount?del::delete_items(targets.size()):del::delete_files(targets.size()),dialog);action->setObjectName("confirmActionButton");action->setAccessibleName(action->text());action->setAutoDefault(false);Ui::role(action,"danger");buttons->addWidget(action);}box->addLayout(buttons);
  QObject::connect(cancel,&QPushButton::clicked,dialog,&QDialog::reject);if(action)QObject::connect(action,&QPushButton::clicked,dialog,&QDialog::accept);
  if(!forgettable.isEmpty()){
   // Remove from History only: the dialog ends with forgetResult and keeps the IDs to forget.
-  auto* forget=new QPushButton(forgettable.size()==1?QStringLiteral("Remove from History only"):QStringLiteral("Remove %1 from History only").arg(forgettable.size()),dialog);forget->setObjectName("forgetHistoryRecords");forget->setAccessibleName(forget->text());forget->setAutoDefault(false);
+  auto* forget=new QPushButton(forgettable.size()==1?del::forget_one():del::forget_many(forgettable.size()),dialog);forget->setObjectName("forgetHistoryRecords");forget->setAccessibleName(forget->text());forget->setAutoDefault(false);
   buttons->addWidget(forget);dialog->setProperty("forgetIds",QJsonArray::fromStringList(forgettable));QObject::connect(forget,&QPushButton::clicked,dialog,[dialog]{dialog->done(forgetResult);});
  }
  const auto available=(parent?parent->screen():QGuiApplication::primaryScreen())->availableGeometry();const int height=qMax(1,qMin(available.height(),parent?parent->window()->height():available.height())-40),width=qMin(Ui::scaled(560),available.width()-40);box->setSizeConstraint(QLayout::SetNoConstraint);dialog->setMaximumSize(qMin(Ui::scaled(720),available.width()-40),height);// #2179: page lines make the text above the targets taller; the budget keeps every target whole up to the window's height.
@@ -2690,32 +2692,42 @@ QJsonObject HistoryWindow::pageShareState()const{
 // pages and what can be done about each, for one item or a batch alike. A page in the same deletion gets a
 // paragraph of its own, after the pages that keep their copies, saying what stays visible if its own deletion fails.
 QStringList HistoryWindow::pagesLine(const QList<QJsonArray>& onPages,int items,const QSet<QString>& alsoDeleting,const QStringList& itemNames){
+ namespace del=strings::history::deletion;namespace list=strings::history::list;
  QList<QJsonObject> pages,deleting;QSet<QString> seen;int itemsOn=0,itemsOnDeleting=0;QString onlyItem;
  for(int index=0;index<onPages.size();++index){bool onKept=false,onGone=false;for(const auto& value:onPages[index]){const auto page=value.toObject();const auto id=page.value("historyId").toString();const bool gone=alsoDeleting.contains(id);onKept|=!gone;onGone|=gone;if(seen.contains(id))continue;seen.insert(id);(gone?deleting:pages).append(page);}if(onKept){++itemsOn;onlyItem=itemNames.value(index).trimmed();}if(onGone)++itemsOnDeleting;}
  if(pages.isEmpty()&&deleting.isEmpty())return {};
  const auto titled=[](const QJsonObject& page){return !page.value("title").toString().trimmed().isEmpty();};
- // An untitled page is "an untitled page (3 items)" the first time a paragraph names it, then "the untitled page (3 items)".
+ // An untitled page is "an untitled album (3 items)" the first time a paragraph names it, then "the untitled album
+ // (3 items)"; start: it begins a sentence.
  QSet<QString> mentioned;
- const auto name=[&](const QJsonObject& page)->QString{if(titled(page))return "“"+page.value("title").toString().trimmed()+"”";const int count=page.value("itemCount").toInt();const auto id=page.value("historyId").toString();const bool again=mentioned.contains(id);mentioned.insert(id);
-  return QString("%1 untitled album (%2)").arg(again?QStringLiteral("the"):QStringLiteral("an"),count==1?QStringLiteral("1 item"):QString("%1 items").arg(count));};
- const auto join=[](const QStringList& names,const QString& last){return names.size()<2?names.value(0):names.mid(0,names.size()-1).join(", ")+" "+last+" "+names.last();};
+ const auto name=[&](const QJsonObject& page,bool start=false)->QString{if(titled(page))return del::quoted(page.value("title").toString().trimmed());const int count=page.value("itemCount").toInt();const auto id=page.value("historyId").toString();const bool again=mentioned.contains(id);mentioned.insert(id);
+  return again?(start?del::untitled_again_start(count):del::untitled_again(count)):(start?del::untitled_start(count):del::untitled(count));};
+ // "A and B", "A, B or C": put.gd's list style.
+ const auto spoken=[](const QStringList& names,QString (*last)(const QString&,const QString&)){if(names.size()<2)return names.value(0);auto text=names.first();for(qsizetype i=1;i+1<names.size();++i)text=list::more(text,names[i]);return last(text,names.last());};
+ const auto both=[&](const QStringList& names){return spoken(names,&list::and_pair);};
+ const auto either=[&](const QStringList& names){return spoken(names,&list::or_pair);};
  QStringList lines;
  if(!pages.isEmpty()){
   QStringList named;for(const auto& page:pages.mid(0,3))named.append(name(page));
-  const auto onThese=pages.size()>3?QString("%1 albums, including %2").arg(pages.size()).arg(join(named,"and")):pages.size()==1?(titled(pages.first())?"the album "+named.first():named.first()):"albums ("+join(named,"and")+")";
+  const auto onThese=pages.size()>3?del::on_many(pages.size(),both(named)):pages.size()==1?(titled(pages.first())?del::on_album(named.first()):named.first()):del::on_albums(both(named));
   // A batch names its one item on those pages, or counts them; a single item or a revoke says "It".
-  const auto subject=itemsOn==1&&!onlyItem.isEmpty()?onlyItem+" is":items<=1?QStringLiteral("It's"):QString("%1 of the selected files %2").arg(itemsOn).arg(itemsOn==1?"is":"are");
-  const auto them=itemsOn>1?QStringLiteral("them"):QStringLiteral("it");
+  enum class Subject{Named,It,Count};const auto subject=itemsOn==1&&!onlyItem.isEmpty()?Subject::Named:items<=1?Subject::It:Subject::Count;
+  // Whole sentences, said in order.
+  QStringList said;
   if(pages.size()==1){
    const auto page=pages.first();const auto destination=page.value("destination").toString(page.value("destinationLabel").toString());
    const bool second=!page.value("note").toString().isEmpty()||page.value("note").toBool()||page.value("secondCopy").toBool();
    // #2179: a partial copy an earlier attempt left stays whatever the delete does.
    const bool partial=page.value("state").toString()=="partial";
-   auto line=subject+" also in "+onThese+(itemsOn>1?QStringLiteral(", which keeps its own copies"):QStringLiteral(", which keeps its own copy"))+(second&&partial?QStringLiteral(" and may have a second copy and a partial copy put.gd can't delete."):second?QStringLiteral(" and may have a second copy put.gd can't delete."):partial?QStringLiteral(" and may have a partial copy put.gd can't delete."):QStringLiteral("."));
-   if(page.value("state").toString()=="unknown")line+=" That album's upload status is unknown. "+(destination.isEmpty()?QStringLiteral("Check its destination."):"Check "+destination+".");
-   else if(!page.value("deletable").toBool())line+=" put.gd can't delete that album from "+(destination.isEmpty()?QStringLiteral("its destination."):destination+".");
-   else line+=second||partial?QStringLiteral(" Delete that album to take down the copy put.gd knows about."):" Delete that album to take "+them+" down.";
-   lines<<line;
+   using It=QString(*)(const QString&);using Named=QString(*)(const QString&,const QString&);using Count=QString(*)(qint64,const QString&);
+   const auto pick=[&](It it,Named named,Count count){return subject==Subject::Named?named(onlyItem,onThese):subject==Subject::It?it(onThese):count(itemsOn,onThese);};
+   said<<(second&&partial?pick(&del::one_page_it_both,&del::one_page_named_both,&del::one_page_count_both)
+         :second?pick(&del::one_page_it_second,&del::one_page_named_second,&del::one_page_count_second)
+         :partial?pick(&del::one_page_it_partial,&del::one_page_named_partial,&del::one_page_count_partial)
+         :pick(&del::one_page_it,&del::one_page_named,&del::one_page_count));
+   if(page.value("state").toString()=="unknown")said<<(destination.isEmpty()?del::page_unknown():del::page_unknown_at(destination));
+   else if(!page.value("deletable").toBool())said<<(destination.isEmpty()?del::page_kept():del::page_kept_at(destination));
+   else said<<(second||partial?del::page_take_known():itemsOn>1?del::page_take_them():del::page_take_it());
   }
   // Several pages: what can be done about each, grouped as the single page says it: pages put.gd can delete,
   // pages it can't, and pages whose upload status is unknown; "those pages" when a group is all of them.
@@ -2727,30 +2739,39 @@ QStringList HistoryWindow::pagesLine(const QList<QJsonArray>& onPages,int items,
    // #2179: a partial copy an earlier attempt left is its own leftover, said apart from a second copy.
    QList<QJsonObject> deletable,unknown,seconds,partials;QMap<QString,QList<QJsonObject>> kept;
    for(const auto& page:std::as_const(pages)){if(second(page))seconds.append(page);if(page.value("state").toString()=="partial")partials.append(page);if(page.value("state").toString()=="unknown")unknown.append(page);else if(!page.value("deletable").toBool())kept[where(page)].append(page);else deletable.append(page);}
-   const auto these=[&](const QList<QJsonObject>& group){if(group.size()>3)return QString("%1 of them").arg(group.size());QStringList named;for(const auto& page:group)named.append(name(page));return join(named,"and");};
+   // A group of pages by name, or counted past three; start: it begins a sentence.
+   const auto these=[&](const QList<QJsonObject>& group,bool start=false){if(group.size()>3)return del::of_them(group.size());QStringList named;for(const auto& page:group)named.append(name(page,start&&named.isEmpty()));return both(named);};
    const bool allSecond=seconds.size()==pages.size();
-   auto line=subject+" also in "+onThese+", which keep their own copies"+(allSecond?QStringLiteral(" and may have second copies put.gd can't delete."):QStringLiteral("."));
-   if(!seconds.isEmpty()&&!allSecond){auto start=these(seconds);start[0]=start[0].toUpper();line+=" "+start+(seconds.size()==1?QStringLiteral(" may have a second copy put.gd can't delete."):QStringLiteral(" may have second copies put.gd can't delete."));}
-   if(!partials.isEmpty()){if(partials.size()==pages.size())line+=QStringLiteral(" They may also have partial copies put.gd can't delete.");else{auto start=these(partials);start[0]=start[0].toUpper();line+=" "+start+(partials.size()==1?QStringLiteral(" may have a partial copy put.gd can't delete."):QStringLiteral(" may have partial copies put.gd can't delete."));}}
+   using It=QString(*)(const QString&);using Named=QString(*)(const QString&,const QString&);using Count=QString(*)(qint64,const QString&);
+   const auto pick=[&](It it,Named named,Count count){return subject==Subject::Named?named(onlyItem,onThese):subject==Subject::It?it(onThese):count(itemsOn,onThese);};
+   said<<(allSecond?pick(&del::pages_it_second,&del::pages_named_second,&del::pages_count_second):pick(&del::pages_it,&del::pages_named,&del::pages_count));
+   if(!seconds.isEmpty()&&!allSecond)said<<(seconds.size()==1?del::some_second(these(seconds,true)):del::some_seconds(these(seconds,true)));
+   if(!partials.isEmpty()){if(partials.size()==pages.size())said<<del::all_partials();else said<<(partials.size()==1?del::some_partial(these(partials,true)):del::some_partials(these(partials,true)));}
    // Only when every page is deletable does deleting them take the selected items down. Otherwise the sentence is
    // about the pages alone: with several selected items, not each one is on every page.
    // A second or partial copy on a page put.gd can delete stays whatever the deletion does: that deletion takes down
    // only the copies put.gd knows about, whatever the other pages can or can't do.
    bool leftovers=false;for(const auto& page:std::as_const(deletable))if(second(page)||page.value("state").toString()=="partial")leftovers=true;
-   if(!deletable.isEmpty()&&leftovers)line+=" Delete "+(deletable.size()==pages.size()?QStringLiteral("those albums"):these(deletable))+QStringLiteral(" to take down the copies put.gd knows about.");
-   else if(!deletable.isEmpty())line+=deletable.size()==pages.size()?" Delete those albums to take "+them+" down.":itemsOn>1?" Delete "+these(deletable)+(deletable.size()==1?QStringLiteral(" to take that album down."):QStringLiteral(" to take those albums down.")):" Delete "+these(deletable)+" to remove "+them+(deletable.size()==1?QStringLiteral(" from that album."):QStringLiteral(" from those albums."));
-   for(auto it=kept.cbegin();it!=kept.cend();++it){const bool all=it.value().size()==pages.size();line+=" put.gd can't delete "+(all?QStringLiteral("those albums"):these(it.value()))+" from "+(it.key().isEmpty()?(all||it.value().size()>1?QStringLiteral("their destinations."):QStringLiteral("its destination.")):it.key()+".");}
+   if(!deletable.isEmpty()&&leftovers)said<<(deletable.size()==pages.size()?del::take_known_all():del::take_known(these(deletable)));
+   else if(!deletable.isEmpty())said<<(deletable.size()==pages.size()?(itemsOn>1?del::take_all_them():del::take_all_it())
+                                    :itemsOn>1?(deletable.size()==1?del::take_that_album(these(deletable)):del::take_those_albums(these(deletable)))
+                                    :(deletable.size()==1?del::remove_from_that(these(deletable)):del::remove_from_those(these(deletable))));
+   for(auto it=kept.cbegin();it!=kept.cend();++it){const bool all=it.value().size()==pages.size();
+    if(!it.key().isEmpty())said<<(all?del::kept_all_at(it.key()):del::kept_at(these(it.value()),it.key()));
+    else said<<(all?del::kept_all():it.value().size()>1?del::kept_theirs(these(it.value())):del::kept_its(these(it.value())));}
    if(!unknown.isEmpty()){QStringList checks;for(const auto& page:std::as_const(unknown))if(const auto at=where(page);!at.isEmpty()&&!checks.contains(at))checks.append(at);const bool all=unknown.size()==pages.size();
-    line+=(all?QStringLiteral(" Their upload status is unknown."):" The upload status of "+these(unknown)+" is unknown.")+" Check "+(checks.isEmpty()?(unknown.size()==1?QStringLiteral("its destination."):QStringLiteral("their destinations.")):join(checks,"and")+".");}
-   lines<<line;
+    said<<(all?del::unknown_all():del::unknown_some(these(unknown)));
+    said<<(!checks.isEmpty()?del::check_places(both(checks)):unknown.size()==1?del::check_its():del::check_theirs());}
   }
+  lines<<said.join(' ');
  }
  // A page in this deletion can still fail to delete, and then it keeps showing the selected items on it.
  if(!deleting.isEmpty()&&itemsOnDeleting>0){
   mentioned.clear();QStringList names;for(const auto& page:deleting.mid(0,3))names.append(name(page));
-  const auto which=deleting.size()>3?QString("one of the %1 albums in this deletion, including %2,").arg(deleting.size()).arg(join(names,"and")):join(names,"or");
-  const auto stay=itemsOnDeleting==1?QStringLiteral("the selected item stays visible on it."):QStringLiteral("the selected items stay visible on it.");
-  lines<<"If "+which+" can't be deleted, "+(deleting.size()==1?stay:itemsOnDeleting==1?QStringLiteral("the selected item stays visible there."):QStringLiteral("the selected items in it stay visible there."));
+  const bool one=itemsOnDeleting==1;
+  if(deleting.size()==1)lines<<(one?del::if_one_item(names.first()):del::if_one_items(names.first()));
+  else if(deleting.size()>3)lines<<(one?del::if_many_item(deleting.size(),both(names)):del::if_many_items(deleting.size(),both(names)));
+  else lines<<(one?del::if_some_item(either(names)):del::if_some_items(either(names)));
  }
  return lines;
 }

@@ -2724,3 +2724,645 @@ context = "Saved copy banner: the file just saved."
 text = "Saving “%{name}”…"
 params = {name = "string"}
 context = "Status while a copy is saved."
+
+# The Delete from destination confirmation (HistoryWindow::deletionConfirmation, pagesLine). Every sentence is whole;
+# names of albums are passed in as quoted titles or history.deletion.untitled_* phrases, lists through history.list.*.
+
+[history.deletion.title]
+text = "Delete from destination — put.gd"
+context = "Window title of the deletion confirmation."
+
+[history.deletion.title_proton]
+text = "Can't delete from Proton Drive — put.gd"
+context = "Window title when Proton Drive files can't be deleted."
+
+[history.deletion.title_removed]
+text = "Destination removed — put.gd"
+context = "Window title when the files' destination was removed."
+
+[history.deletion.this_file]
+text = "this file"
+context = "Stands in for a file's name when it isn't known, mid-sentence."
+
+[history.deletion.this_file_start]
+text = "This file"
+context = "Stands in for a file's name when it isn't known, at a sentence start."
+
+[history.deletion.heading_one]
+text = "Delete “%{name}” from its destination?"
+params = {name = "string"}
+context = "Confirmation heading for one file; name is its name."
+
+[history.deletion.heading_files]
+text = "Delete %{count} files from their destinations?"
+params = {count = "int"}
+context = "Confirmation heading for several files; count is 2 or more."
+
+[history.deletion.heading_items]
+text = "Delete %{count} items from their destinations?"
+params = {count = "int"}
+context = "Confirmation heading for files and albums together; count is 2 or more."
+
+[history.deletion.heading_proton_one]
+text = "This file can't be deleted from Proton Drive"
+context = "Heading when the one file is on Proton Drive."
+
+[history.deletion.heading_proton_many]
+text = "These files can't be deleted from Proton Drive"
+context = "Heading when the files include Proton Drive ones."
+
+[history.deletion.heading_removed_one]
+text = "Can't delete “%{name}” — its destination was removed"
+params = {name = "string"}
+context = "Heading when the file's destination was removed."
+
+[history.deletion.heading_removed_many]
+text = "Can't delete %{count} files — their destinations were removed"
+params = {count = "int"}
+context = "Heading when the files' destinations were removed; count is 2 or more."
+
+[history.deletion.proton]
+text = "This selection includes Proton Drive files that put.gd can't safely delete, so nothing will be deleted."
+context = "What happens: Proton Drive files can't be deleted safely."
+
+[history.deletion.one_album]
+text = "Deletes this album from its destination. Copies already cached by browsers or a CDN may stay visible for a while."
+context = "What happens when deleting one album."
+
+[history.deletion.each_file]
+text = "Deletes each file below from its destination. Copies already cached by browsers or a CDN may stay visible for a while."
+context = "What happens when deleting files."
+
+[history.deletion.each_album]
+text = "Deletes each album below from its destination. Copies already cached by browsers or a CDN may stay visible for a while."
+context = "What happens when deleting albums."
+
+[history.deletion.each_item]
+text = "Deletes each item below from its destination. Copies already cached by browsers or a CDN may stay visible for a while."
+context = "What happens when deleting files and albums."
+
+[history.deletion.removed_one]
+text = "The destination for this file was removed from Destinations, so put.gd can't delete it remotely. The file stays at the destination. Select Remove from History only, or add a destination for the same place again to delete it."
+context = "What happens when the file's destination was removed."
+
+[history.deletion.removed_many]
+text = "The destination for these files was removed from Destinations, so put.gd can't delete them remotely. Each file stays at the destination. Select Remove from History only, or add a destination for the same place again to delete them."
+context = "What happens when the files' destinations were removed."
+
+[history.deletion.others_separately]
+one = "1 other selected file can be deleted separately."
+other = "%{count} other selected files can be deleted separately."
+count = "count"
+params = {count = "int"}
+context = "After history.deletion.removed_*: other selected files can be deleted on their own."
+
+[history.deletion.kept_earlier]
+text = "%{count} can't be removed from History yet because an earlier deletion may have reached the destination. Check the file there."
+params = {count = "int"}
+context = "After history.deletion.removed_*: records that can't be forgotten yet; count of them."
+
+[history.deletion.kept_sharing]
+text = "%{count} can't be removed from History yet because a share link change hasn't finished. Check its link in History first."
+params = {count = "int"}
+context = "After history.deletion.removed_*: records whose link change hasn't finished; count of them."
+
+[history.deletion.skipped]
+one = "1 other selected file has no confirmed upload and will be skipped."
+other = "%{count} other selected files have no confirmed upload and will be skipped."
+count = "count"
+params = {count = "int"}
+context = "Selected files with no confirmed upload, which the deletion skips."
+
+[history.deletion.effect_proton_one]
+text = "Safe deletion of this file isn't available on Proton Drive. Revoke share links separately."
+context = "How the deletion works at this destination, for one target."
+
+[history.deletion.effect_proton_many]
+text = "Safe deletion of these files isn't available on Proton Drive. Revoke share links separately."
+context = "How the deletion works at this destination, for several targets."
+
+[history.deletion.effect_r2_one]
+text = "Deletes the selected object from Cloudflare R2 after checking that the recorded identity still matches. R2 ignores conditional deletes, so an object replaced right after the check will still be deleted."
+context = "How the deletion works at this destination, for one target."
+
+[history.deletion.effect_r2_many]
+text = "Deletes the selected objects from Cloudflare R2 after checking that the recorded identity still matches. R2 ignores conditional deletes, so an object replaced right after the check will still be deleted."
+context = "How the deletion works at this destination, for several targets."
+
+[history.deletion.effect_s3_versions_one]
+text = "Deletes only the selected object version from S3. Older versions stay in the bucket."
+context = "How the deletion works at this destination, for one target."
+
+[history.deletion.effect_s3_versions_many]
+text = "Deletes only the selected object versions from S3. Older versions stay in the bucket."
+context = "How the deletion works at this destination, for several targets."
+
+[history.deletion.effect_s3_one]
+text = "Deletes the selected object from S3 after checking that the recorded identity still matches. On S3-compatible services that ignore conditional deletes, an object replaced right after the check will still be deleted."
+context = "How the deletion works at this destination, for one target."
+
+[history.deletion.effect_s3_many]
+text = "Deletes the selected objects from S3 after checking that the recorded identity still matches. On S3-compatible services that ignore conditional deletes, an object replaced right after the check will still be deleted."
+context = "How the deletion works at this destination, for several targets."
+
+[history.deletion.effect_sftp_one]
+text = "Deletes the selected file via SFTP after checking that it is unchanged. Checks size, modification time and owner, plus file contents for files up to 32 MB. SFTP has no atomic conditional delete, so a file replaced right after the check is still deleted."
+context = "How the deletion works at this destination, for one target."
+
+[history.deletion.effect_sftp_many]
+text = "Deletes the selected files via SFTP after checking that each is unchanged. Checks size, modification time and owner, plus file contents for files up to 32 MB. SFTP has no atomic conditional delete, so a file replaced right after the check is still deleted."
+context = "How the deletion works at this destination, for several targets."
+
+[history.deletion.effect_b2_one]
+text = "Deletes only the selected file version from Backblaze B2 by its ID. An older hidden version may become visible, and authorized links stop working when they expire."
+context = "How the deletion works at this destination, for one target."
+
+[history.deletion.effect_b2_many]
+text = "Deletes only the selected file versions from Backblaze B2 by their IDs. An older hidden version may become visible, and authorized links stop working when they expire."
+context = "How the deletion works at this destination, for several targets."
+
+[history.deletion.effect_gcs_one]
+text = "Deletes only the selected object generation from Google Cloud Storage if its generation and metageneration still match. Browser or CDN caches may keep serving it."
+context = "How the deletion works at this destination, for one target."
+
+[history.deletion.effect_gcs_many]
+text = "Deletes only the selected object generations from Google Cloud Storage if their generation and metageneration still match. Browser or CDN caches may keep serving them."
+context = "How the deletion works at this destination, for several targets."
+
+[history.deletion.effect_google_drive_one]
+text = "Permanently deletes the selected file from Google Drive (bypassing trash) after checking that its identity, version and checksum still match. Google Drive has no atomic conditional delete, so a file replaced right after the check is still deleted. Share links stop working."
+context = "How the deletion works at this destination, for one target."
+
+[history.deletion.effect_google_drive_many]
+text = "Permanently deletes the selected files from Google Drive (bypassing trash) after checking that their identity, version and checksum still match. Google Drive has no atomic conditional delete, so a file replaced right after the check is still deleted. Share links stop working."
+context = "How the deletion works at this destination, for several targets."
+
+[history.deletion.effect_dropbox_one]
+text = "Deletes the selected file from your Dropbox App folder only if its server revision (parent_rev) still matches. Deleted files stay in Dropbox's deleted files recovery window per your plan, and share links stop working."
+context = "How the deletion works at this destination, for one target."
+
+[history.deletion.effect_dropbox_many]
+text = "Deletes the selected files from your Dropbox App folder only if their server revision (parent_rev) still matches. Deleted files stay in Dropbox's deleted files recovery window per your plan, and share links stop working."
+context = "How the deletion works at this destination, for several targets."
+
+[history.deletion.items_in_named]
+text = "Items in %{album} that you didn't select keep their own History entries and uploads."
+params = {album = "string"}
+context = "Album note: deleting this album keeps its items that weren't selected; title is its quoted name."
+
+[history.deletion.items_in_that]
+text = "Items in that album that you didn't select keep their own History entries and uploads."
+context = "Album note: deleting the album keeps its items that weren't selected."
+
+[history.deletion.items_in_those]
+text = "Items in those albums that you didn't select keep their own History entries and uploads."
+context = "Album note: deleting the albums keeps their items that weren't selected."
+
+[history.deletion.items_keep_one]
+text = "The items in it keep their own History entries and uploads."
+context = "Album note: deleting the album keeps its items."
+
+[history.deletion.items_keep_many]
+text = "The items in these albums keep their own History entries and uploads."
+context = "Album note: deleting the albums keeps their items."
+
+[history.deletion.untitled]
+one = "an untitled album (1 item)"
+other = "an untitled album (%{count} items)"
+count = "count"
+params = {count = "int"}
+context = "An untitled album named mid-sentence the first time (\"an untitled album (3 items)\")."
+
+[history.deletion.untitled_again]
+one = "the untitled album (1 item)"
+other = "the untitled album (%{count} items)"
+count = "count"
+params = {count = "int"}
+context = "An untitled album named mid-sentence again."
+
+[history.deletion.untitled_start]
+one = "An untitled album (1 item)"
+other = "An untitled album (%{count} items)"
+count = "count"
+params = {count = "int"}
+context = "An untitled album named at a sentence start the first time."
+
+[history.deletion.untitled_again_start]
+one = "The untitled album (1 item)"
+other = "The untitled album (%{count} items)"
+count = "count"
+params = {count = "int"}
+context = "An untitled album named at a sentence start again."
+
+[history.deletion.an_untitled_album]
+text = "An untitled album"
+context = "A selected album with no title, at a sentence start."
+
+[history.deletion.quoted]
+text = "“%{title}”"
+params = {title = "string"}
+context = "An album's title, quoted."
+
+[history.deletion.of_them]
+text = "%{count} of them"
+params = {count = "int"}
+context = "Several albums at once, counted; count is 4 or more."
+
+[history.deletion.on_many]
+text = "%{count} albums, including %{albums}"
+params = {count = "int", albums = "string"}
+context = "Where the items also are: many albums, three named."
+
+[history.deletion.on_album]
+text = "the album %{album}"
+params = {album = "string"}
+context = "Where the items also are: one titled album."
+
+[history.deletion.on_albums]
+text = "albums (%{albums})"
+params = {albums = "string"}
+context = "Where the items also are: two or three named albums."
+
+[history.deletion.one_page_it]
+text = "It's also in %{albums}, which keeps its own copy."
+params = {albums = "string"}
+context = "Album note: the one selected item is on one other album, which keeps its copy; albums is history.deletion.on_* or an album's name."
+
+[history.deletion.one_page_named]
+text = "%{item} is also in %{albums}, which keeps its own copy."
+params = {item = "string", albums = "string"}
+context = "The same, naming the one selected item among several."
+
+[history.deletion.one_page_count]
+one = "1 of the selected files is also in %{albums}, which keeps its own copy."
+other = "%{count} of the selected files are also in %{albums}, which keeps its own copies."
+count = "count"
+params = {count = "int", albums = "string"}
+context = "The same, counting the selected files on that album."
+
+[history.deletion.one_page_it_second]
+text = "It's also in %{albums}, which keeps its own copy and may have a second copy put.gd can't delete."
+params = {albums = "string"}
+context = "Album note: the one selected item is on one other album, which keeps its copy; albums is history.deletion.on_* or an album's name."
+
+[history.deletion.one_page_named_second]
+text = "%{item} is also in %{albums}, which keeps its own copy and may have a second copy put.gd can't delete."
+params = {item = "string", albums = "string"}
+context = "The same, naming the one selected item among several."
+
+[history.deletion.one_page_count_second]
+one = "1 of the selected files is also in %{albums}, which keeps its own copy and may have a second copy put.gd can't delete."
+other = "%{count} of the selected files are also in %{albums}, which keeps its own copies and may have a second copy put.gd can't delete."
+count = "count"
+params = {count = "int", albums = "string"}
+context = "The same, counting the selected files on that album."
+
+[history.deletion.one_page_it_partial]
+text = "It's also in %{albums}, which keeps its own copy and may have a partial copy put.gd can't delete."
+params = {albums = "string"}
+context = "Album note: the one selected item is on one other album, which keeps its copy; albums is history.deletion.on_* or an album's name."
+
+[history.deletion.one_page_named_partial]
+text = "%{item} is also in %{albums}, which keeps its own copy and may have a partial copy put.gd can't delete."
+params = {item = "string", albums = "string"}
+context = "The same, naming the one selected item among several."
+
+[history.deletion.one_page_count_partial]
+one = "1 of the selected files is also in %{albums}, which keeps its own copy and may have a partial copy put.gd can't delete."
+other = "%{count} of the selected files are also in %{albums}, which keeps its own copies and may have a partial copy put.gd can't delete."
+count = "count"
+params = {count = "int", albums = "string"}
+context = "The same, counting the selected files on that album."
+
+[history.deletion.one_page_it_both]
+text = "It's also in %{albums}, which keeps its own copy and may have a second copy and a partial copy put.gd can't delete."
+params = {albums = "string"}
+context = "Album note: the one selected item is on one other album, which keeps its copy; albums is history.deletion.on_* or an album's name."
+
+[history.deletion.one_page_named_both]
+text = "%{item} is also in %{albums}, which keeps its own copy and may have a second copy and a partial copy put.gd can't delete."
+params = {item = "string", albums = "string"}
+context = "The same, naming the one selected item among several."
+
+[history.deletion.one_page_count_both]
+one = "1 of the selected files is also in %{albums}, which keeps its own copy and may have a second copy and a partial copy put.gd can't delete."
+other = "%{count} of the selected files are also in %{albums}, which keeps its own copies and may have a second copy and a partial copy put.gd can't delete."
+count = "count"
+params = {count = "int", albums = "string"}
+context = "The same, counting the selected files on that album."
+
+[history.deletion.pages_it]
+text = "It's also in %{albums}, which keep their own copies."
+params = {albums = "string"}
+context = "Album note: the one selected item is on several other albums; albums is history.deletion.on_*."
+
+[history.deletion.pages_named]
+text = "%{item} is also in %{albums}, which keep their own copies."
+params = {item = "string", albums = "string"}
+context = "The same, naming the one selected item among several."
+
+[history.deletion.pages_count]
+one = "1 of the selected files is also in %{albums}, which keep their own copies."
+other = "%{count} of the selected files are also in %{albums}, which keep their own copies."
+count = "count"
+params = {count = "int", albums = "string"}
+context = "The same, counting the selected files on those albums."
+
+[history.deletion.pages_it_second]
+text = "It's also in %{albums}, which keep their own copies and may have second copies put.gd can't delete."
+params = {albums = "string"}
+context = "Album note: the one selected item is on several other albums; albums is history.deletion.on_*."
+
+[history.deletion.pages_named_second]
+text = "%{item} is also in %{albums}, which keep their own copies and may have second copies put.gd can't delete."
+params = {item = "string", albums = "string"}
+context = "The same, naming the one selected item among several."
+
+[history.deletion.pages_count_second]
+one = "1 of the selected files is also in %{albums}, which keep their own copies and may have second copies put.gd can't delete."
+other = "%{count} of the selected files are also in %{albums}, which keep their own copies and may have second copies put.gd can't delete."
+count = "count"
+params = {count = "int", albums = "string"}
+context = "The same, counting the selected files on those albums."
+
+[history.deletion.page_unknown]
+text = "That album's upload status is unknown. Check its destination."
+context = "After a one-album note: that album's upload status is unknown."
+
+[history.deletion.page_unknown_at]
+text = "That album's upload status is unknown. Check %{destination}."
+params = {destination = "string"}
+context = "The same, naming its destination."
+
+[history.deletion.page_kept]
+text = "put.gd can't delete that album from its destination."
+context = "After a one-album note: put.gd can't delete that album."
+
+[history.deletion.page_kept_at]
+text = "put.gd can't delete that album from %{destination}."
+params = {destination = "string"}
+context = "The same, naming its destination."
+
+[history.deletion.page_take_known]
+text = "Delete that album to take down the copy put.gd knows about."
+context = "After a one-album note: deleting that album takes down only what put.gd knows."
+
+[history.deletion.page_take_it]
+text = "Delete that album to take it down."
+context = "After a one-album note: deleting that album takes the item down."
+
+[history.deletion.page_take_them]
+text = "Delete that album to take them down."
+context = "After a one-album note: deleting that album takes the items down."
+
+[history.deletion.some_second]
+text = "%{albums} may have a second copy put.gd can't delete."
+params = {albums = "string"}
+context = "Several albums: these may have a second copy; albums names them, sentence start."
+
+[history.deletion.some_seconds]
+text = "%{albums} may have second copies put.gd can't delete."
+params = {albums = "string"}
+context = "Several albums: these may have second copies."
+
+[history.deletion.all_partials]
+text = "They may also have partial copies put.gd can't delete."
+context = "Several albums: all may also have partial copies."
+
+[history.deletion.some_partial]
+text = "%{albums} may have a partial copy put.gd can't delete."
+params = {albums = "string"}
+context = "Several albums: this may have a partial copy; albums names it, sentence start."
+
+[history.deletion.some_partials]
+text = "%{albums} may have partial copies put.gd can't delete."
+params = {albums = "string"}
+context = "Several albums: these may have partial copies."
+
+[history.deletion.take_known_all]
+text = "Delete those albums to take down the copies put.gd knows about."
+context = "Several albums: deleting them takes down only what put.gd knows."
+
+[history.deletion.take_known]
+text = "Delete %{albums} to take down the copies put.gd knows about."
+params = {albums = "string"}
+context = "Several albums: deleting these takes down only what put.gd knows."
+
+[history.deletion.take_all_it]
+text = "Delete those albums to take it down."
+context = "Several albums: deleting them all takes the item down."
+
+[history.deletion.take_all_them]
+text = "Delete those albums to take them down."
+context = "Several albums: deleting them all takes the items down."
+
+[history.deletion.take_that_album]
+text = "Delete %{albums} to take that album down."
+params = {albums = "string"}
+context = "Several albums: deleting this one takes it down."
+
+[history.deletion.take_those_albums]
+text = "Delete %{albums} to take those albums down."
+params = {albums = "string"}
+context = "Several albums: deleting these takes them down."
+
+[history.deletion.remove_from_that]
+text = "Delete %{albums} to remove it from that album."
+params = {albums = "string"}
+context = "Several albums: deleting this one removes the item from it."
+
+[history.deletion.remove_from_those]
+text = "Delete %{albums} to remove it from those albums."
+params = {albums = "string"}
+context = "Several albums: deleting these removes the item from them."
+
+[history.deletion.kept_all_at]
+text = "put.gd can't delete those albums from %{destination}."
+params = {destination = "string"}
+context = "Several albums: put.gd can't delete any of them from this destination."
+
+[history.deletion.kept_at]
+text = "put.gd can't delete %{albums} from %{destination}."
+params = {albums = "string", destination = "string"}
+context = "Several albums: put.gd can't delete these from this destination."
+
+[history.deletion.kept_all]
+text = "put.gd can't delete those albums from their destinations."
+context = "Several albums: put.gd can't delete any of them."
+
+[history.deletion.kept_theirs]
+text = "put.gd can't delete %{albums} from their destinations."
+params = {albums = "string"}
+context = "Several albums: put.gd can't delete these."
+
+[history.deletion.kept_its]
+text = "put.gd can't delete %{albums} from its destination."
+params = {albums = "string"}
+context = "Several albums: put.gd can't delete this one."
+
+[history.deletion.unknown_all]
+text = "Their upload status is unknown."
+context = "Several albums: none's upload status is known."
+
+[history.deletion.unknown_some]
+text = "The upload status of %{albums} is unknown."
+params = {albums = "string"}
+context = "Several albums: these have an unknown upload status."
+
+[history.deletion.check_places]
+text = "Check %{places}."
+params = {places = "string"}
+context = "After an unknown upload status: where to check; places is an and-list of destinations."
+
+[history.deletion.check_its]
+text = "Check its destination."
+context = "After an unknown upload status of one album."
+
+[history.deletion.check_theirs]
+text = "Check their destinations."
+context = "After an unknown upload status of several albums."
+
+[history.deletion.if_one_item]
+text = "If %{album} can't be deleted, the selected item stays visible on it."
+params = {album = "string"}
+context = "Album note: if this album in the deletion fails, the selected item stays on it."
+
+[history.deletion.if_one_items]
+text = "If %{album} can't be deleted, the selected items stay visible on it."
+params = {album = "string"}
+context = "Album note: if this album in the deletion fails, the selected items stay on it."
+
+[history.deletion.if_some_item]
+text = "If %{albums} can't be deleted, the selected item stays visible there."
+params = {albums = "string"}
+context = "Album note: if one of these albums fails; albums is an or-list."
+
+[history.deletion.if_some_items]
+text = "If %{albums} can't be deleted, the selected items in it stay visible there."
+params = {albums = "string"}
+context = "The same, for several selected items."
+
+[history.deletion.if_many_item]
+text = "If one of the %{count} albums in this deletion, including %{albums}, can't be deleted, the selected item stays visible there."
+params = {count = "int", albums = "string"}
+context = "Album note: if one of many albums in the deletion fails; three are named."
+
+[history.deletion.if_many_items]
+text = "If one of the %{count} albums in this deletion, including %{albums}, can't be deleted, the selected items in it stay visible there."
+params = {count = "int", albums = "string"}
+context = "The same, for several selected items."
+
+[history.deletion.field_key]
+text = "Key"
+context = "Target field: the object's key at the destination."
+
+[history.deletion.field_version]
+text = "Version"
+context = "Target field."
+
+[history.deletion.field_file_version]
+text = "File version"
+context = "Target field."
+
+[history.deletion.field_revision]
+text = "Revision"
+context = "Target field."
+
+[history.deletion.field_node]
+text = "Node"
+context = "Target field."
+
+[history.deletion.field_target]
+text = "Target"
+context = "Target field when no key or version is recorded."
+
+[history.deletion.recorded_target]
+text = "Recorded remote file (see technical details)"
+context = "Target field value when no link is recorded."
+
+[history.deletion.targets_name]
+text = "Remote targets to delete"
+context = "Accessible name of the list of targets."
+
+[history.deletion.technical]
+text = "Technical details"
+context = "Toggle that shows the deletion receipt."
+
+[history.deletion.technical_name]
+text = "Show the full deletion preparation"
+context = "Accessible name of Technical details."
+
+[history.deletion.technical_title]
+text = "Deletion technical details — put.gd"
+context = "Window title of the deletion receipt."
+
+[history.deletion.receipt_name]
+text = "Deletion preparation receipt"
+context = "Accessible name of the deletion receipt text."
+
+[history.deletion.copy_technical]
+text = "Copy technical details"
+context = "Button that copies the deletion receipt."
+
+[history.deletion.close]
+text = "Close"
+context = "Button when nothing can be deleted."
+
+[history.deletion.cancel]
+text = "Cancel"
+context = "Button that keeps everything."
+
+[history.deletion.delete_album]
+text = "Delete album"
+context = "Button that deletes the one album."
+
+[history.deletion.delete_items]
+text = "Delete %{count} items"
+params = {count = "int"}
+context = "Button that deletes files and albums; count is 2 or more."
+
+[history.deletion.delete_files]
+one = "Delete 1 file"
+other = "Delete %{count} files"
+count = "count"
+params = {count = "int"}
+context = "Button that deletes files."
+
+[history.deletion.forget_one]
+text = "Remove from History only"
+context = "Button that removes the one record from History only."
+
+[history.deletion.forget_many]
+text = "Remove %{count} from History only"
+params = {count = "int"}
+context = "Button that removes records from History only; count is 2 or more."
+
+[history.deletion.left_both]
+text = "%{album} may have a second copy and a partial copy put.gd can't delete, which deleting it doesn't take down."
+params = {album = "string"}
+context = "A selected album may keep copies its deletion doesn't reach; album is its quoted title or history.deletion.an_untitled_album."
+
+[history.deletion.left_second]
+text = "%{album} may have a second copy put.gd can't delete, which deleting it doesn't take down."
+params = {album = "string"}
+context = "A selected album may keep copies its deletion doesn't reach; album is its quoted title or history.deletion.an_untitled_album."
+
+[history.deletion.left_partial]
+text = "%{album} may have a partial copy put.gd can't delete, which deleting it doesn't take down."
+params = {album = "string"}
+context = "A selected album may keep copies its deletion doesn't reach; album is its quoted title or history.deletion.an_untitled_album."
+
+[history.deletion.left_both_many]
+text = "%{count} of the selected albums may have second or partial copies put.gd can't delete, which deleting them doesn't take down."
+params = {count = "int"}
+context = "Selected albums may keep copies their deletion doesn't reach; count is 2 or more."
+
+[history.deletion.left_seconds_many]
+text = "%{count} of the selected albums may have second copies put.gd can't delete, which deleting them doesn't take down."
+params = {count = "int"}
+context = "Selected albums may keep copies their deletion doesn't reach; count is 2 or more."
+
+[history.deletion.left_partials_many]
+text = "%{count} of the selected albums may have partial copies put.gd can't delete, which deleting them doesn't take down."
+params = {count = "int"}
+context = "Selected albums may keep copies their deletion doesn't reach; count is 2 or more."
