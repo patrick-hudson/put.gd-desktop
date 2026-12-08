@@ -358,7 +358,7 @@ private slots:
     // delete, and serves the same requests without them. put.gd checks the condition with a HEAD
     // and sends the request without it: uploads, a replacement and History deletes work, and a
     // name another object took meanwhile is still a collision. Within one worker only the first
-    // write and the first delete carry a condition; the rest go straight to the check.
+    // request of each kind and header carries its condition; the rest go straight to the check.
     void conditionRefusingServiceUploadsReplacesAndDeletes() {
         S3Fixture f(policy);
         f.reset({{"versioning", "Enabled"}, {"refuseConditions", true}});
@@ -379,8 +379,10 @@ private slots:
                 const auto headers = event.toObject()["headers"].toObject();
                 conditioned += headers.contains("if-none-match") || headers.contains("if-match");
             }
-        QCOMPARE(conditioned, 2);
-        QCOMPARE(count(f, "POST", "uploadId="), 1);
+        // PutObject If-None-Match, CompleteMultipartUpload If-None-Match, PutObject If-Match, and
+        // DeleteObject If-Match: one refused request each.
+        QCOMPARE(conditioned, 4);
+        QCOMPARE(count(f, "POST", "uploadId="), 2);
         const auto objects = f.state()["objects"].toObject();
         // The first small.txt stays as the version the replacement covered, behind the marker.
         const auto kept = objects["prefix é/small.txt"].toArray();
@@ -390,6 +392,30 @@ private slots:
         QCOMPARE(objects["prefix é/large.bin"].toArray().size(), 1);
         QVERIFY(objects["prefix é/large.bin"].toArray()[0].toObject()["marker"].toBool());
         QVERIFY(f.state()["uploads"].toObject().isEmpty());
+    }
+    // #2398: a service that refuses only the conditional completion keeps If-None-Match on
+    // PutObject, and a refusal is remembered only once the request without it succeeded.
+    void refusalIsRememberedOnlyWhereItHelped() {
+        S3Fixture f(policy);
+        f.reset({{"refuseConditions", QJsonArray{"POST"}}});
+        const auto session = f.provider.openSession(f.destination);
+        auto first = f.request("first.bin", synthetic(11 * mib));
+        // The completion without the condition is refused too: nothing is remembered.
+        f.control("/__rules", {{"rules", QJsonArray{QJsonObject{{"method", "POST"}, {"query", "uploadId="}, {"status", 501}, {"code", "NotImplemented"},
+                                                                {"message", "A header you provided implies functionality that is not implemented"}, {"remaining", 2}}}}}, true);
+        QCOMPARE(f.upload(first).status, QString("failed"));
+        f.control("/__clear_events", {}, true);
+        const auto second = f.upload(f.request("second.bin", synthetic(11 * mib, 58)));
+        QVERIFY2(second.status == "uploaded", qPrintable(second.error.code + ": " + second.error.message));
+        QCOMPARE(count(f, "POST", "uploadId="), 2);
+        QVERIFY(f.events("POST").last().toObject()["headers"].toObject().value("if-none-match").isUndefined());
+        const auto small = f.upload(f.request("small.txt", "synthetic"));
+        QVERIFY2(small.status == "uploaded", qPrintable(small.error.code + ": " + small.error.message));
+        QCOMPARE(f.events("PUT").last().toObject()["headers"].toObject()["if-none-match"].toString(), QString("*"));
+        // The completion's refusal was remembered once the unconditional one succeeded.
+        f.control("/__clear_events", {}, true);
+        QVERIFY(f.upload(f.request("third.bin", synthetic(11 * mib, 59))).status == "uploaded");
+        QCOMPARE(count(f, "POST", "uploadId="), 1);
     }
     // #2398 (S2): libcurl resent a PUT whose first send had published, and the resend's condition
     // was refused. Whatever the check then finds, the upload may have published: never failed or

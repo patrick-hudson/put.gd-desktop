@@ -209,9 +209,11 @@ class Handler(BaseHTTPRequestHandler):
                 # 'location': an absolute base, such as another host name for this server (#1699).
                 self.respond(307, headers={'Location': rule.get('location', '') + self.path}); return
             if rule and rule.get('status'):
-                self.error(rule['status'], rule.get('code', 'AccessDenied')); return
-            # Like Backblaze B2's S3 API (#2398): 501 to a write or delete carrying If-None-Match or If-Match.
-            if state.get('refuseConditions') and self.command in ('PUT', 'POST', 'DELETE') and (self.headers.get('if-none-match') or self.headers.get('if-match')):
+                self.error(rule['status'], rule.get('code', 'AccessDenied'), message=rule.get('message', 'synthetic fixture')); return
+            # Like Backblaze B2's S3 API (#2398): 501 to a write or delete carrying If-None-Match or If-Match
+            # (true), or only to those methods (a list, such as ['POST'] for CompleteMultipartUpload).
+            refused = state.get('refuseConditions')
+            if refused and self.command in (('PUT', 'POST', 'DELETE') if refused is True else refused) and (self.headers.get('if-none-match') or self.headers.get('if-match')):
                 self.error(501, 'NotImplemented', message='A header you provided implies functionality that is not implemented'); return
             # Like Cloudflare R2 (#145): writes return a version ID, but versions cannot be addressed.
             if state['versionless'] and 'versionId' in query:
