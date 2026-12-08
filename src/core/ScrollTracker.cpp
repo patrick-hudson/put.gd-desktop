@@ -5203,24 +5203,40 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
     }
     return any;
   };
-  // Not a column the page was proved to move in, nor one with a pixel column
-  // that repeats (a dashed rule one pixel wide down a table is the page's too).
-  const auto isPane = [&](int c) {
-    if (pageCol[size_t(c)]) return false;
-    for (int x = c * P; x < std::min(W, (c + 1) * P); ++x)
-      if (repeats(x)) return false;
-    return true;
-  };
+  // A pane's column: static, not one the page was proved to move in, and with
+  // no pixel column that repeats (a dashed rule one pixel wide down a table is
+  // the page's too). The proofs go by brightness, and in a pane's list two
+  // entries a step apart can look alike in one cell: a static column or two
+  // the page was "proved" to move in, with a pane's column on either side, is
+  // the pane's all the same (the page is never that narrow between two panes,
+  // and a pane cut there gets two seams).
+  enum : uint8_t { kNoPane, kPane, kProved };
+  std::vector<uint8_t> kind(static_cast<size_t>(C), kNoPane);
+  for (const int c : staticCols_) {
+    bool repeating = false;
+    for (int x = c * P; !repeating && x < std::min(W, (c + 1) * P); ++x) repeating = repeats(x);
+    if (!repeating) kind[size_t(c)] = pageCol[size_t(c)] ? kProved : kPane;
+  }
+  for (int c = 1; c < C;) {
+    if (kind[size_t(c)] != kProved) {
+      ++c;
+      continue;
+    }
+    int e = c;
+    while (e < C && kind[size_t(e)] == kProved) ++e;
+    if (e - c <= 2 && e < C && kind[size_t(c - 1)] == kPane && kind[size_t(e)] == kPane) std::fill(kind.begin() + c, kind.begin() + e, uint8_t(kPane));
+    c = e;
+  }
   std::vector<uint32_t> bg, column;
   std::vector<uint8_t> sure, plain(static_cast<size_t>(H)), plainBot(static_cast<size_t>(H)), bgRow, buf;
-  for (size_t k = 0; k < staticCols_.size();) {
-    if (!isPane(staticCols_[k])) {
+  for (int k = 0; k < C;) {
+    if (kind[size_t(k)] != kPane) {
       ++k;
       continue;
     }
-    size_t e = k + 1;
-    while (e < staticCols_.size() && staticCols_[e] == staticCols_[e - 1] + 1 && isPane(staticCols_[e])) ++e;
-    const int c0 = staticCols_[k], c1 = staticCols_[e - 1] + 1;
+    int e = k;
+    while (e < C && kind[size_t(e)] == kPane) ++e;
+    const int c0 = k, c1 = e;
     k = e;
     // The pane's own edge, inside the cell beside the run (the last pixels of
     // a pane and the border down its side): the pixel columns there, from the
