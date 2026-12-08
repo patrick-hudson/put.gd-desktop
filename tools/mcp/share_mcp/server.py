@@ -1611,6 +1611,27 @@ def create_server(adapter: CliAdapter) -> MCPServer:
                 params[key] = item
         return await adapter.call('ui.dropboxDestination', params)
 
+    @server.tool(annotations=effect)
+    async def drive_uguu_destination(action: str, field: str = OMITTED, value: str = OMITTED, label: str = OMITTED,
+                                     profile_id: str = OMITTED) -> Json:
+        """Drive the Uguu destination form in the open Destinations page as a user does. Uguu is a self-hosted nokonoko/Uguu server: anyone with a link can open the file, and put.gd can't delete files there. Each action takes only its own fields; omit the others (null is refused). inspect (optional profile_id) reads the form: provider, server (the saved base address), typedServer, allowInsecureHttp, plainHttpShown, problem (why the typed address can't be used, else null), disclosure, testLabel, testScope, testShown, credentialsShown (always false: Uguu takes no credentials), saved, setupRunning and status. set (field, value, optional profile_id) types server (an address such as https://files.example.com; a pasted /upload or page address becomes the base) or sets allowInsecureHttp ('true' or 'false'). add (label) adds an Uguu destination. test presses Test connection, which asks the server's upload.php for Uguu's own "no file" answer and uploads nothing. Open Destinations first (ui.show destinations)."""
+        allowed = {'inspect': {'profile_id'}, 'set': {'field', 'value', 'profile_id'}, 'add': {'label'}, 'test': {'profile_id'}}
+        given = {k for k, item in (('field', field), ('value', value), ('label', label), ('profile_id', profile_id)) if item is not OMITTED}
+        field, value, label, profile_id = (None if item is OMITTED else item for item in (field, value, label, profile_id))
+        if (action not in allowed or not given <= allowed[action] or
+                (action == 'set' and (field not in {'server', 'allowInsecureHttp'} or not isinstance(value, str))) or
+                (action == 'set' and field == 'server' and len(value) > 2048) or
+                (action == 'set' and field == 'allowInsecureHttp' and value not in {'true', 'false'}) or
+                (action == 'add' and label is None) or
+                (label is not None and not identifier(label, 128)) or
+                (profile_id is not None and not identifier(profile_id, 64))):
+            return invalid()
+        params: Json = {'action': action}
+        for key, item in (('field', field), ('value', value), ('label', label), ('profileId', profile_id)):
+            if item is not None:
+                params[key] = item
+        return await adapter.call('ui.uguuDestination', params)
+
     @server.tool(annotations=read)
     async def inspect_proton_destination() -> Json:
         """Read the Proton Drive destination shown in the open Destinations page (#2149), changing nothing on screen: profileId, label, provider, shown (a Proton destination is on screen), connected, account (the account line as shown), folder, setupRunning, status, and loading: {active, text (the line at the top of the page, such as "Loading your Proton account and folders…"), kind (connectAccount, createFolder, testDestination or inspectAccount, else null), visible}. loading.active turns on when Settings asks the Proton helper for something for this destination and off when its answer arrives, fails or another destination is shown. Open Destinations first (ui.show destinations)."""

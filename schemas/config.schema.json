@@ -664,7 +664,8 @@
                 "proton-drive",
                 "nextcloud",
                 "google-drive",
-                "dropbox"
+                "dropbox",
+                "uguu"
               ]
             }
           }
@@ -972,6 +973,22 @@
               "properties": {
                 "settings": {
                   "$ref": "#/$defs/dropboxSettings"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "provider": {
+                  "const": "uguu"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "settings": {
+                  "$ref": "#/$defs/uguuSettings"
                 }
               }
             }
@@ -2265,6 +2282,40 @@
           "type": "boolean",
           "default": true,
           "description": "When true, uploads create a public read-only share link; when false, uploads stay private unless overridden in Save & share."
+        },
+        "connectTimeoutMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 120000,
+          "default": 10000
+        },
+        "requestTimeoutMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 3600000,
+          "default": 600000
+        }
+      }
+    },
+    "uguuSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "server",
+        "allowInsecureHttp",
+        "connectTimeoutMs",
+        "requestTimeoutMs"
+      ],
+      "properties": {
+        "server": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "Base address of a self-hosted nokonoko/Uguu install, such as https://files.example.com; uploads go to <server>/upload.php, the script Uguu's own upload page posts to. Empty until the user enters it. https://, or http:// only with allowInsecureHttp (or to a literal loopback test fixture); no username, query, fragment, trailing / or /upload."
+        },
+        "allowInsecureHttp": {
+          "type": "boolean",
+          "default": false,
+          "description": "Allow a plain http:// server address on another computer, as WebDAV and the custom uploader allow it."
         },
         "connectTimeoutMs": {
           "type": "integer",

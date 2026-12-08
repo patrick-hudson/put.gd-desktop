@@ -48,6 +48,8 @@ ALLOWED = {
     'storage/gcs': {'core', 'secrets', 'storage/worker'},
     'storage/gdrive': {'core', 'secrets', 'storage/worker'},
     'storage/dropbox': {'core', 'secrets', 'storage/worker'},
+    # Uguu reuses the custom uploader's plain-HTTP and returned-address rules.
+    'storage/uguu': {'core', 'storage/http', 'storage/worker'},
     # #1941: the resident withholds a decoded code holding a secret from text.inspect with Quick redact's matcher
     # alone (the putgd_quick_redact library: Qt Core and Gui, no widgets); editor includes only core.
     'app': {'client', 'core', 'editor', 'ipc', 'secrets', 'encrypt'},
@@ -64,7 +66,7 @@ ALLOWED = {
     # The CLI checks replies with the session protocol every client shares (#2199).
     'cli': {'client', 'core', 'encrypt'},
     'main': {'app', 'core', 'platform', 'platform/budgie', 'platform/gnome', 'platform/hyprland', 'platform/kde', 'platform/wayland', 'platform/x11',
-             'storage/b2', 'storage/dav', 'storage/dropbox', 'storage/gcs', 'storage/gdrive', 'storage/http', 'storage/proton', 'storage/s3', 'storage/sftp', 'ui'},
+             'storage/b2', 'storage/dav', 'storage/dropbox', 'storage/gcs', 'storage/gdrive', 'storage/http', 'storage/proton', 'storage/s3', 'storage/sftp', 'storage/uguu', 'ui'},
 }
 
 # (including file, included module): why that file may still do it.
@@ -95,6 +97,8 @@ TOLERATED = {
     ('src/ui/DropboxPanel.cpp', 'storage/dropbox'): 'the Dropbox form validates App key overrides and folder settings with the provider\'s rules',
     ('src/ui/SettingsDropbox.cpp', 'storage/dropbox'): 'Settings validates Dropbox sign-in URLs and defaults with the provider\'s rules',
     ('src/ui/SettingsWindow.cpp', 'storage/dropbox'): 'Settings reads Dropbox defaults and credential key names from the provider\'s rules',
+    ('src/ui/UguuPanel.cpp', 'storage/uguu'): 'the Uguu form reduces a pasted server address and checks it with the provider\'s rules',
+    ('src/ui/SettingsWindow.cpp', 'storage/uguu'): 'Settings reads Uguu defaults from the provider\'s rules',
     ('src/ui/EditorWindow.h', 'editor'): 'the editor window hosts the canvas; editor and ui are not yet split',
     ('src/ui/ImageEditor.cpp', 'editor'): 'the image editor drives the edit document; editor and ui are not yet split',
     ('src/ui/QuickRedactRunner.h', 'editor'): 'the editor window runs Quick redact matching off its thread; editor and ui are not yet split',

@@ -15,6 +15,7 @@
 #include "storage/gcs/GcsProvider.h"
 #include "storage/gdrive/GDriveProvider.h"
 #include "storage/dropbox/DropboxProvider.h"
+#include "storage/uguu/UguuProvider.h"
 #include "storage/proton/ProtonProvider.h"
 #include "app/LocalServer.h"
 #include "app/DiagnosticsBundle.h"
@@ -283,6 +284,8 @@ int main(int argc,char* argv[]) {
  auto dropbox=std::make_shared<putgd::DropboxProvider>(credentials);providers.add(putgd::dropbox::providerId,dropbox);
  auto webdav=std::make_shared<putgd::DavProvider>(credentials,putgd::dav::webdavId);providers.add(putgd::dav::webdavId,webdav);
  auto http=std::make_shared<putgd::HttpUploaderProvider>(credentials);providers.add(putgd::http::providerId,http);
+ // Uguu: a self-hosted server; it takes no credentials.
+ auto uguu=std::make_shared<putgd::UguuProvider>();providers.add(putgd::uguu::providerId,uguu);
  putgd::SettingsService settings(locations.configPath(),[&providers](const auto& id,const auto& value) {return providers.validate(id,value);},nullptr,[&providers](const auto& id,const auto& value){return providers.validateCredentials(id,value);},[&providers](const auto& id,const auto& value){return providers.validateStored(id,value);});
  auto gdriveProfilesMutex=std::make_shared<std::mutex>();
  auto gdriveProfiles=std::make_shared<QJsonArray>();
@@ -569,6 +572,19 @@ int main(int argc,char* argv[]) {
   if(kind=="testDestination"&&(destination.providerId=="s3"||destination.providerId=="backblaze-b2"||destination.providerId==putgd::r2::providerId||destination.providerId==putgd::gcs::providerId)){
    const QJsonObject profile{{"provider",destination.providerId},{"settings",destination.settings},{"credentials",destination.credentialReference}};
    tester(destination.profileId,profile,[reply=std::move(reply)](putgd::Error error){reply(error,{});});return;
+  }
+  // Uguu: the test uploads nothing (a file put.gd can't delete again); it asks the server's
+  // upload route for Uguu's own "no file" answer. Its journal says so.
+  if(kind=="testDestination"&&destination.providerId==putgd::uguu::providerId){
+   const auto path=dataRoot+"/destination-tests/"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".json";
+   operations.background([uguu,destination](putgd::Error& error){
+    QJsonObject out;uguu->testDestination(destination,[&](QJsonObject result,putgd::Error e){out=result;error=e;});return out;
+   },[path,reply=std::move(reply)](putgd::Error error,QJsonObject result){
+    auto journalError=checkpointFile(path,{{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}});
+    if(!error&&journalError)error=journalError;
+    reply(error,result);
+   });
+   return;
   }
   // A custom uploader's test says what it did: the link it got and whether the
   // server offered deletion (#1361). The helper call blocks, so it runs on a worker.
@@ -1147,7 +1163,7 @@ int main(int argc,char* argv[]) {
 #endif
  }
  // A quit that did not come through quitApplication (a signal) stops deletions here.
- QObject::connect(&app,&QCoreApplication::aboutToQuit,&operations,[&]{history.stopDeletions();proton->shutdown();sftp->shutdown();gcs->shutdown();gdrive->shutdown();dropbox->shutdown();operations.shutdown();errorLog.flush();});
+ QObject::connect(&app,&QCoreApplication::aboutToQuit,&operations,[&]{history.stopDeletions();proton->shutdown();sftp->shutdown();gcs->shutdown();gdrive->shutdown();dropbox->shutdown();uguu->shutdown();operations.shutdown();errorLog.flush();});
  const int status=app.exec();
  putgd::logging::info(putgd::logApp(),"Resident stopped",{{"exitCode",status}});
 #ifdef Q_OS_LINUX
