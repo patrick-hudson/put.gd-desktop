@@ -25,6 +25,7 @@
 #include <cerrno>
 #endif
 #include <chrono>
+#include <deque>
 #include <functional>
 #include <future>
 #include <map>
@@ -87,11 +88,18 @@ bool runtimeVerified(bool mayHash=true) {
 }
 struct ProtonProvider::Helper {
  QLockFile lock;QTemporaryDir root;HelperProcess process;
+ // The keychain reference of the account it holds.
+ QString reference;
  // It answers request lines in turn (--session) instead of one request to the end of its input.
  bool lines=false;
- // It was sent a warm-up request whose answer has not been read yet, and how long that answer may
- // take: 30 s for a helper started for it, KeptWarmMs for a kept one re-warmed.
- bool warming=false;int settleMs=30000;
+ // The warm-ups it was sent whose answers have not been read yet, oldest first, each as the boot
+ // clock time its answer is due by: counted from when it was written, 30 s for a helper started for
+ // it, KeptWarmMs for a kept one. What it has said that is not a whole line yet is in `heard`.
+ std::deque<qint64> owed;QByteArray heard;
+ // It was kept, and no warm-up has been written to it since: before any use it answers one.
+ bool unchecked=false;
+ // It has been kept at least once: a warm-up of its that is late ends it gently (see callOnce).
+ bool keptOnce=false;
  // Which helper started ahead, or kept, this is (see `serials`).
  quint64 serial=0;
  // A finished session passed it on: to an operation that had asked for the account meanwhile, or
@@ -100,11 +108,31 @@ struct ProtonProvider::Helper {
  // No operation is registered for its account: it waits for the next action until `expires`
  // (bootMs), when `watch` retires it.
  bool kept=false;qint64 expires=0;
+ // Already counted as retiring for its account (see leaveLocked).
+ bool reserved=false;
+ enum class Heard{Quiet,Spoke,Ended};
+ // Reads what it has said, without waiting. Every whole line must be exactly the answer to the
+ // oldest warm-up it owes, {"ok":true,"result":{}}; anything else, or a line it doesn't owe, is
+ // Spoke. Ended: it has gone, or closed its output.
+ Heard listen(){
+  if(process.outputOpen())heard+=process.read(64*1024);
+  while(heard.contains('\n')){
+   const auto line=heard.left(heard.indexOf('\n'));heard.remove(0,line.size()+1);
+   QJsonParseError parse;const auto value=QJsonDocument::fromJson(line,&parse);
+   if(owed.empty()||parse.error!=QJsonParseError::NoError||!value.isObject()||value.object()!=QJsonObject{{"ok",true},{"result",QJsonObject{}}})return Heard::Spoke;
+   owed.pop_front();
+  }
+  // Part of a line is only ever the start of an answer it owes.
+  if(heard.size()>=64*1024||(owed.empty()&&!heard.isEmpty()))return Heard::Spoke;
+  return process.outputOpen()&&process.running()?Heard::Quiet:Heard::Ended;
+ }
  // Lets a helper nobody will ask again end by itself. It finishes what it is doing first:
- // a helper killed while it refreshes the session loses the account. `hurry` ends the wait.
- void finish(const std::function<bool()>& hurry){
+ // a helper killed while it refreshes the session loses the account. `hurry`, given how long
+ // it has waited since the helper's input closed, ends the wait.
+ void finish(const std::function<bool(qint64)>& hurry){
   process.closeInput();
-  for(int waited=0;waited<30000&&!hurry()&&!process.waitForFinished(50);waited+=50){}
+  QElapsedTimer waited;waited.start();
+  while(waited.elapsed()<30000&&!hurry(waited.elapsed())&&!process.waitForFinished(50)){}
   if(process.running()){process.kill();process.waitForFinished(5000);}
  }
  explicit Helper(const QString& lockPath):lock(lockPath),root(QDir::tempPath()+"/putgd-proton-XXXXXX"){}
@@ -135,8 +163,10 @@ struct ProtonProvider::Session {
   {
    std::lock_guard lock(waiting->mutex);
    if(waiting->closed||owner->stopping_.load()||waiting->helpers.count(reference))return;
-   helper->warming=false;helper->serial=0;helper->passedOn=true;
+   // It has answered cleanly and owes nothing.
+   helper->serial=0;helper->passedOn=true;
    waiting->helpers[reference]=std::move(helper);
+   // Its expiry's watch is counted here, under the mutex: a provider closing after this waits for it.
    if(!waiting->asked.count(reference))unclean=owner->keepLocked(reference,expiry);
   }
   owner->retire(std::move(unclean));
@@ -146,15 +176,8 @@ struct ProtonProvider::Session {
 namespace {
 // One session per provider and thread: an operation's requests all run on its own thread.
 QHash<const ProtonProvider*,std::weak_ptr<void>>& threadSessions() {thread_local QHash<const ProtonProvider*,std::weak_ptr<void>> sessions;return sessions;}
-// Reads a waiting helper's warm-up answer. True when it is clean and nothing follows it.
-bool settled(HelperProcess& process,int milliseconds,const std::function<bool()>& abandoned) {
- QElapsedTimer waited;waited.start();QByteArray answer;
- while(!answer.contains('\n')){
-  if(!process.outputOpen()||waited.elapsed()>milliseconds||abandoned())return false;
-  process.waitForReadable(100);answer+=process.read(64*1024);if(answer.size()>=64*1024)return false;
- }
- const auto value=QJsonDocument::fromJson(answer.left(answer.indexOf('\n'))).object();
- return answer.endsWith('\n')&&answer.count('\n')==1&&value.size()==2&&value["ok"].toBool()&&value["result"].isObject()&&value["result"].toObject()["error"].toObject().isEmpty();
+QByteArray warmRequest(const Destination& destination) {
+ return QJsonDocument(QJsonObject{{"schemaVersion",1},{"method","warm"},{"destination",destination.toJson()}}).toJson(QJsonDocument::Compact)+'\n';
 }
 }
 ProtonProvider::ProtonProvider():waiting_(std::make_shared<Waiting>()){}
@@ -197,7 +220,7 @@ std::unique_ptr<ProtonProvider::Helper> ProtonProvider::start(const QString& ref
  if(lockInfo.ownerId()!=getuid()||lockInfo.permissions()&(QFile::ReadGroup|QFile::WriteGroup|QFile::ExeGroup|QFile::ReadOther|QFile::WriteOther|QFile::ExeOther)){error={"proton_lock_unavailable","The Proton account lock folder in /tmp isn't private. Fix its owner and permissions (mode 0700), then try again.",{}};return {};}
  if(!lockInfo.isDir()||lockInfo.isSymLink()||lockInfo.canonicalFilePath()!=lockInfo.absoluteFilePath()){error={"proton_lock_unavailable","The Proton account lock path in /tmp isn't a valid folder. Remove it and try again.",{}};return {};}
  const auto accountKey=QString::fromLatin1(QCryptographicHash::hash(reference.toUtf8(),QCryptographicHash::Sha256).toHex());
- auto started=std::make_unique<Helper>(QDir(lockRoot).filePath(accountKey+".lock"));started->lock.setStaleLockTime(0);started->lines=lines;
+ auto started=std::make_unique<Helper>(QDir(lockRoot).filePath(accountKey+".lock"));started->lock.setStaleLockTime(0);started->lines=lines;started->reference=reference;
  if(!started->lock.tryLock(lockWaitMs)){error={"proton_account_busy","Another upload or check is already using this Proton account. Wait a moment and try again.",{}};return {};}
  if(stopping_.load()||(cancelled&&cancelled->load())){error={"operation_cancelled","Cancelled before the request was sent.",{}};return {};}
  if(!started->root.isValid()){error={"proton_private_storage","Couldn't create a temporary folder for the Proton helper. Check free disk space and permissions in your temp folder.",{}};return {};}
@@ -205,30 +228,60 @@ std::unique_ptr<ProtonProvider::Helper> ProtonProvider::start(const QString& ref
  if(!started->process.start(runtimePath(),{lines?"--session":"--stdio"},helperEnvironment(host::environment(),started->root.path()))){error={"proton_runtime_start","Couldn't start the bundled Proton runtime. Try again, or reinstall put.gd if it keeps failing.",{}};return {};}
  return started;
 }
-// Ends a helper nobody will ask again, without making the caller wait for it.
-void ProtonProvider::retire(std::unique_ptr<Helper> helper) {
+// Ends a helper nobody will ask again, without making the caller wait for it. Until it has gone it
+// counts as retiring for its account, and a request for that account waits for it (awaitRetired)
+// instead of finding the account busy.
+void ProtonProvider::retire(std::unique_ptr<Helper> helper,bool killNow) {
  if(!helper)return;
+ if(killNow)helper->process.kill();
  helper->process.closeInput();
- {std::lock_guard lock(retiringMutex_);++retiring_;}
- std::thread([this,helper=std::move(helper)]() mutable {
-  helper->finish([this]{return stopping_.load();});
+ const auto reference=helper->reference;
+ if(!helper->reserved){std::lock_guard lock(retiringMutex_);++retiring_;++retiringAccounts_[reference];}
+ std::thread([this,reference,helper=std::move(helper)]() mutable {
+  // It finishes what it is doing, unless put.gd is closing, or a request is waiting for the account:
+  // then it has KeptGraceMs from when its input closed.
+  helper->finish([this,&reference](qint64 waited){
+   if(stopping_.load())return true;
+   if(waited<keptGraceMs_.load())return false;
+   std::lock_guard lock(retiringMutex_);return awaitingAccounts_.count(reference)>0;
+  });
   helper.reset();
-  std::lock_guard lock(retiringMutex_);--retiring_;retired_.notify_all();
+  std::lock_guard lock(retiringMutex_);--retiring_;
+  if(const auto found=retiringAccounts_.find(reference);found!=retiringAccounts_.end()&&--found->second<=0)retiringAccounts_.erase(found);
+  retired_.notify_all();
  }).detach();
+}
+std::unique_ptr<ProtonProvider::Helper> ProtonProvider::leaveLocked(std::map<QString,std::unique_ptr<Helper>>::iterator found) {
+ auto helper=std::move(found->second);waiting_->helpers.erase(found);
+ {std::lock_guard lock(retiringMutex_);++retiring_;++retiringAccounts_[helper->reference];}
+ helper->reserved=true;return helper;
+}
+bool ProtonProvider::awaitRetired(const QString& reference,const std::shared_ptr<std::atomic_bool>& cancelled,int boundMs) {
+ const auto abandoned=[&]{return stopping_.load()||(cancelled&&cancelled->load());};
+ QElapsedTimer waited;waited.start();
+ std::unique_lock lock(retiringMutex_);
+ ++awaitingAccounts_[reference];
+ while(retiringAccounts_.count(reference)&&!abandoned()&&waited.elapsed()<boundMs)retired_.wait_for(lock,std::chrono::milliseconds(50));
+ if(--awaitingAccounts_[reference]<=0)awaitingAccounts_.erase(reference);
+ return !abandoned();
 }
 std::unique_ptr<ProtonProvider::Helper> ProtonProvider::keepLocked(const QString& reference,quint64& expiry) {
  expiry=0;
  const auto found=waiting_->helpers.find(reference);if(found==waiting_->helpers.end())return {};
- auto& helper=*found->second;auto& process=helper.process;
- // Clean: a session helper, running and silent since its last clean answer. A kept helper re-warmed
- // for an action that then ended unused is still warming: its answer is read by whoever takes it.
- const bool clean=!stopping_.load()&&!waiting_->closed&&helper.lines&&process.running()&&process.outputOpen()&&(helper.warming||!process.waitForReadable(0));
- if(!clean){auto unclean=std::move(found->second);waiting_->helpers.erase(found);return unclean;}
- helper.passedOn=true;helper.kept=true;helper.expires=bootMs()+keptHelperMs_.load();expiry=helper.serial=++serials;
+ auto& helper=*found->second;
+ // Clean: a session helper, running, that has said nothing since its last clean answer but answers
+ // to warm-ups it owes (one re-warmed for an action that then ended unused).
+ const bool clean=!stopping_.load()&&!waiting_->closed&&helper.lines&&helper.listen()==Helper::Heard::Quiet;
+ if(!clean)return leaveLocked(found);
+ // It is used next only after a warm-up written from now on (see reWarm).
+ helper.passedOn=helper.kept=helper.keptOnce=helper.unchecked=true;
+ helper.expires=bootMs()+keptHelperMs_.load();expiry=helper.serial=++serials;
+ // The expiry's watch is counted before the waiting set's mutex is released: a provider closing
+ // after this waits for it, and one that closed before is seen as closed above.
+ {std::lock_guard lock(retiringMutex_);++retiring_;}
  return {};
 }
 void ProtonProvider::watch(const QString& reference,quint64 serial) {
- {std::lock_guard lock(retiringMutex_);++retiring_;}
  std::thread([this,waiting=waiting_,reference,serial]{
   std::unique_ptr<Helper> expired;
   {
@@ -238,7 +291,7 @@ void ProtonProvider::watch(const QString& reference,quint64 serial) {
     const auto found=waiting->helpers.find(reference);
     if(stopping_.load()||waiting->closed||found==waiting->helpers.end()||found->second->serial!=serial||!found->second->kept)break;
     const auto left=found->second->expires-bootMs();
-    if(left<=0){expired=std::move(found->second);waiting->helpers.erase(found);break;}
+    if(left<=0){expired=leaveLocked(found);break;}
     // The steady clock this waits on stops while the machine sleeps: look at the boot clock every second.
     waiting->changed.wait_for(lock,std::chrono::milliseconds(std::min<qint64>(left,1000)));
    }
@@ -248,17 +301,30 @@ void ProtonProvider::watch(const QString& reference,quint64 serial) {
   std::lock_guard lock(retiringMutex_);--retiring_;retired_.notify_all();
  }).detach();
 }
+bool ProtonProvider::reWarm(Helper& helper,const Destination& destination,bool& late) {
+ late=false;
+ // One that has gone, or said anything but answers it owes, is written nothing: its next line
+ // would be read as the warm-up's answer.
+ if(helper.listen()!=Helper::Heard::Quiet)return false;
+ // One that hasn't answered an earlier warm-up within its bound is late, and written nothing more.
+ if(!helper.owed.empty()&&helper.owed.front()<=bootMs()){late=true;return false;}
+ const auto warm=warmRequest(destination);
+ // A line it couldn't take whole is never read: it ends at the end of its input.
+ if(helper.process.write(warm,0)!=warm.size()){late=true;return false;}
+ helper.owed.push_back(bootMs()+keptWarmMs_.load());helper.unchecked=false;
+ return true;
+}
 std::unique_ptr<ProtonProvider::Helper> ProtonProvider::takeStandby(const QString& reference) {
  std::unique_ptr<Helper> helper;
  {
   std::lock_guard lock(waiting_->mutex);
   const auto found=waiting_->helpers.find(reference);if(found==waiting_->helpers.end())return {};
-  helper=std::move(found->second);waiting_->helpers.erase(found);
+  // A kept helper whose time ran out while the machine slept is not used.
+  if(found->second->kept&&bootMs()>=found->second->expires)helper=leaveLocked(found);
+  else{helper=std::move(found->second);waiting_->helpers.erase(found);helper->kept=false;}
  }
  waiting_->changed.notify_all();
- // A kept helper whose time ran out while the machine slept is not used.
- if(helper->kept&&bootMs()>=helper->expires){retire(std::move(helper));return {};}
- helper->kept=false;
+ if(helper->reserved){retire(std::move(helper));return {};}
  return helper;
 }
 std::shared_ptr<void> ProtonProvider::anticipate(const Destination& destination) {
@@ -274,6 +340,8 @@ std::shared_ptr<void> ProtonProvider::anticipate(const Destination& destination)
   std::unique_ptr<Helper> unclean;quint64 expiry=0;
   {
    std::lock_guard lock(waiting->mutex);
+   // A provider that has closed took its helpers already.
+   if(waiting->closed)return;
    const auto asked=waiting->asked.find(reference);
    if(asked==waiting->asked.end()||--asked->second>0)return;
    waiting->asked.erase(asked);
@@ -285,8 +353,7 @@ std::shared_ptr<void> ProtonProvider::anticipate(const Destination& destination)
   retire(std::move(unclean));
   if(expiry)watch(reference,expiry);
  });
- const auto warm=QJsonDocument(QJsonObject{{"schemaVersion",1},{"method","warm"},{"destination",destination.toJson()}}).toJson(QJsonDocument::Compact)+'\n';
- bool waitingAlready=false;std::unique_ptr<Helper> ended,expired;
+ bool waitingAlready=false;std::unique_ptr<Helper> ended,spoke;
  {
   std::lock_guard lock(waiting_->mutex);
   const auto found=waiting_->helpers.find(reference);
@@ -294,29 +361,34 @@ std::shared_ptr<void> ProtonProvider::anticipate(const Destination& destination)
    auto& helper=*found->second;waitingAlready=true;
    if(helper.kept){
     // A kept helper is re-warmed: its answer is its health check (a dead connection, an expired
-    // token, a changed destination all show there) and overlaps the capture. One already warming
-    // is written nothing more. While an operation is registered its expiry waits.
-    if(bootMs()>=helper.expires){expired=std::move(found->second);waiting_->helpers.erase(found);waitingAlready=false;}
-    else if(!helper.warming&&helper.process.write(warm,0)!=warm.size()){ended=std::move(found->second);waiting_->helpers.erase(found);waitingAlready=false;}
-    else{if(!helper.warming){helper.warming=true;helper.settleMs=keptWarmMs_.load();}helper.kept=false;helper.serial=++serials;}
+    // token, a changed destination all show there) and overlaps the capture. An answer it gave an
+    // earlier warm-up is read now if it is there, without waiting. One already re-warmed is written
+    // nothing more. While an operation is registered its expiry waits.
+    bool late=false;
+    if(bootMs()>=helper.expires){ended=leaveLocked(found);waitingAlready=false;}
+    else if(!reWarm(helper,destination,late)){if(late)ended=leaveLocked(found);else{spoke=std::move(found->second);waiting_->helpers.erase(found);}waitingAlready=false;}
+    else{helper.kept=false;helper.serial=++serials;}
    }
   }
  }
  waiting_->changed.notify_all();
- retire(std::move(expired));
- // A kept helper that could not take the warm-up has ended: it holds the account no longer.
- if(ended){ended->process.kill();ended.reset();}
+ // An expired or late helper ends gently, on a thread of its own: it holds the account until it has
+ // gone, so nothing is started ahead. One that has ended, or said what it shouldn't, is killed, as
+ // a held helper is; it holds the account no longer, and a helper is started ahead in its place.
+ if(ended){retire(std::move(ended));return registered;}
+ if(spoke){spoke->process.kill();spoke.reset();}
  if(waitingAlready)return registered;
  // Never waits: not for the account, and not for the runtime's hash if it is not known yet.
  Error refused;auto helper=start(reference,true,0,false,{},refused);
  if(!helper)return refused.code=="proton_account_busy"?registered:std::shared_ptr<void>{};
+ const auto warm=warmRequest(destination);
  if(helper->process.write(warm,0)!=warm.size()){helper->process.kill();return {};}
- helper->warming=true;const auto mine=helper->serial=++serials;
+ helper->owed.push_back(bootMs()+30000);const auto mine=helper->serial=++serials;
  {std::lock_guard lock(waiting_->mutex);waiting_->helpers[reference]=std::move(helper);}
  // The helper it started ends with the operation if nobody took it; then its registration ends.
  return std::shared_ptr<void>(this,[this,waiting=waiting_,reference,mine,registered](void*) mutable {
   std::unique_ptr<Helper> unused;
-  {std::lock_guard lock(waiting->mutex);const auto found=waiting->helpers.find(reference);if(found!=waiting->helpers.end()&&found->second->serial==mine){unused=std::move(found->second);waiting->helpers.erase(found);}}
+  {std::lock_guard lock(waiting->mutex);const auto found=waiting->helpers.find(reference);if(!waiting->closed&&found!=waiting->helpers.end()&&found->second->serial==mine)unused=leaveLocked(found);}
   retire(std::move(unused));
   registered.reset();
  });
@@ -414,19 +486,47 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
  const int timeout=method=="connect"?600000:params["requestTimeoutMs"].toInt(destination.settings["requestTimeoutMs"].toInt(120000));
  if(!held||!held->helper){
   auto ready=takeStandby(reference["reference"].toString());
+  const auto abandoned=[&]{return stopping_.load()||(cancelled&&cancelled->load());};
   if(ready&&!carried){
    // Account setup takes the account for itself, once the waiting helper has ended.
-   ready->finish([&]{return stopping_.load()||(cancelled&&cancelled->load());});ready.reset();
+   ready->finish([&](qint64){return abandoned();});ready.reset();
   }else if(ready){
-   // A helper started ahead, or a kept one re-warmed (with KeptWarmMs to answer), answers its
-   // warm-up before our request: one that is late, refused or unclear ends that helper, and the
-   // request starts its own. One a session passed on, kept or not, has nothing left to say.
-   const bool usable=ready->warming?settled(ready->process,qMin(timeout,ready->settleMs),[&]{return stopping_.load()||(cancelled&&cancelled->load());})
-     :ready->process.outputOpen()&&!ready->process.waitForReadable(0);
-   if(usable&&ready->process.running())ready->warming=false;
-   else{ready->process.kill();ready->process.waitForFinished(5000);ready.reset();}
+   // A waiting helper answers every warm-up it owes before our request, each within its bound
+   // counted from when it was written (30 s for a helper started ahead, KeptWarmMs for a kept one);
+   // an answer already there is taken at once. A kept helper that no warm-up was written to since it
+   // was kept (its action was cancelled, or this request has no session or comes without an action)
+   // is written one now. One that is late, refused or unclear is not used, and the request starts
+   // its own. One a session passed on, and not kept since, owes nothing and has nothing to say.
+   enum class Fit{Clean,Late,Unfit,Abandoned};
+   const auto fit=[&](Helper& waiting){
+    bool late=false;
+    if(waiting.unchecked&&!reWarm(waiting,destination,late))return late?Fit::Late:Fit::Unfit;
+    const qint64 limit=bootMs()+timeout;
+    for(;;){
+     if(waiting.listen()!=Helper::Heard::Quiet)return Fit::Unfit;
+     if(waiting.owed.empty())return Fit::Clean;
+     const auto left=std::min(waiting.owed.front(),limit)-bootMs();
+     if(left<=0)return Fit::Late;
+     if(abandoned())return Fit::Abandoned;
+     waiting.process.waitForReadable(int(std::min<qint64>(left,100)));
+    }
+   };
+   const auto verdict=fit(*ready);
+   // A kept helper's late warm-up is the one most likely to be refreshing an expired session (it
+   // waited up to KeptHelperMs since its last request), and one killed then loses the account. It
+   // is closed and ends by itself as soon as that request is done; it is killed only KeptGraceMs
+   // later (see retire), and the request's own helper starts only once it has gone. A helper started
+   // fresh that is late, one that said what it shouldn't, and a cancelled wait end it at once.
+   if(verdict==Fit::Late&&ready->keptOnce)retire(std::move(ready));
+   else if(verdict!=Fit::Clean){ready->process.kill();ready->process.waitForFinished(5000);ready.reset();}
   }
-  if(!ready)ready=start(reference["reference"].toString(),held!=nullptr,2000,true,cancelled,error);
+  if(!ready){
+   // One of this provider's own helpers for the account may still be ending (its time ran out,
+   // its warm-up was late, nobody used it): the request waits for it, hurrying it, instead of
+   // finding the account busy. The wait outlasts that hurry even under a short request deadline.
+   if(!awaitRetired(reference["reference"].toString(),cancelled,std::max(timeout,keptGraceMs_.load()+5000))){error={"operation_cancelled","Cancelled before the request was sent.",{}};return {};}
+   ready=start(reference["reference"].toString(),held!=nullptr,2000,true,cancelled,error);
+  }
   if(!ready)return {};
   (held?held->helper:single)=std::move(ready);
  }

@@ -16,6 +16,7 @@
 #include <sys/stat.h>
 #include <cerrno>
 #include <QFileInfo>
+#include <optional>
 using namespace putgd;
 class ProtonTransportTest:public QObject {
  Q_OBJECT
@@ -26,6 +27,28 @@ class ProtonTransportTest:public QObject {
  static UploadResult upload(ProtonProvider& provider,const Destination& d,std::function<void(const UploadProgress&)> progress={}) {
   UploadRequest req;req.destination=d;req.condition="absent";req.candidate="synthetic.txt";req.publicationId="synthetic";
   req.progress=std::move(progress);UploadResult result;provider.upload(req,[&](UploadResult r){result=r;});return result;
+ }
+ // What the synthetic peers wrote to a destination's log (see tests/fixtures/proton_transport.py).
+ struct Event {qint64 pid=0;QString what;double at=0;};
+ static QList<Event> events(const QString& path) {
+  QList<Event> out;QFile file(path);if(!file.open(QIODevice::ReadOnly))return out;
+  for(const auto& line:file.readAll().split('\n')){const auto words=line.split(' ');if(words.size()==3)out.append({words[0].toLongLong(),QString::fromLatin1(words[1]),words[2].toDouble()});}
+  return out;
+ }
+ // One helper's events in order, by name.
+ static QStringList story(const Destination& d,const QJsonValue& pid) {
+  QStringList out;for(const auto& event:events(d.settings["log"].toString()))if(event.pid==pid.toInteger())out.append(event.what);return out;
+ }
+ static std::optional<double> when(const Destination& d,const QJsonValue& pid,const QString& what) {
+  for(const auto& event:events(d.settings["log"].toString()))if(event.pid==pid.toInteger()&&event.what==what)return event.at;
+  return {};
+ }
+ static Destination with(Destination d,const QJsonObject& settings) {for(auto it=settings.begin();it!=settings.end();++it)d.settings[it.key()]=it.value();return d;}
+ // A request made the way a retry makes it: in a session of its own, with no action invoked.
+ static QJsonObject inSession(ProtonProvider& provider,const Destination& d,std::function<QJsonObject()> request={}) {
+  QJsonObject answer;
+  std::jthread([&]{const auto session=provider.openSession(d);answer=request?request():ask(provider,d,d.settings["fixture"].toString()).objectReference;}).join();
+  return answer;
  }
 private slots:
  void transportFailureDisposition_data(){
@@ -88,14 +111,14 @@ private slots:
  // session on a worker thread of its own, its registration released when it ends.
  static QJsonObject action(ProtonProvider& provider,const Destination& d,std::function<QJsonObject()> request={}) {
   auto invoked=provider.anticipate(d);QJsonObject answer;
-  std::jthread([&]{const auto session=provider.openSession(d);answer=request?request():ask(provider,d).objectReference;}).join();
+  std::jthread([&]{const auto session=provider.openSession(d);answer=request?request():ask(provider,d,d.settings["fixture"].toString()).objectReference;}).join();
   invoked.reset();return answer;
  }
  // One account's destination whose warm-ups the test can find by the helper's pid file.
  static Destination watched(const QTemporaryDir& dir,ProtonProvider& provider) {
   // The runtime's hash is known before anything is started ahead: that never hashes.
   [&]{QCOMPARE(ask(provider,destination("session")).error.code,QString("authentication_required"));}();
-  auto d=destination("session");d.settings["pidFile"]=dir.filePath("pid");return d;
+  auto d=destination("session");d.settings["pidFile"]=dir.filePath("pid");d.settings["log"]=dir.filePath("log");return d;
  }
  void keptHelperServesTheNextActionAfterACleanReWarm(){
   QTemporaryDir dir;QVERIFY(dir.isValid());ProtonProvider provider;provider.setKeepTimesForTesting(60000,2000);const auto d=watched(dir,provider);
@@ -138,7 +161,7 @@ private slots:
   // As the application does it: both operations are invoked, then each takes the account in
   // turn on a thread of its own, in whatever order the threads get there, and ends a moment
   // after its session does. One helper serves both, every time, and is kept until its time is up.
-  ProtonProvider provider;provider.setKeepTimesForTesting(150,2000);
+  ProtonProvider provider;provider.setKeepTimesForTesting(putgd::test::scaled(600),2000);
   QCOMPARE(ask(provider,destination("session")).error.code,QString("authentication_required"));
   for(int round=0;round<10;++round){
    QTemporaryDir dir;QVERIFY(dir.isValid());
@@ -157,6 +180,8 @@ private slots:
     std::jthread other([&]{operation(servedSecond,second,(round+1)%3);});
    }
    QVERIFY(servedFirst.toInteger()>0);QCOMPARE(servedSecond,servedFirst);
+   // Kept once both have ended, and retired when its time is up.
+   QCOMPARE(kept(provider),1);QVERIFY(running(servedFirst));
    PUTGD_TRY_VERIFY(!running(servedFirst));
   }
   QCOMPARE(kept(provider),0);
@@ -167,11 +192,12 @@ private slots:
   // It takes the next warm-up and never answers it.
   auto silent=d;silent.settings["fixture"]="warm-silent";QFile::remove(dir.filePath("pid"));
   UploadResult result;QElapsedTimer waited;bool reWarmed=false;
+  // The bound runs from when the warm-up was written, at the invocation.
+  waited.start();
   const auto answer=action(provider,silent,[&]{
    // On the operation's own thread, which runs no event loop.
    QElapsedTimer looking;looking.start();
    while(!(reWarmed=startedPid(dir.filePath("pid"))==pid.toInteger())&&looking.elapsed()<5000)std::this_thread::sleep_for(std::chrono::milliseconds(10));
-   waited.start();
    result=upload(provider,silent);return result.receipt.objectReference;
   });
   QVERIFY(reWarmed);
@@ -231,13 +257,152 @@ private slots:
   Error e;provider.setup("inspectAccount",d,{},e);QCOMPARE(e.code,QString("authentication_required"));
   QVERIFY(!running(pid));QCOMPARE(kept(provider),0);
  }
- void requestWithoutASessionUsesAKeptHelper(){
-  QTemporaryDir dir;QVERIFY(dir.isValid());ProtonProvider provider;provider.setKeepTimesForTesting(60000,2000);const auto d=watched(dir,provider);
+ // History's stat, share or inspect (no session) and a retry (a session, no action invoked) take a
+ // kept helper that no warm-up was written to since it was kept: it answers one first.
+ void requestWithoutAnActionWarmsAKeptHelperFirst_data(){
+  QTest::addColumn<bool>("session");QTest::addColumn<bool>("answers");
+  QTest::newRow("without a session, answered")<<false<<true;QTest::newRow("without a session, silent")<<false<<false;
+  QTest::newRow("retry in a session, answered")<<true<<true;QTest::newRow("retry in a session, silent")<<true<<false;
+ }
+ void requestWithoutAnActionWarmsAKeptHelperFirst(){
+  QFETCH(bool,session);QFETCH(bool,answers);
+  QTemporaryDir dir;QVERIFY(dir.isValid());ProtonProvider provider;provider.setKeepTimesForTesting(60000,putgd::test::scaled(400));const auto d=watched(dir,provider);
   const QJsonValue pid=action(provider,d)["pid"];QCOMPARE(kept(provider),1);
-  // History's stat, share or inspect takes it as it is, and it ends with that request.
-  const auto answer=ask(provider,d);QCOMPARE(answer.status,QString("absent"));
-  QCOMPARE(answer.objectReference["pid"],pid);QCOMPARE(answer.objectReference["served"].toInt(),3);
-  QVERIFY(!running(pid));QCOMPARE(kept(provider),0);
+  QCOMPARE(story(d,pid),(QStringList{"warm","warmed","request"}));
+  // A peer silent to warm-ups; a request without a session gets a helper of its own that this peer serves.
+  const auto asked=answers?d:with(d,{{"fixture","warm-silent"},{"stdioServes",true}});
+  const auto answer=session?inSession(provider,asked):ask(provider,asked,asked.settings["fixture"].toString()).objectReference;
+  if(answers){
+   QCOMPARE(answer["pid"],pid);QCOMPARE(answer["served"].toInt(),4);
+   // Without a session it also ends with the request ("exit").
+   auto told=story(d,pid);told.removeAll("exit");
+   QCOMPARE(told,(QStringList{"warm","warmed","request","warm","warmed","request"}));
+  }else{
+   // Its warm-up went unanswered: it is not used, and the request's own helper serves it.
+   QVERIFY(answer["pid"].toInteger()>0);QVERIFY(answer["pid"]!=pid);QCOMPARE(answer["served"].toInt(),1);
+   QCOMPARE(story(d,pid),(QStringList{"warm","warmed","request","warm","exit"}));
+  }
+  // Without a session it ends with the request; a session's is kept again.
+  if(session){QCOMPARE(kept(provider),1);}else{PUTGD_TRY_VERIFY(ended(pid));QCOMPARE(kept(provider),0);}
+ }
+ // An action re-warms the kept helper and is cancelled before it asks anything (its selection was
+ // dismissed). The next action writes a warm-up of its own, whether or not the first was answered, and
+ // reads both answers before its request.
+ void cancelledReWarmIsFollowedByANewWarmUp_data(){
+  QTest::addColumn<bool>("answeredFirst");
+  QTest::newRow("answered before the cancel")<<true;QTest::newRow("cancelled before the answer")<<false;
+ }
+ void cancelledReWarmIsFollowedByANewWarmUp(){
+  QFETCH(bool,answeredFirst);
+  QTemporaryDir dir;QVERIFY(dir.isValid());ProtonProvider provider;provider.setKeepTimesForTesting(60000,putgd::test::scaled(3000));const auto d=watched(dir,provider);
+  const QJsonValue pid=action(provider,d)["pid"];QCOMPARE(kept(provider),1);
+  // The request's own deadline also bounds the wait for warm-up answers: long enough for both here.
+  const auto slow=with(d,{{"fixture","warm-late"},{"warmDelayMs",putgd::test::scaled(500)},{"requestTimeoutMs",putgd::test::scaled(10000)}});
+  {
+   const auto invoked=provider.anticipate(answeredFirst?d:slow);QVERIFY(invoked);
+   if(answeredFirst)PUTGD_TRY_COMPARE(story(d,pid).count("warmed"),2);
+  }
+  QCOMPARE(kept(provider),1);
+  if(!answeredFirst)QCOMPARE(story(d,pid).count("warmed"),1);
+  const auto answer=action(provider,answeredFirst?d:slow);
+  QCOMPARE(answer["pid"],pid);QCOMPARE(answer["served"].toInt(),5);
+  QCOMPARE(story(d,pid),(QStringList{"warm","warmed","request","warm","warmed","warm","warmed","request"}));
+  QCOMPARE(kept(provider),1);QVERIFY(running(pid));
+ }
+ void keptHelperThatSpeaksWhileKeptIsNotWrittenTo(){
+  QTemporaryDir dir;QVERIFY(dir.isValid());ProtonProvider provider;provider.setKeepTimesForTesting(60000,2000);const auto d=watched(dir,provider);
+  // It says something unasked a moment after its answer, once it is kept.
+  const QJsonValue pid=action(provider,with(d,{{"fixture","chatty"},{"chatterMs",putgd::test::scaled(300)}}))["pid"];
+  QCOMPARE(kept(provider),1);PUTGD_TRY_COMPARE(story(d,pid).count("noise"),1);
+  // The next action writes it nothing; it is ended, and a helper started ahead serves the action.
+  const auto answer=action(provider,d);
+  QVERIFY(answer["pid"].toInteger()>0);QVERIFY(answer["pid"]!=pid);QCOMPARE(answer["served"].toInt(),2);
+  QCOMPARE(story(d,pid),(QStringList{"warm","warmed","request","noise"}));
+  PUTGD_TRY_VERIFY(ended(pid));QCOMPARE(kept(provider),1);
+ }
+ // A kept helper whose warm-up is late may be refreshing the account's session: it is closed and
+ // given the grace time to end by itself, and the upload's own helper starts only once it has gone.
+ void lateReWarmEndsBeforeItsReplacementStarts_data(){
+  QTest::addColumn<bool>("finishes");
+  QTest::newRow("answers within the grace and ends")<<true;QTest::newRow("never ends, killed after the grace")<<false;
+ }
+ void lateReWarmEndsBeforeItsReplacementStarts(){
+  QFETCH(bool,finishes);
+  const int boundMs=300,graceMs=putgd::test::scaled(2000);
+  QTemporaryDir dir;QVERIFY(dir.isValid());ProtonProvider provider;provider.setKeepTimesForTesting(60000,boundMs,graceMs);const auto d=watched(dir,provider);
+  const QJsonValue pid=action(provider,d)["pid"];QCOMPARE(kept(provider),1);
+  const auto late=finishes?with(d,{{"fixture","warm-late"},{"warmDelayMs",boundMs+graceMs/2}}):with(d,{{"fixture","warm-stuck"}});
+  UploadResult result;QElapsedTimer waited;waited.start();
+  const auto answer=action(provider,late,[&]{result=upload(provider,late);return result.receipt.objectReference;});
+  const auto took=waited.elapsed();
+  QCOMPARE(result.status,QString("uploaded"));QVERIFY(!result.error);
+  QVERIFY(answer["pid"].toInteger()>0);QVERIFY(answer["pid"]!=pid);QCOMPARE(answer["served"].toInt(),1);
+  QVERIFY(ended(pid));
+  if(finishes){
+   // It answered late, read the end of its input and exited by itself; nothing killed it.
+   QCOMPARE(story(d,pid),(QStringList{"warm","warmed","request","warm","warmed","exit"}));
+   QVERIFY(*when(d,answer["pid"],"request")>*when(d,pid,"exit"));
+  }else{
+   // It never ended by itself: killed once the grace time had passed after its input closed.
+   QCOMPARE(story(d,pid),(QStringList{"warm","warmed","request","warm"}));
+   QVERIFY2(took>=boundMs+graceMs-100,qPrintable(QString::number(took)));
+  }
+  QVERIFY2(took<boundMs+graceMs+putgd::test::scaled(3000),qPrintable(QString::number(took)));
+ }
+ // This provider's own helper still ending holds the account: a request waits for it, hurrying it,
+ // instead of reporting the account busy. Its time ran out while a warm-up was unanswered, or it was
+ // started ahead of an action nobody used.
+ void ownEndingHelperDoesNotMakeTheAccountBusy_data(){
+  QTest::addColumn<bool>("expired");
+  QTest::newRow("kept helper expired during a warm-up")<<true;QTest::newRow("started-ahead helper nobody used")<<false;
+ }
+ void ownEndingHelperDoesNotMakeTheAccountBusy(){
+  QFETCH(bool,expired);
+  const int keepMs=putgd::test::scaled(600),graceMs=putgd::test::scaled(800);
+  QTemporaryDir dir;QVERIFY(dir.isValid());ProtonProvider provider;provider.setKeepTimesForTesting(keepMs,60000,graceMs);const auto d=watched(dir,provider);
+  // Busy with a warm-up that never ends, so its retirement would wait up to 30 s unhurried.
+  const auto stuck=with(d,{{"fixture","warm-stuck"}});
+  QJsonValue pid;
+  if(expired){
+   pid=action(provider,d)["pid"];QCOMPARE(kept(provider),1);
+   {const auto invoked=provider.anticipate(stuck);QVERIFY(invoked);PUTGD_TRY_COMPARE(story(d,pid).count("warm"),2);}
+   QCOMPARE(kept(provider),1);
+   PUTGD_TRY_COMPARE(kept(provider),0);
+  }else{
+   {const auto invoked=provider.anticipate(stuck);QVERIFY(invoked);PUTGD_TRY_VERIFY(startedPid(dir.filePath("pid"))>0);}
+   pid=startedPid(dir.filePath("pid"));
+  }
+  QVERIFY(running(pid));
+  const auto answer=inSession(provider,d,[&]{const auto check=ask(provider,d);auto out=check.objectReference;out["error"]=check.error.code;return out;});
+  QCOMPARE(answer["error"].toString(),QString());QVERIFY(answer["pid"].toInteger()>0);QVERIFY(answer["pid"]!=pid);QCOMPARE(answer["served"].toInt(),1);
+  QVERIFY(ended(pid));QVERIFY(!story(d,pid).contains("exit"));
+ }
+ void twoAccountsAreKeptAndTakenIndependently(){
+  const int keepMs=putgd::test::scaled(1500);
+  QTemporaryDir one,two;QVERIFY(one.isValid()&&two.isValid());ProtonProvider provider;provider.setKeepTimesForTesting(keepMs,2000);
+  const auto a=watched(one,provider),b=watched(two,provider);
+  const QJsonValue pidA=action(provider,a)["pid"],pidB=action(provider,b)["pid"];
+  QVERIFY(pidA!=pidB);QCOMPARE(kept(provider),2);
+  // Taking one leaves the other kept; the one taken is kept again, its time counted afresh.
+  std::this_thread::sleep_for(std::chrono::milliseconds(keepMs/2));
+  QCOMPARE(action(provider,a)["pid"],pidA);QCOMPARE(kept(provider),2);
+  PUTGD_TRY_VERIFY(!running(pidB));QVERIFY(running(pidA));QCOMPARE(kept(provider),1);
+  PUTGD_TRY_VERIFY(!running(pidA));QCOMPARE(kept(provider),0);
+ }
+ // The bound is counted from when the warm-up was written: one written long before and still unanswered
+ // is not waited for again.
+ void reWarmBoundRunsFromItsWrite(){
+  const int boundMs=putgd::test::scaled(1500);
+  QTemporaryDir dir;QVERIFY(dir.isValid());ProtonProvider provider;provider.setKeepTimesForTesting(60000,boundMs);const auto d=watched(dir,provider);
+  const QJsonValue pid=action(provider,d)["pid"];QCOMPARE(kept(provider),1);
+  // A request deadline longer than the bound, so only the bound decides how long the warm-up is waited for.
+  const auto silent=with(d,{{"fixture","warm-silent"},{"requestTimeoutMs",putgd::test::scaled(10000)}});UploadResult result;qint64 took=0;
+  const auto answer=action(provider,silent,[&]{
+   std::this_thread::sleep_for(std::chrono::milliseconds(boundMs+200));
+   QElapsedTimer waited;waited.start();result=upload(provider,silent);took=waited.elapsed();return result.receipt.objectReference;
+  });
+  QCOMPARE(result.status,QString("uploaded"));QVERIFY(answer["pid"]!=pid);
+  QVERIFY2(took<boundMs,qPrintable(QString::number(took)));
  }
  void accountBusyNeverDispatches(){
   ProtonProvider provider;auto d=destination();const auto root=QString("/tmp/putgd-proton-accounts-%1").arg(getuid());QVERIFY(::mkdir(QFile::encodeName(root).constData(),0700)==0||errno==EEXIST);const QFileInfo info(root);QVERIFY(info.isDir()&&!info.isSymLink());QCOMPARE(info.ownerId(),uint(getuid()));QVERIFY(!(info.permissions()&(QFile::ReadGroup|QFile::WriteGroup|QFile::ExeGroup|QFile::ReadOther|QFile::WriteOther|QFile::ExeOther)));
