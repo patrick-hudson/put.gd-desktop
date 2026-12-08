@@ -3746,3 +3746,12 @@ other = "Albums hold 50 items. %{count} weren't added."
 count = "count"
 params = {count = "int"}
 context = "Album notice: items past the 50-item limit."
+
+[history.window.edit_page_needs_id]
+text = "editPage needs the album's history id"
+context = "Agent error (invalid_request) from the History window's editPage action; editPage is the action's name."
+
+[history.window.couldnt_save_copy]
+text = "Couldn't save “%{name}”. %{reason}"
+params = {name = "string", reason = "string"}
+context = "Error after Save a copy failed; reason is the copy's error, a sentence."
