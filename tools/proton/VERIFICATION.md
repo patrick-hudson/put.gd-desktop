@@ -3,29 +3,64 @@
 The application now keeps a session's helper for 90 seconds after its last
 operation (`ProtonProvider::KeptHelperMs`, boot clock) instead of ending it; with
 the sensitive text check on, an upload to Proton Drive is warmed when it is
-invoked, not at enqueue. The helper binary is unchanged: it stays `148d4c62…` and
-no gate reopens. The transport's lifecycle around it is not unchanged, and these
-rules are what the tests below hold it to:
+invoked, not at enqueue. The helper binary is unchanged: it stays `148d4c62…`, so
+none of its own gates reopens (the native relink proof and the desktop
+acceptance bound to helper 148d4c62 below). The application's lifecycle for that
+helper has changed, the tests below are synthetic, and live account checks are a
+separate run. These rules are what the tests below hold the transport to:
 
 - every use of a kept helper follows a `warm` request written to it after it was
   last kept, answered exactly `{"ok":true,"result":{}}`; a kept helper that said
   anything else is written nothing and killed;
-- each warm-up's 2.5 seconds (`KeptWarmMs`; 30 for a helper started ahead) are
-  counted from when it was written, not from when its answer is read;
+- each warm-up's answer is due 2.5 seconds (`KeptWarmMs`; 30 for a helper
+  started ahead) after the warm-up was written: that is the longest a request
+  waits for an outstanding answer, counted from the write, not from when the
+  request looks; an answer already there when the request looks is accepted
+  whenever it arrived;
 - a kept helper whose warm-up is late is closed, given 3 seconds
   (`KeptGraceMs`) to end by itself, and killed only then; its replacement starts
   only once it has gone;
-- a request that finds the account held by one of the application's own helpers
-  still ending waits for it, hurrying it the same way, instead of reporting
-  `proton_account_busy`. Another process (a second resident,
-  `proton_latency_probe`) can still get `proton_account_busy` while a helper is
-  kept.
+- a request waits for this provider's retiring helpers of that account before it
+  starts its own, and a retirement it waits on is killed once 3 seconds have
+  passed since its input closed. The wait is given up on cancel or stop and lasts
+  at most the request's deadline or 8 seconds, whichever is longer
+  (`awaitRetired`); past that the request goes on to the account lock, which can
+  still report `proton_account_busy`. In the ordinary case it does not. Another
+  process (a second resident, `proton_latency_probe`) can still get
+  `proton_account_busy` while a helper is kept.
+
+**The grace is residual risk, not a proof.** A helper still refreshing the
+account's session when the grace ends, with Proton having accepted the refresh
+and the new token not yet saved, is killed, and the account must be
+reconnected. The second review rated this a blocker. It is accepted as residual
+risk because:
+
+- it needs a refresh that is under way at that warm-up, takes longer than 5.5
+  seconds from the warm-up's write (2.5 seconds plus the grace), and is accepted
+  by Proton inside the last moments before the kill;
+- the same hazard already exists at 597cde259 wherever a helper is killed: a
+  cancelled upload, a passed request deadline, a late first warm-up at 30
+  seconds, and quitting;
+- waiting the full cooperative 30 seconds instead would make every upload after
+  a silently dead connection wait that long.
+
+Two related paths the review listed also kill at once, unchanged in kind from
+before this campaign: a request cancelled while it waits for a warm-up answer,
+and a helper that has spoken out of turn.
+
+Hardening notes from the second review left as they are:
+
+- `anticipate` destroys a helper that spoke on the invoking thread: it is
+  SIGKILLed first, and a SIGKILLed process is reaped in about a millisecond.
+- No test forces the watcher-registration gap of the first review's finding 6;
+  it is covered by reading the code and by the loops below.
 
 See "the session" in [README.md](README.md).
 
 These are synthetic tests: the transport against the Python peer in
 `tests/fixtures/proton_transport.py`, no SDK and no Proton account. Live account
-checks of the kept helper are a separate run and are not recorded here.
+checks of the kept helper are a separate run (a resident-level run against the
+live service is in progress) and are not recorded here.
 
 Tested on m74 (Linux Mint 22.3, Qt 6.4.2, dev preset, SDK 1.11.945):
 `proton_transport` (32 cases with init and cleanup; 13 new rows replace the
