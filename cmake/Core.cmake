@@ -64,7 +64,7 @@ set_source_files_properties(src/core/PaddleModel.cpp PROPERTIES COMPILE_DEFINITI
 set_source_files_properties(src/core/Distribution.cpp PROPERTIES COMPILE_DEFINITIONS
   "PUTGD_PACKAGE_TARGET_NAME=\"${PUTGD_PACKAGE_TARGET}\";PUTGD_UPDATE_CHECK_BUILT=${putgd_update_check_built};PUTGD_PACKAGE_REPOSITORY=\"${PUTGD_PACKAGE_REPOSITORY_URL}\"")
 target_include_directories(putgd_core PUBLIC src)
-target_link_libraries(putgd_core PUBLIC putgd_build_options putgd_build_identity putgd_log putgd_text_protocol putgd_capture_style Qt6::Core Qt6::Gui Qt6::Sql PRIVATE putgd_ui_control)
+target_link_libraries(putgd_core PUBLIC putgd_build_options putgd_build_identity putgd_log putgd_strings putgd_text_protocol putgd_capture_style Qt6::Core Qt6::Gui Qt6::Sql PRIVATE putgd_ui_control)
 # The streaming folder zip writer (#1105) deflates through zlib directly.
 find_package(ZLIB REQUIRED)
 target_link_libraries(putgd_core PRIVATE ZLIB::ZLIB)
