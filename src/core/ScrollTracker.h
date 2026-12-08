@@ -467,6 +467,9 @@ class ScrollTracker {
     // last brought up to date in px (keepCopy); 0 never. And per block, what
     // the excluded rectangle covered in that frame.
     uint32_t syncedAt = 0;
+    // Per block: the serial of the copy that kept it as a row of the screen
+    // the page never moved through (see pageRows_).
+    std::vector<uint32_t> beyond;
     std::vector<uint8_t> excl;
   };
   // Static columns: a column of the screen that never shows the page (a side
@@ -489,7 +492,9 @@ class ScrollTracker {
   void noteStatic(const FrameView& frame, int d);
   uint32_t printAt(const uint8_t* row, int c) const;
   // anchored: per block of a pinned part, 1 where its rules draw it at the image's top, 2 at its end.
-  void drawStaticColumns(const std::vector<uint8_t>& anchored);
+  // fromFrames: per row of the image and cell (words per row), the cells a
+  // frame wrote; empty when not needed.
+  void drawStaticColumns(const std::vector<uint8_t>& anchored, const std::vector<uint64_t>& fromFrames);
   std::vector<int> staticCols_;         // the cell columns still static, ascending
   std::vector<uint8_t> isStatic_;       // the same per cell column
   std::vector<std::pair<int, int>> staticRuns_;  // the same as runs [first, past the last)
@@ -551,6 +556,31 @@ class ScrollTracker {
   long long extentLo0_ = 0, extentHi0_ = 0;  // the image's extent before the last placed frame (compose)
   int pageBgBin_ = -1;             // the colour bin most often behind text that moved with the page; -1 none yet
   bool pageBackgroundBin(int bin) const;
+  // The page's own background as a colour, not a brightness: in a dark window
+  // a title bar, a pane, a box and the desktop under the window's edge are as
+  // bright as the page and of other colours. The colours seen behind the text
+  // that moved with the page (learn), the commonest kept with their counts
+  // (when all are in use the rarest gives way), and all that were counted.
+  struct SeenColour {
+    uint32_t colour = 0;
+    uint64_t count = 0;
+  };
+  std::array<SeenColour, 16> behindColours_{};
+  uint64_t behindColourAll_ = 0;
+  size_t behindColourLast_ = 0;
+  void noteBehindColour(uint32_t colour);
+  // The first screen's commonest colour, or one behind an eighth or more of
+  // the text that moved with the page so far.
+  bool pageBackgroundColour(uint32_t colour) const;
+  // Per block row of the screen: it is not the same in every frame (two cells
+  // or more looked otherwise than the placed frame before showed them at the
+  // same place, while the page moved). The rows above the first and under the
+  // last such row never show the page: a title bar, an input bar, the
+  // window's edge, the desktop beside it. Their plain cells are not in the
+  // page's area (flushPending), the topmost and the bottommost frame keep
+  // them whole (keepCopy), and finish() draws what no frame's votes settled
+  // there as those screens show it.
+  std::vector<uint8_t> pageRows_;
 
   TrackerCanvas& canvas_;
   TrackerOptions opts_;
