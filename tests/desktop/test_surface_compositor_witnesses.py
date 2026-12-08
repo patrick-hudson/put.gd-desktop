@@ -50,6 +50,35 @@ class HyprlandWitness(unittest.TestCase):
         full = self.document(clients + [client('0xa4', 'cover', [0, 0], [1280, 800], fullscreen=2)], layers={})
         self.assertEqual(probe.hyprland_pick((160, 160), full)['window']['id'], '0xa4')
 
+    def test_dialog_allowed_over_fullscreen_is_drawn_above_it(self):
+        # Recorded on Omarchy 4.6 (Hyprland 0.57.2), #2433: History took over the kiosk's fullscreen
+        # and its delete confirmation opened over it.
+        history = client('0xa1', 'put.gd', [0, 0], [1280, 800], fullscreen=2, focusHistoryID=1,
+                         allowedOverFullscreen=True)
+        dialog = client('0xa2', 'Delete from destination — put.gd', [360, 186], [560, 429], floating=True,
+                        focusHistoryID=0, allowedOverFullscreen=True)
+        document = self.document([history, dialog], layers={})
+        self.assertEqual(probe.hyprland_pick((800, 580), document)['window']['id'], '0xa2')
+        self.assertEqual(probe.hyprland_pick((100, 100), document)['window']['id'], '0xa1')
+        # Not allowed over fullscreen (or Hyprland too old to say): the fullscreen window covers it.
+        hidden = self.document([history, dict(dialog, allowedOverFullscreen=False)], layers={})
+        self.assertEqual(probe.hyprland_pick((800, 580), hidden)['window']['id'], '0xa1')
+        older = {k: v for k, v in dialog.items() if k != 'allowedOverFullscreen'}
+        self.assertEqual(probe.hyprland_pick((800, 580), self.document([history, older], layers={}))['window']['id'],
+                         '0xa1')
+        # Pinned, or grouped with the fullscreen window, also draws over it.
+        pinned = self.document([history, dict(older, pinned=True)], layers={})
+        self.assertEqual(probe.hyprland_pick((800, 580), pinned)['window']['id'], '0xa2')
+        grouped = self.document([history, dict(older, grouped=['0xa1', '0xa2'])], layers={})
+        self.assertEqual(probe.hyprland_pick((800, 580), grouped)['window']['id'], '0xa2')
+        # Only over the fullscreen window of its own workspace, and still under the shell's top layer.
+        elsewhere = self.document([dict(history, workspace={'id': 2}), dialog], layers={})
+        self.assertEqual(probe.hyprland_pick((800, 580), elsewhere)['window']['id'], '0xa2')
+        self.assertFalse(next(w for w in elsewhere['windows'] if w['id'] == '0xa2')['stack'] >
+                         next(w for w in elsewhere['windows'] if w['id'] == '0xa1')['stack'])
+        shell = self.document([history, dialog])
+        self.assertEqual(probe.hyprland_pick((900, 300), shell)['window']['wm_class'], 'omarchy-notifications')
+
     def test_spanning_shell_layers_are_on_top_and_background_is_desktop(self):
         document = self.document([client('0xa1', 'put.gd', [0, 0], [600, 600])])
         self.assertEqual(probe.hyprland_pick((10, 10), document)['window']['wm_class'], 'omarchy-bar')
