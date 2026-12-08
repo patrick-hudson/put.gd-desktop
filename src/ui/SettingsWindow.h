@@ -337,7 +337,7 @@ private:
  QProgressBar* paddleModelProgress_=nullptr;
  QString paddleTransientNotice_;
  bool ortRecheckInFlight_=false;
- bool paddleDownloadStarting_=false;
+ bool paddleDownloadStarting_=false,paddleAutoDownloadOff_=false;
  QString localeOverride_;
  QList<QComboBox*> textLanguages_;QLabel* textRecognitionStatus_=nullptr;QJsonObject textCapabilities_;
  // #1618: Quick redact's saved words (one per line) and regular expressions (one per line).

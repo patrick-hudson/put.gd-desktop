@@ -525,13 +525,32 @@ private slots:
    PaddleSwitch paddle("",true,fails);QVERIFY(paddle.refreshed());
    auto window=open(paddle);QVERIFY(window);
    auto* engine=window->findChild<QComboBox*>("textRecognitionEngine");QVERIFY(engine);
-   paddle.fixture.client.replyDelayMs["ui.snapshot"]=1500;
+   // A status read before the request is still on its way when the request is answered: it doesn't count.
+   paddle.fixture.client.replyDelayMs["ui.snapshot"]=1500;paddle.fixture.session.refreshSnapshot();
    engine->setCurrentIndex(engine->findData("paddle"));
    PUTGD_TRY_COMPARE(paddle.requests,1);
    PUTGD_TRY_COMPARE(paddle.download()["state"].toString(),QString("failed"));
+   PUTGD_COMPARE_STEADY(paddle.requests,1,1800);
    engine->setCurrentIndex(engine->findData("tesseract"));engine->setCurrentIndex(engine->findData("paddle"));
    paddle.fixture.client.replyDelayMs.clear();QVERIFY(paddle.refreshed());
    PUTGD_COMPARE_STEADY(paddle.requests,1,500);
+  }
+  {
+   // The status after the request can't be read: switching stops downloading in this window, Download model still works.
+   PaddleSwitch paddle("",true,fails);QVERIFY(paddle.refreshed());
+   auto window=open(paddle);QVERIFY(window);
+   auto* engine=window->findChild<QComboBox*>("textRecognitionEngine");auto* action=window->findChild<QPushButton*>("paddleModelAction");QVERIFY(engine&&action);
+   paddle.fixture.client.beforeDispatch=[&paddle](const QString& method,const QJsonObject&){
+    if(method=="text.downloadModel"){++paddle.requests;paddle.fixture.client.failOnce["ui.snapshot"]=Error{"ui_unavailable","synthetic snapshot failure",{}};}
+   };
+   engine->setCurrentIndex(engine->findData("paddle"));
+   PUTGD_TRY_COMPARE(paddle.requests,1);
+   PUTGD_TRY_VERIFY(!paddle.fixture.client.failOnce.contains("ui.snapshot"));
+   PUTGD_TRY_COMPARE(paddle.download()["state"].toString(),QString("failed"));
+   PUTGD_TRY_VERIFY(action->text()==QString("Download model")&&action->isEnabled());
+   engine->setCurrentIndex(engine->findData("tesseract"));engine->setCurrentIndex(engine->findData("paddle"));
+   PUTGD_COMPARE_STEADY(paddle.requests,1,500);
+   action->click();PUTGD_TRY_COMPARE(paddle.requests,2);
   }
   {
    // PaddleOCR saved from outside Settings (an agent, putgd-cli or another window) is not a choice made here.

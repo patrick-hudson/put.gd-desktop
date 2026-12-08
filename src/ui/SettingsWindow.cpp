@@ -3587,13 +3587,14 @@ void SettingsWindow::startPaddleModelDownload(){
  settings_.request("text.downloadModel",{},this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject){
   if(!g)return;
   if(error){g->paddleDownloadStarting_=false;g->paddleTransientNotice_=endSentence(error.message);g->showTextEngineStatus();return;}
-  // Starting… holds until the refreshed status says the download is running (or already ended), so a quick
-  // switch away and back meanwhile can't read the old idle state and ask again.
-  g->settings_.refreshSnapshot([g](Error){if(!g)return;g->paddleDownloadStarting_=false;g->showTextLanguages();});
+  // Starting… holds until a status asked for after this answer says the download is running (or already ended),
+  // so a quick switch away and back meanwhile can't read the old idle state and ask again. If that status can't
+  // be read, switching no longer downloads in this window; Download model still does.
+  g->settings_.refreshSnapshotAfter([g](Error e){if(!g)return;g->paddleDownloadStarting_=false;if(e)g->paddleAutoDownloadOff_=true;g->showTextLanguages();});
  });
 }
 void SettingsWindow::maybeAutoDownloadPaddleModel(){
- if(!paddleModelAction_||paddleDownloadStarting_)return;
+ if(!paddleModelAction_||paddleDownloadStarting_||paddleAutoDownloadOff_)return;
  const auto paddle=textCapabilities_["paddle"].toObject();
  const auto model=paddle["model"].toObject(),download=paddle["download"].toObject();
  // ONNX Runtime must be known to be there: an unknown or missing runtime keeps its warning, with nothing started.
