@@ -63,10 +63,23 @@ private slots:
   auto write=[&](const QString& name,qint64 size){QFile f(d.filePath(name));if(!f.open(QIODevice::WriteOnly))return QString();f.write(QByteArray(size,'s'));return f.fileName();};
   ClipboardPayload p;p.kind="files";p.files={write("small.bin",10),write("large.bin",30)};
   ArtifactStore store(d.filePath("spool"));
-  auto result=store.acquire("operation",p,ResourceLimits{},"clipboard",Settings::fromValidated(Settings::defaults()),{},20);
-  QCOMPARE(result.error.code,QString("destination_object_too_large"));QCOMPARE(result.error.details["itemIndex"].toInt(),1);
-  QVERIFY(result.error.message.contains("large.bin"));QVERIFY(result.artifacts.isEmpty());
-  QVERIFY(QDir(d.filePath("spool")).entryList(QDir::AllEntries|QDir::Hidden|QDir::NoDotAndDotDot).isEmpty());
+  // #2428: in a list of several, the one too large is left out and the rest are stored.
+  ArtifactStore side(d.filePath("side"));
+  auto result=side.acquire("partial",p,ResourceLimits{},"clipboard",Settings::fromValidated(Settings::defaults()),{},20);
+  QVERIFY2(!result.error,qPrintable(result.error.message));QCOMPARE(result.artifacts.size(),1);QCOMPARE(result.artifacts.first().bytes,10);
+  QCOMPARE(result.skipped.size(),1);const auto left=result.skipped.first().toObject();
+  QCOMPARE(left["index"].toInt(),1);QCOMPARE(left["name"].toString(),QString("large.bin"));QCOMPARE(left["code"].toString(),QString("destination_object_too_large"));
+  QCOMPARE(left["bytes"].toDouble(),30.0);QCOMPARE(left["maximumObjectBytes"].toDouble(),20.0);
+  // The Largest file limit leaves a file out the same way.
+  ResourceLimits tight;tight.maxFileBytes=20;
+  result=side.acquire("limit",p,tight,"clipboard",Settings::fromValidated(Settings::defaults()));
+  QVERIFY(!result.error);QCOMPARE(result.skipped.first().toObject()["code"].toString(),QString("input_excessive"));
+  // Every file too large: nothing is stored and the list fails with the first one's reason, as before.
+  const auto both=p.files;p.files={p.files.at(1),write("larger.bin",40)};
+  result=store.acquire("operation",p,ResourceLimits{},"clipboard",Settings::fromValidated(Settings::defaults()),{},20);
+  QCOMPARE(result.error.code,QString("destination_object_too_large"));QCOMPARE(result.error.details["itemIndex"].toInt(),0);
+  QVERIFY(result.error.message.contains("large.bin"));QVERIFY(result.artifacts.isEmpty());QVERIFY(result.skipped.isEmpty());
+  QVERIFY(!QFileInfo::exists(d.filePath("spool/operation")));p.files=both;
   // The reserve is min(5%, 4 GB), at least 1 GB (#213).
   constexpr qint64 gib=1LL<<30;
   QCOMPARE(ArtifactStore::reserveFor(100*gib),4*gib);QCOMPARE(ArtifactStore::reserveFor(40*gib),2*gib);QCOMPARE(ArtifactStore::reserveFor(20*gib),gib);
@@ -88,8 +101,8 @@ private slots:
   QCOMPARE(ArtifactStore::diskBudget(d.filePath("spool")).available(),40LL);
   ArtifactStore::setDiskForTesting(-1,-1);
   const auto real=ArtifactStore::diskBudget(d.filePath("spool"));QVERIFY(real.freeBytes>0&&real.totalBytes>0&&real.reserveBytes>=gib);
-  // Each budget names the limit that refused the file.
-  ResourceLimits small;small.maxFileBytes=20;
+  // Each budget names the limit that refused the file (every file over it: one alone would be left out, #2428).
+  ResourceLimits small;small.maxFileBytes=5;
   result=store.acquire("other",p,small);QCOMPARE(result.error.code,QString("input_excessive"));QVERIFY(result.error.message.contains("Largest file"));
  }
  void batchAcquisitionIsAtomic() {

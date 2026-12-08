@@ -1,4 +1,5 @@
 #pragma once
+#include <QJsonArray>
 #include "ClipboardPayload.h"
 #include <QJsonObject>
 #include <QDateTime>
@@ -16,7 +17,9 @@ struct Artifact {
  QJsonObject toJson() const;
  static Artifact fromJson(const QJsonObject&);
 };
-struct Acquisition { QList<Artifact> artifacts; Error error; };
+// `skipped` (#2428): files of a copied file list left out for their size alone while the rest are stored,
+// each {index, name, code, message, bytes, maximumObjectBytes}; a list where every file is too large fails instead.
+struct Acquisition { QList<Artifact> artifacts; Error error; QJsonArray skipped; };
 // What a destination takes, asked of every file before any byte is copied and again of
 // the stored file by its upload name: a plain per-file limit (zero: none), or `check`,
 // which says why a file of this name and size can't go there (the resident's shared

@@ -156,8 +156,8 @@ Acquisition ArtifactStore::acquire(const QString& op,const ClipboardPayload& p,c
  Acquisition result; const QString staging=root_+"/."+op+"-"+QUuid::createUuid().toString(QUuid::WithoutBraces), target=root_+"/"+op;
  if(!QDir().mkpath(staging)) {result.error={"artifact_io","Couldn't create put.gd's private queue folder.",{}}; return result;}
  QFile::setPermissions(staging,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
- auto fail=[&](QString code,QString message,int index) {result.error={code,message,{{"itemIndex",index}}}; result.artifacts.clear(); QDir(staging).removeRecursively();};
- auto failWith=[&](Error error,int index) {error.details.insert("itemIndex",index); result.error=error; result.artifacts.clear(); QDir(staging).removeRecursively();};
+ auto fail=[&](QString code,QString message,int index) {result.error={code,message,{{"itemIndex",index}}}; result.artifacts.clear(); result.skipped={}; QDir(staging).removeRecursively();};
+ auto failWith=[&](Error error,int index) {error.details.insert("itemIndex",index); result.error=error; result.artifacts.clear(); result.skipped={}; QDir(staging).removeRecursively();};
  int count=p.kind=="files"||p.kind=="recording"?p.files.size():1;
  // Why the destination can't take a file of this name and size: its own check's answer, or the plain limit's.
  const qint64 maximumObjectBytes=destination.check?0:destination.maximumBytes;
@@ -177,28 +177,52 @@ Acquisition ArtifactStore::acquire(const QString& op,const ClipboardPayload& p,c
  // A selected folder in zip mode (#1105) is checked by its files' total, the only size
  // known before writing; a compressible folder can be refused though its zip would fit.
  QList<FolderZip::Plan> folders(p.kind=="files"?count:0);
+ // #2428: in a copied list of several, a file too large for the destination (its own rule, not a linked one's)
+ // or for the Largest file limit is left out while the rest are stored; alone, or with nothing else left, it fails.
+ QList<bool> left(count,false);
+ const bool canLeaveOut=p.kind=="files"&&count>1;
+ const auto leaveOut=[&](int i,const QString& name,const QString& code,const QString& message,qint64 bytes,qint64 limit){
+  left[i]=true;result.skipped.append(QJsonObject{{"index",i},{"name",name},{"code",code},{"message",message},{"bytes",double(bytes)},{"maximumObjectBytes",double(limit)}});
+ };
+ const auto sizeOnly=[](const Error& e){return e.code=="destination_object_too_large"&&!e.details.value("followed").toBool();};
  if(p.kind=="files"||p.kind=="recording")for(int i=0;i<count;++i){
   const QFileInfo source(p.files[i]);
   if(p.kind=="files"&&p.zipFolders&&source.isDir()&&!source.isSymLink()){
    auto plan=FolderZip::plan(source.absoluteFilePath());if(plan.error){failWith(plan.error,i);return result;}
    const auto name=QFileInfo(plan.folder).fileName().left(255)+" (folder)",totals=QStringLiteral("%1 totals %2").arg(name,size(plan.sourceBytes)),zipped=QStringLiteral("%1 can zip to up to %2").arg(name,size(plan.finalBound));
    const QJsonObject details{{"itemIndex",i},{"bytes",double(plan.sourceBytes)},{"archiveBoundBytes",double(plan.finalBound)}};
-   auto refuse=[&](QString code,QString message){result.error={code,message,details};QDir(staging).removeRecursively();return result;};
-   if(maximumObjectBytes>0&&plan.sourceBytes>maximumObjectBytes)return refuse("destination_object_too_large",QStringLiteral("%1. This destination accepts files up to %2.").arg(totals,size(maximumObjectBytes)));
-   if(destination.check)if(auto e=destination.checkBound(plan.archiveName,std::max(plan.sourceBytes,plan.finalBound))){e.details.insert("itemIndex",i);result.error=e;QDir(staging).removeRecursively();return result;}
-   if(plan.sourceBytes>limits.maxFileBytes)return refuse("input_excessive",QStringLiteral("%1. The Largest file limit is %2.").arg(totals,size(limits.maxFileBytes)));
+   auto refuse=[&](QString code,QString message){result.error={code,message,details};result.skipped={};QDir(staging).removeRecursively();return result;};
+   // A folder too large for one file (the destination's own size rule, or the Largest file limit) is left out of a longer list.
+   const auto tooLarge=[&](const QString& code,const QString& message,qint64 bytes,qint64 limit){
+    if(!canLeaveOut)return false;
+    leaveOut(i,plan.archiveName,code,message,bytes,limit);return true;
+   };
+   if(maximumObjectBytes>0&&plan.sourceBytes>maximumObjectBytes){const auto message=QStringLiteral("%1. This destination accepts files up to %2.").arg(totals,size(maximumObjectBytes));if(tooLarge("destination_object_too_large",message,plan.sourceBytes,maximumObjectBytes))continue;return refuse("destination_object_too_large",message);}
+   if(destination.check)if(auto e=destination.checkBound(plan.archiveName,std::max(plan.sourceBytes,plan.finalBound))){
+    if(sizeOnly(e)&&tooLarge(e.code,e.message,std::max(plan.sourceBytes,plan.finalBound),qint64(e.details.value("maximumObjectBytes").toDouble())))continue;
+    e.details.insert("itemIndex",i);result.error=e;result.skipped={};QDir(staging).removeRecursively();return result;
+   }
+   if(plan.sourceBytes>limits.maxFileBytes){const auto message=QStringLiteral("%1. The Largest file limit is %2.").arg(totals,size(limits.maxFileBytes));if(tooLarge("input_excessive",message,plan.sourceBytes,limits.maxFileBytes))continue;return refuse("input_excessive",message);}
    if(plan.sourceBytes>limits.maxBatchBytes-planned)return refuse("input_excessive",QStringLiteral("%1. This batch would pass the Largest batch limit of %2.").arg(totals,size(limits.maxBatchBytes)));
-   if(maximumObjectBytes>0&&plan.finalBound>maximumObjectBytes)return refuse("destination_object_too_large",QStringLiteral("%1. This destination accepts files up to %2.").arg(zipped,size(maximumObjectBytes)));
-   if(plan.finalBound>limits.maxFileBytes)return refuse("input_excessive",QStringLiteral("%1. The Largest file limit is %2.").arg(zipped,size(limits.maxFileBytes)));
+   if(maximumObjectBytes>0&&plan.finalBound>maximumObjectBytes){const auto message=QStringLiteral("%1. This destination accepts files up to %2.").arg(zipped,size(maximumObjectBytes));if(tooLarge("destination_object_too_large",message,plan.finalBound,maximumObjectBytes))continue;return refuse("destination_object_too_large",message);}
+   if(plan.finalBound>limits.maxFileBytes){const auto message=QStringLiteral("%1. The Largest file limit is %2.").arg(zipped,size(limits.maxFileBytes));if(tooLarge("input_excessive",message,plan.finalBound,limits.maxFileBytes))continue;return refuse("input_excessive",message);}
    // The reservation covers the archive and its spilled central directory together.
    required+=plan.peakBytes;planned+=plan.sourceBytes;folders[i]=plan;continue;
   }
   if(!source.isFile())continue;
   // A recording is uploaded as recording.<its type>; a file under its own name.
   if(auto e=refused(p.kind=="recording"?"recording."+source.suffix():source.fileName(),source.size(),i)){
-   result.error=e;QDir(staging).removeRecursively();return result;
+   if(canLeaveOut&&sizeOnly(e)){leaveOut(i,source.fileName(),e.code,e.message,source.size(),qint64(e.details.value("maximumObjectBytes").toDouble()));continue;}
+   result.error=e;result.skipped={};QDir(staging).removeRecursively();return result;
   }
+  if(canLeaveOut&&source.size()>limits.maxFileBytes){leaveOut(i,source.fileName(),"input_excessive",QStringLiteral("%1 is %2. The Largest file limit is %3.").arg(source.fileName().left(255),size(source.size()),size(limits.maxFileBytes)),source.size(),limits.maxFileBytes);continue;}
   required+=source.size();planned+=source.size();
+ }
+ // Every file left out: the first one's reason fails the list, as it did before anything could be left out.
+ if(canLeaveOut&&!result.skipped.isEmpty()&&!left.contains(false)){
+  const auto first=result.skipped.first().toObject();
+  result.error={first["code"].toString(),first["message"].toString(),{{"itemIndex",first["index"]},{"bytes",first["bytes"]},{"maximumObjectBytes",first["maximumObjectBytes"]}}};
+  result.skipped={};QDir(staging).removeRecursively();return result;
  }
  // Check and reserve in one step, so a concurrent import sees these bytes as taken.
  DiskBudget budget;const auto hold=reserveDisk(root_,required,&budget);
@@ -206,10 +230,11 @@ Acquisition ArtifactStore::acquire(const QString& op,const ClipboardPayload& p,c
   if(!hold){
    result.error={"disk_space_insufficient",QStringLiteral("Not enough free disk space. This needs %1, and %2 is available in put.gd's data folder (%3 free, with %4 kept free for the system). Free up space and try again.").arg(ByteSize::fileSummary(required),ByteSize::fileSummary(budget.available()),ByteSize::fileSummary(budget.freeBytes),ByteSize::fileSummary(budget.reserveBytes)),
     {{"requiredBytes",double(required)},{"availableBytes",double(budget.available())},{"freeBytes",double(budget.freeBytes)},{"reserveBytes",double(budget.reserveBytes)}}};
-   QDir(staging).removeRecursively();return result;
+   result.skipped={};QDir(staging).removeRecursively();return result;
   }
  }
  for(int i=0;i<count;++i) {
+  if(left.value(i))continue;
   Artifact a; a.id=QUuid::createUuid().toString(QUuid::WithoutBraces); a.path=staging+"/"+a.id;
   if(i<folders.size()&&!folders[i].folder.isEmpty()) {
    const auto& plan=folders[i];a.originalFile=true;a.name=plan.archiveName;a.mime="application/zip";

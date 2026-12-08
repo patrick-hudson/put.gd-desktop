@@ -177,6 +177,21 @@ private slots:
   QVERIFY(selection.error.message.contains("empty.txt"));QVERIFY(selection.error.message.contains("missing.txt"));
   // Sizes: the destination's largest object, the file limit, the batch limit and the disk.
   selection=FileUploads::select({good},settings,"files",3,-1);QCOMPARE(selection.error.code,QString("destination_object_too_large"));
+  // #2428: one file too large while others fit: the rest upload and it is named as left out.
+  const auto small=write(files("small.txt"),"ab");
+  selection=FileUploads::select({good,small},settings,"files",3,-1);
+  QVERIFY2(!selection.error,qPrintable(selection.error.message));QCOMPARE(selection.files,QStringList{small});
+  QCOMPARE(selection.skipped.size(),1);QCOMPARE(selection.skipped.first().toObject()["path"].toString(),good);
+  QCOMPARE(selection.skipped.first().toObject()["code"].toString(),QString("destination_object_too_large"));
+  QCOMPARE(selection.skipped.first().toObject()["maximumObjectBytes"].toDouble(),3.0);
+  // ...but any whole-request problem still refuses everything, the large file named with it.
+  selection=FileUploads::select({good,small,files("missing.txt")},settings,"files",3,-1);
+  QCOMPARE(selection.error.code,QString("files_rejected"));QVERIFY(selection.files.isEmpty());QVERIFY(selection.skipped.isEmpty());
+  QCOMPARE(selection.error.details["files"].toArray().size(),2);
+  // A size refusal by the linked destination (Other uploads) is the link's own rule: the request doesn't start.
+  FileRule linked;linked.check=[&](const QString& name,qint64){return name=="good.txt"?Error{"destination_object_too_large","too large for Files",{{"followed",true},{"maximumObjectBytes",3.0}}}:Error{};};
+  selection=FileUploads::select({good,small},settings,"files",linked,-1);
+  QCOMPARE(selection.error.code,QString("destination_object_too_large"));QVERIFY(selection.skipped.isEmpty());
   selection=FileUploads::select({good},settings,"files",0,2);QCOMPARE(selection.error.code,QString("disk_space_insufficient"));
   // Out of room only because of the reserve: the message says so, in true sizes.
   ArtifactStore::DiskBudget disk;disk.freeBytes=700*1024*1024;disk.reserveBytes=1024*1024*1024;
@@ -352,11 +367,12 @@ private slots:
   wait([&](JsonReply reply){operations_->uploadFiles({folder},"test","system",std::move(reply));},&error);
   QCOMPARE(error.code,QString("destination_object_too_large"));
   QVERIFY2(error.message.endsWith("You can upload it to Roomy instead."),qPrintable(error.message));
-  // With a file beside it, every one of them must fit.
-  const auto small=write(files("small.txt"),"x");
-  wait([&](JsonReply reply){operations_->uploadFiles({folder,small},"test","system",std::move(reply));},&error);
-  QVERIFY2(error.message.endsWith("You can upload them to Roomy instead.")||error.message.endsWith("You can upload it to Roomy instead."),qPrintable(error.message));
   QVERIFY(!error.message.contains("No zip"));
+  // #2428: with a file beside it that fits, that file uploads and the folder is left out.
+  const auto small=write(files("small.txt"),"x");
+  const auto partial=wait([&](JsonReply reply){operations_->uploadFiles({folder,small},"test","system",std::move(reply));},&error);
+  QVERIFY2(!error,qPrintable(error.message));
+  QCOMPARE(finished(partial["operationId"].toString())["state"].toString(),QString("completed"));
  }
  // "Other uploads go to": an image host refuses other files with the fix said, and sends them to the destination
  // it links instead: a file batch splits into one operation per destination, clipboard text moves to the link,

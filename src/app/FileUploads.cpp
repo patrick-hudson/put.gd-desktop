@@ -62,10 +62,23 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
   if(chosen.error){reject(path,chosen.error.code,QStringLiteral("name contains a control character, newline, or backslash"));return false;}
   return true;
  };
+ // #2428: a file too large for the destination, or for the Largest file limit, is left out while the rest
+ // upload. Only the destination's own size rule: a linked destination's refusal (`followed`) stays whole-request.
+ QJsonArray oversized;
+ const auto skip=[&](const QString& path,const QString& code,const QString& reason,qint64 bytes,qint64 limit){
+  if(oversized.size()<maximumProblems)oversized.append(QJsonObject{{"path",path},{"code",code},{"message",reason},{"bytes",double(bytes)},{"maximumObjectBytes",double(limit)}});
+ };
  // What the destination takes: its own check's reason, or the plain limit's.
  const auto refusedBy=[&](const QString& path,const QString& name,qint64 bytes,const QString& plainReason,bool upTo=false){
-  if(destination.check){if(auto e=upTo?destination.checkBound(name,bytes):destination.check(name,bytes)){reject(path,e.code,e.message);return true;}return false;}
-  if(destination.maximumBytes>0&&bytes>destination.maximumBytes){reject(path,"destination_object_too_large",plainReason);return true;}
+  if(destination.check){
+   if(auto e=upTo?destination.checkBound(name,bytes):destination.check(name,bytes)){
+    if(e.code=="destination_object_too_large"&&!e.details.value("followed").toBool())skip(path,e.code,e.message,bytes,qint64(e.details.value("maximumObjectBytes").toDouble()));
+    else reject(path,e.code,e.message);
+    return true;
+   }
+   return false;
+  }
+  if(destination.maximumBytes>0&&bytes>destination.maximumBytes){skip(path,"destination_object_too_large",plainReason,bytes,destination.maximumBytes);return true;}
   return false;
  };
  const auto objectLimit=destination.maximumBytes;
@@ -75,7 +88,7 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
   if(info.size()==0){reject(path,"source_empty","is empty");return;}
   if(!named(path,info.fileName()))return;
   if(refusedBy(path,info.fileName(),info.size(),QStringLiteral("is %1 (this destination's limit is %2)").arg(size(info.size()),size(objectLimit))))return;
-  if(info.size()>limits.maxFileBytes){reject(path,"input_excessive",QStringLiteral("is %1 (exceeds the Largest file limit of %2)").arg(size(info.size()),size(limits.maxFileBytes)));return;}
+  if(info.size()>limits.maxFileBytes){skip(path,"input_excessive",QStringLiteral("is %1 (exceeds the Largest file limit of %2)").arg(size(info.size()),size(limits.maxFileBytes)),info.size(),limits.maxFileBytes);return;}
   result.files.append(path);result.origins.append(origin);batch+=info.size();result.diskBytes+=info.size();
  };
  for(const auto& path:paths){
@@ -92,7 +105,7 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
     // folder whose archive would fit can still be refused here, and the message says so.
     const auto bound=std::max(plan.sourceBytes,plan.finalBound);
     if(refusedBy(path,plan.archiveName,bound,QStringLiteral("folder could zip to %1 (this destination's limit is %2)").arg(size(bound),size(objectLimit)),true))continue;
-    if(bound>limits.maxFileBytes){reject(path,"input_excessive",QStringLiteral("folder could zip to %1 (exceeds the Largest file limit of %2)").arg(size(bound),size(limits.maxFileBytes)));continue;}
+    if(bound>limits.maxFileBytes){skip(path,"input_excessive",QStringLiteral("folder could zip to %1 (exceeds the Largest file limit of %2)").arg(size(bound),size(limits.maxFileBytes)),bound,limits.maxFileBytes);continue;}
     result.files.append(info.absoluteFilePath());result.origins.append(path);batch+=plan.sourceBytes;result.diskBytes+=plan.peakBytes;
     continue;
    }
@@ -111,6 +124,11 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
   if(result.files.size()>=limits.maxFiles){reject(path,"input_excessive",QStringLiteral("exceeds the Files in a batch limit of %1").arg(limits.maxFiles));break;}
   addFile(info.absoluteFilePath(),info,path);
  }
+ // Left out only while something else uploads and no whole-request rule failed; otherwise they refuse
+ // the request with the rest, as before (#2428).
+ if(!problems.isEmpty()||result.files.isEmpty()){
+  for(const auto& value:std::as_const(oversized)){const auto o=value.toObject();reject(o["path"].toString(),o["code"].toString(),o["message"].toString());}
+ }else result.skipped=oversized;
  result.sourceBytes=batch;
  if(problems.isEmpty()&&result.files.isEmpty())reject(QStringLiteral("selection"),"input_excessive","contains no files to upload");
  if(problems.isEmpty()&&batch>limits.maxBatchBytes)reject(QStringLiteral("selection"),"input_excessive",QStringLiteral("totals %1 (exceeds the Largest batch limit of %2)").arg(size(batch),size(limits.maxBatchBytes)));
@@ -131,6 +149,7 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
   result.error={code,(problems.size()==1?QStringLiteral("Upload didn't start. "):QStringLiteral("Upload didn't start.\n"))+listed.join('\n')+more,{{"files",problems}}};
   result.files.clear();result.origins.clear();
  }
+ if(result.error)result.skipped={};
  return result;
 }
 QString label(const Settings& settings,const QString& profileId){

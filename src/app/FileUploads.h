@@ -30,6 +30,9 @@ struct Selection {
  QStringList origins; // the requested path each source came from
  bool zipFolders=false;
  qint64 sourceBytes=0,diskBytes=0;
+ // #2428: files left out for their size alone while the rest upload, each {path, code, message, bytes,
+ // maximumObjectBytes}. A selection where every file is too large, or any whole-request rule fails, is refused instead.
+ QJsonArray skipped;
 };
 Selection select(const QStringList& paths,const Settings&,const QString& action,const FileRule& destination,const ArtifactStore::DiskBudget& disk);
 // As if diskAvailable were simply free, with nothing kept back; negative: unknown, not checked.
