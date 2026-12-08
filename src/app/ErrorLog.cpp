@@ -41,6 +41,7 @@ QString providerName(const QString& provider) {
  if(provider=="dropbox")return "Dropbox";
  if(provider=="uguu")return "Uguu";
  if(provider=="catbox")return "Catbox";
+ if(provider=="imgur")return "Imgur";
  if(provider=="litterbox")return "Litterbox";
  return provider;
 }

@@ -15,6 +15,7 @@
 #include "storage/gcs/GcsProvider.h"
 #include "storage/gdrive/GDriveProvider.h"
 #include "storage/dropbox/DropboxProvider.h"
+#include "storage/imgur/ImgurProvider.h"
 #include "storage/uguu/UguuProvider.h"
 #include "storage/catbox/CatboxProvider.h"
 #include "storage/proton/ProtonProvider.h"
@@ -290,6 +291,8 @@ int main(int argc,char* argv[]) {
  // Catbox and Litterbox: public third-party hosts with one shared helper.
  auto catboxHost=std::make_shared<putgd::CatboxProvider>(credentials,putgd::catbox::catboxId);providers.add(putgd::catbox::catboxId,catboxHost);
  auto litterboxHost=std::make_shared<putgd::CatboxProvider>(credentials,putgd::catbox::litterboxId);providers.add(putgd::catbox::litterboxId,litterboxHost);
+ // Imgur: through the user's own browser, one helper (and one browser) per request.
+ auto imgur=std::make_shared<putgd::ImgurProvider>();providers.add(putgd::imgur::providerId,imgur);
  putgd::SettingsService settings(locations.configPath(),[&providers](const auto& id,const auto& value) {return providers.validate(id,value);},nullptr,[&providers](const auto& id,const auto& value){return providers.validateCredentials(id,value);},[&providers](const auto& id,const auto& value){return providers.validateStored(id,value);});
  auto gdriveProfilesMutex=std::make_shared<std::mutex>();
  auto gdriveProfiles=std::make_shared<QJsonArray>();
@@ -810,6 +813,30 @@ int main(int argc,char* argv[]) {
    });
    return;
   }
+  // Imgur: Test uploads a synthetic image, fetches its link back and deletes it and its album;
+  // inspectAccount opens the page without uploading; connectAccount opens a visible window to sign in
+  // (its own Sign in), and signOut deletes the destination's browser profile.
+  if(destination.providerId==putgd::imgur::providerId){
+   const auto path=dataRoot+"/destination-tests/"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".json";
+   const auto cancellation=setup.cancellation(destination.profileId,kind);
+   if(kind=="testDestination"&&!operations.destinationTestsReady()){auto error=operations.notReadyError();error.details["notAttempted"]=true;reply(error,{});return;}
+   if(!QStringList{"testDestination","inspectAccount","connectAccount","signOut"}.contains(kind)){reply({"setup_unsupported","Imgur has no setup step of this kind",{}},{});return;}
+   operations.background([imgur,kind,destination,cancellation](putgd::Error& error){
+    QJsonObject out;const auto take=[&](QJsonObject result,putgd::Error e){out=result;error=e;};
+    if(kind=="testDestination")imgur->testUpload(destination,take);
+    else if(kind=="inspectAccount"){imgur->testDestination(destination,take);QJsonObject found;putgd::Error ignored;imgur->detectBrowsers([&](QJsonObject r,putgd::Error e){found=r;ignored=e;});out["browsers"]=found.value("browsers");}
+    else if(kind=="connectAccount")imgur->signIn(destination,cancellation,take);
+    else imgur->signOut(destination,take);
+    return out;
+   },[path,kind,reply=std::move(reply)](putgd::Error error,QJsonObject result){
+    // The journal keeps what the test found; the image's delete keys are never in it.
+    if(kind=="testDestination"){auto journalError=checkpointFile(path,{{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}});if(!error&&journalError)error=journalError;}
+    if(kind=="testDestination"&&!error&&(!result.value("uploaded").toBool()||result.value("linkAfterDelete").toString()!="missing"))
+     error={"destination_test_incomplete","The test image may not have uploaded or may still be on Imgur. Check its link and test again.",{}};
+    reply(error,result);
+   });
+   return;
+  }
   if(destination.providerId!="proton-drive"){reply({"setup_unsupported","This provider has no account setup",{}},{});return;}
   const auto method=kind=="connectAccount"?QString("connect"):kind=="storeSharePassword"?QString("storeSharePassword"):kind;
   operations.background([proton,method,destination,input,event](putgd::Error& error){return proton->setup(method,destination,input,error,event);},std::move(reply));
@@ -1046,6 +1073,12 @@ int main(int argc,char* argv[]) {
  // Save diagnostics for a failed upload from its notification, into the folder Settings last chose (#122).
  tray.setDiagnosticsSaver([&](const QString& id,putgd::JsonReply reply){putgd::BundleRequest request;request.operationId=id;const auto folder=operations.settingsSnapshot().document["preferences"].toObject()["diagnostics"].toObject()["packageFolder"].toString();if(QFileInfo(folder).isDir())request.output=folder;bundles.create(request,std::move(reply));});
  server.setLinkOpener([](const QUrl& link,std::function<void(const QJsonObject&)> done){putgd::TrayController::openLink(link,"history-link",std::move(done));});
+ // Imgur with no browser put.gd can drive: its upload page opens in the default browser, the image on the clipboard.
+ QObject::connect(&operations,&putgd::OperationService::browserHandoff,&app,[&tray](const QUrl& page,bool copied){
+  putgd::TrayController::openLink(page,"imgur-handoff",[](const QJsonObject&){});
+  // Said, not assumed: the clipboard didn't take the image (something else was copied since, or copying failed).
+  if(!copied)tray.notifyFailure({"imgur_handoff_not_copied","put.gd opened imgur.com/upload, but couldn't copy the image. Open it from History, or drag the file into the page.",{}});
+ });
  server.setDiagnosticsNotifications([&](const QJsonObject& result){tray.notifyDiagnosticsSaved(result);},[&](const QString& path){return putgd::TrayController::revealPackage(path,bundles.saved(path));});
  const auto fullDiagnostics=[&]{auto diagnostics=operations.diagnostics();diagnostics["loginStartup"]=loginStatus;{auto menu=fileManagerStatus;menu["encryptedEntry"]=encryptedEntryStatus;diagnostics["fileManagerMenu"]=menu;}diagnostics["loginSession"]=sessionWatch.status();diagnostics["shortcuts"]=source->capabilities()["shortcuts"];diagnostics["ui"]=ui.status();diagnostics["trayAvailable"]=tray.available();diagnostics["trayTint"]=tray.trayTint();diagnostics["trayIcon"]=tray.trayIconState();diagnostics["trayMenu"]=tray.trayMenuState();diagnostics["update"]=updates.status();return diagnostics;};
  server.setUiDiagnostics(fullDiagnostics);

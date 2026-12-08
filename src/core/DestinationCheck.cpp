@@ -26,6 +26,8 @@ QStringList connectionKeys(const QString& provider) {
  // expiry only changes how long files stay.
  if(provider=="catbox")return {"apiUrl","useUserhash"};
  if(provider=="litterbox")return {"apiUrl"};
+ // Imgur: the account and the browser that uploads, which decide what the test opens.
+ if(provider=="imgur")return {"account","browser","browserPath","uploadUrl"};
  if(provider=="custom-http")return {"requestMethod","requestUrl","allowInsecureHttp","body","fileFormName","headers","parameters","arguments","secrets","data","dataSecret","responseUrl","deletionUrl","accepts"};
  return {};
 }

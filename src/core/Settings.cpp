@@ -27,7 +27,7 @@ Error invalid(const QString& path, const QString& message) {
 }
 // Destination types whose links can't open a put.gd page (schemas/config.schema.json keeps the same list).
 const QStringList& encryptRefusingProviders() {
-    static const QStringList value{"proton-drive", "nextcloud", "google-drive", "dropbox", "uguu", "catbox", "litterbox"};
+    static const QStringList value{"proton-drive", "nextcloud", "google-drive", "dropbox", "uguu", "catbox", "litterbox", "imgur"};
     return value;
 }
 bool keys(const QJsonObject& object, const QStringList& expected) {

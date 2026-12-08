@@ -25,7 +25,7 @@ set(PUTGD_UNIT_TESTS
   archive_contract bar_placement_contract
   export_av_sync_contract fonts_contract geometry_contract gnome_image_decode history_contract http_uploader_rules ip_address_contract
   json_ref_lifetime_contract ocr_logic_contract wayland_keyboard_map kde_shortcut_normalization login_startup_contract
-  pause_timeline_contract payload_contract portal_streams_contract poster_contract public_url r2_settings sftp_rules gcs_rules gdrive_rules dropbox_rules uguu_rules catbox_rules qr_code_contract quick_redact_contract
+  pause_timeline_contract payload_contract portal_streams_contract poster_contract public_url r2_settings sftp_rules gcs_rules gdrive_rules dropbox_rules uguu_rules catbox_rules imgur_rules qr_code_contract quick_redact_contract
   preview_size_contract region_selection_contract record_identity_contract record_runtime_contract recording_model_contract release_link_contract scroll_session_contract scroll_tracker_contract shortcut_keyboard
   text_protocol_contract
   update_appimage_install_child update_check_request update_feed_contract update_minisign_verify
@@ -67,7 +67,7 @@ endif()
 # Without a resource spec, as in a plain local `ctest`, this has no effect.
 # The UI catalog's shards (ui_catalog_render_N, #2162) mostly wait: five of
 # them used 1.4 cores together on k72 (2026-11-29), so they stay out of it.
-foreach(test b2_integration gcs_integration gdrive_integration dropbox_integration catbox_integration collision_policy_integration diagnostics_bundle_contract
+foreach(test b2_integration gcs_integration gdrive_integration dropbox_integration catbox_integration imgur_integration collision_policy_integration diagnostics_bundle_contract
     edit_operations_integration editor_contract history_contract image_job_integration
     poster_job_integration s3_delete_integration s3_integration s3_multipart_integration
     scroll_session_contract sensitive_check_integration ui_native_lifecycle_integration version_contract)

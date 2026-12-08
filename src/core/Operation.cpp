@@ -93,6 +93,9 @@ QJsonObject Operation::publicJson() const {
   artifact.remove("path");
   item["artifact"]=artifact;
   item.remove("uploadJournal");
+  // A host's delete keys delete the upload by themselves: they stay in History's store only.
+  item["objectReference"]=StorageReceipt::publicReference(item.value("objectReference").toObject());
+  item["receipt"]=StorageReceipt::publicReceipt(item.value("receipt").toObject());
   // An encrypted item's private files stay private too.
   // #2436: a key leaves put.gd only inside a link that is safe to give out (link()), never on its own.
   if(item.contains("encrypt")){auto encrypt=item["encrypt"].toObject();encrypt.remove("key");auto page=encrypt["page"].toObject();page.remove("path");encrypt["page"]=page;

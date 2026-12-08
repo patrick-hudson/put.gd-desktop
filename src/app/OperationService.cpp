@@ -3441,6 +3441,33 @@ bool OperationService::settling(const QString& id) const {
 void OperationService::settled(const QString& id) {
  if(finishing_.remove(id)){emit changed(id);emit observationsChanged();}
 }
+// Imgur with no browser put.gd can drive (none installed, or only a Flatpak one): the upload is handed to the person.
+// The image goes on the clipboard and imgur.com's upload page opens in their default browser, once, for the first
+// such file of the upload. Nothing is uploaded by put.gd.
+void OperationService::handOff(const Operation& op) {
+ for(const auto& item:op.items){
+  const QUrl page(item.error.details.value("handoff").toString());
+  if(item.error.code!="imgur_browser_missing"||page!=QUrl(QStringLiteral("https://imgur.com/upload")))continue;
+  // The page opens once the clipboard has the image (or couldn't take it): the person pastes it there. Only while
+  // this upload's own action is still the newest, so a newer copy is never replaced.
+  QPointer<OperationService> owner(this);
+  const auto open=[owner,page,id=op.id](bool copied){
+   if(!owner)return;
+   logging::info(logOperation(),"Upload handed to the browser",{{"operationId",id},{"copied",copied}});
+   emit owner->browserHandoff(page,copied);
+  };
+  QFile file(item.artifact.path);
+  if(!file.open(QIODevice::ReadOnly)||file.size()>op.settings.limits.pendingImageBytes){open(false);return;}
+  CopyPayload payload;
+  const auto bytes=file.read(op.settings.limits.pendingImageBytes+1);
+  if(bytes.startsWith("\x89PNG\r\n\x1a\n")){payload.kind="image";payload.encodedImage=bytes;}
+  else{payload.kind="files";payload.files={item.artifact.path};}
+  // Only while this upload's action is still the newest and nobody copied anything else since it started.
+  const auto ticket=op.invocation;const auto revision=op.clipboardRevision;
+  deliverCopy(payload,[open](Error error){open(!error);},[this,ticket,revision]{return ticket!=0&&ticket==invocation_&&revision==source_.clipboardRevision();});
+  return;
+ }
+}
 void OperationService::finish(Operation op,JsonReply reply) {
  emit uploadSettled(op);
  // #2179: a composer page cancelled before it was built (its check queued or running, or waiting to build) gets its
@@ -3475,6 +3502,7 @@ void OperationService::finish(Operation op,JsonReply reply) {
    logging::write(logOperation(),op.state()==OperationState::Completed||op.state()==OperationState::Cancelled?QtInfoMsg:QtWarningMsg,"Operation finished",fields);
   }
   if(!op.active())queuePosters(op);
+  if(!op.active())handOff(op);
   if(!op.active())if(auto watcher=finishWatchers_.take(id))watcher(op);
   if(uploadCopies_.contains(id)){finishUploadCopies(op,reply);return;}
   if(op.cancelled||op.state()==OperationState::Failed||op.state()==OperationState::Interrupted||op.action==diagnosticsAction) {emit outcome(op.publicJson());emit resultReady(op.id);releaseActive(op.id);if(reply)reply({},op.publicJson());return;}
