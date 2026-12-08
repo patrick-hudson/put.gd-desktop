@@ -579,6 +579,8 @@ private:
  void pumpCopies();
  struct PendingCopy;struct UploadCopy;struct UploadCopyGroup;
  void beginUploadCopies(const Operation&,bool importing=false);
+ // A split request's next part joins the copy of the part `with`: the same epoch, revision and list group.
+ void joinUploadCopies(const Operation&,const QString& with);
  // Image-only council 2026-12-08: an imported payload (copied text or files) checked as one request against a
  // destination that takes only some types before admitUpload: refused whole, moved to its linked destination, or split.
  void admitImported(Operation,std::shared_ptr<std::atomic_bool>,ClipboardPayload);

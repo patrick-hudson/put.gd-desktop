@@ -149,6 +149,28 @@ private slots:
   const QJsonObject operation{{"state","partial"},{"copyStatus","no_result"},{"items",items}};
   QCOMPARE(TrayController::completionMessage(operation,false),expected);
  }
+ // Image-only council 2026-12-08 (Sol A3, A6): one notice for a split request. A part a destination rule stopped is that
+ // part's outcome, never a failure, and never a wait for a notice that already went; links copied one part at a time
+ // say the clipboard holds the last.
+ void aSplitRequestSaysEveryPartOnce() {
+  const auto uploaded=[](const QString& url){return QJsonObject{{"uploadStatus","uploaded"},{"shareStatus","shared"},{"receipt",QJsonObject{{"directUrl",url}}},{"artifact",QJsonObject{{"name","photo.png"}}}};};
+  const QJsonObject refusal{{"code","destination_object_too_large"},{"message","photo.png: This file is 30 MB. Pics accepts files up to 20 MB."},
+                            {"details",QJsonObject{{"ruleRefusal",true},{"profileId","pics"},{"cause","photo.png: This file is 30 MB. Pics accepts files up to 20 MB."}}}};
+  const QJsonObject done{{"id","a"},{"state","completed"},{"copyStatus","copied"},{"destination",QJsonObject{{"profileId","files"}}},{"items",QJsonArray{uploaded("https://f/1")}},{"copy",QJsonObject{{"links",1},{"copied",1},{"listed",false}}}};
+  const QJsonObject refused{{"id","b"},{"state","failed"},{"copyStatus","pending"},{"destination",QJsonObject{{"profileId","pics"}}},{"items",QJsonArray{}},{"error",refusal}};
+  const auto label=[](const QString& id){return id=="pics"?QStringLiteral("Pics"):QStringLiteral("Files");};
+  auto notice=TrayController::requestNotice({done,refused},label);
+  QCOMPARE(notice.title,QString("Finished with errors"));QVERIFY(!notice.warning);QVERIFY(notice.diagnosticsOperation.isEmpty());QVERIFY(!notice.refusal);
+  QCOMPARE(notice.message,QString("1 file uploaded to Files. photo.png: This file is 30 MB. Pics accepts files up to 20 MB. Link copied to clipboard."));
+  // Every part stopped by a rule: the request didn't start, said as the refusal it is.
+  auto refusedToo=refused;refusedToo["id"]="c";
+  notice=TrayController::requestNotice({refused,refusedToo},label);
+  QVERIFY(notice.refusal);QCOMPARE(notice.title,QString("Upload didn't start"));
+  // Each part copied its own link (each_link): two writes, and the clipboard holds the last.
+  auto other=done;other["id"]="d";other["destination"]=QJsonObject{{"profileId","pics"}};
+  notice=TrayController::requestNotice({other,done},label);
+  QCOMPARE(notice.message,QString("1 file uploaded to Pics and 1 to Files. 2 links copied to clipboard one at a time. The clipboard holds the last one."));
+ }
  // #2127: one request's several links copied as one list ("list"); the notice says how many. #2289: with
  // each_link they were copied one at a time, so the clipboard holds the last, and the notice says that.
  void severalLinksCopiedSayHowMany() {

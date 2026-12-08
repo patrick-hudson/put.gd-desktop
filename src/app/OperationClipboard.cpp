@@ -73,6 +73,16 @@ void OperationService::beginUploadCopies(const Operation& op,bool importing) {
  }
  if(currentCopy_&&!currentCopy_->upload){if(currentCopy_->preparationState)currentCopy_->preparationState->cancelled->store(true);source_.invalidateCopyEligibility();}
 }
+void OperationService::joinUploadCopies(const Operation& op,const QString& with) {
+ // Build note 4 (Sol A4): a split's second part joins the first part's copy as it is, whatever moved since.
+ const auto first=uploadCopies_.value(with);
+ if(!first){beginUploadCopies(op);return;}
+ auto state=std::make_shared<UploadCopy>();
+ state->operation=op;state->epoch=first->epoch;state->revision=first->revision;
+ state->cancellation=active_.value(op.id);
+ uploadCopies_.insert(op.id,state);
+ if(first->group){state->group=first->group;state->waitingForGroup=true;++state->group->pending;state->group->members.insert(op.invocation,state);}
+}
 void OperationService::abandonUploadCopies(const QString& id) {
  clipboardImports_.remove(id);
  const auto state=uploadCopies_.take(id);
@@ -228,6 +238,8 @@ void OperationService::recordUploadCopy(const std::shared_ptr<UploadCopy>& state
  op.copy={{"links",int(state->links.size())},{"copied",state->copiedLinks},{"encrypted",state->copiedLinks>0&&state->copiedEncrypted}};
  // #2289: several links copied one at a time (each_link) rather than as one list: the clipboard holds the last.
  if(!state->group&&state->copiedLinks>1)op.copy["separately"]=true;
+ // Whether its links went in one list with other uploads' (a split request's notice adds the parts up, Sol A6).
+ op.copy["listed"]=bool(state->group);
  // #2180: the notice says a Markdown or HTML copy is one.
  if(op.settings.linkFormat!="link")op.copy["format"]=op.settings.linkFormat;
  {

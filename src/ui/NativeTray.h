@@ -40,8 +40,8 @@ public:
  // separators left out ({id, name, label, visible, enabled, submenu}, with
  // `children` carrying submenu descendants in the same shape).
  QJsonObject menuActivity() const;
- // `undelivered`: called when no notification server answered (none on the bus), so the
- // caller can say it another way.
+ // `undelivered`: called when no notification server answered (none on the bus, or it never
+ // replied) or too many notifications were already waiting, so the caller can say it another way.
  void notify(const QString& title, const QString& message, bool warning = false, const QUrl& link = {},
              const QList<NotificationAction>& actions = {}, std::function<void()> undelivered = {});
  // Closes every notification this tray sent that its server has not reported

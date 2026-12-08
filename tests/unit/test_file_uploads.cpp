@@ -427,6 +427,32 @@ private slots:
   QCOMPARE(copiedOther["state"].toString(),QString("completed"));QCOMPARE(copiedOther["destination"]["profileId"].toString(),QString("test"));
   QCOMPARE(copiedOther["items"][0]["artifact"]["name"].toString(),QString("notes.txt"));
   QCOMPARE(host->uploads.load(),hostBefore+2);QCOMPARE(provider_->uploads.load(),otherBefore+3);
+  // Sol A1: each part is under Largest batch, the whole copied selection is not. It is refused as one, as it was before
+  // it could split, and nothing is sent.
+  {auto limited=linked(true);auto limits=limited["limits"].toObject();limits["maxFileBytes"]=20;limits["maxBatchBytes"]=20;limited["limits"]=limits;
+   QVERIFY(settings_->save(limited,settings_->revision()));
+   accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
+   QVERIFY2(!error,qPrintable(error.message));
+   operation=finished(accepted["operationId"].toString());
+   QCOMPARE(operation.value("state").toString(),QString("failed"));QCOMPARE(operation.value("error").toObject().value("code").toString(),QString("input_excessive"));
+   QVERIFY(operation.value("request").toObject().isEmpty());
+   QCOMPARE(host->uploads.load(),hostBefore+2);QCOMPARE(provider_->uploads.load(),otherBefore+3);
+   QVERIFY(settings_->save(linked(true),settings_->revision()));}
+  // Sol A2: a retried part of a split is a request of its own; it names no siblings that ended long ago.
+  {provider_->failUpload=true;const auto restoreFail=qScopeGuard([&]{provider_->failUpload=false;});
+   accepted=wait([&](JsonReply reply){operations_->uploadFiles({txt,png},{},"system",std::move(reply));},&error);
+   QVERIFY2(!error,qPrintable(error.message));
+   const auto parts=accepted["operations"].toArray();QCOMPARE(parts.size(),2);
+   const auto failedPart=finished(parts[1].toString());QVERIFY2(QStringList({"failed","partial"}).contains(failedPart.value("state").toString()),qPrintable(failedPart.value("state").toString()));
+   QCOMPARE(failedPart.value("request").toObject().value("parts").toArray(),parts);
+   provider_->failUpload=false;
+   wait([&](JsonReply reply){operations_->retry(parts[1].toString(),std::move(reply));},&error);
+   QVERIFY2(!error,qPrintable(error.message));
+   const auto retried=finished(parts[1].toString());
+   QCOMPARE(retried.value("state").toString(),QString("completed"));
+   QVERIFY(!retried.value("request").toObject().contains("parts"));QVERIFY(!retried.value("request").toObject().contains("id"));
+   // Why it went there stays.
+   QVERIFY(retried.value("request").toObject().contains("routedFrom"));}
   // Settings: one step to another saved destination; removing it unlinks.
   const auto validator=[](const QString&,const QJsonObject&){return Error{};};
   auto document=linked(true);auto profiles=document["profiles"].toArray();

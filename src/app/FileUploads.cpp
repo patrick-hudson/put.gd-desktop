@@ -158,6 +158,16 @@ Error fileProblem(const ProviderCapabilities& caps,const File& file,const QStrin
  if(!policy.encrypt)return caps.fileProblem(file.first,file.second,label);
  return destinationrules::encryptedProblem(caps,file.second,encrypt::encryptedForms(policy.encryptInlineBytes),label,upTo);
 }
+Error unusable(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QString& profileId){
+ const auto name=label(settings,profileId);
+ auto plain=policy;plain.encrypt=false;
+ if(policy.encrypt&&candidate(settings,providers,plain,profileId))
+  return {"destination_unavailable",QStringLiteral("%1 can't take encrypted uploads. Turn off Encrypt or choose another destination.").arg(name),{{"profileId",profileId}}};
+ plain.publicationMode=QStringLiteral("share");
+ if(candidate(settings,providers,plain,profileId))
+  return {"destination_unavailable",QStringLiteral("%1 doesn't support private uploads. Choose another destination.").arg(name),{{"profileId",profileId}}};
+ return {"destination_unavailable",QStringLiteral("%1 can't take uploads right now. Check it in Settings → Destinations.").arg(name),{{"profileId",profileId}}};
+}
 std::optional<Candidate> candidate(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QString& profileId){
  if(!settings.profiles.contains(profileId))return std::nullopt;
  const auto profile=settings.profiles.value(profileId);
@@ -236,7 +246,7 @@ std::optional<Candidate> follow(const Settings& settings,const ProviderRegistry&
  if(link.isEmpty())return std::nullopt;
  auto found=candidate(settings,providers,policy,link);
  // The linked destination itself: why it can't be used for this upload, under its own name.
- if(!found){if(linkRefusal)*linkRefusal={"destination_unavailable",QStringLiteral("%1 can't take this upload.").arg(label(settings,link).left(120)),{{"profileId",link}}};return std::nullopt;}
+ if(!found){if(linkRefusal)*linkRefusal=unusable(settings,providers,policy,link);return std::nullopt;}
  // The linked destination takes it under its own rules, as this upload sends it (#2405: encrypted, a folder by its bound).
  if(auto problem=fileProblem(found->caps,file,found->label,policy,upTo)){if(linkRefusal)*linkRefusal=problem;return std::nullopt;}
  return found;
@@ -297,7 +307,7 @@ QString destinationChangedNote(const Settings& settings,const QString& to,const 
  return QStringLiteral("Destination changed to %1 because %2 %3.").arg(label(settings,to).left(120),label(settings,from).left(120),because);
 }
 Error refusal(const Settings& settings,const ProviderRegistry& providers,const Refusals& r){
- if(r.notTaken.isEmpty()&&r.neitherTakes.isEmpty()&&r.tooLargeForLink.isEmpty()&&r.tooLarge.isEmpty())return {};
+ if(r.notTaken.isEmpty()&&r.neitherTakes.isEmpty()&&r.tooLargeForLink.isEmpty()&&r.tooLarge.isEmpty()&&r.linkUnusable.isEmpty())return {};
  const auto own=label(settings,r.profileId).left(120);const auto link=r.linkId.isEmpty()?QString():label(settings,r.linkId).left(120);
  QStringList causes;QJsonArray files;bool typed=false,sized=false;
  const auto list=[&](const QList<File>& refused,const QString& code,const QString& by){
@@ -310,6 +320,12 @@ Error refusal(const Settings& settings,const ProviderRegistry& providers,const R
  if(!r.neitherTakes.isEmpty()){
   typed=true;list(r.neitherTakes,"destination_type_unsupported",r.linkId);
   causes.append(QStringLiteral("Neither %1 nor %2 accepts %3.").arg(own,link,r.copiedText?QStringLiteral("copied text"):refusedPhrase(namesOf(r.neitherTakes),r.total)));
+ }
+ if(!r.linkUnusable.isEmpty()){
+  // The link takes the type but can't take this upload (its settings, its sharing): its own reason (Sol A9).
+  typed=true;list(r.linkUnusable,r.linkProblem.code.isEmpty()?QStringLiteral("destination_unavailable"):r.linkProblem.code,r.linkId);
+  auto reason=r.linkProblem.message;for(const auto* tail:{" Choose another destination."," Turn off Encrypt or choose another destination."})if(reason.endsWith(QLatin1String(tail)))reason.chop(int(qstrlen(tail)));
+  causes.append(reason.isEmpty()?QStringLiteral("%1 can't take this upload.").arg(link):reason);
  }
  if(!r.tooLargeForLink.isEmpty()){
   sized=true;list(r.tooLargeForLink,"destination_object_too_large",r.linkId);
@@ -330,10 +346,10 @@ Error refusal(const Settings& settings,const ProviderRegistry& providers,const R
   causes.append(explanation);
  }
  const auto cause=causes.join(' ');
- const auto refusedBy=!r.neitherTakes.isEmpty()||!r.tooLargeForLink.isEmpty()?r.linkId:r.profileId;
+ const auto refusedBy=!r.neitherTakes.isEmpty()||!r.tooLargeForLink.isEmpty()||!r.linkUnusable.isEmpty()?r.linkId:r.profileId;
  QJsonObject details{{"profileId",r.profileId},{"otherUploads",r.linkId.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(r.linkId)},{"refusedBy",refusedBy},{"files",files},{"cause",cause}};
  // The saved destinations that would take every refused item: data for agents, never said in the notice.
- QList<File> refused=r.notTaken+r.neitherTakes+r.tooLargeForLink+r.tooLarge;
+ QList<File> refused=r.notTaken+r.neitherTakes+r.tooLargeForLink+r.tooLarge+r.linkUnusable;
  QJsonArray alternatives;for(const auto& alternative:eligibleDestinations(settings,providers,r.policy,refused,r.profileId)){if(alternatives.size()==10)break;alternatives.append(QJsonObject{{"profileId",alternative.profileId},{"label",alternative.label.left(120)}});}
  details["alternatives"]=alternatives;
  const auto code=typed&&sized?QStringLiteral("files_rejected"):typed?QStringLiteral("destination_type_unsupported"):QStringLiteral("destination_object_too_large");
@@ -345,7 +361,7 @@ Error capabilityRefusal(const Settings& settings,const QString& profileId,Capabi
  const auto own=label(settings,profileId).left(120);
  const auto what=capability==Capability::EncryptedLinks?QStringLiteral("make encrypted links"):QStringLiteral("show albums");
  const auto cause=link.isEmpty()?QStringLiteral("%1 can't %2.").arg(own,what):QStringLiteral("Neither %1 nor %2 can %3.").arg(own,label(settings,link).left(120),what);
- const QJsonObject details{{"profileId",profileId},{"otherUploads",link.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(link)},{"refusedBy",link.isEmpty()?profileId:link},{"cause",cause}};
+ const QJsonObject details{{"profileId",profileId},{"otherUploads",link.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(link)},{"refusedBy",link.isEmpty()?profileId:link},{"cause",cause},{"files",QJsonArray{}},{"alternatives",QJsonArray{}}};
  return ruleRefusal({capability==Capability::EncryptedLinks?QStringLiteral("encrypt_unavailable"):QStringLiteral("page_unavailable"),cause+" "+recovery(own),details},true);
 }
 QString followFor(const Settings& settings,const QString& profileId,const std::function<bool(const QString&)>& usable){

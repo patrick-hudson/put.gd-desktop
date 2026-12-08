@@ -64,7 +64,7 @@ public:
  static QString copySentence(const QJsonObject& operation);
  // A request that split in parts (image-only council 2026-12-08): its one notice, from every part's record, in the
  // request's order. {title, message, warning, diagnosticsOperation}.
- struct RequestNotice { QString title, message; bool warning = false; QString diagnosticsOperation; };
+ struct RequestNotice { QString title, message; bool warning = false; QString diagnosticsOperation; Error refusal; };
  static RequestNotice requestNotice(const QList<QJsonObject>& parts, const std::function<QString(const QString& profileId)>& label);
  // A provider or operation error as a short lower-case phrase.
  static QString failureReason(const QJsonObject& error);

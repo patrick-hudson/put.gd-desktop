@@ -593,7 +593,8 @@ void OperationService::admitImported(Operation op,std::shared_ptr<std::atomic_bo
  const auto paths=payload.files;const auto textBytes=qint64(payload.bytes.size());const bool zipFolders=payload.zipFolders;
  auto shared=std::make_shared<ClipboardPayload>(std::move(payload));
  // Each file's name and size are read off the session thread: a copied file may sit on a slow mount.
- background([this,settings,profileId,linkId,policy,paths,textBytes,text,zipFolders](Error&){
+ const auto action=op.action;
+ background([this,settings,profileId,linkId,policy,paths,textBytes,text,zipFolders,action](Error&){
   QList<FileUploads::File> items;
   if(text)items.append({QStringLiteral("text.txt"),textBytes});
   else for(const auto& path:paths){const QFileInfo info(path);items.append({info.isDir()&&zipFolders?info.fileName()+".zip":info.fileName(),info.isFile()?info.size():-1});}
@@ -607,7 +608,8 @@ void OperationService::admitImported(Operation op,std::shared_ptr<std::atomic_bo
    const auto own=FileUploads::fileProblem(caps->caps,item,caps->label,policy);
    if(own.code=="destination_type_unsupported"){
     if(linkId.isEmpty()){refusals.notTaken.append(item);continue;}
-    const auto there=link?FileUploads::fileProblem(link->caps,item,link->label,policy):Error{"destination_type_unsupported",{},{}};
+    if(!link){refusals.linkUnusable.append(item);if(!refusals.linkProblem)refusals.linkProblem=FileUploads::unusable(settings,providers_,policy,linkId);continue;}
+    const auto there=FileUploads::fileProblem(link->caps,item,link->label,policy);
     if(there.code=="destination_object_too_large")refusals.tooLargeForLink.append(item);
     else if(there)refusals.neitherTakes.append(item);
     else{moved.append(i);movedNames.append(item.first);}
@@ -618,6 +620,12 @@ void OperationService::admitImported(Operation op,std::shared_ptr<std::atomic_bo
   }
   if(!refusals.tooLarge.isEmpty())refusals.tooLargeProblem=FileUploads::withAlternatives({"destination_object_too_large",tooLargeLines.join('\n'),{}},FileUploads::eligibleDestinations(settings,providers_,policy,refusals.tooLarge,profileId));
   if(const auto refused=FileUploads::refusal(settings,providers_,refusals))return QJsonObject{{"refusal",refused.toJson()}};
+  // Sol A1: a split's parts are each under the limits a whole selection must meet (file count, largest file, largest
+  // batch, free disk). The selection is checked as one, as its acquisition would have been, before it splits.
+  if(!kept.isEmpty()&&!moved.isEmpty()){
+   const auto whole=FileUploads::select(paths,settings,action,FileRule{},ArtifactStore::diskBudget(root_+"/artifacts"));
+   if(whole.error)return QJsonObject{{"limits",whole.error.toJson()}};
+  }
   return QJsonObject{{"kept",kept},{"moved",moved},{"because",FileUploads::typeBecause(movedNames,text)}};
  },[this,op,flag,shared,linkId](Error,QJsonObject result) mutable {
   if(stopping_)return;
@@ -627,6 +635,11 @@ void OperationService::admitImported(Operation op,std::shared_ptr<std::atomic_bo
    // History names what was copied: "Copied text", "Copied file" or "Copied files".
    op.error.details["copied"]=QJsonObject{{"kind",shared->kind=="text"?QStringLiteral("text"):QStringLiteral("files")},{"count",shared->kind=="text"?1:int(shared->files.size())}};
    logging::info(logOperation(),"Upload refused by a destination rule",{{"operationId",op.id},{"action",op.action},{"error",logging::errorFields(op.error)}});
+   op.advance(OperationState::Failed);finish(op);return;
+  }
+  if(result.contains("limits")){
+   const auto e=result.value("limits").toObject();op.error={e.value("code").toString(),e.value("message").toString(),e.value("details").toObject()};
+   logging::warning(logOperation(),"Clipboard upload refused",{{"operationId",op.id},{"action",op.action},{"error",logging::errorFields(op.error)}});
    op.advance(OperationState::Failed);finish(op);return;
   }
   const auto moved=result.value("moved").toArray();const auto kept=result.value("kept").toArray();
@@ -653,7 +666,7 @@ void OperationService::admitImported(Operation op,std::shared_ptr<std::atomic_bo
   const auto request=uuid();const QJsonArray parts{op.id,sibling.id};
   for(auto* part:{&op,&sibling}){part->request["id"]=request;part->request["parts"]=parts;}
   auto siblingFlag=std::make_shared<std::atomic_bool>(false);active_.insert(sibling.id,siblingFlag);sensitiveModes_.insert(sibling.id,sensitiveModes_.value(op.id));
-  beginUploadCopies(sibling,false);
+  joinUploadCopies(sibling,op.id);
   const auto database=databasePath();
   background([database,op,sibling](Error& e){
    HistoryStore store(database);e=store.saveOperation(op);if(!e)e=store.saveOperation(sibling);
@@ -740,19 +753,22 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
   const auto link=linkId.isEmpty()?std::nullopt:FileUploads::candidate(snapshot,providers_,policy,linkId);
   std::optional<ProviderCapabilities> caps;
   // Image-only council 2026-12-08: what each rule refused, for the one refusal of the whole request.
-  QList<FileUploads::File> notTaken,neitherTakes,tooLargeForLink,tooLarge;QStringList tooLargeLines;
+  QList<FileUploads::File> notTaken,neitherTakes,tooLargeForLink,tooLarge,linkUnusable;QStringList tooLargeLines;
+  // Sol A9: why the link itself can't take this upload (its settings, its sharing), when it can't.
+  const Error linkProblem=!linkId.isEmpty()&&!link?FileUploads::unusable(snapshot,providers_,policy,linkId):Error{};
   if(provider){
    caps=provider->capabilities(destination);const auto label=FileUploads::label(snapshot,destination.profileId);
    // #2405: an encrypted upload is checked by what encrypting sends (its page, and a data file over 64 MB).
    // Every file asked about is kept, folders by their bound, for the destinations that would take them all.
    // A type the destination refuses goes to its linked destination, under that one's own rules.
    const bool linked=!linkId.isEmpty();
-   const auto check=[caps,label,link,linked,&asked,&askedUpTo,policy,&notTaken,&neitherTakes,&tooLargeForLink,&tooLarge,&tooLargeLines](const QString& name,qint64 bytes,bool upTo){
+   const auto check=[caps,label,link,linked,linkProblem,&asked,&askedUpTo,policy,&notTaken,&neitherTakes,&tooLargeForLink,&tooLarge,&linkUnusable,&tooLargeLines](const QString& name,qint64 bytes,bool upTo){
     if(asked.size()<10000){asked.push_back(FileUploads::File(name,bytes));askedUpTo.push_back(upTo);}
     if(caps->fileProblem(name,bytes).code=="destination_type_unsupported"){
      if(!linked){if(notTaken.size()<10000)notTaken.append({name,bytes});return FileUploads::fileProblem(*caps,{name,bytes},label,policy,upTo);}
      // The linked destination's own rules decide, and its own reason is the one said (build note 6).
-     Error problem=link?FileUploads::fileProblem(link->caps,{name,bytes},link->label,policy,upTo):Error{"destination_type_unsupported",QStringLiteral("The linked destination can't take this upload."),{}};
+     if(!link){if(linkUnusable.size()<10000)linkUnusable.append({name,bytes});return linkProblem;}
+     Error problem=FileUploads::fileProblem(link->caps,{name,bytes},link->label,policy,upTo);
      if(problem&&neitherTakes.size()+tooLargeForLink.size()<10000)(problem.code=="destination_object_too_large"?tooLargeForLink:neitherTakes).append({name,bytes});
      return problem;
     }
@@ -772,7 +788,7 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
    // Image-only council 2026-12-08: only destination rules stopped it, so the whole request didn't start, said once
    // for the request; a size refusal by the destination itself keeps its own explanation and never follows the link.
    FileUploads::Refusals refusals;refusals.profileId=destination.profileId;refusals.linkId=linkId;refusals.policy=policy;refusals.total=int(asked.size());
-   refusals.notTaken=notTaken;refusals.neitherTakes=neitherTakes;refusals.tooLargeForLink=tooLargeForLink;refusals.tooLarge=tooLarge;
+   refusals.notTaken=notTaken;refusals.neitherTakes=neitherTakes;refusals.tooLargeForLink=tooLargeForLink;refusals.tooLarge=tooLarge;refusals.linkUnusable=linkUnusable;refusals.linkProblem=linkProblem;
    if(!tooLarge.isEmpty()){
     auto own=FileUploads::withAlternatives({"destination_object_too_large",tooLargeLines.join('\n'),{}},FileUploads::eligibleDestinations(snapshot,providers_,policy,tooLarge,destination.profileId));
     // Alone, its explanation exactly as before, without the leading "Upload didn't start.".
@@ -2078,14 +2094,7 @@ FileUploads::Policy OperationService::uploadPolicy(const Operation& op,bool encr
 namespace {
 // Why a saved destination can't take this upload at all, whatever the file.
 Error unusableDestination(const Settings& settings,const ProviderRegistry& providers,const FileUploads::Policy& policy,const QString& profileId){
- const auto label=FileUploads::label(settings,profileId);
- auto plain=policy;plain.encrypt=false;
- if(policy.encrypt&&FileUploads::candidate(settings,providers,plain,profileId))
-  return {"destination_unavailable",QStringLiteral("%1 can't take encrypted uploads. Turn off Encrypt or choose another destination.").arg(label),{{"profileId",profileId}}};
- plain.publicationMode=QStringLiteral("share");
- if(FileUploads::candidate(settings,providers,plain,profileId))
-  return {"destination_unavailable",QStringLiteral("%1 doesn't support private uploads. Choose another destination.").arg(label),{{"profileId",profileId}}};
- return {"destination_unavailable",QStringLiteral("%1 can't take uploads right now. Check it in Settings → Destinations.").arg(label),{{"profileId",profileId}}};
+ return FileUploads::unusable(settings,providers,policy,profileId);
 }
 }
 Error OperationService::uploadRefusal(const Operation& op,const Settings&,const QString& profileId,const QList<FileUploads::File>& files,bool encrypt,bool upTo) const {
@@ -2655,7 +2664,8 @@ Operation OperationService::run(Job job) {
      // The linked destination refuses it too: its own reason, for the whole request (build note 6).
      if(const auto linkId=FileUploads::otherUploads(op.settings,op.destination.profileId);!linkId.isEmpty()&&onlySome){
       FileUploads::Refusals refusals;refusals.profileId=op.destination.profileId;refusals.linkId=linkId;refusals.policy=policy;refusals.total=1;
-      (linkRefusal.code=="destination_object_too_large"?refusals.tooLargeForLink:refusals.neitherTakes).append({name,bytes});
+      if(linkRefusal.code=="destination_unavailable"){refusals.linkUnusable.append({name,bytes});refusals.linkProblem=linkRefusal;}
+      else (linkRefusal.code=="destination_object_too_large"?refusals.tooLargeForLink:refusals.neitherTakes).append({name,bytes});
       return FileUploads::refusal(op.settings,providers_,refusals);
      }
     }
@@ -3372,6 +3382,8 @@ void OperationService::retry(const QString& id,JsonReply reply,bool sharingOnly)
    QStringList sources;for(const auto& value:op.items.first().page.value("items").toArray()){const auto source=value.toObject().value("operationId").toString();if(!source.isEmpty()&&!sources.contains(source))sources.append(source);}
    sources.append(op.id);pinSources(sources);pagePins_.insert(op.id,sources);
   }
+  // A retried part of a split request is its own request now: its siblings ended, and it notifies on its own (Sol A2).
+  op.request.remove("id");op.request.remove("parts");
   op.cancelled=reserved->load();op.error={};op.phase="queued";op.invocation=++invocation_;op.clipboardRevision=source_.clipboardRevision();op.copyStatus="pending";op.copy={};beginUploadCopies(op);
   background([path,op](Error& error){HistoryStore store(path);error=store.saveOperation(op);return QJsonObject{};},[this,reply,op,reserved,sharingOnly](Error error,QJsonObject)mutable{
    if(error){abandonUploadCopies(op.id);releaseActive(op.id);reply(error,{});return;}

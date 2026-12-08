@@ -55,6 +55,9 @@ struct Policy {
 };
 // The label a destination is known by, else its ID.
 QString label(const Settings&,const QString& profileId);
+// Why `profileId` isn't a candidate for this policy: it can't encrypt, it doesn't upload privately, or it can't take
+// uploads at all (code destination_unavailable).
+Error unusable(const Settings&,const ProviderRegistry&,const Policy&,const QString& profileId);
 // The candidate for `profileId`, or none when it isn't usable for this policy.
 std::optional<Candidate> candidate(const Settings&,const ProviderRegistry&,const Policy&,const QString& profileId);
 using File=std::pair<QString,qint64>; // upload name, bytes
@@ -134,6 +137,8 @@ QString refusedPhrase(const QStringList& names,int total);
 // holds the items of the request refused for that reason.
 struct Refusals {
  QString profileId;     // the destination the request was routed to (Imgur)
+ QList<File> linkUnusable;      // refused for their type; the link can't take this upload at all (linkProblem says why)
+ Error linkProblem;             // FileUploads::unusable for the link
  QString linkId;        // its Other uploads destination; empty when it names none
  Policy policy;         // for the alternatives listed in details (data only)
  int total=0;           // items in the request

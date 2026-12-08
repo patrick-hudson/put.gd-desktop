@@ -501,7 +501,8 @@ int NativeTray::notificationTimeoutMs(const QString& server,bool actions) {
 void NativeTrayPrivate::notify(const QString& title, const QString& message, bool warning, const QUrl& link, const QList<NotificationAction>& actions, std::function<void()> undelivered) {
  // Notifications don't need a tray (#1105): GNOME without a StatusNotifier
  // extension has none, and a file-manager upload's result must still show.
- if (notificationsInFlight_ >= 8) return;
+ // Too many unanswered already: a notice that must not be lost is said another way (Sol A7).
+ if (notificationsInFlight_ >= 8) { if (undelivered) QTimer::singleShot(0, q_, undelivered); return; }
  auto call = QDBusMessage::createMethodCall(notificationService, notificationPath, notificationService, "Notify");
  QVariantMap hints{{"urgency", QVariant::fromValue(static_cast<uchar>(warning ? 2 : 1))}, {"desktop-entry", "putgd"}};
  // Critical until seen; transient only where the server would restore it after a restart (#1298).
@@ -525,7 +526,7 @@ void NativeTrayPrivate::notify(const QString& title, const QString& message, boo
   const QDBusPendingReply<uint> result=*p;
   --notificationsInFlight_; p->deleteLater();
   // No notification server on the bus: the caller may say it another way.
-  if(undelivered&&result.isError()){const auto type=p->error().type();if(type==QDBusError::ServiceUnknown||type==QDBusError::UnknownObject||type==QDBusError::UnknownInterface||type==QDBusError::UnknownMethod)undelivered();}
+  if(undelivered&&result.isError()){const auto type=p->error().type();if(type==QDBusError::ServiceUnknown||type==QDBusError::UnknownObject||type==QDBusError::UnknownInterface||type==QDBusError::UnknownMethod||type==QDBusError::NoReply||type==QDBusError::Timeout||type==QDBusError::TimedOut)undelivered();}
   // closeNotifications() ran before this id was known: it is closed now.
   const bool late=generation==notificationGeneration_&&serial<=closeThrough_;
   if(late&&arriving_>0)--arriving_;
