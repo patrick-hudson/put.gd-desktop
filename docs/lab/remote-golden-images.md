@@ -284,7 +284,7 @@ retirement. `d69` and `m74` `~/.config/putgd-nightly/config.json` point to
 `config.json.before-omarchy-20261206`).
 
 Previous immutable parent golden (`omarchy-hyprland-20261108`, preserved unchanged
-on `f44`, `d69`, `m74` and S3), built on EC2 on 2026-11-08 from the Omarchy 4.5.0 ISO:
+on `f44`, `m74` and S3; d69's copy was removed 2026-12-08), built on EC2 on 2026-11-08 from the Omarchy 4.5.0 ISO:
 
 | Item | Verified value |
 | --- | --- |
