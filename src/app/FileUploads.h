@@ -98,6 +98,12 @@ Error withAlternatives(Error problem,const QList<Candidate>& alternatives);
 QString otherUploads(const Settings&,const QString& profileId);
 // The types the destination takes (ProviderCapabilities::acceptedTypes); empty when it takes every type.
 QStringList acceptedTypes(const Settings&,const ProviderRegistry&,const QString& profileId);
+// Whether `profileId` refuses a file of this name for its type (destination_type_unsupported).
+bool refusesType(const Settings&,const ProviderRegistry&,const QString& profileId,const QString& fileName);
+// A refusal by the linked destination of something `profileId` sent there for its type (the link's own `problem`: its
+// size, its type, or why it can't take the upload), as the whole request's rule refusal with refusedBy the link (build
+// note 6). Error{} when `problem` is empty.
+Error linkRefusal(const Settings&,const ProviderRegistry&,const Policy&,const QString& profileId,const QString& linkId,const File&,const Error& problem,bool copiedText=false);
 // Whether the destination takes only some types of file (ProviderCapabilities::acceptedTypes).
 bool takesOnlySomeTypes(const Settings&,const ProviderRegistry&,const QString& profileId);
 // Where a file `profileId` refuses for its type goes instead: its linked destination, when that

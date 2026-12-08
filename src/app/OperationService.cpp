@@ -183,6 +183,14 @@ OperationService::OperationService(QString root,SettingsService& settings,Provid
  host.encryptChoice=[this](const Operation& op){return encryptOptions(op)["on"].toBool();};
  host.uploadCheck=[this](const Operation& op,const QString& profileId,const QString& name,qint64 bytes,bool encrypt){
   const auto refusal=uploadRefusal(op,settings_.snapshot(),profileId,{{name,bytes}},encrypt);
+  // Sol A17: a clip its image-only destination refuses for its format and its link refuses too (can't take the upload
+  // at all, or too large once exported): the council's body and recovery, refusedBy the link.
+  const auto own=op.destination.profileId;const auto link=FileUploads::otherUploads(op.settings,own);
+  if(!link.isEmpty()&&(profileId.isEmpty()||profileId==link)&&FileUploads::refusesType(op.settings,providers_,own,name)){
+   const auto policy=uploadPolicy(op,encrypt);Error problem;
+   if(profileId.isEmpty())FileUploads::follow(op.settings,providers_,policy,own,{name,bytes},false,&problem);else problem=refusal;
+   if(problem)return FileUploads::linkRefusal(op.settings,providers_,policy,own,link,{name,bytes},problem);
+  }
   return profileId.isEmpty()?FileUploads::withOtherUploadsFix(refusal,op.settings,providers_,op.destination.profileId):refusal;
  };
  // "Other uploads go to": a clip its own destination refuses for its format (an MP4 on an image host) goes to the linked one.
@@ -600,7 +608,11 @@ void OperationService::admitImported(Operation op,std::shared_ptr<std::atomic_bo
  background([this,settings,profileId,linkId,policy,paths,textBytes,text,zipFolders,action](Error&){
   QList<FileUploads::File> items;
   if(text)items.append({QStringLiteral("text.txt"),textBytes});
-  else for(const auto& path:paths){const QFileInfo info(path);items.append({info.isDir()&&zipFolders?info.fileName()+".zip":info.fileName(),info.isFile()?info.size():-1});}
+  else for(const auto& path:paths){const QFileInfo info(path);
+   // Sol A12: a folder this payload doesn't zip is refused by its acquisition. The request isn't split around it: it is
+   // acquired whole and refused as one, as before, so nothing of it uploads.
+   if(info.isDir()&&!zipFolders)return QJsonObject{{"admit",true}};
+   items.append({info.isDir()?info.fileName()+".zip":info.fileName(),info.isFile()?info.size():-1});}
   const auto caps=FileUploads::candidate(settings,providers_,policy,profileId);
   const auto link=linkId.isEmpty()?std::nullopt:FileUploads::candidate(settings,providers_,policy,linkId);
   FileUploads::Refusals refusals;refusals.profileId=profileId;refusals.linkId=linkId;refusals.policy=policy;refusals.total=int(items.size());refusals.copiedText=text;
@@ -626,7 +638,9 @@ void OperationService::admitImported(Operation op,std::shared_ptr<std::atomic_bo
   // Sol A1: a split's parts are each under the limits a whole selection must meet (file count, largest file, largest
   // batch, free disk). The selection is checked as one, as its acquisition would have been, before it splits.
   if(!kept.isEmpty()&&!moved.isEmpty()){
-   const auto whole=FileUploads::select(paths,settings,action,FileRule{},ArtifactStore::diskBudget(root_+"/artifacts"));
+   // Under the payload's own folder policy, as its acquisition reads it (Sol A12).
+   auto folders=settings;folders.fileManagerFolders=zipFolders?QStringLiteral("zip"):QStringLiteral("files");
+   const auto whole=FileUploads::select(paths,folders,action,FileRule{},ArtifactStore::diskBudget(root_+"/artifacts"));
    if(whole.error)return QJsonObject{{"limits",whole.error.toJson()}};
   }
   return QJsonObject{{"kept",kept},{"moved",moved},{"because",FileUploads::typeBecause(movedNames,text)}};
@@ -668,6 +682,7 @@ void OperationService::admitImported(Operation op,std::shared_ptr<std::atomic_bo
   for(const auto& index:moved)other.files.append(shared->files.value(index.toInt()));
   const auto request=uuid();const QJsonArray parts{op.id,sibling.id};
   for(auto* part:{&op,&sibling}){part->request["id"]=request;part->request["parts"]=parts;}
+  op.request["files"]=int(own.files.size());sibling.request["files"]=int(other.files.size());
   auto siblingFlag=std::make_shared<std::atomic_bool>(false);active_.insert(sibling.id,siblingFlag);sensitiveModes_.insert(sibling.id,sensitiveModes_.value(op.id));
   joinUploadCopies(sibling,op.id);
   const auto database=databasePath();
@@ -855,7 +870,8 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
    ops.append(op);
   }
   // One notice for the request: every part names the request and its siblings (build note 1).
-  if(ops.size()>1){QJsonArray ids;for(const auto& op:std::as_const(ops))ids.append(op.id);const auto request=uuid();for(auto& op:ops){op.request["id"]=request;op.request["parts"]=ids;}}
+  // Each part's file count: the notice counts the request's files ("3 of 4 uploaded").
+  if(ops.size()>1){QJsonArray ids;for(const auto& op:std::as_const(ops))ids.append(op.id);const auto request=uuid();for(int i=0;i<ops.size();++i){ops[i].request["id"]=request;ops[i].request["parts"]=ids;ops[i].request["files"]=int(parts.at(i).files.size());}}
   const auto encryptPassphrase=encrypt["passphrase"].toString();
   // Every part joins the clipboard's copy now, so a list copy waits for all of them. The reply names the
   // first, and every one under operations.
@@ -2712,8 +2728,12 @@ Operation OperationService::run(Job job) {
   Following following;const bool copiedText=job.payload.kind=="text";
   FileRule objectLimit;{const auto output=routeOf(op);if(output.destination!="local"&&!output.profileId.isEmpty()&&!job.localOnly&&providers_.find(op.destination.providerId)){
    const bool encrypt=encryptWanted(op);
-   const auto limit=[this,&op,encrypt,&following](const QString& name,qint64 bytes,bool upTo){
+   const auto limit=[this,&op,encrypt,&following,copiedText](const QString& name,qint64 bytes,bool upTo){
     auto refusal=uploadRefusal(op,op.settings,{},{{name,bytes}},encrypt,upTo);
+    // Sol A14: this operation already went to the link (a split part, or moved). What the link refuses is a rule refusal
+    // of the whole request, said with its own reason, whatever types the link takes.
+    if(const auto from=op.request.value("routedFrom").toObject().value("profileId").toString();!from.isEmpty()&&refusal&&(refusal.code=="destination_object_too_large"||refusal.code=="destination_type_unsupported"))
+     return FileUploads::linkRefusal(op.settings,providers_,uploadPolicy(op,encrypt),from,op.destination.profileId,{name,bytes},refusal,copiedText);
     const bool onlySome=FileUploads::takesOnlySomeTypes(op.settings,providers_,op.destination.profileId);
     if(refusal.code=="destination_type_unsupported"){
      Error linkRefusal;const auto policy=uploadPolicy(op,encrypt);
@@ -3467,7 +3487,7 @@ void OperationService::retry(const QString& id,JsonReply reply,bool sharingOnly)
    sources.append(op.id);pinSources(sources);pagePins_.insert(op.id,sources);
   }
   // A retried part of a split request is its own request now: its siblings ended, and it notifies on its own (Sol A2).
-  op.request.remove("id");op.request.remove("parts");
+  op.request.remove("id");op.request.remove("parts");op.request.remove("files");
   op.cancelled=reserved->load();op.error={};op.phase="queued";op.invocation=++invocation_;op.clipboardRevision=source_.clipboardRevision();op.copyStatus="pending";op.copy={};beginUploadCopies(op);
   background([path,op](Error& error){HistoryStore store(path);error=store.saveOperation(op);return QJsonObject{};},[this,reply,op,reserved,sharingOnly](Error error,QJsonObject)mutable{
    if(error){abandonUploadCopies(op.id);releaseActive(op.id);reply(error,{});return;}

@@ -399,6 +399,26 @@ TrayController::TrayController(OperationService& operations,
  connect(&operations_,&OperationService::settingsAccepted,this,&TrayController::refreshMenu);
  connect(&operations_, &OperationService::observationsChanged, this, &TrayController::refreshActivity);
  refreshActivity();
+ // Build note 1 (Sol A13): a split request's parts are gathered from each finished attempt's own record, as it ended,
+ // never read back later from History, where a Retry may already have made it a request of its own. The last part to
+ // end says the request's one notice.
+ connect(&operations_,&OperationService::outcome,this,[this](const QJsonObject& operation){
+  const auto request=operation["request"].toObject();const auto parts=request["parts"].toArray();const auto requestId=request["id"].toString();
+  const auto state=operation["state"].toString();
+  if(parts.size()<2||requestId.isEmpty()||requestsDone_.contains(requestId)||!QStringList{"completed","partial","failed","interrupted","cancelled"}.contains(state))return;
+  if((state=="completed"||state=="partial")&&operation["copyStatus"]=="pending")return;
+  splitOutcomes_.insert(operation["id"].toString());
+  auto& finished=requestParts_[requestId];finished.insert(operation["id"].toString(),operation);
+  QList<QJsonObject> ordered;for(const auto& id:parts)if(finished.contains(id.toString()))ordered.append(finished.value(id.toString()));
+  if(ordered.size()<parts.size())return;
+  requestParts_.remove(requestId);requestsDone_.insert(requestId);if(requestsDone_.size()>256)requestsDone_.erase(requestsDone_.begin());
+  if(!operations_.settingsSnapshot().notifications)return;
+  const auto snapshot=operations_.settingsSnapshot();
+  const auto notice=requestNotice(ordered,[&snapshot](const QString& id){const auto label=snapshot.profiles.value(id).value("label").toString().trimmed();return label.isEmpty()?id:label;});
+  if(notice.refusal){notifyRefusal(notice.refusal);return;}
+  if(notice.message.isEmpty())return;
+  notifyMessage("operation_request",notice.title,notice.message,notice.warning,{},saveDiagnostics_?notice.diagnosticsOperation:QString(),{},notice.diagnosticsOperation.isEmpty()?QString():QStringLiteral("Save diagnostics for this upload"));
+ });
  connect(&operations_, &OperationService::resultReady, this, [this](const QString& id) {
   operations_.inspect(id, [guard = QPointer<TrayController>(this)](Error error, QJsonObject operation) {
    if (!guard || error) return;
@@ -406,7 +426,7 @@ TrayController::TrayController(OperationService& operations,
    const auto state = operation["state"].toString();
    // A destination rule stopped it before anything was stored: not a failure (image-only council 2026-12-08).
    // A part of a split request waits for its siblings below, its refusal counted as that part's outcome (Sol A3).
-   if(refusedByRule(operation)&&operation["request"].toObject()["parts"].toArray().size()<=1){
+   if(refusedByRule(operation)&&!guard->splitOutcomes_.contains(operation["id"].toString())){
     guard->refreshActivity();
     const auto error=operation["error"].toObject();
     guard->notifyRefusal({error["code"].toString(),error["message"].toString(),error["details"].toObject()});
@@ -423,19 +443,8 @@ TrayController::TrayController(OperationService& operations,
    if(!guard->operations_.settingsSnapshot().notifications)return;
    if ((state == "completed" || state == "partial") && operation["copyStatus"] == "pending")
     return;
-   // One notice per request: the parts of a split wait for each other, and the last to end says it (build note 1).
-   if(const auto request=operation["request"].toObject();request["parts"].toArray().size()>1&&QStringList{"completed","partial","failed","interrupted","cancelled"}.contains(state)){
-    const auto requestId=request["id"].toString();auto& parts=guard->requestParts_[requestId];parts.insert(operation["id"].toString(),operation);
-    QList<QJsonObject> ordered;for(const auto& id:request["parts"].toArray())if(parts.contains(id.toString()))ordered.append(parts.value(id.toString()));
-    if(ordered.size()<request["parts"].toArray().size())return;
-    guard->requestParts_.remove(requestId);
-    const auto snapshot=guard->operations_.settingsSnapshot();
-    const auto notice=requestNotice(ordered,[&snapshot](const QString& id){const auto label=snapshot.profiles.value(id).value("label").toString().trimmed();return label.isEmpty()?id:label;});
-    if(notice.refusal){guard->notifyRefusal(notice.refusal);return;}
-    if(notice.message.isEmpty())return;
-    guard->notifyMessage("operation_request",notice.title,notice.message,notice.warning,{},guard->saveDiagnostics_?notice.diagnosticsOperation:QString(),{},notice.diagnosticsOperation.isEmpty()?QString():QStringLiteral("Save diagnostics for this upload"));
-    return;
-   }
+   // A part of a split request: its notice comes from the request's parts as they finished (outcome, below).
+   if(guard->splitOutcomes_.remove(operation["id"].toString()))return;
 
    QUrl link;
 #ifdef Q_OS_LINUX
@@ -536,14 +545,19 @@ QString TrayController::copySentence(const QJsonObject& operation) {
  // History's Copy link is the bare link, so a Markdown copy that didn't land names the action that gives it back.
  else if(copy=="suppressed"&&!localOnly&&format=="markdown")copied.replace(QRegularExpression(QStringLiteral("Copy (it|them) from History\\.$")),QStringLiteral("Use Copy as Markdown in History."));
  // #2289: links copied one at a time each replaced the one before, so a paste gives only the last.
- if(copy=="copied"&&!oneAtATime.isEmpty())copied.replace(QStringLiteral("one at a time."),QStringLiteral("one at a time. The clipboard holds the last one."));
+ // Sr Manager 2026-12-08: said as its own sentence after the count.
+ if(copy=="copied"&&!oneAtATime.isEmpty())copied.replace(QStringLiteral(" one at a time."),QStringLiteral(". Each link was copied as it finished; the clipboard has the last one."));
  return copied;
 }
 TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObject>& parts,const std::function<QString(const QString&)>& label) {
  RequestNotice notice;
  struct Part { QString id,label,reason,refusal,other; int uploaded=0,failed=0,unknown=0,cancelled=0; QString failedName,unknownName; bool problem=false; };
  QList<Part> counted;QJsonArray items;QJsonObject copy{{"links",0},{"copied",0},{"encrypted",true}};QString copyStatus;bool every=true,real=false,separately=false;
+ // The request's files ("3 of 4 uploaded"): each part's own count, else what it stored, else one.
+ int requested=0,uploadedFiles=0;
  for(const auto& operation:parts){
+  const auto stored=int(operation["items"].toArray().size());
+  requested+=operation["request"].toObject()["files"].toInt(stored>0?stored:1);
   Part part;part.id=operation["id"].toString();
   const auto profileId=operation["destination"].toObject()["profileId"].toString();
   part.label=operation["request"].toObject()["label"].toString();if(part.label.isEmpty())part.label=label(profileId);
@@ -555,34 +569,46 @@ TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObj
    if(notice.refusal.code.isEmpty())notice.refusal={error["code"].toString(),error["message"].toString(),error["details"].toObject()};
    every=false;counted.append(part);continue;
   }
-  bool linkOrLocal=false;
+  bool linkProblem=false;int localFailed=0;
   for(const auto& value:operation["items"].toArray()){
    const auto item=value.toObject();items.append(item);const auto status=item["uploadStatus"].toString();const auto name=item["artifact"].toObject()["name"].toString();
    const auto share=item["shareStatus"].toString();
-   if(status=="uploaded"){++part.uploaded;linkOrLocal|=share=="failed"||share=="unknown"||share=="changed";}
+   if(status=="uploaded"){++part.uploaded;linkProblem|=share=="failed"||share=="unknown"||share=="changed";}
    else if(status=="unknown"){++part.unknown;if(part.unknownName.isEmpty())part.unknownName=name;}
    else if(status=="cancelled")++part.cancelled;
    else if(status=="failed"||meaningfulError(item["error"].toObject())){++part.failed;if(part.failedName.isEmpty())part.failedName=name;if(part.reason.isEmpty())part.reason=failureReason(item["error"].toObject());}
-   linkOrLocal|=item["local"].toObject()["status"]=="failed"||meaningfulError(item["local"].toObject()["error"].toObject());
+   localFailed+=item["local"].toObject()["status"]=="failed"||meaningfulError(item["local"].toObject()["error"].toObject());
   }
   // A part that ended before storing anything failed as a whole.
   if(operation["items"].toArray().isEmpty()&&operation["state"]!="completed"){part.failed=1;part.reason=failureReason(error);}
   if(part.reason.isEmpty()&&meaningfulError(error))part.reason=failureReason(error);
   // Sol A5: uploaded, but its share link, its local copy or the operation itself didn't end well: that part's own words.
-  const bool unsettled=!part.failed&&!part.unknown&&(linkOrLocal||QStringList{"failed","partial","interrupted"}.contains(operation["state"].toString()));
-  if(unsettled){auto plain=operation;plain["copyStatus"]=QString();plain.remove("copy");part.other=completionMessage(plain,false).trimmed();}
-  part.problem=part.failed||part.unknown||unsettled;
+  // Sol A15: a local copy that failed or an operation error leaves a part completed: say them too.
+  const bool ended=QStringList{"failed","partial","interrupted"}.contains(operation["state"].toString());
+  // A copy's own error is said by the copy sentence, not as this part's problem.
+  const bool operationError=meaningfulError(error)&&!error["code"].toString().startsWith(QLatin1String("copy_"));
+  const bool unsettled=!part.failed&&!part.unknown&&(linkProblem||localFailed>0||ended||operationError);
+  if(unsettled){
+   QStringList said;
+   if(linkProblem||ended){auto plain=operation;plain["copyStatus"]=QString();plain.remove("copy");if(!ended)plain["state"]="partial";said.append(part.label+": "+completionMessage(plain,false).trimmed());}
+   else if(part.uploaded)said.append(QStringLiteral("%1 uploaded to %2.").arg(part.uploaded==1?QStringLiteral("1 file"):QStringLiteral("%1 files").arg(part.uploaded),part.label));
+   if(localFailed>0&&!ended)said.append(localFailed==1?QStringLiteral("Its local copy couldn't be saved."):QStringLiteral("%1 local copies couldn't be saved.").arg(localFailed));
+   if(operationError&&!ended&&!linkProblem){auto reason=failureReason(error);if(!reason.isEmpty())said.append(reason.left(1).toUpper()+reason.mid(1)+".");}
+   part.other=said.join(' ');
+  }
+  part.problem=part.failed||part.unknown||unsettled;uploadedFiles+=part.uploaded;
   if(part.problem&&notice.diagnosticsOperation.isEmpty())notice.diagnosticsOperation=part.id;
   real|=part.problem;every&=!part.problem;
   // What the clipboard's commits held, for the whole request.
   const auto own=operation["copy"].toObject();
   copy["links"]=copy["links"].toInt()+own["links"].toInt();copy["copied"]=copy["copied"].toInt()+own["copied"].toInt();
-  copy["encrypted"]=copy["encrypted"].toBool()&&own["encrypted"].toBool(false);
+  if(own["links"].toInt()>0)copy["encrypted"]=copy["encrypted"].toBool()&&own["encrypted"].toBool(false);
   if(own.contains("format"))copy["format"]=own["format"];
   // Sol A6: links not copied as one list with the other part's replaced each other: the clipboard holds the last.
   if(own["separately"].toBool()||(own.contains("listed")&&!own["listed"].toBool()&&own["copied"].toInt()>0))separately=true;
   const auto status=operation["copyStatus"].toString();
-  if(!status.isEmpty())copyStatus=copyStatus.isEmpty()||copyStatus==status?status:status=="copied"||copyStatus=="copied"?QStringLiteral("partial"):copyStatus;
+  // Sol A16: only the parts that produced links say what the clipboard holds; one with nothing to copy doesn't count.
+  if(own["links"].toInt()>0&&!status.isEmpty())copyStatus=copyStatus.isEmpty()||copyStatus==status?status:status=="copied"||copyStatus=="copied"?QStringLiteral("partial"):copyStatus;
   counted.append(part);
  }
  if(separately&&copy["copied"].toInt()>1)copy["separately"]=true;
@@ -600,11 +626,13 @@ TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObj
   sentences.append(each.join(QStringLiteral(" and "))+".");
   notice.title=completionTitle(merged);
  } else {
-  // A rule's refusal of one part is not a failure: no warning and no diagnostics unless another part really failed.
-  notice.title=QStringLiteral("Finished with errors");notice.warning=real;if(!real)notice.diagnosticsOperation.clear();
+  // A rule's refusal of one part is not a failure (Sr Manager 2026-12-08, as #2428): "3 of 4 uploaded", normal urgency,
+  // no diagnostics. "Finished with errors" only when a part really failed or its outcome is unknown.
+  notice.title=real?QStringLiteral("Finished with errors"):QStringLiteral("%1 of %2 uploaded").arg(uploadedFiles).arg(qMax(requested,uploadedFiles));
+  notice.warning=real;if(!real)notice.diagnosticsOperation.clear();
   // Each part's own outcome, counted; what uploaded first, then what didn't. Nothing uploaded: no first sentence.
   for(const auto& part:std::as_const(counted))if(part.uploaded&&part.other.isEmpty())sentences.append(QStringLiteral("%1 uploaded to %2.").arg(files(part.uploaded),part.label));
-  for(const auto& part:std::as_const(counted))if(!part.other.isEmpty())sentences.append(QStringLiteral("%1: %2").arg(part.label,part.other));
+  for(const auto& part:std::as_const(counted))if(!part.other.isEmpty())sentences.append(part.other);
   // Every part that failed, for the same reason: one sentence.
   QList<Part> failing;for(const auto& part:std::as_const(counted))if(part.failed)failing.append(part);
   bool sameReason=failing.size()>1;for(const auto& part:std::as_const(failing))sameReason&=part.reason==failing.first().reason;

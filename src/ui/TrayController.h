@@ -182,6 +182,9 @@ private:
  QHash<QString,int> announcedSensitive_; // the last prompt number announced for each capture
  // Build note 1: the finished parts of a split request, by request id, until its last part ends.
  QHash<QString,QHash<QString,QJsonObject>> requestParts_;
+ // The split parts whose outcome the request's notice took (resultReady says nothing more for them), and the requests
+ // already said, so a late repeat of an outcome starts no new wait.
+ QSet<QString> splitOutcomes_,requestsDone_;
  bool holdNotices_ = false;
  // `gone`: see NativeTray::closeNotifications.
  int closeOwnNotifications(std::function<void()> gone={});

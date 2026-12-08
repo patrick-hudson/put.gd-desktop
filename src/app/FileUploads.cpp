@@ -237,6 +237,18 @@ QStringList acceptedTypes(const Settings& settings,const ProviderRegistry& provi
  const auto caps=capabilitiesOf(settings,providers,profileId);
  return caps?caps->acceptedTypes:QStringList{};
 }
+bool refusesType(const Settings& settings,const ProviderRegistry& providers,const QString& profileId,const QString& fileName){
+ const auto caps=capabilitiesOf(settings,providers,profileId);
+ return caps&&caps->fileProblem(fileName,0).code==QLatin1String("destination_type_unsupported");
+}
+Error linkRefusal(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QString& profileId,const QString& linkId,const File& file,const Error& problem,bool copiedText){
+ if(!problem)return {};
+ Refusals refusals;refusals.profileId=profileId;refusals.linkId=linkId;refusals.policy=policy;refusals.total=1;refusals.copiedText=copiedText;
+ if(problem.code==QLatin1String("destination_object_too_large"))refusals.tooLargeForLink.append(file);
+ else if(problem.code==QLatin1String("destination_type_unsupported"))refusals.neitherTakes.append(file);
+ else{refusals.linkUnusable.append(file);refusals.linkProblem=problem;}
+ return refusal(settings,providers,refusals);
+}
 bool takesOnlySomeTypes(const Settings& settings,const ProviderRegistry& providers,const QString& profileId){
  const auto caps=capabilitiesOf(settings,providers,profileId);
  return caps&&!caps->acceptedTypes.isEmpty();

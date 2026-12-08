@@ -438,6 +438,16 @@ private slots:
    QVERIFY(operation.value("request").toObject().isEmpty());
    QCOMPARE(host->uploads.load(),hostBefore+2);QCOMPARE(provider_->uploads.load(),otherBefore+3);
    QVERIFY(settings_->save(linked(true),settings_->revision()));}
+  // Sol A12: a copied folder this payload doesn't zip is refused by its acquisition, so the PNG beside it doesn't
+  // upload on its own either: all or nothing.
+  {const auto folder=files("copied-folder");write(folder+"/inside.txt","x");
+   source_->payload.files={png,folder};source_->payload.zipFolders=false;
+   accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
+   QVERIFY2(!error,qPrintable(error.message));
+   operation=finished(accepted["operationId"].toString());
+   QCOMPARE(operation.value("state").toString(),QString("failed"));QVERIFY(operation.value("request").toObject().value("parts").toArray().isEmpty());
+   QCOMPARE(host->uploads.load(),hostBefore+2);QCOMPARE(provider_->uploads.load(),otherBefore+3);
+   source_->payload.files={png,txt};}
   // Sol A2: a retried part of a split is a request of its own; it names no siblings that ended long ago.
   {provider_->failUpload=true;const auto restoreFail=qScopeGuard([&]{provider_->failUpload=false;});
    accepted=wait([&](JsonReply reply){operations_->uploadFiles({txt,png},{},"system",std::move(reply));},&error);
