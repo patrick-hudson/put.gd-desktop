@@ -4,7 +4,7 @@
   "distributionReady": true,
   "published": true,
   "distributionRequirement": "Retain public availability of this current corresponding-source transport and deliver the current application source and catalog beside installers. Earlier SDK/Crypto/Bun transports remain historical.",
-  "helperSha256": "f785a6e6787bc99f004464381da4d7c70a4b48f4d33dd43551a5e79a3130a757",
+  "helperSha256": "51b50c9c8f4a6edc6952ba697ba44a449024a7ff3b09d0386d6b2b67b0acf09c",
   "sourcePins": {
     "sdk": "792634361d6f8c5f0f7b7bd83b28bd7ddde459a0",
     "crypto": "68b93b7d2cadd043cd08203710af382706ed1458",
@@ -26,8 +26,8 @@
     "argon2ModifiedCompiledCryptoVerified": true
   },
   "openGates": [
-    "Fresh Bun 1.4.5 native modification/relink verification for this helper (f785a6e6787b); the retained receipt describes helper 148d4c6234bb",
-    "Fresh final-helper desktop functional/resource and actual package acceptance (P6) for this helper (f785a6e6787b); the retained receipt describes helper 148d4c6234bb"
+    "Fresh Bun 1.4.5 native modification/relink verification for this helper (51b50c9c8f4a); the retained receipt describes helper 148d4c6234bb",
+    "Fresh final-helper desktop functional/resource and actual package acceptance (P6) for this helper (51b50c9c8f4a); the retained receipt describes helper 148d4c6234bb"
   ],
   "artifacts": [
     {
@@ -113,12 +113,12 @@
       {
         "source": "tools/proton/runtime.ts",
         "destination": "build-source/runtime.ts",
-        "sha256": "657d2155652b0dd045533bb0887b8dc38b3e7bad60703b57469bfdbf4eb0f60f"
+        "sha256": "86e9795bec7468d1c5a0c472fbaad59da44a8fa2229bb4022782534b063ce6eb"
       },
       {
         "source": "tools/proton/runtime.test.ts",
         "destination": "build-source/runtime.test.ts",
-        "sha256": "c9fbf416978a74dd65020331672b79e4f850e05c11bb9b164aa9e3c72b0dc001"
+        "sha256": "4c5ecfdecc8a84781250dff9b8e885949940672d3e4b296f128898137dae509d"
       },
       {
         "source": "tools/proton/protocol.ts",
@@ -133,7 +133,7 @@
       {
         "source": "tools/proton/account.ts",
         "destination": "build-source/account.ts",
-        "sha256": "3b638996571809533bc081cb06cc48c815ae1024338aefe58bd0827d1828347b"
+        "sha256": "25ffe988b6c65042df7a7309b644aa9c2473dcc7bddf306b1fb994fe3dd73cec"
       },
       {
         "source": "tools/proton/crypto-cache.ts",

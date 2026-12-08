@@ -133,6 +133,9 @@ within one second of the link's answer, it is stopped and the file is read again
 after the link's answer, as for every other share, and that read decides. When
 the link's request fails, the read beside it is stopped and not waited for, and
 the share answers with that failure as before, with no ownership read after it.
+A token refresh that read started goes on after the share has answered; a
+session helper whose input ends meanwhile finishes it and saves the new session
+before it exits, waiting at most 10 seconds.
 The trade: a change someone else makes to the file after
 that read and before the link's answer is not seen before the link is returned.
 That window is as long as the link's request takes, so a slow or retried

@@ -6,7 +6,7 @@ the sensitive text check on, an upload to Proton Drive is warmed when it is
 invoked, not at enqueue. That change left the helper binary alone: it was made
 and tested with `148d4c62…` and reopened none of its gates (the native relink
 proof and the desktop acceptance bound to helper 148d4c62 below). The current
-helper is `f785a6e6…`, from the helper changes at the end of this file; its
+helper is `51b50c9c…`, from the helper changes at the end of this file; its
 native relink and P6 gates are open. The application's lifecycle for the helper
 has changed, the tests below are synthetic, and live account checks are a
 separate run. These rules are what the tests below hold the transport to:
@@ -147,9 +147,10 @@ busy loop.
 CPUs, the lab account through the real resident. Three variants were built from
 source: BASE from 597cde259 (before this campaign), CPP from 9fc9d03d6 (the kept
 helper, without the slow rule above), both with helper 148d4c62, and ALL,
-9fc9d03d6 with the helper sources of 054d7fcf3 (helper `f785a6e6…`, the current
-helper, from the changes at the end of this file; every ALL number below is from
-that changed helper).
+9fc9d03d6 with the helper sources of 054d7fcf3 (helper `f785a6e6…`, from the
+changes at the end of this file and current until the session exit fix there,
+which changed only how a session helper ends; every ALL number below is from
+`f785a6e6…`).
 Method: per round and variant, three resident launches on a private profile with
 links on: a 64 KiB PNG in a new resident, the same size and then a 360,000-byte
 file each 10 seconds after the previous link, and a 64 KiB PNG and a desktop
@@ -276,8 +277,9 @@ native_relink/README.md says how.
 method as the live resident run, with larger files and the text check off.
 BASE is 9a327ea79 (#2457's base), CPP is 6b4affa25 (#2457 before
 this record, the slow rule included), both with helper 148d4c62, and ALL is CPP
-with the helper sources of 054d7fcf3 (helper `f785a6e6…`, now current;
-every ALL number below is from that changed helper). Eight rounds; per round
+with the helper sources of 054d7fcf3 (helper `f785a6e6…`, current until the
+session exit fix at the end of this file; every ALL number below is from
+`f785a6e6…`). Eight rounds; per round
 and variant one new resident uploads 3,000,000 bytes, a different 3,000,000-byte
 file 10 seconds after that link and 5,000,000 bytes (two blocks) 10 seconds
 after that, and a second new resident captures a synthetic noisy desktop
@@ -344,8 +346,8 @@ transfer mode is tracked as #2456; #2457 neither causes nor changes it.
 #2378 updated `@protontech/drive-sdk` to 0.25.0 and `ky` to 2.2.0, changing the
 helper to `148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b`,
 which reopened the native relink and P6 gates. Both ran again on 2026-12-08,
-and `notices/SOURCES.json` then had no open gate; helper `f785a6e6…` (end of
-this file) has reopened both.
+and `notices/SOURCES.json` then had no open gate; the helpers since, now
+`51b50c9c…` (end of this file), have reopened both.
 
 **Native relink.** On aurora-amd's `putgd-build` Toolbx, the transport
 `proton-sources-0.25.0-crypto2.2.0-bun1.4.5` was downloaded again from the
@@ -1247,7 +1249,8 @@ provisioning with the 12 stdio and 3 session cases.
 The rebuilt helper is
 `6ad0fbc08dcf81f374826adeffd028dbde9ef3bd33edbcee584fd756614dad4b`.
 `SOURCES.json` binds it and its overlay sources. Its native relink proof and
-desktop/resource acceptance (#2317) are at the top of this file.
+desktop/resource acceptance (#2317) are in "Helper 6ad0fbc0: native relink and
+P6 (#2317)" above.
 
 ## Reads join the first connection choice (2026-12-08)
 
@@ -1457,8 +1460,9 @@ ends its hold on the cache at once, exactly once, and its own later end changes
 nothing. So a stopped read's `fresh` ends before the ordinary read after it starts,
 and cannot end that read's. A stopped read can still have a token refresh under way
 inside the account client; stopping the read does not cancel it, and in a `--session`
-process it completes and is saved while the process lives. That is noted in the code
-and left alone.
+process it completes and is saved while the process lives. That was noted in the code
+and left alone here; the next review fix (below) makes a session helper wait for it
+before it exits.
 
 Two review points were judged not to need code:
 
@@ -1511,3 +1515,52 @@ d69 before and after `SOURCES.json` was edited, with the same hash both times.
 `SOURCES.json` binds it and its changed overlay sources (`runtime.ts`,
 `runtime.test.ts`, `account.ts`, `crypto-cache.ts`, `crypto-cache.test.ts`); its native
 relink proof and desktop/resource acceptance are open gates.
+
+### A session helper finishes a token refresh before it exits (review fix, 2026-12-08)
+
+Review found a way the read beside the link could lose the account. The link's
+request passes with the current token; 25 ms later the read beside it is answered
+401 because the token expired in between, and the account client asks Proton for a
+new session, which replaces the refresh token. The link is then refused, `share`
+answers at once, the application closes the helper's input, and a `--session`
+helper exited as soon as its input ended, possibly before the new session reached
+the keychain. The keychain then held a refresh token Proton had already replaced,
+and the account had to be connected again. Before the read beside the link, a
+refused link started no read, so nothing was left running. It needs an expiry
+inside a 25 ms window, a refused link and the input ending within a few hundred
+milliseconds, but it costs the account's sign-in.
+
+The helper now makes its account client as `SessionApiClient` (account.ts), which
+records each promise returned by the pinned client's `refreshSessionIfPossible`,
+the call its own 401 handling makes, until that promise ends. The promise is made
+before the refresh request is sent, and ends only after `Credentials.setSessionInfo`
+has saved the new session, or after the refresh or the save failed; so the time
+between Proton's answer and the save, when only the client holds the new token, is
+covered. At the end of its input a `--session` helper (`endSession` in runtime.ts)
+waits until none is left, for at most `SESSION_SAVE_WAIT_MS`, 10 seconds, then
+exits. The application lets a helper whose input it closed end by itself for up to
+30 seconds (`Helper::finish`), so the helper ends by itself before that kill. With
+nothing under way the exit happens within the same call, with no timer and no wait,
+as before. `share` still answers at once and still stops the read; `--stdio`, a
+passed deadline (`timeout`) and every request's answer are unchanged. A kill still
+cuts a refresh off, as it always did: the application kills a helper three seconds
+(`KeptGraceMs`) after closing its input when another request is waiting for the
+account, and on quit.
+
+Tests: `runtime.test.ts` adds three, with the pinned `ApiClient` and `Credentials`
+and a scripted service. A link refused 40 ms after its request while the read beside
+it is answered 401, its refresh answered after 30 ms and the new session's save
+taking 300 ms: the share answers in under 250 ms with the read stopped, the session's
+end does not exit until the save has finished, and the saved session holds the new
+tokens. A refresh never answered: the exit comes at the injected bound (60 ms), not
+before. Nothing under way: the exit happens within the call. The first two fail when
+refreshes are not recorded (the exit as it was before this fix); the third fails when
+the exit always waits one timer turn. 104 helper tests pass (101 before) on m74,
+directly three times and in both provisionings; `tsc --noEmit` is clean.
+
+The rebuilt helper is
+`51b50c9c8f4a6edc6952ba697ba44a449024a7ff3b09d0386d6b2b67b0acf09c`, provisioned on
+m74 before and after `SOURCES.json` was edited, with the same hash both times.
+`SOURCES.json` binds it and its changed overlay sources (`runtime.ts`,
+`runtime.test.ts`, `account.ts`); its native relink proof and desktop/resource
+acceptance are open gates.
