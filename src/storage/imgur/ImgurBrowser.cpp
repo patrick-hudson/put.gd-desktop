@@ -505,17 +505,36 @@ QHash<QString, QString> keyfileGroup(const QString& path, const QString& group) 
     return out;
 }
 QString desktopFile(const QString& desktopId, const QProcessEnvironment& env) {
+    // A desktop ID names a file under applications/, a "-" standing for a subfolder
+    // (vendor-firefox.desktop is applications/vendor/firefox.desktop); the first data root that has it wins.
     QStringList roots{dataHome(env)};
     roots += dirsOf(env, "XDG_DATA_DIRS", QStringLiteral("/usr/local/share:/usr/share"));
-    for (const auto& root : roots)
-        if (const auto path = root + "/applications/" + desktopId; QFileInfo(path).isFile()) return path;
+    for (const auto& root : roots) {
+        QString rest = desktopId, prefix = root + "/applications";
+        while (true) {
+            if (const auto path = prefix + "/" + rest; QFileInfo(path).isFile()) return path;
+            const auto dash = rest.indexOf(QLatin1Char('-'));
+            if (dash <= 0) break;
+            prefix += "/" + rest.left(dash);
+            rest = rest.mid(dash + 1);
+            if (!QFileInfo(prefix).isDir()) break;
+        }
+    }
     return {};
 }
-// The program a .desktop Exec line starts, past `env` and VAR=value words.
+// The program a .desktop Exec line starts, past `env`, its options and VAR=value words.
 QString execProgram(const QString& exec) {
     const auto words = QProcess::splitCommand(exec);
     int i = 0;
-    if (i < words.size() && QFileInfo(words.at(i)).fileName() == QLatin1String("env")) ++i;
+    if (i < words.size() && QFileInfo(words.at(i)).fileName() == QLatin1String("env")) {
+        ++i;
+        // env's own options: -u NAME and -C DIR take a word; "--" ends them.
+        while (i < words.size() && words.at(i).startsWith(QLatin1Char('-'))) {
+            const auto option = words.at(i++);
+            if (option == QLatin1String("--")) break;
+            if (option == QLatin1String("-u") || option == QLatin1String("-C") || option == QLatin1String("--unset") || option == QLatin1String("--chdir")) ++i;
+        }
+    }
     static const QRegularExpression assignment(QStringLiteral("^[A-Za-z_][A-Za-z0-9_]*="));
     while (i < words.size() && assignment.match(words.at(i)).hasMatch()) ++i;
     return i < words.size() ? words.at(i) : QString();
@@ -544,6 +563,17 @@ std::optional<DefaultBrowser> defaultBrowser(const QProcessEnvironment& env) {
                 const auto file = desktopFile(id.trimmed(), env);
                 if (file.isEmpty()) continue;  // not installed: the spec goes on to the next one
                 const auto entry = keyfileGroup(file, QStringLiteral("Desktop Entry"));
+                // Only a valid, installed application counts; otherwise the next one listed is the default.
+                if (entry.value(QStringLiteral("Type")) != QLatin1String("Application") || entry.value(QStringLiteral("Hidden")) == QLatin1String("true")) continue;
+                if (const auto tryExec = entry.value(QStringLiteral("TryExec")); !tryExec.isEmpty()) {
+                    const auto found = tryExec.startsWith('/') ? tryExec : host::findProgram(tryExec, env);
+                    if (found.isEmpty() || !QFileInfo(found).isExecutable()) continue;
+                }
+                {
+                    const auto program = execProgram(entry.value(QStringLiteral("Exec")));
+                    const auto resolved = program.startsWith('/') ? program : host::findProgram(program, env);
+                    if (program.isEmpty() || resolved.isEmpty() || !QFileInfo(resolved).isExecutable()) continue;
+                }
                 DefaultBrowser found{id.trimmed(), entry.value(QStringLiteral("Name")), std::nullopt};
                 if (!entry.value(QStringLiteral("X-Flatpak")).isEmpty()) return found;  // a Flatpak isn't driven here
                 auto program = execProgram(entry.value(QStringLiteral("Exec")));

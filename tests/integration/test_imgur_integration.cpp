@@ -10,6 +10,7 @@
 #include <QJsonArray>
 #include <QProcess>
 #include <QTemporaryDir>
+#include <QScopeGuard>
 #include <QTest>
 #include <QUuid>
 using namespace putgd;
@@ -75,6 +76,31 @@ private slots:
     }
     void cleanupTestCase() { host_.terminate(); host_.waitForFinished(); }
     void cleanup() { mode("ok"); }
+    // Automatic: the desktop's default browser first; one that won't start its automation channel gives way
+    // to the next browser found, and the upload still goes through.
+    void automaticFallsBackWhenTheDefaultWontStart() {
+        QDir().mkpath(dir_.filePath("auto/bin"));QDir().mkpath(dir_.filePath("auto/data/applications"));QDir().mkpath(dir_.filePath("auto/config"));
+        const auto write = [&](const QString& path, const QByteArray& text) {
+            QFile f(dir_.filePath(path)); QVERIFY(f.open(QIODevice::WriteOnly)); f.write(text); f.close();
+            QVERIFY(f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        };
+        write("auto/bin/firefox", "#!/bin/sh\nexit 1\n");
+        write("auto/bin/chromium", "#!/bin/sh\nexec python3 " + QByteArray(IMGUR_FIXTURE_PATH) + " --as chromium \"$@\"\n");
+        write("auto/data/applications/firefox.desktop", "[Desktop Entry]\nType=Application\nName=Firefox\nExec=firefox %u\n");
+        write("auto/config/mimeapps.list", "[Default Applications]\nx-scheme-handler/https=firefox.desktop\n");
+        const auto saved = [](const char* name) { return qgetenv(name); };
+        const auto path = saved("PATH"), config = saved("XDG_CONFIG_HOME"), dirs = saved("XDG_CONFIG_DIRS"), data = saved("XDG_DATA_DIRS"), home = saved("XDG_DATA_HOME");
+        const auto restore = qScopeGuard([&] { qputenv("PATH", path); qputenv("XDG_CONFIG_HOME", config); qputenv("XDG_CONFIG_DIRS", dirs); qputenv("XDG_DATA_DIRS", data); qputenv("XDG_DATA_HOME", home); });
+        qputenv("PATH", QFile::encodeName(dir_.filePath("auto/bin")) + ":/usr/bin:/bin");
+        qputenv("XDG_CONFIG_HOME", QFile::encodeName(dir_.filePath("auto/config")));
+        qputenv("XDG_CONFIG_DIRS", QFile::encodeName(dir_.filePath("auto/none")));
+        qputenv("XDG_DATA_DIRS", QFile::encodeName(dir_.filePath("auto/data")));
+        auto d = destination("chromium");
+        d.settings["browserPath"] = "";
+        const auto r = upload(d, artifact("shot.png", png()));
+        QVERIFY2(r.status == "uploaded", qPrintable(r.error.code + ": " + r.error.message));
+        QVERIFY(lines("launches.log").last().startsWith("chromium "));
+    }
     // An upload through each browser kind: the link and both delete keys come back, the page loads only
     // Imgur's own hosts, the link answers, deletion removes it, and nothing of the browser is left.
     void uploadsAndDeletesThroughEachBrowser_data() { QTest::addColumn<QString>("name"); QTest::newRow("chromium") << "chromium"; QTest::newRow("firefox") << "firefox"; }

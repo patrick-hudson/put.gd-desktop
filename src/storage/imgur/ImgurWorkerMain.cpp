@@ -125,8 +125,25 @@ private:
     // The browser, its profile (the destination's signed-in one, or a throwaway one), and a session
     // on Imgur's upload page with the page ready.
     std::unique_ptr<Session> open(bool visible, bool allowList, bool persistent, Error& error) {
-        browser_ = choose(destination_.settings, env_, error);
-        if (error) return {};
+        // Automatic tries each browser it found, the desktop's default first, until one starts and answers
+        // its automation channel: a default that can't be driven after all falls back to the next.
+        QList<Browser> candidates;
+        if (destination_.settings.value("browser").toString("auto") == QLatin1String("auto") && destination_.settings.value("browserPath").toString().isEmpty())
+            candidates = detect(env_);
+        if (candidates.size() < 2) { candidates = {choose(destination_.settings, env_, error)}; if (error) return {}; }
+        for (int i = 0; i < candidates.size(); ++i) {
+            error = {};
+            auto session = openWith(candidates.at(i), visible, allowList, persistent, error);
+            if (session || cancelled.load()) return session;
+            static const QStringList startup{"imgur_browser_failed", "imgur_browser_timeout", "imgur_browser_closed"};
+            if (!startup.contains(error.code) || i + 1 == candidates.size()) return {};
+            std::unique_ptr<Session> none;
+            finish(none);
+        }
+        return {};
+    }
+    std::unique_ptr<Session> openWith(const Browser& browser, bool visible, bool allowList, bool persistent, Error& error) {
+        browser_ = browser;
         run_ = runFolder(browser_, env_);
         if (run_.isEmpty()) { error = {"imgur_browser_profile_denied", "put.gd couldn't make a private folder for the browser.", {}}; return {}; }
         if (persistent) {

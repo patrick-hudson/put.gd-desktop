@@ -82,10 +82,10 @@ private slots:
         const auto chromium = file("bin/chromium", "#!/bin/sh\n");
         const auto firefox = file("bin/firefox", "#!/bin/sh\n");
         file("bin/epiphany", "#!/bin/sh\n");
-        file("data/applications/chromium.desktop", "[Desktop Entry]\nName=Chromium\nExec=env FOO=1 chromium %U\n");
-        file("data/applications/firefox.desktop", "[Desktop Entry]\nName=Firefox\nExec=" + firefox.toUtf8() + " %u\n[Desktop Action new-window]\nExec=other\n");
-        file("data/applications/org.gnome.Epiphany.desktop", "[Desktop Entry]\nName=Web\nExec=epiphany %U\n");
-        file("data/applications/org.chromium.Chromium.desktop", "[Desktop Entry]\nName=Chromium\nExec=/usr/bin/flatpak run org.chromium.Chromium @@u %U @@\nX-Flatpak=org.chromium.Chromium\n");
+        file("data/applications/chromium.desktop", "[Desktop Entry]\nType=Application\nName=Chromium\nExec=env FOO=1 chromium %U\n");
+        file("data/applications/firefox.desktop", "[Desktop Entry]\nType=Application\nName=Firefox\nExec=" + firefox.toUtf8() + " %u\n[Desktop Action new-window]\nExec=other\n");
+        file("data/applications/org.gnome.Epiphany.desktop", "[Desktop Entry]\nType=Application\nName=Web\nExec=epiphany %U\n");
+        file("data/applications/org.chromium.Chromium.desktop", "[Desktop Entry]\nType=Application\nName=Chromium\nExec=/usr/bin/flatpak run org.chromium.Chromium @@u %U @@\nX-Flatpak=org.chromium.Chromium\n");
         QProcessEnvironment env;
         env.insert("HOME", dir.filePath("home"));
         env.insert("PATH", dir.filePath("bin"));
@@ -108,6 +108,23 @@ private slots:
         env.insert("XDG_CURRENT_DESKTOP", "KDE");
         defaults("config/kde-mimeapps.list", "chromium.desktop");
         QCOMPARE(imgur::detect(env).value(0).path, chromium);
+        QVERIFY(imgur::detect(env).value(0).isDefault);
+        // Only a valid entry counts (Type=Application, not Hidden, TryExec and Exec present); the next listed one is
+        // the default otherwise. A "-" in a desktop ID can stand for a subfolder. env's options are skipped.
+        file("data/applications/gone.desktop", "[Desktop Entry]\nType=Application\nName=Gone\nExec=/nowhere/firefox %u\n");
+        file("data/applications/hidden.desktop", "[Desktop Entry]\nType=Application\nName=Hidden\nHidden=true\nExec=firefox %u\n");
+        file("data/applications/tryexec.desktop", "[Desktop Entry]\nType=Application\nName=Try\nTryExec=/nowhere/firefox\nExec=firefox %u\n");
+        file("data/applications/link.desktop", "[Desktop Entry]\nType=Link\nName=Link\nExec=firefox %u\n");
+        defaults("config/kde-mimeapps.list", "gone.desktop;hidden.desktop;tryexec.desktop;link.desktop;firefox.desktop");
+        QCOMPARE(imgur::defaultBrowser(env)->desktopId, QString("firefox.desktop"));
+        QCOMPARE(imgur::detect(env).value(0).path, firefox);
+        file("data/applications/vendor/browser.desktop", "[Desktop Entry]\nType=Application\nName=Vendor\nExec=env -- MOZ_ENABLE_WAYLAND=1 firefox %u\n");
+        defaults("config/kde-mimeapps.list", "vendor-browser.desktop");
+        QCOMPARE(imgur::defaultBrowser(env)->desktopId, QString("vendor-browser.desktop"));
+        QCOMPARE(imgur::detect(env).value(0).path, firefox);
+        file("data/applications/unset.desktop", "[Desktop Entry]\nType=Application\nName=Unset\nExec=env -u MOZ_ENABLE_WAYLAND firefox %u\n");
+        defaults("config/kde-mimeapps.list", "unset.desktop");
+        QCOMPARE(imgur::detect(env).value(0).path, firefox);
         QVERIFY(imgur::detect(env).value(0).isDefault);
         // A default put.gd can't drive (Epiphany, a Flatpak Chromium) is named and the usual order is used.
         for (const QByteArray id : {"org.gnome.Epiphany.desktop", "org.chromium.Chromium.desktop"}) {
