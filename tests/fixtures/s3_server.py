@@ -21,7 +21,7 @@ lock = threading.RLock()
 barriers = {}
 # Requests held by 'together' rules so far, since the last reset or rules.
 gathered = {'arrived': 0}
-state = {'events': [], 'objects': {}, 'versioning': '', 'versionless': False, 'ignoreConditions': False, 'rules': [], 'sequence': 0, 'uploads': {}}
+state = {'events': [], 'objects': {}, 'versioning': '', 'versionless': False, 'ignoreConditions': False, 'refuseConditions': False, 'rules': [], 'sequence': 0, 'uploads': {}}
 # Large bodies (multipart parts and the objects they complete) stay out of the
 # JSON state so /__state remains bounded; events and versions record their digest.
 blobs = {}
@@ -94,10 +94,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != 'HEAD':
             try: self.wfile.write(body)
             except (BrokenPipeError, ConnectionResetError): pass
-    def error(self, code, name='AccessDenied', headers=None):
+    def error(self, code, name='AccessDenied', headers=None, message='synthetic fixture'):
         # Real S3 identifies every failed request with these two headers.
         headers = {'x-amz-request-id': 'SYNTHREQ0123ABCD', 'x-amz-id-2': 'synthetic+Extended/Id2=', **(headers or {})}
-        self.respond(code, ('<Error><Code>' + name + '</Code><Message>synthetic fixture</Message></Error>').encode(), headers)
+        self.respond(code, ('<Error><Code>' + name + '</Code><Message>' + message + '</Message></Error>').encode(), headers)
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get('Content-Length', 0)))
         with lock:
@@ -106,7 +106,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == '/__reset':
                 state['normalisePath'] = False
                 blobs.clear()
-                state.update({'private': False, 'events': [], 'objects': {}, 'versioning': '', 'versioningReported': None, 'versionless': False, 'versionIgnored': False, 'ignoreConditions': False, 'rules': [], 'sequence': 0, 'uploads': {}, 'putPace': None})
+                state.update({'private': False, 'events': [], 'objects': {}, 'versioning': '', 'versioningReported': None, 'versionless': False, 'versionIgnored': False, 'ignoreConditions': False, 'refuseConditions': False, 'rules': [], 'sequence': 0, 'uploads': {}, 'putPace': None})
                 state.update(json.loads(body))
                 gathered['arrived'] = 0
                 state['sequence'] = max([state['sequence']] + [int(v['version']) for versions in state['objects'].values() for v in versions if v['version'].isdigit()])
@@ -209,7 +209,12 @@ class Handler(BaseHTTPRequestHandler):
                 # 'location': an absolute base, such as another host name for this server (#1699).
                 self.respond(307, headers={'Location': rule.get('location', '') + self.path}); return
             if rule and rule.get('status'):
-                self.error(rule['status'], rule.get('code', 'AccessDenied')); return
+                self.error(rule['status'], rule.get('code', 'AccessDenied'), message=rule.get('message', 'synthetic fixture')); return
+            # Like Backblaze B2's S3 API (#2398): 501 to a write or delete carrying If-None-Match or If-Match
+            # (true), or only to those methods (a list, such as ['POST'] for CompleteMultipartUpload).
+            refused = state.get('refuseConditions')
+            if refused and self.command in (('PUT', 'POST', 'DELETE') if refused is True else refused) and (self.headers.get('if-none-match') or self.headers.get('if-match')):
+                self.error(501, 'NotImplemented', message='A header you provided implies functionality that is not implemented'); return
             # Like Cloudflare R2 (#145): writes return a version ID, but versions cannot be addressed.
             if state['versionless'] and 'versionId' in query:
                 self.error(501, 'NotImplemented'); return
@@ -287,6 +292,9 @@ class Handler(BaseHTTPRequestHandler):
                     versions.append({'version': marker, 'body': '', 'metadata': {}, 'etag': '', 'marker': True})
                     headers = {'x-amz-delete-marker': 'true', 'x-amz-version-id': marker}
                 else: versions.clear()
+            # 'statusAfter': the write took effect, then this error answers it (a resend's reply).
+            if rule and rule.get('statusAfter'):
+                self.error(rule['statusAfter'], rule.get('code', 'InternalError'), message=rule.get('message', 'synthetic fixture')); return
             if rule and rule.get('drop'):
                 self.close_connection = True
                 self.connection.shutdown(socket.SHUT_RDWR)
@@ -357,7 +365,7 @@ class Handler(BaseHTTPRequestHandler):
         # Published, but the answer put.gd gets is an error: as when libcurl resends a
         # completion whose first reply was lost and only the resend's refusal comes back.
         if rule and rule.get('statusAfter'):
-            return self.error(rule['statusAfter'], rule.get('code', 'InternalError'))
+            return self.error(rule['statusAfter'], rule.get('code', 'InternalError'), message=rule.get('message', 'synthetic fixture'))
         headers = {'x-amz-version-id': version} if version else ({'x-amz-version-id': uuid.uuid4().hex} if state['versionless'] else {})
         headers.update({'x-amz-request-id': 'SYNTHDONE0001', 'x-amz-id-2': 'synthetic+Complete/Id2='})
         return xml_reply(self, 'CompleteMultipartUploadResult', '<Key>' + key + '</Key><ETag>' + value['etag'].replace('"', '&quot;') + '</ETag>', headers)
