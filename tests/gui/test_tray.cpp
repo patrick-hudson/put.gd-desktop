@@ -187,6 +187,10 @@ private slots:
    <<"Upload complete"<<false<<""<<"2 files uploaded to Pics and 1 to Files. 1 of 3 links copied to clipboard. Copy the rest from History.";
   QTest::newRow("A22 link and local copy both failed")<<QJsonArray{uploadedPics,part("f","files","partial",{file("a.txt","uploaded",{{"shareStatus","failed"},{"local",QJsonObject{{"status","failed"}}}})},"no_result",noCopy)}
    <<"Finished with errors"<<true<<"f"<<"2 files uploaded to Pics. 1 file uploaded to Files. Its share link couldn't be created or confirmed. Check it in History. Its local copy couldn't be saved. 2 links copied to clipboard.";
+  QTest::newRow("A23 a part skipped its file (name exists)")<<QJsonArray{part("p","pics","completed",{file("a.png","uploaded")},"copied",copy(1,1,true)),part("f","files","completed",{file("a.txt","skipped")},"no_result",noCopy)}
+   <<"1 of 2 uploaded"<<false<<""<<"1 file uploaded to Pics. 1 file for Files was skipped because its name already exists there. Link copied to clipboard.";
+  QTest::newRow("A24 a part that uploaded nothing lost its local copy")<<QJsonArray{uploadedPics,part("f","files","failed",{file("a.txt","failed",{{"error",QJsonObject{{"code","access_denied"},{"message","Access denied"}}},{"local",QJsonObject{{"status","failed"}}}})},"no_result",noCopy)}
+   <<"Finished with errors"<<true<<"f"<<"2 files uploaded to Pics. a.txt couldn't upload to Files (access denied by the destination). The local copy for Files couldn't be saved. 2 links copied to clipboard.";
   QTest::newRow("mixed: copied and failed copy")<<QJsonArray{uploadedPics,part("f","files","completed",{file("a.txt","uploaded")},"failed",copy(1,0,true))}
    <<"Upload complete"<<false<<""<<"2 files uploaded to Pics and 1 to Files. 2 of 3 links copied to clipboard. Copy the rest from History.";
   QTest::newRow("mixed: every copy suppressed")<<QJsonArray{part("p","pics","completed",{file("a.png","uploaded")},"suppressed",copy(1,0,true)),part("f","files","completed",{file("a.txt","uploaded")},"suppressed",copy(1,0,true))}

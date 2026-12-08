@@ -569,7 +569,7 @@ void TrayController::collectSplitPart(const QJsonObject& operation) {
 TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObject>& parts,const std::function<QString(const QString&)>& label) {
  struct Part {
   QString id,label,refusal,reason,failedName,unknownName,cancelledWord,operationReason;
-  int requested=0,uploaded=0,failed=0,unknown=0,cancelled=0,localFailed=0,linkProblems=0;
+  int requested=0,uploaded=0,failed=0,unknown=0,cancelled=0,skipped=0,localFailed=0,linkProblems=0;
   bool interrupted=false;
   bool real() const {return failed||unknown||localFailed||linkProblems||interrupted||!operationReason.isEmpty();}
  };
@@ -595,6 +595,8 @@ TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObj
    if(status=="uploaded"){++part.uploaded;if(share=="failed"||share=="unknown"||share=="changed")++part.linkProblems;}
    else if(status=="unknown"){++part.unknown;if(part.unknownName.isEmpty())part.unknownName=name;}
    else if(status=="cancelled")++part.cancelled;
+   // Sol A23: a file the collision policy skipped (its name exists) is neither uploaded nor failed.
+   else if(status=="skipped")++part.skipped;
    else if(status=="failed"||meaningfulError(item["error"].toObject())){++part.failed;if(part.failedName.isEmpty())part.failedName=name;if(part.reason.isEmpty())part.reason=failureReason(item["error"].toObject());}
    if(local["status"]=="failed"||meaningfulError(local["error"].toObject()))++part.localFailed;
   }
@@ -602,7 +604,7 @@ TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObj
    // Ended before it stored anything: cancelled (Sol A20) or failed as a whole.
    if(state=="cancelled"||operation["cancelled"].toBool())part.cancelled=part.requested;
    else if(state!="completed"){part.failed=part.requested;part.reason=failureReason(error);}
-  } else if(state=="cancelled"&&part.uploaded+part.failed+part.unknown+part.cancelled<stored)part.cancelled=stored-part.uploaded-part.failed-part.unknown;
+  } else if(state=="cancelled"&&part.uploaded+part.failed+part.unknown+part.cancelled+part.skipped<stored)part.cancelled=stored-part.uploaded-part.failed-part.unknown-part.skipped;
   part.interrupted=state=="interrupted";
   if(part.reason.isEmpty()&&meaningfulError(error))part.reason=failureReason(error);
   // An operation error on a part that otherwise uploaded (a copy's error is the copy sentence's).
@@ -621,7 +623,7 @@ TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObj
  RequestNotice notice;
  bool allRefused=true,real=false,anyRefusedOrCancelled=false;int requested=0,uploaded=0;
  for(const auto& part:std::as_const(said)){
-  allRefused&=!part.refusal.isEmpty();real|=part.real();anyRefusedOrCancelled|=!part.refusal.isEmpty()||part.cancelled>0;
+  allRefused&=!part.refusal.isEmpty();real|=part.real();anyRefusedOrCancelled|=!part.refusal.isEmpty()||part.cancelled>0||part.skipped>0;
   requested+=part.requested;uploaded+=part.uploaded;
   if(part.real()&&notice.diagnosticsOperation.isEmpty())notice.diagnosticsOperation=part.id;
  }
@@ -645,8 +647,13 @@ TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObj
   notice.title=real?QStringLiteral("Finished with errors"):QStringLiteral("%1 of %2 uploaded").arg(uploaded).arg(qMax(requested,uploaded));
   notice.warning=real;if(!real)notice.diagnosticsOperation.clear();
   // What uploaded, each with what went wrong after it (Sol A15, A22: every problem, not only the first).
+  QStringList later;
   for(const auto& part:std::as_const(said)){
-   if(!part.uploaded)continue;
+   if(!part.uploaded){
+    // Sol A24: a part that uploaded nothing still says its lost local copies, naming its destination.
+    if(part.localFailed)later.append(part.localFailed==1?QStringLiteral("The local copy for %1 couldn't be saved.").arg(part.label):QStringLiteral("%1 local copies for %2 couldn't be saved.").arg(part.localFailed).arg(part.label));
+    continue;
+   }
    body.append(QStringLiteral("%1 uploaded to %2.").arg(files(part.uploaded),part.label));
    if(part.linkProblems)body.append(part.linkProblems==1?QStringLiteral("Its share link couldn't be created or confirmed. Check it in History."):QStringLiteral("%1 share links couldn't be created or confirmed. Check them in History.").arg(part.linkProblems));
    if(part.localFailed)body.append(part.localFailed==1?QStringLiteral("Its local copy couldn't be saved."):QStringLiteral("%1 local copies couldn't be saved.").arg(part.localFailed));
@@ -666,7 +673,9 @@ TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObj
    if(part.interrupted)body.append(QStringLiteral("The upload to %1 was interrupted.").arg(part.label));
    // Cancelled is neither failed nor unknown (Sol A20).
    if(part.cancelled)body.append(part.cancelled==1?QStringLiteral("1 file for %1 was cancelled.").arg(part.label):QStringLiteral("%1 files for %2 were cancelled.").arg(part.cancelled).arg(part.label));
+   if(part.skipped)body.append(part.skipped==1?QStringLiteral("1 file for %1 was skipped because its name already exists there.").arg(part.label):QStringLiteral("%1 files for %2 were skipped because their names already exist there.").arg(part.skipped).arg(part.label));
   }
+  body+=later;
   for(const auto& part:std::as_const(said))if(!part.refusal.isEmpty())body.append(part.refusal);
  }
  if(!copiedSentence.isEmpty())body.append(copiedSentence);
