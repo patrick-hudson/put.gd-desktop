@@ -881,10 +881,10 @@ def sweep(layout, registry, tree, owner, older_than=LINK_AGE_HOURS, revoke=True,
     record['revoked'] = sum(link['revoke'] == 'revoked' for link in kept)
     record['failed'] = sum(link['revoke'] in ('failed', 'still_public') for link in kept) + \
         sum(index not in outcome for index in chosen)
-    registry = require_registry(layout)
-    registry['linkSweep'] = {'runtime': str(tree)}
-    registry['lastLinkSweep'] = record
     try:
+        registry = require_registry(layout)
+        registry['linkSweep'] = {'runtime': str(tree)}
+        registry['lastLinkSweep'] = record
         write_registry(layout, registry)
     finally:
         if left_running:
