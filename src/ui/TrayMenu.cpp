@@ -1,96 +1,100 @@
 #include "TrayMenu.h"
 #include "core/CommandText.h"
 #include "core/Settings.h"
+#include "putgd/strings/tray.h"
 #include <functional>
 
 namespace putgd::traymenu {
 namespace {
 constexpr int retired = -1;
-struct Row { Kind kind; const char* action; const char* label; int parent; const char* name; };
+namespace menu = strings::tray::menu;
+// label is the row's fixed catalog text, or nullptr when shown() names it from State or the action table.
+using Label = QString (*)();
+struct Row { Kind kind; const char* action; Label label; int parent; const char* name; };
 // ID = position + 1. Never reorder, remove or reuse an entry; retire it.
 constexpr Row rows[] {
- /* 1*/ {Kind::Command, "region", "", 0, "region"},
- /* 2*/ {Kind::Command, "window", "", 58, "window"},
- /* 3*/ {Kind::Command, "desktop", "", 58, "desktop"},
- /* 4*/ {Kind::Command, "clipboard", "", 0, "clipboard"},
- /* 5*/ {Kind::Command, "edit", "", 0, "edit"},
+ /* 1*/ {Kind::Command, "region", nullptr, 0, "region"},
+ /* 2*/ {Kind::Command, "window", nullptr, 58, "window"},
+ /* 3*/ {Kind::Command, "desktop", nullptr, 58, "desktop"},
+ /* 4*/ {Kind::Command, "clipboard", nullptr, 0, "clipboard"},
+ /* 5*/ {Kind::Command, "edit", nullptr, 0, "edit"},
  // 6 was traySeparatorScreenshots; retired by the consolidated layout (#2342).
- /* 6*/ {Kind::Separator, "", "", retired, ""},
- /* 7*/ {Kind::Command, "settings", "Settings", 0, "preferences"},
+ /* 6*/ {Kind::Separator, "", nullptr, retired, ""},
+ /* 7*/ {Kind::Command, "settings", &menu::settings, 0, "preferences"},
  // 8 was "History": the same action, the main window on History, under the name that says what it opens.
- /* 8*/ {Kind::Command, "history", "Open put.gd", 0, "history"},
+ /* 8*/ {Kind::Command, "history", &menu::open_putgd, 0, "history"},
  // 9 was "Recent activity", which opened the same History page.
- /* 9*/ {Kind::Command, "", "", retired, ""},
+ /* 9*/ {Kind::Command, "", nullptr, retired, ""},
  // 10 was traySeparatorEditing; retired by the consolidated layout (#2342).
- /*10*/ {Kind::Separator, "", "", retired, ""},
+ /*10*/ {Kind::Separator, "", nullptr, retired, ""},
  // 11 was "About put.gd"; About stays in the window's menu and ui.show.
- /*11*/ {Kind::Command, "", "", retired, ""},
- /*12*/ {Kind::Command, "quit", "Quit put.gd", 0, "trayQuit"},
- /*13*/ {Kind::Submenu, "", "Edit image", 0, "edit-sources"},
- /*14*/ {Kind::Command, "edit-clipboard", "Edit clipboard image", 13, "trayEditClipboard"},
- /*15*/ {Kind::Command, "edit-file", "Edit an image file…", 13, "trayEditFile"},
- /*16*/ {Kind::Command, "record", "", 0, "record"},
+ /*11*/ {Kind::Command, "", nullptr, retired, ""},
+ /*12*/ {Kind::Command, "quit", &menu::quit, 0, "trayQuit"},
+ /*13*/ {Kind::Submenu, "", &menu::edit_image, 0, "edit-sources"},
+ /*14*/ {Kind::Command, "edit-clipboard", &menu::edit_clipboard, 13, "trayEditClipboard"},
+ /*15*/ {Kind::Command, "edit-file", &menu::edit_file, 13, "trayEditFile"},
+ /*16*/ {Kind::Command, "record", nullptr, 0, "record"},
  // Hidden until a stable update is available; its label names the version (#293, #2342).
- /*17*/ {Kind::Command, "update", "Update available", 0, "update"},
+ /*17*/ {Kind::Command, "update", &menu::update, 0, "update"},
  // 18 was "Destinations", a tab of the window "Open put.gd" opens.
- /*18*/ {Kind::Command, "", "", retired, ""},
- /*19*/ {Kind::Info, "", "", 0, "trayUploadStatus"},
- /*20*/ {Kind::Command, "cancel-upload", "", 0, "trayCancelUpload"},
- /*21*/ {Kind::Separator, "", "", 0, "trayStatusSeparator"},
- /*22*/ {Kind::Command, "failed-uploads", "", 0, "trayFailedUploads"},
- /*23*/ {Kind::Submenu, "", "", 0, "trayOutputSummary"},
- /*24*/ {Kind::Info, "", "", 23, "trayOutputRow0"},
- /*25*/ {Kind::Info, "", "", 23, "trayOutputRow1"},
- /*26*/ {Kind::Info, "", "", 23, "trayOutputRow2"},
- /*27*/ {Kind::Info, "", "", 23, "trayOutputRow3"},
- /*28*/ {Kind::Info, "", "", 23, "trayOutputRow4"},
- /*29*/ {Kind::Info, "", "", 23, "trayOutputRow5"},
- /*30*/ {Kind::Command, "capture-settings", "Change output…", 23, "trayChangeOutput"},
+ /*18*/ {Kind::Command, "", nullptr, retired, ""},
+ /*19*/ {Kind::Info, "", nullptr, 0, "trayUploadStatus"},
+ /*20*/ {Kind::Command, "cancel-upload", nullptr, 0, "trayCancelUpload"},
+ /*21*/ {Kind::Separator, "", nullptr, 0, "trayStatusSeparator"},
+ /*22*/ {Kind::Command, "failed-uploads", nullptr, 0, "trayFailedUploads"},
+ /*23*/ {Kind::Submenu, "", nullptr, 0, "trayOutputSummary"},
+ /*24*/ {Kind::Info, "", nullptr, 23, "trayOutputRow0"},
+ /*25*/ {Kind::Info, "", nullptr, 23, "trayOutputRow1"},
+ /*26*/ {Kind::Info, "", nullptr, 23, "trayOutputRow2"},
+ /*27*/ {Kind::Info, "", nullptr, 23, "trayOutputRow3"},
+ /*28*/ {Kind::Info, "", nullptr, 23, "trayOutputRow4"},
+ /*29*/ {Kind::Info, "", nullptr, 23, "trayOutputRow5"},
+ /*30*/ {Kind::Command, "capture-settings", &menu::change_output, 23, "trayChangeOutput"},
  // #1363, from 31.
- /*31*/ {Kind::Command, "monitor", "", 58, "monitor"},
- /*32*/ {Kind::Command, "repeat", "", 58, "repeat"},
- /*33*/ {Kind::Submenu, "", "", 0, "trayCaptureDelay"},
- /*34*/ {Kind::Choice, "delay-0", "", 33, "trayCaptureDelay0"},
- /*35*/ {Kind::Choice, "delay-3", "", 33, "trayCaptureDelay3"},
- /*36*/ {Kind::Choice, "delay-5", "", 33, "trayCaptureDelay5"},
- /*37*/ {Kind::Choice, "delay-10", "", 33, "trayCaptureDelay10"},
- /*38*/ {Kind::Info, "", "", 23, "trayOutputRow6"},
- /*39*/ {Kind::Command, "scroll", "", 58, "scroll"},
- /*40*/ {Kind::Info, "", "", 23, "trayOutputRow7"},
+ /*31*/ {Kind::Command, "monitor", nullptr, 58, "monitor"},
+ /*32*/ {Kind::Command, "repeat", nullptr, 58, "repeat"},
+ /*33*/ {Kind::Submenu, "", nullptr, 0, "trayCaptureDelay"},
+ /*34*/ {Kind::Choice, "delay-0", nullptr, 33, "trayCaptureDelay0"},
+ /*35*/ {Kind::Choice, "delay-3", nullptr, 33, "trayCaptureDelay3"},
+ /*36*/ {Kind::Choice, "delay-5", nullptr, 33, "trayCaptureDelay5"},
+ /*37*/ {Kind::Choice, "delay-10", nullptr, 33, "trayCaptureDelay10"},
+ /*38*/ {Kind::Info, "", nullptr, 23, "trayOutputRow6"},
+ /*39*/ {Kind::Command, "scroll", nullptr, 58, "scroll"},
+ /*40*/ {Kind::Info, "", nullptr, 23, "trayOutputRow7"},
  // 41, Copy text (#1428).
- /*41*/ {Kind::Command, "text", "", 59, "text"},
+ /*41*/ {Kind::Command, "text", nullptr, 59, "text"},
  // 42 was trayRecordingStatus; retired (#2342) as 43 carries the phase in-place over 16.
- /*42*/ {Kind::Info, "", "", retired, ""},
- /*43*/ {Kind::Command, "show-recording", "Show recording", 0, "trayShowRecording"},
- /*44*/ {Kind::Info, "", "", 33, "trayDelayHotkeys"},
- /*45*/ {Kind::Info, "", "", 23, "trayOutputRow8"},
- /*46*/ {Kind::Separator, "", "", 23, "trayOutputSeparator"},
- /*47*/ {Kind::Separator, "", "", 0, "traySeparatorClipboard"},
- /*48*/ {Kind::Separator, "", "", 0, "traySeparatorSettings"},
+ /*42*/ {Kind::Info, "", nullptr, retired, ""},
+ /*43*/ {Kind::Command, "show-recording", &menu::show_recording, 0, "trayShowRecording"},
+ /*44*/ {Kind::Info, "", nullptr, 33, "trayDelayHotkeys"},
+ /*45*/ {Kind::Info, "", nullptr, 23, "trayOutputRow8"},
+ /*46*/ {Kind::Separator, "", nullptr, 23, "trayOutputSeparator"},
+ /*47*/ {Kind::Separator, "", nullptr, 0, "traySeparatorClipboard"},
+ /*48*/ {Kind::Separator, "", nullptr, 0, "traySeparatorSettings"},
  // 49 was traySeparatorQuit; retired by the consolidated layout (#2342).
- /*49*/ {Kind::Separator, "", "", retired, ""},
+ /*49*/ {Kind::Separator, "", nullptr, retired, ""},
  // #2079: Capture region with Encrypt on for this upload, inside Other captures when its destination can encrypt.
- /*50*/ {Kind::Command, "region-encrypted", "Capture region (encrypted)", 58, "trayRegionEncrypted"},
+ /*50*/ {Kind::Command, "region-encrypted", &menu::region_encrypted, 58, "trayRegionEncrypted"},
  // 51, Copy image from region (#2178): inside Copy from region.
- /*51*/ {Kind::Command, "copyimage", "", 59, "copyimage"},
+ /*51*/ {Kind::Command, "copyimage", nullptr, 59, "copyimage"},
  // 52, Scroll capture & edit (#2183, #2342): inside Edit image.
- /*52*/ {Kind::Command, "scrolledit", "", 13, "scrolledit"},
+ /*52*/ {Kind::Command, "scrolledit", nullptr, 13, "scrolledit"},
  // From 53, the Upload/Make group separator and its rows (reparented into 60 by #2342).
- /*53*/ {Kind::Separator, "", "", 0, "traySeparatorUpload"},
- /*54*/ {Kind::Command, "upload-files", "", 60, "trayUploadFiles"},
+ /*53*/ {Kind::Separator, "", nullptr, 0, "traySeparatorUpload"},
+ /*54*/ {Kind::Command, "upload-files", nullptr, 60, "trayUploadFiles"},
  // Shown where the file manager's encrypted entry is (OperationService::encryptedEntryState).
- /*55*/ {Kind::Command, "upload-files-encrypted", "Upload encrypted files…", 60, "trayUploadEncryptedFiles"},
+ /*55*/ {Kind::Command, "upload-files-encrypted", &menu::upload_encrypted_files, 60, "trayUploadEncryptedFiles"},
  // Reads "Continue album (N)" while the album draft has items or typed text.
- /*56*/ {Kind::Command, "album", "", 60, "trayAlbum"},
- /*57*/ {Kind::Command, "album-images", "", 60, "trayAlbumImages"},
+ /*56*/ {Kind::Command, "album", nullptr, 60, "trayAlbum"},
+ /*57*/ {Kind::Command, "album-images", nullptr, 60, "trayAlbumImages"},
  // From 58, the consolidated depth-1 submenus and submenu separators (council 2026-12-06, #2342).
- /*58*/ {Kind::Submenu, "", "Other captures", 0, "other-captures"},
- /*59*/ {Kind::Submenu, "", "Copy from region", 0, "copy-sources"},
- /*60*/ {Kind::Submenu, "", "Files & albums", 0, "files-and-albums"},
- /*61*/ {Kind::Separator, "", "", 13, "traySeparatorEditScroll"},
- /*62*/ {Kind::Separator, "", "", 60, "traySeparatorFilesAlbums"},
+ /*58*/ {Kind::Submenu, "", &menu::other_captures, 0, "other-captures"},
+ /*59*/ {Kind::Submenu, "", &menu::copy_from_region, 0, "copy-sources"},
+ /*60*/ {Kind::Submenu, "", &menu::files_and_albums, 0, "files-and-albums"},
+ /*61*/ {Kind::Separator, "", nullptr, 13, "traySeparatorEditScroll"},
+ /*62*/ {Kind::Separator, "", nullptr, 60, "traySeparatorFilesAlbums"},
  // 63: under the album rows while no destination can show an album; opens Destinations (council 2026-12-08).
- /*63*/ {Kind::Command, "album-host", "Add host for albums…", 60, "trayAlbumHost"},
+ /*63*/ {Kind::Command, "album-host", &menu::album_host, 60, "trayAlbumHost"},
 };
 constexpr int total = sizeof(rows) / sizeof(rows[0]);
 // Output detail rows in order: the first six, then 38, 40 and 45.
@@ -100,10 +104,11 @@ const Row& row(int id) { return rows[id - 1]; }
 // phase id (commandtext::recordingPhase's input), never by the phase's words; any other phase reads as live, as
 // commandtext::recordingPhase calls it Recording.
 QString recordingRowLabel(const State& state) {
- if (state.recording.isEmpty()) return QStringLiteral("Show recording");
- static const QHash<QString, QString> shortPhases{{"preparing", "setup"}, {"ready", "ready"}, {"recording", "live"}, {"paused", "paused"},
-  {"stopping", "ending"}, {"reviewing", "review"}, {"exporting", "saving"}, {"encoding", "encode"}};
- return QStringLiteral("Show recording (%1)").arg(shortPhases.value(state.recordingPhase, QStringLiteral("live")));
+ if (state.recording.isEmpty()) return menu::show_recording();
+ static const QHash<QString, Label> shortPhases{{"preparing", &menu::recording_setup}, {"ready", &menu::recording_ready},
+  {"recording", &menu::recording_live}, {"paused", &menu::recording_paused}, {"stopping", &menu::recording_ending},
+  {"reviewing", &menu::recording_review}, {"exporting", &menu::recording_saving}, {"encoding", &menu::recording_encode}};
+ return shortPhases.value(state.recordingPhase, &menu::recording_live)();
 }
 }
 
@@ -134,7 +139,7 @@ Shown shown(int id, const State& state) {
  if (id == 0) return s;
  const auto& r = row(id);
  const auto command = QString::fromLatin1(r.action);
- s.label = Settings::actionGroup(command) >= 0 ? Settings::actionLabel(command) : QString::fromUtf8(r.label);
+ s.label = Settings::actionGroup(command) >= 0 ? Settings::actionLabel(command) : r.label ? r.label() : QString{};
  if (r.kind == Kind::Info) s.enabled = false;
  const auto shortcutAction = command == QLatin1String("region-encrypted") ? Settings::regionEncryptedActionName()
   : command == QLatin1String("upload-files") ? Settings::uploadFilesActionName()
@@ -147,7 +152,7 @@ Shown shown(int id, const State& state) {
  case 16: s.conditional = true; s.visible = state.recording.isEmpty(); break;
  case 43: s.label = recordingRowLabel(state); s.conditional = true; s.visible = !state.recording.isEmpty(); break;
  case 19: s.label = state.upload; s.conditional = true; s.visible = !state.upload.isEmpty(); break;
- case 20: s.label = state.uploads > 1 ? QStringLiteral("Cancel all uploads…") : QStringLiteral("Cancel upload"); s.conditional = true; s.visible = s.enabled = !state.upload.isEmpty(); break;
+ case 20: s.label = state.uploads > 1 ? menu::cancel_all_uploads() : menu::cancel_upload(); s.conditional = true; s.visible = s.enabled = !state.upload.isEmpty(); break;
  case 22: s.label = state.attentionLabel; s.conditional = true; s.visible = state.attention; break;
  case 21: s.conditional = true; s.visible = block; break;
  case 17: if (!state.update.isEmpty()) s.label = state.update; s.conditional = true; s.visible = !state.update.isEmpty(); break;
@@ -155,12 +160,12 @@ Shown shown(int id, const State& state) {
  case 33: s.label = commandtext::trayDelayTitle(state.delay); break;
  case 44: s.label = commandtext::hotkeysImmediate(); s.conditional = true; s.visible = state.delay > 0 && !state.hotkeysDelay; break;
  case 50: s.conditional = true; s.visible = state.encryptedRegion; break;
- case 52: s.label = QStringLiteral("Scroll capture & edit"); break;
+ case 52: s.label = menu::scroll_capture_edit(); break;
  case 55: s.conditional = true; s.visible = state.encryptedUpload; break;
  // No destination can show an album: a new one can't start, but an unfinished one still opens.
  case 56: if (const auto shown = unfinishedAlbum(state); !shown.isEmpty()) s.label = shown; else s.enabled = state.albumsAvailable; break;
- case 57: s.label = QStringLiteral("Album from images…"); s.enabled = state.albumsAvailable || !unfinishedAlbum(state).isEmpty(); break;
- case 60: if (!unfinishedAlbum(state).isEmpty()) s.label = QStringLiteral("Album draft & files"); break;
+ case 57: s.label = menu::album_from_images(); s.enabled = state.albumsAvailable || !unfinishedAlbum(state).isEmpty(); break;
+ case 60: if (!unfinishedAlbum(state).isEmpty()) s.label = menu::album_drafts(); break;
  case 63: s.conditional = true; s.visible = !state.albumsAvailable && unfinishedAlbum(state).isEmpty(); break;
  default: break;
  }
@@ -171,8 +176,8 @@ Shown shown(int id, const State& state) {
 
 QString unfinishedAlbum(const State& state) {
  // The count alone: Omarchy's tray card shows about 20 characters of a row, and the count must survive it
- if (state.albumItems > 0) return QStringLiteral("Continue album (%1)").arg(state.albumItems);
- return state.albumTyped ? QStringLiteral("Continue album") : QString{};
+ if (state.albumItems > 0) return menu::continue_album_count(state.albumItems);
+ return state.albumTyped ? menu::continue_album() : QString{};
 }
 
 bool dispatches(int id, const State& state) {

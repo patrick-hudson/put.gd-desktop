@@ -1,0 +1,3546 @@
+{
+ "version": 2,
+ "entries": [
+  {
+   "id": "tray.native_tray.alt",
+   "file": "src/ui/NativeTray.cpp",
+   "line": 120,
+   "text": "Alt",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Alt",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "count": 1
+  },
+  {
+   "id": "tray.native_tray.control",
+   "file": "src/ui/NativeTray.cpp",
+   "line": 120,
+   "text": "Control",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Control",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "count": 1
+  },
+  {
+   "id": "tray.native_tray.shift",
+   "file": "src/ui/NativeTray.cpp",
+   "line": 120,
+   "text": "Shift",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Shift",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "count": 1
+  },
+  {
+   "id": "tray.native_tray.super",
+   "file": "src/ui/NativeTray.cpp",
+   "line": 120,
+   "text": "Super",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Super",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "count": 1
+  },
+  {
+   "id": "tray.native_tray.x89png_r_x1a",
+   "file": "src/ui/NativeTray.cpp",
+   "line": 163,
+   "text": "\\x89PNG\\r\n\\x1a\n",
+   "occurrence": 1,
+   "category": "user",
+   "english": "\\x89PNG\\r\n\\x1a\n",
+   "params": [],
+   "flags": [],
+   "refuse": "escape sequence the plan can't carry byte for byte; glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "tray.native_tray.interface_name_item_interface",
+   "file": "src/ui/NativeTray.cpp",
+   "line": 667,
+   "text": "<interface name=\"%1\">",
+   "occurrence": 1,
+   "category": "user",
+   "english": "<interface name=\"%{item_interface}\">",
+   "params": [
+    {
+     "name": "item_interface",
+     "type": "string",
+     "expr": "menu_ ? menuInterface : itemInterface",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "count": 1
+  },
+  {
+   "id": "tray.native_tray.property_name_key_type_signature",
+   "file": "src/ui/NativeTray.cpp",
+   "line": 671,
+   "text": "<property name=\"%1\" type=\"%2\" access=\"read\"/>",
+   "occurrence": 1,
+   "category": "user",
+   "english": "<property name=\"%{key}\" type=\"%{signature}\" access=\"read\"/>",
+   "params": [
+    {
+     "name": "key",
+     "type": "string",
+     "expr": "it.key()",
+     "qt": "%1"
+    },
+    {
+     "name": "signature",
+     "type": "string",
+     "expr": "QString::fromLatin1(signature)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "count": 1
+  },
+  {
+   "id": "tray.native_tray.method_name_getlayout_arg_type",
+   "file": "src/ui/NativeTray.cpp",
+   "line": 673,
+   "text": "\n  <method name=\"GetLayout\"><arg type=\"i\" direction=\"in\"/><arg type=\"i\" direction=\"in\"/><arg type=\"as\" direction=\"in\"/><arg type=\"u\" direction=\"out\"/><arg type=\"(ia{sv}av)\" direction=\"out\"/></method>\n  <method name=\"GetGroupProperties\"><arg type=\"ai\" direction=\"in\"/><arg type=\"as\" direction=\"in\"/><arg type=\"a(ia{sv})\" direction=\"out\"/></method>\n  <method name=\"GetProperty\"><arg type=\"i\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"v\" direction=\"out\"/></method>\n  <method name=\"Event\"><arg type=\"i\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"v\" direction=\"in\"/><arg type=\"u\" direction=\"in\"/></method>\n  <method name=\"EventGroup\"><arg type=\"a(isvu)\" direction=\"in\"/><arg type=\"ai\" direction=\"out\"/></method>\n  <method name=\"AboutToShow\"><arg type=\"i\" direction=\"in\"/><arg type=\"b\" direction=\"out\"/></method>\n  <method name=\"AboutToShowGroup\"><arg type=\"ai\" direction=\"in\"/><arg type=\"ai\" direction=\"out\"/><arg type=\"ai\" direction=\"out\"/></method>\n  <signal name=\"ItemsPropertiesUpdated\"><arg type=\"a(ia{sv})\"/><arg type=\"a(ias)\"/></signal>\n  <signal name=\"LayoutUpdated\"><arg type=\"u\"/><arg type=\"i\"/></signal>\n  <signal name=\"ItemActivationRequested\"><arg type=\"i\"/><arg type=\"u\"/></signal>\n ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "\n  <method name=\"GetLayout\"><arg type=\"i\" direction=\"in\"/><arg type=\"i\" direction=\"in\"/><arg type=\"as\" direction=\"in\"/><arg type=\"u\" direction=\"out\"/><arg type=\"(ia{sv}av)\" direction=\"out\"/></method>\n  <method name=\"GetGroupProperties\"><arg type=\"ai\" direction=\"in\"/><arg type=\"as\" direction=\"in\"/><arg type=\"a(ia{sv})\" direction=\"out\"/></method>\n  <method name=\"GetProperty\"><arg type=\"i\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"v\" direction=\"out\"/></method>\n  <method name=\"Event\"><arg type=\"i\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"v\" direction=\"in\"/><arg type=\"u\" direction=\"in\"/></method>\n  <method name=\"EventGroup\"><arg type=\"a(isvu)\" direction=\"in\"/><arg type=\"ai\" direction=\"out\"/></method>\n  <method name=\"AboutToShow\"><arg type=\"i\" direction=\"in\"/><arg type=\"b\" direction=\"out\"/></method>\n  <method name=\"AboutToShowGroup\"><arg type=\"ai\" direction=\"in\"/><arg type=\"ai\" direction=\"out\"/><arg type=\"ai\" direction=\"out\"/></method>\n  <signal name=\"ItemsPropertiesUpdated\"><arg type=\"a(ia{sv})\"/><arg type=\"a(ias)\"/></signal>\n  <signal name=\"LayoutUpdated\"><arg type=\"u\"/><arg type=\"i\"/></signal>\n  <signal name=\"ItemActivationRequested\"><arg type=\"i\"/><arg type=\"u\"/></signal>\n ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "raw string literal; glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace; a literal {token}: pass it as a code param",
+   "count": 1
+  },
+  {
+   "id": "tray.native_tray.method_name_activate_arg_type",
+   "file": "src/ui/NativeTray.cpp",
+   "line": 685,
+   "text": "\n  <method name=\"Activate\"><arg type=\"i\" direction=\"in\"/><arg type=\"i\" direction=\"in\"/></method>\n  <method name=\"SecondaryActivate\"><arg type=\"i\" direction=\"in\"/><arg type=\"i\" direction=\"in\"/></method>\n  <method name=\"ContextMenu\"><arg type=\"i\" direction=\"in\"/><arg type=\"i\" direction=\"in\"/></method>\n  <method name=\"Scroll\"><arg type=\"i\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/></method>\n  <method name=\"ProvideXdgActivationToken\"><arg type=\"s\" direction=\"in\"/></method>\n  <signal name=\"NewTitle\"/><signal name=\"NewIcon\"/><signal name=\"NewAttentionIcon\"/>\n  <signal name=\"NewOverlayIcon\"/><signal name=\"NewMenu\"/><signal name=\"NewToolTip\"/>\n  <signal name=\"NewStatus\"><arg type=\"s\"/></signal>\n ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "\n  <method name=\"Activate\"><arg type=\"i\" direction=\"in\"/><arg type=\"i\" direction=\"in\"/></method>\n  <method name=\"SecondaryActivate\"><arg type=\"i\" direction=\"in\"/><arg type=\"i\" direction=\"in\"/></method>\n  <method name=\"ContextMenu\"><arg type=\"i\" direction=\"in\"/><arg type=\"i\" direction=\"in\"/></method>\n  <method name=\"Scroll\"><arg type=\"i\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/></method>\n  <method name=\"ProvideXdgActivationToken\"><arg type=\"s\" direction=\"in\"/></method>\n  <signal name=\"NewTitle\"/><signal name=\"NewIcon\"/><signal name=\"NewAttentionIcon\"/>\n  <signal name=\"NewOverlayIcon\"/><signal name=\"NewMenu\"/><signal name=\"NewToolTip\"/>\n  <signal name=\"NewStatus\"><arg type=\"s\"/></signal>\n ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "raw string literal; glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.put_gd_happy_holidays",
+   "file": "src/ui/TrayController.cpp",
+   "line": 50,
+   "text": "put.gd - Happy Holidays!",
+   "occurrence": 1,
+   "category": "user",
+   "english": "put.gd - Happy Holidays!",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: lowercase: check by hand"
+  },
+  {
+   "id": "tray.tray_controller.finalizing",
+   "file": "src/ui/TrayController.cpp",
+   "line": 63,
+   "text": "finalizing",
+   "occurrence": 1,
+   "category": "user",
+   "english": "finalizing",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: lowercase: check by hand",
+   "count": 3
+  },
+  {
+   "id": "tray.tray_controller.uploading",
+   "file": "src/ui/TrayController.cpp",
+   "line": 72,
+   "text": "uploading",
+   "occurrence": 1,
+   "category": "user",
+   "english": "uploading",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: lowercase: check by hand",
+   "count": 11
+  },
+  {
+   "id": "tray.tray_controller.preparing",
+   "file": "src/ui/TrayController.cpp",
+   "line": 74,
+   "text": "preparing",
+   "occurrence": 1,
+   "category": "user",
+   "english": "preparing",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: lowercase: check by hand",
+   "count": 4
+  },
+  {
+   "id": "tray.tray_controller.encoding",
+   "file": "src/ui/TrayController.cpp",
+   "line": 85,
+   "text": "encoding",
+   "occurrence": 1,
+   "category": "user",
+   "english": "encoding",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: phaseLabel: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.checking_destination",
+   "file": "src/ui/TrayController.cpp",
+   "line": 90,
+   "text": "Checking destination",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Checking destination",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: phaseLabel: hand"
+  },
+  {
+   "id": "tray.tray_controller.saving_local_copy",
+   "file": "src/ui/TrayController.cpp",
+   "line": 91,
+   "text": "Saving local copy",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Saving local copy",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: phaseLabel: hand"
+  },
+  {
+   "id": "tray.tray_controller.checking_sensitive_text",
+   "file": "src/ui/TrayController.cpp",
+   "line": 92,
+   "text": "Checking for sensitive text",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Checking for sensitive text",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: phaseLabel: hand"
+  },
+  {
+   "id": "tray.tray_controller.creating_share_link",
+   "file": "src/ui/TrayController.cpp",
+   "line": 94,
+   "text": "Creating share link",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Creating share link",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: phaseLabel: hand"
+  },
+  {
+   "id": "tray.tray_controller.checking_previous_upload",
+   "file": "src/ui/TrayController.cpp",
+   "line": 95,
+   "text": "Checking previous upload",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Checking previous upload",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: phaseLabel: hand"
+  },
+  {
+   "id": "tray.tray_controller.preparing_2",
+   "file": "src/ui/TrayController.cpp",
+   "line": 97,
+   "text": "Preparing",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Preparing",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "hand: phaseLabel: hand"
+  },
+  {
+   "id": "tray.tray_controller.queued",
+   "file": "src/ui/TrayController.cpp",
+   "line": 105,
+   "text": "queued",
+   "occurrence": 1,
+   "category": "user",
+   "english": "queued",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: lowercase: check by hand",
+   "count": 2
+  },
+  {
+   "id": "tray.tray_controller.uploading",
+   "file": "src/ui/TrayController.cpp",
+   "line": 105,
+   "text": "uploading",
+   "occurrence": 2,
+   "category": "user",
+   "english": "uploading",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: lowercase: check by hand",
+   "count": 11
+  },
+  {
+   "id": "tray.tray_controller.running_uploading",
+   "file": "src/ui/TrayController.cpp",
+   "line": 116,
+   "text": "%1 uploading",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{running} uploading",
+   "params": [
+    {
+     "name": "running",
+     "type": "string",
+     "expr": "running",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.waiting_waiting",
+   "file": "src/ui/TrayController.cpp",
+   "line": 117,
+   "text": "%1 waiting",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{waiting} waiting",
+   "params": [
+    {
+     "name": "waiting",
+     "type": "string",
+     "expr": "waiting",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.done_done",
+   "file": "src/ui/TrayController.cpp",
+   "line": 118,
+   "text": "%1 done",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{done} done",
+   "params": [
+    {
+     "name": "done",
+     "type": "string",
+     "expr": "done",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.failed_failed",
+   "file": "src/ui/TrayController.cpp",
+   "line": 119,
+   "text": "%1 failed",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{failed} failed",
+   "params": [
+    {
+     "name": "failed",
+     "type": "string",
+     "expr": "failed",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "count": 2
+  },
+  {
+   "id": "tray.tray_controller.finalizing",
+   "file": "src/ui/TrayController.cpp",
+   "line": 126,
+   "text": "finalizing",
+   "occurrence": 2,
+   "category": "user",
+   "english": "finalizing",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: lowercase: check by hand",
+   "count": 3
+  },
+  {
+   "id": "tray.tray_controller.preparing",
+   "file": "src/ui/TrayController.cpp",
+   "line": 126,
+   "text": "preparing",
+   "occurrence": 2,
+   "category": "user",
+   "english": "preparing",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: lowercase: check by hand",
+   "count": 4
+  },
+  {
+   "id": "tray.tray_controller.uploading",
+   "file": "src/ui/TrayController.cpp",
+   "line": 126,
+   "text": "uploading",
+   "occurrence": 3,
+   "category": "user",
+   "english": "uploading",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: lowercase: check by hand",
+   "count": 11
+  },
+  {
+   "id": "tray.tray_controller.uploading",
+   "file": "src/ui/TrayController.cpp",
+   "line": 132,
+   "text": "uploading",
+   "occurrence": 4,
+   "category": "user",
+   "english": "uploading",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: lowercase: check by hand",
+   "count": 11
+  },
+  {
+   "id": "tray.tray_controller.transferred_source_size",
+   "file": "src/ui/TrayController.cpp",
+   "line": 141,
+   "text": " transferred · Source size: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": " transferred · Source size: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.estimated_estimate",
+   "file": "src/ui/TrayController.cpp",
+   "line": 142,
+   "text": " · Estimated %1%",
+   "occurrence": 1,
+   "category": "user",
+   "english": " · Estimated %{estimate}%",
+   "params": [
+    {
+     "name": "estimate",
+     "type": "string",
+     "expr": "estimate",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.source_size",
+   "file": "src/ui/TrayController.cpp",
+   "line": 144,
+   "text": " · Source size: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": " · Source size: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.size_more_in_progress",
+   "file": "src/ui/TrayController.cpp",
+   "line": 162,
+   "text": "%1 more in progress",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{size} more in progress",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "observations.size()-3",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: added to other text with append()",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.capturing",
+   "file": "src/ui/TrayController.cpp",
+   "line": 172,
+   "text": "capturing",
+   "occurrence": 1,
+   "category": "user",
+   "english": "capturing",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: activity names/title/status: hand"
+  },
+  {
+   "id": "tray.tray_controller.uploading",
+   "file": "src/ui/TrayController.cpp",
+   "line": 174,
+   "text": "uploading",
+   "occurrence": 5,
+   "category": "user",
+   "english": "uploading",
+   "params": [],
+   "flags": [],
+   "count": 11,
+   "refuse": "hand: activity names/title/status: hand"
+  },
+  {
+   "id": "tray.tray_controller.saved",
+   "file": "src/ui/TrayController.cpp",
+   "line": 181,
+   "text": "Saved",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Saved",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "hand: activity names/title/status: hand"
+  },
+  {
+   "id": "tray.tray_controller.upload_complete",
+   "file": "src/ui/TrayController.cpp",
+   "line": 181,
+   "text": "Upload complete",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Upload complete",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "hand: activity names/title/status: hand"
+  },
+  {
+   "id": "tray.tray_controller.last_action_failed",
+   "file": "src/ui/TrayController.cpp",
+   "line": 184,
+   "text": "Last action failed",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Last action failed",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: activity names/title/status: hand"
+  },
+  {
+   "id": "tray.tray_controller.uploading_2",
+   "file": "src/ui/TrayController.cpp",
+   "line": 186,
+   "text": "Uploading",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Uploading",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "hand: activity names/title/status: hand"
+  },
+  {
+   "id": "tray.tray_controller.processing",
+   "file": "src/ui/TrayController.cpp",
+   "line": 187,
+   "text": "Processing",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Processing",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "hand: activity names/title/status: hand"
+  },
+  {
+   "id": "tray.tray_controller.capturing_2",
+   "file": "src/ui/TrayController.cpp",
+   "line": 188,
+   "text": "Capturing",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Capturing",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "hand: activity names/title/status: hand"
+  },
+  {
+   "id": "tray.tray_controller.open_the_tray_menu_to",
+   "file": "src/ui/TrayController.cpp",
+   "line": 195,
+   "text": ". Open the tray menu to review.",
+   "occurrence": 1,
+   "category": "user",
+   "english": ". Open the tray menu to review.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: activity names/title/status: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.acquiring",
+   "file": "src/ui/TrayController.cpp",
+   "line": 223,
+   "text": "acquiring",
+   "occurrence": 1,
+   "category": "user",
+   "english": "acquiring",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: state ids",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.preparing",
+   "file": "src/ui/TrayController.cpp",
+   "line": 223,
+   "text": "preparing",
+   "occurrence": 3,
+   "category": "user",
+   "english": "preparing",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "hand: state ids"
+  },
+  {
+   "id": "tray.tray_controller.queued",
+   "file": "src/ui/TrayController.cpp",
+   "line": 223,
+   "text": "queued",
+   "occurrence": 2,
+   "category": "user",
+   "english": "queued",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: state ids",
+   "count": 2
+  },
+  {
+   "id": "tray.tray_controller.finalizing",
+   "file": "src/ui/TrayController.cpp",
+   "line": 227,
+   "text": "finalizing",
+   "occurrence": 3,
+   "category": "user",
+   "english": "finalizing",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "hand: state ids"
+  },
+  {
+   "id": "tray.tray_controller.preparing",
+   "file": "src/ui/TrayController.cpp",
+   "line": 227,
+   "text": "preparing",
+   "occurrence": 4,
+   "category": "user",
+   "english": "preparing",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "hand: state ids"
+  },
+  {
+   "id": "tray.tray_controller.uploading",
+   "file": "src/ui/TrayController.cpp",
+   "line": 227,
+   "text": "uploading",
+   "occurrence": 6,
+   "category": "user",
+   "english": "uploading",
+   "params": [],
+   "flags": [],
+   "count": 11,
+   "refuse": "hand: state ids"
+  },
+  {
+   "id": "tray.tray_controller.uploading",
+   "file": "src/ui/TrayController.cpp",
+   "line": 228,
+   "text": "uploading",
+   "occurrence": 7,
+   "category": "user",
+   "english": "uploading",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: state ids",
+   "count": 11
+  },
+  {
+   "id": "tray.tray_controller.image_copied_to_the_clipboard",
+   "file": "src/ui/TrayController.cpp",
+   "line": 392,
+   "text": "Image copied to the clipboard (%1 × %2 px)",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Image copied to the clipboard (%{width} × %{height} px)",
+   "params": [
+    {
+     "name": "width",
+     "type": "string",
+     "expr": "record[\"width\"].toInt()",
+     "qt": "%1"
+    },
+    {
+     "name": "height",
+     "type": "string",
+     "expr": "record[\"height\"].toInt()",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.uploading",
+   "file": "src/ui/TrayController.cpp",
+   "line": 485,
+   "text": "uploading",
+   "occurrence": 8,
+   "category": "user",
+   "english": "uploading",
+   "params": [],
+   "flags": [],
+   "count": 11,
+   "refuse": "hand: status ids"
+  },
+  {
+   "id": "tray.tray_controller.album_link_copied",
+   "file": "src/ui/TrayController.cpp",
+   "line": 509,
+   "text": "Album link copied",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Album link copied",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.encrypted_album_link_copied",
+   "file": "src/ui/TrayController.cpp",
+   "line": 509,
+   "text": "Encrypted album link copied",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Encrypted album link copied",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.upload_complete",
+   "file": "src/ui/TrayController.cpp",
+   "line": 509,
+   "text": "Upload complete",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Upload complete",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.uploaded_of_selected_files_uploaded",
+   "file": "src/ui/TrayController.cpp",
+   "line": 513,
+   "text": "%1 of %2 files uploaded",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{uploaded} of %{selected} files uploaded",
+   "params": [
+    {
+     "name": "uploaded",
+     "type": "string",
+     "expr": "uploaded",
+     "qt": "%1"
+    },
+    {
+     "name": "selected",
+     "type": "string",
+     "expr": "request[\"selected\"].toInt()",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "glued",
+    "new",
+    "plural",
+    "plural-candidate"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.selected",
+   "file": "src/ui/TrayController.cpp",
+   "line": 513,
+   "text": "selected",
+   "occurrence": 1,
+   "category": "user",
+   "english": "selected",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 5
+  },
+  {
+   "id": "tray.tray_controller.encrypted_link_copied",
+   "file": "src/ui/TrayController.cpp",
+   "line": 515,
+   "text": "Encrypted link copied",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Encrypted link copied",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.encrypted_links_copied",
+   "file": "src/ui/TrayController.cpp",
+   "line": 515,
+   "text": "Encrypted links copied",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Encrypted links copied",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.saved_locally",
+   "file": "src/ui/TrayController.cpp",
+   "line": 515,
+   "text": "Saved locally",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Saved locally",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 2
+  },
+  {
+   "id": "tray.tray_controller.upload_complete",
+   "file": "src/ui/TrayController.cpp",
+   "line": 515,
+   "text": "Upload complete",
+   "occurrence": 3,
+   "category": "user",
+   "english": "Upload complete",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.local_save_failed",
+   "file": "src/ui/TrayController.cpp",
+   "line": 516,
+   "text": "Local save failed",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Local save failed",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.finished_with_errors",
+   "file": "src/ui/TrayController.cpp",
+   "line": 517,
+   "text": "Finished with errors",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Finished with errors",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.links",
+   "file": "src/ui/TrayController.cpp",
+   "line": 533,
+   "text": "links",
+   "occurrence": 1,
+   "category": "user",
+   "english": "links",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: glued notices: hand",
+   "count": 6
+  },
+  {
+   "id": "tray.tray_controller.links",
+   "file": "src/ui/TrayController.cpp",
+   "line": 533,
+   "text": "links",
+   "occurrence": 2,
+   "category": "user",
+   "english": "links",
+   "params": [],
+   "flags": [],
+   "count": 6,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.one_at_a_time",
+   "file": "src/ui/TrayController.cpp",
+   "line": 535,
+   "text": " one at a time",
+   "occurrence": 1,
+   "category": "user",
+   "english": " one at a time",
+   "params": [],
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.copied_as_html",
+   "file": "src/ui/TrayController.cpp",
+   "line": 540,
+   "text": "copied as HTML",
+   "occurrence": 1,
+   "category": "user",
+   "english": "copied as HTML",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.copied_as_markdown",
+   "file": "src/ui/TrayController.cpp",
+   "line": 540,
+   "text": "copied as Markdown",
+   "occurrence": 1,
+   "category": "user",
+   "english": "copied as Markdown",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.copied_to_clipboard",
+   "file": "src/ui/TrayController.cpp",
+   "line": 540,
+   "text": "copied to clipboard",
+   "occurrence": 1,
+   "category": "user",
+   "english": "copied to clipboard",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.send_the_passphrase_separately",
+   "file": "src/ui/TrayController.cpp",
+   "line": 541,
+   "text": " Send the passphrase separately.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Send the passphrase separately.",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.each_link_was_copied_as",
+   "file": "src/ui/TrayController.cpp",
+   "line": 544,
+   "text": " Each link was copied as it finished; the clipboard has the last one.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Each link was copied as it finished; the clipboard has the last one.",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.copy_the_rest_from_history_2",
+   "file": "src/ui/TrayController.cpp",
+   "line": 547,
+   "text": "Copy the rest from History as plain links.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Copy the rest from History as plain links.",
+   "params": [],
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.copy_the_rest_from_history",
+   "file": "src/ui/TrayController.cpp",
+   "line": 547,
+   "text": "Copy the rest from History.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Copy the rest from History.",
+   "params": [],
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.use_copy_as_markdown_in",
+   "file": "src/ui/TrayController.cpp",
+   "line": 547,
+   "text": "Use Copy as Markdown in History for the rest.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Use Copy as Markdown in History for the rest.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.album_link_copied_to",
+   "file": "src/ui/TrayController.cpp",
+   "line": 550,
+   "text": "Album link %1.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Album link %{copied_to}.",
+   "params": [
+    {
+     "name": "copied_to",
+     "type": "string",
+     "expr": "copiedTo",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.encrypted_album_link_copied_to",
+   "file": "src/ui/TrayController.cpp",
+   "line": 550,
+   "text": "Encrypted album link %1.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Encrypted album link %{copied_to}.",
+   "params": [
+    {
+     "name": "copied_to",
+     "type": "string",
+     "expr": "copiedTo",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.links_encrypted_links_copied_to",
+   "file": "src/ui/TrayController.cpp",
+   "line": 551,
+   "text": "%1 encrypted links %2%3.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{links} encrypted links %{copied_to}%{value}.",
+   "params": [
+    {
+     "name": "links",
+     "type": "string",
+     "expr": "links",
+     "qt": "%1"
+    },
+    {
+     "name": "copied_to",
+     "type": "string",
+     "expr": "copiedTo",
+     "qt": "%2"
+    },
+    {
+     "name": "value",
+     "type": "string",
+     "expr": "QString()",
+     "qt": "%3"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.links_links_copied_to_value",
+   "file": "src/ui/TrayController.cpp",
+   "line": 551,
+   "text": "%1 links %2%3.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{links} links %{copied_to}%{value}.",
+   "params": [
+    {
+     "name": "links",
+     "type": "string",
+     "expr": "links",
+     "qt": "%1"
+    },
+    {
+     "name": "copied_to",
+     "type": "string",
+     "expr": "copiedTo",
+     "qt": "%2"
+    },
+    {
+     "name": "value",
+     "type": "string",
+     "expr": "QString()",
+     "qt": "%3"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.couldnt_copy_the_link",
+   "file": "src/ui/TrayController.cpp",
+   "line": 551,
+   "text": "Couldn't copy the link.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Couldn't copy the link.",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.couldnt_copy_the_links",
+   "file": "src/ui/TrayController.cpp",
+   "line": 551,
+   "text": "Couldn't copy the links.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Couldn't copy the links.",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.couldnt_copy_the_result",
+   "file": "src/ui/TrayController.cpp",
+   "line": 551,
+   "text": "Couldn't copy the result.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Couldn't copy the result.",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.encrypted_link_copied_to",
+   "file": "src/ui/TrayController.cpp",
+   "line": 551,
+   "text": "Encrypted link %1.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Encrypted link %{copied_to}.",
+   "params": [
+    {
+     "name": "copied_to",
+     "type": "string",
+     "expr": "copiedTo",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.link_copied_to",
+   "file": "src/ui/TrayController.cpp",
+   "line": 551,
+   "text": "Link %1.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Link %{copied_to}.",
+   "params": [
+    {
+     "name": "copied_to",
+     "type": "string",
+     "expr": "copiedTo",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.result_copied_to_clipboard",
+   "file": "src/ui/TrayController.cpp",
+   "line": 551,
+   "text": "Result copied to clipboard.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Result copied to clipboard.",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.copy_it_from_history",
+   "file": "src/ui/TrayController.cpp",
+   "line": 552,
+   "text": "Copy it from History.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Copy it from History.",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.copy_them_from_history",
+   "file": "src/ui/TrayController.cpp",
+   "line": 552,
+   "text": "Copy them from History.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Copy them from History.",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.link_copied_because_your_clipboard",
+   "file": "src/ui/TrayController.cpp",
+   "line": 552,
+   "text": "Link not copied because your clipboard changed. ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Link not copied because your clipboard changed. ",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.links_copied_because_your_clipboard",
+   "file": "src/ui/TrayController.cpp",
+   "line": 552,
+   "text": "Links not copied because your clipboard changed. ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Links not copied because your clipboard changed. ",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.result_copied_because_your_clipboard",
+   "file": "src/ui/TrayController.cpp",
+   "line": 552,
+   "text": "Result not copied because your clipboard changed. Copy it from History.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Result not copied because your clipboard changed. Copy it from History.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.use_copy_as_markdown_in_2",
+   "file": "src/ui/TrayController.cpp",
+   "line": 552,
+   "text": "Use Copy as Markdown in History.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Use Copy as Markdown in History.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 2
+  },
+  {
+   "id": "tray.tray_controller.use_copy_as_markdown_in_2",
+   "file": "src/ui/TrayController.cpp",
+   "line": 552,
+   "text": "Use Copy as Markdown in History.",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Use Copy as Markdown in History.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 2
+  },
+  {
+   "id": "tray.tray_controller.links_of_wanted_links_2",
+   "file": "src/ui/TrayController.cpp",
+   "line": 554,
+   "text": "%1 of %2 %3 %4%5. ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{links} of %{wanted} %{links_2} %{copied_to}%{one_at_atime}. ",
+   "params": [
+    {
+     "name": "links",
+     "type": "string",
+     "expr": "links",
+     "qt": "%1"
+    },
+    {
+     "name": "wanted",
+     "type": "string",
+     "expr": "wanted",
+     "qt": "%2"
+    },
+    {
+     "name": "links_2",
+     "type": "string",
+     "expr": "copiedEncrypted?QStringLiteral(\"encrypted links\"):QStringLiteral(\"links\")",
+     "qt": "%3"
+    },
+    {
+     "name": "copied_to",
+     "type": "string",
+     "expr": "copiedTo",
+     "qt": "%4"
+    },
+    {
+     "name": "one_at_atime",
+     "type": "string",
+     "expr": "oneAtATime",
+     "qt": "%5"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.encrypted_links",
+   "file": "src/ui/TrayController.cpp",
+   "line": 554,
+   "text": "encrypted links",
+   "occurrence": 1,
+   "category": "user",
+   "english": "encrypted links",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.links",
+   "file": "src/ui/TrayController.cpp",
+   "line": 554,
+   "text": "links",
+   "occurrence": 3,
+   "category": "user",
+   "english": "links",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: glued notices: hand",
+   "count": 6
+  },
+  {
+   "id": "tray.tray_controller.save_diagnostics_upload",
+   "file": "src/ui/TrayController.cpp",
+   "line": 574,
+   "text": "Save diagnostics for this upload",
+   "occurrence": 3,
+   "category": "user",
+   "english": "Save diagnostics for this upload",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.count_files",
+   "file": "src/ui/TrayController.cpp",
+   "line": 593,
+   "text": "%1 files",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{count} files",
+   "params": [
+    {
+     "name": "count",
+     "type": "int",
+     "expr": "count",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.n1_file",
+   "file": "src/ui/TrayController.cpp",
+   "line": 593,
+   "text": "1 file",
+   "occurrence": 1,
+   "category": "user",
+   "english": "1 file",
+   "params": [],
+   "flags": [
+    "new",
+    "plural"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.files",
+   "file": "src/ui/TrayController.cpp",
+   "line": 602,
+   "text": "files",
+   "occurrence": 1,
+   "category": "user",
+   "english": "files",
+   "params": [],
+   "flags": [
+    "council",
+    "glued",
+    "plural"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 2
+  },
+  {
+   "id": "tray.tray_controller.links",
+   "file": "src/ui/TrayController.cpp",
+   "line": 633,
+   "text": "links",
+   "occurrence": 4,
+   "category": "user",
+   "english": "links",
+   "params": [],
+   "flags": [],
+   "count": 6,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.links",
+   "file": "src/ui/TrayController.cpp",
+   "line": 634,
+   "text": "links",
+   "occurrence": 5,
+   "category": "user",
+   "english": "links",
+   "params": [],
+   "flags": [],
+   "count": 6,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.links",
+   "file": "src/ui/TrayController.cpp",
+   "line": 654,
+   "text": "links",
+   "occurrence": 6,
+   "category": "user",
+   "english": "links",
+   "params": [],
+   "flags": [],
+   "count": 6,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.selected",
+   "file": "src/ui/TrayController.cpp",
+   "line": 660,
+   "text": "selected",
+   "occurrence": 2,
+   "category": "user",
+   "english": "selected",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "count": 5,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.selected",
+   "file": "src/ui/TrayController.cpp",
+   "line": 660,
+   "text": "selected",
+   "occurrence": 3,
+   "category": "user",
+   "english": "selected",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "count": 5,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.uploaded_to_label",
+   "file": "src/ui/TrayController.cpp",
+   "line": 665,
+   "text": "%1 to %2",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{uploaded} to %{label}",
+   "params": [
+    {
+     "name": "uploaded",
+     "type": "string",
+     "expr": "said[i].uploaded",
+     "qt": "%1"
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "said[i].label",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.uploaded_uploaded_to_label",
+   "file": "src/ui/TrayController.cpp",
+   "line": 665,
+   "text": "%1 uploaded to %2",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{uploaded} uploaded to %{label}",
+   "params": [
+    {
+     "name": "uploaded",
+     "type": "string",
+     "expr": "files(said[i].uploaded)",
+     "qt": "%1"
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "said[i].label",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.uploaded_of_uploaded_2_uploaded",
+   "file": "src/ui/TrayController.cpp",
+   "line": 671,
+   "text": "%1 of %2 uploaded",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{uploaded} of %{uploaded_2} uploaded",
+   "params": [
+    {
+     "name": "uploaded",
+     "type": "string",
+     "expr": "uploaded",
+     "qt": "%1"
+    },
+    {
+     "name": "uploaded_2",
+     "type": "string",
+     "expr": "qMax(leftOut.contains(\"selected\")?leftOut[\"selected\"].toInt():requested,uploaded)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.finished_with_errors",
+   "file": "src/ui/TrayController.cpp",
+   "line": 671,
+   "text": "Finished with errors",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Finished with errors",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.selected",
+   "file": "src/ui/TrayController.cpp",
+   "line": 671,
+   "text": "selected",
+   "occurrence": 4,
+   "category": "user",
+   "english": "selected",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 5
+  },
+  {
+   "id": "tray.tray_controller.selected",
+   "file": "src/ui/TrayController.cpp",
+   "line": 671,
+   "text": "selected",
+   "occurrence": 5,
+   "category": "user",
+   "english": "selected",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "count": 5,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.local_failed_local_copies_label",
+   "file": "src/ui/TrayController.cpp",
+   "line": 678,
+   "text": "%1 local copies for %2 couldn't be saved.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{local_failed} local copies for %{label} couldn't be saved.",
+   "params": [
+    {
+     "name": "local_failed",
+     "type": "string",
+     "expr": "part.localFailed",
+     "qt": "%1"
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "part.label",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.the_local_copy_label_couldnt",
+   "file": "src/ui/TrayController.cpp",
+   "line": 678,
+   "text": "The local copy for %1 couldn't be saved.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "The local copy for %{label} couldn't be saved.",
+   "params": [
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "part.label",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.uploaded_uploaded_to_label_2",
+   "file": "src/ui/TrayController.cpp",
+   "line": 681,
+   "text": "%1 uploaded to %2.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{uploaded} uploaded to %{label}.",
+   "params": [
+    {
+     "name": "uploaded",
+     "type": "string",
+     "expr": "files(part.uploaded)",
+     "qt": "%1"
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "part.label",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.link_problems_share_links_couldnt",
+   "file": "src/ui/TrayController.cpp",
+   "line": 682,
+   "text": "%1 share links couldn't be created or confirmed. Check them in History.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{link_problems} share links couldn't be created or confirmed. Check them in History.",
+   "params": [
+    {
+     "name": "link_problems",
+     "type": "string",
+     "expr": "part.linkProblems",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.its_share_link_couldnt_be",
+   "file": "src/ui/TrayController.cpp",
+   "line": 682,
+   "text": "Its share link couldn't be created or confirmed. Check it in History.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Its share link couldn't be created or confirmed. Check it in History.",
+   "params": [],
+   "flags": [
+    "new",
+    "plural"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.local_failed_local_copies_couldnt",
+   "file": "src/ui/TrayController.cpp",
+   "line": 683,
+   "text": "%1 local copies couldn't be saved.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{local_failed} local copies couldn't be saved.",
+   "params": [
+    {
+     "name": "local_failed",
+     "type": "string",
+     "expr": "part.localFailed",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.its_local_copy_couldnt_be",
+   "file": "src/ui/TrayController.cpp",
+   "line": 683,
+   "text": "Its local copy couldn't be saved.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Its local copy couldn't be saved.",
+   "params": [],
+   "flags": [
+    "new",
+    "plural"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.failed_couldnt_upload_to_label",
+   "file": "src/ui/TrayController.cpp",
+   "line": 691,
+   "text": "%1 couldn't upload to %2",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{failed} couldn't upload to %{label}",
+   "params": [
+    {
+     "name": "failed",
+     "type": "string",
+     "expr": "files(failing[i].failed)",
+     "qt": "%1"
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "failing[i].label",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 4
+  },
+  {
+   "id": "tray.tray_controller.failed_couldnt_upload_to_label",
+   "file": "src/ui/TrayController.cpp",
+   "line": 691,
+   "text": "%1 couldn't upload to %2",
+   "occurrence": 2,
+   "category": "user",
+   "english": "%{failed} couldn't upload to %{label}",
+   "params": [
+    {
+     "name": "failed",
+     "type": "string",
+     "expr": "failing[i].failed",
+     "qt": "%1"
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "failing[i].label",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 4
+  },
+  {
+   "id": "tray.tray_controller.failed_name_couldnt_upload_to",
+   "file": "src/ui/TrayController.cpp",
+   "line": 694,
+   "text": "%1 couldn't upload to %2",
+   "occurrence": 3,
+   "category": "user",
+   "english": "%{failed_name} couldn't upload to %{label}",
+   "params": [
+    {
+     "name": "failed_name",
+     "type": "string",
+     "expr": "part.failedName",
+     "qt": "%1"
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "part.label",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "count": 4,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.failed_couldnt_upload_to_label",
+   "file": "src/ui/TrayController.cpp",
+   "line": 694,
+   "text": "%1 couldn't upload to %2",
+   "occurrence": 4,
+   "category": "user",
+   "english": "%{failed} couldn't upload to %{label}",
+   "params": [
+    {
+     "name": "failed",
+     "type": "string",
+     "expr": "files(part.failed)",
+     "qt": "%1"
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "part.label",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "count": 4,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.upload_status_unknown_unknown_on",
+   "file": "src/ui/TrayController.cpp",
+   "line": 696,
+   "text": "Upload status unknown for %1 on %2. Check History before retrying.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Upload status unknown for %{unknown} on %{label}. Check History before retrying.",
+   "params": [
+    {
+     "name": "unknown",
+     "type": "string",
+     "expr": "part.unknown==1&&!part.unknownName.isEmpty()?part.unknownName:files(part.unknown)",
+     "qt": "%1"
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "part.label",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.the_upload_to_label_was",
+   "file": "src/ui/TrayController.cpp",
+   "line": 697,
+   "text": "The upload to %1 was interrupted.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "The upload to %{label} was interrupted.",
+   "params": [
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "part.label",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.cancelled_files_label_were_cancelled",
+   "file": "src/ui/TrayController.cpp",
+   "line": 699,
+   "text": "%1 files for %2 were cancelled.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{cancelled} files for %{label} were cancelled.",
+   "params": [
+    {
+     "name": "cancelled",
+     "type": "string",
+     "expr": "part.cancelled",
+     "qt": "%1"
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "part.label",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.n1_file_label_was_cancelled",
+   "file": "src/ui/TrayController.cpp",
+   "line": 699,
+   "text": "1 file for %1 was cancelled.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "1 file for %{label} was cancelled.",
+   "params": [
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "part.label",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.conflicts_files_label_werent_uploaded",
+   "file": "src/ui/TrayController.cpp",
+   "line": 700,
+   "text": "%1 files for %2 weren't uploaded because they share a name with another file in this upload.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{conflicts} files for %{label} weren't uploaded because they share a name with another file in this upload.",
+   "params": [
+    {
+     "name": "conflicts",
+     "type": "string",
+     "expr": "part.conflicts",
+     "qt": "%1"
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "part.label",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.n1_file_label_wasnt_uploaded",
+   "file": "src/ui/TrayController.cpp",
+   "line": 700,
+   "text": "1 file for %1 wasn't uploaded because another file in this upload has the same name.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "1 file for %{label} wasn't uploaded because another file in this upload has the same name.",
+   "params": [
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "part.label",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.skipped_files_label_were_skipped",
+   "file": "src/ui/TrayController.cpp",
+   "line": 701,
+   "text": "%1 files for %2 were skipped because their names already exist there.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{skipped} files for %{label} were skipped because their names already exist there.",
+   "params": [
+    {
+     "name": "skipped",
+     "type": "string",
+     "expr": "part.skipped",
+     "qt": "%1"
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "part.label",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.n1_file_label_was_skipped",
+   "file": "src/ui/TrayController.cpp",
+   "line": 701,
+   "text": "1 file for %1 was skipped because its name already exists there.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "1 file for %{label} was skipped because its name already exists there.",
+   "params": [
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "part.label",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.couldnt_save_the_unredacted_original",
+   "file": "src/ui/TrayController.cpp",
+   "line": 720,
+   "text": "Couldn't save the unredacted original locally.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Couldn't save the unredacted original locally.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.copied_to_clipboard_2",
+   "file": "src/ui/TrayController.cpp",
+   "line": 722,
+   "text": " and copied to clipboard.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " and copied to clipboard.",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.but_couldnt_copy_the_result",
+   "file": "src/ui/TrayController.cpp",
+   "line": 722,
+   "text": ", but couldn't copy the result.",
+   "occurrence": 1,
+   "category": "user",
+   "english": ", but couldn't copy the result.",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.but_copied_because_your_clipboard",
+   "file": "src/ui/TrayController.cpp",
+   "line": 722,
+   "text": ", but not copied because your clipboard changed. Copy it from History.",
+   "occurrence": 1,
+   "category": "user",
+   "english": ", but not copied because your clipboard changed. Copy it from History.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.saved_locally",
+   "file": "src/ui/TrayController.cpp",
+   "line": 722,
+   "text": "Saved locally",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Saved locally",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 2
+  },
+  {
+   "id": "tray.tray_controller.size_files_uploaded",
+   "file": "src/ui/TrayController.cpp",
+   "line": 723,
+   "text": "%1 files uploaded.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{size} files uploaded.",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "items.size()",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "plural",
+    "plural-candidate"
+   ],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.album_uploaded",
+   "file": "src/ui/TrayController.cpp",
+   "line": 723,
+   "text": "Album uploaded.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Album uploaded.",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.uploaded",
+   "file": "src/ui/TrayController.cpp",
+   "line": 723,
+   "text": "Uploaded.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Uploaded.",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.album_uploaded_to_to_because",
+   "file": "src/ui/TrayController.cpp",
+   "line": 727,
+   "text": "Album uploaded to %1 because %2 %3.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Album uploaded to %{to} because %{from} %{because}.",
+   "params": [
+    {
+     "name": "to",
+     "type": "string",
+     "expr": "to",
+     "qt": "%1"
+    },
+    {
+     "name": "from",
+     "type": "string",
+     "expr": "from",
+     "qt": "%2"
+    },
+    {
+     "name": "because",
+     "type": "string",
+     "expr": "because",
+     "qt": "%3"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.size_files_uploaded_to_to",
+   "file": "src/ui/TrayController.cpp",
+   "line": 728,
+   "text": "%1 files uploaded to %2 because %3 %4.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{size} files uploaded to %{to} because %{from} %{because}.",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "items.size()",
+     "qt": "%1"
+    },
+    {
+     "name": "to",
+     "type": "string",
+     "expr": "to",
+     "qt": "%2"
+    },
+    {
+     "name": "from",
+     "type": "string",
+     "expr": "from",
+     "qt": "%3"
+    },
+    {
+     "name": "because",
+     "type": "string",
+     "expr": "because",
+     "qt": "%4"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.doesnt_accept_them",
+   "file": "src/ui/TrayController.cpp",
+   "line": 728,
+   "text": "doesn't accept them",
+   "occurrence": 1,
+   "category": "user",
+   "english": "doesn't accept them",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.uploaded_to_to_because_from",
+   "file": "src/ui/TrayController.cpp",
+   "line": 729,
+   "text": "Uploaded to %1 because %2 %3.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Uploaded to %{to} because %{from} %{because}.",
+   "params": [
+    {
+     "name": "to",
+     "type": "string",
+     "expr": "to",
+     "qt": "%1"
+    },
+    {
+     "name": "from",
+     "type": "string",
+     "expr": "from",
+     "qt": "%2"
+    },
+    {
+     "name": "because",
+     "type": "string",
+     "expr": "because",
+     "qt": "%3"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.saved_to",
+   "file": "src/ui/TrayController.cpp",
+   "line": 738,
+   "text": "Saved to ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Saved to ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.click_to_open_in_browser",
+   "file": "src/ui/TrayController.cpp",
+   "line": 741,
+   "text": "Click to open in browser.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Click to open in browser.",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.local_save_failed",
+   "file": "src/ui/TrayController.cpp",
+   "line": 759,
+   "text": "Local save failed",
+   "occurrence": 3,
+   "category": "user",
+   "english": "Local save failed",
+   "params": [],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 4
+  },
+  {
+   "id": "tray.tray_controller.upload_failed",
+   "file": "src/ui/TrayController.cpp",
+   "line": 759,
+   "text": "Upload failed",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Upload failed",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.upload_interrupted",
+   "file": "src/ui/TrayController.cpp",
+   "line": 759,
+   "text": "Upload interrupted",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Upload interrupted",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.share_links",
+   "file": "src/ui/TrayController.cpp",
+   "line": 771,
+   "text": "%1 share links ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%1 share links ",
+   "params": [],
+   "flags": [
+    "plural",
+    "plural-candidate"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.n1_share_link",
+   "file": "src/ui/TrayController.cpp",
+   "line": 771,
+   "text": "1 share link ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "1 share link ",
+   "params": [],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.the_share_link",
+   "file": "src/ui/TrayController.cpp",
+   "line": 771,
+   "text": "the share link ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "the share link ",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.couldnt_be_confirmed",
+   "file": "src/ui/TrayController.cpp",
+   "line": 772,
+   "text": "couldn't be confirmed",
+   "occurrence": 1,
+   "category": "user",
+   "english": "couldn't be confirmed",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.couldnt_be_created",
+   "file": "src/ui/TrayController.cpp",
+   "line": 772,
+   "text": "couldn't be created",
+   "occurrence": 1,
+   "category": "user",
+   "english": "couldn't be created",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.couldnt_be_created_confirmed",
+   "file": "src/ui/TrayController.cpp",
+   "line": 772,
+   "text": "couldn't be created or confirmed",
+   "occurrence": 1,
+   "category": "user",
+   "english": "couldn't be created or confirmed",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.create_share_link",
+   "file": "src/ui/TrayController.cpp",
+   "line": 776,
+   "text": "Create share link",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Create share link",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.finish_share_link",
+   "file": "src/ui/TrayController.cpp",
+   "line": 776,
+   "text": "Finish share link",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Finish share link",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.finish_share_links",
+   "file": "src/ui/TrayController.cpp",
+   "line": 776,
+   "text": "Finish share links",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Finish share links",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.inspect_link",
+   "file": "src/ui/TrayController.cpp",
+   "line": 776,
+   "text": "Inspect link",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Inspect link",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.retry_upload",
+   "file": "src/ui/TrayController.cpp",
+   "line": 776,
+   "text": "Retry upload",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Retry upload",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.in_history",
+   "file": "src/ui/TrayController.cpp",
+   "line": 777,
+   "text": " in History.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " in History.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.select",
+   "file": "src/ui/TrayController.cpp",
+   "line": 777,
+   "text": ". Select ",
+   "occurrence": 1,
+   "category": "user",
+   "english": ". Select ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.uploaded_files_uploaded_but",
+   "file": "src/ui/TrayController.cpp",
+   "line": 780,
+   "text": "%1 files uploaded, but ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{uploaded} files uploaded, but ",
+   "params": [
+    {
+     "name": "uploaded",
+     "type": "string",
+     "expr": "uploaded",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued",
+    "plural",
+    "plural-candidate"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.uploaded_but",
+   "file": "src/ui/TrayController.cpp",
+   "line": 780,
+   "text": "Uploaded, but ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Uploaded, but ",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.uploaded_failed",
+   "file": "src/ui/TrayController.cpp",
+   "line": 781,
+   "text": "%1 failed",
+   "occurrence": 2,
+   "category": "user",
+   "english": "%{uploaded} failed",
+   "params": [
+    {
+     "name": "uploaded",
+     "type": "int",
+     "expr": "items.size()-uploaded",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 2
+  },
+  {
+   "id": "tray.tray_controller.uploaded_of_size_files_uploaded",
+   "file": "src/ui/TrayController.cpp",
+   "line": 781,
+   "text": "%1 of %2 files uploaded. ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{uploaded} of %{size} files uploaded. ",
+   "params": [
+    {
+     "name": "uploaded",
+     "type": "string",
+     "expr": "uploaded",
+     "qt": "%1"
+    },
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "items.size()",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "glued",
+    "plural",
+    "plural-candidate"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.saved_locally_local_copies_were",
+   "file": "src/ui/TrayController.cpp",
+   "line": 783,
+   "text": " %1 local copies were saved.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " %{saved_locally} local copies were saved.",
+   "params": [
+    {
+     "name": "saved_locally",
+     "type": "string",
+     "expr": "savedLocally",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued",
+    "plural",
+    "plural-candidate"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.a_local_copy_was_saved",
+   "file": "src/ui/TrayController.cpp",
+   "line": 783,
+   "text": " A local copy was saved.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " A local copy was saved.",
+   "params": [],
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.click_to_open_in_browser_2",
+   "file": "src/ui/TrayController.cpp",
+   "line": 790,
+   "text": " Click to open in browser.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Click to open in browser.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.failed_uploads_size",
+   "file": "src/ui/TrayController.cpp",
+   "line": 846,
+   "text": "Failed uploads (%1)",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Failed uploads (%{size})",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "failedItems_.size()",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.uploading",
+   "file": "src/ui/TrayController.cpp",
+   "line": 849,
+   "text": "uploading",
+   "occurrence": 9,
+   "category": "user",
+   "english": "uploading",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: glued notices: hand",
+   "count": 11
+  },
+  {
+   "id": "tray.tray_controller.preparing_upload",
+   "file": "src/ui/TrayController.cpp",
+   "line": 853,
+   "text": "Preparing upload…",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Preparing upload…",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.uploading_files_files_2",
+   "file": "src/ui/TrayController.cpp",
+   "line": 853,
+   "text": "Uploading %1 %2…",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Uploading %{files} %{files_2}…",
+   "params": [
+    {
+     "name": "files",
+     "type": "string",
+     "expr": "files",
+     "qt": "%1"
+    },
+    {
+     "name": "files_2",
+     "type": "string",
+     "expr": "files==1?\"file\":\"files\"",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "council",
+    "glued",
+    "plural"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.file",
+   "file": "src/ui/TrayController.cpp",
+   "line": 853,
+   "text": "file",
+   "occurrence": 1,
+   "category": "user",
+   "english": "file",
+   "params": [],
+   "flags": [
+    "council",
+    "glued",
+    "plural"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.files",
+   "file": "src/ui/TrayController.cpp",
+   "line": 853,
+   "text": "files",
+   "occurrence": 2,
+   "category": "user",
+   "english": "files",
+   "params": [],
+   "flags": [
+    "council",
+    "glued",
+    "plural"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 2
+  },
+  {
+   "id": "tray.tray_controller.id_other_uploads_link",
+   "file": "src/ui/TrayController.cpp",
+   "line": 870,
+   "text": "%1 · other uploads: %2",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{id} · other uploads: %{link}",
+   "params": [
+    {
+     "name": "id",
+     "type": "string",
+     "expr": "name(id)",
+     "qt": "%1"
+    },
+    {
+     "name": "link",
+     "type": "string",
+     "expr": "name(link)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.id_phrase_only",
+   "file": "src/ui/TrayController.cpp",
+   "line": 870,
+   "text": "%1: %2 only",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{id}: %{phrase} only",
+   "params": [
+    {
+     "name": "id",
+     "type": "string",
+     "expr": "name(id)",
+     "qt": "%1"
+    },
+    {
+     "name": "phrase",
+     "type": "string",
+     "expr": "phrase",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.phrase_only",
+   "file": "src/ui/TrayController.cpp",
+   "line": 871,
+   "text": "%1 only",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{phrase} only",
+   "params": [
+    {
+     "name": "phrase",
+     "type": "string",
+     "expr": "phrase",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.other_uploads_link",
+   "file": "src/ui/TrayController.cpp",
+   "line": 871,
+   "text": "Other uploads: %1",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Other uploads: %{link}",
+   "params": [
+    {
+     "name": "link",
+     "type": "string",
+     "expr": "name(link)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.uploading",
+   "file": "src/ui/TrayController.cpp",
+   "line": 918,
+   "text": "uploading",
+   "occurrence": 10,
+   "category": "user",
+   "english": "uploading",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 11
+  },
+  {
+   "id": "tray.tray_controller.uploading",
+   "file": "src/ui/TrayController.cpp",
+   "line": 918,
+   "text": "uploading",
+   "occurrence": 11,
+   "category": "user",
+   "english": "uploading",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 11
+  },
+  {
+   "id": "tray.tray_controller.failed_uploads",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1002,
+   "text": "Failed uploads",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Failed uploads",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "selfparse: code reads this text; replace that with codes or state first",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.click_to_show_it",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1337,
+   "text": " Click to show it.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Click to show it.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.click_to_restart_it",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1344,
+   "text": " Click to restart it.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Click to restart it.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.update",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1393,
+   "text": "Update: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Update: ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.is_available_download_it_in",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1400,
+   "text": " is available. Download it in Settings → General → Updates.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " is available. Download it in Settings → General → Updates.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.update_available",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1400,
+   "text": "Update available",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Update available",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.desktop_setup",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1404,
+   "text": "Desktop setup",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Desktop setup",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.action_failed",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1414,
+   "text": "Action failed",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Action failed",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.diagnostics_saved",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1435,
+   "text": "Diagnostics not saved",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Diagnostics not saved",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.nothing_was_uploaded",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1442,
+   "text": " Nothing was uploaded.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Nothing was uploaded.",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.uploaded_to",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1444,
+   "text": " Uploaded to ",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Uploaded to ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 2
+  },
+  {
+   "id": "tray.tray_controller.link_copied",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1444,
+   "text": ". Link copied.",
+   "occurrence": 1,
+   "category": "user",
+   "english": ". Link copied.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.no_link_available",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1445,
+   "text": " (no link available).",
+   "occurrence": 1,
+   "category": "user",
+   "english": " (no link available).",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.uploaded_to",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1445,
+   "text": " Uploaded to ",
+   "occurrence": 2,
+   "category": "user",
+   "english": " Uploaded to ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 2
+  },
+  {
+   "id": "tray.tray_controller.uploaded_2",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1446,
+   "text": " Not uploaded",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Not uploaded",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.in",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1447,
+   "text": ") in ",
+   "occurrence": 1,
+   "category": "user",
+   "english": ") in ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.diagnostics_saved_2",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1447,
+   "text": "Diagnostics saved",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Diagnostics saved",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.added_upload_with_put_gd",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1457,
+   "text": "Added \"Upload with put.gd\" and \"Upload encrypted with put.gd\" to your file manager's right-click menu.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Added \"Upload with put.gd\" and \"Upload encrypted with put.gd\" to your file manager's right-click menu.",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.added_put_gds_upload_entries",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1461,
+   "text": "Added put.gd's upload entries to your right-click menu. Restart %1 if they're missing (closes its open windows).",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Added put.gd's upload entries to your right-click menu. Restart %{restartable} if they're missing (closes its open windows).",
+   "params": [
+    {
+     "name": "restartable",
+     "type": "string",
+     "expr": "fileManagerName(restartable.first())",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.restart",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1466,
+   "text": "Restart ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Restart ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: glued notices: hand",
+   "count": 1
+  },
+  {
+   "id": "tray.tray_controller.a_capture_needs_review_before",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1484,
+   "text": "A capture needs review before it uploads.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "A capture needs review before it uploads.",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.show",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1487,
+   "text": "Show",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Show",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.show_in_folder_failed",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1506,
+   "text": "Show in folder failed",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Show in folder failed",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.show_in_folder_takes_the",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1511,
+   "text": "Show in folder takes the absolute path of a saved put.gd diagnostics package",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Show in folder takes the absolute path of a saved put.gd diagnostics package",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.couldnt_find_the_diagnostics_package",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1512,
+   "text": "Couldn't find the diagnostics package.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Couldn't find the diagnostics package.",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_controller.show_in_folder_is_supported",
+   "file": "src/ui/TrayController.cpp",
+   "line": 1518,
+   "text": "Show in folder is not supported on this platform",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Show in folder is not supported on this platform",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: glued notices: hand"
+  },
+  {
+   "id": "tray.tray_menu.ready",
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 108,
+   "text": "ready",
+   "occurrence": 1,
+   "category": "user",
+   "english": "ready",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "hand: phase ids, not prose"
+  },
+  {
+   "id": "tray.tray_menu.paused",
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 109,
+   "text": "paused",
+   "occurrence": 1,
+   "category": "user",
+   "english": "paused",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "hand: phase ids, not prose"
+  }
+ ]
+}
