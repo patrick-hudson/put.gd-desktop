@@ -1,3 +1,21 @@
+# Kept helper between operations (2026-12-08, helper unchanged)
+
+The application now keeps a session's helper for 90 seconds after its last
+operation (`ProtonProvider::KeptHelperMs`, boot clock) instead of ending it, and
+the next action re-warms it with a 2.5-second bound (`KeptWarmMs`); with the
+sensitive text check on, an upload to Proton Drive is warmed when it is invoked,
+not at enqueue. Only C++ changed: the helper stays `148d4c62…` and no gate
+reopens. See "the session" in [README.md](README.md).
+
+Tested on aurora-amd's `putgd-build` Toolbx (dev preset, SDK 1.11.945) with the
+synthetic peer, no live Proton: `proton_transport` (20 cases, 9 new and one
+restored from before #1422's cut), `proton_contract`, `operations_contract`
+(with a new case for the warm-up with the text check) and the full
+`ctest --preset dev`. The ten new transport rows and the text-check row failed
+on the previous code. The new transport cases passed 200 of 200 runs in a loop,
+30 of 30 sharing one CPU with a busy loop, and 20 of 20 with the test's process
+group stopped 80 ms of every 100 ms at `PUTGD_TEST_TIME_SCALE=3`.
+
 # Helper 148d4c62: native relink and P6 (#592, #2378)
 
 #2378 updated `@protontech/drive-sdk` to 0.25.0 and `ky` to 2.2.0, changing the

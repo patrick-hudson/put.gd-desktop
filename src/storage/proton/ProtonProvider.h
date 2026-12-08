@@ -14,11 +14,16 @@ public:
  bool reportsUploadProgress() const override {return true;}
  using SetupEvent=std::function<void(const QJsonObject&)>;
  static constexpr int MaximumRequestTimeoutMs=86400000;
+ // A session's helper nobody is registered to take is kept this long (boot clock, so time asleep
+ // counts) for the next action, which re-warms it and allows its answer this long.
+ static constexpr int KeptHelperMs=90000,KeptWarmMs=2500;
  static QJsonObject defaults();
  std::optional<int> retryRequestTimeout(const Destination&,const QJsonObject&) const override;
  ProtonProvider();
  ~ProtonProvider() override;
- void shutdown(){stopping_.store(true);}
+ void shutdown();
+ // Tests shorten the keep and re-warm times instead of waiting them out.
+ void setKeepTimesForTesting(int keptMs,int warmMs){keptHelperMs_=keptMs;keptWarmMs_=warmMs;}
  // Checks the bundled runtime's hash on a thread of its own, ahead of the first request,
  // which otherwise waits most of a second for it. Later calls do nothing.
  void prepare();
@@ -50,6 +55,12 @@ private:
  std::unique_ptr<Helper> start(const QString& reference,bool lines,int lockWaitMs,bool mayHash,const std::shared_ptr<std::atomic_bool>& cancelled,Error&);
  std::unique_ptr<Helper> takeStandby(const QString& reference);
  void retire(std::unique_ptr<Helper>);
+ // With the waiting helpers' mutex held, once no operation is registered for the account: its
+ // clean waiting helper is kept (the serial its expiry watches is returned); any other is handed
+ // back to be retired.
+ std::unique_ptr<Helper> keepLocked(const QString& reference,quint64& expiry);
+ // Retires a kept helper when its time is up, unless it was taken, re-warmed or the provider stops first.
+ void watch(const QString& reference,quint64 serial);
  // Helpers that wait for a request, until a request takes one. Sessions share it, to pass
  // their helper on when they end.
  struct Waiting;
@@ -66,5 +77,6 @@ private:
                  std::shared_ptr<std::atomic_bool>,SetupEvent,bool* outcomeUncertain,
                  std::function<void(const UploadProgress&)> progress);
  std::atomic_int active_{0};std::atomic_bool stopping_{false},prepared_{false};std::thread verifier_;
+ std::atomic_int keptHelperMs_{KeptHelperMs},keptWarmMs_{KeptWarmMs};
 };
 }

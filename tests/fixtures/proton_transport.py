@@ -9,7 +9,19 @@ if sys.argv[1:] == ['--session']:
     served = 0
     for line in sys.stdin.buffer:
         request, served = json.loads(line), served + 1
-        answer = {'status': 'absent', 'objectReference': {'pid': os.getpid(), 'served': served}, 'concurrencyToken': '', 'error': {}}
+        settings = request['destination']['settings']
+        reference = {'pid': os.getpid(), 'served': served}
+        if request['method'] == 'warm':
+            # A helper started ahead of its first request, or kept and re-warmed; the test finds it by this file.
+            with open(settings['pidFile'], 'w') as started:
+                started.write(str(os.getpid()))
+            if settings.get('fixture') != 'warm-silent':
+                print(json.dumps({'ok': True, 'result': {}}), flush=True)
+            continue
+        answer = {'status': 'absent', 'objectReference': reference, 'concurrencyToken': '', 'error': {}}
+        if request['method'] == 'upload':
+            answer = {'status': 'uploaded', 'error': {}, 'receipt': {'schemaVersion': 1, 'destination': request['destination'],
+                      'objectReference': reference, 'concurrencyToken': '', 'publicationId': request['publicationId'], 'directUrl': ''}}
         print(json.dumps({'ok': True, 'result': answer}), flush=True)
     sys.exit(0)
 request = json.loads(sys.stdin.buffer.readline())

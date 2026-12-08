@@ -131,16 +131,19 @@ The application holds one session around an operation's name check, upload and
 link for a destination, on that operation's thread, and holds the account lock
 for as long as the helper lives. It starts that helper when the action is
 invoked (`StorageProvider::anticipate`), with a `warm` request, so the sign-in
-overlaps choosing and capturing the content. Starting ahead never waits for the
+overlaps choosing and capturing the content; with the sensitive text check on it
+starts then too, because Encrypt can never be turned on for Proton Drive.
+Starting ahead never waits for the
 account lock or the runtime's hash; an Edit & upload starts nothing ahead. The
 next request for the account takes the waiting helper after reading the
 warm-up's answer; a warm-up that was refused, unclear or late ends that helper
-and the request starts its own. A helper nobody used ends when its action
+and the request starts its own. A helper started ahead that nobody used ends when its action
 does: it is left to finish what it is doing, since a helper killed during a
-session refresh loses the account. It asks a kept helper again only after a clean
+session refresh loses the account. It asks a session's helper again only after a clean
 answer (`ok:true` with an empty `result.error`) and only while the helper is
 running and silent; otherwise it ends that helper and starts another for the
-next request. History and setup actions use `--stdio`. After the warm-up, one
+next request. History and setup actions start a `--stdio` helper (History's use a
+kept helper instead when one waits; see below). After the warm-up, one
 64 KiB publish makes 8 requests: two for the name check, one for the upload and
 five for the link.
 
@@ -151,7 +154,23 @@ one that started the helper included, because either may get the account
 first. A session's helper, signed in and connected, passes to a registered
 operation when that session ends, in place of a new process and its sign-in. Only a helper that waits for its next request
 and has said nothing since its last clean answer is passed on; it keeps the
-account lock meanwhile, and ends when no registered operation is left to take it.
+account lock meanwhile.
+
+When no registered operation is left to take it, that helper is kept for the
+next action for 90 seconds (`KeptHelperMs`, on the boot clock, so a machine that
+slept past it finds it expired), still holding the account lock and its
+connection. The next action invoked for the account writes it a `warm` request:
+that answer is its health check and overlaps the capture, and it is allowed 2.5
+seconds (`KeptWarmMs`) instead of a fresh helper's 30. A kept helper whose
+warm-up is late, refused or unclear, or that has ended, is replaced exactly as a
+helper started ahead is; while an action is registered for the account its
+expiry waits, and it is kept again when the last one ends without taking it.
+History's requests, which have no session, use a kept helper as it is and it
+ends with them; account setup ends it first. When its time is up it is retired
+like a helper nobody used, and quitting ends it. Another process asking for the
+same account within that time (a second resident, `proton_latency_probe`) waits
+two seconds for the lock and gets `proton_account_busy`. `diagnostics()` reports
+the number of kept helpers as `keptHelpers`.
 
 The application checks the bundled runtime's SHA-512 before it starts a helper.
 Hashing the 110 MB file takes most of a second, so one verdict stands while the
