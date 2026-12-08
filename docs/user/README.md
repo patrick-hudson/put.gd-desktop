@@ -8,7 +8,7 @@ Everyday use of the app, its failures and its storage destinations.
 - Exit 0 from `putgd-cli` does not mean an accepted upload finished; inspect the operation ID.
 - The S3 adapter never changes ACL selection, bucket policy, ownership, retention, versioning or DNS.
 - S3 requests verify HTTPS certificates. Plain HTTP is accepted only for a literal loopback address.
-- Backblaze B2 uses B2's native API, because B2's S3-compatible API has no conditional writes.
+- Backblaze B2 has its own destination on B2's native API; B2's S3-compatible API also works as an S3 destination.
 - Google Cloud Storage uses the native GCS JSON API with OAuth2 Service Account JWT authentication, generation-guarded writes and deletion, and local V4 Signed URLs; the Service Account JSON key stays in the credential store and never enters settings, logs, or diagnostics.
 - Dropbox uses public-client browser OAuth2 with PKCE (no app secret) inside `putgd-dropbox-worker`, targeting put.gd's App folder (`/Apps/put.gd`) in official builds (or your own App folder application when supplying a custom App key); custom App keys and OAuth tokens stay in the credential store and never enter settings, history, logs, or diagnostics.
 - Google Drive uses browser OAuth2 with PKCE and the non-sensitive `drive.file` scope inside `putgd-gdrive-worker`; OAuth client JSON and tokens stay in the credential store and never enter settings, history, logs, or diagnostics.

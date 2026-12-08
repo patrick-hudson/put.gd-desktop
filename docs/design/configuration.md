@@ -368,10 +368,10 @@ Null derives an object URL from endpoint/bucket/addressing. `addressing` is path
 virtual or auto; virtual rejects dotted buckets and literal IP endpoints, and auto
 uses virtual only for an AWS host with an undotted bucket. Path mode is required for
 the development dotted bucket. Validation performs no network or secret-store IO.
-For S3-compatible services, the endpoint must support conditional writes. An `s3`
-profile whose endpoint host is an R2 account endpoint signs with `auto` whatever
-`region` holds; new R2 destinations use the `cloudflare-r2` provider below. Backblaze B2's S3 API lacks conditional writes,
-so Test connection fails there; use the `backblaze-b2` provider instead. See
+An `s3` profile whose endpoint host is an R2 account endpoint signs with `auto` whatever
+`region` holds; new R2 destinations use the `cloudflare-r2` provider below. An endpoint
+that refuses conditional writes (a 501 `NotImplemented` whose message contains "header you provided"), such as Backblaze B2's S3 API, works: put.gd
+checks the condition with a HEAD and sends the request without it (#2398). See
 [S3-compatible services](../user/s3.md#s3-compatible-services).
 
 `backblaze-b2` profiles (#282) hold exactly `apiUrl`, `bucket`, `objectPrefix`,
