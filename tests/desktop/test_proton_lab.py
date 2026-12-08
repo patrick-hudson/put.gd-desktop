@@ -763,6 +763,56 @@ def _context(value):
     return contextlib.nullcontext(value)
 
 
+class LinkSweep(LendTest):
+    """The stale-link sweep (#2412). What it keeps must never hold a link, and a sweep that could not
+    read the whole account must never pass for a clean one."""
+
+    def setUp(self):
+        super().setUp()
+        self.tree = Path(self.layout.root) / 'helper-source'
+        (self.tree / Path(proton.BUN).parent).mkdir(parents=True)
+        (self.tree / 'account.ts').write_text('')
+        (self.tree / proton.BUN).write_text('')
+        locks = mock.patch.object(proton, 'ACCOUNT_LOCKS', Path(self.layout.root) / 'account-locks')
+        locks.start()
+        self.addCleanup(locks.stop)
+        self.requests = []
+
+    def sweep(self, reply, revoke=True):
+        def run(command, cwd, input, **options):
+            self.requests.append(json.loads(input))
+            # While the sweep runs it holds the application's account lock.
+            self.assertEqual(len(list(proton.ACCOUNT_LOCKS.glob('*.lock'))), 1)
+            return subprocess.CompletedProcess(command, 0, json.dumps(reply) + '\n', 'stack trace text')
+        return proton.sweep_links(self.layout, 'local_sweeper', 'sweeper', str(self.tree), revoke=revoke,
+                                  clock=self.clock, heartbeat=False, run=run)
+
+    def test_the_record_keeps_names_folders_and_states_but_never_a_link(self):
+        link = {'name': 'row1.png', 'folder': 'putgd-lab-m74-check', 'created': '2026-10-01T00:00:00.000Z',
+                'ageHours': 500.0, 'revoke': 'revoked', 'url': 'https://drive.proton.me/urls/SYNTHETIC#fragment',
+                'uid': 'synthetic-node-uid', 'expires': '2027-01-01T00:00:00.000Z'}
+        record = self.sweep({'ok': True, 'complete': True, 'sharedNodes': 1, 'unreadable': 0, 'publicLinks': 1,
+                             'revoked': 1, 'keptYoung': 0, 'failed': 0, 'links': [link]})
+        self.assertEqual(record['links'], [{key: link[key] for key in ('name', 'folder', 'created', 'ageHours', 'revoke')}])
+        text = self.layout.registry.read_text()
+        self.assertNotIn('https://', text)
+        self.assertNotIn('synthetic-node-uid', text)
+        self.assertEqual(self.requests, [{'reference': 'putgd/proton/lab-d69', 'olderThanHours': proton.LINK_AGE_HOURS,
+                                          'revoke': True}])
+        self.assertEqual(list(proton.ACCOUNT_LOCKS.iterdir()), [])
+        self.assertEqual([path.name for path in self.tree.iterdir()], ['account.ts', 'node_modules'])
+        self.assertEqual(self.lock().status()['state'], 'free')
+        self.assertFalse(proton.sweep_due(proton.read_registry(self.layout), self.clock))
+
+    def test_an_incomplete_or_list_only_sweep_is_not_a_clean_one(self):
+        with self.assertRaises(proton.LabFailure):
+            self.sweep({'ok': True, 'complete': False, 'unreadable': 2, 'publicLinks': 0, 'failed': 0, 'links': []})
+        self.assertTrue(proton.sweep_due(proton.read_registry(self.layout), self.clock))
+        self.assertEqual(self.lock().status()['state'], 'free')
+        self.sweep({'ok': True, 'complete': True, 'publicLinks': 0, 'failed': 0, 'links': []}, revoke=False)
+        self.assertTrue(proton.sweep_due(proton.read_registry(self.layout), self.clock))
+
+
 class CommandLine(LendTest):
     def test_lend_takes_its_options_anywhere_and_the_test_command_after_the_separator(self):
         seen = {}

@@ -352,7 +352,10 @@ def _region_upload(ctx):
                 finally:
                     ctx.profile['windows'] = previous
     finally:
-        if detail and owned and not cleaned and detail.get('uploadStatus') == 'uploaded':
+        # A Proton link is made with the upload, so an uploaded row whose ownership check failed still has
+        # one; it is this operation's own row, so its revoke is still exact (#2412). What no revoke
+        # reaches (driver killed, guest lost) keeps the marker, and proton_lab.py sweep-links revokes it.
+        if detail and (owned or ctx.destination == 'proton') and not cleaned and detail.get('uploadStatus') == 'uploaded':
             failed = sys.exc_info()[0] is not None
             try:
                 with _step(ctx, where+'History delete after a failure'):
