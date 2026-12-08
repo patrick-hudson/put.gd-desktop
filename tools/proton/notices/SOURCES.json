@@ -19,16 +19,13 @@
     "bunOfflineSourceReplayVerified": true,
     "openpgpPreferredJsExactRebuildVerified": true,
     "openpgpModifiedCompiledRoundtripVerified": true,
-    "nativeBunRelinkVerified": false,
+    "nativeBunRelinkVerified": true,
     "argon2WasmRebuildVerified": true,
-    "finalPackageAcceptanceVerified": false,
-    "nativeCompiledHelperSourceSelectionVerified": false,
+    "finalPackageAcceptanceVerified": true,
+    "nativeCompiledHelperSourceSelectionVerified": true,
     "argon2ModifiedCompiledCryptoVerified": true
   },
-  "openGates": [
-    "Fresh Bun 1.4.5 native modification/relink verification for this helper (148d4c6234bb); the retained receipt describes helper 6ad0fbc08dcf",
-    "Fresh final-helper desktop functional/resource and actual package acceptance (P6) for this helper (148d4c6234bb); the retained receipt describes helper 6ad0fbc08dcf"
-  ],
+  "openGates": [],
   "artifacts": [
     {
       "filename": "putgd-proton-build-controls.tar.gz",
@@ -178,9 +175,9 @@
     "preferredRustSourceClaimed": false
   },
   "nativeRelinkProof": {
-    "helperSha256": "6ad0fbc08dcf81f374826adeffd028dbde9ef3bd33edbcee584fd756614dad4b",
+    "helperSha256": "148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b",
     "sourcePins": {
-      "sdk": "8a44654aece1609f0f7218be51c205103945abd8",
+      "sdk": "792634361d6f8c5f0f7b7bd83b28bd7ddde459a0",
       "crypto": "68b93b7d2cadd043cd08203710af382706ed1458",
       "openpgp": "36198c3369ab8d4a02d70372d62f1aa8bc247dcb",
       "bun": "a7733435cf40429e3b35c36072769df2052b80f1",
@@ -188,20 +185,20 @@
       "tinycc": "05f0fafaa3be31e31d7b4b5c17dc60f62c991171",
       "argon2id": "6fc76bcf69fbe07b5ec532a7912772d28f1ea43a"
     },
-    "receipt": "tools/proton/native_relink/evidence/native-proof-6ad0fbc0.json",
-    "receiptSha256": "8a5bca748dea7144d1f11f8db84834e71de31628278ed3cc1c8405e9c29612dd",
-    "nativeBunSha256": "9c5916e6169e063e2193f33d94d87175b2ff4c27528ea9e862023e37bfed3e4f",
-    "proofHelperSha256": "ce88762210a98a3947101b4b089e5c3552fd14d012c992e8f45a2e9a267099f3",
-    "scope": "Historical Bun 1.4.5 native relink proof for helper 6ad0fbc0 (SDK 0.23.0). Does not transfer to helper 148d4c62 (SDK 0.25.0)."
+    "receipt": "tools/proton/native_relink/evidence/native-proof-148d4c62.json",
+    "receiptSha256": "7a8215239236c384ecc70203204c6d75a9f51c0b29c8c6d465a797d20f0b86e5",
+    "nativeBunSha256": "7a0648ba5d6f078aa5bf1949e4a76cd799f40dd6f942e93f109eaeba5b6e2f4c",
+    "proofHelperSha256": "a222f3c17d0448fd23ca92c9638664bf3eeda9f1279d48140130b51f23ae0711",
+    "scope": "Fresh Aurora Toolbx source build of Bun 1.4.5 with Bun Rust, JavaScriptCore and TinyCC markers from the published packet, and current-overlay helper relink (SDK 0.25.0 / ky 2.2.0). Native byte identity is not claimed. Retained archive verified by full readback."
   },
   "desktopResourceAcceptance": {
-    "helperSha256": "6ad0fbc08dcf81f374826adeffd028dbde9ef3bd33edbcee584fd756614dad4b",
+    "helperSha256": "148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b",
     "status": "passed",
-    "receipt": "tools/proton/native_relink/evidence/desktop-resource-6ad0fbc0.json",
-    "receiptSha256": "00db1f631bc386222ce8e43f961bb99d35e679f37afb86b964764b481b1ca1b9",
+    "receipt": "tools/proton/native_relink/evidence/desktop-resource-148d4c62.json",
+    "receiptSha256": "47983a1a39925e0162db1be1583ab611367051cd9492bab058195e3a1e4cb423",
     "historicalProofTransferred": false,
     "sourcePins": {
-      "sdk": "8a44654aece1609f0f7218be51c205103945abd8",
+      "sdk": "792634361d6f8c5f0f7b7bd83b28bd7ddde459a0",
       "crypto": "68b93b7d2cadd043cd08203710af382706ed1458",
       "openpgp": "36198c3369ab8d4a02d70372d62f1aa8bc247dcb",
       "bun": "a7733435cf40429e3b35c36072769df2052b80f1",
@@ -209,6 +206,6 @@
       "tinycc": "05f0fafaa3be31e31d7b4b5c17dc60f62c991171",
       "argon2id": "6fc76bcf69fbe07b5ec532a7912772d28f1ea43a"
     },
-    "scope": "Historical P6 acceptance for helper 6ad0fbc0 (SDK 0.23.0). Does not transfer to helper 148d4c62 (SDK 0.25.0)."
+    "scope": "Current-helper nightly push-CI packages of 2ab2b9353 (CI run 47963845080, not a published nightly): installed-package functional including a link password saved in each desktop keychain, region-helper lifetime, normal UI exit plus 180-second-settle and two quiet >=300-second windows on each physical Cinnamon/GNOME/KDE desktop; seven installer Proton audits."
   }
 }

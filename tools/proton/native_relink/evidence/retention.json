@@ -3,20 +3,20 @@
   "host": "aurora-amd",
   "environment": "putgd-build Toolbx",
   "policy": "Only the archive behind the current native relink receipt (SOURCES.json nativeRelinkProof) is kept on the builder (#1504). Superseded archives are retired and deleted from the builder; their committed receipts stay.",
-  "archive": "/var/home/patrick/archives/proton-native-relink-2317/native-proof-6ad0fbc0-complete.tar.gz",
-  "bytes": 3764119753,
-  "sha256": "11eb2b2222b53afdf9d5b957c534cabcd6cbe72e6edebb150b6abf69c1677526",
-  "restoreIndex": "/var/home/patrick/archives/proton-native-relink-2317/restore-index.json",
-  "restoreIndexSha256": "28ed8be4cf4b9dec7ddb216c62d2c13371fc2492263eeae3a3c9a231404dfdfd",
-  "memberCount": 83,
+  "archive": "/var/home/patrick/archives/proton-native-relink-148d/native-proof-148d4c62-complete.tar.gz",
+  "bytes": 3764296312,
+  "sha256": "4a9020a6701ec9257420626b7669174f917c43841e386e4b385db220cd3b3fce",
+  "restoreIndex": "/var/home/patrick/archives/proton-native-relink-148d/restore-index.json",
+  "restoreIndexSha256": "5f2b0c591b0706b484d2b3bb972c86fb5588f62c27b1037fb20d7cede48105a7",
+  "memberCount": 84,
   "verifiedReadback": true,
   "executablesRetained": true,
   "sourcePacketsRetained": true,
   "selfContained": true,
-  "receipt": "tools/proton/native_relink/evidence/native-proof-6ad0fbc0.json",
-  "helperSha256": "6ad0fbc08dcf81f374826adeffd028dbde9ef3bd33edbcee584fd756614dad4b",
-  "nativeBunSha256": "9c5916e6169e063e2193f33d94d87175b2ff4c27528ea9e862023e37bfed3e4f",
-  "recordedUtc": "2026-12-03T21:36:40.110285+00:00",
+  "receipt": "tools/proton/native_relink/evidence/native-proof-148d4c62.json",
+  "helperSha256": "148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b",
+  "nativeBunSha256": "7a0648ba5d6f078aa5bf1949e4a76cd799f40dd6f942e93f109eaeba5b6e2f4c",
+  "recordedUtc": "2026-12-08T02:55:37.137841+00:00",
   "notRetained": [
     {
       "directory": "/var/home/patrick/archives/proton-native-relink-1399",
@@ -40,7 +40,7 @@
       ],
       "retained": false,
       "statement": "Superseded by the 6ad0fbc0 archive (#1504, #2317). The raw proof files for helpers 1399/34dda9fa are retired and are not kept; the committed receipts stay unchanged.",
-      "deletion": "scheduled: deleted from aurora-amd by exact path after #2322 merges, files first, then the emptied directories"
+      "deletion": "deleted from aurora-amd by exact path after #2322 merged"
     },
     {
       "directory": "/var/home/patrick/archives/proton-native-relink-2024",
@@ -57,7 +57,24 @@
       ],
       "retained": false,
       "statement": "Superseded by the 6ad0fbc0 archive (#1504, #2317). The raw proof files for helper 7fc568ce are retired and are not kept; the committed receipt stays unchanged.",
-      "deletion": "scheduled: deleted from aurora-amd by exact path after #2322 merges, files first, then the emptied directories"
+      "deletion": "deleted from aurora-amd by exact path after #2322 merged"
+    },
+    {
+      "directory": "/var/home/patrick/archives/proton-native-relink-2317",
+      "receipts": [
+        "tools/proton/native_relink/evidence/native-proof-6ad0fbc0.json"
+      ],
+      "archives": [
+        {
+          "archive": "/var/home/patrick/archives/proton-native-relink-2317/native-proof-6ad0fbc0-complete.tar.gz",
+          "sha256": "11eb2b2222b53afdf9d5b957c534cabcd6cbe72e6edebb150b6abf69c1677526",
+          "bytes": 3764119753,
+          "restoreIndexSha256": "28ed8be4cf4b9dec7ddb216c62d2c13371fc2492263eeae3a3c9a231404dfdfd"
+        }
+      ],
+      "retained": false,
+      "statement": "Superseded by the 148d4c62 archive (#1504, #592, #2378). The raw proof files for helper 6ad0fbc0 are retired and are not kept; the committed receipt stays unchanged.",
+      "deletion": "scheduled: deleted from aurora-amd by exact path after this 148d4c62 gate PR merges, files first, then the emptied directories"
     }
   ],
   "historicalLoss": {
@@ -79,5 +96,5 @@
     "proofDate": "2026-10-31",
     "statement": "The 2026-10-31 archive was deleted in the 2026-11-07 builder cleanup and was not recoverable. Historical committed receipts were not altered."
   },
-  "updatedUtc": "2026-12-03T21:36:40.110285+00:00"
+  "updatedUtc": "2026-12-08T02:55:37.137841+00:00"
 }
