@@ -22,7 +22,7 @@ QString oneLine(const QString& message) {
 }
 // Three different problems with three different next steps (#1753, #1759): credentials that
 // aren't loaded (unlocking them helps), credentials the destination refused (only its settings
-// help), and a destination removed from Settings (nothing to unlock or open).
+// help), and a destination removed from Destinations (nothing to unlock or open).
 bool credentialsNotLoaded(const QString& code) {
  return QStringList{"credential_setup_required","credential_incomplete","credential_store_unavailable","credential_store_timeout","credential_access_denied"}.contains(code);
 }
