@@ -991,6 +991,9 @@ private:
             const auto gone = [&](const auto& reply) { return (reply.status == 404 || reply.status == 410) && whole(reply); };
             const bool deleted = r.status >= 200 && r.status < 300;
             const bool alreadyGone = !confirmed && ownAnswer && gone(r);
+            // What checking the link found when it got no HTTP answer: put.gd didn't fetch it (#2449), or no reply came.
+            const auto unanswered = !after.blocked.isEmpty() ? "put.gd didn't check the link (" + after.blocked + ")" : "checking the link got no reply (" + after.detail + ")";
+            if (!after.blocked.isEmpty()) details["checkBlocked"] = after.blocked;
             if (gone(after) && deleted) return finish("removed");
             const bool redirected = confirmed && QList<int>{301, 302, 303, 307, 308}.contains(r.status) && whole(r) && !r.header("location").isEmpty();
             if (gone(after) && redirected && before.status == 200 && whole(before) && after.url == before.url) return finish("removed");
@@ -1000,7 +1003,7 @@ private:
                 uncertain = true;
                 error = {"http_delete_pending", after.status
                     ? QString("The server queued the deletion (HTTP 202), but the link still responds (HTTP %1). Select Retry deletion later, or check the file on the server.").arg(after.status)
-                    : "The server queued the deletion (HTTP 202), and checking the link got no reply (" + after.detail + "). Select Retry deletion later, or check the file on the server.", details};
+                    : "The server queued the deletion (HTTP 202), and " + unanswered + ". Select Retry deletion later, or check the file on the server.", details};
                 return {{"status", "unknown"}, {"progress", progress}};
             }
             if (gone(after) && alreadyGone) return finish(phase == "delete_intent" ? "removed" : "missing");
@@ -1012,8 +1015,8 @@ private:
             }
             uncertain = true;
             if (after.status == 0) details["checkTransport"] = after.detail;
-            error = {"http_outcome_unknown", QString("The server answered the deletion request (HTTP %1), and the link returned %2, so put.gd can't confirm whether the file was deleted. "
-                     "Select Retry deletion, or check the file on the server.").arg(r.status).arg(after.status ? QString("HTTP %1").arg(after.status) : after.detail), details};
+            error = {"http_outcome_unknown", QString("The server answered the deletion request (HTTP %1), and %2, so put.gd can't confirm whether the file was deleted. "
+                     "Select Retry deletion, or check the file on the server.").arg(r.status).arg(after.status ? QString("the link returned HTTP %1").arg(after.status) : unanswered), details};
             return {{"status", "unknown"}, {"progress", progress}};
         }
         if (r.status == 0) {

@@ -188,6 +188,19 @@ private slots:
   auto row=file;row["records"]=QJsonArray{file};row["operation"]=QJsonObject{{"state","completed"},{"copyStatus","copied"},{"items",QJsonArray{file}}};
   QCOMPARE(HistoryModel::statusText(row),QString("Uploaded · Link not given out (plain http)"));
  }
+ // #2449: the details pane's Link row says a withheld link wasn't given out, not that none was requested.
+ void withheldLinkRowSaysNotGivenOut(){
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  {HistoryStore ledger(operations.databasePath());Operation op;op.id="withheld-operation";op.created="2026-12-08T00:00:00.000Z";op.restore(OperationState::Completed);op.settings=settings.snapshot();
+   OperationItem item;item.artifact.id="withheld-item";item.artifact.name="secret.txt";item.artifact.mime="text/plain";item.artifact.category="files";item.uploadStatus="uploaded";item.shareStatus="not_requested";
+   item.receipt.directUrl="http://files.example.invalid/f/k3Xq9vTa2mPw.html";item.error={"page_link_insecure","The destination answered with a plain http link.",{}};
+   item.encrypt={{"status","encrypted"},{"form","inline"},{"key",""},{"keyForgotten",true}};op.items.append(item);QVERIFY(!ledger.saveOperation(op));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow window(fixture.session);window.show();
+  auto* list=window.findChild<QListView*>("historyList");PUTGD_TRY_COMPARE(list->model()->rowCount(),1);selectRow(list,0);
+  auto* summary=window.findChild<QWidget*>("historySummary");(void)waitFor([&]{return summary->accessibleDescription().contains("Link: Not given out (plain http)");},5000);
+  QVERIFY2(summary->accessibleDescription().contains("Link: Not given out (plain http)"),qPrintable(summary->accessibleDescription()));
+  QVERIFY(!summary->accessibleDescription().contains("No share link requested"));
+ }
  // The tray counts an unknown-outcome upload as failed and opens Failed uploads:
  // that page lists it and its sidebar count includes it (#1539).
  void failedUploadsListAndCountUnknownOutcomes() {
