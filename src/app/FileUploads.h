@@ -48,12 +48,24 @@ struct Policy {
  bool encrypt=false;
  // Whether a destination's encrypted-page check passed (#2118); unset: none has.
  std::function<bool(const QString& profileId,const QJsonObject& profile)> encryptReady={};
+ // Encrypted, a file over this many bytes uploads as a page and a data file beside it
+ // (EncryptCrypto.h inlineLimit; OperationService's own limit, which tests may lower).
+ qint64 encryptInlineBytes=67108864LL;
 };
 // The label a destination is known by, else its ID.
 QString label(const Settings&,const QString& profileId);
 // The candidate for `profileId`, or none when it isn't usable for this policy.
 std::optional<Candidate> candidate(const Settings&,const ProviderRegistry&,const Policy&,const QString& profileId);
 using File=std::pair<QString,qint64>; // upload name, bytes
+// Why a destination with these rules won't take this file as this upload sends it, said
+// for the file; Error{} when it takes it. Unencrypted, that is the file itself
+// (ProviderCapabilities::fileProblem). Encrypted (#2405), it is what encrypting sends in its
+// place: a .html page and, over policy.encryptInlineBytes, a .bin data file beside it, at their
+// largest sizes (encrypt::encryptedSize), so an upload a destination is bound to refuse is
+// refused before anything is encrypted.
+Error fileProblem(const ProviderCapabilities&,const File&,const QString& label,const Policy&);
+// The same check for one output encrypting wrote: its page (data=false) or its data file, by its exact size.
+Error encryptedFileProblem(const ProviderCapabilities&,bool data,qint64 bytes,const QString& label);
 // The one list of alternatives: every usable saved destination but `except` that takes
 // every one of these files (ProviderCapabilities::fileProblem), in the order Settings
 // lists them. With no files, every usable one (the review and the editor check their

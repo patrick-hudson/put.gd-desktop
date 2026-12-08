@@ -1,5 +1,6 @@
 #include "EncryptPage.h"
 #include "CompiledViewers.h"
+#include "EncryptCrypto.h"
 #include <QCryptographicHash>
 #include <iterator>
 namespace putgd::encrypt {
@@ -89,6 +90,16 @@ QByteArray dataOpen(PageForm form,const QString& bin) {
  return inlineOpen;
 }
 QByteArray dataOpen(bool split,const QString& bin) {return dataOpen(split?PageForm::Split:PageForm::Inline,bin);}
+EncryptedSize encryptedSize(qint64 fileBytes,bool split) {
+ // The page around its data element; a split page names a data file of EncryptJob::randomName's length.
+ static const qint64 inlineFrame=pagePrefix(false).size()+dataOpen(false).size()+dataClose().size()+pageSuffix().size();
+ static const qint64 splitFrame=pagePrefix(true).size()+dataOpen(true,QStringLiteral("AAAAAAAAAAAA.bin")).size()+dataClose().size()+pageSuffix().size();
+ // The container: header, then the meta record and the file in chunks, each with its tag (EncryptCrypto.h).
+ const qint64 plaintext=4+qint64(maximumMetaBytes)+qMax<qint64>(0,fileBytes);
+ const qint64 container=headerBytes+plaintext+(plaintext+chunkBytes-1)/chunkBytes*tagBytes;
+ if(split)return {splitFrame,container};
+ return {inlineFrame+(container+2)/3*4,0};
+}
 Error parsePage(const QByteArray& page,ParsedPage& parsed) {
  // The current viewer first, then each earlier one; only viewers that show pages have the plain form.
  struct Candidate {QByteArray sha,bytes;bool pages;};

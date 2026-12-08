@@ -615,7 +615,8 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
   const auto provider=destination.providerId.isEmpty()?nullptr:providers_.find(destination.providerId);
   if(provider){
    const auto caps=provider->capabilities(destination);const auto label=FileUploads::label(snapshot,destination.profileId);
-   rule.check=[caps,label,&asked](const QString& name,qint64 bytes){if(asked.size()<10000)asked.push_back(FileUploads::File(name,bytes));return caps.fileProblem(name,bytes,label);};
+   // #2405: an encrypted upload is checked by what encrypting sends (its page, and a data file over 64 MB).
+   rule.check=[caps,label,&asked,policy](const QString& name,qint64 bytes){if(asked.size()<10000)asked.push_back(FileUploads::File(name,bytes));return FileUploads::fileProblem(caps,{name,bytes},label,policy);};
   }
   *selected=FileUploads::select(paths,snapshot,fileManagerAction,rule,ArtifactStore::diskBudget(artifactsRoot));
   e=selected->error;
@@ -1779,11 +1780,13 @@ void OperationService::recordEncrypt(const QString& id,bool enabled) {
 // upload.files and the artifact store, so a file a destination can't take is said, with
 // the saved destinations that would take it, before anything is sent.
 FileUploads::Policy OperationService::uploadPolicy(const Operation& op,bool encrypt) const {
- return {routeOf(op).publicationMode,encrypt,[this](const QString& profileId,const QJsonObject& profile){
+ FileUploads::Policy policy{routeOf(op).publicationMode,encrypt,[this](const QString& profileId,const QJsonObject& profile){
   std::function<QJsonObject(const QString&,const QJsonObject&)> check;
   {std::lock_guard lock(encryptHooksMutex_);check=encryptCheck_;}
   return check&&check(profileId,profile).value("state").toString()=="passed";
  }};
+ policy.encryptInlineBytes=encryptInlineLimit_;
+ return policy;
 }
 namespace {
 // Why a saved destination can't take this upload at all, whatever the file.
@@ -1820,7 +1823,7 @@ Error OperationService::uploadRefusal(const Operation& op,const Settings&,const 
  const auto caps=provider->capabilities(op.destination);
  const auto label=FileUploads::label(op.settings,op.destination.profileId);
  Error problem;
- for(const auto& [name,bytes]:files)if(auto e=caps.fileProblem(name,bytes,label)){problem=e;break;}
+ for(const auto& file:files)if(auto e=FileUploads::fileProblem(caps,file,label,policy)){problem=e;break;}
  if(!problem)return {};
  return FileUploads::withAlternatives(problem,FileUploads::eligibleDestinations(op.settings,providers_,policy,files,op.destination.profileId));
 }
@@ -1925,6 +1928,21 @@ bool OperationService::encryptItems(Operation& op,const ProviderCapabilities& ca
    else {item.uploadStatus="failed";item.phase="failed";item.error=result.error;}
    logging::warning(logOperation(),"Encryption failed",{{"operationId",op.id},{"itemId",item.artifact.id},{"error",logging::errorFields(result.error)}});
    if(!saveItem(item))return false;continue;
+  }
+  // #2405: what encrypting wrote is what goes out, so it meets the destination's file rules by its exact
+  // size before anything is sent. The check before encrypting already allowed for the largest page, so
+  // this refuses only an encryption that check didn't see (a Retry that encrypts now).
+  {
+   const auto label=FileUploads::label(op.settings,op.destination.profileId);
+   auto problem=FileUploads::encryptedFileProblem(capabilities,false,result.page.bytes,label);
+   if(!problem&&split)problem=FileUploads::encryptedFileProblem(capabilities,true,result.data.bytes,label);
+   if(problem){
+    QFile::remove(result.page.path);if(split)QFile::remove(result.data.path);
+    problem=FileUploads::withAlternatives(problem,FileUploads::eligibleDestinations(op.settings,providers_,uploadPolicy(op,true),{{item.artifact.name,item.artifact.bytes}},op.destination.profileId));
+    item.uploadStatus="failed";item.phase="failed";item.error=problem;
+    logging::info(logOperation(),"Encrypted upload over the destination's file rules, so not sent",{{"operationId",op.id},{"itemId",item.artifact.id},{"code",problem.code},{"pageBytes",double(result.page.bytes)},{"dataBytes",double(result.data.bytes)}});
+    if(!saveItem(item))return false;continue;
+   }
   }
   QJsonObject encrypt{{"status","encrypted"},{"form",split?"split":"inline"},{"key",result.key},{"passphrase",!passphrase.isEmpty()},{"page",result.page.toJson()}};
   if(split)encrypt["data"]=QJsonObject{{"artifact",result.data.toJson()},{"candidate",binName},{"uploadStatus","stored"},{"publicationId",uuid()}};

@@ -43,6 +43,11 @@ QByteArray pageSuffix();
 QByteArray dataOpen(bool split,const QString& bin={});
 QByteArray dataOpen(PageForm,const QString& bin={});
 inline QByteArray dataClose() {return QByteArrayLiteral("</script>");}
+// What uploading a file encrypted sends (#2405): its page and, in the split form, the data file
+// beside it. The meta record inside is counted at its largest (EncryptCrypto.h maximumMetaBytes),
+// so what EncryptJob writes for a file of `fileBytes` is never larger.
+struct EncryptedSize {qint64 page=0,data=0;};
+EncryptedSize encryptedSize(qint64 fileBytes,bool split);
 // A data file name the split page may name: 1 to 128 of [A-Za-z0-9_-], then ".bin".
 bool validBinName(const QString&);
 // The Test check's page (#2079): the "probe" vector of tests/fixtures/encrypt/vectors.json as an

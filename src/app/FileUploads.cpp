@@ -5,6 +5,7 @@
 #include "core/DestinationRules.h"
 #include "core/FolderZip.h"
 #include "core/UploadNaming.h"
+#include "encrypt/EncryptPage.h"
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -152,6 +153,31 @@ QString spoken(const QList<Candidate>& alternatives){
  return names.join(QStringLiteral(", "))+QStringLiteral(" or ")+last;
 }
 }
+Error encryptedFileProblem(const ProviderCapabilities& caps,bool data,qint64 bytes,const QString& label){
+ const auto extension=data?QStringLiteral("bin"):QStringLiteral("html");
+ auto problem=caps.fileProblem(QStringLiteral("encrypted.")+extension,bytes,label);
+ if(!problem)return problem;
+ const auto who=label.isEmpty()?QStringLiteral("This destination"):label;
+ if(problem.code=="destination_type_unsupported")
+  problem.message=data?QStringLiteral("%1 doesn't accept .bin files, and encrypted, a file over 64 MB uploads its data as a .bin file beside its page.").arg(who)
+                      :QStringLiteral("%1 doesn't accept .html files, and encrypted, this file uploads as a .html page.").arg(who);
+ else if(problem.code=="destination_object_too_large"){
+  const auto limit=qint64(problem.details.value("maximumObjectBytes").toDouble());
+  const auto kind=limit!=caps.maximumObjectBytes?"."+extension+" files ":QStringLiteral("files ");
+  problem.message=(data?QStringLiteral("Encrypted, this file uploads as a %1 data file beside its page. %2 accepts %3up to %4.")
+                       :QStringLiteral("Encrypted, this file uploads as a %1 page. %2 accepts %3up to %4.")).arg(ByteSize::fileSummary(bytes),who,kind,ByteSize::fileSummary(limit));
+ }
+ problem.details.insert("encrypted",true);
+ return problem;
+}
+Error fileProblem(const ProviderCapabilities& caps,const File& file,const QString& label,const Policy& policy){
+ if(!policy.encrypt)return caps.fileProblem(file.first,file.second,label);
+ const bool split=file.second>policy.encryptInlineBytes;
+ const auto sent=encrypt::encryptedSize(file.second,split);
+ if(auto problem=encryptedFileProblem(caps,false,sent.page,label))return problem;
+ if(split)return encryptedFileProblem(caps,true,sent.data,label);
+ return {};
+}
 std::optional<Candidate> candidate(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QString& profileId){
  if(!settings.profiles.contains(profileId))return std::nullopt;
  const auto profile=settings.profiles.value(profileId);
@@ -172,7 +198,7 @@ QList<Candidate> eligibleDestinations(const Settings& settings,const ProviderReg
   if(id.isEmpty()||id==except)continue;
   auto found=candidate(settings,providers,policy,id);
   if(!found)continue;
-  bool takes=true;for(const auto& [file,bytes]:files)if(found->caps.fileProblem(file,bytes)){takes=false;break;}
+  bool takes=true;for(const auto& file:files)if(fileProblem(found->caps,file,{},policy)){takes=false;break;}
   if(takes)out.append(std::move(*found));
  }
  return out;
@@ -184,7 +210,7 @@ Fit fit(const Settings& settings,const ProviderRegistry& providers,const QString
  if(!provider)return result;
  const auto caps=provider->capabilities(destination);
  const auto name=label(settings,profileId);
- for(const auto& [file,bytes]:files)if(auto e=caps.fileProblem(file,bytes,name)){result.problem=e;break;}
+ for(const auto& file:files)if(auto e=fileProblem(caps,file,name,policy)){result.problem=e;break;}
  if(!result.problem)return result;
  result.alternatives=eligibleDestinations(settings,providers,policy,files,profileId);
  return result;
