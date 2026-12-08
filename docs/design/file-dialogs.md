@@ -14,8 +14,8 @@ library). `putgd-ui` and `putgd-record` both link it; the resident does not.
 | **Make an album from images…** (command band, tray, the album window's **Add images…**) | open many | Pictures (home when there is none) | Images (`*.png *.jpg *.jpeg *.gif *.webp *.avif *.bmp *.svg`), All files |
 | Settings → Save & share → Local copies **Browse…** | folder | the field's folder | — |
 | Create diagnostics package → **Choose folder…** | folder | the package folder | — |
-| Settings → Destinations → Google Cloud Storage → **Import key file…** | open | Documents (home when there is none) | JSON files (`*.json`) |
-| Settings → Destinations → Google Drive → **Import JSON file…** | open | Documents (home when there is none) | JSON files (`*.json`) |
+| Destinations → a Google Cloud Storage destination → **Import key file…** | open | Documents (home when there is none) | JSON files (`*.json`) |
+| Destinations → a Google Drive destination → **Import JSON file…** | open | Documents (home when there is none) | JSON files (`*.json`) |
 
 ## The desktop's chooser through the XDG portal
 

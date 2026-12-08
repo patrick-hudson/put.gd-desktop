@@ -89,7 +89,7 @@ Backup S3 instead.").
   to … instead** uploads the image to that destination at once. The **Upload to** list beside
   **Upload** only changes where **Upload** goes.
 - The review and the editor offer destinations as they were when the recording or capture
-  started. Changing a destination in Settings while they are open doesn't send this upload
+  started. Changing a destination in Destinations while they are open doesn't send this upload
   somewhere else. If the destination you chose in the editor can't take the image by the time
   you upload, put.gd keeps the image on this computer only, and History says why.
 

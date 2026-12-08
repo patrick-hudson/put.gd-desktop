@@ -74,7 +74,7 @@ not an app password, or already revoked) gives `revoked` false with no error, so
 signed out; after the Server's origin changed, the binding check stops the old app password
 from being sent to revoke it, so users sign out first and remove leftovers under Devices &
 sessions; a keychain entry not read yet is read first so
-it can be revoked. Removing a Nextcloud destination in Settings waits for that sign-out and says
+it can be revoked. Removing a Nextcloud destination in Destinations waits for that sign-out and says
 when the server didn't confirm the revocation, then removes it. Sign-in and sign-out run one at a
 time per destination. A sign-in that finishes after it was cancelled, after the destination was
 removed or changed its server, or whose account lookup or keychain save fails, revokes the new

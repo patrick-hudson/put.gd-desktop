@@ -241,7 +241,7 @@ those rules, and every surface that offers an upload asks the same function:
 
 The shared destination check in `FileUploads` (`src/app/FileUploads.h`) builds on it:
 
-- `eligibleDestinations(settings, providers, policy, files, except)` lists, in Settings' order,
+- `eligibleDestinations(settings, providers, policy, files, except)` lists, in the Destinations tab's order,
   every saved destination but `except` that this upload could use at all (its provider is in this
   build, its settings are valid, it uploads privately when the route does, and it can encrypt and
   passed its encrypted-page check when the upload is encrypted) and that takes every one of the

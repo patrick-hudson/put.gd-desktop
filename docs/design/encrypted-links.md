@@ -606,7 +606,7 @@ when its Link address is cleared. A request that asks to encrypt on any of them 
 
 A destination's default is its profile's `encrypt` key, `{mode, passphraseCredentials}`, with
 `mode` `off` (also when absent), `on` or `passphrase`
-([configuration](configuration.md#encrypted-links-setting)). Settings → Destinations shows it as
+([configuration](configuration.md#encrypted-links-setting)). The destination's page in Destinations shows it as
 **Encrypted links**: **Off**, **On** or **On with a passphrase**, on every destination that can
 encrypt. On one that can't, the card isn't there (#2145); an SFTP destination's card appears as
 soon as a **Link address** is typed in the form and goes when it is cleared. A mode still on
@@ -657,7 +657,7 @@ reachable.
   `ui.encryptedLinks` answers the card's words as `reason` and drives its button with `test`.
 - **Per upload.** `OperationService::encryptOptions` words the reason for the editor, recording
   review and the upload's own failure. It names the destination and points at **Test upload and
-  link** in Settings → Destinations, with the check's reason when it failed.
+  link** in Destinations → <destination name>, with the check's reason when it failed.
 - **Requests.** An otherwise eligible `upload.files` with `encrypt.enabled: true` (`putgd-cli
   upload --encrypt`) or `action.invoke` with `encrypt: true`, whose destination can encrypt but
   hasn't passed the encrypted-page check, is refused with `encrypt_check_required` before
@@ -669,7 +669,7 @@ reachable.
   item, so **Retry upload** works once the check passes.
 - **Tray.** **Capture region (encrypted)** stays where it is. It shows when the region's
   destination can encrypt, and also when that destination encrypts by default but its check
-  no longer passes. Selecting it then opens Settings at that destination's **Encrypted links**
+  no longer passes. Selecting it then opens Destinations at that destination's **Encrypted links**
   card (the UI's `encryptedLinks:<profileId>` view), with **Test upload and link** focused, and
   captures nothing. No new tray row and no dialog. `ui.encryptedLinks` `show` opens the same
   `encryptedLinks:<profileId>` target for agents. All of this is for destinations that can

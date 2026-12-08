@@ -774,7 +774,7 @@ The reply adds `upload` (`profileId`, `label`, `provider`, `publicLink`,
 | Code | Meaning |
 | --- | --- |
 | `diagnostics_no_destination` | No action uploads anywhere; the package is local only |
-| `diagnostics_destination_failing` | The last upload to this destination failed with a credential or configuration error (`details.lastError`, `details.operationId`); fix it in Settings first |
+| `diagnostics_destination_failing` | The last upload to this destination failed with a credential or configuration error (`details.lastError`, `details.operationId`); fix it in Destinations first |
 | `diagnostics_destination_unavailable` | Test connection failed (`details.error`) |
 | `diagnostics_destination_unsuitable` | The destination is Catbox with anonymous uploads, whose files can't be deleted (`details.profileId`); choose another destination, or switch it to uploads with the userhash |
 | `diagnostics_link_unavailable` | Uploaded, but the destination gives it no link (an S3 profile without a public URL) |
@@ -907,7 +907,7 @@ operation, item, deletion, link change or setup IDs, and its next steps as butto
 | Save diagnostics for this operation | a local package for that operation |
 
 A resolved entry keeps Show in History and Save diagnostics, not the steps that would
-fix it. An entry whose destination was removed from Settings (`destination_removed`)
+fix it. An entry whose destination was removed from Destinations (`destination_removed`)
 offers neither Unlock, Open destination settings nor Retry, and offers Remove from
 History only. **Technical details** shows the entry as recorded, with **Copy details**.
 
