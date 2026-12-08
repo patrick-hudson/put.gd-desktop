@@ -3,6 +3,11 @@ set(PUTGD_SANITIZER "" CACHE STRING "Sanitizer: address-undefined or thread")
 add_library(putgd_build_options INTERFACE)
 target_compile_features(putgd_build_options INTERFACE cxx_std_20)
 target_compile_options(putgd_build_options INTERFACE -Wall -Wextra -Wpedantic)
+# Every function and object in its own section, and executables linked with --gc-sections,
+# so each binary keeps only the code and data it reaches: the string catalog's accessors
+# and area bases (cmake/Strings.cmake) among them. Shared modules and plugins keep theirs.
+target_compile_options(putgd_build_options INTERFACE -ffunction-sections -fdata-sections)
+target_link_options(putgd_build_options INTERFACE "$<$<STREQUAL:$<TARGET_PROPERTY:TYPE>,EXECUTABLE>:-Wl,--gc-sections>")
 if(PUTGD_SANITIZER STREQUAL "address-undefined")
   target_compile_options(putgd_build_options INTERFACE -fsanitize=address,undefined -fno-omit-frame-pointer)
   target_link_options(putgd_build_options INTERFACE -fsanitize=address,undefined)
