@@ -348,8 +348,9 @@ private slots:
    Fixture off({});off.provider->encryptUnavailable="Proton Drive already encrypts files end to end.";off.operations->setInstallation("appimage");PUTGD_TRY_VERIFY(off.operations->ready());
    QCOMPARE(off.operations->encryptRefusal(files,{},"appimage").message,QString("Proton Drive already encrypts files end to end. Select Upload with put.gd instead."));
   }
-  // Captures keep their own refusal, at upload time.
-  QVERIFY(!f.operations->encryptRefusal("region"));
+  // #2464: a capture is refused the same way before it captures, as a destination rule.
+  {const auto capture=f.operations->encryptRefusal("region");QCOMPARE(capture.code,QString("encrypt_unavailable"));QVERIFY(isRuleRefusal(capture));
+   QCOMPARE(capture.message,QString("Proton Drive already encrypts files end to end. Or upload it without encryption."));}
   f.provider->encryptUnavailable.clear();state=f.operations->encryptedEntryState();
   QVERIFY(state["shown"].toBool());QVERIFY(!f.operations->encryptRefusal(files,{},"appimage"));
   // No destination at all: hidden, and Upload with put.gd says to add one.
