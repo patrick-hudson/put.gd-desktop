@@ -220,6 +220,17 @@ tokens, access tokens, or authorization codes. Secrets travel to `putgd-gdrive-w
 its private standard-input request and are scrubbed with `OPENSSL_cleanse` before the worker exits
 ([storage providers](storage-providers.md#google-drive)).
 
+An Imgur destination (`imgur`) stores nothing in `CredentialStore`. Signed in, it keeps Imgur's
+session cookie in a browser profile put.gd owns for that destination, a 0700 folder under
+`<data home>/putgd/imgur/<profile id>/<browser kind>` (for a Snap browser,
+`~/snap/<snap>/common/putgd/imgur/<profile id>`; for Firefox from Flathub,
+`~/.var/app/org.mozilla.firefox/putgd/imgur/<profile id>`). This is the one sign-in kept outside
+the credential store, because a browser profile can't live in a keychain. It is never copied into
+settings, History, logs or diagnostics. **Sign out** (setup `signOut`) deletes every such folder
+for the destination and never deletes through a link: a folder that is a link fails sign-out with
+`imgur_browser_profile_denied`. An
+upload's delete keys are kept in History's store and redacted everywhere else.
+
 A Catbox destination (`catbox`) stores one optional named value, `userhash`, in
 `CredentialStore` (keychain default `putgd/catbox/<profile id>`, or session memory). It is checked
 as 8 to 128 letters and digits (`catbox::validUserhash`), and an empty value clears it

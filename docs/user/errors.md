@@ -368,6 +368,32 @@ request: that is `destination_object_too_large` or `destination_type_unsupported
 | `catbox_worker_start`, `catbox_protocol`, `catbox_checkpoint_timeout`, `catbox_failed` | optional `reason` | `putgd-catbox-worker` couldn't start, sent a reply put.gd couldn't use, or failed in another way. Reinstall put.gd if the helper can't start |
 | `catbox_not_selected` | none | `ui.catboxDestination` ran without a Catbox or Litterbox destination selected in Destinations (select one or pass `profileId`) |
 
+## Imgur
+
+These come from the Imgur destination (`imgur`, [imgur.md](imgur.md)). A file of a type Imgur
+doesn't take, or over its limit, never starts a browser: that is `destination_type_unsupported`
+or `destination_object_too_large` ([below](#destination-limits)). put.gd's messages never quote
+Imgur's own reply text.
+
+| Code | `details` | User action |
+|---|---|---|
+| `imgur_challenge` | none | Imgur wanted to check that a person is uploading, and put.gd's window for it closed before that was done. Nothing was uploaded. Upload again and complete the check in the window put.gd opens |
+| `imgur_sign_in_required` | none | The destination uploads to your account but its profile isn't signed in, or the sign-in window closed first, or (anonymous) the image is over 20 MB, which Imgur takes only from an account. Sign in, choose **Signed in**, or upload a smaller image |
+| `imgur_rate_limited` | `httpStatus`, `requestStage` | Imgur is limiting uploads from your network. Wait a while, then try again |
+| `imgur_upload_refused` | `httpStatus`, `requestStage` | Imgur refused the upload (another 4xx). Nothing was stored |
+| `imgur_unavailable_region` | none | Imgur isn't available where you are. Choose another destination |
+| `imgur_outcome_unknown` | optional `httpStatus` | The image was handed to Imgur, then the browser closed or Imgur didn't answer, so it may already be there; or a deletion went unanswered. Check your links. **Retry upload** may leave a second copy; **Retry deletion** asks again |
+| `imgur_album_left` | none | The image is deleted, its empty album isn't yet. **Retry deletion** deletes the album alone |
+| `imgur_delete_refused` | `httpStatus` | Imgur refused the deletion (HTTP 403). **Retry deletion**, or delete it on imgur.com |
+| `imgur_layout_changed` | none | Imgur's upload page didn't work the way put.gd expects, or its answer wasn't a link put.gd trusts. Imgur may have changed it; put.gd needs an update. If the image may be on Imgur, the status is unknown |
+| `imgur_browser_missing` | optional `handoff` (upload failures only) | No browser put.gd can drive is installed, the one set in **Destinations → Imgur** is gone, or the program set there is a Flatpak browser other than Firefox (Chromium-family Flatpaks are not supported yet). When an upload hits this error, put.gd opens imgur.com/upload in your default browser and, when it can, copies the image. Install Chromium, Chrome, Brave, Edge, Vivaldi or Firefox from your distribution or as a Snap, or Firefox from Flathub, or choose another browser in the Imgur panel |
+| `imgur_handoff_not_copied` | none | put.gd opened imgur.com/upload for that handoff but couldn't copy the image. Open it from History, or drag the file into the page |
+| `imgur_browser_profile_busy` | none | Another window is using put.gd's Imgur profile, or the browser didn't answer because of one. Close it, or wait for the other upload, then try again |
+| `imgur_browser_profile_denied` | none | put.gd couldn't make the private folder or profile the browser needs, or couldn't hand the file to a Snap or Flatpak browser's folder. From **Sign out**: a sign-in folder is a link to another place, which put.gd never deletes through (the message names it; delete it yourself, then select **Sign out** again), or a folder couldn't be deleted (close any browser window using it, then select **Sign out** again) |
+| `imgur_browser_failed`, `imgur_browser_closed`, `imgur_browser_timeout` | optional `step`, `bidi` | The browser didn't start safely, refused a step, closed, or stopped answering. Try again |
+| `imgur_unreachable` | none | The browser couldn't open Imgur. Check your network |
+| `imgur_worker_start`, `imgur_protocol`, `imgur_failed` | optional `reason` | `putgd-imgur-worker` couldn't start, sent a reply put.gd couldn't use, or failed in another way. Reinstall put.gd if the helper can't start |
+
 ## Destination limits
 
 A destination can refuse files over a size, or files of some types (Catbox and Litterbox
