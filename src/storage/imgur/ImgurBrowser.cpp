@@ -123,7 +123,6 @@ public:
 protected:
     void requestClose() override {
         if (gone_) return;
-        Error ignored;
         // The browser answers, or the pipe closes as it goes; either ends this.
         const int id = send("Browser.close", {}, {});
         QElapsedTimer timer; timer.start();
@@ -351,7 +350,8 @@ public:
         if (error) return false;
         const auto tree = command("browsingContext.getTree", {}, 15000, error);
         if (error) return false;
-        context_ = tree.value("contexts").toArray().first().toObject().value("context").toString();
+        const auto contexts = tree.value("contexts").toArray();
+        context_ = contexts.isEmpty() ? QString() : contexts.first().toObject().value("context").toString();
         if (context_.isEmpty()) { error = {"imgur_browser_failed", "Firefox opened no window put.gd can drive.", {}}; return false; }
         command("session.subscribe", {{"events", QJsonArray{"script.message", "network.beforeRequestSent", "browsingContext.contextDestroyed"}}}, 15000, error);
         if (error) return false;
