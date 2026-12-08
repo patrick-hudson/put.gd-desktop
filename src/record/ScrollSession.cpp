@@ -606,8 +606,11 @@ bool ScrollSession::injected(bool sent) {
 // event at all on KWin. So a page whose first wheel point was over a part that
 // does not scroll never moved under a later point either (#2408: a chat page
 // with a fixed side pane under the entry point).
+// To the left: the watch's holes are placed in logical pixels, and where the
+// scale is above 1 the point near the right edge (12 frame pixels at least)
+// lies right of its hole's centre, never left (Sol on #2411).
 RunPoint ScrollSession::besidePoint(RunPoint at, int width) {
-    return {at.x + besideOffset < width ? at.x + besideOffset : std::max(0, at.x - besideOffset), at.y};
+    return {at.x >= besideOffset ? at.x - besideOffset : std::min(std::max(0, width - 1), at.x + besideOffset), at.y};
 }
 bool ScrollSession::visit(int notches) {
     const RunPoint at = wheelPoint();
