@@ -225,14 +225,14 @@ private slots:
  // putgd-cli or MCP is refused before anything is sent, and none is once the check passed.
  void checkRequiredSaysWhyAndWhatToDo_data() {
   QTest::addColumn<QString>("check");QTest::addColumn<QString>("says");
-  QTest::newRow("untested")<<"untested"<<"needs one passed Test upload and link before it can encrypt. It checks that encrypted pages open over https. Select it in Settings → Destinations.";
-  QTest::newRow("changed")<<"changed"<<"changed after its encrypted-page check. Select Test upload and link in Settings → Destinations again.";
-  QTest::newRow("failed")<<"failed"<<"didn't pass the encrypted-page check: Synthetic check refusal. Fix that, then select Test upload and link in Settings → Destinations.";
+  QTest::newRow("untested")<<"untested"<<"needs one passed Test upload and link before it can encrypt. It checks that encrypted pages open over https. Select it in Destinations → %1.";
+  QTest::newRow("changed")<<"changed"<<"changed after its encrypted-page check. Select Test upload and link in Destinations → %1 again.";
+  QTest::newRow("failed")<<"failed"<<"didn't pass the encrypted-page check: Synthetic check refusal. Fix that, then select Test upload and link in Destinations → %1.";
  }
  void checkRequiredSaysWhyAndWhatToDo() {
   QFETCH(QString,check);QFETCH(QString,says);
   Fixture f({{"mode","on"}});f.checkState=check;PUTGD_TRY_VERIFY(f.operations->ready());
-  const auto label=f.settings->snapshot().profiles.value("test").value("label").toString();QVERIFY(!label.isEmpty());
+  const auto label=f.settings->snapshot().profiles.value("test").value("label").toString();QVERIFY(!label.isEmpty());says=says.arg(label);
   const auto refusal=f.operations->encryptRefusal(QString::fromLatin1(OperationService::fileManagerAction),"test");
   QCOMPARE(refusal.code,QString("encrypt_check_required"));QCOMPARE(refusal.message,label+" "+says+" Or upload it without encryption.");
   const auto op=f.upload("must stay home","w.txt");

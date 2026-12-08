@@ -78,12 +78,15 @@ bool terminalUpload(const QString& s) {return s=="uploaded"||s=="skipped"||s=="c
 const QLoggingCategory& providerLog(const QString& provider) {return provider=="s3"||provider=="cloudflare-r2"?logS3():provider=="proton-drive"?logProton():logOperation();}
 // #2118: why a destination whose encrypted-page check hasn't passed can't encrypt, and what to do.
 // Every per-upload place says it the same way: the editor, recording review, putgd-cli and MCP.
+// #2420: where a destination's own settings are, as the main window shows them: its page on the
+// Destinations tab (not Settings), named when it has a name.
+QString destinationPage(const QString& label) {return label.isEmpty()?QStringLiteral("Destinations"):QStringLiteral("Destinations → %1").arg(label);}
 QString encryptCheckMessage(const QJsonObject& check,const QJsonObject& profile) {
  const auto label=profile.value("label").toString().trimmed();const auto name=label.isEmpty()?QStringLiteral("This destination"):label;
  const auto state=check.value("state").toString();
- if(state=="failed")return QStringLiteral("%1 didn't pass the encrypted-page check: %2 Fix that, then select Test upload and link in Settings → Destinations.").arg(name,check.value("reason").toString());
- if(state=="changed")return QStringLiteral("%1 changed after its encrypted-page check. Select Test upload and link in Settings → Destinations again.").arg(name);
- return QStringLiteral("%1 needs one passed Test upload and link before it can encrypt. It checks that encrypted pages open over https. Select it in Settings → Destinations.").arg(name);
+ if(state=="failed")return QStringLiteral("%1 didn't pass the encrypted-page check: %2 Fix that, then select Test upload and link in %3.").arg(name,check.value("reason").toString(),destinationPage(label));
+ if(state=="changed")return QStringLiteral("%1 changed after its encrypted-page check. Select Test upload and link in %2 again.").arg(name,destinationPage(label));
+ return QStringLiteral("%1 needs one passed Test upload and link before it can encrypt. It checks that encrypted pages open over https. Select it in %2.").arg(name,destinationPage(label));
 }
 // #2079: an encrypted file opens only from its link, which a private upload doesn't get.
 QString encryptNeedsLink() {return QStringLiteral("Encrypted files open only from their link, and Sharing is set to Private upload. Change Sharing in Settings → Save & share, or turn off Encrypt to upload it privately.");}
@@ -1795,7 +1798,7 @@ Error unusableDestination(const Settings& settings,const ProviderRegistry& provi
  plain.publicationMode=QStringLiteral("share");
  if(FileUploads::candidate(settings,providers,plain,profileId))
   return {"destination_unavailable",QStringLiteral("%1 doesn't support private uploads. Choose another destination.").arg(label),{{"profileId",profileId}}};
- return {"destination_unavailable",QStringLiteral("%1 can't take uploads right now. Check it in Settings → Destinations.").arg(label),{{"profileId",profileId}}};
+ return {"destination_unavailable",QStringLiteral("%1 can't take uploads right now. Check it in %2.").arg(label,destinationPage(settings.profiles.value(profileId).value("label").toString().trimmed())),{{"profileId",profileId}}};
 }
 }
 Error OperationService::uploadRefusal(const Operation& op,const Settings&,const QString& profileId,const QList<FileUploads::File>& files,bool encrypt) const {
@@ -2214,7 +2217,7 @@ bool OperationService::buildPage(Operation& op,const Job& job,const ProviderCapa
  {std::lock_guard lock(encryptHooksMutex_);if(encryptCheck_)check=encryptCheck_(op.destination.profileId,profile);if(encrypting&&passphrase.isEmpty()&&setting=="passphrase"&&encryptPassphrase_)passphrase=encryptPassphrase_(op.destination.profileId,profile);}
  const auto label=profile.value("label").toString().trimmed();const auto name=label.isEmpty()?QStringLiteral("This destination"):label;
  if(!capabilities.pageUnavailable.isEmpty())return fail({"page_unavailable",capabilities.pageUnavailable,{}});
- if(check.value("state")!="passed")return fail({"page_check_required",QStringLiteral("%1 needs a passed Test upload and link before it can show an album. Select Test upload and link in Settings → Destinations, then select Retry upload.").arg(name),{{"profileId",op.destination.profileId}}});
+ if(check.value("state")!="passed")return fail({"page_check_required",QStringLiteral("%1 needs a passed Test upload and link before it can show an album. Select Test upload and link in %2, then select Retry upload.").arg(name,destinationPage(label)),{{"profileId",op.destination.profileId}}});
  if(encrypting){
   if(!capabilities.encryptUnavailable.isEmpty())return fail({"encrypt_unavailable",capabilities.encryptUnavailable,{}});
   if(op.encrypt.value("passphraseFrom")=="request"&&job.encryptPassphrase.isEmpty())return fail({"encrypt_passphrase_missing","This album's passphrase came with its request and isn't kept, so it can't be built again. Select Edit album to share it again.",{}});

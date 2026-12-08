@@ -12,7 +12,7 @@ class QPushButton;
 class QRadioButton;
 namespace putgd {
 namespace Ui { class Banner; }
-// Settings → Destinations → Catbox and Litterbox: public third-party hosts the user doesn't
+// Destinations → Catbox and Litterbox: public third-party hosts the user doesn't
 // control. One panel serves both: a disclosure of what the host does with files, then Catbox's
 // Uploads card (anonymous, or with the user's userhash, whose masked row sits in Credentials)
 // or Litterbox's Expiry card. It never shows or keeps a userhash in settings or view state.

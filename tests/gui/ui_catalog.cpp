@@ -750,8 +750,8 @@ int main(int argc,char** argv){
   ProviderRegistry pageRegistry;pageRegistry.add("s3",std::make_shared<PageCatalogS3>());Source pageSource;OperationService pageOperations(pageData.filePath("data"),pageSettings,pageRegistry,pageSource);installCatalogText(pageOperations);if(!waitUntil([&]{return pageOperations.ready();}))return false;
   const auto archive=config["profiles"].toArray().last().toObject();const Destination bucket{"s3","synthetic-archive","synthetic-revision",archive["settings"].toObject(),archive["credentials"].toObject()};
   const auto notesPath=pageData.filePath("notes.txt");{QFile notes(notesPath);if(!notes.open(QIODevice::WriteOnly)||notes.write("Reset steps\n")<=0)return false;}
-  const QJsonArray resetItems{QJsonObject{{"name","settings-destinations.png"},{"type","image/png"},{"size",182311},{"caption","Open Settings → Destinations."}},QJsonObject{{"name","forget-menu.png"},{"type","image/png"},{"size",90112},{"caption",""}},
-   QJsonObject{{"name","confirm.webm"},{"type","video/webm"},{"size",4120331},{"caption","Select Forget, then confirm.\nThe destination's files stay. Shared links stop working at once, and an encrypted link's key goes with them."}},
+  const QJsonArray resetItems{QJsonObject{{"name","settings-destinations.png"},{"type","image/png"},{"size",182311},{"caption","Open Destinations."}},QJsonObject{{"name","forget-menu.png"},{"type","image/png"},{"size",90112},{"caption",""}},
+   QJsonObject{{"name","confirm.webm"},{"type","video/webm"},{"size",4120331},{"caption","Select Remove destination, then confirm.\nFiles already uploaded stay at the destination."}},
    QJsonObject{{"name","destinations-empty.png"},{"type","image/png"},{"size",64512},{"caption","The list is empty."}},QJsonObject{{"name","add-destination.png"},{"type","image/png"},{"size",71680},{"caption","Select Add destination to set it up again."}},
    QJsonObject{{"name","test-upload.png"},{"type","image/png"},{"size",58368},{"caption",""}},QJsonObject{{"name","done.png"},{"type","image/png"},{"size",40960},{"caption","Done."}}};
   const auto manifestItems=[](int count){QJsonArray items;for(int i=0;i<count;++i)items.append(QJsonObject{{"name",QString("step-%1.png").arg(i+1)},{"type","image/png"},{"size",40960+i*1024},{"caption",""}});return items;};
@@ -821,8 +821,8 @@ int main(int argc,char** argv){
   using pagecatalog::Item;const auto preview=[&](int i){return data.filePath(QString("synthetic-preview-%1.png").arg(i));};
   const auto team=pagecatalog::destination("synthetic-team","Team bucket","s3","passed");
   const auto proton=pagecatalog::unavailable("synthetic-proton","Proton Drive","proton-drive","Proton Drive share links open in Proton's own viewer, which can't show a put.gd page.");
-  const QList<Item> guide{{"settings-destinations.png","image/png",182311,"Open Settings → Destinations.",preview(0)},{"forget-menu.png","image/png",90112,{},preview(1)},
-   {"confirm.webm","video/webm",4120331,"Select Forget, then confirm.\nThe destination's files stay.",preview(2)}};
+  const QList<Item> guide{{"settings-destinations.png","image/png",182311,"Open Destinations.",preview(0)},{"forget-menu.png","image/png",90112,{},preview(1)},
+   {"confirm.webm","video/webm",4120331,"Select Remove destination, then confirm.\nFiles already uploaded stay at the destination.",preview(2)}};
   // Three captioned items, Encrypt on, the second row's caption focused.
   if(!grabComposer("page-composer",pagecatalog::answer("Reset a destination",guide,{team,proton},"synthetic-team",true),[](PageComposer& c){if(const auto captions=c.findChildren<QPlainTextEdit*>("pageRowCaption");captions.size()>1)QTimer::singleShot(0,captions[1],[field=captions[1]]{field->setFocus(Qt::TabFocusReason);});}))return false;
   // The same window after a live switch to the other theme: rows, previews, glyphs and the padlock follow.
@@ -944,7 +944,7 @@ int main(int argc,char** argv){
   {
    // #2179: the composer at enlarged text in a narrow window: the band wraps into To and Encrypt, then Discard, the total and Share.
    const auto preview=data.filePath("synthetic-preview-0.png");
-   auto answer=pagecatalog::answer("Reset a destination",{{"settings-destinations.png","image/png",182311,"Open Settings → Destinations.",preview},{"forget-menu.png","image/png",90112,{},data.filePath("synthetic-preview-1.png")}},
+   auto answer=pagecatalog::answer("Reset a destination",{{"settings-destinations.png","image/png",182311,"Open Destinations.",preview},{"forget-menu.png","image/png",90112,{},data.filePath("synthetic-preview-1.png")}},
     {pagecatalog::destination("synthetic-team","Team bucket","s3","untested","passphrase")},"synthetic-team",true);
    PageComposer composer(fixture.session);composer.setLive(false);composer.setScreenRoom(pagecatalog::screenRoom);composer.apply(answer);composer.show();composer.resize(Ui::scaled(420),Ui::scaled(560));
    if(!waitUntil([&]{return !composer.previewsLoading();}))return 2;putgd::test::settle(300);app.processEvents();
@@ -1530,7 +1530,7 @@ int main(int argc,char** argv){
     item.uploadStatus="uploaded";item.remoteStatus="present";item.shareStatus="shared";item.receipt.destination=op.destination;item.receipt.publicationId=op.id;item.receipt.objectReference=QJsonObject{{"fileUid",op.id}};item.receipt.directUrl="https://captures.example.invalid/"+op.id;
     if(serial==2||serial==30){op.restore(OperationState::Partial);item.uploadStatus="failed";item.remoteStatus="not_requested";item.shareStatus="not_requested";item.receipt={};item.error={"synthetic_network","Connection interrupted. Try again.",{}};}
     // #2179: pages sit among the screenshots, one History entry each: an encrypted titled page and an untitled one.
-    if(serial==1||serial==3){const bool titled=serial==1;QJsonArray items;qint64 content=4;for(int i=0;i<(titled?7:3);++i){items.append(QJsonObject{{"name",QString("step-%1.png").arg(i+1)},{"type","image/png"},{"size",40960+i*1024},{"caption",titled&&i==0?QStringLiteral("Open Settings → Destinations."):QString()}});content+=40960+i*1024;}
+    if(serial==1||serial==3){const bool titled=serial==1;QJsonArray items;qint64 content=4;for(int i=0;i<(titled?7:3);++i){items.append(QJsonObject{{"name",QString("step-%1.png").arg(i+1)},{"type","image/png"},{"size",40960+i*1024},{"caption",titled&&i==0?QStringLiteral("Open Destinations."):QString()}});content+=40960+i*1024;}
      op.action="page";op.destination.providerId="s3";op.destination.profileId="synthetic-archive";item.receipt.destination=op.destination;item.receipt.objectReference=QJsonObject{{"schemaVersion",1},{"key",op.id+".html"},{"versionId",""},{"sha256",QString(64,'a')},{"bytes",36000}};item.artifact.name=titled?QStringLiteral("Reset a destination"):QStringLiteral("Page · 3 items");item.artifact.mime=HistoryModel::pageMime;item.artifact.category="other";item.artifact.bytes=content;if(!titled)item.artifact.previewPath.clear();
      if(titled)item.encrypt={{"status","encrypted"},{"key",QString("v1.")+"synthetic-catalog"+"-key"},{"page",QJsonObject{{"id",op.id+"-page"},{"name","Q7mz2PaX0bLk.html"},{"mime","text/html"},{"bytes",double(content*4/3)}}}};
      item.page=QJsonObject{{"manifest",QJsonObject{{"v",1},{"title",titled?QStringLiteral("Reset a destination"):QString()},{"items",items}}},{"encrypted",titled},{"contentBytes",double(content)},{"pageBytes",double(content*4/3)},{"built",false}};}

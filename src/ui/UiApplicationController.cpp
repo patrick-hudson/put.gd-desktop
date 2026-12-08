@@ -74,7 +74,7 @@ PageComposer* UiApplicationController::composer(){
  connect(page_.get(),&PageComposer::addImagesRequested,this,&UiApplicationController::chooseAlbumImages);
  connect(page_.get(),&PageComposer::imagesDropped,this,&UiApplicationController::addAlbumImages);
  // Open Destinations: that destination's Encrypted links card, focused on what the reason needs; with no
- // destination that can show a page, Settings → Destinations.
+ // destination that can show a page, the Destinations tab.
  connect(page_.get(),&PageComposer::destinationsRequested,this,[this](const QString& profileId,const QString& focus){
   auto* window=view("destinations");if(!window)return;
   if(!profileId.isEmpty()){main_->showDestination(profileId);main_->settings()->showEncryptedLinks(profileId,focus=="passphrase"?focus:QString());}

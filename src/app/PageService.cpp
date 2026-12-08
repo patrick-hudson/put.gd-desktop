@@ -528,7 +528,7 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
   const bool cleaning=cleanupAtStart||operations_.manualCleanupRunning();
   const Error busy{"cleanup_busy","Temporary files are being cleared. Wait a moment, then select Share again.",{}};
   if(e){reply(cleaning&&e.code=="page_item_unavailable"?busy:e,{});return;}
-  if(profileId.isEmpty()){reply({"destination_required","Choose a destination for the album, or add one in Settings → Destinations.",{}},{});return;}
+  if(profileId.isEmpty()){reply({"destination_required","Choose a destination for the album, or add one in Destinations.",{}},{});return;}
   QJsonObject destination;for(const auto& value:operations_.pageDestinations())if(value.toObject().value("profileId").toString()==profileId)destination=value.toObject();
   if(destination.isEmpty()){reply({"profile_not_found","No destination has this ID",{{"profileId",profileId}}},{});return;}
   // A destination changed since the window showed it is a changed draft, before anything about the changed one (its

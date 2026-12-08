@@ -15,7 +15,7 @@ class QPushButton;
 class QRadioButton;
 
 namespace putgd {
-// Settings → Destinations → Dropbox (#2359).
+// Destinations → Dropbox (#2359).
 // Owns the Account, Where files go, and Links cards plus the optional Credentials App key
 // override row. Never echoes or persists OAuth tokens or App keys in settings.
 class DropboxPanel final : public QWidget {
