@@ -34,15 +34,169 @@
   "storage.common.connect_timeout_must_be_1": "Connect timeout must be 1 to 120 seconds.",
   "storage.common.couldnt_save_progress_request": "Couldn't save progress for this request.",
   "storage.common.couldnt_save_progress_request_in": "Couldn't save progress for this request in time. Try again.",
+  "storage.common.credential_store_is_no_longer": "Credential store is no longer available.",
+  "storage.common.credentials_destination_are_locked_missing_2": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them and select Save to keychain or Use for this session.",
+  "storage.common.destination_changed_signing_out_reload": "This destination changed while signing out. Reload settings and try again.",
+  "storage.common.destination_has_no_such_setup": "This destination has no such setup step.",
+  "storage.common.destination_is_no_longer_saved": "This destination is no longer saved.",
   "storage.common.invalid_worker_request": "Invalid worker request",
+  "storage.common.put_gd_couldnt_read_the": "put.gd couldn't read the earlier saved session from the keychain before replacing it.",
   "storage.common.put_gd_is_closing_so": "put.gd is closing, so the request didn't start.",
+  "storage.common.put_gd_is_closing_so_2": "put.gd is closing, so sign-out didn't finish.",
   "storage.common.request_is_another_destination_type": "This request is for another destination type.",
   "storage.common.request_timeout_must_be_1": "Request timeout must be 1 second to 1 hour.",
   "storage.common.request_was_cancelled": "Request was cancelled.",
+  "storage.common.sign_in_cancelled": "Sign-in cancelled.",
   "storage.common.the_link_carried_more_than": "the link carried more than a file address",
   "storage.common.the_link_did_name_one": "the link did not name one stored file",
   "storage.common.the_link_was_an_https": "the link was not an https address",
-  "storage.common.the_upload_failed": "The upload failed."
+  "storage.common.the_upload_failed": "The upload failed.",
+  "storage.dav_provider.a_webdav_destination_has_no": "A WebDAV destination has no browser sign-in; store its user and password instead",
+  "storage.dav_provider.credentials_destination_are_locked_missing": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter the WebDAV user and password and select Save to keychain or Use for this session.",
+  "storage.dav_provider.credentials_destination_settings_changed_during": "Credentials or destination settings changed during the check. Try again.",
+  "storage.dav_provider.deletes_the_uploaded_file_only": "Deletes the uploaded file only if it is unchanged since upload. Its share link stops working, and Nextcloud moves the file to the trash bin until emptied.",
+  "storage.dav_provider.deletes_the_uploaded_file_only_2": "Deletes the uploaded file only while the server reports it unchanged since the upload (If-Match on its ETag). Links to it stop working.",
+  "storage.dav_provider.destination_has_no_such_setup": "This destination has no such setup step",
+  "storage.dav_provider.in_to_nextcloud_destination_unlock": "Not signed in to this Nextcloud destination. Unlock saved credentials, or select Sign in… in Destinations.",
+  "storage.dav_provider.nextcloud_share_links_download_html": "Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there.",
+  "storage.dav_provider.nextcloud_share_links_download_html_2": "Nextcloud share links download HTML files instead of opening them, so an album can't open there.",
+  "storage.dav_provider.put_gd_hasnt_verified_which": "put.gd hasn't verified which Nextcloud account this app password belongs to yet. Select Test upload and link to check it, or select Sign in… to replace it.",
+  "storage.dav_provider.the_destination_changed_you_were": "The destination changed while you were signing in. Select Sign in… to try again.",
+  "storage.dav_provider.the_saved_app_password_belongs": "The saved app password belongs to a different Nextcloud address. Select Sign in again… to reconnect.",
+  "storage.dav_provider.the_server_reported_no_etag": "The server reported no ETag for this upload, so put.gd can't delete it without risking another file.",
+  "storage.dav_provider.the_webdav_request_failed": "The WebDAV request failed",
+  "storage.dav_provider.these_credentials_were_saved_a": "These credentials were saved for a different WebDAV address. Enter them again and select Save to keychain or Use for this session.",
+  "storage.dropbox.add_a_dropbox_app_key": "Add a Dropbox App key under Credentials first, then select Sign in with Dropbox…",
+  "storage.dropbox.enter_a_valid_dropbox_app": "Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens).",
+  "storage.dropbox.the_dropbox_app_key_changed": "The Dropbox App key changed since you signed in. Select Sign in with Dropbox… again.",
+  "storage.dropbox.the_saved_dropbox_session_belongs_3": "The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect.",
+  "storage.dropbox.the_saved_dropbox_session_belongs_4": "The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue.",
+  "storage.dropbox_common.a_dropbox_destination": "Not a Dropbox destination.",
+  "storage.dropbox_common.only_the_dropbox_app_key": "Only the Dropbox App key override can be stored directly.",
+  "storage.dropbox_provider.a_dropbox_request_token_refresh": "A Dropbox request or token refresh is still in progress. Wait a moment and select Sign out again.",
+  "storage.dropbox_provider.couldnt_detach_dropbox_destination_from": "Couldn't detach this Dropbox destination from its shared keychain reference.",
+  "storage.dropbox_provider.couldnt_persist_rotated_dropbox_credentials": "Couldn't persist rotated Dropbox credentials.",
+  "storage.dropbox_provider.deletes_the_uploaded_file_from": "Deletes the uploaded file from your Dropbox App folder only if its server revision (parent_rev) still matches the uploaded copy. Deleted files stay in Dropbox's deleted files recovery window per your Dropbox plan, and any share link stops working.",
+  "storage.dropbox_provider.dropbox_credentials_changed_refreshing_the": "Dropbox credentials changed while refreshing the session.",
+  "storage.dropbox_provider.dropbox_credentials_changed_to_a": "Dropbox credentials changed to a different account, App key, or API endpoint before the request started.",
+  "storage.dropbox_provider.dropbox_didnt_a_refreshed_access": "Dropbox didn't return a refreshed access token.",
+  "storage.dropbox_provider.dropbox_request_failed": "Dropbox request failed.",
+  "storage.dropbox_provider.dropbox_share_links_open_a": "Dropbox share links open a preview page instead of serving HTML files directly, so an encrypted page can't open there.",
+  "storage.dropbox_provider.dropbox_share_links_open_a_2": "Dropbox share links open a preview page instead of serving HTML files directly, so an album can't open there.",
+  "storage.dropbox_provider.dropbox_sign_in_returned_an": "Dropbox sign-in returned an incomplete session.",
+  "storage.dropbox_provider.dropbox_upload_failed": "Dropbox upload failed.",
+  "storage.dropbox_provider.dropbox_uploads_dont_overwrite_an": "Dropbox uploads don't overwrite an existing file by name. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
+  "storage.dropbox_provider.in_to_dropbox_destination_unlock": "Not signed in to this Dropbox destination. Unlock saved credentials, or select Sign in with Dropbox… in Destinations.",
+  "storage.dropbox_provider.put_gd_couldnt_revoke_the_2": "put.gd couldn't revoke the previous Dropbox account's access. You can disconnect it in Dropbox under Settings → Connected apps.",
+  "storage.dropbox_provider.the_destination_changed_you_were": "The destination changed while you were signing in. Select Sign in with Dropbox… to try again.",
+  "storage.dropbox_provider.the_saved_dropbox_app_key": "The saved Dropbox App key is missing or invalid. Select Sign in with Dropbox… in Destinations.",
+  "storage.dropbox_provider.the_saved_dropbox_session_belongs": "The saved Dropbox session belongs to a different Dropbox App key than the built-in client. Select Sign in with Dropbox… again.",
+  "storage.dropbox_provider.the_saved_dropbox_session_belongs_2": "The saved Dropbox session belongs to a different API endpoint. Select Sign in again… to reconnect.",
+  "storage.dropbox_provider.the_saved_dropbox_session_belongs_5": "The saved Dropbox session belongs to a different account or endpoint. Select Sign in again… to reconnect.",
+  "storage.dropbox_provider.the_saved_dropbox_session_is": "The saved Dropbox session is missing or invalid. Select Sign in with Dropbox… in Destinations.",
+  "storage.dropbox_provider.the_saved_dropbox_session_is_2": "The saved Dropbox session is missing a valid account identity. Select Sign in with Dropbox… in Destinations.",
+  "storage.dropbox_provider.the_saved_dropbox_session_is_3": "The saved Dropbox session is missing its App key binding. Select Sign in with Dropbox… in Destinations.",
+  "storage.dropbox_provider.timed_out_saving_rotated_dropbox": "Timed out while saving rotated Dropbox credentials.",
+  "storage.dropbox_provider.timed_out_waiting_another_dropbox": "Timed out waiting for another Dropbox token refresh.",
+  "storage.dropbox_provider.unlock_saved_dropbox_credentials_sign": "Unlock saved Dropbox credentials or sign in to Dropbox before uploading.",
+  "storage.dropbox_provider.upload_receipt_is_missing_the": "This upload receipt is missing the immutable Dropbox file ID and revision required for safe conditional deletion.",
+  "storage.gcs.unsupported_upload_precondition_google_cloud": "Unsupported upload precondition for Google Cloud Storage.",
+  "storage.gcs_common.a_google_cloud_storage_destination": "Not a Google Cloud Storage destination.",
+  "storage.gcs_common.provide_a_google_cloud_service": "Provide a Google Cloud Service Account JSON key.",
+  "storage.gcs_common.the_json_key_must_have": "The JSON key must have \"type\": \"service_account\".",
+  "storage.gcs_common.the_service_account_json_key": "The Service Account JSON key is too large (maximum 32 KB).",
+  "storage.gcs_common.the_service_account_json_key_2": "The Service Account JSON key is missing a valid client_email.",
+  "storage.gcs_common.the_service_account_json_key_3": "The Service Account JSON key has an invalid client_email.",
+  "storage.gcs_common.the_service_account_json_key_4": "The Service Account JSON key is missing a valid PEM private_key.",
+  "storage.gcs_common.the_service_account_json_key_5": "The Service Account JSON key has an unsupported token_uri.",
+  "storage.gcs_common.the_service_account_key_must": "The Service Account key must be valid JSON.",
+  "storage.gcs_common.unknown_credential_field_google_cloud": "Unknown credential field for Google Cloud Storage.",
+  "storage.gcs_crypto.couldnt_initialize_sha_256_signing": "Couldn't initialize SHA-256 signing context.",
+  "storage.gcs_crypto.couldnt_initialize_the_service_account": "Couldn't initialize the Service Account private key reader.",
+  "storage.gcs_crypto.couldnt_parse_the_service_account": "Couldn't parse the Service Account private key. Check that the JSON key file is intact.",
+  "storage.gcs_crypto.couldnt_start_rs256_signing": "Couldn't start RS256 signing.",
+  "storage.gcs_crypto.gcs_v4_urls_must_expire": "GCS V4 signed URLs must expire between 1 second and 7 days.",
+  "storage.gcs_crypto.invalid_google_cloud_storage_api": "Invalid Google Cloud Storage API URL for signing.",
+  "storage.gcs_crypto.invalid_signing_timestamp": "Invalid signing timestamp.",
+  "storage.gcs_crypto.oauth_jwt_lifetime_must_be": "OAuth JWT lifetime must be between 1 and 3600 seconds.",
+  "storage.gcs_crypto.the_service_account_key_is": "The Service Account private key is empty.",
+  "storage.gcs_crypto.the_service_account_key_must": "The Service Account private key must be an RSA key.",
+  "storage.gcs_crypto.the_service_account_rsa_key": "The Service Account RSA private key is too short.",
+  "storage.gcs_provider.credentials_destination_are_locked_missing": "Credentials for this destination are locked or missing. Unlock saved credentials, or import/paste the Google Cloud Service Account JSON key and select Save to keychain or Use for this session.",
+  "storage.gcs_provider.deletes_only_the_uploaded_google": "Deletes only the uploaded Google Cloud Storage object generation if its generation and metageneration still match. Browser or CDN caches may keep serving it.",
+  "storage.gcs_provider.google_cloud_storage_request_failed": "Google Cloud Storage request failed.",
+  "storage.gcs_provider.google_cloud_storage_upload_failed": "Google Cloud Storage upload failed.",
+  "storage.gdrive.add_a_google_oauth_desktop": "Add a Google OAuth Desktop client JSON under Credentials first, then select Sign in with Google…",
+  "storage.gdrive.upload_receipt_is_missing_the": "This upload receipt is missing the Google Drive file identity required for safe deletion.",
+  "storage.gdrive_common.a_google_drive_destination": "Not a Google Drive destination.",
+  "storage.gdrive_common.is_a_google_cloud_service": "This is a Google Cloud Service Account key. Google Drive uses a Desktop app OAuth client JSON.",
+  "storage.gdrive_common.is_a_web_application_oauth": "This is a Web application OAuth client. Create a Desktop app OAuth client in Google Cloud Console instead.",
+  "storage.gdrive_common.only_the_google_oauth_desktop": "Only the Google OAuth Desktop client JSON can be stored directly.",
+  "storage.gdrive_common.provide_a_google_oauth_desktop": "Provide a Google OAuth Desktop client JSON file.",
+  "storage.gdrive_common.the_oauth_client_file_must": "The OAuth client file must be valid JSON.",
+  "storage.gdrive_common.the_oauth_client_json_file": "The OAuth client JSON file is too large (maximum 32 KB).",
+  "storage.gdrive_common.the_oauth_client_json_has": "The OAuth client JSON has an unsupported auth_uri.",
+  "storage.gdrive_common.the_oauth_client_json_has_2": "The OAuth client JSON has an unsupported token_uri.",
+  "storage.gdrive_common.the_oauth_client_json_has_3": "The OAuth client JSON has an unsupported revoke_uri.",
+  "storage.gdrive_common.the_oauth_client_json_is": "The OAuth client JSON is missing a valid client_id.",
+  "storage.gdrive_common.the_oauth_client_json_is_2": "The OAuth client JSON is missing a valid client_secret.",
+  "storage.gdrive_common.the_oauth_client_json_must": "The OAuth client JSON must contain an \"installed\" Desktop app client object.",
+  "storage.gdrive_provider.a_google_drive_token_refresh": "A Google Drive token refresh is still in progress. Wait a moment and select Sign out again.",
+  "storage.gdrive_provider.couldnt_detach_google_drive_destination": "Couldn't detach this Google Drive destination from its shared keychain reference.",
+  "storage.gdrive_provider.couldnt_persist_rotated_google_drive": "Couldn't persist rotated Google Drive credentials.",
+  "storage.gdrive_provider.google_didnt_a_refreshed_access": "Google didn't return a refreshed access token.",
+  "storage.gdrive_provider.google_drive_credentials_changed_refreshing": "Google Drive credentials changed while refreshing the session.",
+  "storage.gdrive_provider.google_drive_request_failed": "Google Drive request failed.",
+  "storage.gdrive_provider.google_drive_share_links_open": "Google Drive share links open a viewer page instead of serving HTML files directly, so an encrypted page can't open there.",
+  "storage.gdrive_provider.google_drive_share_links_open_2": "Google Drive share links open a viewer page instead of serving HTML files directly, so an album can't open there.",
+  "storage.gdrive_provider.google_drive_sign_in_returned": "Google Drive sign-in returned an incomplete session.",
+  "storage.gdrive_provider.google_drive_upload_failed": "Google Drive upload failed.",
+  "storage.gdrive_provider.google_drive_uploads_dont_overwrite": "Google Drive uploads don't overwrite an existing file by name. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
+  "storage.gdrive_provider.in_to_google_drive_destination": "Not signed in to this Google Drive destination. Unlock saved credentials, or select Sign in with Google… in Destinations.",
+  "storage.gdrive_provider.permanently_deletes_the_uploaded_file": "Permanently deletes the uploaded file from Google Drive (bypassing trash) after checking that its file ID, publication marker, content revision, and checksum still match. Google Drive has no atomic conditional delete, so a file replaced right after the check is still deleted. Its share link stops working.",
+  "storage.gdrive_provider.put_gd_couldnt_revoke_the_2": "put.gd couldn't revoke the previous Google account's access. You can remove it in that Google Account under Security → Third-party apps & services.",
+  "storage.gdrive_provider.the_destination_changed_you_were": "The destination changed while you were signing in. Select Sign in with Google… to try again.",
+  "storage.gdrive_provider.the_oauth_client_changed_since": "The OAuth client changed since you signed in. Select Sign in with Google… again.",
+  "storage.gdrive_provider.the_saved_google_drive_session": "The saved Google Drive session belongs to a different API endpoint. Select Sign in again… to reconnect.",
+  "storage.gdrive_provider.the_saved_google_drive_session_2": "The saved Google Drive session belongs to a different Google account. Select Sign in again… to reconnect.",
+  "storage.gdrive_provider.the_saved_google_drive_session_3": "The saved Google Drive session belongs to a different account or endpoint. Select Sign in again… to reconnect.",
+  "storage.gdrive_provider.timed_out_saving_rotated_google": "Timed out while saving rotated Google Drive credentials.",
+  "storage.gdrive_provider.timed_out_waiting_another_google": "Timed out waiting for another Google Drive token refresh.",
+  "storage.imgur.imgur_didnt_a_key_upload": "Imgur didn't return a delete key for this upload, so put.gd can't delete it.",
+  "storage.imgur_common.choose_a_browser_imgur_uploads": "Choose a browser for Imgur uploads.",
+  "storage.imgur_common.choose_anonymous_in_the_imgur": "Choose Anonymous or Signed in for the Imgur account.",
+  "storage.imgur_common.imgur_settings_have_an_unsupported": "Imgur settings have an unsupported field.",
+  "storage.imgur_common.imgur_uploads_go_to_https": "Imgur uploads go to https://imgur.com/upload.",
+  "storage.imgur_common.the_browser_path_must_be": "The browser path must be an absolute path to the browser's program.",
+  "storage.imgur_common.the_imgur_request_timeout_is": "The Imgur request timeout is between 30 and 900 seconds.",
+  "storage.imgur_provider.deletes_the_image_its_album": "Deletes the image and its album from Imgur with the delete keys Imgur gave this upload. Its link then shows Imgur's removed image.",
+  "storage.imgur_provider.imgur_cant_check_whether_an": "Imgur can't check whether an anonymous upload was stored",
+  "storage.imgur_provider.imgur_only_hosts_images_so": "Imgur only hosts images, so it can't serve encrypted links.",
+  "storage.imgur_provider.imgur_only_hosts_images_so_2": "Imgur only hosts images, so it can't show put.gd albums.",
+  "storage.imgur_provider.the_request_to_imgur_failed": "The request to Imgur failed",
+  "storage.uguu.your_uguu_server": "your Uguu server",
+  "storage.uguu_common.allow_plain_http_is": "Allow plain HTTP is true or false.",
+  "storage.uguu_common.enter_your_uguu_servers_address": "Enter your Uguu server's address.",
+  "storage.uguu_common.plain_http_needs_allow_plain": "Plain http:// needs Allow plain HTTP for this destination.",
+  "storage.uguu_common.server_must_be_an_https": "Server must be an https:// address such as https://files.example.com, without a username, query or fragment.",
+  "storage.uguu_common.server_must_be_the_base": "Server must be the base address of your Uguu install, such as https://files.example.com, without /upload or a trailing /.",
+  "storage.uguu_common.the_link_pointed_somewhere_other": "the link pointed somewhere other than the server",
+  "storage.uguu_common.the_link_was_a_single": "the link was not a single plain address",
+  "storage.uguu_common.the_link_was_an_address": "the link was not an address",
+  "storage.uguu_common.the_link_was_empty_too": "the link was empty or too long",
+  "storage.uguu_common.the_link_was_on_the": "the link was not on the server's host or its file domain",
+  "storage.uguu_common.the_reply_carried_no_link": "the reply carried no link",
+  "storage.uguu_common.the_reply_did_list_exactly": "the reply did not list exactly one file",
+  "storage.uguu_common.the_reply_did_report_success": "the reply did not report success",
+  "storage.uguu_common.the_reply_reported_a_different": "the reply reported a different file size",
+  "storage.uguu_common.the_reply_was_uguus_json": "the reply was not Uguu's JSON",
+  "storage.uguu_provider.enter_your_uguu_servers_address": "Enter your Uguu server's address in Destinations, such as https://files.example.com.",
+  "storage.uguu_provider.the_request_to_the_uguu": "The request to the Uguu server failed",
+  "storage.uguu_provider.uguu_cant_check_whether_an": "Uguu can't check whether an upload was stored",
+  "storage.uguu_provider.uguu_cant_look_up_a": "Uguu can't look up a stored file",
+  "storage.uguu_provider.uguu_has_no_way_put": "Uguu has no way for put.gd to delete a file. Delete it on your Uguu server, or let the server remove it when its files expire.",
+  "storage.uguu_provider.uguu_servers_refuse_html_files": "Uguu servers refuse .html files by default and can't replace or delete a file, so an encrypted page can't be published there.",
+  "storage.uguu_provider.uguu_servers_refuse_html_files_2": "Uguu servers refuse .html files by default and can't replace or delete a file, so an album can't be published there."
  },
  "sources": [
   {
@@ -359,6 +513,1702 @@
   },
   {
    "file": "src/storage/catbox/CatboxProvider.cpp",
+   "text": "put.gd is closing, so the request didn't start.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavProvider.cpp",
+   "text": "A WebDAV destination has no browser sign-in; store its user and password instead",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_provider.a_webdav_destination_has_no",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavProvider.cpp",
+   "text": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter the WebDAV user and password and select Save to keychain or Use for this session.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_provider.credentials_destination_are_locked_missing",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavProvider.cpp",
+   "text": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them and select Save to keychain or Use for this session.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.credentials_destination_are_locked_missing_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavProvider.cpp",
+   "text": "Credentials or destination settings changed during the check. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_provider.credentials_destination_settings_changed_during",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavProvider.cpp",
+   "text": "Deletes the uploaded file only if it is unchanged since upload. Its share link stops working, and Nextcloud moves the file to the trash bin until emptied.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_provider.deletes_the_uploaded_file_only",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavProvider.cpp",
+   "text": "Deletes the uploaded file only while the server reports it unchanged since the upload (If-Match on its ETag). Links to it stop working.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_provider.deletes_the_uploaded_file_only_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavProvider.cpp",
+   "text": "Nextcloud share links download HTML files instead of opening them, so an album can't open there.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_provider.nextcloud_share_links_download_html_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavProvider.cpp",
+   "text": "Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_provider.nextcloud_share_links_download_html",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavProvider.cpp",
+   "text": "Not signed in to this Nextcloud destination. Unlock saved credentials, or select Sign in… in Destinations.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.dav_provider.in_to_nextcloud_destination_unlock",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavProvider.cpp",
+   "text": "Not signed in to this Nextcloud destination. Unlock saved credentials, or select Sign in… in Destinations.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.dav_provider.in_to_nextcloud_destination_unlock",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavProvider.cpp",
+   "text": "Sign-in cancelled.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.sign_in_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavProvider.cpp",
+   "text": "The WebDAV request failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_provider.the_webdav_request_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavProvider.cpp",
+   "text": "The destination changed while you were signing in. Select Sign in… to try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_provider.the_destination_changed_you_were",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavProvider.cpp",
+   "text": "The saved app password belongs to a different Nextcloud address. Select Sign in again… to reconnect.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_provider.the_saved_app_password_belongs",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavProvider.cpp",
+   "text": "The server reported no ETag for this upload, so put.gd can't delete it without risking another file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_provider.the_server_reported_no_etag",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavProvider.cpp",
+   "text": "These credentials were saved for a different WebDAV address. Enter them again and select Save to keychain or Use for this session.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_provider.these_credentials_were_saved_a",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavProvider.cpp",
+   "text": "This destination has no such setup step",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_provider.destination_has_no_such_setup",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavProvider.cpp",
+   "text": "put.gd hasn't verified which Nextcloud account this app password belongs to yet. Select Test upload and link to check it, or select Sign in… to replace it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dav_provider.put_gd_hasnt_verified_which",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavProvider.cpp",
+   "text": "put.gd is closing, so the request didn't start.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxCommon.cpp",
+   "text": "Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox.enter_a_valid_dropbox_app",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxCommon.cpp",
+   "text": "Not a Dropbox destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_common.a_dropbox_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxCommon.cpp",
+   "text": "Only the Dropbox App key override can be stored directly.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_common.only_the_dropbox_app_key",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "A Dropbox request or token refresh is still in progress. Wait a moment and select Sign out again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.a_dropbox_request_token_refresh",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Add a Dropbox App key under Credentials first, then select Sign in with Dropbox…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox.add_a_dropbox_app_key",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Couldn't detach this Dropbox destination from its shared keychain reference.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.couldnt_detach_dropbox_destination_from",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Couldn't persist rotated Dropbox credentials.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.couldnt_persist_rotated_dropbox_credentials",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Credential store is no longer available.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.credential_store_is_no_longer",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Deletes the uploaded file from your Dropbox App folder only if its server revision (parent_rev) still matches the uploaded copy. Deleted files stay in Dropbox's deleted files recovery window per your Dropbox plan, and any share link stops working.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.deletes_the_uploaded_file_from",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Dropbox credentials changed to a different account, App key, or API endpoint before the request started.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.dropbox_credentials_changed_to_a",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Dropbox credentials changed while refreshing the session.",
+   "occurrence": 1,
+   "count": 8,
+   "id": "storage.dropbox_provider.dropbox_credentials_changed_refreshing_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Dropbox credentials changed while refreshing the session.",
+   "occurrence": 2,
+   "count": 8,
+   "id": "storage.dropbox_provider.dropbox_credentials_changed_refreshing_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Dropbox credentials changed while refreshing the session.",
+   "occurrence": 3,
+   "count": 8,
+   "id": "storage.dropbox_provider.dropbox_credentials_changed_refreshing_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Dropbox credentials changed while refreshing the session.",
+   "occurrence": 4,
+   "count": 8,
+   "id": "storage.dropbox_provider.dropbox_credentials_changed_refreshing_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Dropbox credentials changed while refreshing the session.",
+   "occurrence": 5,
+   "count": 8,
+   "id": "storage.dropbox_provider.dropbox_credentials_changed_refreshing_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Dropbox credentials changed while refreshing the session.",
+   "occurrence": 6,
+   "count": 8,
+   "id": "storage.dropbox_provider.dropbox_credentials_changed_refreshing_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Dropbox credentials changed while refreshing the session.",
+   "occurrence": 7,
+   "count": 8,
+   "id": "storage.dropbox_provider.dropbox_credentials_changed_refreshing_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Dropbox credentials changed while refreshing the session.",
+   "occurrence": 8,
+   "count": 8,
+   "id": "storage.dropbox_provider.dropbox_credentials_changed_refreshing_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Dropbox didn't return a refreshed access token.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.dropbox_didnt_a_refreshed_access",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Dropbox request failed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.dropbox_request_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Dropbox share links open a preview page instead of serving HTML files directly, so an album can't open there.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.dropbox_share_links_open_a_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Dropbox share links open a preview page instead of serving HTML files directly, so an encrypted page can't open there.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.dropbox_share_links_open_a",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Dropbox sign-in returned an incomplete session.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.dropbox_provider.dropbox_sign_in_returned_an",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Dropbox sign-in returned an incomplete session.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.dropbox_provider.dropbox_sign_in_returned_an",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Dropbox upload failed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.dropbox_upload_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Dropbox uploads don't overwrite an existing file by name. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.dropbox_uploads_dont_overwrite_an",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens).",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.dropbox.enter_a_valid_dropbox_app",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens).",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.dropbox.enter_a_valid_dropbox_app",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Not signed in to this Dropbox destination. Unlock saved credentials, or select Sign in with Dropbox… in Destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.in_to_dropbox_destination_unlock",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Sign-in cancelled.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.sign_in_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "The Dropbox App key changed since you signed in. Select Sign in with Dropbox… again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox.the_dropbox_app_key_changed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "The destination changed while you were signing in. Select Sign in with Dropbox… to try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.the_destination_changed_you_were",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "The saved Dropbox App key is missing or invalid. Select Sign in with Dropbox… in Destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.the_saved_dropbox_app_key",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "The saved Dropbox session belongs to a different API endpoint. Select Sign in again… to reconnect.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.dropbox_provider.the_saved_dropbox_session_belongs_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "The saved Dropbox session belongs to a different API endpoint. Select Sign in again… to reconnect.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.dropbox_provider.the_saved_dropbox_session_belongs_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "The saved Dropbox session belongs to a different Dropbox App key than the built-in client. Select Sign in with Dropbox… again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.the_saved_dropbox_session_belongs",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.dropbox.the_saved_dropbox_session_belongs_4",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.dropbox.the_saved_dropbox_session_belongs_4",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect.",
+   "occurrence": 1,
+   "count": 4,
+   "id": "storage.dropbox.the_saved_dropbox_session_belongs_3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect.",
+   "occurrence": 2,
+   "count": 4,
+   "id": "storage.dropbox.the_saved_dropbox_session_belongs_3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect.",
+   "occurrence": 3,
+   "count": 4,
+   "id": "storage.dropbox.the_saved_dropbox_session_belongs_3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect.",
+   "occurrence": 4,
+   "count": 4,
+   "id": "storage.dropbox.the_saved_dropbox_session_belongs_3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "The saved Dropbox session belongs to a different account or endpoint. Select Sign in again… to reconnect.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.the_saved_dropbox_session_belongs_5",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "The saved Dropbox session is missing a valid account identity. Select Sign in with Dropbox… in Destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.the_saved_dropbox_session_is_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "The saved Dropbox session is missing its App key binding. Select Sign in with Dropbox… in Destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.the_saved_dropbox_session_is_3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "The saved Dropbox session is missing or invalid. Select Sign in with Dropbox… in Destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.the_saved_dropbox_session_is",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "This destination changed while signing out. Reload settings and try again.",
+   "occurrence": 1,
+   "count": 4,
+   "id": "storage.common.destination_changed_signing_out_reload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "This destination changed while signing out. Reload settings and try again.",
+   "occurrence": 2,
+   "count": 4,
+   "id": "storage.common.destination_changed_signing_out_reload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "This destination changed while signing out. Reload settings and try again.",
+   "occurrence": 3,
+   "count": 4,
+   "id": "storage.common.destination_changed_signing_out_reload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "This destination changed while signing out. Reload settings and try again.",
+   "occurrence": 4,
+   "count": 4,
+   "id": "storage.common.destination_changed_signing_out_reload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "This destination has no such setup step.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.destination_has_no_such_setup",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "This destination is no longer saved.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.destination_is_no_longer_saved",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "This upload receipt is missing the immutable Dropbox file ID and revision required for safe conditional deletion.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.upload_receipt_is_missing_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Timed out waiting for another Dropbox token refresh.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.timed_out_waiting_another_dropbox",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Timed out while saving rotated Dropbox credentials.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.dropbox_provider.timed_out_saving_rotated_dropbox",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Timed out while saving rotated Dropbox credentials.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.dropbox_provider.timed_out_saving_rotated_dropbox",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "Unlock saved Dropbox credentials or sign in to Dropbox before uploading.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.unlock_saved_dropbox_credentials_sign",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "put.gd couldn't read the earlier saved session from the keychain before replacing it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.put_gd_couldnt_read_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "put.gd couldn't revoke the previous Dropbox account's access. You can disconnect it in Dropbox under Settings → Connected apps.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.dropbox_provider.put_gd_couldnt_revoke_the_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "put.gd is closing, so sign-out didn't finish.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.put_gd_is_closing_so_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "put.gd is closing, so the request didn't start.",
+   "occurrence": 1,
+   "count": 3,
+   "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "put.gd is closing, so the request didn't start.",
+   "occurrence": 2,
+   "count": 3,
+   "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dropbox/DropboxProvider.cpp",
+   "text": "put.gd is closing, so the request didn't start.",
+   "occurrence": 3,
+   "count": 3,
+   "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCommon.cpp",
+   "text": "Not a Google Cloud Storage destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_common.a_google_cloud_storage_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCommon.cpp",
+   "text": "Provide a Google Cloud Service Account JSON key.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_common.provide_a_google_cloud_service",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCommon.cpp",
+   "text": "The JSON key must have \"type\": \"service_account\".",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_common.the_json_key_must_have",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCommon.cpp",
+   "text": "The Service Account JSON key has an invalid client_email.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_common.the_service_account_json_key_3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCommon.cpp",
+   "text": "The Service Account JSON key has an unsupported token_uri.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_common.the_service_account_json_key_5",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCommon.cpp",
+   "text": "The Service Account JSON key is missing a valid PEM private_key.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_common.the_service_account_json_key_4",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCommon.cpp",
+   "text": "The Service Account JSON key is missing a valid client_email.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_common.the_service_account_json_key_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCommon.cpp",
+   "text": "The Service Account JSON key is too large (maximum 32 KB).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_common.the_service_account_json_key",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCommon.cpp",
+   "text": "The Service Account key must be valid JSON.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_common.the_service_account_key_must",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCommon.cpp",
+   "text": "Unknown credential field for Google Cloud Storage.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_common.unknown_credential_field_google_cloud",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCrypto.cpp",
+   "text": "Couldn't initialize SHA-256 signing context.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_crypto.couldnt_initialize_sha_256_signing",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCrypto.cpp",
+   "text": "Couldn't initialize the Service Account private key reader.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_crypto.couldnt_initialize_the_service_account",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCrypto.cpp",
+   "text": "Couldn't parse the Service Account private key. Check that the JSON key file is intact.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_crypto.couldnt_parse_the_service_account",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCrypto.cpp",
+   "text": "Couldn't start RS256 signing.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_crypto.couldnt_start_rs256_signing",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCrypto.cpp",
+   "text": "GCS V4 signed URLs must expire between 1 second and 7 days.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_crypto.gcs_v4_urls_must_expire",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCrypto.cpp",
+   "text": "Invalid Google Cloud Storage API URL for signing.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_crypto.invalid_google_cloud_storage_api",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCrypto.cpp",
+   "text": "Invalid signing timestamp.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_crypto.invalid_signing_timestamp",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCrypto.cpp",
+   "text": "OAuth JWT lifetime must be between 1 and 3600 seconds.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_crypto.oauth_jwt_lifetime_must_be",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCrypto.cpp",
+   "text": "The Service Account RSA private key is too short.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_crypto.the_service_account_rsa_key",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCrypto.cpp",
+   "text": "The Service Account private key is empty.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_crypto.the_service_account_key_is",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsCrypto.cpp",
+   "text": "The Service Account private key must be an RSA key.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_crypto.the_service_account_key_must",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsProvider.cpp",
+   "text": "Credentials for this destination are locked or missing. Unlock saved credentials, or import/paste the Google Cloud Service Account JSON key and select Save to keychain or Use for this session.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_provider.credentials_destination_are_locked_missing",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsProvider.cpp",
+   "text": "Deletes only the uploaded Google Cloud Storage object generation if its generation and metageneration still match. Browser or CDN caches may keep serving it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_provider.deletes_only_the_uploaded_google",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsProvider.cpp",
+   "text": "Google Cloud Storage request failed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_provider.google_cloud_storage_request_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsProvider.cpp",
+   "text": "Google Cloud Storage upload failed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs_provider.google_cloud_storage_upload_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsProvider.cpp",
+   "text": "Unsupported upload precondition for Google Cloud Storage.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gcs.unsupported_upload_precondition_google_cloud",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gcs/GcsProvider.cpp",
+   "text": "put.gd is closing, so the request didn't start.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveCommon.cpp",
+   "text": "Not a Google Drive destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_common.a_google_drive_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveCommon.cpp",
+   "text": "Only the Google OAuth Desktop client JSON can be stored directly.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_common.only_the_google_oauth_desktop",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveCommon.cpp",
+   "text": "Provide a Google OAuth Desktop client JSON file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_common.provide_a_google_oauth_desktop",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveCommon.cpp",
+   "text": "The OAuth client JSON file is too large (maximum 32 KB).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_common.the_oauth_client_json_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveCommon.cpp",
+   "text": "The OAuth client JSON has an unsupported auth_uri.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_common.the_oauth_client_json_has",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveCommon.cpp",
+   "text": "The OAuth client JSON has an unsupported revoke_uri.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_common.the_oauth_client_json_has_3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveCommon.cpp",
+   "text": "The OAuth client JSON has an unsupported token_uri.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_common.the_oauth_client_json_has_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveCommon.cpp",
+   "text": "The OAuth client JSON is missing a valid client_id.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_common.the_oauth_client_json_is",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveCommon.cpp",
+   "text": "The OAuth client JSON is missing a valid client_secret.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_common.the_oauth_client_json_is_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveCommon.cpp",
+   "text": "The OAuth client JSON must contain an \"installed\" Desktop app client object.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_common.the_oauth_client_json_must",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveCommon.cpp",
+   "text": "The OAuth client file must be valid JSON.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_common.the_oauth_client_file_must",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveCommon.cpp",
+   "text": "This is a Google Cloud Service Account key. Google Drive uses a Desktop app OAuth client JSON.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_common.is_a_google_cloud_service",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveCommon.cpp",
+   "text": "This is a Web application OAuth client. Create a Desktop app OAuth client in Google Cloud Console instead.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_common.is_a_web_application_oauth",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "A Google Drive token refresh is still in progress. Wait a moment and select Sign out again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_provider.a_google_drive_token_refresh",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Add a Google OAuth Desktop client JSON under Credentials first, then select Sign in with Google…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive.add_a_google_oauth_desktop",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Couldn't detach this Google Drive destination from its shared keychain reference.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_provider.couldnt_detach_google_drive_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Couldn't persist rotated Google Drive credentials.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_provider.couldnt_persist_rotated_google_drive",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Credential store is no longer available.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.credential_store_is_no_longer",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Google Drive credentials changed while refreshing the session.",
+   "occurrence": 1,
+   "count": 8,
+   "id": "storage.gdrive_provider.google_drive_credentials_changed_refreshing",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Google Drive credentials changed while refreshing the session.",
+   "occurrence": 2,
+   "count": 8,
+   "id": "storage.gdrive_provider.google_drive_credentials_changed_refreshing",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Google Drive credentials changed while refreshing the session.",
+   "occurrence": 3,
+   "count": 8,
+   "id": "storage.gdrive_provider.google_drive_credentials_changed_refreshing",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Google Drive credentials changed while refreshing the session.",
+   "occurrence": 4,
+   "count": 8,
+   "id": "storage.gdrive_provider.google_drive_credentials_changed_refreshing",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Google Drive credentials changed while refreshing the session.",
+   "occurrence": 5,
+   "count": 8,
+   "id": "storage.gdrive_provider.google_drive_credentials_changed_refreshing",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Google Drive credentials changed while refreshing the session.",
+   "occurrence": 6,
+   "count": 8,
+   "id": "storage.gdrive_provider.google_drive_credentials_changed_refreshing",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Google Drive credentials changed while refreshing the session.",
+   "occurrence": 7,
+   "count": 8,
+   "id": "storage.gdrive_provider.google_drive_credentials_changed_refreshing",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Google Drive credentials changed while refreshing the session.",
+   "occurrence": 8,
+   "count": 8,
+   "id": "storage.gdrive_provider.google_drive_credentials_changed_refreshing",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Google Drive request failed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_provider.google_drive_request_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Google Drive share links open a viewer page instead of serving HTML files directly, so an album can't open there.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_provider.google_drive_share_links_open_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Google Drive share links open a viewer page instead of serving HTML files directly, so an encrypted page can't open there.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_provider.google_drive_share_links_open",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Google Drive sign-in returned an incomplete session.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_provider.google_drive_sign_in_returned",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Google Drive upload failed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_provider.google_drive_upload_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Google Drive uploads don't overwrite an existing file by name. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_provider.google_drive_uploads_dont_overwrite",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Google didn't return a refreshed access token.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_provider.google_didnt_a_refreshed_access",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Not signed in to this Google Drive destination. Unlock saved credentials, or select Sign in with Google… in Destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_provider.in_to_google_drive_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Permanently deletes the uploaded file from Google Drive (bypassing trash) after checking that its file ID, publication marker, content revision, and checksum still match. Google Drive has no atomic conditional delete, so a file replaced right after the check is still deleted. Its share link stops working.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_provider.permanently_deletes_the_uploaded_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Sign-in cancelled.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.sign_in_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "The OAuth client changed since you signed in. Select Sign in with Google… again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_provider.the_oauth_client_changed_since",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "The destination changed while you were signing in. Select Sign in with Google… to try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_provider.the_destination_changed_you_were",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "The saved Google Drive session belongs to a different API endpoint. Select Sign in again… to reconnect.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_provider.the_saved_google_drive_session",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "The saved Google Drive session belongs to a different Google account. Select Sign in again… to reconnect.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_provider.the_saved_google_drive_session_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "The saved Google Drive session belongs to a different account or endpoint. Select Sign in again… to reconnect.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_provider.the_saved_google_drive_session_3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "This destination changed while signing out. Reload settings and try again.",
+   "occurrence": 1,
+   "count": 4,
+   "id": "storage.common.destination_changed_signing_out_reload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "This destination changed while signing out. Reload settings and try again.",
+   "occurrence": 2,
+   "count": 4,
+   "id": "storage.common.destination_changed_signing_out_reload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "This destination changed while signing out. Reload settings and try again.",
+   "occurrence": 3,
+   "count": 4,
+   "id": "storage.common.destination_changed_signing_out_reload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "This destination changed while signing out. Reload settings and try again.",
+   "occurrence": 4,
+   "count": 4,
+   "id": "storage.common.destination_changed_signing_out_reload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "This destination has no such setup step.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.destination_has_no_such_setup",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "This destination is no longer saved.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.destination_is_no_longer_saved",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "This upload receipt is missing the Google Drive file identity required for safe deletion.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive.upload_receipt_is_missing_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Timed out waiting for another Google Drive token refresh.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_provider.timed_out_waiting_another_google",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Timed out while saving rotated Google Drive credentials.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.gdrive_provider.timed_out_saving_rotated_google",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "Timed out while saving rotated Google Drive credentials.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.gdrive_provider.timed_out_saving_rotated_google",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "put.gd couldn't read the earlier saved session from the keychain before replacing it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.put_gd_couldnt_read_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "put.gd couldn't revoke the previous Google account's access. You can remove it in that Google Account under Security → Third-party apps & services.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.gdrive_provider.put_gd_couldnt_revoke_the_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "put.gd is closing, so sign-out didn't finish.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.put_gd_is_closing_so_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "put.gd is closing, so the request didn't start.",
+   "occurrence": 1,
+   "count": 3,
+   "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "put.gd is closing, so the request didn't start.",
+   "occurrence": 2,
+   "count": 3,
+   "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/gdrive/GDriveProvider.cpp",
+   "text": "put.gd is closing, so the request didn't start.",
+   "occurrence": 3,
+   "count": 3,
+   "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurCommon.cpp",
+   "text": "Choose Anonymous or Signed in for the Imgur account.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_common.choose_anonymous_in_the_imgur",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurCommon.cpp",
+   "text": "Choose a browser for Imgur uploads.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_common.choose_a_browser_imgur_uploads",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurCommon.cpp",
+   "text": "Imgur settings have an unsupported field.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_common.imgur_settings_have_an_unsupported",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurCommon.cpp",
+   "text": "Imgur uploads go to https://imgur.com/upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_common.imgur_uploads_go_to_https",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurCommon.cpp",
+   "text": "The Imgur request timeout is between 30 and 900 seconds.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_common.the_imgur_request_timeout_is",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurCommon.cpp",
+   "text": "The browser path must be an absolute path to the browser's program.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_common.the_browser_path_must_be",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurProvider.cpp",
+   "text": "Deletes the image and its album from Imgur with the delete keys Imgur gave this upload. Its link then shows Imgur's removed image.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_provider.deletes_the_image_its_album",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurProvider.cpp",
+   "text": "Imgur can't check whether an anonymous upload was stored",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_provider.imgur_cant_check_whether_an",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurProvider.cpp",
+   "text": "Imgur didn't return a delete key for this upload, so put.gd can't delete it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur.imgur_didnt_a_key_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurProvider.cpp",
+   "text": "Imgur only hosts images, so it can't serve encrypted links.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_provider.imgur_only_hosts_images_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurProvider.cpp",
+   "text": "Imgur only hosts images, so it can't show put.gd albums.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_provider.imgur_only_hosts_images_so_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurProvider.cpp",
+   "text": "The request to Imgur failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_provider.the_request_to_imgur_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurProvider.cpp",
+   "text": "The upload failed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_upload_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurProvider.cpp",
+   "text": "This request is for another destination type.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.request_is_another_destination_type",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurProvider.cpp",
+   "text": "put.gd is closing, so the request didn't start.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "Allow plain HTTP is true or false.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_common.allow_plain_http_is",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "Connect timeout must be 1 to 120 seconds.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.connect_timeout_must_be_1",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "Enter your Uguu server's address.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_common.enter_your_uguu_servers_address",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "Plain http:// needs Allow plain HTTP for this destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_common.plain_http_needs_allow_plain",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "Request timeout must be 1 second to 1 hour.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.request_timeout_must_be_1",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "Server must be an https:// address such as https://files.example.com, without a username, query or fragment.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_common.server_must_be_an_https",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "Server must be the base address of your Uguu install, such as https://files.example.com, without /upload or a trailing /.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_common.server_must_be_the_base",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "the link carried more than a file address",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_link_carried_more_than",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "the link did not name one stored file",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_link_did_name_one",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "the link pointed somewhere other than the server",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_common.the_link_pointed_somewhere_other",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "the link was empty or too long",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_common.the_link_was_empty_too",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "the link was not a single plain address",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_common.the_link_was_a_single",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "the link was not an address",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_common.the_link_was_an_address",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "the link was not an https address",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_link_was_an_https",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "the link was not on the server's host or its file domain",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_common.the_link_was_on_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "the reply carried no link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_common.the_reply_carried_no_link",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "the reply did not list exactly one file",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_common.the_reply_did_list_exactly",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "the reply did not report success",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_common.the_reply_did_report_success",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "the reply reported a different file size",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_common.the_reply_reported_a_different",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "the reply was not Uguu's JSON",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_common.the_reply_was_uguus_json",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuCommon.cpp",
+   "text": "your Uguu server",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu.your_uguu_server",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuProvider.cpp",
+   "text": "Enter your Uguu server's address in Destinations, such as https://files.example.com.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_provider.enter_your_uguu_servers_address",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuProvider.cpp",
+   "text": "The request to the Uguu server failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_provider.the_request_to_the_uguu",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuProvider.cpp",
+   "text": "The upload failed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_upload_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuProvider.cpp",
+   "text": "This request is for another destination type.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.request_is_another_destination_type",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuProvider.cpp",
+   "text": "Uguu can't check whether an upload was stored",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_provider.uguu_cant_check_whether_an",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuProvider.cpp",
+   "text": "Uguu can't look up a stored file",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_provider.uguu_cant_look_up_a",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuProvider.cpp",
+   "text": "Uguu has no way for put.gd to delete a file. Delete it on your Uguu server, or let the server remove it when its files expire.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_provider.uguu_has_no_way_put",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuProvider.cpp",
+   "text": "Uguu servers refuse .html files by default and can't replace or delete a file, so an album can't be published there.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_provider.uguu_servers_refuse_html_files_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuProvider.cpp",
+   "text": "Uguu servers refuse .html files by default and can't replace or delete a file, so an encrypted page can't be published there.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_provider.uguu_servers_refuse_html_files",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuProvider.cpp",
    "text": "put.gd is closing, so the request didn't start.",
    "occurrence": 1,
    "count": 1,

@@ -6,9 +6,8 @@
 #include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
-Error parseError(const QJsonObject& value) { return {value["code"].toString("uguu_failed"), value["message"].toString("The request to the Uguu server failed"), value["details"].toObject()}; }
-const QString cannotDelete = QStringLiteral(
-    "Uguu has no way for put.gd to delete a file. Delete it on your Uguu server, or let the server remove it when its files expire.");
+Error parseError(const QJsonObject& value) { return {value["code"].toString("uguu_failed"), value["message"].toString(putgd::strings::storage::uguu_provider::the_request_to_the_uguu()), value["details"].toObject()}; }
+const QString cannotDelete = putgd::strings::storage::uguu_provider::uguu_has_no_way_put();
 }
 UguuProvider::UguuProvider() = default;
 UguuProvider::~UguuProvider() { shutdown(); }
@@ -35,9 +34,9 @@ ProviderCapabilities UguuProvider::capabilities(const Destination&) const {
     caps.remove = false;
     caps.removeUnavailable = cannotDelete;
     // Uguu refuses .html files by default, and a page can't be replaced or deleted later.
-    caps.encryptUnavailable = QStringLiteral("Uguu servers refuse .html files by default and can't replace or delete a file, so an encrypted page can't be published there.");
+    caps.encryptUnavailable = putgd::strings::storage::uguu_provider::uguu_servers_refuse_html_files();
     caps.encryptSplit = false;
-    caps.pageUnavailable = QStringLiteral("Uguu servers refuse .html files by default and can't replace or delete a file, so an album can't be published there.");
+    caps.pageUnavailable = putgd::strings::storage::uguu_provider::uguu_servers_refuse_html_files_2();
     return caps;
 }
 ProviderCapabilities UguuProvider::receiptCapabilities(const StorageReceipt& receipt) const { return capabilities(receipt.destination); }
@@ -49,15 +48,15 @@ Error UguuProvider::validateSettings(const QJsonObject& settings) const { return
 Error UguuProvider::readiness(const Destination& destination) const {
     if (auto e = uguu::validateSettings(destination.settings)) return e;
     if (destination.settings.value("server").toString().isEmpty())
-        return {"uguu_settings_invalid", "Enter your Uguu server's address in Destinations, such as https://files.example.com.", {{"field", "server"}}};
+        return {"uguu_settings_invalid", putgd::strings::storage::uguu_provider::enter_your_uguu_servers_address(), {{"field", "server"}}};
     return {};
 }
 
 QJsonObject UguuProvider::call(const QString& method, const Destination& destination, QJsonObject params, Error& error, bool* uncertain,
                                std::shared_ptr<std::atomic_bool> cancellation, std::function<void(const UploadProgress&)> progress) {
     if (uncertain) *uncertain = false;
-    if (stopping_.load()) { error = {"operation_cancelled", "put.gd is closing, so the request didn't start.", {}}; return {}; }
-    if (destination.providerId != uguu::providerId) { error = {"uguu_protocol", "This request is for another destination type.", {}}; return {}; }
+    if (stopping_.load()) { error = {"operation_cancelled", putgd::strings::storage::common::put_gd_is_closing_so(), {}}; return {}; }
+    if (destination.providerId != uguu::providerId) { error = {"uguu_protocol", putgd::strings::storage::common::request_is_another_destination_type(), {}}; return {}; }
     if (auto e = readiness(destination)) { error = e; return {}; }
     params["schemaVersion"] = 1;
     params["method"] = method;
@@ -97,13 +96,13 @@ void UguuProvider::upload(const UploadRequest& request, std::function<void(Uploa
                         e, &uncertain, request.cancellation, request.progress);
     const auto status = r["status"].toString();
     if (status == "uploaded" && !e) { reply({"uploaded", StorageReceipt::fromJson(r["receipt"].toObject()), {}}); return; }
-    reply({uncertain || status == "unknown" ? "unknown" : "failed", {}, e ? e : Error{"uguu_failed", "The upload failed.", {}}});
+    reply({uncertain || status == "unknown" ? "unknown" : "failed", {}, e ? e : Error{"uguu_failed", putgd::strings::storage::common::the_upload_failed(), {}}});
 }
 void UguuProvider::stat(const StorageReceipt&, std::function<void(StatResult)> reply) {
-    reply({"unknown", {}, {"unsupported_capability", "Uguu can't look up a stored file", {}}});
+    reply({"unknown", {}, {"unsupported_capability", putgd::strings::storage::uguu_provider::uguu_cant_look_up_a(), {}}});
 }
 void UguuProvider::reconcile(const UploadRequest&, std::function<void(StatResult)> reply) {
-    reply({"unknown", {}, {"unsupported_capability", "Uguu can't check whether an upload was stored", {}}});
+    reply({"unknown", {}, {"unsupported_capability", putgd::strings::storage::uguu_provider::uguu_cant_check_whether_an(), {}}});
 }
 void UguuProvider::remove(const DeleteRequest& request, DurableCheckpoint, std::function<void(DeleteResult)> reply) {
     reply({"failed", request.progress, {"delete_unsupported", cannotDelete, {}}});

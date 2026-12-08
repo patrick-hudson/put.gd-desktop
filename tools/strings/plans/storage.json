@@ -1961,7 +1961,8 @@
    "english": "enter an address",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole storage.dav_common.settings_* entries"
   },
   {
    "id": "storage.dav_common.enter_the_server_address",
@@ -1973,7 +1974,8 @@
    "english": "enter the server address",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole storage.dav_common.settings_* entries"
   },
   {
    "id": "storage.dav_common.enter_an_https_url_without",
@@ -1985,7 +1987,8 @@
    "english": "enter an https:// URL without a username, query, or fragment.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole storage.dav_common.settings_* entries"
   },
   {
    "id": "storage.dav_common.plain_http_allow_plain_http",
@@ -1997,7 +2000,8 @@
    "english": "plain http:// requires Allow plain HTTP for this destination.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole storage.dav_common.settings_* entries"
   },
   {
    "id": "storage.dav_common.invalid",
@@ -2012,7 +2016,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: whole storage.dav_common.settings_* entries",
    "count": 2
   },
   {
@@ -2025,7 +2029,8 @@
    "english": "missing or unsupported fields",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole storage.dav_common.settings_* entries"
   },
   {
    "id": "storage.dav_common.allow_plain_http_is",
@@ -2037,7 +2042,8 @@
    "english": "Allow plain HTTP is true or false",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole storage.dav_common.settings_* entries"
   },
   {
    "id": "storage.dav_common.server_must_be_the_base",
@@ -2049,7 +2055,8 @@
    "english": "Server must be the base address of your Nextcloud install, such as https://cloud.example.com.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole storage.dav_common.settings_* entries"
   },
   {
    "id": "storage.dav_common.folder_must_be_a_relative",
@@ -2061,7 +2068,8 @@
    "english": "Folder must be a relative path such as put.gd or Screenshots/put.gd, without a leading or trailing /.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole storage.dav_common.settings_* entries"
   },
   {
    "id": "storage.dav_common.the_account_name_is_text",
@@ -2073,7 +2081,8 @@
    "english": "the account name is text of up to 256 characters",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole storage.dav_common.settings_* entries"
   },
   {
    "id": "storage.dav_common.folder_address_must_end_with",
@@ -2085,7 +2094,8 @@
    "english": "Folder address must end with /.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole storage.dav_common.settings_* entries"
   },
   {
    "id": "storage.dav_common.settings_link_address",
@@ -2099,7 +2109,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: whole storage.dav_common.settings_* entries",
    "count": 1
   },
   {
@@ -2115,7 +2125,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: whole storage.dav_common.settings_* entries",
    "count": 2
   },
   {
@@ -2128,7 +2138,8 @@
    "english": "leave the link address out (null) instead of empty",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole storage.dav_common.settings_* entries"
   },
   {
    "id": "storage.dav_common.in_as",
@@ -2143,7 +2154,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: whole storage.dav_common.settings_* entries",
    "count": 1
   },
   {
@@ -2156,91 +2167,8 @@
    "english": "Signed out",
    "params": [],
    "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_provider.the_webdav_request_failed",
-   "file": "src/storage/dav/DavProvider.cpp",
-   "line": 11,
-   "text": "The WebDAV request failed",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The WebDAV request failed",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_provider.nextcloud_share_links_download_html",
-   "file": "src/storage/dav/DavProvider.cpp",
-   "line": 43,
-   "text": "Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_provider.nextcloud_share_links_download_html_2",
-   "file": "src/storage/dav/DavProvider.cpp",
-   "line": 45,
-   "text": "Nextcloud share links download HTML files instead of opening them, so an album can't open there.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Nextcloud share links download HTML files instead of opening them, so an album can't open there.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_provider.deletes_the_uploaded_file_only",
-   "file": "src/storage/dav/DavProvider.cpp",
-   "line": 48,
-   "text": "Deletes the uploaded file only if it is unchanged since upload. Its share link stops working, and Nextcloud moves the file to the trash bin until emptied.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Deletes the uploaded file only if it is unchanged since upload. Its share link stops working, and Nextcloud moves the file to the trash bin until emptied.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_provider.deletes_the_uploaded_file_only_2",
-   "file": "src/storage/dav/DavProvider.cpp",
-   "line": 49,
-   "text": "Deletes the uploaded file only while the server reports it unchanged since the upload (If-Match on its ETag). Links to it stop working.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Deletes the uploaded file only while the server reports it unchanged since the upload (If-Match on its ETag). Links to it stop working.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_provider.the_server_reported_no_etag",
-   "file": "src/storage/dav/DavProvider.cpp",
-   "line": 56,
-   "text": "The server reported no ETag for this upload, so put.gd can't delete it without risking another file.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server reported no ETag for this upload, so put.gd can't delete it without risking another file.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.put_gd_is_closing_so",
-   "file": "src/storage/dav/DavProvider.cpp",
-   "line": 89,
-   "text": "put.gd is closing, so the request didn't start.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd is closing, so the request didn't start.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole storage.dav_common.settings_* entries"
   },
   {
    "id": "storage.dav_provider.the_destination_is_a",
@@ -2254,67 +2182,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.dav_provider.in_to_nextcloud_destination_unlock",
-   "file": "src/storage/dav/DavProvider.cpp",
-   "line": 96,
-   "text": "Not signed in to this Nextcloud destination. Unlock saved credentials, or select Sign in… in Destinations.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Not signed in to this Nextcloud destination. Unlock saved credentials, or select Sign in… in Destinations.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.dav_provider.credentials_destination_are_locked_missing",
-   "file": "src/storage/dav/DavProvider.cpp",
-   "line": 97,
-   "text": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter the WebDAV user and password and select Save to keychain or Use for this session.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter the WebDAV user and password and select Save to keychain or Use for this session.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_provider.the_saved_app_password_belongs",
-   "file": "src/storage/dav/DavProvider.cpp",
-   "line": 107,
-   "text": "The saved app password belongs to a different Nextcloud address. Select Sign in again… to reconnect.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved app password belongs to a different Nextcloud address. Select Sign in again… to reconnect.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_provider.these_credentials_were_saved_a",
-   "file": "src/storage/dav/DavProvider.cpp",
-   "line": 108,
-   "text": "These credentials were saved for a different WebDAV address. Enter them again and select Save to keychain or Use for this session.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "These credentials were saved for a different WebDAV address. Enter them again and select Save to keychain or Use for this session.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_provider.put_gd_hasnt_verified_which",
-   "file": "src/storage/dav/DavProvider.cpp",
-   "line": 114,
-   "text": "put.gd hasn't verified which Nextcloud account this app password belongs to yet. Select Test upload and link to check it, or select Sign in… to replace it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd hasn't verified which Nextcloud account this app password belongs to yet. Select Test upload and link to check it, or select Sign in… to replace it.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: whole entries by hand",
    "count": 1
   },
   {
@@ -2327,7 +2195,8 @@
    "english": ", so the file may already be on the server. Select Retry upload to check before sending again.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole entries by hand"
   },
   {
    "id": "storage.common.the_server",
@@ -2339,7 +2208,8 @@
    "english": "the server",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole entries by hand"
   },
   {
    "id": "storage.dav_provider.helper_reinstall_put_gd",
@@ -2353,7 +2223,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: whole entries by hand",
    "count": 1
   },
   {
@@ -2368,7 +2238,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: whole entries by hand",
    "count": 1
   },
   {
@@ -2383,7 +2253,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: whole entries by hand",
    "count": 1
   },
   {
@@ -2399,7 +2269,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: whole entries by hand",
    "count": 3
   },
   {
@@ -2414,7 +2284,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: whole entries by hand",
    "count": 1
   },
   {
@@ -2430,7 +2300,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: whole entries by hand",
    "count": 3
   },
   {
@@ -2445,7 +2315,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: whole entries by hand",
    "count": 1
   },
   {
@@ -2460,7 +2330,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: whole entries by hand",
    "count": 1
   },
   {
@@ -2476,7 +2346,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: whole entries by hand",
    "count": 3
   },
   {
@@ -2489,7 +2359,7 @@
    "english": " Remove it in Nextcloud under Personal settings → Security → Devices & sessions.",
    "params": [],
    "flags": [],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "hand: whole entries by hand",
    "count": 1
   },
   {
@@ -2509,19 +2379,7 @@
     }
    ],
    "flags": [],
-   "refuse": "glued: .arg() holds a literal fragment",
-   "count": 1
-  },
-  {
-   "id": "storage.dav_provider.a_webdav_destination_has_no",
-   "file": "src/storage/dav/DavProvider.cpp",
-   "line": 262,
-   "text": "A WebDAV destination has no browser sign-in; store its user and password instead",
-   "occurrence": 1,
-   "category": "message",
-   "english": "A WebDAV destination has no browser sign-in; store its user and password instead",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: whole entries by hand",
    "count": 1
   },
   {
@@ -2536,7 +2394,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: whole entries by hand",
    "count": 1
   },
   {
@@ -2551,31 +2409,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.common.sign_in_cancelled",
-   "file": "src/storage/dav/DavProvider.cpp",
-   "line": 298,
-   "text": "Sign-in cancelled.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Sign-in cancelled.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_provider.the_destination_changed_you_were",
-   "file": "src/storage/dav/DavProvider.cpp",
-   "line": 299,
-   "text": "The destination changed while you were signing in. Select Sign in… to try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The destination changed while you were signing in. Select Sign in… to try again.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: whole entries by hand",
    "count": 1
   },
   {
@@ -2590,7 +2424,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: whole entries by hand",
    "count": 1
   },
   {
@@ -2605,55 +2439,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
-   "count": 1
-  },
-  {
-   "id": "storage.common.credentials_destination_are_locked_missing_2",
-   "file": "src/storage/dav/DavProvider.cpp",
-   "line": 362,
-   "text": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them and select Save to keychain or Use for this session.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them and select Save to keychain or Use for this session.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_provider.in_to_nextcloud_destination_unlock",
-   "file": "src/storage/dav/DavProvider.cpp",
-   "line": 362,
-   "text": "Not signed in to this Nextcloud destination. Unlock saved credentials, or select Sign in… in Destinations.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Not signed in to this Nextcloud destination. Unlock saved credentials, or select Sign in… in Destinations.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.dav_provider.credentials_destination_settings_changed_during",
-   "file": "src/storage/dav/DavProvider.cpp",
-   "line": 372,
-   "text": "Credentials or destination settings changed during the check. Try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Credentials or destination settings changed during the check. Try again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dav_provider.destination_has_no_such_setup",
-   "file": "src/storage/dav/DavProvider.cpp",
-   "line": 385,
-   "text": "This destination has no such setup step",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This destination has no such setup step",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: whole entries by hand",
    "count": 1
   },
   {
@@ -5704,7 +5490,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: whole Invalid settings entries",
    "count": 1
   },
   {
@@ -5717,7 +5503,8 @@
    "english": "missing or unsupported fields.",
    "params": [],
    "flags": [],
-   "count": 2
+   "count": 2,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.common.missing_unsupported_fields_2",
@@ -5729,7 +5516,8 @@
    "english": "missing or unsupported fields.",
    "params": [],
    "flags": [],
-   "count": 2
+   "count": 2,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.dropbox_common.the_api_address_must_be",
@@ -5741,7 +5529,8 @@
    "english": "the API address must be https://api.dropboxapi.com.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.common.account_id_must_be_a",
@@ -5753,7 +5542,8 @@
    "english": "account ID must be a string.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.common.account_id_contains_unsupported_characters",
@@ -5765,7 +5555,8 @@
    "english": "account ID contains unsupported characters.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.common.account_name_is_too_has",
@@ -5777,7 +5568,8 @@
    "english": "account name is too long or has unsupported characters.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.dropbox_common.folder_path_must_be_empty",
@@ -5789,7 +5581,8 @@
    "english": "folder path must be empty (App folder root) or a valid /Subfolder path.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.common.folder_name_is_too_has",
@@ -5801,7 +5594,8 @@
    "english": "folder name is too long or has unsupported characters.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.common.sharing_must_be",
@@ -5813,7 +5607,8 @@
    "english": "default sharing must be true or false.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.common.timeouts_must_be_within_their_2",
@@ -5825,463 +5620,8 @@
    "english": "timeouts must be within their limits, with millisecond precision.",
    "params": [],
    "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_common.a_dropbox_destination",
-   "file": "src/storage/dropbox/DropboxCommon.cpp",
-   "line": 334,
-   "text": "Not a Dropbox destination.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Not a Dropbox destination.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_common.only_the_dropbox_app_key",
-   "file": "src/storage/dropbox/DropboxCommon.cpp",
-   "line": 339,
-   "text": "Only the Dropbox App key override can be stored directly.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Only the Dropbox App key override can be stored directly.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox.enter_a_valid_dropbox_app",
-   "file": "src/storage/dropbox/DropboxCommon.cpp",
-   "line": 344,
-   "text": "Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens).",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens).",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.in_to_dropbox_destination_unlock",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 20,
-   "text": "Not signed in to this Dropbox destination. Unlock saved credentials, or select Sign in with Dropbox… in Destinations.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Not signed in to this Dropbox destination. Unlock saved credentials, or select Sign in with Dropbox… in Destinations.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox.add_a_dropbox_app_key",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 26,
-   "text": "Add a Dropbox App key under Credentials first, then select Sign in with Dropbox…",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Add a Dropbox App key under Credentials first, then select Sign in with Dropbox…",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.dropbox_request_failed",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 32,
-   "text": "Dropbox request failed.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Dropbox request failed.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox.enter_a_valid_dropbox_app",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 90,
-   "text": "Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens).",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens).",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.dropbox.the_dropbox_app_key_changed",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 95,
-   "text": "The Dropbox App key changed since you signed in. Select Sign in with Dropbox… again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The Dropbox App key changed since you signed in. Select Sign in with Dropbox… again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.the_saved_dropbox_session_belongs",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 109,
-   "text": "The saved Dropbox session belongs to a different Dropbox App key than the built-in client. Select Sign in with Dropbox… again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved Dropbox session belongs to a different Dropbox App key than the built-in client. Select Sign in with Dropbox… again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.destination_changed_signing_out_reload",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 137,
-   "text": "This destination changed while signing out. Reload settings and try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This destination changed while signing out. Reload settings and try again.",
-   "params": [],
-   "flags": [],
-   "count": 4
-  },
-  {
-   "id": "storage.common.destination_is_no_longer_saved",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 151,
-   "text": "This destination is no longer saved.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This destination is no longer saved.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.unlock_saved_dropbox_credentials_sign",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 177,
-   "text": "Unlock saved Dropbox credentials or sign in to Dropbox before uploading.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Unlock saved Dropbox credentials or sign in to Dropbox before uploading.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.the_saved_dropbox_session_is",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 183,
-   "text": "The saved Dropbox session is missing or invalid. Select Sign in with Dropbox… in Destinations.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved Dropbox session is missing or invalid. Select Sign in with Dropbox… in Destinations.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.the_saved_dropbox_app_key",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 191,
-   "text": "The saved Dropbox App key is missing or invalid. Select Sign in with Dropbox… in Destinations.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved Dropbox App key is missing or invalid. Select Sign in with Dropbox… in Destinations.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.the_saved_dropbox_session_belongs_2",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 198,
-   "text": "The saved Dropbox session belongs to a different API endpoint. Select Sign in again… to reconnect.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved Dropbox session belongs to a different API endpoint. Select Sign in again… to reconnect.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.dropbox_provider.the_saved_dropbox_session_is_2",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 204,
-   "text": "The saved Dropbox session is missing a valid account identity. Select Sign in with Dropbox… in Destinations.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved Dropbox session is missing a valid account identity. Select Sign in with Dropbox… in Destinations.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox.the_saved_dropbox_session_belongs_3",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 209,
-   "text": "The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect.",
-   "params": [],
-   "flags": [],
-   "count": 4
-  },
-  {
-   "id": "storage.dropbox.the_saved_dropbox_session_belongs_3",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 214,
-   "text": "The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect.",
-   "params": [],
-   "flags": [],
-   "count": 4
-  },
-  {
-   "id": "storage.dropbox_provider.the_saved_dropbox_session_is_3",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 220,
-   "text": "The saved Dropbox session is missing its App key binding. Select Sign in with Dropbox… in Destinations.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved Dropbox session is missing its App key binding. Select Sign in with Dropbox… in Destinations.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox.the_saved_dropbox_session_belongs_4",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 225,
-   "text": "The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.dropbox_provider.dropbox_share_links_open_a",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 251,
-   "text": "Dropbox share links open a preview page instead of serving HTML files directly, so an encrypted page can't open there.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Dropbox share links open a preview page instead of serving HTML files directly, so an encrypted page can't open there.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.dropbox_share_links_open_a_2",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 253,
-   "text": "Dropbox share links open a preview page instead of serving HTML files directly, so an album can't open there.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Dropbox share links open a preview page instead of serving HTML files directly, so an album can't open there.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.deletes_the_uploaded_file_from",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 255,
-   "text": "Deletes the uploaded file from your Dropbox App folder only if its server revision (parent_rev) still matches the uploaded copy. Deleted files stay in Dropbox's deleted files recovery window per your Dropbox plan, and any share link stops working.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Deletes the uploaded file from your Dropbox App folder only if its server revision (parent_rev) still matches the uploaded copy. Deleted files stay in Dropbox's deleted files recovery window per your Dropbox plan, and any share link stops working.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.upload_receipt_is_missing_the",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 268,
-   "text": "This upload receipt is missing the immutable Dropbox file ID and revision required for safe conditional deletion.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This upload receipt is missing the immutable Dropbox file ID and revision required for safe conditional deletion.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.timed_out_waiting_another_dropbox",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 343,
-   "text": "Timed out waiting for another Dropbox token refresh.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Timed out waiting for another Dropbox token refresh.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.put_gd_is_closing_so",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 356,
-   "text": "put.gd is closing, so the request didn't start.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd is closing, so the request didn't start.",
-   "params": [],
-   "flags": [],
-   "count": 3
-  },
-  {
-   "id": "storage.dropbox_provider.dropbox_credentials_changed_refreshing_the",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 468,
-   "text": "Dropbox credentials changed while refreshing the session.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Dropbox credentials changed while refreshing the session.",
-   "params": [],
-   "flags": [],
-   "count": 8
-  },
-  {
-   "id": "storage.dropbox_provider.timed_out_saving_rotated_dropbox",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 522,
-   "text": "Timed out while saving rotated Dropbox credentials.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Timed out while saving rotated Dropbox credentials.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.common.credential_store_is_no_longer",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 535,
-   "text": "Credential store is no longer available.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Credential store is no longer available.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.couldnt_persist_rotated_dropbox_credentials",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 545,
-   "text": "Couldn't persist rotated Dropbox credentials.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't persist rotated Dropbox credentials.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.timed_out_saving_rotated_dropbox",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 552,
-   "text": "Timed out while saving rotated Dropbox credentials.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Timed out while saving rotated Dropbox credentials.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.dropbox_provider.dropbox_credentials_changed_refreshing_the",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 561,
-   "text": "Dropbox credentials changed while refreshing the session.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Dropbox credentials changed while refreshing the session.",
-   "params": [],
-   "flags": [],
-   "count": 8
-  },
-  {
-   "id": "storage.dropbox_provider.dropbox_credentials_changed_refreshing_the",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 569,
-   "text": "Dropbox credentials changed while refreshing the session.",
-   "occurrence": 3,
-   "category": "message",
-   "english": "Dropbox credentials changed while refreshing the session.",
-   "params": [],
-   "flags": [],
-   "count": 8
-  },
-  {
-   "id": "storage.dropbox_provider.dropbox_credentials_changed_refreshing_the",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 583,
-   "text": "Dropbox credentials changed while refreshing the session.",
-   "occurrence": 4,
-   "category": "message",
-   "english": "Dropbox credentials changed while refreshing the session.",
-   "params": [],
-   "flags": [],
-   "count": 8
-  },
-  {
-   "id": "storage.dropbox_provider.dropbox_credentials_changed_refreshing_the",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 616,
-   "text": "Dropbox credentials changed while refreshing the session.",
-   "occurrence": 5,
-   "category": "message",
-   "english": "Dropbox credentials changed while refreshing the session.",
-   "params": [],
-   "flags": [],
-   "count": 8
-  },
-  {
-   "id": "storage.dropbox_provider.dropbox_credentials_changed_refreshing_the",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 642,
-   "text": "Dropbox credentials changed while refreshing the session.",
-   "occurrence": 6,
-   "category": "message",
-   "english": "Dropbox credentials changed while refreshing the session.",
-   "params": [],
-   "flags": [],
-   "count": 8
-  },
-  {
-   "id": "storage.dropbox_provider.dropbox_credentials_changed_refreshing_the",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 650,
-   "text": "Dropbox credentials changed while refreshing the session.",
-   "occurrence": 7,
-   "category": "message",
-   "english": "Dropbox credentials changed while refreshing the session.",
-   "params": [],
-   "flags": [],
-   "count": 8
-  },
-  {
-   "id": "storage.common.put_gd_is_closing_so",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 661,
-   "text": "put.gd is closing, so the request didn't start.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "put.gd is closing, so the request didn't start.",
-   "params": [],
-   "flags": [],
-   "count": 3
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.dropbox_provider.so_the_file_may_already",
@@ -6293,7 +5633,8 @@
    "english": ", so the file may already be in Dropbox. Select Retry upload to check before sending again.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole entries by hand"
   },
   {
    "id": "storage.dropbox_provider.couldnt_start_the_dropbox_helper",
@@ -6305,7 +5646,8 @@
    "english": "Couldn't start the Dropbox helper. Reinstall put.gd.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole entries by hand"
   },
   {
    "id": "storage.dropbox_provider.the_dropbox_helper_stopped_responding",
@@ -6319,7 +5661,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: whole entries by hand",
    "count": 1
   },
   {
@@ -6334,152 +5676,8 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: whole entries by hand",
    "count": 1
-  },
-  {
-   "id": "storage.common.put_gd_is_closing_so",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 706,
-   "text": "put.gd is closing, so the request didn't start.",
-   "occurrence": 3,
-   "category": "message",
-   "english": "put.gd is closing, so the request didn't start.",
-   "params": [],
-   "flags": [],
-   "count": 3
-  },
-  {
-   "id": "storage.dropbox_provider.the_saved_dropbox_session_belongs_2",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 765,
-   "text": "The saved Dropbox session belongs to a different API endpoint. Select Sign in again… to reconnect.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "The saved Dropbox session belongs to a different API endpoint. Select Sign in again… to reconnect.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.dropbox.the_saved_dropbox_session_belongs_3",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 774,
-   "text": "The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect.",
-   "occurrence": 3,
-   "category": "message",
-   "english": "The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect.",
-   "params": [],
-   "flags": [],
-   "count": 4
-  },
-  {
-   "id": "storage.dropbox.the_saved_dropbox_session_belongs_3",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 781,
-   "text": "The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect.",
-   "occurrence": 4,
-   "category": "message",
-   "english": "The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect.",
-   "params": [],
-   "flags": [],
-   "count": 4
-  },
-  {
-   "id": "storage.dropbox.the_saved_dropbox_session_belongs_4",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 805,
-   "text": "The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.dropbox_provider.dropbox_credentials_changed_refreshing_the",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 855,
-   "text": "Dropbox credentials changed while refreshing the session.",
-   "occurrence": 8,
-   "category": "message",
-   "english": "Dropbox credentials changed while refreshing the session.",
-   "params": [],
-   "flags": [],
-   "count": 8
-  },
-  {
-   "id": "storage.dropbox_provider.dropbox_didnt_a_refreshed_access",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 919,
-   "text": "Dropbox didn't return a refreshed access token.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Dropbox didn't return a refreshed access token.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.dropbox_credentials_changed_to_a",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 972,
-   "text": "Dropbox credentials changed to a different account, App key, or API endpoint before the request started.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Dropbox credentials changed to a different account, App key, or API endpoint before the request started.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.dropbox_uploads_dont_overwrite_an",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 1047,
-   "text": "Dropbox uploads don't overwrite an existing file by name. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Dropbox uploads don't overwrite an existing file by name. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.dropbox_upload_failed",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 1072,
-   "text": "Dropbox upload failed.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Dropbox upload failed.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.the_saved_dropbox_session_belongs_5",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 1194,
-   "text": "The saved Dropbox session belongs to a different account or endpoint. Select Sign in again… to reconnect.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved Dropbox session belongs to a different account or endpoint. Select Sign in again… to reconnect.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox.enter_a_valid_dropbox_app",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 1242,
-   "text": "Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens).",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens).",
-   "params": [],
-   "flags": [],
-   "count": 2
   },
   {
    "id": "storage.dropbox_provider.put_gd_couldnt_revoke_the",
@@ -6493,163 +5691,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.dropbox_sign_in_returned_an",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 1294,
-   "text": "Dropbox sign-in returned an incomplete session.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Dropbox sign-in returned an incomplete session.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.dropbox_provider.dropbox_sign_in_returned_an",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 1297,
-   "text": "Dropbox sign-in returned an incomplete session.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Dropbox sign-in returned an incomplete session.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.common.sign_in_cancelled",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 1302,
-   "text": "Sign-in cancelled.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Sign-in cancelled.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.the_destination_changed_you_were",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 1303,
-   "text": "The destination changed while you were signing in. Select Sign in with Dropbox… to try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The destination changed while you were signing in. Select Sign in with Dropbox… to try again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.put_gd_couldnt_revoke_the_2",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 1329,
-   "text": "put.gd couldn't revoke the previous Dropbox account's access. You can disconnect it in Dropbox under Settings → Connected apps.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd couldn't revoke the previous Dropbox account's access. You can disconnect it in Dropbox under Settings → Connected apps.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.put_gd_couldnt_read_the",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 1335,
-   "text": "put.gd couldn't read the earlier saved session from the keychain before replacing it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd couldn't read the earlier saved session from the keychain before replacing it.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.destination_changed_signing_out_reload",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 1359,
-   "text": "This destination changed while signing out. Reload settings and try again.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "This destination changed while signing out. Reload settings and try again.",
-   "params": [],
-   "flags": [],
-   "count": 4
-  },
-  {
-   "id": "storage.common.put_gd_is_closing_so_2",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 1371,
-   "text": "put.gd is closing, so sign-out didn't finish.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd is closing, so sign-out didn't finish.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.dropbox_provider.a_dropbox_request_token_refresh",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 1373,
-   "text": "A Dropbox request or token refresh is still in progress. Wait a moment and select Sign out again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "A Dropbox request or token refresh is still in progress. Wait a moment and select Sign out again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.destination_changed_signing_out_reload",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 1379,
-   "text": "This destination changed while signing out. Reload settings and try again.",
-   "occurrence": 3,
-   "category": "message",
-   "english": "This destination changed while signing out. Reload settings and try again.",
-   "params": [],
-   "flags": [],
-   "count": 4
-  },
-  {
-   "id": "storage.common.destination_changed_signing_out_reload",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 1403,
-   "text": "This destination changed while signing out. Reload settings and try again.",
-   "occurrence": 4,
-   "category": "message",
-   "english": "This destination changed while signing out. Reload settings and try again.",
-   "params": [],
-   "flags": [],
-   "count": 4
-  },
-  {
-   "id": "storage.dropbox_provider.couldnt_detach_dropbox_destination_from",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 1409,
-   "text": "Couldn't detach this Dropbox destination from its shared keychain reference.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't detach this Dropbox destination from its shared keychain reference.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.destination_has_no_such_setup",
-   "file": "src/storage/dropbox/DropboxProvider.cpp",
-   "line": 1519,
-   "text": "This destination has no such setup step.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This destination has no such setup step.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: whole entries by hand",
    "count": 1
   },
   {
@@ -8781,7 +7823,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: whole Invalid settings entries",
    "count": 1
   },
   {
@@ -8794,7 +7836,8 @@
    "english": "missing or unsupported fields.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.gcs_common.enter_a_valid_bucket_name",
@@ -8806,7 +7849,8 @@
    "english": "enter a valid bucket name (3–63 lowercase letters, digits, hyphens, or underscores; dotted domain names up to 222 characters).",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.common.folder_in_bucket_is_too",
@@ -8818,7 +7862,8 @@
    "english": "Folder in bucket is too long or has unsupported characters.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.gcs_common.the_api_address_must_be",
@@ -8830,7 +7875,8 @@
    "english": "the API address must be https://storage.googleapis.com.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.gcs_common.links_are",
@@ -8842,7 +7888,8 @@
    "english": "links are public or signed.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.common.links_must_last_1_to",
@@ -8854,7 +7901,8 @@
    "english": "Links must last 1 to 7 days.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.gcs_common.link_domain_must_be_an",
@@ -8866,7 +7914,8 @@
    "english": "Link domain must be an HTTPS URL.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.gcs_common.storage_must_be_bucket_standard",
@@ -8878,7 +7927,8 @@
    "english": "Storage class must be Bucket default, Standard, Nearline, Coldline, or Archive.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.common.timeouts_must_be_within_their",
@@ -8890,79 +7940,8 @@
    "english": "Timeouts must be within their limits, with millisecond precision.",
    "params": [],
    "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_common.provide_a_google_cloud_service",
-   "file": "src/storage/gcs/GcsCommon.cpp",
-   "line": 224,
-   "text": "Provide a Google Cloud Service Account JSON key.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Provide a Google Cloud Service Account JSON key.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_common.the_service_account_json_key",
-   "file": "src/storage/gcs/GcsCommon.cpp",
-   "line": 226,
-   "text": "The Service Account JSON key is too large (maximum 32 KB).",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The Service Account JSON key is too large (maximum 32 KB).",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_common.the_service_account_key_must",
-   "file": "src/storage/gcs/GcsCommon.cpp",
-   "line": 230,
-   "text": "The Service Account key must be valid JSON.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The Service Account key must be valid JSON.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_common.the_json_key_must_have",
-   "file": "src/storage/gcs/GcsCommon.cpp",
-   "line": 233,
-   "text": "The JSON key must have \"type\": \"service_account\".",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The JSON key must have \"type\": \"service_account\".",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_common.the_service_account_json_key_2",
-   "file": "src/storage/gcs/GcsCommon.cpp",
-   "line": 236,
-   "text": "The Service Account JSON key is missing a valid client_email.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The Service Account JSON key is missing a valid client_email.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_common.the_service_account_json_key_3",
-   "file": "src/storage/gcs/GcsCommon.cpp",
-   "line": 239,
-   "text": "The Service Account JSON key has an invalid client_email.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The Service Account JSON key has an invalid client_email.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.gcs_common.key",
@@ -8976,7 +7955,8 @@
    "flags": [
     "latin1 wrapper"
    ],
-   "count": 1
+   "count": 1,
+   "refuse": "literal: PEM envelope label"
   },
   {
    "id": "storage.gcs_common.rsa_key",
@@ -8990,139 +7970,8 @@
    "flags": [
     "latin1 wrapper"
    ],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_common.the_service_account_json_key_4",
-   "file": "src/storage/gcs/GcsCommon.cpp",
-   "line": 250,
-   "text": "The Service Account JSON key is missing a valid PEM private_key.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The Service Account JSON key is missing a valid PEM private_key.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_common.the_service_account_json_key_5",
-   "file": "src/storage/gcs/GcsCommon.cpp",
-   "line": 255,
-   "text": "The Service Account JSON key has an unsupported token_uri.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The Service Account JSON key has an unsupported token_uri.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_common.a_google_cloud_storage_destination",
-   "file": "src/storage/gcs/GcsCommon.cpp",
-   "line": 261,
-   "text": "Not a Google Cloud Storage destination.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Not a Google Cloud Storage destination.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_common.unknown_credential_field_google_cloud",
-   "file": "src/storage/gcs/GcsCommon.cpp",
-   "line": 267,
-   "text": "Unknown credential field for Google Cloud Storage.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Unknown credential field for Google Cloud Storage.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_crypto.the_service_account_key_is",
-   "file": "src/storage/gcs/GcsCrypto.cpp",
-   "line": 40,
-   "text": "The Service Account private key is empty.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The Service Account private key is empty.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_crypto.couldnt_initialize_the_service_account",
-   "file": "src/storage/gcs/GcsCrypto.cpp",
-   "line": 43,
-   "text": "Couldn't initialize the Service Account private key reader.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't initialize the Service Account private key reader.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_crypto.couldnt_parse_the_service_account",
-   "file": "src/storage/gcs/GcsCrypto.cpp",
-   "line": 48,
-   "text": "Couldn't parse the Service Account private key. Check that the JSON key file is intact.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't parse the Service Account private key. Check that the JSON key file is intact.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_crypto.the_service_account_key_must",
-   "file": "src/storage/gcs/GcsCrypto.cpp",
-   "line": 50,
-   "text": "The Service Account private key must be an RSA key.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The Service Account private key must be an RSA key.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_crypto.the_service_account_rsa_key",
-   "file": "src/storage/gcs/GcsCrypto.cpp",
-   "line": 52,
-   "text": "The Service Account RSA private key is too short.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The Service Account RSA private key is too short.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_crypto.couldnt_initialize_sha_256_signing",
-   "file": "src/storage/gcs/GcsCrypto.cpp",
-   "line": 55,
-   "text": "Couldn't initialize SHA-256 signing context.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't initialize SHA-256 signing context.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_crypto.couldnt_start_rs256_signing",
-   "file": "src/storage/gcs/GcsCrypto.cpp",
-   "line": 57,
-   "text": "Couldn't start RS256 signing.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't start RS256 signing.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "literal: PEM envelope label"
   },
   {
    "id": "storage.gcs_crypto.couldnt_size_the_rs256_signature",
@@ -9134,7 +7983,7 @@
    "english": "Couldn't size the RS256 signature.",
    "params": [],
    "flags": [],
-   "refuse": "a context that needs a constant or a char string (constexpr, const char*, QByteArray)",
+   "refuse": "hand: moved whole by hand",
    "count": 1
   },
   {
@@ -9147,103 +7996,7 @@
    "english": "Couldn't sign data with the Service Account private key.",
    "params": [],
    "flags": [],
-   "refuse": "a context that needs a constant or a char string (constexpr, const char*, QByteArray)",
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_crypto.oauth_jwt_lifetime_must_be",
-   "file": "src/storage/gcs/GcsCrypto.cpp",
-   "line": 74,
-   "text": "OAuth JWT lifetime must be between 1 and 3600 seconds.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "OAuth JWT lifetime must be between 1 and 3600 seconds.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_crypto.gcs_v4_urls_must_expire",
-   "file": "src/storage/gcs/GcsCrypto.cpp",
-   "line": 97,
-   "text": "GCS V4 signed URLs must expire between 1 second and 7 days.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "GCS V4 signed URLs must expire between 1 second and 7 days.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_crypto.invalid_signing_timestamp",
-   "file": "src/storage/gcs/GcsCrypto.cpp",
-   "line": 99,
-   "text": "Invalid signing timestamp.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Invalid signing timestamp.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_crypto.invalid_google_cloud_storage_api",
-   "file": "src/storage/gcs/GcsCrypto.cpp",
-   "line": 102,
-   "text": "Invalid Google Cloud Storage API URL for signing.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Invalid Google Cloud Storage API URL for signing.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_provider.credentials_destination_are_locked_missing",
-   "file": "src/storage/gcs/GcsProvider.cpp",
-   "line": 10,
-   "text": "Credentials for this destination are locked or missing. Unlock saved credentials, or import/paste the Google Cloud Service Account JSON key and select Save to keychain or Use for this session.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Credentials for this destination are locked or missing. Unlock saved credentials, or import/paste the Google Cloud Service Account JSON key and select Save to keychain or Use for this session.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_provider.google_cloud_storage_request_failed",
-   "file": "src/storage/gcs/GcsProvider.cpp",
-   "line": 15,
-   "text": "Google Cloud Storage request failed.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage request failed.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_provider.deletes_only_the_uploaded_google",
-   "file": "src/storage/gcs/GcsProvider.cpp",
-   "line": 56,
-   "text": "Deletes only the uploaded Google Cloud Storage object generation if its generation and metageneration still match. Browser or CDN caches may keep serving it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Deletes only the uploaded Google Cloud Storage object generation if its generation and metageneration still match. Browser or CDN caches may keep serving it.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.put_gd_is_closing_so",
-   "file": "src/storage/gcs/GcsProvider.cpp",
-   "line": 79,
-   "text": "put.gd is closing, so the request didn't start.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd is closing, so the request didn't start.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: moved whole by hand",
    "count": 1
   },
   {
@@ -9256,7 +8009,8 @@
    "english": "the bucket",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: exchange policy entries"
   },
   {
    "id": "storage.common.so_the_file_may_already",
@@ -9268,7 +8022,8 @@
    "english": ", so the file may already be uploaded. Select Retry upload to check before sending again.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: exchange policy entries"
   },
   {
    "id": "storage.gcs_provider.couldnt_start_the_google_cloud",
@@ -9280,7 +8035,8 @@
    "english": "Couldn't start the Google Cloud Storage helper. Reinstall put.gd.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: exchange policy entries"
   },
   {
    "id": "storage.gcs_provider.the_google_cloud_storage_helper",
@@ -9294,7 +8050,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: exchange policy entries",
    "count": 1
   },
   {
@@ -9309,31 +8065,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
-   "count": 1
-  },
-  {
-   "id": "storage.gcs.unsupported_upload_precondition_google_cloud",
-   "file": "src/storage/gcs/GcsProvider.cpp",
-   "line": 128,
-   "text": "Unsupported upload precondition for Google Cloud Storage.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Unsupported upload precondition for Google Cloud Storage.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_provider.google_cloud_storage_upload_failed",
-   "file": "src/storage/gcs/GcsProvider.cpp",
-   "line": 149,
-   "text": "Google Cloud Storage upload failed.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage upload failed.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: exchange policy entries",
    "count": 1
   },
   {
@@ -10201,7 +8933,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: whole Invalid settings entries",
    "count": 1
   },
   {
@@ -10214,7 +8946,8 @@
    "english": "missing or unsupported fields.",
    "params": [],
    "flags": [],
-   "count": 2
+   "count": 2,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.common.missing_unsupported_fields_2",
@@ -10226,7 +8959,8 @@
    "english": "missing or unsupported fields.",
    "params": [],
    "flags": [],
-   "count": 2
+   "count": 2,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.gdrive_common.the_api_address_must_be",
@@ -10238,7 +8972,8 @@
    "english": "the API address must be https://www.googleapis.com.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.common.account_id_must_be_a",
@@ -10250,7 +8985,8 @@
    "english": "account ID must be a string.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.common.account_id_contains_unsupported_characters",
@@ -10262,7 +8998,8 @@
    "english": "account ID contains unsupported characters.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.common.account_name_is_too_has",
@@ -10274,7 +9011,8 @@
    "english": "account name is too long or has unsupported characters.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.gdrive_common.folder_id_must_be_a",
@@ -10286,7 +9024,8 @@
    "english": "folder ID must be a string.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.gdrive_common.folder_id_contains_unsupported_characters",
@@ -10298,7 +9037,8 @@
    "english": "folder ID contains unsupported characters.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.common.folder_name_is_too_has",
@@ -10310,7 +9050,8 @@
    "english": "folder name is too long or has unsupported characters.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.common.sharing_must_be",
@@ -10322,7 +9063,8 @@
    "english": "default sharing must be true or false.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.common.timeouts_must_be_within_their_2",
@@ -10334,451 +9076,8 @@
    "english": "timeouts must be within their limits, with millisecond precision.",
    "params": [],
    "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_common.provide_a_google_oauth_desktop",
-   "file": "src/storage/gdrive/GDriveCommon.cpp",
-   "line": 194,
-   "text": "Provide a Google OAuth Desktop client JSON file.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Provide a Google OAuth Desktop client JSON file.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_common.the_oauth_client_json_file",
-   "file": "src/storage/gdrive/GDriveCommon.cpp",
-   "line": 196,
-   "text": "The OAuth client JSON file is too large (maximum 32 KB).",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The OAuth client JSON file is too large (maximum 32 KB).",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_common.the_oauth_client_file_must",
-   "file": "src/storage/gdrive/GDriveCommon.cpp",
-   "line": 200,
-   "text": "The OAuth client file must be valid JSON.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The OAuth client file must be valid JSON.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_common.is_a_web_application_oauth",
-   "file": "src/storage/gdrive/GDriveCommon.cpp",
-   "line": 204,
-   "text": "This is a Web application OAuth client. Create a Desktop app OAuth client in Google Cloud Console instead.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This is a Web application OAuth client. Create a Desktop app OAuth client in Google Cloud Console instead.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_common.is_a_google_cloud_service",
-   "file": "src/storage/gdrive/GDriveCommon.cpp",
-   "line": 206,
-   "text": "This is a Google Cloud Service Account key. Google Drive uses a Desktop app OAuth client JSON.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This is a Google Cloud Service Account key. Google Drive uses a Desktop app OAuth client JSON.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_common.the_oauth_client_json_must",
-   "file": "src/storage/gdrive/GDriveCommon.cpp",
-   "line": 207,
-   "text": "The OAuth client JSON must contain an \"installed\" Desktop app client object.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The OAuth client JSON must contain an \"installed\" Desktop app client object.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_common.the_oauth_client_json_is",
-   "file": "src/storage/gdrive/GDriveCommon.cpp",
-   "line": 212,
-   "text": "The OAuth client JSON is missing a valid client_id.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The OAuth client JSON is missing a valid client_id.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_common.the_oauth_client_json_is_2",
-   "file": "src/storage/gdrive/GDriveCommon.cpp",
-   "line": 215,
-   "text": "The OAuth client JSON is missing a valid client_secret.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The OAuth client JSON is missing a valid client_secret.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_common.the_oauth_client_json_has",
-   "file": "src/storage/gdrive/GDriveCommon.cpp",
-   "line": 238,
-   "text": "The OAuth client JSON has an unsupported auth_uri.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The OAuth client JSON has an unsupported auth_uri.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_common.the_oauth_client_json_has_2",
-   "file": "src/storage/gdrive/GDriveCommon.cpp",
-   "line": 240,
-   "text": "The OAuth client JSON has an unsupported token_uri.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The OAuth client JSON has an unsupported token_uri.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_common.the_oauth_client_json_has_3",
-   "file": "src/storage/gdrive/GDriveCommon.cpp",
-   "line": 242,
-   "text": "The OAuth client JSON has an unsupported revoke_uri.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The OAuth client JSON has an unsupported revoke_uri.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_common.a_google_drive_destination",
-   "file": "src/storage/gdrive/GDriveCommon.cpp",
-   "line": 336,
-   "text": "Not a Google Drive destination.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Not a Google Drive destination.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_common.only_the_google_oauth_desktop",
-   "file": "src/storage/gdrive/GDriveCommon.cpp",
-   "line": 342,
-   "text": "Only the Google OAuth Desktop client JSON can be stored directly.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Only the Google OAuth Desktop client JSON can be stored directly.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_provider.in_to_google_drive_destination",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 20,
-   "text": "Not signed in to this Google Drive destination. Unlock saved credentials, or select Sign in with Google… in Destinations.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Not signed in to this Google Drive destination. Unlock saved credentials, or select Sign in with Google… in Destinations.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive.add_a_google_oauth_desktop",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 26,
-   "text": "Add a Google OAuth Desktop client JSON under Credentials first, then select Sign in with Google…",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Add a Google OAuth Desktop client JSON under Credentials first, then select Sign in with Google…",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_provider.google_drive_request_failed",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 32,
-   "text": "Google Drive request failed.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Drive request failed.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_provider.the_oauth_client_changed_since",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 89,
-   "text": "The OAuth client changed since you signed in. Select Sign in with Google… again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The OAuth client changed since you signed in. Select Sign in with Google… again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.destination_changed_signing_out_reload",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 124,
-   "text": "This destination changed while signing out. Reload settings and try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This destination changed while signing out. Reload settings and try again.",
-   "params": [],
-   "flags": [],
-   "count": 4
-  },
-  {
-   "id": "storage.common.destination_is_no_longer_saved",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 138,
-   "text": "This destination is no longer saved.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This destination is no longer saved.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_provider.google_drive_share_links_open",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 171,
-   "text": "Google Drive share links open a viewer page instead of serving HTML files directly, so an encrypted page can't open there.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Drive share links open a viewer page instead of serving HTML files directly, so an encrypted page can't open there.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_provider.google_drive_share_links_open_2",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 173,
-   "text": "Google Drive share links open a viewer page instead of serving HTML files directly, so an album can't open there.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Drive share links open a viewer page instead of serving HTML files directly, so an album can't open there.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_provider.permanently_deletes_the_uploaded_file",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 175,
-   "text": "Permanently deletes the uploaded file from Google Drive (bypassing trash) after checking that its file ID, publication marker, content revision, and checksum still match. Google Drive has no atomic conditional delete, so a file replaced right after the check is still deleted. Its share link stops working.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Permanently deletes the uploaded file from Google Drive (bypassing trash) after checking that its file ID, publication marker, content revision, and checksum still match. Google Drive has no atomic conditional delete, so a file replaced right after the check is still deleted. Its share link stops working.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive.upload_receipt_is_missing_the",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 186,
-   "text": "This upload receipt is missing the Google Drive file identity required for safe deletion.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This upload receipt is missing the Google Drive file identity required for safe deletion.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_provider.timed_out_waiting_another_google",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 260,
-   "text": "Timed out waiting for another Google Drive token refresh.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Timed out waiting for another Google Drive token refresh.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.put_gd_is_closing_so",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 273,
-   "text": "put.gd is closing, so the request didn't start.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd is closing, so the request didn't start.",
-   "params": [],
-   "flags": [],
-   "count": 3
-  },
-  {
-   "id": "storage.gdrive_provider.google_drive_credentials_changed_refreshing",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 372,
-   "text": "Google Drive credentials changed while refreshing the session.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Drive credentials changed while refreshing the session.",
-   "params": [],
-   "flags": [],
-   "count": 8
-  },
-  {
-   "id": "storage.gdrive_provider.timed_out_saving_rotated_google",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 426,
-   "text": "Timed out while saving rotated Google Drive credentials.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Timed out while saving rotated Google Drive credentials.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.common.credential_store_is_no_longer",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 439,
-   "text": "Credential store is no longer available.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Credential store is no longer available.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_provider.couldnt_persist_rotated_google_drive",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 449,
-   "text": "Couldn't persist rotated Google Drive credentials.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't persist rotated Google Drive credentials.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_provider.timed_out_saving_rotated_google",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 456,
-   "text": "Timed out while saving rotated Google Drive credentials.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Timed out while saving rotated Google Drive credentials.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.gdrive_provider.google_drive_credentials_changed_refreshing",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 468,
-   "text": "Google Drive credentials changed while refreshing the session.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Google Drive credentials changed while refreshing the session.",
-   "params": [],
-   "flags": [],
-   "count": 8
-  },
-  {
-   "id": "storage.gdrive_provider.google_drive_credentials_changed_refreshing",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 476,
-   "text": "Google Drive credentials changed while refreshing the session.",
-   "occurrence": 3,
-   "category": "message",
-   "english": "Google Drive credentials changed while refreshing the session.",
-   "params": [],
-   "flags": [],
-   "count": 8
-  },
-  {
-   "id": "storage.gdrive_provider.google_drive_credentials_changed_refreshing",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 490,
-   "text": "Google Drive credentials changed while refreshing the session.",
-   "occurrence": 4,
-   "category": "message",
-   "english": "Google Drive credentials changed while refreshing the session.",
-   "params": [],
-   "flags": [],
-   "count": 8
-  },
-  {
-   "id": "storage.gdrive_provider.google_drive_credentials_changed_refreshing",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 524,
-   "text": "Google Drive credentials changed while refreshing the session.",
-   "occurrence": 5,
-   "category": "message",
-   "english": "Google Drive credentials changed while refreshing the session.",
-   "params": [],
-   "flags": [],
-   "count": 8
-  },
-  {
-   "id": "storage.gdrive_provider.google_drive_credentials_changed_refreshing",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 551,
-   "text": "Google Drive credentials changed while refreshing the session.",
-   "occurrence": 6,
-   "category": "message",
-   "english": "Google Drive credentials changed while refreshing the session.",
-   "params": [],
-   "flags": [],
-   "count": 8
-  },
-  {
-   "id": "storage.gdrive_provider.google_drive_credentials_changed_refreshing",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 559,
-   "text": "Google Drive credentials changed while refreshing the session.",
-   "occurrence": 7,
-   "category": "message",
-   "english": "Google Drive credentials changed while refreshing the session.",
-   "params": [],
-   "flags": [],
-   "count": 8
-  },
-  {
-   "id": "storage.common.put_gd_is_closing_so",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 570,
-   "text": "put.gd is closing, so the request didn't start.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "put.gd is closing, so the request didn't start.",
-   "params": [],
-   "flags": [],
-   "count": 3
+   "count": 1,
+   "refuse": "hand: whole Invalid settings entries"
   },
   {
    "id": "storage.gdrive_provider.so_the_file_may_already",
@@ -10790,7 +9089,8 @@
    "english": ", so the file may already be in Google Drive. Select Retry upload to check before sending again.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole entries by hand"
   },
   {
    "id": "storage.gdrive_provider.couldnt_start_the_google_drive",
@@ -10802,7 +9102,8 @@
    "english": "Couldn't start the Google Drive helper. Reinstall put.gd.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole entries by hand"
   },
   {
    "id": "storage.gdrive_provider.the_google_drive_helper_stopped",
@@ -10816,7 +9117,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: whole entries by hand",
    "count": 1
   },
   {
@@ -10831,103 +9132,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
-   "count": 1
-  },
-  {
-   "id": "storage.common.put_gd_is_closing_so",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 615,
-   "text": "put.gd is closing, so the request didn't start.",
-   "occurrence": 3,
-   "category": "message",
-   "english": "put.gd is closing, so the request didn't start.",
-   "params": [],
-   "flags": [],
-   "count": 3
-  },
-  {
-   "id": "storage.gdrive_provider.the_saved_google_drive_session",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 673,
-   "text": "The saved Google Drive session belongs to a different API endpoint. Select Sign in again… to reconnect.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved Google Drive session belongs to a different API endpoint. Select Sign in again… to reconnect.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_provider.the_saved_google_drive_session_2",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 683,
-   "text": "The saved Google Drive session belongs to a different Google account. Select Sign in again… to reconnect.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved Google Drive session belongs to a different Google account. Select Sign in again… to reconnect.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_provider.google_drive_credentials_changed_refreshing",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 732,
-   "text": "Google Drive credentials changed while refreshing the session.",
-   "occurrence": 8,
-   "category": "message",
-   "english": "Google Drive credentials changed while refreshing the session.",
-   "params": [],
-   "flags": [],
-   "count": 8
-  },
-  {
-   "id": "storage.gdrive_provider.google_didnt_a_refreshed_access",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 802,
-   "text": "Google didn't return a refreshed access token.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google didn't return a refreshed access token.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_provider.google_drive_uploads_dont_overwrite",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 876,
-   "text": "Google Drive uploads don't overwrite an existing file by name. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Drive uploads don't overwrite an existing file by name. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_provider.google_drive_upload_failed",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 901,
-   "text": "Google Drive upload failed.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Drive upload failed.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_provider.the_saved_google_drive_session_3",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 1021,
-   "text": "The saved Google Drive session belongs to a different account or endpoint. Select Sign in again… to reconnect.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved Google Drive session belongs to a different account or endpoint. Select Sign in again… to reconnect.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: whole entries by hand",
    "count": 1
   },
   {
@@ -10942,151 +9147,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_provider.google_drive_sign_in_returned",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 1115,
-   "text": "Google Drive sign-in returned an incomplete session.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Drive sign-in returned an incomplete session.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.sign_in_cancelled",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 1120,
-   "text": "Sign-in cancelled.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Sign-in cancelled.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_provider.the_destination_changed_you_were",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 1121,
-   "text": "The destination changed while you were signing in. Select Sign in with Google… to try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The destination changed while you were signing in. Select Sign in with Google… to try again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_provider.put_gd_couldnt_revoke_the_2",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 1146,
-   "text": "put.gd couldn't revoke the previous Google account's access. You can remove it in that Google Account under Security → Third-party apps & services.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd couldn't revoke the previous Google account's access. You can remove it in that Google Account under Security → Third-party apps & services.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.put_gd_couldnt_read_the",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 1152,
-   "text": "put.gd couldn't read the earlier saved session from the keychain before replacing it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd couldn't read the earlier saved session from the keychain before replacing it.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.destination_changed_signing_out_reload",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 1176,
-   "text": "This destination changed while signing out. Reload settings and try again.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "This destination changed while signing out. Reload settings and try again.",
-   "params": [],
-   "flags": [],
-   "count": 4
-  },
-  {
-   "id": "storage.common.put_gd_is_closing_so_2",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 1191,
-   "text": "put.gd is closing, so sign-out didn't finish.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd is closing, so sign-out didn't finish.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gdrive_provider.a_google_drive_token_refresh",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 1193,
-   "text": "A Google Drive token refresh is still in progress. Wait a moment and select Sign out again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "A Google Drive token refresh is still in progress. Wait a moment and select Sign out again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.destination_changed_signing_out_reload",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 1199,
-   "text": "This destination changed while signing out. Reload settings and try again.",
-   "occurrence": 3,
-   "category": "message",
-   "english": "This destination changed while signing out. Reload settings and try again.",
-   "params": [],
-   "flags": [],
-   "count": 4
-  },
-  {
-   "id": "storage.common.destination_changed_signing_out_reload",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 1221,
-   "text": "This destination changed while signing out. Reload settings and try again.",
-   "occurrence": 4,
-   "category": "message",
-   "english": "This destination changed while signing out. Reload settings and try again.",
-   "params": [],
-   "flags": [],
-   "count": 4
-  },
-  {
-   "id": "storage.gdrive_provider.couldnt_detach_google_drive_destination",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 1230,
-   "text": "Couldn't detach this Google Drive destination from its shared keychain reference.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't detach this Google Drive destination from its shared keychain reference.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.destination_has_no_such_setup",
-   "file": "src/storage/gdrive/GDriveProvider.cpp",
-   "line": 1347,
-   "text": "This destination has no such setup step.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This destination has no such setup step.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: whole entries by hand",
    "count": 1
   },
   {
@@ -18822,188 +16883,6 @@
    "count": 1
   },
   {
-   "id": "storage.imgur_common.imgur_settings_have_an_unsupported",
-   "file": "src/storage/imgur/ImgurCommon.cpp",
-   "line": 31,
-   "text": "Imgur settings have an unsupported field.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Imgur settings have an unsupported field.",
-   "params": [],
-   "flags": [
-    "new"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.imgur_common.choose_anonymous_in_the_imgur",
-   "file": "src/storage/imgur/ImgurCommon.cpp",
-   "line": 32,
-   "text": "Choose Anonymous or Signed in for the Imgur account.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Choose Anonymous or Signed in for the Imgur account.",
-   "params": [],
-   "flags": [
-    "new"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.imgur_common.choose_a_browser_imgur_uploads",
-   "file": "src/storage/imgur/ImgurCommon.cpp",
-   "line": 33,
-   "text": "Choose a browser for Imgur uploads.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Choose a browser for Imgur uploads.",
-   "params": [],
-   "flags": [
-    "new"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.imgur_common.the_browser_path_must_be",
-   "file": "src/storage/imgur/ImgurCommon.cpp",
-   "line": 36,
-   "text": "The browser path must be an absolute path to the browser's program.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The browser path must be an absolute path to the browser's program.",
-   "params": [],
-   "flags": [
-    "new"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.imgur_common.imgur_uploads_go_to_https",
-   "file": "src/storage/imgur/ImgurCommon.cpp",
-   "line": 38,
-   "text": "Imgur uploads go to https://imgur.com/upload.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Imgur uploads go to https://imgur.com/upload.",
-   "params": [],
-   "flags": [
-    "new"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.imgur_common.the_imgur_request_timeout_is",
-   "file": "src/storage/imgur/ImgurCommon.cpp",
-   "line": 41,
-   "text": "The Imgur request timeout is between 30 and 900 seconds.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The Imgur request timeout is between 30 and 900 seconds.",
-   "params": [],
-   "flags": [
-    "new"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.imgur_provider.the_request_to_imgur_failed",
-   "file": "src/storage/imgur/ImgurProvider.cpp",
-   "line": 8,
-   "text": "The request to Imgur failed",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The request to Imgur failed",
-   "params": [],
-   "flags": [
-    "new"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.imgur_provider.deletes_the_image_its_album",
-   "file": "src/storage/imgur/ImgurProvider.cpp",
-   "line": 37,
-   "text": "Deletes the image and its album from Imgur with the delete keys Imgur gave this upload. Its link then shows Imgur's removed image.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Deletes the image and its album from Imgur with the delete keys Imgur gave this upload. Its link then shows Imgur's removed image.",
-   "params": [],
-   "flags": [
-    "new"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.imgur_provider.imgur_only_hosts_images_so",
-   "file": "src/storage/imgur/ImgurProvider.cpp",
-   "line": 38,
-   "text": "Imgur only hosts images, so it can't serve encrypted links.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Imgur only hosts images, so it can't serve encrypted links.",
-   "params": [],
-   "flags": [
-    "new"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.imgur_provider.imgur_only_hosts_images_so_2",
-   "file": "src/storage/imgur/ImgurProvider.cpp",
-   "line": 40,
-   "text": "Imgur only hosts images, so it can't show put.gd albums.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Imgur only hosts images, so it can't show put.gd albums.",
-   "params": [],
-   "flags": [
-    "new"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.imgur.imgur_didnt_a_key_upload",
-   "file": "src/storage/imgur/ImgurProvider.cpp",
-   "line": 49,
-   "text": "Imgur didn't return a delete key for this upload, so put.gd can't delete it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Imgur didn't return a delete key for this upload, so put.gd can't delete it.",
-   "params": [],
-   "flags": [
-    "new"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.common.put_gd_is_closing_so",
-   "file": "src/storage/imgur/ImgurProvider.cpp",
-   "line": 63,
-   "text": "put.gd is closing, so the request didn't start.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd is closing, so the request didn't start.",
-   "params": [],
-   "flags": [
-    "new"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.common.request_is_another_destination_type",
-   "file": "src/storage/imgur/ImgurProvider.cpp",
-   "line": 64,
-   "text": "This request is for another destination type.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This request is for another destination type.",
-   "params": [],
-   "flags": [
-    "new"
-   ],
-   "count": 1
-  },
-  {
    "id": "storage.imgur_provider.so_the_image_may_already",
    "file": "src/storage/imgur/ImgurProvider.cpp",
    "line": 76,
@@ -19015,7 +16894,8 @@
    "flags": [
     "new"
    ],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole entries"
   },
   {
    "id": "storage.imgur_provider.couldnt_start_the_imgur_helper",
@@ -19029,7 +16909,8 @@
    "flags": [
     "new"
    ],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: whole entries"
   },
   {
    "id": "storage.imgur_provider.the_imgur_helper_stopped_responding",
@@ -19043,7 +16924,7 @@
    "flags": [
     "new"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: whole entries",
    "count": 1
   },
   {
@@ -19058,7 +16939,7 @@
    "flags": [
     "new"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: whole entries",
    "count": 1
   },
   {
@@ -19073,35 +16954,7 @@
    "flags": [
     "new"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.common.the_upload_failed",
-   "file": "src/storage/imgur/ImgurProvider.cpp",
-   "line": 113,
-   "text": "The upload failed.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The upload failed.",
-   "params": [],
-   "flags": [
-    "new"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.imgur_provider.imgur_cant_check_whether_an",
-   "file": "src/storage/imgur/ImgurProvider.cpp",
-   "line": 124,
-   "text": "Imgur can't check whether an anonymous upload was stored",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Imgur can't check whether an anonymous upload was stored",
-   "params": [],
-   "flags": [
-    "new"
-   ],
+   "refuse": "hand: whole entries",
    "count": 1
   },
   {
@@ -27155,259 +25008,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_common.allow_plain_http_is",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 68,
-   "text": "Allow plain HTTP is true or false.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Allow plain HTTP is true or false.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_common.enter_your_uguu_servers_address",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 71,
-   "text": "Enter your Uguu server's address.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Enter your Uguu server's address.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_common.server_must_be_an_https",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 77,
-   "text": "Server must be an https:// address such as https://files.example.com, without a username, query or fragment.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Server must be an https:// address such as https://files.example.com, without a username, query or fragment.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_common.server_must_be_the_base",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 79,
-   "text": "Server must be the base address of your Uguu install, such as https://files.example.com, without /upload or a trailing /.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Server must be the base address of your Uguu install, such as https://files.example.com, without /upload or a trailing /.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_common.plain_http_needs_allow_plain",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 81,
-   "text": "Plain http:// needs Allow plain HTTP for this destination.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Plain http:// needs Allow plain HTTP for this destination.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.connect_timeout_must_be_1",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 89,
-   "text": "Connect timeout must be 1 to 120 seconds.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Connect timeout must be 1 to 120 seconds.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.request_timeout_must_be_1",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 90,
-   "text": "Request timeout must be 1 second to 1 hour.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Request timeout must be 1 second to 1 hour.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu.your_uguu_server",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 107,
-   "text": "your Uguu server",
-   "occurrence": 1,
-   "category": "message",
-   "english": "your Uguu server",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_common.the_reply_was_uguus_json",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 115,
-   "text": "the reply was not Uguu's JSON",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the reply was not Uguu's JSON",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_common.the_reply_did_report_success",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 117,
-   "text": "the reply did not report success",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the reply did not report success",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_common.the_reply_did_list_exactly",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 119,
-   "text": "the reply did not list exactly one file",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the reply did not list exactly one file",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_common.the_reply_reported_a_different",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 124,
-   "text": "the reply reported a different file size",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the reply reported a different file size",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_common.the_reply_carried_no_link",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 126,
-   "text": "the reply carried no link",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the reply carried no link",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_common.the_link_was_empty_too",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 128,
-   "text": "the link was empty or too long",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the link was empty or too long",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_common.the_link_was_a_single",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 129,
-   "text": "the link was not a single plain address",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the link was not a single plain address",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_common.the_link_was_an_address",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 131,
-   "text": "the link was not an address",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the link was not an address",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.the_link_was_an_https",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 134,
-   "text": "the link was not an https address",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the link was not an https address",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.the_link_carried_more_than",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 135,
-   "text": "the link carried more than a file address",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the link carried more than a file address",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_common.the_link_pointed_somewhere_other",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 136,
-   "text": "the link pointed somewhere other than the server",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the link pointed somewhere other than the server",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_common.the_link_was_on_the",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 137,
-   "text": "the link was not on the server's host or its file domain",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the link was not on the server's host or its file domain",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.the_link_did_name_one",
-   "file": "src/storage/uguu/UguuCommon.cpp",
-   "line": 141,
-   "text": "the link did not name one stored file",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the link did not name one stored file",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: whole entry",
    "count": 1
   },
   {
@@ -27422,91 +25023,7 @@
    "flags": [
     "latin1 wrapper"
    ],
-   "refuse": "compared or searched with startsWith()",
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_provider.the_request_to_the_uguu",
-   "file": "src/storage/uguu/UguuProvider.cpp",
-   "line": 8,
-   "text": "The request to the Uguu server failed",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The request to the Uguu server failed",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_provider.uguu_has_no_way_put",
-   "file": "src/storage/uguu/UguuProvider.cpp",
-   "line": 10,
-   "text": "Uguu has no way for put.gd to delete a file. Delete it on your Uguu server, or let the server remove it when its files expire.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Uguu has no way for put.gd to delete a file. Delete it on your Uguu server, or let the server remove it when its files expire.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_provider.uguu_servers_refuse_html_files",
-   "file": "src/storage/uguu/UguuProvider.cpp",
-   "line": 37,
-   "text": "Uguu servers refuse .html files by default and can't replace or delete a file, so an encrypted page can't be published there.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Uguu servers refuse .html files by default and can't replace or delete a file, so an encrypted page can't be published there.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_provider.uguu_servers_refuse_html_files_2",
-   "file": "src/storage/uguu/UguuProvider.cpp",
-   "line": 39,
-   "text": "Uguu servers refuse .html files by default and can't replace or delete a file, so an album can't be published there.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Uguu servers refuse .html files by default and can't replace or delete a file, so an album can't be published there.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_provider.enter_your_uguu_servers_address",
-   "file": "src/storage/uguu/UguuProvider.cpp",
-   "line": 51,
-   "text": "Enter your Uguu server's address in Destinations, such as https://files.example.com.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Enter your Uguu server's address in Destinations, such as https://files.example.com.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.put_gd_is_closing_so",
-   "file": "src/storage/uguu/UguuProvider.cpp",
-   "line": 58,
-   "text": "put.gd is closing, so the request didn't start.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd is closing, so the request didn't start.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.request_is_another_destination_type",
-   "file": "src/storage/uguu/UguuProvider.cpp",
-   "line": 59,
-   "text": "This request is for another destination type.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This request is for another destination type.",
-   "params": [],
-   "flags": [],
+   "refuse": "literal: Uguu server reply text matched",
    "count": 1
   },
   {
@@ -27519,7 +25036,8 @@
    "english": "your Uguu server",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: exchange policy entries"
   },
   {
    "id": "storage.uguu_provider.so_the_file_may_already",
@@ -27531,7 +25049,8 @@
    "english": ", so the file may already be on your Uguu server. Check your links, or select Retry upload (this may upload a second copy).",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: exchange policy entries"
   },
   {
    "id": "storage.uguu_provider.couldnt_start_the_uguu_helper",
@@ -27543,7 +25062,8 @@
    "english": "Couldn't start the Uguu helper. Reinstall put.gd.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: exchange policy entries"
   },
   {
    "id": "storage.uguu_provider.the_uguu_helper_stopped_responding",
@@ -27557,7 +25077,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: exchange policy entries",
    "count": 1
   },
   {
@@ -27572,43 +25092,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
-   "count": 1
-  },
-  {
-   "id": "storage.common.the_upload_failed",
-   "file": "src/storage/uguu/UguuProvider.cpp",
-   "line": 96,
-   "text": "The upload failed.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The upload failed.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_provider.uguu_cant_look_up_a",
-   "file": "src/storage/uguu/UguuProvider.cpp",
-   "line": 99,
-   "text": "Uguu can't look up a stored file",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Uguu can't look up a stored file",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_provider.uguu_cant_check_whether_an",
-   "file": "src/storage/uguu/UguuProvider.cpp",
-   "line": 102,
-   "text": "Uguu can't check whether an upload was stored",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Uguu can't check whether an upload was stored",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: exchange policy entries",
    "count": 1
   },
   {

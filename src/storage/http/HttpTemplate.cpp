@@ -8,6 +8,7 @@
 #include <QUrl>
 #include <QXmlStreamReader>
 #include <cmath>
+#include "putgd/strings/storage.h"
 namespace putgd::http {
 namespace {
 constexpr int maximumDepth = 16;
@@ -324,7 +325,7 @@ struct Renderer {
         }
         if (name == "input") {
             if (!request || !request->hasInput) {
-                if (problem && problem->isEmpty()) { *problem = "This uploader sends text ({input}), so it can't upload a non-text file."; if (textOnly) *textOnly = true; }
+                if (problem && problem->isEmpty()) { *problem = putgd::strings::storage::http_template::text_only(QStringLiteral("{input}")); if (textOnly) *textOnly = true; }
                 return {};
             }
             return encodeValue(request->input, request->encode);
@@ -389,23 +390,23 @@ QString checkNodes(const Template& nodes, TemplateUse use, bool nested = false) 
         if (!(use == TemplateUse::Request ? requestFunctions : responseFunctions).contains(name)) {
             if (use == TemplateUse::Request && responseFunctions.contains(name))
                 return QString("The placeholder {%1} reads the reply and cannot be used in the request.").arg(name);
-            if (use == TemplateUse::Response && name == "input") return QStringLiteral("The placeholder {input} cannot be used when reading the reply.");
+            if (use == TemplateUse::Response && name == "input") return putgd::strings::storage::http_template::input_in_response(QStringLiteral("{input}"));
             return QString("The placeholder {%1} is not supported.").arg(name.left(32));
         }
         const int count = int(node.parameters.size());
-        if (name == "random" && count < 2) return QStringLiteral("{random} needs at least two choices.");
+        if (name == "random" && count < 2) return putgd::strings::storage::http_template::random_choices(QStringLiteral("{random}"));
         if (QStringList{"base64", "json", "xml", "regex", "header", "secret"}.contains(name) && count < 1) return QString("{%1} needs a parameter.").arg(name);
         if (name == "secret") {
             bool plain = true;
             const auto key = literalOf(node.parameters[0], plain);
-            if (!plain || count != 1 || key.trimmed().isEmpty()) return QStringLiteral("{secret} takes the name of one stored value, such as {secret:arguments/token}.");
+            if (!plain || count != 1 || key.trimmed().isEmpty()) return putgd::strings::storage::http_template::secret_name(QStringLiteral("{secret}"), QStringLiteral("{secret:arguments/token}"));
             // A value read from the reply is recorded with its stored values still named, not
             // filled in; a name inside another placeholder would have nothing to stand for.
             if (nested && use == TemplateUse::Response) return QStringLiteral("{secret:…} must stand on its own here and can't be nested inside another placeholder.");
             continue;
         }
         if (const int most = maximumParameters(name); count > most)
-            return most == 0 ? QString("{%1} takes no parameter.").arg(name) : QString("{%1} takes at most %2 parameter%3.").arg(name).arg(most).arg(most == 1 ? "" : "s");
+            return most == 0 ? QString("{%1} takes no parameter.").arg(name) : putgd::strings::storage::http_template::too_many_parameters(name, most);
         if (name == "json" || name == "xml") {
             bool plain = true;
             const auto path = literalOf(node.parameters.last(), plain);

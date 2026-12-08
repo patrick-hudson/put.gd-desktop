@@ -6,7 +6,7 @@
 #include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
-Error parseError(const QJsonObject& value) { return {value["code"].toString("imgur_failed"), value["message"].toString("The request to Imgur failed"), value["details"].toObject()}; }
+Error parseError(const QJsonObject& value) { return {value["code"].toString("imgur_failed"), value["message"].toString(putgd::strings::storage::imgur_provider::the_request_to_imgur_failed()), value["details"].toObject()}; }
 }
 ImgurProvider::ImgurProvider() = default;
 ImgurProvider::~ImgurProvider() { stopping_ = true; }
@@ -35,10 +35,10 @@ ProviderCapabilities ImgurProvider::capabilities(const Destination& destination)
     for (const auto& type : imgur::acceptedTypes())
         if (type != QLatin1String("gif")) caps.typeMaximumBytes.insert(type, account ? imgur::signedInImageBytes : imgur::anonymousImageBytes);
     caps.remove = true;
-    caps.deletionEffect = QStringLiteral("Deletes the image and its album from Imgur with the delete keys Imgur gave this upload. Its link then shows Imgur's removed image.");
-    caps.encryptUnavailable = QStringLiteral("Imgur only hosts images, so it can't serve encrypted links.");
+    caps.deletionEffect = putgd::strings::storage::imgur_provider::deletes_the_image_its_album();
+    caps.encryptUnavailable = putgd::strings::storage::imgur_provider::imgur_only_hosts_images_so();
     caps.encryptSplit = false;
-    caps.pageUnavailable = QStringLiteral("Imgur only hosts images, so it can't show put.gd albums.");
+    caps.pageUnavailable = putgd::strings::storage::imgur_provider::imgur_only_hosts_images_so_2();
     return caps;
 }
 ProviderCapabilities ImgurProvider::receiptCapabilities(const StorageReceipt& receipt) const {
@@ -47,7 +47,7 @@ ProviderCapabilities ImgurProvider::receiptCapabilities(const StorageReceipt& re
     caps.remove = !receipt.objectReference.value("deletehash").toString().isEmpty() && !imgur::acceptedLink(receipt.directUrl, receipt.destination.settings).isEmpty();
     if (!caps.remove) {
         caps.deletionEffect.clear();
-        caps.removeUnavailable = QStringLiteral("Imgur didn't return a delete key for this upload, so put.gd can't delete it.");
+        caps.removeUnavailable = putgd::strings::storage::imgur::imgur_didnt_a_key_upload();
     }
     return caps;
 }
@@ -61,8 +61,8 @@ QJsonObject ImgurProvider::call(const QString& method, const Destination& destin
                                 std::shared_ptr<std::atomic_bool> cancellation, std::function<void(const UploadProgress&)> progress,
                                 DurableCheckpoint checkpoint, std::shared_ptr<std::atomic_bool> kill) {
     if (uncertain) *uncertain = false;
-    if (stopping_.load()) { error = {"operation_cancelled", "put.gd is closing, so the request didn't start.", {}}; return {}; }
-    if (destination.providerId != imgur::providerId && method != "detectBrowsers") { error = {"imgur_protocol", "This request is for another destination type.", {}}; return {}; }
+    if (stopping_.load()) { error = {"operation_cancelled", putgd::strings::storage::common::put_gd_is_closing_so(), {}}; return {}; }
+    if (destination.providerId != imgur::providerId && method != "detectBrowsers") { error = {"imgur_protocol", putgd::strings::storage::common::request_is_another_destination_type(), {}}; return {}; }
     if (method != "detectBrowsers") if (auto e = imgur::validateSettings(destination.settings)) { error = e; return {}; }
     params["schemaVersion"] = 1;
     params["method"] = method;
@@ -110,10 +110,10 @@ void ImgurProvider::upload(const UploadRequest& request, std::function<void(Uplo
     if (status == "uploaded" && !e) { reply({"uploaded", StorageReceipt::fromJson(r["receipt"].toObject()), {}}); return; }
     // No browser put.gd can drive: the person uploads it themselves (OperationService::handOff).
     if (e.code == QLatin1String("imgur_browser_missing")) {
-        e.message += QStringLiteral(" put.gd opens imgur.com/upload in your default browser and, when it can, copies the image so you can paste it there.");
+        e.message = putgd::strings::storage::common::two_sentences(e.message, putgd::strings::storage::imgur_provider::handoff());
         e.details.insert(QStringLiteral("handoff"), QStringLiteral("https://imgur.com/upload"));
     }
-    reply({uncertain || status == "unknown" ? "unknown" : "failed", {}, e ? e : Error{"imgur_failed", "The upload failed.", {}}});
+    reply({uncertain || status == "unknown" ? "unknown" : "failed", {}, e ? e : Error{"imgur_failed", putgd::strings::storage::common::the_upload_failed(), {}}});
 }
 void ImgurProvider::stat(const StorageReceipt& receipt, std::function<void(StatResult)> reply) {
     // The image link answers 200 while the image is there and redirects to Imgur's removed image once it isn't.
@@ -124,7 +124,7 @@ void ImgurProvider::stat(const StorageReceipt& receipt, std::function<void(StatR
     reply({status == "own" || status == "missing" ? status : QStringLiteral("unknown"), receipt, {}});
 }
 void ImgurProvider::reconcile(const UploadRequest&, std::function<void(StatResult)> reply) {
-    reply({"unknown", {}, {"unsupported_capability", "Imgur can't check whether an anonymous upload was stored", {}}});
+    reply({"unknown", {}, {"unsupported_capability", putgd::strings::storage::imgur_provider::imgur_cant_check_whether_an(), {}}});
 }
 void ImgurProvider::remove(const DeleteRequest& request, DurableCheckpoint checkpoint, std::function<void(DeleteResult)> reply) {
     if (const auto caps = receiptCapabilities(request.receipt); !caps.remove) {

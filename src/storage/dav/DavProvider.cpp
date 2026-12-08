@@ -9,7 +9,7 @@
 namespace putgd {
 namespace {
 Error parseError(const QJsonObject& value) {
-    return {value["code"].toString("webdav_failed"), value["message"].toString("The WebDAV request failed"), value["details"].toObject()};
+    return {value["code"].toString("webdav_failed"), value["message"].toString(putgd::strings::storage::dav_provider::the_webdav_request_failed()), value["details"].toObject()};
 }
 // Errors the worker reports before any request that could change the server.
 bool definite(const QString& code) {
@@ -41,20 +41,20 @@ ProviderCapabilities DavProvider::capabilities(const Destination&) const {
     caps.urls = true;
     caps.sharing = id_ == dav::nextcloudId;
     // Nextcloud's share page serves an uploaded .html file as a download, never as a page.
-    caps.encryptUnavailable = id_ == dav::nextcloudId ? QStringLiteral("Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there.") : QString();
+    caps.encryptUnavailable = id_ == dav::nextcloudId ? putgd::strings::storage::dav_provider::nextcloud_share_links_download_html() : QString();
     caps.encryptSplit = id_ != dav::nextcloudId;
-    caps.pageUnavailable = id_ == dav::nextcloudId ? QStringLiteral("Nextcloud share links download HTML files instead of opening them, so an album can't open there.") : QString();
+    caps.pageUnavailable = id_ == dav::nextcloudId ? putgd::strings::storage::dav_provider::nextcloud_share_links_download_html_2() : QString();
     caps.maximumNameBytes = dav::maximumNameBytes;
     caps.deletionEffect = id_ == dav::nextcloudId
-        ? QStringLiteral("Deletes the uploaded file only if it is unchanged since upload. Its share link stops working, and Nextcloud moves the file to the trash bin until emptied.")
-        : QStringLiteral("Deletes the uploaded file only while the server reports it unchanged since the upload (If-Match on its ETag). Links to it stop working.");
+        ? putgd::strings::storage::dav_provider::deletes_the_uploaded_file_only()
+        : putgd::strings::storage::dav_provider::deletes_the_uploaded_file_only_2();
     return caps;
 }
 ProviderCapabilities DavProvider::receiptCapabilities(const StorageReceipt& receipt) const {
     auto caps = capabilities(receipt.destination);
     if (receipt.concurrencyToken.isEmpty()) {
         caps.remove = false;
-        caps.removeUnavailable = QStringLiteral("The server reported no ETag for this upload, so put.gd can't delete it without risking another file.");
+        caps.removeUnavailable = putgd::strings::storage::dav_provider::the_server_reported_no_etag();
     }
     return caps;
 }
@@ -87,15 +87,15 @@ QJsonObject DavProvider::call(const QString& method, const Destination& destinat
                               DurableCheckpoint checkpoint, std::shared_ptr<std::atomic_bool> kill, std::function<void(const QJsonObject&)> notice, bool needsCredentials,
                               const Credentials* given) {
     if (uncertain) *uncertain = false;
-    if (stopping_.load()) { error = {"operation_cancelled", "put.gd is closing, so the request didn't start.", {}}; return {}; }
-    if (destination.providerId != id_) { error = {"webdav_protocol", "The destination is not a " + label(id_) + " destination", {}}; return {}; }
+    if (stopping_.load()) { error = {"operation_cancelled", putgd::strings::storage::common::put_gd_is_closing_so(), {}}; return {}; }
+    if (destination.providerId != id_) { error = {"webdav_protocol", putgd::strings::storage::dav_provider::not_this_provider(label(id_)), {}}; return {}; }
     if (method != "signIn")
         if (auto e = dav::validateSettings(id_, destination.settings)) { error = e; return {}; }
     const auto credential = given ? std::optional<Credentials>(*given) : credentials_.cached(destination.profileId, destination.credentialReference);
     if (needsCredentials && (!credential || credential->accessKey.isEmpty() || credential->secretKey.isEmpty())) {
         error = {"credential_setup_required", id_ == dav::nextcloudId
-            ? QStringLiteral("Not signed in to this Nextcloud destination. Unlock saved credentials, or select Sign in… in Destinations.")
-            : QStringLiteral("Credentials for this destination are locked or missing. Unlock saved credentials, or enter the WebDAV user and password and select Save to keychain or Use for this session."), {}};
+            ? putgd::strings::storage::dav_provider::in_to_nextcloud_destination_unlock()
+            : putgd::strings::storage::dav_provider::credentials_destination_are_locked_missing(), {}};
         return {};
     }
     // Credentials go only to the place they were given for (#1872): the binding stored beside them
@@ -105,14 +105,14 @@ QJsonObject DavProvider::call(const QString& method, const Destination& destinat
         const auto binding = dav::parseBinding(credential->sessionToken);
         if (binding.isEmpty() || binding["base"].toString() != dav::bindingBase(destination.settings, id_)) {
             error = {"credential_setup_required", id_ == dav::nextcloudId
-                ? QStringLiteral("The saved app password belongs to a different Nextcloud address. Select Sign in again… to reconnect.")
-                : QStringLiteral("These credentials were saved for a different WebDAV address. Enter them again and select Save to keychain or Use for this session."), {{"reason", "binding"}}};
+                ? putgd::strings::storage::dav_provider::the_saved_app_password_belongs()
+                : putgd::strings::storage::dav_provider::these_credentials_were_saved_a(), {{"reason", "binding"}}};
             return {};
         }
         // A Nextcloud app password stored by hand is checked (and bound to its account) before
         // any other operation uses it.
         if (id_ == dav::nextcloudId && binding["userId"].toString().isEmpty() && !QStringList{"inspectAccount", "signOut"}.contains(method)) {
-            error = {"credential_setup_required", QStringLiteral("put.gd hasn't verified which Nextcloud account this app password belongs to yet. Select Test upload and link to check it, or select Sign in… to replace it."), {{"reason", "unbound"}}};
+            error = {"credential_setup_required", putgd::strings::storage::dav_provider::put_gd_hasnt_verified_which(), {{"reason", "unbound"}}};
             return {};
         }
         params["binding"] = binding;
@@ -155,7 +155,7 @@ void DavProvider::checkName(const Destination& destination, const QString& candi
 }
 void DavProvider::upload(const UploadRequest& request, std::function<void(UploadResult)> reply) {
     if (request.condition != "absent") {
-        reply({"failed", {}, {"unsupported_capability", label(id_) + " uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.", {}}});
+        reply({"failed", {}, {"unsupported_capability", putgd::strings::storage::dav_provider::replace_unsupported(label(id_)), {}}});
         return;
     }
     Error e;
@@ -167,7 +167,7 @@ void DavProvider::upload(const UploadRequest& request, std::function<void(Upload
     const auto status = r["status"].toString();
     if (status == "uploaded" && !e) { reply({"uploaded", StorageReceipt::fromJson(r["receipt"].toObject()), {}}); return; }
     if (status == "collision") { reply({"collision", {}, e}); return; }
-    reply({uncertain || status == "unknown" ? "unknown" : "failed", {}, e ? e : Error{"webdav_failed", "The " + label(id_) + " upload failed", {}}});
+    reply({uncertain || status == "unknown" ? "unknown" : "failed", {}, e ? e : Error{"webdav_failed", putgd::strings::storage::dav_provider::upload_failed(label(id_)), {}}});
 }
 void DavProvider::stat(const StorageReceipt& receipt, std::function<void(StatResult)> reply) {
     Error e;
@@ -252,18 +252,17 @@ void DavProvider::setup(const QString& kind, const Destination& destination, con
             return call("signOut", destination, {}, error, nullptr, {}, {}, {}, {}, {}, false, &given);
         }, [done](Error error, QJsonObject result) { done(!error && result["revoked"].toBool()); });
     };
-    const QString removeThere = QStringLiteral(" Remove it in Nextcloud under Personal settings → Security → Devices & sessions.");
+    const QString removeThere = putgd::strings::storage::dav_provider::remove_there();
     // A server that enforces link passwords: signed in, but no link can be made.
     const auto passwordEnforced = [](const QJsonObject& account, bool saved) {
         Error e{"nextcloud_share_password_required",
-                QString("Signed in as %1, but this Nextcloud server requires a password on every public link. put.gd doesn't set link passwords, so uploads won't get a link. Ask the administrator to turn off mandatory link passwords.")
-                    .arg(account["accountName"].toString(account["userId"].toString())),
+                putgd::strings::storage::dav_provider::share_password_required(account["accountName"].toString(account["userId"].toString())),
                 {{"credentialSaved", saved}, {"accountName", account["accountName"]}, {"userId", account["userId"]}}};
-        if (account.contains("revokeWarning")) { e.details["revokeWarning"] = account["revokeWarning"]; e.message += " " + account["revokeWarning"].toString(); }
+        if (account.contains("revokeWarning")) { e.details["revokeWarning"] = account["revokeWarning"]; e.message = putgd::strings::storage::common::two_sentences(e.message, account["revokeWarning"].toString()); }
         return e;
     };
     if (kind == "connectAccount") {
-        if (!nextcloud) { reply({"setup_unsupported", "A WebDAV destination has no browser sign-in; store its user and password instead", {}}, {}); return; }
+        if (!nextcloud) { reply({"setup_unsupported", putgd::strings::storage::dav_provider::a_webdav_destination_has_no(), {}}, {}); return; }
         // Signed in before, with the app password still locked in the keychain: it is read first,
         // so it can be revoked once the new one is saved.
         auto unlockFailed = std::make_shared<bool>(false);
@@ -282,7 +281,7 @@ void DavProvider::setup(const QString& kind, const Destination& destination, con
                     revoke(grant, [reply, e, removeThere](bool revoked) mutable {
                         e.details.remove("grantReturned");
                         e.details["grantRevoked"] = revoked;
-                        if (!revoked) e.message += " put.gd couldn't revoke the app password Nextcloud had just given it." + removeThere;
+                        if (!revoked) e.message = putgd::strings::storage::common::three_sentences(e.message, putgd::strings::storage::dav_provider::revoke_new_failed(), removeThere);
                         reply(e, {});
                     });
                 };
@@ -292,15 +291,15 @@ void DavProvider::setup(const QString& kind, const Destination& destination, con
                     // it may already have had can't be revoked from here, and the user is told so.
                     if (error.code == "webdav_transport_unknown" || error.code == "webdav_protocol" || error.code == "webdav_worker_start") {
                         error.details["grantRevocation"] = "unknown";
-                        error.message += " If you had already allowed put.gd in the browser, remove its app password in Nextcloud under Personal settings → Security → Devices & sessions.";
+                        error.message = putgd::strings::storage::common::two_sentences(error.message, putgd::strings::storage::dav_provider::revoke_unknown());
                     }
                     reply(error, {});
                     return;
                 }
                 // Cancelled meanwhile, or the destination is gone or names another server.
                 if ((cancelled && cancelled->load()) || (current && !current(destination))) {
-                    refuse(cancelled && cancelled->load() ? Error{"nextcloud_signin_cancelled", "Sign-in cancelled.", {}}
-                                                          : Error{"config_conflict", "The destination changed while you were signing in. Select Sign in… to try again.", {}});
+                    refuse(cancelled && cancelled->load() ? Error{"nextcloud_signin_cancelled", putgd::strings::storage::common::sign_in_cancelled(), {}}
+                                                          : Error{"config_conflict", putgd::strings::storage::dav_provider::the_destination_changed_you_were(), {}});
                     return;
                 }
                 const auto previous = store->cached(destination.profileId, destination.credentialReference);
@@ -318,12 +317,12 @@ void DavProvider::setup(const QString& kind, const Destination& destination, con
                         dav::parseBinding(previous->sessionToken)["base"] == dav::parseBinding(grant.sessionToken)["base"]) {
                         revoke(*previous, [result, finish, removeThere](bool revoked) mutable {
                             result["previousRevoked"] = revoked;
-                            if (!revoked) result["revokeWarning"] = "put.gd couldn't revoke the app password it had before." + removeThere;
+                            if (!revoked) result["revokeWarning"] = putgd::strings::storage::common::two_sentences(putgd::strings::storage::dav_provider::revoke_previous_failed(), removeThere);
                             finish(result);
                         });
                         return;
                     }
-                    if (*unlockFailed) result["revokeWarning"] = "put.gd couldn't read its earlier app password from the keychain, so it couldn't revoke it." + removeThere;
+                    if (*unlockFailed) result["revokeWarning"] = putgd::strings::storage::common::two_sentences(putgd::strings::storage::dav_provider::revoke_previous_unread(), removeThere);
                     finish(result);
                 });
             });
@@ -363,7 +362,7 @@ void DavProvider::setup(const QString& kind, const Destination& destination, con
         // The inspection uses one credential, and only that one is bound to the account it found:
         // a replacement stored meanwhile is never bound to the old origin or account.
         const auto used = store->cached(destination.profileId, destination.credentialReference);
-        if (!used) { reply({"credential_setup_required", nextcloud ? "Not signed in to this Nextcloud destination. Unlock saved credentials, or select Sign in… in Destinations." : "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them and select Save to keychain or Use for this session.", {}}, {}); return; }
+        if (!used) { reply({"credential_setup_required", nextcloud ? putgd::strings::storage::dav_provider::in_to_nextcloud_destination_unlock() : putgd::strings::storage::common::credentials_destination_are_locked_missing_2(), {}}, {}); return; }
         background([this, destination, used](Error& error) {
             Credentials given = *used;
             return call("inspectAccount", destination, {}, error, nullptr, {}, {}, {}, {}, {}, true, &given);
@@ -373,7 +372,7 @@ void DavProvider::setup(const QString& kind, const Destination& destination, con
             if (!dav::parseBinding(used->sessionToken)["userId"].toString().isEmpty()) { finish(); return; }
             const auto now = store->cached(destination.profileId, destination.credentialReference);
             if (!now || now->generation != used->generation || (current && !current(destination))) {
-                reply({"credential_changed", "Credentials or destination settings changed during the check. Try again.", {}}, {});
+                reply({"credential_changed", putgd::strings::storage::dav_provider::credentials_destination_settings_changed_during(), {}}, {});
                 return;
             }
             auto bound = *used;
@@ -386,7 +385,7 @@ void DavProvider::setup(const QString& kind, const Destination& destination, con
         background([this, destination](Error& error) { return call("createFolder", destination, {}, error); }, std::move(reply));
         return;
     }
-    reply({"setup_unsupported", "This destination has no such setup step", {}}, {});
+    reply({"setup_unsupported", putgd::strings::storage::dav_provider::destination_has_no_such_setup(), {}}, {});
 }
 void DavProvider::bindThen(const Destination& destination, const Background& background, std::function<bool(const Destination&)> current, std::function<void(Error)> then) {
     // A Nextcloud app password stored by hand is bound to its account before anything else uses it.

@@ -480,3 +480,901 @@ context = "Message text from src/storage/catbox/CatboxCommon.cpp."
 [storage.common.the_upload_failed]
 text = "The upload failed."
 context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+
+[storage.dav_provider.not_this_provider]
+text = "The destination is not a %{service} destination"
+params = {service = "string"}
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.replace_unsupported]
+text = "%{service} uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names."
+params = {service = "string"}
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.upload_failed]
+text = "The %{service} upload failed"
+params = {service = "string"}
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.remove_there]
+text = "Remove it in Nextcloud under Personal settings → Security → Devices & sessions."
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.share_password_required]
+text = "Signed in as %{account}, but this Nextcloud server requires a password on every public link. put.gd doesn't set link passwords, so uploads won't get a link. Ask the administrator to turn off mandatory link passwords."
+params = {account = "string"}
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.common.two_sentences]
+text = "%{first} %{second}"
+params = {first = "string", second = "string"}
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.revoke_new_failed]
+text = "put.gd couldn't revoke the app password Nextcloud had just given it."
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.common.three_sentences]
+text = "%{first} %{second} %{third}"
+params = {first = "string", second = "string", third = "string"}
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.revoke_unknown]
+text = "If you had already allowed put.gd in the browser, remove its app password in Nextcloud under Personal settings → Security → Devices & sessions."
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.revoke_previous_failed]
+text = "put.gd couldn't revoke the app password it had before."
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.revoke_previous_unread]
+text = "put.gd couldn't read its earlier app password from the keychain, so it couldn't revoke it."
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_common.settings_link_not_text]
+text = "Invalid %{service} settings (Link address): enter an address"
+params = {service = "string"}
+context = "Message text from src/storage/dav/DavCommon.cpp."
+
+[storage.dav_common.settings_address_not_text]
+text = "Invalid %{service} settings: enter an address"
+params = {service = "string"}
+context = "Message text from src/storage/dav/DavCommon.cpp."
+
+[storage.dav_common.settings_link_missing]
+text = "Invalid %{service} settings (Link address): enter the server address"
+params = {service = "string"}
+context = "Message text from src/storage/dav/DavCommon.cpp."
+
+[storage.dav_common.settings_address_missing]
+text = "Invalid %{service} settings: enter the server address"
+params = {service = "string"}
+context = "Message text from src/storage/dav/DavCommon.cpp."
+
+[storage.dav_common.settings_link_shape]
+text = "Invalid %{service} settings (Link address): enter an https:// URL without a username, query, or fragment."
+params = {service = "string"}
+context = "Message text from src/storage/dav/DavCommon.cpp."
+
+[storage.dav_common.settings_address_shape]
+text = "Invalid %{service} settings: enter an https:// URL without a username, query, or fragment."
+params = {service = "string"}
+context = "Message text from src/storage/dav/DavCommon.cpp."
+
+[storage.dav_common.settings_link_plain_http]
+text = "Invalid %{service} settings (Link address): plain http:// requires Allow plain HTTP for this destination."
+params = {service = "string"}
+context = "Message text from src/storage/dav/DavCommon.cpp."
+
+[storage.dav_common.settings_address_plain_http]
+text = "Invalid %{service} settings: plain http:// requires Allow plain HTTP for this destination."
+params = {service = "string"}
+context = "Message text from src/storage/dav/DavCommon.cpp."
+
+[storage.dav_common.settings_fields]
+text = "Invalid %{service} settings: missing or unsupported fields"
+params = {service = "string"}
+context = "Message text from src/storage/dav/DavCommon.cpp."
+
+[storage.dav_common.settings_allow_insecure]
+text = "Invalid %{service} settings: Allow plain HTTP is true or false"
+params = {service = "string"}
+context = "Message text from src/storage/dav/DavCommon.cpp."
+
+[storage.dav_common.settings_server_base]
+text = "Invalid %{service} settings: Server must be the base address of your Nextcloud install, such as https://cloud.example.com."
+params = {service = "string"}
+context = "Message text from src/storage/dav/DavCommon.cpp."
+
+[storage.dav_common.settings_folder]
+text = "Invalid %{service} settings: Folder must be a relative path such as put.gd or Screenshots/put.gd, without a leading or trailing /."
+params = {service = "string"}
+context = "Message text from src/storage/dav/DavCommon.cpp."
+
+[storage.dav_common.settings_account_name]
+text = "Invalid %{service} settings: the account name is text of up to 256 characters"
+params = {service = "string"}
+context = "Message text from src/storage/dav/DavCommon.cpp."
+
+[storage.dav_common.settings_address_slash]
+text = "Invalid %{service} settings: Folder address must end with /."
+params = {service = "string"}
+context = "Message text from src/storage/dav/DavCommon.cpp."
+
+[storage.dav_common.settings_link_empty]
+text = "Invalid %{service} settings: leave the link address out (null) instead of empty"
+params = {service = "string"}
+context = "Message text from src/storage/dav/DavCommon.cpp."
+
+[storage.dav_common.signed_out]
+text = "Signed out"
+context = "Message text from src/storage/dav/DavCommon.cpp."
+
+[storage.dav_common.signed_in_as]
+text = "Signed in as %{account}"
+params = {account = "string"}
+context = "Message text from src/storage/dav/DavCommon.cpp."
+
+[storage.common.credentials_destination_are_locked_missing_2]
+text = "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them and select Save to keychain or Use for this session."
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.common.sign_in_cancelled]
+text = "Sign-in cancelled."
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.a_webdav_destination_has_no]
+text = "A WebDAV destination has no browser sign-in; store its user and password instead"
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.credentials_destination_are_locked_missing]
+text = "Credentials for this destination are locked or missing. Unlock saved credentials, or enter the WebDAV user and password and select Save to keychain or Use for this session."
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.credentials_destination_settings_changed_during]
+text = "Credentials or destination settings changed during the check. Try again."
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.deletes_the_uploaded_file_only]
+text = "Deletes the uploaded file only if it is unchanged since upload. Its share link stops working, and Nextcloud moves the file to the trash bin until emptied."
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.deletes_the_uploaded_file_only_2]
+text = "Deletes the uploaded file only while the server reports it unchanged since the upload (If-Match on its ETag). Links to it stop working."
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.destination_has_no_such_setup]
+text = "This destination has no such setup step"
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.in_to_nextcloud_destination_unlock]
+text = "Not signed in to this Nextcloud destination. Unlock saved credentials, or select Sign in… in Destinations."
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.nextcloud_share_links_download_html]
+text = "Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there."
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.nextcloud_share_links_download_html_2]
+text = "Nextcloud share links download HTML files instead of opening them, so an album can't open there."
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.put_gd_hasnt_verified_which]
+text = "put.gd hasn't verified which Nextcloud account this app password belongs to yet. Select Test upload and link to check it, or select Sign in… to replace it."
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.the_destination_changed_you_were]
+text = "The destination changed while you were signing in. Select Sign in… to try again."
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.the_saved_app_password_belongs]
+text = "The saved app password belongs to a different Nextcloud address. Select Sign in again… to reconnect."
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.the_server_reported_no_etag]
+text = "The server reported no ETag for this upload, so put.gd can't delete it without risking another file."
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.the_webdav_request_failed]
+text = "The WebDAV request failed"
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.dav_provider.these_credentials_were_saved_a]
+text = "These credentials were saved for a different WebDAV address. Enter them again and select Save to keychain or Use for this session."
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.common.settings_missing_fields]
+text = "Invalid %{service} settings: missing or unsupported fields."
+params = {service = "string"}
+context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
+
+[storage.dropbox_common.settings_api_url]
+text = "Invalid %{service} settings: the API address must be https://api.dropboxapi.com."
+params = {service = "string"}
+context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
+
+[storage.common.settings_account_id_type]
+text = "Invalid %{service} settings: account ID must be a string."
+params = {service = "string"}
+context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
+
+[storage.common.settings_account_id_chars]
+text = "Invalid %{service} settings: account ID contains unsupported characters."
+params = {service = "string"}
+context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
+
+[storage.common.settings_account_name]
+text = "Invalid %{service} settings: account name is too long or has unsupported characters."
+params = {service = "string"}
+context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
+
+[storage.dropbox_common.settings_folder_path]
+text = "Invalid %{service} settings: folder path must be empty (App folder root) or a valid /Subfolder path."
+params = {service = "string"}
+context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
+
+[storage.common.settings_folder_name]
+text = "Invalid %{service} settings: folder name is too long or has unsupported characters."
+params = {service = "string"}
+context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
+
+[storage.common.settings_share_default]
+text = "Invalid %{service} settings: default sharing must be true or false."
+params = {service = "string"}
+context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
+
+[storage.common.settings_timeouts]
+text = "Invalid %{service} settings: timeouts must be within their limits, with millisecond precision."
+params = {service = "string"}
+context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
+
+[storage.dropbox_provider.revoke_new_failed]
+text = "put.gd couldn't revoke the Dropbox access grant it just received. You can disconnect it in Dropbox under Settings → Connected apps."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.gdrive_common.settings_api_url]
+text = "Invalid %{service} settings: the API address must be https://www.googleapis.com."
+params = {service = "string"}
+context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
+
+[storage.gdrive_common.settings_folder_id_type]
+text = "Invalid %{service} settings: folder ID must be a string."
+params = {service = "string"}
+context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
+
+[storage.gdrive_common.settings_folder_id_chars]
+text = "Invalid %{service} settings: folder ID contains unsupported characters."
+params = {service = "string"}
+context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
+
+[storage.gdrive_provider.revoke_new_failed]
+text = "put.gd couldn't revoke the Google access grant it just received. You can remove it in your Google Account under Security → Third-party apps & services."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.common.credential_store_is_no_longer]
+text = "Credential store is no longer available."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.common.destination_changed_signing_out_reload]
+text = "This destination changed while signing out. Reload settings and try again."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.common.destination_has_no_such_setup]
+text = "This destination has no such setup step."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.common.destination_is_no_longer_saved]
+text = "This destination is no longer saved."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.common.put_gd_couldnt_read_the]
+text = "put.gd couldn't read the earlier saved session from the keychain before replacing it."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.common.put_gd_is_closing_so_2]
+text = "put.gd is closing, so sign-out didn't finish."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.dropbox.add_a_dropbox_app_key]
+text = "Add a Dropbox App key under Credentials first, then select Sign in with Dropbox…"
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox.enter_a_valid_dropbox_app]
+text = "Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens)."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox.the_dropbox_app_key_changed]
+text = "The Dropbox App key changed since you signed in. Select Sign in with Dropbox… again."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox.the_saved_dropbox_session_belongs_3]
+text = "The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox.the_saved_dropbox_session_belongs_4]
+text = "The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_common.a_dropbox_destination]
+text = "Not a Dropbox destination."
+context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
+
+[storage.dropbox_common.only_the_dropbox_app_key]
+text = "Only the Dropbox App key override can be stored directly."
+context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
+
+[storage.dropbox_provider.a_dropbox_request_token_refresh]
+text = "A Dropbox request or token refresh is still in progress. Wait a moment and select Sign out again."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.couldnt_detach_dropbox_destination_from]
+text = "Couldn't detach this Dropbox destination from its shared keychain reference."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.couldnt_persist_rotated_dropbox_credentials]
+text = "Couldn't persist rotated Dropbox credentials."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.deletes_the_uploaded_file_from]
+text = "Deletes the uploaded file from your Dropbox App folder only if its server revision (parent_rev) still matches the uploaded copy. Deleted files stay in Dropbox's deleted files recovery window per your Dropbox plan, and any share link stops working."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.dropbox_credentials_changed_refreshing_the]
+text = "Dropbox credentials changed while refreshing the session."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.dropbox_credentials_changed_to_a]
+text = "Dropbox credentials changed to a different account, App key, or API endpoint before the request started."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.dropbox_didnt_a_refreshed_access]
+text = "Dropbox didn't return a refreshed access token."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.dropbox_request_failed]
+text = "Dropbox request failed."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.dropbox_share_links_open_a]
+text = "Dropbox share links open a preview page instead of serving HTML files directly, so an encrypted page can't open there."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.dropbox_share_links_open_a_2]
+text = "Dropbox share links open a preview page instead of serving HTML files directly, so an album can't open there."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.dropbox_sign_in_returned_an]
+text = "Dropbox sign-in returned an incomplete session."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.dropbox_upload_failed]
+text = "Dropbox upload failed."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.dropbox_uploads_dont_overwrite_an]
+text = "Dropbox uploads don't overwrite an existing file by name. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.in_to_dropbox_destination_unlock]
+text = "Not signed in to this Dropbox destination. Unlock saved credentials, or select Sign in with Dropbox… in Destinations."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.put_gd_couldnt_revoke_the_2]
+text = "put.gd couldn't revoke the previous Dropbox account's access. You can disconnect it in Dropbox under Settings → Connected apps."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.the_destination_changed_you_were]
+text = "The destination changed while you were signing in. Select Sign in with Dropbox… to try again."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.the_saved_dropbox_app_key]
+text = "The saved Dropbox App key is missing or invalid. Select Sign in with Dropbox… in Destinations."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.the_saved_dropbox_session_belongs]
+text = "The saved Dropbox session belongs to a different Dropbox App key than the built-in client. Select Sign in with Dropbox… again."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.the_saved_dropbox_session_belongs_2]
+text = "The saved Dropbox session belongs to a different API endpoint. Select Sign in again… to reconnect."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.the_saved_dropbox_session_belongs_5]
+text = "The saved Dropbox session belongs to a different account or endpoint. Select Sign in again… to reconnect."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.the_saved_dropbox_session_is]
+text = "The saved Dropbox session is missing or invalid. Select Sign in with Dropbox… in Destinations."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.the_saved_dropbox_session_is_2]
+text = "The saved Dropbox session is missing a valid account identity. Select Sign in with Dropbox… in Destinations."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.the_saved_dropbox_session_is_3]
+text = "The saved Dropbox session is missing its App key binding. Select Sign in with Dropbox… in Destinations."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.timed_out_saving_rotated_dropbox]
+text = "Timed out while saving rotated Dropbox credentials."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.timed_out_waiting_another_dropbox]
+text = "Timed out waiting for another Dropbox token refresh."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.unlock_saved_dropbox_credentials_sign]
+text = "Unlock saved Dropbox credentials or sign in to Dropbox before uploading."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.dropbox_provider.upload_receipt_is_missing_the]
+text = "This upload receipt is missing the immutable Dropbox file ID and revision required for safe conditional deletion."
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.gdrive.add_a_google_oauth_desktop]
+text = "Add a Google OAuth Desktop client JSON under Credentials first, then select Sign in with Google…"
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive.upload_receipt_is_missing_the]
+text = "This upload receipt is missing the Google Drive file identity required for safe deletion."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_common.a_google_drive_destination]
+text = "Not a Google Drive destination."
+context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
+
+[storage.gdrive_common.is_a_google_cloud_service]
+text = "This is a Google Cloud Service Account key. Google Drive uses a Desktop app OAuth client JSON."
+context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
+
+[storage.gdrive_common.is_a_web_application_oauth]
+text = "This is a Web application OAuth client. Create a Desktop app OAuth client in Google Cloud Console instead."
+context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
+
+[storage.gdrive_common.only_the_google_oauth_desktop]
+text = "Only the Google OAuth Desktop client JSON can be stored directly."
+context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
+
+[storage.gdrive_common.provide_a_google_oauth_desktop]
+text = "Provide a Google OAuth Desktop client JSON file."
+context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
+
+[storage.gdrive_common.the_oauth_client_file_must]
+text = "The OAuth client file must be valid JSON."
+context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
+
+[storage.gdrive_common.the_oauth_client_json_file]
+text = "The OAuth client JSON file is too large (maximum 32 KB)."
+context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
+
+[storage.gdrive_common.the_oauth_client_json_has]
+text = "The OAuth client JSON has an unsupported auth_uri."
+context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
+
+[storage.gdrive_common.the_oauth_client_json_has_2]
+text = "The OAuth client JSON has an unsupported token_uri."
+context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
+
+[storage.gdrive_common.the_oauth_client_json_has_3]
+text = "The OAuth client JSON has an unsupported revoke_uri."
+context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
+
+[storage.gdrive_common.the_oauth_client_json_is]
+text = "The OAuth client JSON is missing a valid client_id."
+context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
+
+[storage.gdrive_common.the_oauth_client_json_is_2]
+text = "The OAuth client JSON is missing a valid client_secret."
+context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
+
+[storage.gdrive_common.the_oauth_client_json_must]
+text = "The OAuth client JSON must contain an \"installed\" Desktop app client object."
+context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
+
+[storage.gdrive_provider.a_google_drive_token_refresh]
+text = "A Google Drive token refresh is still in progress. Wait a moment and select Sign out again."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.couldnt_detach_google_drive_destination]
+text = "Couldn't detach this Google Drive destination from its shared keychain reference."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.couldnt_persist_rotated_google_drive]
+text = "Couldn't persist rotated Google Drive credentials."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.google_didnt_a_refreshed_access]
+text = "Google didn't return a refreshed access token."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.google_drive_credentials_changed_refreshing]
+text = "Google Drive credentials changed while refreshing the session."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.google_drive_request_failed]
+text = "Google Drive request failed."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.google_drive_share_links_open]
+text = "Google Drive share links open a viewer page instead of serving HTML files directly, so an encrypted page can't open there."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.google_drive_share_links_open_2]
+text = "Google Drive share links open a viewer page instead of serving HTML files directly, so an album can't open there."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.google_drive_sign_in_returned]
+text = "Google Drive sign-in returned an incomplete session."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.google_drive_upload_failed]
+text = "Google Drive upload failed."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.google_drive_uploads_dont_overwrite]
+text = "Google Drive uploads don't overwrite an existing file by name. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.in_to_google_drive_destination]
+text = "Not signed in to this Google Drive destination. Unlock saved credentials, or select Sign in with Google… in Destinations."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.permanently_deletes_the_uploaded_file]
+text = "Permanently deletes the uploaded file from Google Drive (bypassing trash) after checking that its file ID, publication marker, content revision, and checksum still match. Google Drive has no atomic conditional delete, so a file replaced right after the check is still deleted. Its share link stops working."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.put_gd_couldnt_revoke_the_2]
+text = "put.gd couldn't revoke the previous Google account's access. You can remove it in that Google Account under Security → Third-party apps & services."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.the_destination_changed_you_were]
+text = "The destination changed while you were signing in. Select Sign in with Google… to try again."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.the_oauth_client_changed_since]
+text = "The OAuth client changed since you signed in. Select Sign in with Google… again."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.the_saved_google_drive_session]
+text = "The saved Google Drive session belongs to a different API endpoint. Select Sign in again… to reconnect."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.the_saved_google_drive_session_2]
+text = "The saved Google Drive session belongs to a different Google account. Select Sign in again… to reconnect."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.the_saved_google_drive_session_3]
+text = "The saved Google Drive session belongs to a different account or endpoint. Select Sign in again… to reconnect."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.timed_out_saving_rotated_google]
+text = "Timed out while saving rotated Google Drive credentials."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gdrive_provider.timed_out_waiting_another_google]
+text = "Timed out waiting for another Google Drive token refresh."
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.gcs_common.settings_fields]
+text = "Invalid Google Cloud Storage settings: missing or unsupported fields."
+context = "Message text from src/storage/gcs/GcsCommon.cpp."
+
+[storage.gcs_common.settings_bucket]
+text = "Invalid Google Cloud Storage settings: enter a valid bucket name (3–63 lowercase letters, digits, hyphens, or underscores; dotted domain names up to 222 characters)."
+context = "Message text from src/storage/gcs/GcsCommon.cpp."
+
+[storage.gcs_common.settings_folder]
+text = "Invalid Google Cloud Storage settings: Folder in bucket is too long or has unsupported characters."
+context = "Message text from src/storage/gcs/GcsCommon.cpp."
+
+[storage.gcs_common.settings_api_url]
+text = "Invalid Google Cloud Storage settings: the API address must be https://storage.googleapis.com."
+context = "Message text from src/storage/gcs/GcsCommon.cpp."
+
+[storage.gcs_common.settings_link_mode]
+text = "Invalid Google Cloud Storage settings: links are public or signed."
+context = "Message text from src/storage/gcs/GcsCommon.cpp."
+
+[storage.gcs_common.settings_link_days]
+text = "Invalid Google Cloud Storage settings: Links must last 1 to 7 days."
+context = "Message text from src/storage/gcs/GcsCommon.cpp."
+
+[storage.gcs_common.settings_link_domain]
+text = "Invalid Google Cloud Storage settings: Link domain must be an HTTPS URL."
+context = "Message text from src/storage/gcs/GcsCommon.cpp."
+
+[storage.gcs_common.settings_storage_class]
+text = "Invalid Google Cloud Storage settings: Storage class must be Bucket default, Standard, Nearline, Coldline, or Archive."
+context = "Message text from src/storage/gcs/GcsCommon.cpp."
+
+[storage.gcs_common.settings_timeouts]
+text = "Invalid Google Cloud Storage settings: Timeouts must be within their limits, with millisecond precision."
+context = "Message text from src/storage/gcs/GcsCommon.cpp."
+
+[storage.gcs_crypto.signature_size_failed]
+text = "Couldn't size the RS256 signature."
+context = "Message text from src/storage/gcs/GcsCrypto.cpp."
+
+[storage.gcs_crypto.sign_failed]
+text = "Couldn't sign data with the Service Account private key."
+context = "Message text from src/storage/gcs/GcsCrypto.cpp."
+
+[storage.gcs.unsupported_upload_precondition_google_cloud]
+text = "Unsupported upload precondition for Google Cloud Storage."
+context = "Message text from src/storage/gcs/GcsProvider.cpp."
+
+[storage.gcs_common.a_google_cloud_storage_destination]
+text = "Not a Google Cloud Storage destination."
+context = "Message text from src/storage/gcs/GcsCommon.cpp."
+
+[storage.gcs_common.provide_a_google_cloud_service]
+text = "Provide a Google Cloud Service Account JSON key."
+context = "Message text from src/storage/gcs/GcsCommon.cpp."
+
+[storage.gcs_common.the_json_key_must_have]
+text = "The JSON key must have \"type\": \"service_account\"."
+context = "Message text from src/storage/gcs/GcsCommon.cpp."
+
+[storage.gcs_common.the_service_account_json_key]
+text = "The Service Account JSON key is too large (maximum 32 KB)."
+context = "Message text from src/storage/gcs/GcsCommon.cpp."
+
+[storage.gcs_common.the_service_account_json_key_2]
+text = "The Service Account JSON key is missing a valid client_email."
+context = "Message text from src/storage/gcs/GcsCommon.cpp."
+
+[storage.gcs_common.the_service_account_json_key_3]
+text = "The Service Account JSON key has an invalid client_email."
+context = "Message text from src/storage/gcs/GcsCommon.cpp."
+
+[storage.gcs_common.the_service_account_json_key_4]
+text = "The Service Account JSON key is missing a valid PEM private_key."
+context = "Message text from src/storage/gcs/GcsCommon.cpp."
+
+[storage.gcs_common.the_service_account_json_key_5]
+text = "The Service Account JSON key has an unsupported token_uri."
+context = "Message text from src/storage/gcs/GcsCommon.cpp."
+
+[storage.gcs_common.the_service_account_key_must]
+text = "The Service Account key must be valid JSON."
+context = "Message text from src/storage/gcs/GcsCommon.cpp."
+
+[storage.gcs_common.unknown_credential_field_google_cloud]
+text = "Unknown credential field for Google Cloud Storage."
+context = "Message text from src/storage/gcs/GcsCommon.cpp."
+
+[storage.gcs_crypto.couldnt_initialize_sha_256_signing]
+text = "Couldn't initialize SHA-256 signing context."
+context = "Message text from src/storage/gcs/GcsCrypto.cpp."
+
+[storage.gcs_crypto.couldnt_initialize_the_service_account]
+text = "Couldn't initialize the Service Account private key reader."
+context = "Message text from src/storage/gcs/GcsCrypto.cpp."
+
+[storage.gcs_crypto.couldnt_parse_the_service_account]
+text = "Couldn't parse the Service Account private key. Check that the JSON key file is intact."
+context = "Message text from src/storage/gcs/GcsCrypto.cpp."
+
+[storage.gcs_crypto.couldnt_start_rs256_signing]
+text = "Couldn't start RS256 signing."
+context = "Message text from src/storage/gcs/GcsCrypto.cpp."
+
+[storage.gcs_crypto.gcs_v4_urls_must_expire]
+text = "GCS V4 signed URLs must expire between 1 second and 7 days."
+context = "Message text from src/storage/gcs/GcsCrypto.cpp."
+
+[storage.gcs_crypto.invalid_google_cloud_storage_api]
+text = "Invalid Google Cloud Storage API URL for signing."
+context = "Message text from src/storage/gcs/GcsCrypto.cpp."
+
+[storage.gcs_crypto.invalid_signing_timestamp]
+text = "Invalid signing timestamp."
+context = "Message text from src/storage/gcs/GcsCrypto.cpp."
+
+[storage.gcs_crypto.oauth_jwt_lifetime_must_be]
+text = "OAuth JWT lifetime must be between 1 and 3600 seconds."
+context = "Message text from src/storage/gcs/GcsCrypto.cpp."
+
+[storage.gcs_crypto.the_service_account_key_is]
+text = "The Service Account private key is empty."
+context = "Message text from src/storage/gcs/GcsCrypto.cpp."
+
+[storage.gcs_crypto.the_service_account_key_must]
+text = "The Service Account private key must be an RSA key."
+context = "Message text from src/storage/gcs/GcsCrypto.cpp."
+
+[storage.gcs_crypto.the_service_account_rsa_key]
+text = "The Service Account RSA private key is too short."
+context = "Message text from src/storage/gcs/GcsCrypto.cpp."
+
+[storage.gcs_provider.credentials_destination_are_locked_missing]
+text = "Credentials for this destination are locked or missing. Unlock saved credentials, or import/paste the Google Cloud Service Account JSON key and select Save to keychain or Use for this session."
+context = "Message text from src/storage/gcs/GcsProvider.cpp."
+
+[storage.gcs_provider.deletes_only_the_uploaded_google]
+text = "Deletes only the uploaded Google Cloud Storage object generation if its generation and metageneration still match. Browser or CDN caches may keep serving it."
+context = "Message text from src/storage/gcs/GcsProvider.cpp."
+
+[storage.gcs_provider.google_cloud_storage_request_failed]
+text = "Google Cloud Storage request failed."
+context = "Message text from src/storage/gcs/GcsProvider.cpp."
+
+[storage.gcs_provider.google_cloud_storage_upload_failed]
+text = "Google Cloud Storage upload failed."
+context = "Message text from src/storage/gcs/GcsProvider.cpp."
+
+[storage.uguu_common.settings_unknown_field]
+text = "Uguu settings have an unknown field: %{field}"
+params = {field = "code"}
+context = "Message text from src/storage/uguu/UguuCommon.cpp."
+
+[storage.imgur_provider.handoff]
+text = "put.gd opens imgur.com/upload in your default browser and, when it can, copies the image so you can paste it there."
+context = "Message text from src/storage/imgur/ImgurProvider.cpp."
+
+[storage.imgur.imgur_didnt_a_key_upload]
+text = "Imgur didn't return a delete key for this upload, so put.gd can't delete it."
+context = "Message text from src/storage/imgur/ImgurProvider.cpp."
+
+[storage.imgur_common.choose_a_browser_imgur_uploads]
+text = "Choose a browser for Imgur uploads."
+context = "Message text from src/storage/imgur/ImgurCommon.cpp."
+
+[storage.imgur_common.choose_anonymous_in_the_imgur]
+text = "Choose Anonymous or Signed in for the Imgur account."
+context = "Message text from src/storage/imgur/ImgurCommon.cpp."
+
+[storage.imgur_common.imgur_settings_have_an_unsupported]
+text = "Imgur settings have an unsupported field."
+context = "Message text from src/storage/imgur/ImgurCommon.cpp."
+
+[storage.imgur_common.imgur_uploads_go_to_https]
+text = "Imgur uploads go to https://imgur.com/upload."
+context = "Message text from src/storage/imgur/ImgurCommon.cpp."
+
+[storage.imgur_common.the_browser_path_must_be]
+text = "The browser path must be an absolute path to the browser's program."
+context = "Message text from src/storage/imgur/ImgurCommon.cpp."
+
+[storage.imgur_common.the_imgur_request_timeout_is]
+text = "The Imgur request timeout is between 30 and 900 seconds."
+context = "Message text from src/storage/imgur/ImgurCommon.cpp."
+
+[storage.imgur_provider.deletes_the_image_its_album]
+text = "Deletes the image and its album from Imgur with the delete keys Imgur gave this upload. Its link then shows Imgur's removed image."
+context = "Message text from src/storage/imgur/ImgurProvider.cpp."
+
+[storage.imgur_provider.imgur_cant_check_whether_an]
+text = "Imgur can't check whether an anonymous upload was stored"
+context = "Message text from src/storage/imgur/ImgurProvider.cpp."
+
+[storage.imgur_provider.imgur_only_hosts_images_so]
+text = "Imgur only hosts images, so it can't serve encrypted links."
+context = "Message text from src/storage/imgur/ImgurProvider.cpp."
+
+[storage.imgur_provider.imgur_only_hosts_images_so_2]
+text = "Imgur only hosts images, so it can't show put.gd albums."
+context = "Message text from src/storage/imgur/ImgurProvider.cpp."
+
+[storage.imgur_provider.the_request_to_imgur_failed]
+text = "The request to Imgur failed"
+context = "Message text from src/storage/imgur/ImgurProvider.cpp."
+
+[storage.uguu.your_uguu_server]
+text = "your Uguu server"
+context = "Message text from src/storage/uguu/UguuCommon.cpp."
+
+[storage.uguu_common.allow_plain_http_is]
+text = "Allow plain HTTP is true or false."
+context = "Message text from src/storage/uguu/UguuCommon.cpp."
+
+[storage.uguu_common.enter_your_uguu_servers_address]
+text = "Enter your Uguu server's address."
+context = "Message text from src/storage/uguu/UguuCommon.cpp."
+
+[storage.uguu_common.plain_http_needs_allow_plain]
+text = "Plain http:// needs Allow plain HTTP for this destination."
+context = "Message text from src/storage/uguu/UguuCommon.cpp."
+
+[storage.uguu_common.server_must_be_an_https]
+text = "Server must be an https:// address such as https://files.example.com, without a username, query or fragment."
+context = "Message text from src/storage/uguu/UguuCommon.cpp."
+
+[storage.uguu_common.server_must_be_the_base]
+text = "Server must be the base address of your Uguu install, such as https://files.example.com, without /upload or a trailing /."
+context = "Message text from src/storage/uguu/UguuCommon.cpp."
+
+[storage.uguu_common.the_link_pointed_somewhere_other]
+text = "the link pointed somewhere other than the server"
+context = "Message text from src/storage/uguu/UguuCommon.cpp."
+
+[storage.uguu_common.the_link_was_a_single]
+text = "the link was not a single plain address"
+context = "Message text from src/storage/uguu/UguuCommon.cpp."
+
+[storage.uguu_common.the_link_was_an_address]
+text = "the link was not an address"
+context = "Message text from src/storage/uguu/UguuCommon.cpp."
+
+[storage.uguu_common.the_link_was_empty_too]
+text = "the link was empty or too long"
+context = "Message text from src/storage/uguu/UguuCommon.cpp."
+
+[storage.uguu_common.the_link_was_on_the]
+text = "the link was not on the server's host or its file domain"
+context = "Message text from src/storage/uguu/UguuCommon.cpp."
+
+[storage.uguu_common.the_reply_carried_no_link]
+text = "the reply carried no link"
+context = "Message text from src/storage/uguu/UguuCommon.cpp."
+
+[storage.uguu_common.the_reply_did_list_exactly]
+text = "the reply did not list exactly one file"
+context = "Message text from src/storage/uguu/UguuCommon.cpp."
+
+[storage.uguu_common.the_reply_did_report_success]
+text = "the reply did not report success"
+context = "Message text from src/storage/uguu/UguuCommon.cpp."
+
+[storage.uguu_common.the_reply_reported_a_different]
+text = "the reply reported a different file size"
+context = "Message text from src/storage/uguu/UguuCommon.cpp."
+
+[storage.uguu_common.the_reply_was_uguus_json]
+text = "the reply was not Uguu's JSON"
+context = "Message text from src/storage/uguu/UguuCommon.cpp."
+
+[storage.uguu_provider.enter_your_uguu_servers_address]
+text = "Enter your Uguu server's address in Destinations, such as https://files.example.com."
+context = "Message text from src/storage/uguu/UguuProvider.cpp."
+
+[storage.uguu_provider.the_request_to_the_uguu]
+text = "The request to the Uguu server failed"
+context = "Message text from src/storage/uguu/UguuProvider.cpp."
+
+[storage.uguu_provider.uguu_cant_check_whether_an]
+text = "Uguu can't check whether an upload was stored"
+context = "Message text from src/storage/uguu/UguuProvider.cpp."
+
+[storage.uguu_provider.uguu_cant_look_up_a]
+text = "Uguu can't look up a stored file"
+context = "Message text from src/storage/uguu/UguuProvider.cpp."
+
+[storage.uguu_provider.uguu_has_no_way_put]
+text = "Uguu has no way for put.gd to delete a file. Delete it on your Uguu server, or let the server remove it when its files expire."
+context = "Message text from src/storage/uguu/UguuProvider.cpp."
+
+[storage.uguu_provider.uguu_servers_refuse_html_files]
+text = "Uguu servers refuse .html files by default and can't replace or delete a file, so an encrypted page can't be published there."
+context = "Message text from src/storage/uguu/UguuProvider.cpp."
+
+[storage.uguu_provider.uguu_servers_refuse_html_files_2]
+text = "Uguu servers refuse .html files by default and can't replace or delete a file, so an album can't be published there."
+context = "Message text from src/storage/uguu/UguuProvider.cpp."
+
+[storage.http_template.text_only]
+text = "This uploader sends text (%{token}), so it can't upload a non-text file."
+params = {token = "code"}
+context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.http_template.input_in_response]
+text = "The placeholder %{token} cannot be used when reading the reply."
+params = {token = "code"}
+context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.http_template.random_choices]
+text = "%{token} needs at least two choices."
+params = {token = "code"}
+context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.http_template.secret_name]
+text = "%{token} takes the name of one stored value, such as %{example}."
+params = {token = "code", example = "code"}
+context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.http_template.too_many_parameters]
+one = "{%{name}} takes at most %{most} parameter."
+other = "{%{name}} takes at most %{most} parameters."
+count = "most"
+params = {name = "string", most = "int"}
+context = "Message text from src/storage/http/HttpTemplate.cpp."

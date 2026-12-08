@@ -8,12 +8,12 @@ namespace putgd {
 namespace {
 Error accessError() {
     return {QStringLiteral("credential_setup_required"),
-            QStringLiteral("Credentials for this destination are locked or missing. Unlock saved credentials, or import/paste the Google Cloud Service Account JSON key and select Save to keychain or Use for this session."),
+            putgd::strings::storage::gcs_provider::credentials_destination_are_locked_missing(),
             {}};
 }
 Error parseError(const QJsonObject& value) {
     return {value["code"].toString(QStringLiteral("gcs_failed")),
-            value["message"].toString(QStringLiteral("Google Cloud Storage request failed.")),
+            value["message"].toString(putgd::strings::storage::gcs_provider::google_cloud_storage_request_failed()),
             value["details"].toObject()};
 }
 }
@@ -53,9 +53,7 @@ ProviderCapabilities GcsProvider::capabilities(const Destination& destination) c
     caps.pageUnavailable.clear();
     // Signed URLs sign one object, so two-file split encryption only works with public links.
     caps.encryptSplit = destination.settings["linkMode"].toString() == QLatin1String("public");
-    caps.deletionEffect = QStringLiteral(
-        "Deletes only the uploaded Google Cloud Storage object generation if its generation and metageneration still match. "
-        "Browser or CDN caches may keep serving it.");
+    caps.deletionEffect = putgd::strings::storage::gcs_provider::deletes_only_the_uploaded_google();
     return caps;
 }
 
@@ -77,7 +75,7 @@ QJsonObject GcsProvider::call(const QString& method, const Destination& destinat
                               DurableCheckpoint checkpoint, std::shared_ptr<std::atomic_bool> kill) {
     if (uncertain) *uncertain = false;
     if (stopping_.load()) {
-        error = {QStringLiteral("operation_cancelled"), QStringLiteral("put.gd is closing, so the request didn't start."), {}};
+        error = {QStringLiteral("operation_cancelled"), putgd::strings::storage::common::put_gd_is_closing_so(), {}};
         return {};
     }
     if (auto e = gcs::validateSettings(destination.settings)) { error = e; return {}; }
@@ -128,7 +126,7 @@ void GcsProvider::checkName(const Destination& destination, const QString& candi
 void GcsProvider::upload(const UploadRequest& request, std::function<void(UploadResult)> reply) {
     if (request.condition != QLatin1String("absent") && request.condition != QLatin1String("match")) {
         reply({QStringLiteral("failed"), {}, {QStringLiteral("unsupported_capability"),
-               QStringLiteral("Unsupported upload precondition for Google Cloud Storage."), {}}});
+               putgd::strings::storage::gcs::unsupported_upload_precondition_google_cloud(), {}}});
         return;
     }
     Error e;
@@ -149,7 +147,7 @@ void GcsProvider::upload(const UploadRequest& request, std::function<void(Upload
         return;
     }
     reply({uncertain || status == QLatin1String("unknown") ? QStringLiteral("unknown") : QStringLiteral("failed"), {},
-           e ? e : Error{QStringLiteral("gcs_failed"), QStringLiteral("Google Cloud Storage upload failed."), {}}});
+           e ? e : Error{QStringLiteral("gcs_failed"), putgd::strings::storage::gcs_provider::google_cloud_storage_upload_failed(), {}}});
 }
 
 void GcsProvider::stat(const StorageReceipt& receipt, std::function<void(StatResult)> reply) {

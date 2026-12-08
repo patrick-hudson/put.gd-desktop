@@ -18,19 +18,19 @@ namespace putgd {
 namespace {
 Error signInRequiredError() {
     return {QStringLiteral("credential_setup_required"),
-            QStringLiteral("Not signed in to this Google Drive destination. Unlock saved credentials, or select Sign in with Google… in Destinations."),
+            putgd::strings::storage::gdrive_provider::in_to_google_drive_destination(),
             {}};
 }
 
 Error clientRequiredError() {
     return {QStringLiteral("gdrive_client_required"),
-            QStringLiteral("Add a Google OAuth Desktop client JSON under Credentials first, then select Sign in with Google…"),
+            putgd::strings::storage::gdrive::add_a_google_oauth_desktop(),
             {}};
 }
 
 Error parseError(const QJsonObject& value) {
     return {value["code"].toString(QStringLiteral("gdrive_failed")),
-            value["message"].toString(QStringLiteral("Google Drive request failed.")),
+            value["message"].toString(putgd::strings::storage::gdrive_provider::google_drive_request_failed()),
             value["details"].toObject()};
 }
 
@@ -87,7 +87,7 @@ bool validateOAuthClientForSession(const QString& clientJson, const gdrive::OAut
         }
         if (parsedClient->clientId != session.clientId) {
             err = {QStringLiteral("credential_setup_required"),
-                   QStringLiteral("The OAuth client changed since you signed in. Select Sign in with Google… again."),
+                   putgd::strings::storage::gdrive_provider::the_oauth_client_changed_since(),
                    {{"reason", QStringLiteral("binding")}}};
             return false;
         }
@@ -122,7 +122,7 @@ Error GDriveProvider::detachProfileInDocument(QJsonObject& document, const QStri
         if (p["credentials"].toObject() != expectedReference ||
             (!expectedApiUrl.isUndefined() && p["settings"].toObject()["apiUrl"] != expectedApiUrl)) {
             return {QStringLiteral("config_conflict"),
-                    QStringLiteral("This destination changed while signing out. Reload settings and try again."), {}};
+                    putgd::strings::storage::common::destination_changed_signing_out_reload(), {}};
         }
         p["credentials"] = newReference;
         auto s = p["settings"].toObject();
@@ -136,7 +136,7 @@ Error GDriveProvider::detachProfileInDocument(QJsonObject& document, const QStri
         break;
     }
     if (!found) {
-        return {QStringLiteral("profile_not_found"), QStringLiteral("This destination is no longer saved."), {}};
+        return {QStringLiteral("profile_not_found"), putgd::strings::storage::common::destination_is_no_longer_saved(), {}};
     }
     document["profiles"] = profiles;
     return {};
@@ -169,13 +169,10 @@ ProviderCapabilities GDriveProvider::capabilities(const Destination&) const {
     caps.privateUploads = true;
     caps.maximumNameBytes = gdrive::maximumNameBytes;
     caps.maximumObjectBytes = gdrive::maximumObjectBytes;
-    caps.encryptUnavailable = QStringLiteral("Google Drive share links open a viewer page instead of serving HTML files directly, so an encrypted page can't open there.");
+    caps.encryptUnavailable = putgd::strings::storage::gdrive_provider::google_drive_share_links_open();
     caps.encryptSplit = false;
-    caps.pageUnavailable = QStringLiteral("Google Drive share links open a viewer page instead of serving HTML files directly, so an album can't open there.");
-    caps.deletionEffect = QStringLiteral(
-        "Permanently deletes the uploaded file from Google Drive (bypassing trash) after checking that its file ID, "
-        "publication marker, content revision, and checksum still match. Google Drive has no atomic conditional delete, so a file "
-        "replaced right after the check is still deleted. Its share link stops working.");
+    caps.pageUnavailable = putgd::strings::storage::gdrive_provider::google_drive_share_links_open_2();
+    caps.deletionEffect = putgd::strings::storage::gdrive_provider::permanently_deletes_the_uploaded_file();
     return caps;
 }
 
@@ -184,7 +181,7 @@ ProviderCapabilities GDriveProvider::receiptCapabilities(const StorageReceipt& r
     const auto ref = receipt.objectReference;
     if (ref["fileId"].toString().isEmpty() || receipt.concurrencyToken.isEmpty() || receipt.publicationId.isEmpty()) {
         caps.remove = false;
-        caps.removeUnavailable = QStringLiteral("This upload receipt is missing the Google Drive file identity required for safe deletion.");
+        caps.removeUnavailable = putgd::strings::storage::gdrive::upload_receipt_is_missing_the();
     }
     return caps;
 }
@@ -258,7 +255,7 @@ bool GDriveProvider::acquireRefreshSlot(const QString& key, Error& error) {
         while (!ready()) {
             if (std::chrono::steady_clock::now() >= deadline) {
                 error = {QStringLiteral("gdrive_token_refresh_failed"),
-                         QStringLiteral("Timed out waiting for another Google Drive token refresh."), {}};
+                         putgd::strings::storage::gdrive_provider::timed_out_waiting_another_google(), {}};
                 return false;
             }
             lock.unlock();
@@ -271,7 +268,7 @@ bool GDriveProvider::acquireRefreshSlot(const QString& key, Error& error) {
     }
     if (stopping_.load()) {
         error = {QStringLiteral("operation_cancelled"),
-                 QStringLiteral("put.gd is closing, so the request didn't start."), {}};
+                 putgd::strings::storage::common::put_gd_is_closing_so(), {}};
         return false;
     }
     auto& coord = coord_->map[key];
@@ -370,7 +367,7 @@ bool GDriveProvider::applyUpdatedSession(const QString& key, const Destination& 
             nowBase->apiOrigin != previous.apiOrigin ||
             !validateOAuthClientForSession(nowClient, *nowBase, previous.apiOrigin, clientErr)) {
             error = {QStringLiteral("credential_setup_required"),
-                     QStringLiteral("Google Drive credentials changed while refreshing the session."), {}};
+                     putgd::strings::storage::gdrive_provider::google_drive_credentials_changed_refreshing(), {}};
             return false;
         }
         generationInOut = nowCached->generation;
@@ -424,7 +421,7 @@ bool GDriveProvider::applyUpdatedSession(const QString& key, const Destination& 
                 committedGen = *sharedGen;
             } else {
                 saveErr = {QStringLiteral("credential_store_unavailable"),
-                           QStringLiteral("Timed out while saving rotated Google Drive credentials."), {}};
+                           putgd::strings::storage::gdrive_provider::timed_out_saving_rotated_google(), {}};
             }
         } else {
             auto done = std::make_shared<std::promise<std::pair<Error, quint64>>>();
@@ -437,7 +434,7 @@ bool GDriveProvider::applyUpdatedSession(const QString& key, const Destination& 
                 [guard, profileId, reference, expectedGen, merged = std::move(merged), done]() mutable {
                     if (!guard) {
                         done->set_value({{QStringLiteral("credential_store_unavailable"),
-                                          QStringLiteral("Credential store is no longer available."), {}},
+                                          putgd::strings::storage::common::credential_store_is_no_longer(), {}},
                                          0});
                         return;
                     }
@@ -447,14 +444,14 @@ bool GDriveProvider::applyUpdatedSession(const QString& key, const Destination& 
                 Qt::QueuedConnection);
             if (!queued) {
                 saveErr = {QStringLiteral("credential_store_unavailable"),
-                           QStringLiteral("Couldn't persist rotated Google Drive credentials."), {}};
+                           putgd::strings::storage::gdrive_provider::couldnt_persist_rotated_google_drive(), {}};
             } else if (fut.wait_for(std::chrono::seconds(15)) == std::future_status::ready) {
                 auto [e, gen] = fut.get();
                 saveErr = std::move(e);
                 committedGen = gen;
             } else {
                 saveErr = {QStringLiteral("credential_store_unavailable"),
-                           QStringLiteral("Timed out while saving rotated Google Drive credentials."), {}};
+                           putgd::strings::storage::gdrive_provider::timed_out_saving_rotated_google(), {}};
             }
         }
 
@@ -466,7 +463,7 @@ bool GDriveProvider::applyUpdatedSession(const QString& key, const Destination& 
             if (committedGen == 0 || !after || after->generation != committedGen) {
                 clearLiveSession(key, expectedGen);
                 error = {QStringLiteral("credential_setup_required"),
-                         QStringLiteral("Google Drive credentials changed while refreshing the session."), {}};
+                         putgd::strings::storage::gdrive_provider::google_drive_credentials_changed_refreshing(), {}};
                 return false;
             }
             const auto committedSession = gdrive::parseOAuthSessionJson(after->values.value(gdrive::oauthSessionKey()));
@@ -474,7 +471,7 @@ bool GDriveProvider::applyUpdatedSession(const QString& key, const Destination& 
                 committedSession->accountId != updated.accountId || committedSession->clientId != updated.clientId) {
                 clearLiveSession(key, expectedGen);
                 error = {QStringLiteral("credential_setup_required"),
-                         QStringLiteral("Google Drive credentials changed while refreshing the session."), {}};
+                         putgd::strings::storage::gdrive_provider::google_drive_credentials_changed_refreshing(), {}};
                 return false;
             }
             generationInOut = committedGen;
@@ -488,7 +485,7 @@ bool GDriveProvider::applyUpdatedSession(const QString& key, const Destination& 
         if (saveErr.details["durableWriteCommitted"].toBool()) {
             clearLiveSession(key, expectedGen);
             error = {QStringLiteral("credential_setup_required"),
-                     QStringLiteral("Google Drive credentials changed while refreshing the session."), {}};
+                     putgd::strings::storage::gdrive_provider::google_drive_credentials_changed_refreshing(), {}};
             return false;
         }
 
@@ -522,7 +519,7 @@ bool GDriveProvider::applyUpdatedSession(const QString& key, const Destination& 
             }
             clearLiveSession(key, expectedGen);
             error = {QStringLiteral("credential_setup_required"),
-                     QStringLiteral("Google Drive credentials changed while refreshing the session."), {}};
+                     putgd::strings::storage::gdrive_provider::google_drive_credentials_changed_refreshing(), {}};
             return false;
         }
 
@@ -549,7 +546,7 @@ bool GDriveProvider::applyUpdatedSession(const QString& key, const Destination& 
             }
             clearLiveSession(key, expectedGen);
             error = {QStringLiteral("credential_setup_required"),
-                     QStringLiteral("Google Drive credentials changed while refreshing the session."), {}};
+                     putgd::strings::storage::gdrive_provider::google_drive_credentials_changed_refreshing(), {}};
             return false;
         }
         error = saveErr;
@@ -557,7 +554,7 @@ bool GDriveProvider::applyUpdatedSession(const QString& key, const Destination& 
     }
 
     error = {QStringLiteral("credential_setup_required"),
-             QStringLiteral("Google Drive credentials changed while refreshing the session."), {}};
+             putgd::strings::storage::gdrive_provider::google_drive_credentials_changed_refreshing(), {}};
     return false;
 }
 
@@ -568,7 +565,7 @@ QJsonObject GDriveProvider::invokeWorker(const QString& method, const Destinatio
                                          std::function<void(const QJsonObject&)> notice) {
     if (uncertain) *uncertain = false;
     if (stopping_.load()) {
-        error = {QStringLiteral("operation_cancelled"), QStringLiteral("put.gd is closing, so the request didn't start."), {}};
+        error = {QStringLiteral("operation_cancelled"), putgd::strings::storage::common::put_gd_is_closing_so(), {}};
         return {};
     }
     params["schemaVersion"] = 1;
@@ -615,7 +612,7 @@ QJsonObject GDriveProvider::call(const QString& method, const Destination& desti
                                  DurableCheckpoint checkpoint, std::shared_ptr<std::atomic_bool> kill) {
     if (uncertain) *uncertain = false;
     if (stopping_.load()) {
-        error = {QStringLiteral("operation_cancelled"), QStringLiteral("put.gd is closing, so the request didn't start."), {}};
+        error = {QStringLiteral("operation_cancelled"), putgd::strings::storage::common::put_gd_is_closing_so(), {}};
         return {};
     }
     if (auto e = gdrive::validateSettings(destination.settings)) { error = e; return {}; }
@@ -673,7 +670,7 @@ QJsonObject GDriveProvider::call(const QString& method, const Destination& desti
     const QString expectedOrigin = gdrive::canonicalApiUrl(destination.settings);
     if (baseSession->apiOrigin != expectedOrigin) {
         error = {QStringLiteral("credential_setup_required"),
-                 QStringLiteral("The saved Google Drive session belongs to a different API endpoint. Select Sign in again… to reconnect."),
+                 putgd::strings::storage::gdrive_provider::the_saved_google_drive_session(),
                  {{"reason", QStringLiteral("binding")}}};
         return {};
     }
@@ -683,7 +680,7 @@ QJsonObject GDriveProvider::call(const QString& method, const Destination& desti
     if ((referenceMigrated && expectedAccount.isEmpty()) ||
         (!expectedAccount.isEmpty() && baseSession->accountId != expectedAccount)) {
         error = {QStringLiteral("credential_setup_required"),
-                 QStringLiteral("The saved Google Drive session belongs to a different Google account. Select Sign in again… to reconnect."),
+                 putgd::strings::storage::gdrive_provider::the_saved_google_drive_session_2(),
                  {{"reason", QStringLiteral("binding")}}};
         return {};
     }
@@ -732,7 +729,7 @@ QJsonObject GDriveProvider::call(const QString& method, const Destination& desti
             latestBase->apiOrigin != expectedOrigin) {
             clearLiveSession(key);
             error = {QStringLiteral("credential_setup_required"),
-                     QStringLiteral("Google Drive credentials changed while refreshing the session."), {}};
+                     putgd::strings::storage::gdrive_provider::google_drive_credentials_changed_refreshing(), {}};
             return false;
         }
 
@@ -802,7 +799,7 @@ QJsonObject GDriveProvider::call(const QString& method, const Destination& desti
         const auto updatedSession = sessionFromJson(updatedObj, &activeSession);
         if (updatedObj.isEmpty() || !updatedSession) {
             error = {QStringLiteral("gdrive_token_refresh_failed"),
-                     QStringLiteral("Google didn't return a refreshed access token."), {}};
+                     putgd::strings::storage::gdrive_provider::google_didnt_a_refreshed_access(), {}};
             return false;
         }
         if (!applyUpdatedSession(key, credDest, currentGen, activeClientJson, activeSession, *updatedSession, error)) {
@@ -876,7 +873,7 @@ void GDriveProvider::upload(const UploadRequest& request, std::function<void(Upl
     if (request.condition != QLatin1String("absent")) {
         reply({QStringLiteral("failed"), {},
                {QStringLiteral("unsupported_capability"),
-                QStringLiteral("Google Drive uploads don't overwrite an existing file by name. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names."),
+                putgd::strings::storage::gdrive_provider::google_drive_uploads_dont_overwrite(),
                 {}}});
         return;
     }
@@ -901,7 +898,7 @@ void GDriveProvider::upload(const UploadRequest& request, std::function<void(Upl
         return;
     }
     reply({uncertain || status == QLatin1String("unknown") ? QStringLiteral("unknown") : QStringLiteral("failed"), {},
-           e ? e : Error{QStringLiteral("gdrive_failed"), QStringLiteral("Google Drive upload failed."), {}}});
+           e ? e : Error{QStringLiteral("gdrive_failed"), putgd::strings::storage::gdrive_provider::google_drive_upload_failed(), {}}});
 }
 
 void GDriveProvider::stat(const StorageReceipt& receipt, std::function<void(StatResult)> reply) {
@@ -1021,7 +1018,7 @@ void GDriveProvider::unlockLinkCredentials(const StorageReceipt& receipt, std::f
             (referenceMigrated && expectedAccount.isEmpty()) ||
             (!expectedAccount.isEmpty() && session->accountId != expectedAccount)) {
             reply({QStringLiteral("credential_setup_required"),
-                   QStringLiteral("The saved Google Drive session belongs to a different account or endpoint. Select Sign in again… to reconnect."),
+                   putgd::strings::storage::gdrive_provider::the_saved_google_drive_session_3(),
                    {{"reason", QStringLiteral("binding")}}});
             return;
         }
@@ -1104,7 +1101,7 @@ void GDriveProvider::setup(const QString& kind, const Destination& destination, 
                     revokeRemote(oauthClientJson, *newSession, [reply, e](bool revoked, Error) mutable {
                         e.details["grantRevoked"] = revoked;
                         if (!revoked)
-                            e.message += QStringLiteral(" put.gd couldn't revoke the Google access grant it just received. You can remove it in your Google Account under Security → Third-party apps & services.");
+                            e.message = putgd::strings::storage::common::two_sentences(e.message, putgd::strings::storage::gdrive_provider::revoke_new_failed());
                         reply(e, {});
                     });
                 };
@@ -1115,13 +1112,13 @@ void GDriveProvider::setup(const QString& kind, const Destination& destination, 
                     return;
                 }
                 if (!newSession) {
-                    reply({QStringLiteral("gdrive_protocol"), QStringLiteral("Google Drive sign-in returned an incomplete session."), {}}, {});
+                    reply({QStringLiteral("gdrive_protocol"), putgd::strings::storage::gdrive_provider::google_drive_sign_in_returned(), {}}, {});
                     return;
                 }
                 if ((cancelled && cancelled->load()) || (current && !current(destination))) {
                     refuse(cancelled && cancelled->load()
-                               ? Error{QStringLiteral("gdrive_signin_cancelled"), QStringLiteral("Sign-in cancelled."), {}}
-                               : Error{QStringLiteral("config_conflict"), QStringLiteral("The destination changed while you were signing in. Select Sign in with Google… to try again."), {}});
+                               ? Error{QStringLiteral("gdrive_signin_cancelled"), putgd::strings::storage::common::sign_in_cancelled(), {}}
+                               : Error{QStringLiteral("config_conflict"), putgd::strings::storage::gdrive_provider::the_destination_changed_you_were(), {}});
                     return;
                 }
 
@@ -1146,13 +1143,13 @@ void GDriveProvider::setup(const QString& kind, const Destination& destination, 
                         revokeRemote(oauthClientJson, *previousSession, [result, reply](bool revoked, Error) mutable {
                             result["previousRevoked"] = revoked;
                             if (!revoked)
-                                result["revokeWarning"] = QStringLiteral("put.gd couldn't revoke the previous Google account's access. You can remove it in that Google Account under Security → Third-party apps & services.");
+                                result["revokeWarning"] = putgd::strings::storage::gdrive_provider::put_gd_couldnt_revoke_the_2();
                             reply({}, result);
                         });
                         return;
                     }
                     if (*unlockFailed)
-                        result["revokeWarning"] = QStringLiteral("put.gd couldn't read the earlier saved session from the keychain before replacing it.");
+                        result["revokeWarning"] = putgd::strings::storage::common::put_gd_couldnt_read_the();
                     reply({}, result);
                 });
             });
@@ -1176,7 +1173,7 @@ void GDriveProvider::setup(const QString& kind, const Destination& destination, 
         const auto proceed = [this, store, key, destination, localOnly, eraseAll, current, sharesGrant, sharesReference, detachReference, revokeRemote, background, reply]() {
             if (current && !current(destination)) {
                 reply({QStringLiteral("config_conflict"),
-                       QStringLiteral("This destination changed while signing out. Reload settings and try again."), {}}, {});
+                       putgd::strings::storage::common::destination_changed_signing_out_reload(), {}}, {});
                 return;
             }
             const bool initialSharedRef = destination.credentialReference["mode"].toString() == QLatin1String("keychain") &&
@@ -1191,15 +1188,15 @@ void GDriveProvider::setup(const QString& kind, const Destination& destination, 
                 if (!settled || (!initialSharedRef && hasRefreshInFlight(key))) {
                     reply(stopping_.load()
                               ? Error{QStringLiteral("operation_cancelled"),
-                                      QStringLiteral("put.gd is closing, so sign-out didn't finish."), {}}
+                                      putgd::strings::storage::common::put_gd_is_closing_so_2(), {}}
                               : Error{QStringLiteral("gdrive_signout_busy"),
-                                      QStringLiteral("A Google Drive token refresh is still in progress. Wait a moment and select Sign out again."), {}},
+                                      putgd::strings::storage::gdrive_provider::a_google_drive_token_refresh(), {}},
                           {});
                     return;
                 }
                 if (current && !current(destination)) {
                     reply({QStringLiteral("config_conflict"),
-                           QStringLiteral("This destination changed while signing out. Reload settings and try again."), {}}, {});
+                           putgd::strings::storage::common::destination_changed_signing_out_reload(), {}}, {});
                     return;
                 }
                 const auto loaded = store->cached(destination.profileId, destination.credentialReference);
@@ -1221,7 +1218,7 @@ void GDriveProvider::setup(const QString& kind, const Destination& destination, 
                 const auto clearLocal = [this, store, key, destination, oauthClientJson, eraseAll, sharedRef, current, detachReference, reply, signOutScope](QJsonObject out) {
                     if (current && !current(destination)) {
                         reply({QStringLiteral("config_conflict"),
-                               QStringLiteral("This destination changed while signing out. Reload settings and try again."), {}}, {});
+                               putgd::strings::storage::common::destination_changed_signing_out_reload(), {}}, {});
                         return;
                     }
                     if (sharedRef) {
@@ -1230,7 +1227,7 @@ void GDriveProvider::setup(const QString& kind, const Destination& destination, 
                         // and detach this destination onto its own unshared reference without any OAuth session.
                         if (!detachReference) {
                             reply({QStringLiteral("gdrive_signout_detach_failed"),
-                                   QStringLiteral("Couldn't detach this Google Drive destination from its shared keychain reference."), {}}, {});
+                                   putgd::strings::storage::gdrive_provider::couldnt_detach_google_drive_destination(), {}}, {});
                             return;
                         }
                         const QJsonObject detachedRef = eraseAll
@@ -1347,6 +1344,6 @@ void GDriveProvider::setup(const QString& kind, const Destination& destination, 
         return;
     }
 
-    reply({QStringLiteral("setup_unsupported"), QStringLiteral("This destination has no such setup step."), {}}, {});
+    reply({QStringLiteral("setup_unsupported"), putgd::strings::storage::common::destination_has_no_such_setup(), {}}, {});
 }
 }
