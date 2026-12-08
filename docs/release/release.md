@@ -404,7 +404,7 @@ are in `packaging/appimage/tools.lock.json` beside FFmpeg and QtKeychain, and th
 | --- | --- | --- |
 | Tesseract | 5.5.5 | `4292f6890aa86ef64eba32090358f40f69dd6d28` |
 | Leptonica | 1.87.0 | `13275a278eb55b5746e33f95fbf5a2c8f604b3ab` |
-| ZXing-cpp | 3.1.1 | `287c85df6f961c8efbfb5ffd736cd9457b8b890e` |
+| ZXing-cpp | 3.2.1 | `f2eb9fdb58d06d0297f6ef739e24dc6253d34f07` |
 | English `tessdata_fast` | the repository head | `87416418657359cb625c412a48b6e1d6d41c29bd`, `eng.traineddata` SHA-256 `7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2` |
 | Script data, `tessdata_fast` (#1981) | the same commit | `osd`, `chi_sim`, `jpn`, `kor`, `rus`, `ara`, `heb`, `hin`, `tha`, `ell`: each file's SHA-256 is in the lock's `scriptFiles`, refreshed with the commit by `refresh_pins.py` and checked by the provisioning and the AppImage audit |
 
