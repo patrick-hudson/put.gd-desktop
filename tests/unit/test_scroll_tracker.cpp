@@ -1126,7 +1126,7 @@ void testStaticPanes() {
     // nothing of it is at the image's end.
     const PaneWindow win(87, 3000, PaneWindow::List::Cut);
     run(win, "a list cut at the left pane's foot, wheel steps", steps(0, win.end(), [&] { return rng.range(60, 160); }),
-        {11000, 1100, 60});
+        {10400, 2150, 580});
   }
   {
     // Nothing pinned, and the page's margins empty but for what crosses them:
