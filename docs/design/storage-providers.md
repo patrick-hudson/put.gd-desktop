@@ -231,8 +231,8 @@ those rules, and every surface that offers an upload asks the same function:
   takes any). `typeMaximumBytes`: a lower limit for some extensions (Catbox: `gif` at 20 MB).
   Extensions are lowercase without the dot, and one ending in `*` matches every extension it
   starts (`doc*` matches `.doc`, `.docx` and `.docm`).
-- `maximumBytesFor(fileName)` is the limit that applies to that name: the lowest of
-  `maximumObjectBytes` and any matching type limit.
+- `maximumBytesFor(fileName)` is the limit that applies to that name: the lowest positive one
+  of `maximumObjectBytes` and any matching type limit. Zero means no fixed limit.
 - `fileProblem(fileName, bytes, label)` answers `destination_type_unsupported` ("Catbox doesn't
   accept .exe files.", `details.extension`) or `destination_object_too_large` ("This file is 287 MB.
   Catbox accepts files up to 200 MB.", `details.bytes` and `maximumObjectBytes`), or no error.
@@ -251,7 +251,8 @@ The shared destination check in `FileUploads` (`src/app/FileUploads.h`) builds o
   adds them to the refusal: the message names up to three ("You can upload it to Backup S3 or
   Litterbox instead.") and `details.alternatives` lists up to 10 as `{profileId, label}`.
 - `upload.files` applies `fileProblem` to each file before it accepts the request, and names the
-  alternatives with the refusal. `OperationService::uploadRefusal` is the check for an
+  alternatives with the refusal. They must take every file it checked, the ones its destination
+  accepted included. `OperationService::uploadRefusal` is the check for an
   operation: `ArtifactStore::acquire` asks it, through `FileRule::check`,
   for every file before any byte is copied and again for the stored file by its upload name
   (`recording.<extension>` for a recording). The recording review and the editor get each
@@ -856,27 +857,36 @@ refuse `exe`, `scr`, `cpl`, `doc*` and `jar` ([per-file rules](#per-file-rules))
 host serves HTML files as plain text, so neither encrypted links nor albums are offered.
 
 **Uploads.** One `multipart/form-data` POST with `reqtype=fileupload`, the file as
-`fileToUpload` (its name reduced to letters, digits, `.`, `-` and `_`), the userhash for Catbox
+`fileToUpload` (its name reduced to letters, digits, `.`, `-` and `_`; a long name is shortened
+in its stem and keeps its whole extension, which is what the host keeps and what was checked),
+the userhash for Catbox
 when the destination uses it, and `time` for Litterbox. The worker checks the staged file's size
 and SHA-256 before sending, never follows a redirect, keeps no cookies, uses HTTP/1.1 and a
 request body that can't be rewound, so Qt Network can't send an upload twice behind put.gd's back.
 A connection that never came up, or one that ended before the whole body was sent, is a failure:
 nothing was stored. A request sent with no complete reply, a redirect, a 408, 502 or 504, or a 5xx
-after the whole body is `catbox_outcome_unknown`. The reply must be exactly one https link on the
-service's file host (`files.catbox.moe`, `litter.catbox.moe`) with one path segment of letters,
-digits and one extension, no port, query, fragment or user info, and must not contain the
-userhash. Any other reply is `catbox_response_unusable` and leaves the upload unknown, with
-nothing recorded as a link. Reply text quoted in a message is one short printable line, with the
-userhash replaced. The receipt records the link, the nonce, the SHA-256 and size, whether a
-userhash was used (Catbox), and the expiry and `expiresAt` (Litterbox, counted from when the
-request started).
+after the whole body is `catbox_outcome_unknown`. Any other 4xx or 5xx is a refusal and fails.
+A 2xx reply must be exactly one https link on the service's file host (`files.catbox.moe`,
+`litter.catbox.moe`) with one path segment: 1 to 64 ASCII letters or digits, then an optional
+extension of 1 to 16 ASCII letters or digits. It has no port, query, fragment or user info, and
+must not contain the userhash. Any other 2xx reply is `catbox_response_unusable` and leaves the
+upload unknown, with nothing recorded as a link. Reply text quoted in a message is one short
+printable line, with the userhash replaced. The receipt records the link, the nonce, the SHA-256 and size, and whether a
+userhash was used (Catbox). For Litterbox it also records `expiry`, `linkExpiresAt` and
+`linkRenewable: false`. `linkExpiresAt` is measured from when the successful reply arrived:
+Litterbox stored the file before it answered, so the file is gone by then at the latest. History
+treats it as the link's expiry. It shows the time, and once it has passed it stops offering the
+link and offers no refresh, because the host deleted the file.
 
 **Deletion.** `receiptCapabilities` decides from the receipt, not today's settings: only a Catbox
 upload made with a userhash can be deleted, so adding a userhash later doesn't make earlier
 anonymous uploads deletable. Its `removeUnavailable` says why otherwise, with the expiry time for
 Litterbox. A deletion checkpoints `delete_intent`, then sends `reqtype=deletefiles` with the
 userhash and the stored file's name taken from the link. No reply, a redirect, or a 5xx after the
-whole request is unknown; a 401, 403 or 412 asks the user to check the userhash.
+whole request is unknown; a 401, 403 or 412 asks the user to check the userhash. A deletion
+counts only when the whole 2xx reply, trimmed and ignoring case, is exactly `Files successfully
+deleted.` and wasn't longer than put.gd keeps (64 KB). Any other 2xx reply leaves the deletion
+unknown (`catbox_outcome_unknown`).
 
 **Test connection.** It uploads nothing, because an anonymous Catbox test file could never be
 deleted. The worker sends a GET to the service's site and reports `reachable`, `httpStatus` and

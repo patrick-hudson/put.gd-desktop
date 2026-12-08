@@ -355,7 +355,7 @@ request: that is `destination_object_too_large` or `destination_type_unsupported
 |---|---|---|
 | `catbox_connect_failed` | optional `requestStage`, `transport`, `httpStatus` | put.gd couldn't reach the host, so the upload or deletion didn't start, or Test connection failed. Check your network and select **Retry upload** or **Retry deletion** |
 | `catbox_upload_interrupted` | `requestStage`, `transport` | The connection ended before the whole file was sent, so nothing was stored. Select **Retry upload** when the host is reachable |
-| `catbox_outcome_unknown` | `requestStage`, optional `httpStatus`, `transport` | The request was sent, but no complete reply came back (a lost or cut-off reply, a timeout, a redirect, a 408, 502 or 504, or a 5xx after the whole file was sent), or the helper stopped first. The file may already be on the host, and put.gd can't check. **Retry upload** sends it again and may leave a second copy. For a deletion, select **Retry deletion** |
+| `catbox_outcome_unknown` | optional `requestStage`, `httpStatus`, `transport`, `reason` | The request was sent, but no complete reply came back (a lost or cut-off reply, a timeout, a redirect, a 408, 502 or 504, or a 5xx after the whole file was sent), the host answered a deletion without confirming it ("Files successfully deleted."), or the helper stopped first. When the helper stopped, `details` is empty or has only `reason`. The file may already be on the host, or still be there after a deletion, and put.gd can't check. **Retry upload** sends it again and may leave a second copy. For a deletion, select **Retry deletion** |
 | `catbox_response_unusable` | `requestStage`, `httpStatus`, `replyBytes` | The host answered the upload, but not with one link on its own file domain, or the link repeated the userhash. The upload's status is unknown and nothing from the reply is recorded or copied. **Retry upload** may leave a second copy |
 | `catbox_too_large` | `requestStage`, `httpStatus` | The host refused the file as too large (HTTP 413). Choose another destination |
 | `catbox_rate_limited` | `requestStage`, `httpStatus` | The host is limiting requests (HTTP 429). Wait, then retry |
@@ -378,17 +378,24 @@ exact file before it is uploaded.
 
 | Code | `details` | User action |
 |---|---|---|
-| `destination_object_too_large` | `bytes`, `maximumObjectBytes`, optional `alternatives`, `itemIndex`, `estimated`, `export` | The file is over the destination's limit. The message names the size and the limit ("This file is 287 MB. Catbox accepts files up to 200 MB."), and a type with its own lower limit is named (".gif files"). Trim or crop it, or choose one of the destinations the message names |
-| `destination_type_unsupported` | `extension`, optional `alternatives`, `itemIndex` | The destination never takes files with this extension ("Catbox doesn't accept .exe files."). Choose another destination or format |
+| `destination_object_too_large` | A refused file or recording: `bytes`, `maximumObjectBytes`, optional `alternatives`, `itemIndex`, `estimated`, `export`. A refused **Upload files…** selection: `files`, optional `alternatives` (below) | The file is over the destination's limit. The message names the size and the limit ("This file is 287 MB. Catbox accepts files up to 200 MB."), and a type with its own lower limit is named (".gif files"). Trim or crop it, or choose one of the destinations the message names |
+| `destination_type_unsupported` | A refused file or recording: `extension`, optional `alternatives`, `itemIndex`. A refused **Upload files…** selection: `files`, optional `alternatives` (below) | The destination never takes files with this extension ("Catbox doesn't accept .exe files."). Choose another destination or format |
 | `destination_unavailable` | `profileId` or none | `recording.upload` or the review's destination switcher (`recording.review` `destination`) named a saved destination that can't take this upload at all: it can't take encrypted uploads (turn off **Encrypt**), it has no private uploads, its settings aren't valid, or this capture isn't set to upload. The message says which. `editor.destination` answers every refusal with this code and the reason, a size or type included |
 | `profile_not_found` | `profileId` | `recording.upload` named a destination that isn't saved, or `recording.review` `destination` named one its switcher doesn't offer |
 
 `details.alternatives` lists up to 10 saved destinations, in Settings' order, that would take
-every refused file and this upload's sharing and Encrypt choice: `[{profileId, label}]`. The
-message names up to three ("You can upload it to Backup S3, Litterbox, Team WebDAV or another
-saved destination instead."). A refused **Upload files…** selection keeps `destination_object_too_large`
-or `destination_type_unsupported` as its code only when every refused file has that one code,
-and otherwise is `files_rejected`. A recording whose exported file is refused keeps the export
+this upload's sharing and Encrypt choice and every file put.gd checked: `[{profileId, label}]`.
+For an **Upload files…** selection that means every file in it, the ones the first destination
+accepted included. The message names up to three ("You can upload it to Backup S3, Litterbox,
+Team WebDAV or another saved destination instead.").
+
+There are two kinds of refusal. A refused **Upload files…** or **Upload with put.gd**
+selection (`upload.files`) lists each refused file in `details.files` as
+`[{path, code, message}]`, beside the optional `alternatives`. It keeps
+`destination_object_too_large` or `destination_type_unsupported` as its code only when every
+refused file has that one code, and otherwise is `files_rejected`. A single refused file, such as
+a capture or a recording, has the file's own details instead: `bytes` and `maximumObjectBytes`
+for a size, `extension` for a type, and the optional `alternatives`. A recording whose exported file is refused keeps the export
 (`details.export` has its `bytes`, `revision` and `config`), and an upload to one of the
 alternatives at the same revision sends it without exporting again. Try again isn't offered for
 these refusals, because the same destination refuses the file again.

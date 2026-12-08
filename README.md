@@ -105,9 +105,9 @@ A few desktops need one more thing:
    for Nextcloud select **Sign in…**, for Proton Drive select **Connect account…** and pick a
    folder, for SFTP you can rely on your SSH agent and `~/.ssh/config`, and Litterbox and
    anonymous Catbox need none). Run the destination's test (**Test upload and link** for most;
-   for Proton Drive, **Check account and folder**, and for Catbox and Litterbox,
-   **Test connection**, which check access without uploading), then **Make default** if it isn't
-   already.
+   for Proton Drive, **Check account and folder**, which checks access without uploading; for
+   Catbox and Litterbox, **Test connection**, which only checks that the host answers, not that
+   uploads or your account work), then **Make default** if it isn't already.
 3. Press a hotkey:
 
    | Hotkey | Captures |

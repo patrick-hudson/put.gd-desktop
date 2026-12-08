@@ -251,14 +251,23 @@ Upload has the PNG.
   rules before handing anything off. Over the limit, nothing is handed off and editing resumes.
   The notice gives the size and the limit and offers **Upload to … instead** (the first saved
   destination that takes the image) beside **Keep editing** and **Save a copy…**. An **Upload
-  to** switcher beside Upload lists the capture's destination and the ones that take it. With
-  none, the notice says to crop the image. With **Encrypt** on, only destinations that can
-  encrypt are offered. Any later edit makes the size unknown again.
+  to** switcher beside Upload lists the capture's destination and the ones that take it. When
+  no other destination takes it, the notice says to crop the image. With **Encrypt** on, only
+  destinations that can encrypt are offered. Any later edit makes the size unknown again.
+- **Upload to … instead** chooses that destination and submits the edit at once. A choice in
+  the **Upload to** switcher only changes where Upload goes. Nothing is sent until Upload.
+- The destinations are offered, checked and bound from the operation's own settings
+  (`op.settings`), the snapshot taken when the capture started. Changing a destination in
+  Settings while the editor is open doesn't silently send this upload somewhere else.
 - A choice in the switcher is sent to the resident, which records it while the editor is open
   and applies it when the edit is submitted (`OperationService::rebindDestination`): the
   operation's destination, its route in its own settings with the same sharing, and so its
-  History record. If that destination can't take the upload by then, the operation fails with
-  the reason. The resident checks the exact PNG again before anything is sent.
+  History record. The resident then checks the exact PNG again before anything is sent.
+- If the chosen destination can't take the upload by then, the edited image is kept on this
+  computer only. Before the handoff is saved, the operation's route for its action is set to
+  local (for **Capture scrolling region & edit**, the `edit` route too), and the job is
+  local-only. Nothing is uploaded. History's note says why: "Not uploaded: the destination
+  chosen in the editor couldn't take it (…). It was kept on this computer."
 
 Agents use `editor.destination {id, profileId}` and read `editor.inspect`'s `upload`
 ([agent control](#agent-and-mcp-control)). The codes are in

@@ -68,12 +68,17 @@ the resident checks again with the exact file before anything is admitted.
   time, scaled to the output's pixels. GIF and WebP have no estimate.
 - **The warning.** When the size or type doesn't fit, a warning strip above Upload says the size
   ("may be about" for an estimate) and the limit. When another destination would take the clip,
-  it offers **Upload to … instead**, which chooses the first such destination and uploads, and an
-  **Upload to** switcher replaces the destination menu, listing only the destinations that would
-  take it. With none, the warning says to trim the clip or use a smaller (or another) format. An
-  estimate only warns: Upload stays on and the exported file decides. An exact size or a refused
-  type turns off Upload to that destination. With **Encrypt** on, only destinations that can
-  encrypt are offered.
+  it offers **Upload to … instead**, which chooses the first such destination and starts the
+  upload at once. An **Upload to** switcher also replaces the destination menu. It lists the
+  current destination, even when that one refuses the clip, and the destinations that would take
+  it. A choice there only changes where Upload goes. With no other destination that takes it,
+  the warning says to trim the clip or use a smaller (or another) format. An estimate only
+  warns: Upload stays on and the exported file decides. An exact size or a refused type turns off
+  Upload to that destination. With **Encrypt** on, only destinations that can encrypt are
+  offered.
+- **Settings snapshot.** The alternatives are offered, checked and bound from the operation's own
+  settings snapshot (`op.settings`), not the current Settings. Changing a destination in
+  Settings while the review is open doesn't silently send this upload somewhere else.
 - **The resident's checks.** `recording.upload` (and the window's Upload) asks the shared
   destination check twice: before the export with the type alone, and after it with the exact
   size. A refusal after the export sends nothing, keeps the export, returns the session to
