@@ -1760,8 +1760,7 @@
    "english": "Startup and notifications",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.credentials",
@@ -1791,8 +1790,7 @@
    "flags": [
     "council"
    ],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.file_manager",
@@ -1804,8 +1802,7 @@
    "english": "File manager",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.upload_with_put_gd_upload",
@@ -1817,8 +1814,7 @@
    "english": "Upload with put.gd and Upload encrypted with put.gd in your file manager's right-click menu.",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.nothing_installs_automatically",
@@ -1830,8 +1826,7 @@
    "english": "Nothing installs automatically.",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.updates",
@@ -1845,8 +1840,7 @@
    "flags": [
     "council"
    ],
-   "count": 2,
-   "refuse": "compared or searched with section()"
+   "count": 2
   },
   {
    "id": "settings.settings_window.older_than",
@@ -1948,8 +1942,7 @@
    "english": "Capture output",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.where_captures_clipboard_uploads_go",
@@ -1961,8 +1954,7 @@
    "english": "Where captures and clipboard uploads go, and whether they get a share link. Add or edit destinations in Destinations.",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.record",
@@ -2032,8 +2024,7 @@
    "english": "Capture region and Capture region & edit. Recording always selects over the live desktop.",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.region_selection",
@@ -2045,8 +2036,7 @@
    "english": "Region selection",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.capture_delay",
@@ -2058,8 +2048,7 @@
    "english": "Capture delay",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.screenshots_copy_text_can_wait",
@@ -2071,8 +2060,7 @@
    "english": "Screenshots and Copy text can wait a few seconds first, with a countdown you can cancel. Scrolling capture and recording never wait.",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.scrolling_capture",
@@ -2084,8 +2072,7 @@
    "english": "Scrolling capture",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.select_scrollable_content_capture_a",
@@ -2097,8 +2084,7 @@
    "english": "Select scrollable content and capture a tall image.",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.copy_text_quick_redact_the",
@@ -2110,8 +2096,7 @@
    "english": "Copy text, Quick redact and the sensitive-text check use this engine and these languages.",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.text_recognition",
@@ -2123,8 +2108,7 @@
    "english": "Text recognition",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.my_redaction_list",
@@ -2136,8 +2120,7 @@
    "english": "My redaction list",
    "params": [],
    "flags": [],
-   "count": 2,
-   "refuse": "compared or searched with section()"
+   "count": 2
   },
   {
    "id": "settings.settings_window.quick_redact_uses_list_so",
@@ -2149,8 +2132,7 @@
    "english": "Quick redact uses this list. So does the sensitive-text check, when it is on and its My redaction list kind isn't Off. Both boxes stay in put.gd's configuration file and are never uploaded or logged.",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.sensitive_text",
@@ -2162,8 +2144,7 @@
    "english": "Sensitive text",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.record_screen_from_the_tray",
@@ -2175,8 +2156,7 @@
    "english": "Record screen, from the tray, the dashboard or its hotkey.",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.screen_recording",
@@ -2188,8 +2168,7 @@
    "english": "Screen recording",
    "params": [],
    "flags": [],
-   "count": 2,
-   "refuse": "compared or searched with section()"
+   "count": 2
   },
   {
    "id": "settings.settings_window.add_a_backdrop_padding_rounded",
@@ -2201,8 +2180,7 @@
    "english": "Add a backdrop, padding, rounded corners, and a shadow around screenshots.",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.capture_style",
@@ -2214,8 +2192,7 @@
    "english": "Capture style",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.captures_clipboard_uploads_saved_on",
@@ -2227,8 +2204,7 @@
    "english": "Captures and clipboard uploads saved on this computer, with or without uploading.",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.local_copies",
@@ -2240,8 +2216,7 @@
    "english": "Local copies",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.use_absolute_folder_paths",
@@ -2343,8 +2318,7 @@
    "english": "File names",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.generated",
@@ -2535,8 +2509,7 @@
    "flags": [
     "council"
    ],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.images_clipboard",
@@ -2548,8 +2521,7 @@
    "english": "Images and clipboard",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.memory_cache",
@@ -2561,8 +2533,7 @@
    "english": "Memory and cache",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.history",
@@ -2576,8 +2547,7 @@
    "flags": [
     "council"
    ],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.performance",
@@ -2591,8 +2561,7 @@
    "flags": [
     "council"
    ],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.diagnostics",
@@ -2606,8 +2575,7 @@
    "flags": [
     "council"
    ],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.logs_diagnostics_packages_stay_on",
@@ -2619,8 +2587,7 @@
    "english": "Logs and diagnostics packages stay on this computer.",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "compared or searched with section()"
+   "count": 1
   },
   {
    "id": "settings.settings_window.log_folder_size_file_count",

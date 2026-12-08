@@ -494,6 +494,7 @@
   "settings.settings_window.account_id_jurisdiction_bucket_save": "Account ID, Jurisdiction and Bucket save together once all three are valid.",
   "settings.settings_window.action_is_inspect_set_clear": "action is inspect, set, clear, restore or check.",
   "settings.settings_window.action_is_inspect_show_page": "action is inspect or show; page is General, Capture, Output, Text, Shortcuts, Advanced or Errors.",
+  "settings.settings_window.add_a_backdrop_padding_rounded": "Add a backdrop, padding, rounded corners, and a shadow around screenshots.",
   "settings.settings_window.add_a_unique_suffix": "Add a unique suffix",
   "settings.settings_window.add_an_exception": "Add an exception…",
   "settings.settings_window.add_credentials": "Add credentials…",
@@ -515,6 +516,7 @@
   "settings.settings_window.any_progress": "Any progress",
   "settings.settings_window.anyone_with_the_link_can": "Anyone with the link can view the file, but they also need the password if you set one. Link copying follows Settings → Save & share → After uploading.",
   "settings.settings_window.app_password": "App password",
+  "settings.settings_window.appearance": "Appearance",
   "settings.settings_window.application_key": "Application key",
   "settings.settings_window.application_key_id": "Application key ID",
   "settings.settings_window.applies_wait_before_capturing_to": "Applies Wait before capturing to hotkey captures too (default: off). When off, hotkeys capture immediately regardless of the delay.",
@@ -548,8 +550,13 @@
   "settings.settings_window.cancel": "Cancel",
   "settings.settings_window.cancel_paddleocr_model_download": "Cancel PaddleOCR model download",
   "settings.settings_window.capitals": "Capitals",
+  "settings.settings_window.capture_delay": "Capture delay",
+  "settings.settings_window.capture_output": "Capture output",
+  "settings.settings_window.capture_region_capture_region_edit": "Capture region and Capture region & edit. Recording always selects over the live desktop.",
+  "settings.settings_window.capture_style": "Capture style",
   "settings.settings_window.capture_style_preview": "Capture style preview",
   "settings.settings_window.captures_cant_be_checked_text": "Captures can't be checked while text recognition is unavailable.",
+  "settings.settings_window.captures_clipboard_uploads_saved_on": "Captures and clipboard uploads saved on this computer, with or without uploading.",
   "settings.settings_window.card_numbers": "Card numbers",
   "settings.settings_window.catbox_file_host": "Catbox · Public file host",
   "settings.settings_window.changes_save_automatically_when_valid": "Changes save automatically when valid.",
@@ -605,6 +612,7 @@
   "settings.settings_window.copy_details": "Copy details",
   "settings.settings_window.copy_each_link_as_it": "Copy each link as it finishes",
   "settings.settings_window.copy_path": "Copy path",
+  "settings.settings_window.copy_text_quick_redact_the": "Copy text, Quick redact and the sensitive-text check use this engine and these languages.",
   "settings.settings_window.copy_the_commands_that_move": "Copy the commands that move to the other channel",
   "settings.settings_window.copy_the_update_command": "Copy the update command",
   "settings.settings_window.corners": "Corners",
@@ -651,6 +659,7 @@
   "settings.settings_window.destination_uploads_no_destination_to": "Destination for uploads, or No destination to turn uploads off. Local copies are set separately below. Captures are unavailable if both uploads and local copies are off.",
   "settings.settings_window.destinations": "Destinations",
   "settings.settings_window.destinations_order": "Destinations → order",
+  "settings.settings_window.diagnostics": "Diagnostics",
   "settings.settings_window.diagnostics_package": "Diagnostics package",
   "settings.settings_window.different_output_some_actions": "Different output for some actions",
   "settings.settings_window.disk_limit_cached_history_thumbnails": "Disk limit for cached History thumbnails, in MB (default: 256 MB). Set to 0 to turn off cached thumbnails. Thumbnails regenerate as needed.",
@@ -704,7 +713,9 @@
   "settings.settings_window.field_is_root_images_videos": "field is root, images, videos, text or other.",
   "settings.settings_window.field_is_server_allowinsecurehttp": "field is server or allowInsecureHttp.",
   "settings.settings_window.file_hosts": "Public file hosts",
+  "settings.settings_window.file_manager": "File manager",
   "settings.settings_window.file_manager_menu": "File manager menu",
+  "settings.settings_window.file_names": "File names",
   "settings.settings_window.file_names_object_keys_links": "File names, object keys, links, buckets, and labels are included as-is.",
   "settings.settings_window.file_names_object_keys_links_2": "File names, object keys, links, buckets, and labels are hashed consistently across the package.",
   "settings.settings_window.file_servers": "File servers",
@@ -729,6 +740,7 @@
   "settings.settings_window.gradient_end_color_put_gd": "Gradient end color — put.gd",
   "settings.settings_window.handles_remote_name_conflicts_add": "Handles remote name conflicts (default: Add a unique suffix). Skip duplicate names keeps the file, Replace the checked object overwrites it, changing what links serve, and unsupported choices fail with unsupported_capability. Local copies add a suffix only for taken names.",
   "settings.settings_window.hide_2": "Hide",
+  "settings.settings_window.history": "History",
   "settings.settings_window.hotkey_wasnt_saved": "Hotkey wasn't saved.",
   "settings.settings_window.hotkeys": "Hotkeys",
   "settings.settings_window.hotkeys_page_isnt_available": "Hotkeys page isn't available.",
@@ -742,6 +754,7 @@
   "settings.settings_window.image_hosts": "Image hosts",
   "settings.settings_window.image_links_on_imgur_com": "Public image links on imgur.com, a host you don't control.",
   "settings.settings_window.images": "Images",
+  "settings.settings_window.images_clipboard": "Images and clipboard",
   "settings.settings_window.images_only_2": "Images only",
   "settings.settings_window.imgur_image_host": "Imgur · Public image host",
   "settings.settings_window.import_development_s3": "Import development S3",
@@ -805,11 +818,13 @@
   "settings.settings_window.live_desktop": "Live desktop",
   "settings.settings_window.live_desktop_keeps_the_screen": "Live desktop (default) keeps the screen updating while you drag. Screenshot first selects from a screenshot of all monitors, including open menus and tooltips.",
   "settings.settings_window.local_activity_logs_kept_up": "Local activity logs, kept for up to 14 days and 50 MB by default. Clear logs deletes all log files and false-alarm reports, and starts a fresh log.",
+  "settings.settings_window.local_copies": "Local copies",
   "settings.settings_window.local_label_shown_in_menus": "Local label shown in menus and History.",
   "settings.settings_window.locked_in_the_system_keychain": "Locked in the system keychain",
   "settings.settings_window.log_status_isnt_available_yet": "Log status isn't available yet.",
   "settings.settings_window.login_name": "Login name",
   "settings.settings_window.logs": "Logs",
+  "settings.settings_window.logs_diagnostics_packages_stay_on": "Logs and diagnostics packages stay on this computer.",
   "settings.settings_window.look": "Look",
   "settings.settings_window.low_speed_window": "Low-speed window",
   "settings.settings_window.make": "Make default",
@@ -825,6 +840,7 @@
   "settings.settings_window.maximum_recent_activity_items_kept": "Maximum recent activity items kept for History (default: 100, up to 10,000). Doesn't limit how long completed History entries stay.",
   "settings.settings_window.maximum_total_size_of_one": "Maximum total size of one multi-file upload, in GB (default: Auto, a 1,024 GB ceiling). Larger batches fail with input_excessive. Free disk space and destination limits still apply.",
   "settings.settings_window.medium": "Medium",
+  "settings.settings_window.memory_cache": "Memory and cache",
   "settings.settings_window.memory_queued_images": "Memory for queued images",
   "settings.settings_window.microphone": "Microphone",
   "settings.settings_window.minimum_sustained_transfer_rate_in": "Minimum sustained transfer rate in whole KB/s (1 KB = 1024 bytes, default: Any progress). Transfers staying below this for the Low-speed window time out as stalled. Not a speed cap.",
@@ -839,6 +855,7 @@
   "settings.settings_window.move_to_cloudflare_r2": "Move to Cloudflare R2",
   "settings.settings_window.move_up": "Move up",
   "settings.settings_window.my_redaction_list": "My redaction list",
+  "settings.settings_window.my_redaction_list_2": "My redaction list",
   "settings.settings_window.my_screenshots": "my-screenshots",
   "settings.settings_window.my_username_name": "My username and name",
   "settings.settings_window.n1_year": "1 year",
@@ -862,6 +879,7 @@
   "settings.settings_window.no_working_upload_destination_2": "No working upload destination",
   "settings.settings_window.none": "None",
   "settings.settings_window.none_transparent": "None (transparent)",
+  "settings.settings_window.nothing_installs_automatically": "Nothing installs automatically.",
   "settings.settings_window.nothing_is_saved_uploaded": "Nothing is saved or uploaded",
   "settings.settings_window.notifications": "Notifications",
   "settings.settings_window.numbers": "Numbers",
@@ -900,6 +918,7 @@
   "settings.settings_window.paste_a_google_oauth_desktop": "Paste a Google OAuth Desktop client JSON or import a .json file first.",
   "settings.settings_window.paste_a_session_token_optional": "Paste a session token (optional)",
   "settings.settings_window.paste_your_catbox_userhash_first": "Paste your Catbox userhash first.",
+  "settings.settings_window.performance": "Performance",
   "settings.settings_window.phone_numbers": "Phone numbers",
   "settings.settings_window.picture": "Picture",
   "settings.settings_window.plain_link": "Plain link",
@@ -911,6 +930,7 @@
   "settings.settings_window.put_gd_doesnt_know_servers": "put.gd doesn't know this server's host key yet. Compare it above before you trust it.",
   "settings.settings_window.put_gds_current_state": "put.gd's current state",
   "settings.settings_window.queued_actions": "Queued actions",
+  "settings.settings_window.quick_redact_uses_list_so": "Quick redact uses this list. So does the sensitive-text check, when it is on and its My redaction list kind isn't Off. Both boxes stay in put.gd's configuration file and are never uploaded or logged.",
   "settings.settings_window.r2_overview_account_details_pasting": "R2 overview → Account details. Pasting the bucket's S3 API address here also fills Jurisdiction and Bucket.",
   "settings.settings_window.random_characters": "Random characters",
   "settings.settings_window.random_name": "Random name",
@@ -918,6 +938,7 @@
   "settings.settings_window.reads_saved_credentials_from_your": "Reads saved credentials from your keychain once at startup (default: on). If the keychain is locked, your desktop prompts to unlock it then. Uploads and hotkeys never unlock it.",
   "settings.settings_window.ready_pack_name_size_label": "Ready (%{pack_name}, %{size_label})",
   "settings.settings_window.recognition_engine": "Recognition engine",
+  "settings.settings_window.record_screen_from_the_tray": "Record screen, from the tray, the dashboard or its hotkey.",
   "settings.settings_window.record_screen_same_as_capture": "Record screen: Same as Capture region",
   "settings.settings_window.recordings": "Recordings",
   "settings.settings_window.records_arrived_faster_than_they": "records arrived faster than they could be written",
@@ -926,6 +947,7 @@
   "settings.settings_window.refresh_desktop_support": "Refresh desktop support",
   "settings.settings_window.region": "Region",
   "settings.settings_window.region_capture": "Region capture",
+  "settings.settings_window.region_selection": "Region selection",
   "settings.settings_window.region_selection_capture_delay_scrolling": "Region selection, capture delay, scrolling capture, screen recording and capture style.",
   "settings.settings_window.regular_expressions": "Regular expressions",
   "settings.settings_window.release_channel_to_check_defaults": "Release channel to check (defaults to this build's channel). Changing it doesn't install anything immediately. AppImages offer a switch button here, while repository packages follow the system repository.",
@@ -988,9 +1010,12 @@
   "settings.settings_window.screen_captures": "screen captures",
   "settings.settings_window.screen_captures_2": "Screen captures",
   "settings.settings_window.screen_recording": "Screen recording",
+  "settings.settings_window.screen_recording_2": "Screen recording",
   "settings.settings_window.screenshot_first": "Screenshot first",
   "settings.settings_window.screenshots": "Screenshots",
+  "settings.settings_window.screenshots_copy_text_can_wait": "Screenshots and Copy text can wait a few seconds first, with a countdown you can cancel. Scrolling capture and recording never wait.",
   "settings.settings_window.scroll_goes_to_the_top": "Auto-scroll goes to the top first",
+  "settings.settings_window.scrolling_capture": "Scrolling capture",
   "settings.settings_window.second_language": "Second language",
   "settings.settings_window.seconds": "seconds",
   "settings.settings_window.seconds_a_storage_request_can": "Seconds a storage request can take, with millisecond precision (default: 60 seconds, or 10 minutes for Backblaze B2). Doesn't cap file transfers themselves, which use stall detection instead. Check the destination after a timeout.",
@@ -1001,7 +1026,9 @@
   "settings.settings_window.secret_store_reference": "Secret-store reference",
   "settings.settings_window.select_all": "Select all",
   "settings.settings_window.select_retry_saving_before_saving": "Select Retry saving before saving credentials.",
+  "settings.settings_window.select_scrollable_content_capture_a": "Select scrollable content and capture a tall image.",
   "settings.settings_window.selecting": "While selecting",
+  "settings.settings_window.sensitive_text": "Sensitive text",
   "settings.settings_window.sensitive_text_check_status": "Sensitive-text check status",
   "settings.settings_window.service_account": "Service account",
   "settings.settings_window.session_only": "This session only",
@@ -1045,6 +1072,7 @@
   "settings.settings_window.starting": "Starting…",
   "settings.settings_window.starting_download": "Starting download…",
   "settings.settings_window.startup": "Startup",
+  "settings.settings_window.startup_notifications": "Startup and notifications",
   "settings.settings_window.startup_notifications_appearance_updates": "Startup, notifications, appearance and updates.",
   "settings.settings_window.status": "Status",
   "settings.settings_window.still_checking_the_upload_destination": "Still checking the upload destination; inspect until uploadTarget.checking is false.",
@@ -1072,6 +1100,7 @@
   "settings.settings_window.tests_an_upload_its_link": "Tests an upload, its link and cleanup.",
   "settings.settings_window.text_7": "Auto",
   "settings.settings_window.text_9": "Default",
+  "settings.settings_window.text_recognition": "Text recognition",
   "settings.settings_window.text_recognition_is_unavailable_so": "Text recognition is unavailable, so put.gd asks you before each upload it would have checked.",
   "settings.settings_window.text_recognition_languages_your_redaction": "Text recognition languages, your redaction list and the sensitive-text check.",
   "settings.settings_window.text_recognition_status": "Text recognition status",
@@ -1103,6 +1132,7 @@
   "settings.settings_window.update_status": "Update status",
   "settings.settings_window.update_status_isnt_available_yet": "Update status isn't available yet.",
   "settings.settings_window.updates": "Updates",
+  "settings.settings_window.updates_2": "Updates",
   "settings.settings_window.upload_2": "Private upload",
   "settings.settings_window.upload_a_test_file_open": "Upload a test file, open its link, and delete it if a usable deletion URL is returned",
   "settings.settings_window.upload_a_test_file_verify": "Upload a test file, verify its public link, and delete it if unchanged",
@@ -1110,8 +1140,10 @@
   "settings.settings_window.upload_as_a_zip": "Upload as a .zip",
   "settings.settings_window.upload_destination_action_no_destination": "Upload destination for this action, or No destination to turn uploads off. Local copies are set separately below.",
   "settings.settings_window.upload_each_file": "Upload each file",
+  "settings.settings_window.upload_with_put_gd_upload": "Upload with put.gd and Upload encrypted with put.gd in your file manager's right-click menu.",
   "settings.settings_window.upload_with_the_log_from": "This upload, with the log from ten minutes before it to ten minutes after its last record.",
   "settings.settings_window.uploading_a_test_image_to": "Uploading a test image to Imgur through your browser…",
+  "settings.settings_window.uploads": "Uploads",
   "settings.settings_window.uploads_a_small_test_file_5": "Uploads a small test file, opens its link without signing in and compares it, then deletes it.",
   "settings.settings_window.uploads_a_small_test_file_6": "Uploads a small test file and opens its link. The file is deleted only when the server returns a deletion URL put.gd can use.",
   "settings.settings_window.uploads_at_once": "Uploads at once",
@@ -1140,6 +1172,7 @@
   "settings.settings_window.what_the_check_sends": "What the check sends",
   "settings.settings_window.when_a_name_exists": "When a name exists",
   "settings.settings_window.when_off_you_scroll_the": "When off (default), you scroll the page yourself. When on, put.gd scrolls automatically and pauses if you move the mouse.",
+  "settings.settings_window.where_captures_clipboard_uploads_go": "Where captures and clipboard uploads go, and whether they get a share link. Add or edit destinations in Destinations.",
   "settings.settings_window.where_captures_go_sharing_local": "Where captures go, sharing, local copies and file names.",
   "settings.settings_window.where_files_go": "Where files go",
   "settings.settings_window.who_can_open_files": "Who can open files",
@@ -5714,6 +5747,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Add a backdrop, padding, rounded corners, and a shadow around screenshots.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.add_a_backdrop_padding_rounded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Add a unique suffix",
    "occurrence": 1,
    "count": 1,
@@ -5910,6 +5951,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.app_password",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Appearance",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.appearance",
    "qt": {}
   },
   {
@@ -6218,10 +6267,50 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Capture delay",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.capture_delay",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Capture output",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.capture_output",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Capture region and Capture region & edit. Recording always selects over the live desktop.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.capture_region_capture_region_edit",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Capture style",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.capture_style",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Capture style preview",
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.capture_style_preview",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Captures and clipboard uploads saved on this computer, with or without uploading.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.captures_clipboard_uploads_saved_on",
    "qt": {}
   },
   {
@@ -6762,6 +6851,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Copy text, Quick redact and the sensitive-text check use this engine and these languages.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.copy_text_quick_redact_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Copy the commands that move to the other channel",
    "occurrence": 1,
    "count": 1,
@@ -7258,6 +7355,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Diagnostics",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.diagnostics",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Diagnostics package",
    "occurrence": 1,
    "count": 1,
@@ -7661,10 +7766,26 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "File manager",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.file_manager",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "File manager menu",
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.file_manager_menu",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "File names",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.file_names",
    "qt": {}
   },
   {
@@ -7925,6 +8046,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "History",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.history",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Hotkey wasn't saved.",
    "occurrence": 1,
    "count": 1,
@@ -8041,6 +8170,14 @@
    "occurrence": 2,
    "count": 2,
    "id": "settings.settings_window.images",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Images and clipboard",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.images_clipboard",
    "qt": {}
   },
   {
@@ -8613,6 +8750,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Local copies",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.local_copies",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Local label shown in menus and History.",
    "occurrence": 1,
    "count": 2,
@@ -8705,6 +8850,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.logs",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Logs and diagnostics packages stay on this computer.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.logs_diagnostics_packages_stay_on",
    "qt": {}
   },
   {
@@ -8845,6 +8998,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Memory and cache",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.memory_cache",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Memory for queued images",
    "occurrence": 1,
    "count": 1,
@@ -8947,6 +9108,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.move_up",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "My redaction list",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.my_redaction_list_2",
    "qt": {}
   },
   {
@@ -9182,6 +9351,14 @@
    "occurrence": 4,
    "count": 4,
    "id": "settings.settings_window.reported",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Nothing installs automatically.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.nothing_installs_automatically",
    "qt": {}
   },
   {
@@ -9525,6 +9702,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Performance",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.performance",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Phone numbers",
    "occurrence": 1,
    "count": 1,
@@ -9685,6 +9870,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Quick redact uses this list. So does the sensitive-text check, when it is on and its My redaction list kind isn't Off. Both boxes stay in put.gd's configuration file and are never uploaded or logged.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.quick_redact_uses_list_so",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "R2 overview → Account details. Pasting the bucket's S3 API address here also fills Jurisdiction and Bucket.",
    "occurrence": 1,
    "count": 1,
@@ -9740,6 +9933,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.recognition_engine",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Record screen, from the tray, the dashboard or its hotkey.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.record_screen_from_the_tray",
    "qt": {}
   },
   {
@@ -9820,6 +10021,14 @@
    "occurrence": 2,
    "count": 2,
    "id": "settings.settings_window.region_capture",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Region selection",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.region_selection",
    "qt": {}
   },
   {
@@ -10392,6 +10601,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Screen recording",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.screen_recording_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Screenshot first",
    "occurrence": 1,
    "count": 1,
@@ -10412,6 +10629,22 @@
    "occurrence": 2,
    "count": 2,
    "id": "settings.settings_window.screenshots",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Screenshots and Copy text can wait a few seconds first, with a countdown you can cancel. Scrolling capture and recording never wait.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.screenshots_copy_text_can_wait",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Scrolling capture",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.scrolling_capture",
    "qt": {}
   },
   {
@@ -10484,6 +10717,22 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.select_all",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Select scrollable content and capture a tall image.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.select_scrollable_content_capture_a",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Sensitive text",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.sensitive_text",
    "qt": {}
   },
   {
@@ -10856,6 +11105,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Startup and notifications",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.startup_notifications",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Startup, notifications, appearance and updates.",
    "occurrence": 1,
    "count": 1,
@@ -11076,6 +11333,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.tests_an_upload_its_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Text recognition",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.text_recognition",
    "qt": {}
   },
   {
@@ -11404,6 +11669,14 @@
   {
    "file": "src/ui/SettingsWindow.cpp",
    "text": "Updates",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.updates_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Updates",
    "occurrence": 2,
    "count": 2,
    "id": "settings.settings_window.updates",
@@ -11459,10 +11732,26 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Upload with put.gd and Upload encrypted with put.gd in your file manager's right-click menu.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.upload_with_put_gd_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Uploading a test image to Imgur through your browser…",
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.uploading_a_test_image_to",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Uploads",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.uploads",
    "qt": {}
   },
   {
@@ -11687,6 +11976,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.when_off_you_scroll_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Where captures and clipboard uploads go, and whether they get a share link. Add or edit destinations in Destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.where_captures_clipboard_uploads_go",
    "qt": {}
   },
   {

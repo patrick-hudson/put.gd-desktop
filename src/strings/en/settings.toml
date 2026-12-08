@@ -5640,3 +5640,135 @@ context = "Hotkeys page status. reason is an error message as a sentence."
 text = "Couldn't restore hotkey: %{reason}"
 params = {reason = "string"}
 context = "Hotkeys page: a row's error. reason is an error message as a sentence."
+
+[settings.settings_window.add_a_backdrop_padding_rounded]
+text = "Add a backdrop, padding, rounded corners, and a shadow around screenshots."
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.appearance]
+text = "Appearance"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.capture_delay]
+text = "Capture delay"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.capture_output]
+text = "Capture output"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.capture_region_capture_region_edit]
+text = "Capture region and Capture region & edit. Recording always selects over the live desktop."
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.capture_style]
+text = "Capture style"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.captures_clipboard_uploads_saved_on]
+text = "Captures and clipboard uploads saved on this computer, with or without uploading."
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.copy_text_quick_redact_the]
+text = "Copy text, Quick redact and the sensitive-text check use this engine and these languages."
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.diagnostics]
+text = "Diagnostics"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.file_manager]
+text = "File manager"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.file_names]
+text = "File names"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.history]
+text = "History"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.images_clipboard]
+text = "Images and clipboard"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.local_copies]
+text = "Local copies"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.logs_diagnostics_packages_stay_on]
+text = "Logs and diagnostics packages stay on this computer."
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.memory_cache]
+text = "Memory and cache"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.my_redaction_list_2]
+text = "My redaction list"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.nothing_installs_automatically]
+text = "Nothing installs automatically."
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.performance]
+text = "Performance"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.quick_redact_uses_list_so]
+text = "Quick redact uses this list. So does the sensitive-text check, when it is on and its My redaction list kind isn't Off. Both boxes stay in put.gd's configuration file and are never uploaded or logged."
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.record_screen_from_the_tray]
+text = "Record screen, from the tray, the dashboard or its hotkey."
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.region_selection]
+text = "Region selection"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.screen_recording_2]
+text = "Screen recording"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.screenshots_copy_text_can_wait]
+text = "Screenshots and Copy text can wait a few seconds first, with a countdown you can cancel. Scrolling capture and recording never wait."
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.scrolling_capture]
+text = "Scrolling capture"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.select_scrollable_content_capture_a]
+text = "Select scrollable content and capture a tall image."
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.sensitive_text]
+text = "Sensitive text"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.startup_notifications]
+text = "Startup and notifications"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.text_recognition]
+text = "Text recognition"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.updates_2]
+text = "Updates"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.upload_with_put_gd_upload]
+text = "Upload with put.gd and Upload encrypted with put.gd in your file manager's right-click menu."
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.uploads]
+text = "Uploads"
+context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.where_captures_clipboard_uploads_go]
+text = "Where captures and clipboard uploads go, and whether they get a share link. Add or edit destinations in Destinations."
+context = "User text from src/ui/SettingsWindow.cpp."
