@@ -1138,7 +1138,8 @@ test('a read cancelled while the choice is under way keeps no connection', async
 });
 
 // A connection whose streams end as the test says, to exercise what a real service rarely does.
-function scriptedConnection(end: (stream: any, session: any) => void) {
+// `connects` false: a connection that never completes its handshake, its streams never answered.
+function scriptedConnection(end: (stream: any, session: any) => void, connects = true) {
     const listeners = (target: any) => { const map = new Map<string, ((...args: any[]) => void)[]>();
         target.on = target.once = (name: string, run: (...args: any[]) => void) => { map.set(name, [...(map.get(name) ?? []), run]); return target; };
         target.emit = (name: string, ...args: any[]) => { for (const run of map.get(name) ?? []) run(...args); }; return target; };
@@ -1151,7 +1152,7 @@ function scriptedConnection(end: (stream: any, session: any) => void) {
             if (!headers[':method'] || headers[':method'] === 'GET') queueMicrotask(() => end(stream, session));
             return stream;
         } });
-    queueMicrotask(() => session.emit('connect'));
+    if (connects) queueMicrotask(() => session.emit('connect'));
     return session;
 }
 const answered = (stream: any) => { stream.emit('response', { ':status': 200 }); stream.emit('data', Buffer.from('{}')); stream.emit('end'); stream.emit('close'); };
@@ -1208,11 +1209,12 @@ function timedConnections(answer: (connection: number, stream: any) => { ms: num
     const started = performance.now();
     const connect = () => {
         const connection = ++opened;
-        return scriptedConnection(stream => {
+        return scriptedConnection((stream, session) => {
             seen.push({ connection, method: stream.method, path: stream.path, at: performance.now() - started, stream });
             const { ms, status = 200, lost, body } = answer(connection, stream);
             setTimeout(() => {
-                if (lost) { stream.emit('close'); return; }
+                // A connection destroyed meanwhile ends its streams unanswered; one closed gracefully still answers them.
+                if (lost || session.destroyed) { stream.emit('close'); return; }
                 stream.emit('response', { ':status': status, 'x-connection': String(connection), 'content-type': 'application/json' });
                 stream.emit('data', Buffer.from(JSON.stringify(body ?? { connection, path: stream.path })));
                 stream.emit('end'); stream.emit('close');
@@ -1291,6 +1293,91 @@ test('a joined read cancelled before the choice ends at once, its streams with i
     // The others are not touched by it.
     expect(connectionOf(await first)).toBe(1); expect(connectionOf(await myFiles)).toBe(1);
     expect(calls).toEqual([]);
+});
+test('a joined read the winner answers 421, 426 or 505 retires that connection and is sent once on the ordinary client', async () => {
+    for (const refusal of [421, 426, 505]) {
+        const service = timedConnections((connection, stream) => ({ ms: connection === 1 ? (stream.path === '/core/v4/users' ? 20 : 10) : 80,
+            status: connection === 1 && stream.path === '/core/v4/users' ? refusal : 200 }));
+        const { direct, calls } = directStub();
+        const api = fastestConnectionFetch(SYNTHETIC, direct, { candidates: 2, connect: service.connect });
+        const [first, users, myFiles] = await Promise.all(['/core/v4/addresses', '/core/v4/users', '/drive/v2/shares/my-files'].map(path => api(SYNTHETIC + path)));
+        expect(connectionOf(first)).toBe(1); expect(connectionOf(myFiles)).toBe(1);
+        expect(users.status).toBe(200); expect(await users.text()).toBe('direct');
+        // Sent beside the first read on both candidates, then once more, on the ordinary client, and nowhere else.
+        expect(service.sent('/core/v4/users').map(request => request.connection).sort()).toEqual([1, 2]);
+        expect(calls).toEqual(['GET /core/v4/users']);
+        // The refusal retired the connection: what follows goes to the ordinary client.
+        expect(await (await api(SYNTHETIC + '/drive/v2/volumes/v/links', { method: 'POST', body: '{}' })).text()).toBe('direct');
+        expect(service.sent('/drive/v2/volumes/v/links')).toEqual([]);
+        expect(service.opened()).toBe(2);
+    }
+});
+test('a joined read cancelled after the choice, before its own answer, rejects with the abort and is not sent again', async () => {
+    const service = timedConnections((connection, stream) => ({ ms: connection === 1 ? (stream.path === '/core/v4/users' ? 300 : 10) : 400 }));
+    const { direct, calls } = directStub();
+    const api = fastestConnectionFetch(SYNTHETIC, direct, { candidates: 2, connect: service.connect });
+    const controller = new AbortController();
+    const first = api(SYNTHETIC + '/core/v4/addresses');
+    const users = api(SYNTHETIC + '/core/v4/users', { signal: controller.signal });
+    // The choice is made at once; the joined read's own answer is still far off.
+    expect(connectionOf(await first)).toBe(1);
+    const reason = new DOMException('synthetic cancel', 'AbortError');
+    const cancelledAt = performance.now();
+    controller.abort(reason);
+    let failure: unknown;
+    try { await users; } catch (error) { failure = error; }
+    expect(failure).toBe(reason);
+    expect(performance.now() - cancelledAt).toBeLessThan(50);
+    // Its stream on the winner was ended, nothing was sent again, and the kept connection carries on.
+    const sent = service.sent('/core/v4/users');
+    expect(sent.map(request => request.connection).sort()).toEqual([1, 2]);
+    expect(sent.every(request => request.stream.cancelled)).toBe(true);
+    await settle(350);
+    expect(service.sent('/core/v4/users').length).toBe(2); expect(calls).toEqual([]);
+    expect(connectionOf(await api(SYNTHETIC + '/drive/v2/shares/my-files'))).toBe(1);
+});
+test('when no candidate connects before the choice times out, the first and joined reads each go to the ordinary client once', async () => {
+    const streams: any[] = [];
+    let opened = 0;
+    const { direct, calls } = directStub();
+    const api = fastestConnectionFetch(SYNTHETIC, direct, { candidates: 2, chooseWithinMs: 80,
+        connect: () => { ++opened; return scriptedConnection(stream => { streams.push(stream); }, false); } });
+    const started = performance.now();
+    const paths = ['/core/v4/addresses', '/core/v4/users', '/drive/v2/shares/my-files'];
+    const answers = await Promise.all(paths.map(path => api(SYNTHETIC + path)));
+    const took = performance.now() - started;
+    for (const answer of answers) expect(await answer.text()).toBe('direct');
+    // The timer decided, and nobody waited past it.
+    expect(took).toBeGreaterThanOrEqual(75); expect(took).toBeLessThan(400);
+    expect(calls.sort()).toEqual(paths.map(path => 'GET ' + path).sort());
+    // Every read was sent on both silent candidates, and every one of those streams was ended.
+    expect(streams.map(stream => stream.path).sort()).toEqual([...paths, ...paths].sort());
+    expect(streams.every(stream => stream.cancelled)).toBe(true);
+    // The ordinary client carries the origin from now on; no new choice is begun.
+    expect(await (await api(SYNTHETIC + '/core/v4/users')).text()).toBe('direct');
+    expect(opened).toBe(2); expect(calls.length).toBe(4);
+});
+test('a joined read still unanswered on the first winner when a faster connection replaces it is answered on the stream it was sent on', async () => {
+    // Connection 1 wins the first round slowly; the second round's connection 3 is fast. The
+    // joined read's answer on connection 1 arrives long after connection 3 has taken over.
+    const service = timedConnections((connection, stream) => ({
+        ms: connection === 1 ? (stream.path === '/core/v4/users' ? 450 : SLOW_ANSWER_MS + 60) : connection === 2 ? 2000 : connection === 3 ? 5 : 40 }));
+    const { direct, calls } = directStub();
+    const api = fastestConnectionFetch(SYNTHETIC, direct, { candidates: 2, connect: service.connect });
+    const first = api(SYNTHETIC + '/core/v4/addresses'), users = api(SYNTHETIC + '/core/v4/users');
+    expect(connectionOf(await first)).toBe(1);
+    await settle(80);
+    // Replaced: a new read goes to connection 3 while the joined read is still out on connection 1.
+    expect(connectionOf(await api(SYNTHETIC + '/drive/v2/shares/my-files'))).toBe(3);
+    expect(service.opened()).toBe(4);
+    const answer = await users;
+    expect(connectionOf(answer)).toBe(1);
+    expect(await answer.json()).toEqual({ connection: 1, path: '/core/v4/users' });
+    // Sent only as it joined the first round, on its two candidates, never again.
+    expect(service.sent('/core/v4/users').map(request => request.connection).sort()).toEqual([1, 2]);
+    expect(service.sent('/core/v4/users').find(request => request.connection === 1)!.stream.cancelled).toBe(false);
+    expect(calls).toEqual([]);
+    expect(connectionOf(await api(SYNTHETIC + '/core/v4/users'))).toBe(3);
 });
 test('a first answer of 401 with two joined reads refreshes the session once, and each read is answered after it', async () => {
     let refreshes = 0;

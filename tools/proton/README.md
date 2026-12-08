@@ -96,10 +96,16 @@ kept one. A GET that arrives while that choice is still open joins it: it is
 sent on every candidate too, and answered from the winning connection's stream
 once the choice is made, so a cold session reads the user and My files beside
 the first read instead of a round after it. Any other request waits for the
-choice. A joined GET answered 401 is handed on like any other: the pinned
-account client makes one refresh for any number of requests refused with the
-same token. If the first answer took more than 0.1 s beyond the connection's
-ping, a second round of six looks for a faster connection in the background and
+choice. A cold start thus sends each of its three reads on all six
+connections, eighteen streams where there were six and then two, all with the
+same token. A joined GET answered 401 is handed on like any other: in the
+pinned account client, requests refused with the token that is still current
+share one refresh in flight, and one refused with a token that has since been
+replaced is sent again without a refresh. A 401 after a failed refresh can
+start another refresh with the same refresh token, as it could before reads
+joined the choice; joining makes a cold start's refusals arrive together and
+share one refresh instead of arriving a round later. If the first answer took
+more than 0.1 s beyond the connection's ping, a second round of six looks for a faster connection in the background and
 replaces the first if it finds one, until a request is about to change
 something: from then on the kept connection stays, so a change and the reads
 that follow it reach one backend. Only a GET is ever sent more than once.
@@ -110,8 +116,8 @@ a proxy is configured in the environment, or when a request on the kept
 connection fails. A failed GET, and a request the service says it never acted
 on, is sent again on the ordinary client; any other failure is reported as a
 lost connection is. A joined GET goes to the ordinary client when no candidate
-wins, and again there when its stream on the winner fails; a cancelled one
-ends its streams at once. File blocks go to Proton's storage hosts through the
+wins, and again there when its stream on the winner fails or is answered 421,
+426 or 505; a cancelled one ends its streams at once. File blocks go to Proton's storage hosts through the
 ordinary client as before. An idle kept connection is pinged every 20 seconds.
 
 Sharing reads the file before and after the link is made. For a file this

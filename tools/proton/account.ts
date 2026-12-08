@@ -287,11 +287,16 @@ export function keepUserDataAcrossRefresh(credentials: SessionEvents): (addresse
 // A GET that arrives while that first choice is still open joins it: it is sent on every
 // candidate too, and answered from the winning connection's stream once the choice is made
 // (a cold session's user and My files reads then travel beside the first read instead of a
-// round after it). Anything that is not a GET waits for the choice. A joined read answered
-// 401 is handed on like any other: the pinned account client refreshes once for any number
-// of requests refused with the same token (`ApiClient.refreshSessionIfPossible` compares the
-// refused token with the current one and shares one refresh in flight, and `Credentials`
-// holds the new token before it saves it), so this adds no refresh.
+// round after it). A cold start therefore sends each of its three reads on all six
+// candidates, eighteen streams where there were six and then two, all with the same token.
+// Anything that is not a GET waits for the choice. A joined read answered 401 is handed on
+// like any other. In the pinned account client (`ApiClient.refreshSessionIfPossible`, and
+// `Credentials`, which holds a new token before it saves it), requests refused with the token
+// that is still current share one refresh in flight, and a request refused with a token that
+// has since been replaced is sent again without a refresh. A 401 that arrives after a refresh
+// has failed can start another refresh with the same refresh token; that was so before reads
+// joined the choice. Joining makes a cold start's refusals arrive together, sharing one
+// refresh, instead of a round later.
 //
 // This is a shortcut and never a requirement. Requests to other origins go to the ordinary
 // client. So does everything else, for the rest of the process, as soon as anything is not
