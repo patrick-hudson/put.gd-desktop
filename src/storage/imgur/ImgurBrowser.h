@@ -20,6 +20,7 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <sys/types.h>
 
 namespace putgd::imgur {
@@ -27,9 +28,21 @@ namespace putgd::imgur {
 struct Browser {
     QString name, path, snap;
     Kind kind = Kind::None;
+    // The desktop's default web browser, which Automatic tries first.
+    bool isDefault = false;
     QJsonObject toJson() const;
 };
-// Every supported browser on PATH, preferred first; a Flatpak browser isn't one (its sandbox
+// The desktop's default web browser: the x-scheme-handler/https (then http) handler that mimeapps.list
+// names, in the XDG lookup order (the desktop's own list first), and its .desktop entry. `browser` is set
+// only when put.gd can drive it: a Chromium-family browser or Firefox from the distribution or a Snap.
+struct DefaultBrowser {
+    QString desktopId, name;
+    std::optional<Browser> browser;
+    QJsonObject toJson() const;
+};
+std::optional<DefaultBrowser> defaultBrowser(const QProcessEnvironment&);
+// Every supported browser: the desktop's default first when put.gd can drive it, then those on PATH,
+// preferred first; a Flatpak browser isn't one (its sandbox
 // doesn't pass the automation channel through).
 QList<Browser> detect(const QProcessEnvironment&);
 // The one a destination's settings choose: browserPath, else the first of the chosen kind.

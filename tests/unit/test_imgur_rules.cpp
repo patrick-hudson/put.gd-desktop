@@ -1,4 +1,5 @@
 // Imgur: the settings, link, browser and file rules shared by the resident, Settings and the worker.
+#include "storage/imgur/ImgurBrowser.h"
 #include "storage/imgur/ImgurCommon.h"
 #include "core/StorageProvider.h"
 #include <QDir>
@@ -68,6 +69,55 @@ private slots:
         QVERIFY(!imgur::allowedHost("imgur.com.evil.net", false) && !imgur::allowedHost("ads.example.net", false));
         // reCAPTCHA only while a person can see the window.
         QVERIFY(!imgur::allowedHost("www.gstatic.com", false) && imgur::allowedHost("www.gstatic.com", true));
+    }
+    // Automatic tries the desktop's default web browser first (mimeapps.list's https handler, the desktop's own
+    // list before the shared one), then the usual order; a default put.gd can't drive is said, not used.
+    void defaultBrowserGoesFirst() {
+        QTemporaryDir dir;
+        const auto file = [&](const QString& name, const QByteArray& text) {
+            QDir().mkpath(QFileInfo(dir.filePath(name)).absolutePath());
+            QFile f(dir.filePath(name)); f.open(QIODevice::WriteOnly); f.write(text); f.close();
+            f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner); return f.fileName();
+        };
+        const auto chromium = file("bin/chromium", "#!/bin/sh\n");
+        const auto firefox = file("bin/firefox", "#!/bin/sh\n");
+        file("bin/epiphany", "#!/bin/sh\n");
+        file("data/applications/chromium.desktop", "[Desktop Entry]\nName=Chromium\nExec=env FOO=1 chromium %U\n");
+        file("data/applications/firefox.desktop", "[Desktop Entry]\nName=Firefox\nExec=" + firefox.toUtf8() + " %u\n[Desktop Action new-window]\nExec=other\n");
+        file("data/applications/org.gnome.Epiphany.desktop", "[Desktop Entry]\nName=Web\nExec=epiphany %U\n");
+        file("data/applications/org.chromium.Chromium.desktop", "[Desktop Entry]\nName=Chromium\nExec=/usr/bin/flatpak run org.chromium.Chromium @@u %U @@\nX-Flatpak=org.chromium.Chromium\n");
+        QProcessEnvironment env;
+        env.insert("HOME", dir.filePath("home"));
+        env.insert("PATH", dir.filePath("bin"));
+        env.insert("XDG_CONFIG_HOME", dir.filePath("config"));
+        env.insert("XDG_CONFIG_DIRS", dir.filePath("etc"));
+        env.insert("XDG_DATA_HOME", dir.filePath("data"));
+        env.insert("XDG_DATA_DIRS", dir.filePath("none"));
+        const auto defaults = [&](const QString& list, const QByteArray& ids) { file(list, "[Default Applications]\nx-scheme-handler/https=" + ids + "\n"); };
+        // No default: the usual order, Chromium-family first.
+        QCOMPARE(imgur::detect(env).value(0).path, chromium);
+        QVERIFY(!imgur::defaultBrowser(env));
+        // Firefox is the default (the first listed one that's installed): it goes first, ahead of Chromium.
+        defaults("config/mimeapps.list", "missing.desktop;firefox.desktop;");
+        auto found = imgur::detect(env);
+        QCOMPARE(found.value(0).path, firefox);
+        QVERIFY(found.value(0).isDefault);
+        QCOMPARE(found.size(), 2);
+        QCOMPARE(found.value(1).path, chromium);
+        // The desktop's own list wins over the shared one.
+        env.insert("XDG_CURRENT_DESKTOP", "KDE");
+        defaults("config/kde-mimeapps.list", "chromium.desktop");
+        QCOMPARE(imgur::detect(env).value(0).path, chromium);
+        QVERIFY(imgur::detect(env).value(0).isDefault);
+        // A default put.gd can't drive (Epiphany, a Flatpak Chromium) is named and the usual order is used.
+        for (const QByteArray id : {"org.gnome.Epiphany.desktop", "org.chromium.Chromium.desktop"}) {
+            defaults("config/kde-mimeapps.list", id);
+            const auto d = imgur::defaultBrowser(env);
+            QVERIFY(d && !d->browser);
+            QCOMPARE(d->desktopId, QString::fromUtf8(id));
+            QCOMPARE(imgur::detect(env).value(0).path, chromium);
+            QVERIFY(!imgur::detect(env).value(0).isDefault);
+        }
     }
     // What Imgur takes, said before a browser starts: PNG, JPEG, GIF, APNG; 20 MiB still images and
     // 200 MiB GIFs anonymously, 50 and 400 signed in. The provider builds these capabilities.

@@ -5,8 +5,10 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QHostAddress>
 #include <QJsonDocument>
+#include <QProcess>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QTcpSocket>
@@ -465,10 +467,109 @@ private:
 }
 
 // ---- Finding and starting a browser ----
-QJsonObject Browser::toJson() const { return {{"name", name}, {"path", path}, {"kind", kindName(kind)}, {"snap", snap}}; }
+QJsonObject Browser::toJson() const {
+    QJsonObject o{{"name", name}, {"path", path}, {"kind", kindName(kind)}, {"snap", snap}};
+    if (isDefault) o["default"] = true;
+    return o;
+}
+QJsonObject DefaultBrowser::toJson() const {
+    QJsonObject o{{"desktopId", desktopId}, {"name", name}, {"usable", browser.has_value()}};
+    if (browser) o["browser"] = browser->toJson();
+    return o;
+}
+namespace {
+QString configHome(const QProcessEnvironment& env) {
+    const auto xdg = env.value("XDG_CONFIG_HOME");
+    return xdg.startsWith('/') ? xdg : homeOf(env) + "/.config";
+}
+QStringList dirsOf(const QProcessEnvironment& env, const char* name, const QString& fallback) {
+    QStringList dirs;
+    for (const auto& dir : env.value(QString::fromLatin1(name), fallback).split(QLatin1Char(':'), Qt::SkipEmptyParts))
+        if (dir.startsWith('/')) dirs.append(dir);
+    return dirs;
+}
+// The [group] entries of an XDG keyfile (mimeapps.list, a .desktop file); first value of a key wins.
+QHash<QString, QString> keyfileGroup(const QString& path, const QString& group) {
+    QHash<QString, QString> out;
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text) || f.size() > 262144) return out;
+    bool inside = false;
+    for (const auto& raw : QString::fromUtf8(f.readAll()).split(QLatin1Char('\n'))) {
+        const auto line = raw.trimmed();
+        if (line.startsWith(QLatin1Char('['))) { inside = line == "[" + group + "]"; continue; }
+        const auto eq = line.indexOf(QLatin1Char('='));
+        if (!inside || eq <= 0 || line.startsWith(QLatin1Char('#'))) continue;
+        const auto key = line.left(eq).trimmed();
+        if (!out.contains(key)) out.insert(key, line.mid(eq + 1).trimmed());
+    }
+    return out;
+}
+QString desktopFile(const QString& desktopId, const QProcessEnvironment& env) {
+    QStringList roots{dataHome(env)};
+    roots += dirsOf(env, "XDG_DATA_DIRS", QStringLiteral("/usr/local/share:/usr/share"));
+    for (const auto& root : roots)
+        if (const auto path = root + "/applications/" + desktopId; QFileInfo(path).isFile()) return path;
+    return {};
+}
+// The program a .desktop Exec line starts, past `env` and VAR=value words.
+QString execProgram(const QString& exec) {
+    const auto words = QProcess::splitCommand(exec);
+    int i = 0;
+    if (i < words.size() && QFileInfo(words.at(i)).fileName() == QLatin1String("env")) ++i;
+    static const QRegularExpression assignment(QStringLiteral("^[A-Za-z_][A-Za-z0-9_]*="));
+    while (i < words.size() && assignment.match(words.at(i)).hasMatch()) ++i;
+    return i < words.size() ? words.at(i) : QString();
+}
+}
+std::optional<DefaultBrowser> defaultBrowser(const QProcessEnvironment& env) {
+    // mimeapps.list in the XDG order: the desktop's own list before the shared one, config before data.
+    QStringList lists;
+    QStringList desktops;
+    for (const auto& d : env.value("XDG_CURRENT_DESKTOP").split(QLatin1Char(':'), Qt::SkipEmptyParts)) desktops.append(d.toLower());
+    QStringList configDirs{configHome(env)};
+    configDirs += dirsOf(env, "XDG_CONFIG_DIRS", QStringLiteral("/etc/xdg"));
+    for (const auto& dir : configDirs) {
+        for (const auto& d : desktops) lists.append(dir + "/" + d + "-mimeapps.list");
+        lists.append(dir + "/mimeapps.list");
+    }
+    QStringList dataDirs{dataHome(env)};
+    dataDirs += dirsOf(env, "XDG_DATA_DIRS", QStringLiteral("/usr/local/share:/usr/share"));
+    for (const auto& dir : dataDirs) {
+        for (const auto& d : desktops) lists.append(dir + "/applications/" + d + "-mimeapps.list");
+        lists.append(dir + "/applications/mimeapps.list");
+    }
+    for (const auto* scheme : {"x-scheme-handler/https", "x-scheme-handler/http"})
+        for (const auto& list : std::as_const(lists))
+            for (const auto& id : keyfileGroup(list, QStringLiteral("Default Applications")).value(QString::fromLatin1(scheme)).split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+                const auto file = desktopFile(id.trimmed(), env);
+                if (file.isEmpty()) continue;  // not installed: the spec goes on to the next one
+                const auto entry = keyfileGroup(file, QStringLiteral("Desktop Entry"));
+                DefaultBrowser found{id.trimmed(), entry.value(QStringLiteral("Name")), std::nullopt};
+                if (!entry.value(QStringLiteral("X-Flatpak")).isEmpty()) return found;  // a Flatpak isn't driven here
+                auto program = execProgram(entry.value(QStringLiteral("Exec")));
+                if (!program.isEmpty() && !program.startsWith('/')) program = host::findProgram(program, env);
+                if (program.isEmpty() || !QFileInfo(program).isExecutable()) return found;
+                if (const auto snap = snapBehindWrapper(program); !snap.isEmpty()) program = snap;
+                if (QFileInfo(program).canonicalFilePath().contains(QLatin1String("/flatpak/"))) return found;
+                const auto kind = kindOf(program);
+                if (kind == Kind::None) return found;
+                Browser b{QFileInfo(program).fileName(), program, snapName(program), kind};
+                b.isDefault = true;
+                found.browser = b;
+                return found;
+            }
+    return std::nullopt;
+}
 QList<Browser> detect(const QProcessEnvironment& env) {
     QList<Browser> found;
     QStringList seen;
+    // The desktop's default browser first, when put.gd can drive it.
+    const auto keyOf = [](const Browser& b) {
+        if (!b.snap.isEmpty()) return QStringLiteral("snap:") + b.snap;
+        const auto resolved = QFileInfo(b.path).canonicalFilePath();
+        return resolved.isEmpty() ? b.path : resolved;
+    };
+    if (const auto d = defaultBrowser(env); d && d->browser) { seen.append(keyOf(*d->browser)); found.append(*d->browser); }
     for (const auto& candidate : browserNames()) {
         auto path = host::findProgram(candidate.name, env);
         if (path.isEmpty()) continue;

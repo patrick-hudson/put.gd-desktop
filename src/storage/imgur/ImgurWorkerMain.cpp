@@ -117,7 +117,10 @@ private:
     QJsonObject detectBrowsers() {
         QJsonArray list;
         for (const auto& b : detect(env_)) list.append(b.toJson());
-        return {{"browsers", list}};
+        QJsonObject out{{"browsers", list}};
+        // What the desktop's default browser is, and whether put.gd can drive it: Check browser says why it picked one.
+        if (const auto d = defaultBrowser(env_)) out["defaultBrowser"] = d->toJson();
+        return out;
     }
     // The browser, its profile (the destination's signed-in one, or a throwaway one), and a session
     // on Imgur's upload page with the page ready.
@@ -591,6 +594,7 @@ private:
         QJsonObject result{{"uploaded", false}};
         if (!session) { finish(session); return result; }
         result["browser"] = browser_.toJson();
+        if (const auto d = defaultBrowser(env_)) result["defaultBrowser"] = d->toJson();
         Page page;
         if (session->navigate(upload_page(), error) && waitReady(*session, page, error)) {
             result["pageReady"] = page.ready;
@@ -638,6 +642,7 @@ private:
         auto session = open(false, true, signedIn(destination_.settings), error);
         if (!session) { finish(session); return result; }
         result["browser"] = browser_.toJson();
+        if (const auto d = defaultBrowser(env_)) result["defaultBrowser"] = d->toJson();
         Page page;
         if (!session->navigate(upload_page(), error) || !waitReady(*session, page, error) ) { finish(session); return result; }
         if (signedIn(destination_.settings) && !page.authed) {

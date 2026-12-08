@@ -1,8 +1,9 @@
 # Imgur tests: the settings, link and browser rules, and the production provider and worker
 # against a scripted browser that speaks the DevTools pipe and WebDriver BiDi (no live Imgur in CI).
 if(BUILD_TESTING)
-  add_executable(test_imgur_rules tests/unit/test_imgur_rules.cpp)
-  target_link_libraries(test_imgur_rules PRIVATE putgd_imgur_rules putgd_core Qt6::Test)
+  # The browser leg's finding rules (Snap wrappers, the default browser) are compiled in from the worker's own source.
+  add_executable(test_imgur_rules tests/unit/test_imgur_rules.cpp src/storage/imgur/ImgurBrowser.cpp)
+  target_link_libraries(test_imgur_rules PRIVATE putgd_imgur_rules putgd_core Qt6::Network Qt6::Test Threads::Threads)
   add_test(NAME imgur_rules COMMAND test_imgur_rules)
 
   add_executable(test_imgur_integration tests/integration/test_imgur_integration.cpp)
