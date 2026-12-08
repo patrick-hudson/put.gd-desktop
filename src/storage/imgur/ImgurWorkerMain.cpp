@@ -720,18 +720,11 @@ private:
         return {{"signedIn", authed}};
     }
     QJsonObject signOut(Error& error) {
+        // Every place a sign-in for this destination can be, whichever browser made it and whether or not that
+        // browser is still installed: a removed browser's profile still holds the sign-in.
         bool removed = false;
-        for (const auto& b : detect(env_)) {
-            const auto profile = signInProfile(b, destination_.profileId, env_);
-            if (!profile.isEmpty() && QFileInfo::exists(profile)) removed |= QDir(profile).removeRecursively();
-        }
-        if (!destination_.settings.value("browserPath").toString().isEmpty()) {
-            // The browser exactly as an upload chooses it (a wrapper resolved to its Snap).
-            Error ignored;
-            const auto b = choose(destination_.settings, env_, ignored);
-            const auto profile = ignored ? QString() : signInProfile(b, destination_.profileId, env_);
-            if (!profile.isEmpty() && QFileInfo::exists(profile)) removed |= QDir(profile).removeRecursively();
-        }
+        for (const auto& profile : signInProfiles(destination_.profileId, env_))
+            removed |= QDir(profile).removeRecursively();
         Q_UNUSED(error);
         return {{"signedIn", false}, {"profileRemoved", removed}};
     }

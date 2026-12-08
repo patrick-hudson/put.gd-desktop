@@ -512,6 +512,15 @@ QString signInProfile(const Browser& browser, const QString& profileId, const QP
     if (!browser.snap.isEmpty()) return homeOf(env) + "/snap/" + browser.snap + "/common/putgd/imgur/" + profileId;
     return dataHome(env) + "/putgd/imgur/" + profileId + "/" + kindName(browser.kind);
 }
+QStringList signInProfiles(const QString& profileId, const QProcessEnvironment& env) {
+    QStringList found;
+    if (signInProfile(Browser{}, profileId, env).isEmpty()) return found;  // not a safe id
+    if (const auto own = dataHome(env) + "/putgd/imgur/" + profileId; QFileInfo(own).isDir()) found.append(own);
+    const QDir snaps(homeOf(env) + "/snap");
+    for (const auto& snap : snaps.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+        if (const auto profile = snaps.filePath(snap) + "/common/putgd/imgur/" + profileId; QFileInfo(profile).isDir()) found.append(profile);
+    return found;
+}
 QString runFolder(const Browser& browser, const QProcessEnvironment& env) {
     // The shared temp folder is never changed; only the Snap's putgd folder is put.gd's own to make private.
     const auto base = browser.snap.isEmpty() ? QDir::tempPath() : homeOf(env) + "/snap/" + browser.snap + "/common/putgd";

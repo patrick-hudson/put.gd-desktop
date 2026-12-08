@@ -56,7 +56,13 @@ private slots:
         QVERIFY(imgur::snapBehindWrapper(file("usr/my-tool", launch("firefox")), snapRoot).isEmpty());
         QVERIFY(imgur::snapBehindWrapper(file("usr/firefox", "#!/bin/sh\n# see " + (snapRoot + "/firefox").toUtf8() + "\nexec /opt/other \"$@\"\n"), snapRoot).isEmpty());
         QVERIFY(imgur::snapBehindWrapper(file("usr/firefox", launch("chromium")), snapRoot).isEmpty());
-        QVERIFY(imgur::snapBehindWrapper(file("usr/firefox", launch("firefox")), dir.filePath("nosnap")).isEmpty());
+        QVERIFY(imgur::snapBehindWrapper(file("usr/firefox", launch("firefox")), snapRoot) == snapRoot + "/firefox");
+        QVERIFY(QFile::remove(snapRoot + "/firefox"));
+        QVERIFY(imgur::snapBehindWrapper(file("usr/firefox", launch("firefox")), snapRoot).isEmpty());
+        file("snap/firefox", "#!/bin/sh\n");
+        // A launcher that falls back to the Snap only sometimes is the launcher, not a wrapper.
+        QVERIFY(imgur::snapBehindWrapper(file("usr/firefox", "#!/bin/sh\nif [ -x /opt/firefox/firefox ]; then exec /opt/firefox/firefox \"$@\"; fi\n    exec " + (snapRoot + "/firefox").toUtf8() + " \"$@\"\n"), snapRoot).isEmpty());
+        QVERIFY(imgur::snapBehindWrapper(file("usr/firefox", "#!/bin/sh\nexec " + (snapRoot + "/firefox").toUtf8() + " \"$@\"\nexec /opt/firefox/firefox\n"), snapRoot).isEmpty());
         QVERIFY(imgur::snapBehindWrapper("/bin/sh").isEmpty());
         QVERIFY(imgur::allowedHost("api.imgur.com", false) && imgur::allowedHost("imgur.com", false) && imgur::allowedHost("i.imgur.com", false));
         QVERIFY(!imgur::allowedHost("imgur.com.evil.net", false) && !imgur::allowedHost("ads.example.net", false));

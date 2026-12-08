@@ -74,8 +74,12 @@ QString snapBehindWrapper(const QString& executable, const QString& snapRoot) {
     const auto head = QString::fromUtf8(file.read(65536));
     if (!head.startsWith(QLatin1String("#!"))) return {};
     const auto target = snapRoot + "/" + snap;
-    const QRegularExpression launch(QStringLiteral("^\\s*exec\\s+\"?%1\"?(\\s|$)").arg(QRegularExpression::escape(target)), QRegularExpression::MultilineOption);
-    if (!launch.match(head).hasMatch()) return {};
+    // The script's last command, unindented (so not inside an if or a fallback), execs the Snap.
+    QString last;
+    for (const auto& line : head.split(QLatin1Char('\n')))
+        if (const auto t = line.trimmed(); !t.isEmpty() && !t.startsWith(QLatin1Char('#'))) last = line;
+    const QRegularExpression launch(QStringLiteral("^exec\\s+\"?%1\"?(\\s|$)").arg(QRegularExpression::escape(target)));
+    if (!launch.match(last).hasMatch()) return {};
     return QFileInfo(target).isExecutable() ? target : QString();
 }
 Kind kindOf(const QString& executable) {
