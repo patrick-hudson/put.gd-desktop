@@ -573,7 +573,7 @@ void EditorWindow::setDestination(const QString& destination,const QString& labe
  const QString mode=!uploads?QString():sharingMode==QLatin1String("private")?QStringLiteral("Private upload"):links?QStringLiteral("Shared link"):QStringLiteral("Upload only");
  sharingMode_->setText(mode);sharingMode_->setAccessibleName(mode);
  destination_->setText(summary);destination_->setAccessibleName(summary);// No upload route (local archive, or no output): the summary already says what the button does.
- const auto description=(mode.isEmpty()?summary:"Upload edited image to "+summary+(mode=="Private upload"?QString(" as a private upload"):mode=="Upload only"?QString(" without a link"):QString(" with a shared link")))+" (Ctrl+Enter)";upload_->setToolTip(description);upload_->setAccessibleDescription(description);placeDestination();}
+ const auto description=(mode.isEmpty()?summary:"Upload edited image to "+summary+(sharingMode==QLatin1String("private")?QString(" as a private upload"):links?QString(" with a shared link"):QString(" without a link")))+" (Ctrl+Enter)";upload_->setToolTip(description);upload_->setAccessibleDescription(description);placeDestination();}
 
 void EditorWindow::placeDestination(){
  if(!footerGrid_)return;

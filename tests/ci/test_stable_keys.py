@@ -52,6 +52,7 @@ FORBIDDEN = [
     ('src/ui/TrayController.cpp', r'copied\.replace\(', 'a tray notification rewritten after it was built'),
     ('src/ui/TrayController.cpp', r'attentionLabel_', 'the tray attention kind read from its label'),
     ('src/ui/TrayController.cpp', r'activity\.contains\(', 'tray tooltip lines de-duplicated by their words'),
+    ('src/ui/EditorWindow.cpp', r'mode\s*==\s*"', "the editor's upload description chosen by the sharing label"),
     ('src/ui/TrayMenu.cpp', r'recording\s*==\s*QLatin1String', 'the recording row word chosen by the phase words'),
 ]
 
