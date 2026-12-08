@@ -139,3 +139,26 @@ settings.settings_window.reveal_secret_access_key	Hand rewrite of "Show " + labe
 settings.settings_window.mask_secret_access_key	Hand rewrite of "Hide " + label.toLower(): one entry per secret; English unchanged.
 settings.settings_window.select_to_use_session	Hand rewrite of "Select " + button + " to use typed credentials. …"; English unchanged.
 settings.settings_window.select_to_save_keychain	Hand rewrite of "Select " + button + " to save typed credentials in your desktop keychain."; English unchanged.
+settings.settings_window.seconds_suffix	Was the spin box suffix " seconds"; the separating space stays in code, so the English shown is unchanged.
+settings.settings_window.seconds_connect	Hand rewrite of value + " s connect"; English unchanged.
+settings.settings_window.seconds_request	Hand rewrite of value + " s request"; English unchanged.
+settings.settings_window.use_untested_destination	Hand rewrite of "Use \"" + name + "\" as the capture default?\n…"; English unchanged.
+settings.settings_window.history_items_uploaded	Hand rewrite of "%1 History %2 uploaded here. %3 … delete %4 …" with "item was"/"items were", "Its file stays"/"Their files stay", "it"/"them": a real plural; English unchanged.
+settings.settings_window.remove_destination_body	Hand rewrite of "Remove \"" + name + "\" from Destinations?\n" + files; English unchanged.
+settings.settings_window.configuration_metadata	Hand rewrite of "Configuration: " + path + "\nAccepted revision: " + … ; English unchanged.
+settings.settings_window.r2_not_saved	Hand rewrite of "Account ID, Jurisdiction and Bucket aren't saved: " + reason; English unchanged.
+settings.settings_window.config_load_failed	Hand rewrite of "Couldn't load the configuration file: " + message; English unchanged.
+settings.settings_window.invalid_s3_settings	Hand rewrite of "Invalid S3 settings: " + reason; English unchanged.
+settings.settings_window.microphone_not_connected	Hand rewrite of name + " (not connected)"; English unchanged.
+settings.settings_window.available_how	Hand rewrite of "Available · " + how; English unchanged.
+settings.settings_window.unavailable_why	Hand rewrite of "Unavailable · " + reason; English unchanged.
+settings.settings_window.not_in_window_recordings	Was "\nNot in window recordings: %1"; the line break stays in code, English unchanged.
+settings.settings_window.automatic_languages	Hand rewrite of "Automatic: " + languages.join(", then "); English unchanged.
+settings.settings_window.then_list	Replaces join(", then "); folding the pairs gives the same text.
+settings.settings_window.language_not_covered	Hand rewrite of name + " (not covered)"; English unchanged.
+settings.settings_window.language_not_installed	Hand rewrite of name + " (not installed)"; English unchanged.
+settings.settings_window.recognition_unavailable	Hand rewrite of "Text recognition is unavailable. " + reason; English unchanged.
+settings.settings_window.language_data_missing	Hand rewrite of name + " data is not installed, so that language is skipped."; English unchanged.
+settings.settings_window.languages_data_missing	Hand rewrite of names + " data is not installed, so those languages are skipped."; English unchanged.
+settings.settings_window.ort_missing	Hand rewrite of "ONNX Runtime isn't installed on this system. " + hint; English unchanged.
+settings.settings_window.download_failed	Hand rewrite of "Download failed: " + reason; English unchanged.

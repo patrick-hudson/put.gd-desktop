@@ -544,6 +544,7 @@
   "settings.settings_window.bucket_links_never_expire_need": "Public bucket links never expire and need public read access (default for S3 and B2). Private bucket creates expiring links (default for R2, 1–7 days).",
   "settings.settings_window.bucket_links_that_expire": "Private bucket: links that expire",
   "settings.settings_window.bucket_links_that_never_expire": "Public bucket: links that never expire",
+  "settings.settings_window.bucket_name_only": "Enter only the bucket name, without a URL, folder path or spaces.",
   "settings.settings_window.bucket_names_must_contain_3": "Bucket names must contain 3–63 characters.",
   "settings.settings_window.bucket_policy_also_controls_access": "Bucket policy also controls access. Test the resulting link.",
   "settings.settings_window.bucket_root": "Bucket root",
@@ -566,6 +567,7 @@
   "settings.settings_window.changes_save_automatically_when_valid": "Changes save automatically when valid.",
   "settings.settings_window.channel": "Channel",
   "settings.settings_window.characters_before_the_extension_from": "Characters before the extension, from 4 to 64 (default: 12). Twelve mixed letters and numbers give over 10^21 combinations.",
+  "settings.settings_window.check_account_folder": "Check account and folder",
   "settings.settings_window.check_captures_sensitive_text_before": "Check captures for sensitive text before uploading",
   "settings.settings_window.check_now": "Check now",
   "settings.settings_window.check_updates_once_a_day": "Check for updates once a day",
@@ -583,6 +585,7 @@
   "settings.settings_window.choose_output_folder": "Choose default output folder",
   "settings.settings_window.choose_picture": "Choose picture…",
   "settings.settings_window.choose_the_ssh_key_file": "Choose the SSH key file is already open.",
+  "settings.settings_window.choose_top_level_folder": "Choose a top-level folder for future uploads.",
   "settings.settings_window.cinnamon_x11": "Cinnamon · X11",
   "settings.settings_window.clear_logs": "Clear logs…",
   "settings.settings_window.clear_logs_2": "Clear logs",
@@ -631,6 +634,7 @@
   "settings.settings_window.create_a_share_link": "Create a share link",
   "settings.settings_window.create_diagnostics_package": "Create diagnostics package",
   "settings.settings_window.create_diagnostics_package_put_gd": "Create diagnostics package — put.gd",
+  "settings.settings_window.create_folder": "Create folder",
   "settings.settings_window.credential_storage": "Credential storage",
   "settings.settings_window.credentials_card": "Credentials",
   "settings.settings_window.credentials_card_hint": "Credentials never enter settings or history. Typed replacements are cleared after use and when this window closes or reloads.",
@@ -692,6 +696,10 @@
   "settings.settings_window.drawn_by_put_gd_from_3": "drawn by put.gd from Hyprland mouse binds that pass the click on",
   "settings.settings_window.drawn_by_put_gd_from_4": "drawn by put.gd from labwc mouse binds added while recording, for clicks on windows",
   "settings.settings_window.draws_a_ring_at_the": "Draws a ring at the pointer on each click in recordings, where supported (default: off). Drawn into the clip only, except on KDE Plasma where KWin's click effect also appears on screen.",
+  "settings.settings_window.dropbox_description": "Uploads to put.gd's App folder (/Apps/put.gd) in your Dropbox with optional public share links.",
+  "settings.settings_window.dropbox_test_scope_private": "Uploads a small private test file to your Dropbox App folder and deletes it without creating a share link.",
+  "settings.settings_window.dropbox_test_scope_share": "Uploads a small test file to your Dropbox App folder, verifies its share link, and deletes it.",
+  "settings.settings_window.dropbox_test_tip": "Test Dropbox sign-in, App folder access, upload, optional share link, and atomic conditional cleanup",
   "settings.settings_window.each_capture": "Each capture",
   "settings.settings_window.edited_capture": "Edited capture",
   "settings.settings_window.email_addresses": "Email addresses",
@@ -708,6 +716,7 @@
   "settings.settings_window.endpoint_in_use": "Endpoint in use",
   "settings.settings_window.enter_a_dropbox_app_key": "Enter a Dropbox App key first.",
   "settings.settings_window.enter_a_value_in_a": "Enter a value in a field marked Secret first.",
+  "settings.settings_window.enter_bucket_name": "Enter a bucket name to finish setting up this destination.",
   "settings.settings_window.error_log": "Error log",
   "settings.settings_window.eu": "EU",
   "settings.settings_window.every_put_gd_log_file": "Delete every put.gd log file and false-alarm report? Uploads, history, settings and saved diagnostics packages stay.",
@@ -729,6 +738,7 @@
   "settings.settings_window.file_servers": "File servers",
   "settings.settings_window.file_upload": "File upload",
   "settings.settings_window.files_in_a_batch": "Files in a batch",
+  "settings.settings_window.files_stay": "Files already uploaded stay at the destination.",
   "settings.settings_window.folder_created": "Folder created.",
   "settings.settings_window.folder_in_bucket": "Folder in bucket",
   "settings.settings_window.folder_name": "Folder name",
@@ -738,6 +748,10 @@
   "settings.settings_window.frame_rate": "Frame rate",
   "settings.settings_window.frames_per_second_recordings_30": "Frames per second for new recordings (default: 30). 60 fps is smoother but takes about twice the conversion and encoding work. put.gd steps down to 30 or 15 fps if your system falls behind.",
   "settings.settings_window.fsx_openzfs_storage": "FSx OpenZFS storage",
+  "settings.settings_window.gdrive_description": "Uploads to a folder in your Google Drive with optional public share links.",
+  "settings.settings_window.gdrive_test_scope_private": "Uploads a small private test file to the selected folder and deletes it without creating a share link.",
+  "settings.settings_window.gdrive_test_scope_share": "Uploads a small test file to the selected folder, verifies its share link, and deletes it.",
+  "settings.settings_window.gdrive_test_tip": "Test Google Drive sign-in, folder access, upload, optional share link, cleanup, and resumable upload",
   "settings.settings_window.glacier_deep_archive": "Glacier Deep Archive",
   "settings.settings_window.glacier_flexible_retrieval": "Glacier Flexible Retrieval",
   "settings.settings_window.glacier_instant_retrieval": "Glacier Instant Retrieval",
@@ -860,7 +874,10 @@
   "settings.settings_window.model_2": "Model",
   "settings.settings_window.model_deleted_download_it_again": "Model deleted. Download it again to use PaddleOCR, or switch to Tesseract.",
   "settings.settings_window.model_files_are_incomplete_damaged": "Model files are incomplete or damaged (%{size_label})",
+  "settings.settings_window.model_symlink": "The model folder contains a symbolic link or unsafe path. Check %{folder}.",
+  "settings.settings_window.model_unsafe": "Model folder failed safety checks",
   "settings.settings_window.monitor_capture": "Monitor capture",
+  "settings.settings_window.more_languages": "More languages come from your distribution's Tesseract language packages, or from .traineddata files in ~/.local/share/putgd/tessdata.",
   "settings.settings_window.most_recent_unexpected_exit_detected": "Most recent unexpected exit detected on startup, such as a logout signal, crash, or power loss. Included in diagnostics packages.",
   "settings.settings_window.move_down": "Move down",
   "settings.settings_window.move_to_cloudflare_r2": "Move to Cloudflare R2",
@@ -880,18 +897,26 @@
   "settings.settings_window.naming": "Naming",
   "settings.settings_window.nearline": "Nearline",
   "settings.settings_window.never": "Never",
+  "settings.settings_window.new_dropbox_folder_title": "New Dropbox folder — put.gd",
+  "settings.settings_window.new_folder_button": "New folder…",
+  "settings.settings_window.new_gdrive_folder_title": "New Google Drive folder — put.gd",
+  "settings.settings_window.new_proton_folder_title": "New Proton folder — put.gd",
+  "settings.settings_window.nextcloud_description": "Uploads to a folder in your Nextcloud files with a public share link.",
   "settings.settings_window.nightly": "Nightly",
   "settings.settings_window.no_destinations_yet": "No destinations yet\nAdd a destination to start uploading.",
   "settings.settings_window.no_expiration": "No expiration",
   "settings.settings_window.no_failed_uploads_in_period": "No failed uploads in this period; the log is still included.",
+  "settings.settings_window.no_history_items_uploaded": "No History items were uploaded to this destination.",
   "settings.settings_window.no_input_device_was_found": "no input device was found.",
   "settings.settings_window.no_limit": "No limit",
+  "settings.settings_window.no_microphone": "No microphone available: %{reason}",
   "settings.settings_window.no_picture_chosen": "No picture chosen",
   "settings.settings_window.no_upload_destination_is_set": "No upload destination is set up.",
   "settings.settings_window.no_working_upload_destination": "No working upload destination.",
   "settings.settings_window.no_working_upload_destination_2": "No working upload destination",
   "settings.settings_window.none": "None",
   "settings.settings_window.none_transparent": "None (transparent)",
+  "settings.settings_window.not_available_desktop": "Not available on this desktop: %{reason}",
   "settings.settings_window.nothing_installs_automatically": "Nothing installs automatically.",
   "settings.settings_window.nothing_is_saved_uploaded": "Nothing is saved or uploaded",
   "settings.settings_window.notifications": "Notifications",
@@ -919,6 +944,7 @@
   "settings.settings_window.package_contents": "Package contents",
   "settings.settings_window.package_is_already_saved": "This package is already saved.",
   "settings.settings_window.padding": "Padding",
+  "settings.settings_window.paddle_covers": "PaddleOCR (%{pack}) covers English, Simplified Chinese, and Latin-script languages. Other languages chosen below (%{languages}) aren't covered; switch to Tesseract for other scripts.",
   "settings.settings_window.paddleocr_higher_accuracy": "PaddleOCR (higher accuracy)",
   "settings.settings_window.paddleocr_language_note": "PaddleOCR language note",
   "settings.settings_window.paddleocr_model": "Delete PaddleOCR model",
@@ -939,6 +965,11 @@
   "settings.settings_window.preview_save_a_redacted_zip": "Preview and save a redacted .zip of recent failures, settings, and logs",
   "settings.settings_window.proton_account": "Proton account",
   "settings.settings_window.proton_drive_third_party_integration": "Proton Drive · Third-party integration",
+  "settings.settings_window.proton_folder_prerequisite": "Choose an upload folder after connecting",
+  "settings.settings_window.proton_private_hint": "No share link is created and the clipboard stays unchanged. Existing member or folder access still applies.",
+  "settings.settings_window.proton_signed_out": "Signed out",
+  "settings.settings_window.proton_test_scope": "Checks account and folder access. Upload and sharing aren't tested.",
+  "settings.settings_window.proton_test_tip": "Check Proton account and folder access without uploading",
   "settings.settings_window.provider_is_catbox_litterbox": "provider is catbox or litterbox.",
   "settings.settings_window.put_gd_doesnt_know_servers": "put.gd doesn't know this server's host key yet. Compare it above before you trust it.",
   "settings.settings_window.put_gds_current_state": "put.gd's current state",
@@ -955,9 +986,12 @@
   "settings.settings_window.record_screen_same_as_capture": "Record screen: Same as Capture region",
   "settings.settings_window.recordings": "Recordings",
   "settings.settings_window.records_arrived_faster_than_they": "records arrived faster than they could be written",
+  "settings.settings_window.records_from": "Records from %{device}.",
   "settings.settings_window.redact_automatically": "Redact automatically",
   "settings.settings_window.reduced_redundancy_storage": "Reduced redundancy storage",
   "settings.settings_window.refresh_desktop_support": "Refresh desktop support",
+  "settings.settings_window.refresh_folders": "Refresh folders",
+  "settings.settings_window.refresh_folders_tip": "Reload available Proton folders without changing your selection",
   "settings.settings_window.region": "Region",
   "settings.settings_window.region_capture": "Region capture",
   "settings.settings_window.region_selection": "Region selection",
@@ -975,6 +1009,7 @@
   "settings.settings_window.remove": "Remove",
   "settings.settings_window.remove_destination": "Remove destination",
   "settings.settings_window.remove_destination_menu": "Remove destination…",
+  "settings.settings_window.remove_destination_title": "Remove destination — put.gd",
   "settings.settings_window.remove_the_downloaded_paddleocr_model": "Remove the downloaded PaddleOCR model files from this computer.",
   "settings.settings_window.remove_the_incomplete_damaged_paddleocr": "Remove the incomplete or damaged PaddleOCR model files before re-downloading.",
   "settings.settings_window.rename_destination": "Rename destination",
@@ -1065,6 +1100,7 @@
   "settings.settings_window.settings_reloaded_from_file": "Settings reloaded from file.",
   "settings.settings_window.settings_status": "Settings status",
   "settings.settings_window.settings_without_credentials": "settings without credentials",
+  "settings.settings_window.sftp_test_tip": "Test connection, host key, sign-in, folder, upload, link, and cleanup",
   "settings.settings_window.sftp_your_own_server": "SFTP · Your own server",
   "settings.settings_window.shadow": "Shadow",
   "settings.settings_window.shared_link_2": "Shared link",
@@ -1142,6 +1178,7 @@
   "settings.settings_window.unlock_saved_credentials": "Unlock saved credentials",
   "settings.settings_window.unlock_saved_credentials_when_put": "Unlock saved credentials when put.gd starts",
   "settings.settings_window.unlocking_saved_credentials": "Unlocking saved credentials…",
+  "settings.settings_window.untested_destination_title": "Use an untested destination — put.gd",
   "settings.settings_window.update_available_pack_name_size": "Update available (%{pack_name}, %{size_label})",
   "settings.settings_window.update_checks_arent_available_development": "Update checks aren't available for development builds",
   "settings.settings_window.update_command": "Update command",
@@ -1158,6 +1195,7 @@
   "settings.settings_window.upload_as_a_zip": "Upload as a .zip",
   "settings.settings_window.upload_destination_action_no_destination": "Upload destination for this action, or No destination to turn uploads off. Local copies are set separately below.",
   "settings.settings_window.upload_each_file": "Upload each file",
+  "settings.settings_window.upload_folder": "Upload folder",
   "settings.settings_window.upload_with_put_gd_upload": "Upload with put.gd and Upload encrypted with put.gd in your file manager's right-click menu.",
   "settings.settings_window.upload_with_the_log_from": "This upload, with the log from ten minutes before it to ten minutes after its last record.",
   "settings.settings_window.uploading_a_test_image_to": "Uploading a test image to Imgur through your browser…",
@@ -1187,6 +1225,7 @@
   "settings.settings_window.warn_2": "Warn",
   "settings.settings_window.warn_asks_before_uploading_redact": "Warn asks before uploading, and Redact automatically covers matches without asking.",
   "settings.settings_window.wayland_limited": "Wayland · Limited",
+  "settings.settings_window.webdav_description": "A folder on a WebDAV server.",
   "settings.settings_window.what_the_check_sends": "What the check sends",
   "settings.settings_window.when_a_name_exists": "When a name exists",
   "settings.settings_window.when_off_you_scroll_the": "When off (default), you scroll the page yourself. When on, put.gd scrolls automatically and pauses if you move the mouse.",
@@ -5709,6 +5748,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "A folder on a WebDAV server.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.webdav_description",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "A redacted .zip you can send to a maintainer.",
    "occurrence": 1,
    "count": 1,
@@ -6397,6 +6444,22 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Check Proton account and folder access without uploading",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.proton_test_tip",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Check account and folder",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.check_account_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Check captures for sensitive text before uploading",
    "occurrence": 1,
    "count": 1,
@@ -6441,6 +6504,14 @@
    "occurrence": 2,
    "count": 2,
    "id": "settings.settings_window.checking",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Checks account and folder access. Upload and sharing aren't tested.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.proton_test_scope",
    "qt": {}
   },
   {
@@ -6525,10 +6596,26 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Choose a top-level folder for future uploads.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.choose_top_level_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Choose an existing folder.",
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.choose_an_existing_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Choose an upload folder after connecting",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.proton_folder_prerequisite",
    "qt": {}
   },
   {
@@ -7009,6 +7096,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.create_diagnostics_package_put_gd",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Create folder",
+   "occurrence": 1,
+   "count": 3,
+   "id": "settings.settings_window.create_folder",
    "qt": {}
   },
   {
@@ -7768,10 +7863,26 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Enter a bucket name to finish setting up this destination.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "settings.settings_window.enter_bucket_name",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Enter a value in a field marked Secret first.",
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.enter_a_value_in_a",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Enter only the bucket name, without a URL, folder path or spaces.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "settings.settings_window.bucket_name_only",
    "qt": {}
   },
   {
@@ -7918,6 +8029,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.file_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Files already uploaded stay at the destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.files_stay",
    "qt": {}
   },
   {
@@ -9156,6 +9275,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Model folder failed safety checks",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.model_unsafe",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Monitor capture",
    "occurrence": 1,
    "count": 2,
@@ -9168,6 +9295,14 @@
    "occurrence": 2,
    "count": 2,
    "id": "settings.settings_window.monitor_capture",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "More languages come from your distribution's Tesseract language packages, or from .traineddata files in ~/.local/share/putgd/tessdata.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.more_languages",
    "qt": {}
   },
   {
@@ -9260,6 +9395,38 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "New Dropbox folder — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.new_dropbox_folder_title",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "New Google Drive folder — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.new_gdrive_folder_title",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "New Proton folder — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.new_proton_folder_title",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "New folder…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.new_folder_button",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "New link password",
    "occurrence": 1,
    "count": 1,
@@ -9272,6 +9439,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.nightly",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "No History items were uploaded to this destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.no_history_items_uploaded",
    "qt": {}
   },
   {
@@ -9324,6 +9499,16 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "No microphone available: %1",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.no_microphone",
+   "qt": {
+    "reason": "%1"
+   }
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "No picture chosen",
    "occurrence": 1,
    "count": 2,
@@ -9336,6 +9521,14 @@
    "occurrence": 2,
    "count": 2,
    "id": "settings.settings_window.no_picture_chosen",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "No share link is created and the clipboard stays unchanged. Existing member or folder access still applies.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.proton_private_hint",
    "qt": {}
   },
   {
@@ -9393,6 +9586,16 @@
    "count": 1,
    "id": "settings.settings_window.none_transparent",
    "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Not available on this desktop: %1",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.not_available_desktop",
+   "qt": {
+    "reason": "%1"
+   }
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -9700,6 +9903,17 @@
    "count": 1,
    "id": "settings.settings_window.padding",
    "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "PaddleOCR (%1) covers English, Simplified Chinese, and Latin-script languages. Other languages chosen below (%2) aren't covered; switch to Tesseract for other scripts.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.paddle_covers",
+   "qt": {
+    "pack": "%1",
+    "languages": "%2"
+   }
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -10061,6 +10275,16 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Records from %1.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.records_from",
+   "qt": {
+    "device": "%1"
+   }
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Redact automatically",
    "occurrence": 1,
    "count": 2,
@@ -10089,6 +10313,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.refresh_desktop_support",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Refresh folders",
+   "occurrence": 1,
+   "count": 2,
+   "id": "settings.settings_window.refresh_folders",
    "qt": {}
   },
   {
@@ -10161,6 +10393,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.release_notes",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Reload available Proton folders without changing your selection",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.refresh_folders_tip",
    "qt": {}
   },
   {
@@ -10241,6 +10481,14 @@
    "occurrence": 1,
    "count": 2,
    "id": "settings.settings_window.remove_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Remove destination — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.remove_destination_title",
    "qt": {}
   },
   {
@@ -11117,6 +11365,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Signed out",
+   "occurrence": 1,
+   "count": 5,
+   "id": "settings.settings_window.proton_signed_out",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Signing out…",
    "occurrence": 1,
    "count": 1,
@@ -11413,10 +11669,34 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Test Dropbox sign-in, App folder access, upload, optional share link, and atomic conditional cleanup",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.dropbox_test_tip",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Test Google Drive sign-in, folder access, upload, optional share link, cleanup, and resumable upload",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.gdrive_test_tip",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Test application key, upload, link, cleanup, and large-file start",
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.test_application_key_upload_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Test connection, host key, sign-in, folder, upload, link, and cleanup",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.sftp_test_tip",
    "qt": {}
   },
   {
@@ -11514,6 +11794,16 @@
    "count": 1,
    "id": "settings.settings_window.that_doesnt_look_like_a",
    "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "The model folder contains a symbolic link or unsafe path. Check %1.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.model_symlink",
+   "qt": {
+    "folder": "%1"
+   }
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -11880,6 +12170,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Upload folder",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.upload_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Upload with put.gd and Upload encrypted with put.gd in your file manager's right-click menu.",
    "occurrence": 1,
    "count": 1,
@@ -11904,10 +12202,42 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Uploads a small private test file to the selected folder and deletes it without creating a share link.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.gdrive_test_scope_private",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Uploads a small private test file to your Dropbox App folder and deletes it without creating a share link.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.dropbox_test_scope_private",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Uploads a small test file and opens its link. The file is deleted only when the server returns a deletion URL put.gd can use.",
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.uploads_a_small_test_file_6",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Uploads a small test file to the selected folder, verifies its share link, and deletes it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.gdrive_test_scope_share",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Uploads a small test file to your Dropbox App folder, verifies its share link, and deletes it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.dropbox_test_scope_share",
    "qt": {}
   },
   {
@@ -11924,6 +12254,30 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.uploads_at_once",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Uploads to a folder in your Google Drive with optional public share links.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.gdrive_description",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Uploads to a folder in your Nextcloud files with a public share link.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.nextcloud_description",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Uploads to put.gd's App folder (/Apps/put.gd) in your Dropbox with optional public share links.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.dropbox_description",
    "qt": {}
   },
   {
@@ -11964,6 +12318,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.absolute_paths_hint",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Use an untested destination — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.untested_destination_title",
    "qt": {}
   },
   {

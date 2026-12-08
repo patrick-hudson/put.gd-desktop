@@ -6049,3 +6049,280 @@ context = "Destination credentials: tooltip of the credential fields. button is 
 text = "Select %{button} to save typed credentials in your desktop keychain."
 params = {button = "string"}
 context = "Destination credentials: tooltip of the credential fields. button is the credentials button's label."
+
+[settings.settings_window.new_gdrive_folder_title]
+text = "New Google Drive folder — put.gd"
+context = "Google Drive destination: title of the dialog that names a new folder."
+
+[settings.settings_window.new_dropbox_folder_title]
+text = "New Dropbox folder — put.gd"
+context = "Dropbox destination: title of the dialog that names a new folder."
+
+[settings.settings_window.new_proton_folder_title]
+text = "New Proton folder — put.gd"
+context = "Proton Drive destination: title of the dialog that names a new folder."
+
+[settings.settings_window.create_folder]
+text = "Create folder"
+context = "Destination settings: the confirm button of the new-folder dialog."
+
+[settings.settings_window.proton_folder_prerequisite]
+text = "Choose an upload folder after connecting"
+context = "Proton Drive destination: note before the account is connected."
+
+[settings.settings_window.proton_signed_out]
+text = "Signed out"
+context = "Proton Drive destination: account status before sign-in."
+
+[settings.settings_window.refresh_folders]
+text = "Refresh folders"
+context = "Proton Drive destination: button that reloads the folder list."
+
+[settings.settings_window.refresh_folders_tip]
+text = "Reload available Proton folders without changing your selection"
+context = "Proton Drive destination: tooltip of Refresh folders."
+
+[settings.settings_window.upload_folder]
+text = "Upload folder"
+context = "Proton Drive destination: label of the folder choice."
+
+[settings.settings_window.choose_top_level_folder]
+text = "Choose a top-level folder for future uploads."
+context = "Proton Drive destination: hint under Upload folder."
+
+[settings.settings_window.new_folder_button]
+text = "New folder…"
+context = "Proton Drive destination: button that creates a folder."
+
+[settings.settings_window.proton_private_hint]
+text = "No share link is created and the clipboard stays unchanged. Existing member or folder access still applies."
+context = "Proton Drive destination: description of private uploads."
+
+[settings.settings_window.seconds_suffix]
+text = "seconds"
+context = "Destination settings: unit after a timeout spin box's number, separated by a space."
+
+[settings.settings_window.gdrive_description]
+text = "Uploads to a folder in your Google Drive with optional public share links."
+context = "Destination settings: what a Google Drive destination does."
+
+[settings.settings_window.dropbox_description]
+text = "Uploads to put.gd's App folder (/Apps/put.gd) in your Dropbox with optional public share links."
+context = "Destination settings: what a Dropbox destination does."
+
+[settings.settings_window.nextcloud_description]
+text = "Uploads to a folder in your Nextcloud files with a public share link."
+context = "Destination settings: what a Nextcloud destination does."
+
+[settings.settings_window.webdav_description]
+text = "A folder on a WebDAV server."
+context = "Destination settings: what a WebDAV destination is."
+
+[settings.settings_window.check_account_folder]
+text = "Check account and folder"
+context = "Proton Drive destination: the test button."
+
+[settings.settings_window.gdrive_test_scope_share]
+text = "Uploads a small test file to the selected folder, verifies its share link, and deletes it."
+context = "Google Drive destination: what the test does when uploads share by default."
+
+[settings.settings_window.gdrive_test_scope_private]
+text = "Uploads a small private test file to the selected folder and deletes it without creating a share link."
+context = "Google Drive destination: what the test does when uploads are private by default."
+
+[settings.settings_window.dropbox_test_scope_share]
+text = "Uploads a small test file to your Dropbox App folder, verifies its share link, and deletes it."
+context = "Dropbox destination: what the test does when uploads share by default."
+
+[settings.settings_window.dropbox_test_scope_private]
+text = "Uploads a small private test file to your Dropbox App folder and deletes it without creating a share link."
+context = "Dropbox destination: what the test does when uploads are private by default."
+
+[settings.settings_window.proton_test_scope]
+text = "Checks account and folder access. Upload and sharing aren't tested."
+context = "Proton Drive destination: what the test does."
+
+[settings.settings_window.sftp_test_tip]
+text = "Test connection, host key, sign-in, folder, upload, link, and cleanup"
+context = "SFTP destination: tooltip of the test button."
+
+[settings.settings_window.gdrive_test_tip]
+text = "Test Google Drive sign-in, folder access, upload, optional share link, cleanup, and resumable upload"
+context = "Google Drive destination: tooltip of the test button."
+
+[settings.settings_window.dropbox_test_tip]
+text = "Test Dropbox sign-in, App folder access, upload, optional share link, and atomic conditional cleanup"
+context = "Dropbox destination: tooltip of the test button."
+
+[settings.settings_window.proton_test_tip]
+text = "Check Proton account and folder access without uploading"
+context = "Proton Drive destination: tooltip of the test button."
+
+[settings.settings_window.seconds_connect]
+text = "%{seconds} s connect"
+params = {seconds = "string"}
+context = "S3 destination: the connect timeout in the collapsed connection summary, such as 10 s connect."
+
+[settings.settings_window.seconds_request]
+text = "%{seconds} s request"
+params = {seconds = "string"}
+context = "S3 destination: the request timeout in the collapsed connection summary, such as 120 s request."
+
+[settings.settings_window.untested_destination_title]
+text = "Use an untested destination — put.gd"
+context = "Confirmation title before making an untested destination the capture default."
+
+[settings.settings_window.use_untested_destination]
+text = "Use \"%{name}\" as the capture default?\nThis destination hasn't passed a connection test with its current settings. Per-action destinations stay unchanged."
+params = {name = "string"}
+context = "Confirmation before making an untested destination the capture default. name is the destination's name."
+
+[settings.settings_window.files_stay]
+text = "Files already uploaded stay at the destination."
+context = "Remove destination confirmation, when put.gd can't count the History items."
+
+[settings.settings_window.no_history_items_uploaded]
+text = "No History items were uploaded to this destination."
+context = "Remove destination confirmation."
+
+[settings.settings_window.history_items_uploaded]
+one = "%{count} History item was uploaded here. Its file stays at the destination, and put.gd can delete it again only if you add a destination for the same place."
+other = "%{count} History items were uploaded here. Their files stay at the destination, and put.gd can delete them again only if you add a destination for the same place."
+count = "count"
+params = {count = "int"}
+context = "Remove destination confirmation: what happens to the files already uploaded there."
+
+[settings.settings_window.remove_destination_title]
+text = "Remove destination — put.gd"
+context = "Remove destination confirmation title."
+
+[settings.settings_window.remove_destination_body]
+text = "Remove \"%{name}\" from Destinations?\n%{files}"
+params = {name = "string", files = "string"}
+context = "Remove destination confirmation. name is the destination's name; files is a sentence about the files already uploaded there."
+
+[settings.settings_window.configuration_metadata]
+text = "Configuration: %{path}\nAccepted revision: %{accepted}\nObserved file revision: %{observed}"
+params = {path = "path", accepted = "code", observed = "code"}
+context = "Settings › Advanced: the configuration file and its revisions, three lines, copied for agents and support."
+
+[settings.settings_window.r2_not_saved]
+text = "Account ID, Jurisdiction and Bucket aren't saved: %{reason}"
+params = {reason = "string"}
+context = "Cloudflare R2 destination: why its fields weren't saved. reason is a sentence."
+
+[settings.settings_window.config_load_failed]
+text = "Couldn't load the configuration file: %{reason}"
+params = {reason = "string"}
+context = "Settings: the configuration file was refused. reason is the error message."
+
+[settings.settings_window.enter_bucket_name]
+text = "Enter a bucket name to finish setting up this destination."
+context = "S3 destination: error under Bucket when it's empty."
+
+[settings.settings_window.bucket_name_only]
+text = "Enter only the bucket name, without a URL, folder path or spaces."
+context = "S3 destination: error under Bucket when it holds a URL or path."
+
+[settings.settings_window.invalid_s3_settings]
+text = "Invalid S3 settings: %{reason}"
+params = {reason = "string"}
+context = "S3 destination: the error the save reports. reason is a sentence."
+
+[settings.settings_window.microphone_not_connected]
+text = "%{name} (not connected)"
+params = {name = "string"}
+context = "Screen recording: a chosen microphone that isn't connected now."
+
+[settings.settings_window.records_from]
+text = "Records from %{device}."
+params = {device = "string"}
+context = "Screen recording: which microphone records. device is its name."
+
+[settings.settings_window.no_microphone]
+text = "No microphone available: %{reason}"
+params = {reason = "string"}
+context = "Screen recording: why no microphone can record."
+
+[settings.settings_window.available_how]
+text = "Available · %{how}"
+params = {how = "string"}
+context = "Settings › Advanced › Desktop support: a feature that works, and how."
+
+[settings.settings_window.unavailable_why]
+text = "Unavailable · %{reason}"
+params = {reason = "string"}
+context = "Settings › Advanced › Desktop support: a feature that doesn't work, and why."
+
+[settings.settings_window.not_in_window_recordings]
+text = "Not in window recordings: %{reason}"
+params = {reason = "string"}
+context = "Settings › Advanced › Desktop support: why click highlights don't show in window recordings, on a line of its own."
+
+[settings.settings_window.not_available_desktop]
+text = "Not available on this desktop: %{reason}"
+params = {reason = "string"}
+context = "Screen recording: why click highlights aren't available."
+
+[settings.settings_window.automatic_languages]
+text = "Automatic: %{languages}"
+params = {languages = "string"}
+context = "Text recognition: the first language choice, which follows the desktop's languages in order. languages is built with then_list."
+
+[settings.settings_window.then_list]
+text = "%{first}, then %{next}"
+params = {first = "string", next = "string"}
+context = "Text recognition: an ordered list of languages, built a pair at a time: English, then German, then French."
+
+[settings.settings_window.language_not_covered]
+text = "%{language} (not covered)"
+params = {language = "string"}
+context = "Text recognition: a chosen language PaddleOCR doesn't cover."
+
+[settings.settings_window.language_not_installed]
+text = "%{language} (not installed)"
+params = {language = "string"}
+context = "Text recognition: a chosen language whose Tesseract data isn't installed."
+
+[settings.settings_window.recognition_unavailable]
+text = "Text recognition is unavailable. %{reason}"
+params = {reason = "string"}
+context = "Text recognition status. reason is a sentence."
+
+[settings.settings_window.language_data_missing]
+text = "%{language} data is not installed, so that language is skipped."
+params = {language = "string"}
+context = "Text recognition status when one chosen language's data is missing."
+
+[settings.settings_window.languages_data_missing]
+text = "%{languages} data is not installed, so those languages are skipped."
+params = {languages = "string"}
+context = "Text recognition status when several chosen languages' data is missing. languages is a comma-separated list."
+
+[settings.settings_window.more_languages]
+text = "More languages come from your distribution's Tesseract language packages, or from .traineddata files in ~/.local/share/putgd/tessdata."
+context = "Text recognition status when every chosen language is installed."
+
+[settings.settings_window.model_unsafe]
+text = "Model folder failed safety checks"
+context = "Text recognition: PaddleOCR model status."
+
+[settings.settings_window.ort_missing]
+text = "ONNX Runtime isn't installed on this system. %{hint}"
+params = {hint = "string"}
+context = "Text recognition: PaddleOCR warning. hint says how to install it."
+
+[settings.settings_window.model_symlink]
+text = "The model folder contains a symbolic link or unsafe path. Check %{folder}."
+params = {folder = "path"}
+context = "Text recognition: PaddleOCR warning. folder is the model folder."
+
+[settings.settings_window.download_failed]
+text = "Download failed: %{reason}"
+params = {reason = "string"}
+context = "Text recognition: PaddleOCR model download error. reason is a sentence."
+
+[settings.settings_window.paddle_covers]
+text = "PaddleOCR (%{pack}) covers English, Simplified Chinese, and Latin-script languages. Other languages chosen below (%{languages}) aren't covered; switch to Tesseract for other scripts."
+params = {pack = "string", languages = "string"}
+context = "Text recognition: note when PaddleOCR doesn't cover a chosen language. languages is a comma-separated list."
