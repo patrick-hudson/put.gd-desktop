@@ -5772,3 +5772,280 @@ context = "User text from src/ui/SettingsWindow.cpp."
 [settings.settings_window.where_captures_clipboard_uploads_go]
 text = "Where captures and clipboard uploads go, and whether they get a share link. Add or edit destinations in Destinations."
 context = "User text from src/ui/SettingsWindow.cpp."
+
+[settings.settings_window.chooser_failed]
+text = "Couldn't open the folder chooser."
+context = "Settings: a folder chooser that couldn't open, with no reason given."
+
+[settings.settings_window.chooser_failed_reason]
+text = "Couldn't open the folder chooser: %{reason}"
+params = {reason = "string"}
+context = "Settings: a folder chooser that couldn't open. reason is the chooser's error as a lower-case clause ending with a period."
+
+[settings.settings_window.operation_line]
+text = "%{action} · %{state} · %{time}"
+params = {action = "string", state = "code", time = "string"}
+context = "Diagnostics package dialog: one failed upload. state is the operation's state as recorded (failed, partial, interrupted)."
+
+[settings.settings_window.operation_line_files]
+text = "%{action} · %{state} · %{time} · %{count} files"
+params = {action = "string", state = "code", time = "string", count = "int"}
+context = "Diagnostics package dialog: one failed upload of several files (count is 2 or more). state is the operation's state as recorded."
+
+[settings.settings_window.also_upload_to]
+text = "Also upload to %{destination} and copy a link"
+params = {destination = "string"}
+context = "Diagnostics package dialog: the check that also uploads the package. destination is the destination's name."
+
+[settings.settings_window.upload_unavailable]
+text = "Upload unavailable. %{reason}"
+params = {reason = "string"}
+context = "Diagnostics package dialog: why the package can't be uploaded. reason is a whole sentence."
+
+[settings.settings_window.saved_button]
+text = "Saved"
+context = "Diagnostics package dialog: the save button once the package is saved."
+
+[settings.settings_window.saved_package]
+text = "Saved %{name} (%{size}) in %{folder}."
+params = {name = "string", size = "string", folder = "path"}
+context = "Diagnostics package dialog result. name is the package's file name, size its size such as 2.4 MB, folder where it is."
+
+[settings.settings_window.package_holds_reports]
+one = "It includes %{count} false-alarm report, with pictures of your screen and the text read from them."
+other = "It includes %{count} false-alarm reports, with pictures of your screen and the text read from them."
+count = "count"
+params = {count = "int"}
+context = "Diagnostics package dialog result, on a line of its own after Saved …."
+
+[settings.settings_window.uploaded_no_link]
+text = "Uploaded to %{destination}, but this destination gives it no link."
+params = {destination = "string"}
+context = "Diagnostics package dialog result, on a line of its own. destination is the destination's name."
+
+[settings.settings_window.not_uploaded]
+text = "Not uploaded: %{reason}"
+params = {reason = "string"}
+context = "Diagnostics package dialog result, on a line of its own. reason is the destination's error, ending with a period."
+
+[settings.settings_window.uploaded_link_copied]
+text = "Uploaded to %{destination}. Link copied: %{link}"
+params = {destination = "string", link = "code"}
+context = "Diagnostics package dialog result, on a line of its own. destination is the destination's name, link the package's link."
+
+[settings.settings_window.uploaded_link_not_copied]
+text = "Uploaded to %{destination}. Link (not copied): %{link}"
+params = {destination = "string", link = "code"}
+context = "Diagnostics package dialog result, on a line of its own. destination is the destination's name, link the package's link."
+
+[settings.settings_window.failed_since]
+text = "Failed, partial and interrupted uploads since %{time}, and the log from then on."
+params = {time = "string"}
+context = "Diagnostics package dialog: what the package covers. time is a local date and time."
+
+[settings.settings_window.uploads_count]
+one = "%{count} upload"
+other = "%{count} uploads"
+count = "count"
+params = {count = "int"}
+context = "Diagnostics package dialog: what operations.json holds."
+
+[settings.settings_window.log_records]
+one = "%{count} log record"
+other = "%{count} log records"
+count = "count"
+params = {count = "int"}
+context = "Diagnostics package dialog: what the log file holds."
+
+[settings.settings_window.log_records_dropped]
+one = "%{count} log record, %{dropped} older ones left out to stay under 20 MB"
+other = "%{count} log records, %{dropped} older ones left out to stay under 20 MB"
+count = "count"
+params = {count = "int", dropped = "int"}
+context = "Diagnostics package dialog: what the log file holds when older records were left out."
+
+[settings.settings_window.false_alarm_reports]
+one = "%{count} false-alarm report"
+other = "%{count} false-alarm reports"
+count = "count"
+params = {count = "int"}
+context = "Diagnostics package dialog: what the false-alarms/ folder holds."
+
+[settings.settings_window.and_more]
+text = "and %{count} more"
+params = {count = "int"}
+context = "Diagnostics package dialog: the line after the first five failed uploads."
+
+[settings.settings_window.destination_failing]
+text = "The last upload to %{destination} failed with a credential or configuration error. Fix it in Destinations, then try again."
+params = {destination = "string"}
+context = "Diagnostics package dialog: why the package can't be uploaded. destination is the destination's name."
+
+[settings.settings_window.connection_test_failed]
+text = "The connection test for %{destination} failed."
+params = {destination = "string"}
+context = "Diagnostics package dialog: why the package can't be uploaded. destination is the destination's name."
+
+[settings.settings_window.connection_test_failed_details]
+text = "The connection test for %{destination} failed. %{details}"
+params = {destination = "string", details = "string"}
+context = "Diagnostics package dialog: why the package can't be uploaded. details is the test's error as a sentence."
+
+[settings.settings_window.absolute_paths_hint]
+text = "Use absolute folder paths."
+context = "Settings › Save & share › Local copies: hint under Save to."
+
+[settings.settings_window.retry_chooser]
+text = "Try opening the folder chooser again"
+context = "Settings: accessible name of the retry button after a folder chooser failed."
+
+[settings.settings_window.choose_output_folder]
+text = "Choose default output folder"
+context = "Settings › Local copies: accessible name of Browse beside Save to."
+
+[settings.settings_window.folders_by_type]
+text = "Different folders by file type"
+context = "Settings › Local copies: disclosure that shows a folder per file type."
+
+[settings.settings_window.choose_images_folder]
+text = "Choose images folder"
+context = "Settings › Local copies: accessible name of Browse beside the images folder."
+
+[settings.settings_window.choose_recordings_folder]
+text = "Choose recordings folder"
+context = "Settings › Local copies: accessible name of Browse beside the recordings folder."
+
+[settings.settings_window.choose_clipboard_text_folder]
+text = "Choose clipboard text folder"
+context = "Settings › Local copies: accessible name of Browse beside the clipboard text folder."
+
+[settings.settings_window.choose_other_files_folder]
+text = "Choose other files folder"
+context = "Settings › Local copies: accessible name of Browse beside the other files folder."
+
+[settings.settings_window.keep_forever]
+text = "Forever"
+context = "Settings › Advanced: retention choice that never deletes, and its default shown in a tooltip."
+
+[settings.settings_window.days_count]
+one = "%{count} day"
+other = "%{count} days"
+count = "count"
+params = {count = "int"}
+context = "Settings › Advanced: a retention choice in days."
+
+[settings.settings_window.auto_choice]
+text = "Auto"
+context = "Settings › Advanced › Limits: the choice that sizes a limit from this computer's memory. The field itself takes the keyword Auto."
+
+[settings.settings_window.reset_to_default]
+text = "Reset %{name} to default"
+params = {name = "string"}
+context = "Settings › Advanced: accessible name of a limit's Reset button. name is the limit's label."
+
+[settings.settings_window.default_value]
+text = "Default: %{value}"
+params = {value = "string"}
+context = "Settings: tooltip of a Reset button. value is the default, such as Forever or Auto."
+
+[settings.settings_window.default_value_unit]
+text = "Default: %{value} %{unit}"
+params = {value = "string", unit = "string"}
+context = "Settings: tooltip of a Reset button. value is the default number, unit its unit such as MB or seconds."
+
+[settings.settings_window.log_summary_name]
+text = "Log folder size, file count and oldest record"
+context = "Settings › Advanced › Diagnostics: accessible name of the log summary line."
+
+[settings.settings_window.add_destination]
+text = "Add destination"
+context = "Destinations: button that adds a destination."
+
+[settings.settings_window.no_destinations_yet]
+text = "No destinations yet\nAdd a destination to start uploading."
+context = "Destinations: the list when there are none. Two lines."
+
+[settings.settings_window.rename_destination]
+text = "Rename destination"
+context = "Destinations: menu item."
+
+[settings.settings_window.remove_destination]
+text = "Remove destination"
+context = "Destinations: hidden button the menu item clicks; its accessible name."
+
+[settings.settings_window.remove_destination_menu]
+text = "Remove destination…"
+context = "Destinations: menu item that asks before removing."
+
+[settings.settings_window.move_to_r2_hint]
+text = "Switch this S3 destination to Cloudflare R2 using your Account ID instead of Region and Endpoint. Keeps its name, routes, and credentials."
+context = "S3 destination: hint under Cloudflare R2."
+
+[settings.settings_window.uploads_go_to_r2]
+text = "Uploads go to %{bucket} on Cloudflare R2"
+params = {bucket = "code"}
+context = "S3 destination: where uploads go. bucket is the bucket and folder."
+
+[settings.settings_window.uploads_go_to]
+text = "Uploads go to %{location}"
+params = {location = "code"}
+context = "S3, B2 or Google Cloud Storage destination: where uploads go. location is a bucket URL such as s3://bucket/folder."
+
+[settings.settings_window.days_suffix]
+text = "days"
+context = "B2 destination: unit after the link lifetime's number, separated by a space."
+
+[settings.settings_window.reset_named]
+text = "Reset %{name}"
+params = {name = "string"}
+context = "S3 destination: accessible name of a connection setting's Reset button. name is the setting's label."
+
+[settings.settings_window.credentials_card]
+text = "Credentials"
+context = "Destination settings: heading of the credentials card, and a row label in General."
+
+[settings.settings_window.credentials_card_hint]
+text = "Credentials never enter settings or history. Typed replacements are cleared after use and when this window closes or reloads."
+context = "Destination settings: description of the credentials card."
+
+[settings.settings_window.reveal_application_key]
+text = "Show application key"
+context = "B2 destination: button that reveals the typed application key."
+
+[settings.settings_window.mask_application_key]
+text = "Hide application key"
+context = "B2 destination: button that masks the typed application key."
+
+[settings.settings_window.reveal_app_password]
+text = "Show app password"
+context = "Nextcloud destination: button that reveals the typed app password."
+
+[settings.settings_window.mask_app_password]
+text = "Hide app password"
+context = "Nextcloud destination: button that masks the typed app password."
+
+[settings.settings_window.reveal_password]
+text = "Show password"
+context = "WebDAV destination: button that reveals the typed password."
+
+[settings.settings_window.mask_password]
+text = "Hide password"
+context = "WebDAV destination: button that masks the typed password."
+
+[settings.settings_window.reveal_secret_access_key]
+text = "Show secret access key"
+context = "S3 destination: button that reveals the typed secret access key."
+
+[settings.settings_window.mask_secret_access_key]
+text = "Hide secret access key"
+context = "S3 destination: button that masks the typed secret access key."
+
+[settings.settings_window.select_to_use_session]
+text = "Select %{button} to use typed credentials. They stay in memory until put.gd exits."
+params = {button = "string"}
+context = "Destination credentials: tooltip of the credential fields. button is the credentials button's label."
+
+[settings.settings_window.select_to_save_keychain]
+text = "Select %{button} to save typed credentials in your desktop keychain."
+params = {button = "string"}
+context = "Destination credentials: tooltip of the credential fields. button is the credentials button's label."

@@ -98,3 +98,44 @@ settings.shortcut_editor.restore_hotkeys_failed	Hand rewrite of "Couldn't restor
 settings.shortcut_editor.clear_hotkey_failed	Hand rewrite of "Couldn't clear hotkey: " + reason; English unchanged.
 settings.shortcut_editor.check_hotkeys_failed	Hand rewrite of "Couldn't check hotkeys: " + reason; English unchanged.
 settings.shortcut_editor.restore_hotkey_failed	Hand rewrite of "Couldn't restore hotkey: " + reason; English unchanged.
+settings.settings_window.chooser_failed	Hand rewrite of "Couldn't open the folder chooser" + "."; English unchanged.
+settings.settings_window.chooser_failed_reason	Hand rewrite of "Couldn't open the folder chooser" + ": " + reason; English unchanged.
+settings.settings_window.operation_line	Hand rewrite of action + " · " + state + " · " + time; English unchanged.
+settings.settings_window.operation_line_files	Hand rewrite of action + " · " + state + " · " + time + " · %1 files"; count is always 2 or more; English unchanged.
+settings.settings_window.also_upload_to	Hand rewrite of "Also upload to " + label + " and copy a link"; English unchanged.
+settings.settings_window.upload_unavailable	Hand rewrite of "Upload unavailable. " + reason; English unchanged.
+settings.settings_window.saved_package	Hand rewrite of "Saved " + name + " (" + size + ") in " + folder + "."; English unchanged.
+settings.settings_window.package_holds_reports	Hand rewrite of a count == 1 ternary (each "\n"-prefixed) into a real plural on its own line; English unchanged.
+settings.settings_window.uploaded_no_link	Hand rewrite of "\nUploaded to " + label + ", but this destination gives it no link."; English unchanged.
+settings.settings_window.not_uploaded	Hand rewrite of "Not uploaded: " + reason; English unchanged.
+settings.settings_window.uploaded_link_copied	Hand rewrite of "\nUploaded to " + label + ". Link copied: " + link; English unchanged.
+settings.settings_window.uploaded_link_not_copied	Hand rewrite of "\nUploaded to " + label + ". Link (not copied): " + link; English unchanged.
+settings.settings_window.uploads_count	Hand rewrite of a count == 1 ternary into a real plural; English unchanged.
+settings.settings_window.log_records	Was "%1 log records" for every count; a real plural now reads "1 log record" (before: "1 log records").
+settings.settings_window.log_records_dropped	Hand rewrite of "%1 log records" + ", %1 older ones left out…"; a real plural now reads "1 log record, …" (before: "1 log records, …").
+settings.settings_window.false_alarm_reports	Hand rewrite of a count == 1 ternary into a real plural; English unchanged.
+settings.settings_window.destination_failing	Hand rewrite of "The last upload to " + label + " failed with…"; English unchanged.
+settings.settings_window.connection_test_failed	Hand rewrite of "The connection test for " + label + " failed."; English unchanged.
+settings.settings_window.connection_test_failed_details	Hand rewrite of "The connection test for " + label + " failed." + " " + detail; English unchanged.
+settings.settings_window.choose_images_folder	Hand rewrite of "Choose " + label.toLower() + " folder": one entry per file type; English unchanged.
+settings.settings_window.choose_recordings_folder	Hand rewrite of "Choose " + label.toLower() + " folder": one entry per file type; English unchanged.
+settings.settings_window.choose_clipboard_text_folder	Hand rewrite of "Choose " + label.toLower() + " folder": one entry per file type; English unchanged.
+settings.settings_window.choose_other_files_folder	Hand rewrite of "Choose " + label.toLower() + " folder": one entry per file type; English unchanged.
+settings.settings_window.days_count	Hand rewrite of a days == 1 ternary into a real plural; English unchanged (a stored custom value of 1 now reads "1 day", not "1 days").
+settings.settings_window.reset_to_default	Hand rewrite of "Reset " + name + " to default"; English unchanged.
+settings.settings_window.default_value	Hand rewrite of "Default: " + value; English unchanged.
+settings.settings_window.default_value_unit	Hand rewrite of "Default: " + value + " " + unit; English unchanged.
+settings.settings_window.uploads_go_to_r2	Hand rewrite of "Uploads go to " + place + " on Cloudflare R2"; English unchanged.
+settings.settings_window.uploads_go_to	Hand rewrite of "Uploads go to " + scheme + place; English unchanged.
+settings.settings_window.days_suffix	Was the spin box suffix " days"; the separating space stays in code, so the English shown is unchanged.
+settings.settings_window.reset_named	Hand rewrite of "Reset " + label; English unchanged.
+settings.settings_window.reveal_application_key	Hand rewrite of "Show " + label.toLower(): one entry per secret; English unchanged.
+settings.settings_window.mask_application_key	Hand rewrite of "Hide " + label.toLower(): one entry per secret; English unchanged.
+settings.settings_window.reveal_app_password	Hand rewrite of "Show " + label.toLower(): one entry per secret; English unchanged.
+settings.settings_window.mask_app_password	Hand rewrite of "Hide " + label.toLower(): one entry per secret; English unchanged.
+settings.settings_window.reveal_password	Hand rewrite of "Show " + label.toLower(): one entry per secret; English unchanged.
+settings.settings_window.mask_password	Hand rewrite of "Hide " + label.toLower(): one entry per secret; English unchanged.
+settings.settings_window.reveal_secret_access_key	Hand rewrite of "Show " + label.toLower(): one entry per secret; English unchanged.
+settings.settings_window.mask_secret_access_key	Hand rewrite of "Hide " + label.toLower(): one entry per secret; English unchanged.
+settings.settings_window.select_to_use_session	Hand rewrite of "Select " + button + " to use typed credentials. …"; English unchanged.
+settings.settings_window.select_to_save_keychain	Hand rewrite of "Select " + button + " to save typed credentials in your desktop keychain."; English unchanged.

@@ -487,6 +487,7 @@
   "settings.settings_imgur.the_destination_could_be_added": "The destination could not be added.",
   "settings.settings_imgur.unknown_action": "Unknown action.",
   "settings.settings_window.a_redacted_zip_you_can": "A redacted .zip you can send to a maintainer.",
+  "settings.settings_window.absolute_paths_hint": "Use absolute folder paths.",
   "settings.settings_window.accepted_revision": "Accepted revision",
   "settings.settings_window.access_key_id": "Access key ID",
   "settings.settings_window.account": "Account",
@@ -498,6 +499,7 @@
   "settings.settings_window.add_a_unique_suffix": "Add a unique suffix",
   "settings.settings_window.add_an_exception": "Add an exception…",
   "settings.settings_window.add_credentials": "Add credentials…",
+  "settings.settings_window.add_destination": "Add destination",
   "settings.settings_window.add_the_put_gd_upload": "Add the put.gd upload entries to the right-click menu",
   "settings.settings_window.addressing": "Addressing",
   "settings.settings_window.adds_upload_with_put_gd": "Adds Upload with put.gd to supported file managers' right-click menus (default: on). Turning it off removes only the entries this AppImage created.",
@@ -513,6 +515,7 @@
   "settings.settings_window.always_on_because_the_installed": "Always on because the installed package adds it for everyone.",
   "settings.settings_window.amazon_s3_compatible_storage": "Amazon S3 or compatible storage.",
   "settings.settings_window.amazon_s3_s3_compatible": "Amazon S3 / S3-compatible",
+  "settings.settings_window.and_more": "and %{count} more",
   "settings.settings_window.any_progress": "Any progress",
   "settings.settings_window.anyone_with_the_link_can": "Anyone with the link can view the file, but they also need the password if you set one. Link copying follows Settings → Save & share → After uploading.",
   "settings.settings_window.app_password": "App password",
@@ -522,6 +525,7 @@
   "settings.settings_window.applies_wait_before_capturing_to": "Applies Wait before capturing to hotkey captures too (default: off). When off, hotkeys capture immediately regardless of the delay.",
   "settings.settings_window.apply_to_all_kinds": "Apply to all kinds",
   "settings.settings_window.archive": "Archive",
+  "settings.settings_window.auto_choice": "Auto",
   "settings.settings_window.automatic": "Automatic",
   "settings.settings_window.automatic_2": "Default: Automatic",
   "settings.settings_window.available_2": "Available",
@@ -576,6 +580,7 @@
   "settings.settings_window.choose_a_png_jpeg_backdrop": "Choose a PNG or JPEG backdrop. Photos make styled screenshots several times larger.",
   "settings.settings_window.choose_an_existing_folder": "Choose an existing folder.",
   "settings.settings_window.choose_folder": "Choose folder…",
+  "settings.settings_window.choose_output_folder": "Choose default output folder",
   "settings.settings_window.choose_picture": "Choose picture…",
   "settings.settings_window.choose_the_ssh_key_file": "Choose the SSH key file is already open.",
   "settings.settings_window.cinnamon_x11": "Cinnamon · X11",
@@ -627,6 +632,8 @@
   "settings.settings_window.create_diagnostics_package": "Create diagnostics package",
   "settings.settings_window.create_diagnostics_package_put_gd": "Create diagnostics package — put.gd",
   "settings.settings_window.credential_storage": "Credential storage",
+  "settings.settings_window.credentials_card": "Credentials",
+  "settings.settings_window.credentials_card_hint": "Credentials never enter settings or history. Typed replacements are cleared after use and when this window closes or reloads.",
   "settings.settings_window.credentials_stored": "Credentials stored.",
   "settings.settings_window.credentials_tokens_links_file_contents": "Credentials, tokens, signed links, file contents, screenshots, and clipboard text are never included.",
   "settings.settings_window.credentials_typed_but_stored": "Credentials typed but not stored",
@@ -709,6 +716,7 @@
   "settings.settings_window.example_project_apollo": "For example, Project Apollo",
   "settings.settings_window.existing_credentials_arent_copied_to": "Existing credentials aren't copied to the new storage location.",
   "settings.settings_window.expiry_is_1h_12h_24h": "Expiry is 1h, 12h, 24h or 72h.",
+  "settings.settings_window.failed_since": "Failed, partial and interrupted uploads since %{time}, and the log from then on.",
   "settings.settings_window.fedramp": "FedRAMP",
   "settings.settings_window.field_is_root_images_videos": "field is root, images, videos, text or other.",
   "settings.settings_window.field_is_server_allowinsecurehttp": "field is server or allowInsecureHttp.",
@@ -725,6 +733,7 @@
   "settings.settings_window.folder_in_bucket": "Folder in bucket",
   "settings.settings_window.folder_name": "Folder name",
   "settings.settings_window.folders": "Folders",
+  "settings.settings_window.folders_by_type": "Different folders by file type",
   "settings.settings_window.format_random_file_names_uuid": "Format for random file names (default: UUID, 36 characters). Random characters makes shorter names using lowercase letters plus any options below. Shorter names collide sooner.",
   "settings.settings_window.frame_rate": "Frame rate",
   "settings.settings_window.frames_per_second_recordings_30": "Frames per second for new recordings (default: 30). 60 fps is smoother but takes about twice the conversion and encoding work. put.gd steps down to 30 or 15 fps if your system falls behind.",
@@ -781,6 +790,7 @@
   "settings.settings_window.keep_a_local_copy": "Keep a local copy",
   "settings.settings_window.keep_detailed_debug_logs_24": "Keep detailed debug logs for 24 hours",
   "settings.settings_window.keep_files_retry": "Keep files for retry",
+  "settings.settings_window.keep_forever": "Forever",
   "settings.settings_window.keep_history": "Keep history for",
   "settings.settings_window.keep_original_names": "Keep original names",
   "settings.settings_window.keep_secrets_in": "Keep secrets in",
@@ -822,6 +832,7 @@
   "settings.settings_window.local_label_shown_in_menus": "Local label shown in menus and History.",
   "settings.settings_window.locked_in_the_system_keychain": "Locked in the system keychain",
   "settings.settings_window.log_status_isnt_available_yet": "Log status isn't available yet.",
+  "settings.settings_window.log_summary_name": "Log folder size, file count and oldest record",
   "settings.settings_window.login_name": "Login name",
   "settings.settings_window.logs": "Logs",
   "settings.settings_window.logs_diagnostics_packages_stay_on": "Logs and diagnostics packages stay on this computer.",
@@ -853,6 +864,7 @@
   "settings.settings_window.most_recent_unexpected_exit_detected": "Most recent unexpected exit detected on startup, such as a logout signal, crash, or power loss. Included in diagnostics packages.",
   "settings.settings_window.move_down": "Move down",
   "settings.settings_window.move_to_cloudflare_r2": "Move to Cloudflare R2",
+  "settings.settings_window.move_to_r2_hint": "Switch this S3 destination to Cloudflare R2 using your Account ID instead of Region and Endpoint. Keeps its name, routes, and credentials.",
   "settings.settings_window.move_up": "Move up",
   "settings.settings_window.my_redaction_list": "My redaction list",
   "settings.settings_window.my_redaction_list_2": "My redaction list",
@@ -869,6 +881,7 @@
   "settings.settings_window.nearline": "Nearline",
   "settings.settings_window.never": "Never",
   "settings.settings_window.nightly": "Nightly",
+  "settings.settings_window.no_destinations_yet": "No destinations yet\nAdd a destination to start uploading.",
   "settings.settings_window.no_expiration": "No expiration",
   "settings.settings_window.no_failed_uploads_in_period": "No failed uploads in this period; the log is still included.",
   "settings.settings_window.no_input_device_was_found": "no input device was found.",
@@ -960,8 +973,11 @@
   "settings.settings_window.reload_settings_from_the_configuration": "Reload settings from the configuration file",
   "settings.settings_window.reload_settings_from_the_configuration_2": "Reload settings from the configuration file?",
   "settings.settings_window.remove": "Remove",
+  "settings.settings_window.remove_destination": "Remove destination",
+  "settings.settings_window.remove_destination_menu": "Remove destination…",
   "settings.settings_window.remove_the_downloaded_paddleocr_model": "Remove the downloaded PaddleOCR model files from this computer.",
   "settings.settings_window.remove_the_incomplete_damaged_paddleocr": "Remove the incomplete or damaged PaddleOCR model files before re-downloading.",
+  "settings.settings_window.rename_destination": "Rename destination",
   "settings.settings_window.replace_the_checked_object": "Replace the checked object",
   "settings.settings_window.reported": "Not reported",
   "settings.settings_window.request_deadline": "Request deadline",
@@ -982,6 +998,7 @@
   "settings.settings_window.restarting": "Restarting…",
   "settings.settings_window.restore_upload_image_memory_cache": "Restore default upload, image, memory, cache, and history limits",
   "settings.settings_window.result_of_the_last_update": "Result of the last update check and next scheduled check. Select Download to open the package in your browser, or Open software updates for repository installs.",
+  "settings.settings_window.retry_chooser": "Try opening the folder chooser again",
   "settings.settings_window.retry_saving": "Retry saving",
   "settings.settings_window.rounded_corners": "Rounded corners",
   "settings.settings_window.s3_compatible_service": "S3-compatible service",
@@ -1001,6 +1018,7 @@
   "settings.settings_window.save_to": "Save to",
   "settings.settings_window.save_to_keychain": "Save to keychain",
   "settings.settings_window.save_upload": "Save and upload",
+  "settings.settings_window.saved_button": "Saved",
   "settings.settings_window.saved_credentials_unlocked": "Saved credentials unlocked.",
   "settings.settings_window.saved_proton_folder": "Saved Proton folder",
   "settings.settings_window.saves_a_zip_file_to": "Saves a .zip file to help troubleshoot a problem. Nothing is uploaded unless you turn on Also upload and copy a link.",
@@ -5779,6 +5797,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Add destination",
+   "occurrence": 1,
+   "count": 3,
+   "id": "settings.settings_window.add_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Add the put.gd upload entries to the right-click menu",
    "occurrence": 1,
    "count": 1,
@@ -6015,6 +6041,14 @@
    "occurrence": 1,
    "count": 5,
    "id": "settings.settings_window.text_7",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Auto",
+   "occurrence": 1,
+   "count": 5,
+   "id": "settings.settings_window.auto_choice",
    "qt": {}
   },
   {
@@ -6495,6 +6529,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.choose_an_existing_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Choose default output folder",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.choose_output_folder",
    "qt": {}
   },
   {
@@ -7003,6 +7045,22 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Credentials",
+   "occurrence": 1,
+   "count": 3,
+   "id": "settings.settings_window.credentials_card",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Credentials never enter settings or history. Typed replacements are cleared after use and when this window closes or reloads.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "settings.settings_window.credentials_card_hint",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Credentials stored.",
    "occurrence": 1,
    "count": 1,
@@ -7367,6 +7425,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.diagnostics_package",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Different folders by file type",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.folders_by_type",
    "qt": {}
   },
   {
@@ -7758,6 +7824,16 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Failed, partial and interrupted uploads since %1, and the log from then on.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.failed_since",
+   "qt": {
+    "time": "%1"
+   }
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "FedRAMP",
    "occurrence": 1,
    "count": 1,
@@ -7914,6 +7990,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.example_project_apollo",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Forever",
+   "occurrence": 1,
+   "count": 3,
+   "id": "settings.settings_window.keep_forever",
    "qt": {}
   },
   {
@@ -8830,6 +8914,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Log folder size, file count and oldest record",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.log_summary_name",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Log status isn't available yet.",
    "occurrence": 1,
    "count": 1,
@@ -9180,6 +9272,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.nightly",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "No destinations yet\nAdd a destination to start uploading.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.no_destinations_yet",
    "qt": {}
   },
   {
@@ -10137,6 +10237,22 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Remove destination",
+   "occurrence": 1,
+   "count": 2,
+   "id": "settings.settings_window.remove_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Remove destination…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.remove_destination_menu",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Remove the downloaded PaddleOCR model files from this computer.",
    "occurrence": 1,
    "count": 2,
@@ -10157,6 +10273,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.remove_the_incomplete_damaged_paddleocr",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Rename destination",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.rename_destination",
    "qt": {}
   },
   {
@@ -10509,6 +10633,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.save_to_keychain",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Saved",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.saved_button",
    "qt": {}
   },
   {
@@ -11217,6 +11349,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Switch this S3 destination to Cloudflare R2 using your Account ID instead of Region and Endpoint. Keeps its name, routes, and credentials.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.move_to_r2_hint",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Switch to an older version — put.gd",
    "occurrence": 1,
    "count": 1,
@@ -11529,6 +11669,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Try opening the folder chooser again",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.retry_chooser",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Turn on Keep a local copy",
    "occurrence": 1,
    "count": 1,
@@ -11808,6 +11956,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.use_a_different_output",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Use absolute folder paths.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.absolute_paths_hint",
    "qt": {}
   },
   {
@@ -12153,6 +12309,16 @@
    "count": 1,
    "id": "settings.settings_window.allowinsecurehttp_is",
    "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "and %1 more",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.and_more",
+   "qt": {
+    "count": "%1"
+   }
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
