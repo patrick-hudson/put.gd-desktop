@@ -167,6 +167,22 @@ private slots:
         const auto failed = QJsonDocument(LocalServer::response("r2", {"x", "y", {{"objectReference", reference}}}, {})).toJson();
         QVERIFY(!failed.contains("SyntheticKey12345"));
     }
+    // No client ID seen: the upload still keeps its delete keys, and Delete removes the image (through Imgur's delete
+    // page) and records that the empty album stayed.
+    void uploadWithoutAClientIdStaysDeletable() {
+        mode("noclient");
+        const auto r = upload(destination("chromium"), artifact("shot.png", png()));
+        QVERIFY2(r.status == "uploaded", qPrintable(r.error.code + ": " + r.error.message));
+        QVERIFY(r.receipt.objectReference.value("clientId").toString().isEmpty());
+        QVERIFY(!r.receipt.objectReference.value("deletehash").toString().isEmpty());
+        DeleteRequest request;
+        request.id = "h2"; request.receipt = r.receipt; request.cancellation = std::make_shared<std::atomic_bool>(false);
+        DeleteResult removed;
+        provider_.remove(request, [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); }, [&](DeleteResult d) { removed = d; });
+        QVERIFY2(removed.status == "removed", qPrintable(removed.status + " " + removed.error.message));
+        QVERIFY(!removed.progress.value("albumDeleted").toBool());
+        QCOMPARE(stat(r.receipt), QString("missing"));
+    }
     // A type Imgur refuses or drops never starts a browser.
     void refusedTypesStartNoBrowser() {
         const int before = lines("launches.log").size();

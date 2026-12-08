@@ -311,9 +311,9 @@ private:
         const auto deletehash = data.value("deletehash").toString();
         static const QRegularExpression keyShape(QStringLiteral("^[A-Za-z0-9]{5,40}$")), idShape(QStringLiteral("^[A-Za-z0-9]{5,12}$"));
         static const QStringList types{QStringLiteral("image/png"), QStringLiteral("image/jpeg"), QStringLiteral("image/gif"), QStringLiteral("image/apng")};
-        // The image the page reported is the one its link names. Imgur's API answers no anonymous call without the
-        // client ID the page sent, and deleting the album needs it: an answer without one isn't one put.gd trusts.
-        if (link.isEmpty() || !keyShape.match(deletehash).hasMatch() || data.value("id").toString() != imageId(link) || !keyShape.match(sent.value("clientId").toString()).hasMatch()) {
+        // The image the page reported is the one its link names. Without the client ID the page used, the delete keys
+        // are still kept: the image can be deleted through Imgur's delete page, only its empty album can't.
+        if (link.isEmpty() || !keyShape.match(deletehash).hasMatch() || data.value("id").toString() != imageId(link)) {
             error = {"imgur_layout_changed", "Imgur answered the upload, but not with a link and delete key put.gd trusts. The image may be on Imgur; check imgur.com.", {}};
             return {};
         }
@@ -386,6 +386,8 @@ private:
             if (!restricted) return Sent::Failed;
             session = std::move(restricted);
             if (!session->navigate(upload_page(), error) || !waitReady(*session, page, error)) return Sent::Failed;
+            // The new session must still be signed in: a signed-in destination never uploads anonymously.
+            if (!page.authed) { error = {"imgur_sign_in_required", "Imgur's sign-in didn't stay in put.gd's browser profile, so the image wasn't uploaded. Select Sign in in Settings → Destinations → Imgur, then upload again.", {}}; return Sent::Failed; }
             const auto outcome = send(*session, path, bytes, false, out, error, uncertain);
             if (outcome == Sent::Challenge) return handOff(session, Sent::Challenge, path, bytes, out, error, uncertain, albums);
             return outcome == Sent::SignIn ? (error = {"imgur_sign_in_required", "Imgur still asks to sign in for this image.", {}}, Sent::Failed) : outcome;

@@ -115,6 +115,8 @@ class Page:
         # or a client_id in the call's address (played as Firefox).
         auth = 'Client-ID fixtureclient1' if not NAME.startswith('firefox') else ''
         query = '?client_id=fixtureclient1' if NAME.startswith('firefox') else ''
+        if MODE == 'noclient':
+            auth, query = '', ''
         if MODE == 'captchaupload':
             # The check's answer arrives while the upload call is already out; then the browser dies.
             self.emit({'m': 'POST', 'u': api + 'album' + query, 's': 200, 'b': json.dumps({'data': {'id': 'alb' + token(4), 'deletehash': 'albdel' + token(8)}}), 'a': auth})
