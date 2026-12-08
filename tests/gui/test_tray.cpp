@@ -57,8 +57,9 @@ QString clipboardSentenceBefore(const QJsonObject& operation){
   else copied.replace(QStringLiteral("Copy the rest from History."),QStringLiteral("Copy the rest from History as plain links."));}
  // History's Copy link is the bare link, so a Markdown copy that didn't land names the action that gives it back.
  else if(copy=="suppressed"&&!localOnly&&format=="markdown")copied.replace(QRegularExpression(QStringLiteral("Copy (it|them) from History\\.$")),QStringLiteral("Use Copy as Markdown in History."));
- // #2289: links copied one at a time each replaced the one before, so a paste gives only the last.
- if(copy=="copied"&&!oneAtATime.isEmpty())copied.replace(QStringLiteral("one at a time."),QStringLiteral("one at a time. The clipboard holds the last one."));
+ // #2289: links copied one at a time each replaced the one before, so a paste gives only the last. Sr Manager
+ // 2026-12-08: said as its own sentence after the count.
+ if(copy=="copied"&&!oneAtATime.isEmpty())copied.replace(QStringLiteral(" one at a time."),QStringLiteral(". Each link was copied as it finished; the clipboard has the last one."));
  (void)error;(void)state;
  return copied;
 }
