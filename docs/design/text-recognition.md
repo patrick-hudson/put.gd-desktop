@@ -666,12 +666,16 @@ Alongside Tesseract (the built-in default), `putgd-ocr` supports an optional pur
   - Files live in `$XDG_DATA_HOME/putgd/models/paddleocr` (default
     `~/.local/share/putgd/models/paddleocr`), owned by the user with private permissions.
     put.gd never downloads the pack in the background. It starts the download only on an
-    explicit action: **Download model**, or choosing **PaddleOCR (higher accuracy)** in
-    Settings while ONNX Runtime is installed, no download is running, the pack is missing or
-    an older put.gd pack, and no download was cancelled or failed since put.gd started. A
-    folder with damaged files or one that failed safety checks is never downloaded into
-    automatically, and opening Settings, a refresh or an engine saved elsewhere (`putgd-cli`,
-    MCP, another window) starts nothing. Retired put.gd packs
+    explicit action: an explicit download request (Settings **Download model**,
+    `text.downloadModel` from `putgd-cli` or MCP `download_text_model`), or choosing
+    **PaddleOCR (higher accuracy)** in the Settings window. Choosing it starts the download when
+    the resident reports ONNX Runtime available, the pack is missing or an older put.gd pack,
+    no download is running or being started, and the resident's last download wasn't cancelled
+    and didn't fail (Delete model clears that). If the status asked for after that request
+    can't be read, choosing PaddleOCR again in that window doesn't download until it is
+    reopened. A folder with damaged files or one that failed safety checks is never downloaded
+    into automatically, and opening Settings, a refresh or an engine saved elsewhere
+    (`putgd-cli`, MCP, another window) starts nothing. Retired put.gd packs
     (such as `ppocrv5-mobile-en` with `ppocrv5_en_dict.txt`) are recognized as owned packs
     **only** when the directory carries a validated retired-pack `.putgd-pack-owner` sentinel:
     `paddleModel::inspect()` reports `state: "corrupt"` with `error: "outdated_pack"` rather
@@ -726,13 +730,16 @@ Alongside Tesseract (the built-in default), `putgd-ocr` supports an optional pur
     (`details.engine: "paddle"`, with optional `details.reason`: `ort_missing`,
     `model_missing`, `model_outdated`, `model_corrupt`, or `model_unsafe`; `TextJob` omits `details.reason`
     when model verification passes or is inconclusive yet engine/ORT initialization still fails).
-    The pre-upload check prompts with `complete: false` and the model's own reason
-    (`model_missing`, `model_outdated`, `model_corrupt` or `model_unsafe`), so the panel says
-    what to do, for example "The PaddleOCR model isn't downloaded yet. Download it in Settings →
-    Text & redaction, or switch to Tesseract." Missing ONNX Runtime, a failed engine start, a
-    missing helper or an unavailable sandbox prompt with `reason: "unavailable"` ("Text
-    recognition is not available."). Messages about an unsafe folder name the folder in use,
-    with the home folder as `~`.
+    The pre-upload check maps the recognition error to its `reason`: an `engine_unavailable`
+    error from PaddleOCR whose `details.reason` is `model_missing`, `model_outdated`,
+    `model_corrupt` or `model_unsafe` prompts with that reason, so the panel says what to do,
+    for example "The PaddleOCR model isn't downloaded yet. Download it in Settings → Text &
+    redaction, or switch to Tesseract." Any other `engine_unavailable` (missing ONNX Runtime, a
+    failed engine start, a model check that was inconclusive), `text_helper_missing` and
+    `helper_sandbox_unavailable` prompt with `reason: "unavailable"` ("Text recognition is not
+    available."). Messages about an unsafe folder name it without resolving it:
+    `~/.local/share/putgd/models/paddleocr`, `$XDG_DATA_HOME/putgd/models/paddleocr` when an
+    absolute `XDG_DATA_HOME` moves it, or "the PaddleOCR model folder" for any other folder.
   - Because `ppocrv6-tiny`'s 6,904-character dictionary covers English (`eng`), Simplified
     Chinese (`chi_sim`), and 32 additional Latin-script languages (34 identifiers listed in
     `paddleManifest::supportedLanguages`), automatic script detection (`detectScript`) is
@@ -2544,7 +2551,8 @@ See [the MCP helper](../automation/mcp.md#text-recognition-and-qr-codes).
 
 Recognition-job failures (`putgd-ocr` / `TextJob`) carry fixed messages with no
 user-specific resolved paths or recognized text/payloads (using only static troubleshooting
-guidance such as the default `~/.local/share/putgd/models/paddleocr` folder name). PaddleOCR
+guidance such as the `~/.local/share/putgd/models/paddleocr` or
+`$XDG_DATA_HOME/putgd/models/paddleocr` folder name, never the resolved folder). PaddleOCR
 model-management errors (`ocr_model_*`) may carry diagnostic details such as an unexpected
 entry name (`details.entry`), the downloader executable path (`details.program`) or network
 error text. The user's side is in
