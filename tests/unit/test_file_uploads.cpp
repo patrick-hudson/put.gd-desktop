@@ -633,6 +633,49 @@ private slots:
    QCOMPARE(ended->error.code,QString("destination_type_unsupported"));
    QCOMPARE(provider_->uploads.load(),uploads);QCOMPARE(host->uploads.load(),0);}
  }
+ // #2465: Other uploads belongs to a destination that takes only some types, the only kind whose Settings page shows the
+ // card. A link stored on any other destination (by hand, or through the settings API) does nothing: encrypted uploads
+ // and new albums stay with that destination, which says it can't make them, and nothing names the link.
+ void otherUploadsOnlyWhereTheCardShows() {
+  auto general=std::make_shared<test::OpaqueProvider>();registry_->add("general-2465",general);
+  auto host=std::make_shared<test::OpaqueProvider>();host->acceptedTypes={"png"};registry_->add("switching-2465",host);
+  const auto saved=settings_->document();
+  const auto restore=qScopeGuard([&]{settings_->save(saved,settings_->revision());provider_->encryptable=false;provider_->pageable=false;});
+  // The link: it can make encrypted links and show albums.
+  provider_->encryptable=true;provider_->pageable=true;
+  const auto linkedFrom=[&](const QString& id,const QString& providerId){
+   auto document=saved;auto profiles=document["profiles"].toArray();
+   profiles.append(QJsonObject{{"id",id},{"label","Box"},{"provider",providerId},{"settings",QJsonObject{{"workspace",id}}},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}},{"otherUploads","test"}});
+   document["profiles"]=profiles;
+   auto actions=document["actions"].toObject();for(const auto& name:Settings::actionNames()){auto action=actions[name].toObject();action["destination"]="upload";action["profileId"]=id;actions[name]=action;}document["actions"]=actions;
+   document["captureDefaults"]=QJsonObject{{"destination","upload"},{"profileId",id},{"publicationMode","default"}};
+   return document;
+  };
+  const auto ignored=[&](const QString& id){
+   const auto snapshot=settings_->snapshot();
+   QVERIFY(snapshot.profiles.value(id).contains("otherUploads"));
+   QVERIFY(FileUploads::otherUploads(snapshot,*registry_,id).isEmpty());
+   QVERIFY(operations_->encryptingProfile(snapshot,id).isEmpty());
+   QCOMPARE(operations_->defaultProfileId(),id);
+   QString from;Error refusal;QCOMPARE(operations_->albumProfile({},from,refusal),id);QVERIFY(from.isEmpty());
+   const auto entry=operations_->encryptedEntryState();QVERIFY(!entry["shown"].toBool());QCOMPARE(entry["profileId"].toString(),id);
+   QVERIFY(!operations_->encryptedRegionEntry()["shown"].toBool());
+   QVERIFY(!operations_->routes()["clipboard"].toObject().contains("otherUploads"));
+   // An encrypted request is refused with the destination's own reason; it never goes to the link.
+   const auto refused=operations_->encryptRefusal(QString::fromLatin1(OperationService::fileManagerAction));
+   QCOMPARE(refused.code,QString("encrypt_unavailable"));QCOMPARE(refused.details["profileId"].toString(),id);
+  };
+  // A destination that takes every type (Catbox, say) with a link written into its settings.
+  QVERIFY(settings_->save(linkedFrom("box","general-2465"),settings_->revision()));
+  ignored("box");
+  // A destination that took only images had the card and its link was followed; switched to take any file (a custom
+  // uploader's Accepts), the stored link stays and does nothing, as the card is gone.
+  QVERIFY(settings_->save(linkedFrom("pics","switching-2465"),settings_->revision()));
+  QCOMPARE(FileUploads::otherUploads(settings_->snapshot(),*registry_,"pics"),QString("test"));
+  QCOMPARE(operations_->encryptingProfile(settings_->snapshot(),"pics"),QString("test"));QCOMPARE(operations_->defaultProfileId(),QString("test"));
+  host->acceptedTypes.clear();
+  ignored("pics");
+ }
  // The words every refusal and the Settings card build on (image-only council 2026-12-08).
  void imageHostWords() {
   QCOMPARE(FileUploads::typePhrase({"png","apng","jpg","jpeg","gif"}),QString("PNG, JPEG and GIF"));

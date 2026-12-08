@@ -97,8 +97,10 @@ Error withAlternatives(Error problem,const QList<Candidate>& alternatives);
 // host such as Imgur) names another saved destination for the rest. Text, other files, video
 // recordings, encrypted links and albums it can't take go there without asking. Only a refusal
 // of the file's type follows the link: a file too large stays refused, with its alternatives.
-// The linked destination's ID, or empty when the destination names none (or it is gone).
-QString otherUploads(const Settings&,const QString& profileId);
+// The linked destination's ID, or empty when the destination names none (or it is gone). #2465: only a destination
+// that takes only some types (takesOnlySomeTypes) has Other uploads, as only its Settings page shows the card: a link
+// stored on any other destination (by hand, or through the settings API) is never followed.
+QString otherUploads(const Settings&,const ProviderRegistry&,const QString& profileId);
 // The types the destination takes (ProviderCapabilities::acceptedTypes); empty when it takes every type.
 QStringList acceptedTypes(const Settings&,const ProviderRegistry&,const QString& profileId);
 // Whether `profileId` refuses a file of this name for its type (destination_type_unsupported).
@@ -121,7 +123,7 @@ std::optional<Candidate> follow(const Settings&,const ProviderRegistry&,const Po
 Error withOtherUploadsFix(Error problem,const Settings&,const ProviderRegistry&,const QString& profileId);
 // The destination for something only some destinations can do (an encrypted link, an album):
 // `profileId` when `usable` says it can, else its linked destination when that one can, else empty.
-QString followFor(const Settings&,const QString& profileId,const std::function<bool(const QString&)>& usable);
+QString followFor(const Settings&,const ProviderRegistry&,const QString& profileId,const std::function<bool(const QString&)>& usable);
 // A destination's file rules and label for the review window and the editor:
 // {profileId, label, fileRules, summary, encrypt?}.
 QJsonObject describe(const Settings&,const ProviderRegistry&,const Candidate&,const QString& publicationMode);
@@ -173,7 +175,7 @@ void markLeftOut(QJsonObject& request,QString& note,const Settings&,const QStrin
 // links." or "Imgur can't show albums." (no link, fixable), or "Neither Imgur nor Files can …" when its link can't
 // either. `linkCan`: whether the link can (then Error{}). code: encrypt_unavailable or page_unavailable.
 enum class Capability { EncryptedLinks, Albums };
-Error capabilityRefusal(const Settings&,const QString& profileId,Capability,bool linkCan);
+Error capabilityRefusal(const Settings&,const ProviderRegistry&,const QString& profileId,Capability,bool linkCan);
 // "doesn't accept .txt files", "doesn't accept these files", "can't make encrypted links": why an operation went to the
 // linked destination, said after the destination's name.
 QString followedBecause(Capability);
