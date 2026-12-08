@@ -702,10 +702,13 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
   background([database,ops](Error& e) {
    HistoryStore store(database);QJsonArray saved;
    for(const auto& op:ops){e=store.saveOperation(op);if(e)break;saved.append(op.publicJson());}
-   if(e)for(qsizetype done=0;done<saved.size();++done){auto ended=ops.at(done);ended.error={"operation_not_started","Upload didn't start because put.gd couldn't record the rest of this request. Upload the files again.",{}};ended.advance(OperationState::Failed);store.saveOperation(ended);}
-   return QJsonObject{{"operations",saved}};
+   QJsonArray unsaved;
+   if(e)for(qsizetype done=0;done<saved.size();++done){auto ended=ops.at(done);ended.error={"operation_not_started","Upload didn't start because put.gd couldn't record the rest of this request. Upload the files again.",{}};ended.advance(OperationState::Failed);if(store.saveOperation(ended))unsaved.append(ended.id);}
+   return QJsonObject{{"operations",saved},{"unsaved",unsaved}};
   },[this,ops,parts,flags,selected,reply,encryptPassphrase](Error e,QJsonObject result) mutable {
    if(e) {
+    // A part whose record still says accepted (its ending couldn't be saved either) is never retried from that row (#1579).
+    for(const auto& id:result.value("unsaved").toArray())rememberUnsavedHistory(id.toString());
     for(const auto& op:std::as_const(ops)){abandonUploadCopies(op.id);releaseActive(op.id);emit changed(op.id);}
     reply(e,{});return;
    }
