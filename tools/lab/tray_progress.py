@@ -16,6 +16,7 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import time
 import uuid
@@ -677,32 +678,39 @@ class Replay:
 
     def revoke_links(self):
         """Proton only (#2412): the share links this replay made are revoked on its way out, passed or
-        failed; Proton keeps the files, which put.gd can't remove. A link that can't be settled is named
-        in results.json, and the builder's proton_lab.py sweep-links revokes it later in any case."""
+        failed; Proton keeps the files, which put.gd can't remove. Each operation is waited for until it
+        ends, so a link it makes later isn't missed. A link that can't be settled is named in
+        results.json, and the builder's proton_lab.py sweep-links revokes it later in any case."""
         rows, left = set(), []
         failures = (TrayProgressError, lab.LabError, ValueError, KeyError, subprocess.TimeoutExpired)
-        try:
-            for operation_id in self.ids:
-                for item in self.cli('operation.inspect', {'id': operation_id}).get('items', []):
+
+        def ended(operation_id):
+            value = self.cli('operation.inspect', {'id': operation_id})
+            return value if value.get('state') in TERMINAL else None
+        for operation_id in self.ids:
+            try:
+                for item in self.wait(lambda: ended(operation_id), 'Operation did not end').get('items', []):
                     if item.get('uploadStatus') == 'uploaded' and (item.get('artifact') or {}).get('id'):
                         rows.add(item['artifact']['id'])
-        except failures as error:
-            self.result['remoteCleanup'] = {'linksLeft': 'unknown: operations unreadable (' + type(error).__name__ +
-                                            '); proton_lab.py sweep-links revokes them'}
-            return
+            except failures:
+                left.append('operation ' + operation_id)
 
-        def settled(share_id):
-            value = self.cli('share.inspect', {'id': share_id})
-            return value if value.get('status', value.get('state')) not in ('pending', 'running') else None
+        def settled(history_id):
+            value = self.cli('history.detail', {'id': history_id})
+            return value if value.get('shareStatus') != 'pending' else None
         for history_id in sorted(rows):
             try:
-                started = self.cli('history.revokeLink', {'id': history_id})
-                final = self.wait(lambda: settled(started['shareOperationId']), 'Link revoke did not settle')
-                if final.get('status') not in ('revoked', 'private'):
+                if self.wait(lambda: settled(history_id), 'Sharing did not settle').get('shareStatus') in \
+                        ('revoked', 'private'):
+                    continue  # no link
+                self.cli('history.revokeLink', {'id': history_id})
+                final = self.wait(lambda: settled(history_id), 'Link revoke did not settle')
+                if final.get('shareStatus') not in ('revoked', 'private'):
                     left.append(history_id)
             except failures:
                 left.append(history_id)
-        self.result['remoteCleanup'] = {'linksRevoked': len(rows) - len(left), 'linksLeft': left}
+        self.result['remoteCleanup'] = {'linksRevoked': len(rows) - len([row for row in left if row in rows]),
+                                        'linksLeft': left}
 
     def wait(self, predicate, message):
         deadline = time.monotonic() + self.args.timeout
@@ -1468,6 +1476,12 @@ def main():
     require(re.fullmatch(r'[0-9a-f]{40}', args.expected_commit), 'Expected commit must be a full SHA')
     require(Path(args.probe).is_absolute(), 'Guest probe must be an absolute path')
     replay = None
+
+    def stopped(number, frame):
+        raise TrayProgressError('stopped by signal ' + signal.Signals(number).name)
+    # A stop still saves the evidence and, for Proton, revokes the links (finally below).
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, stopped)
     try:
         replay = Replay(args)
         replay.execute()

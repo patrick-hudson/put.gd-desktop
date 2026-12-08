@@ -1,81 +1,93 @@
 // Lab only, never bundled: the public share links of a builder's Proton lab account, and the revoke
-// of those older than a given age (proton_lab.py sweep-links runs it, under the Proton lock).
+// of the ones proton_lab.py chooses (proton_lab.py sweep-links runs it, under the Proton lock).
 //
 // proton_lab.py copies this file into a new folder inside a provisioned helper source tree
 // (build/dependencies/proton-runtime/build-source), so `../account` is that tree's account.ts and
 // its node_modules, and runs it with that tree's Bun. The account opens exactly as the helper opens
 // it, so a refreshed session is saved back to the keychain the same way.
 //
-// stdin: {"reference": "putgd/proton/lab-HOST", "olderThanHours": N, "revoke": bool}
-// stdout: one JSON line. Names, folder names, times and counts only: never a link, node or share
-// identifier, password or account detail.
+// Two lines on stdin, a JSON line out for each:
+//   {"reference": "putgd/proton/lab-HOST", "account": EMAIL}
+//       -> whether the signed-in account is that one, and the links, each with an `index` for this
+//          process only and whether its folder sits directly in My files (`topFolder`)
+//   {"revoke": [index, ...]}                 -> what became of each (stdin closed instead: nothing)
+// Which links to revoke is proton_lab.py's decision (lab folders only, old enough). Output holds
+// names, folder names, times and counts only: never a link, node or share identifier, password or
+// account detail.
 import { openAccount, openClient } from '../account';
 
-type Link = { name: string; folder: string; type: string; created: string; ageHours: number;
-    expires?: string; downloads: number; revoke?: 'revoked' | 'kept_young' | 'failed' | 'still_public' };
+type Link = { index: number; name: string; folder: string; topFolder: boolean; created: string };
 
-const request = JSON.parse(await Bun.stdin.text());
-const reference = String(request.reference ?? ''), olderThan = Number(request.olderThanHours);
-if (!/^putgd\/proton\/lab-[a-z0-9-]+$/.test(reference) || !(olderThan >= 0)) {
-    console.log(JSON.stringify({ ok: false, error: 'invalid_request' }));
-    process.exit(2);
+const lines = console[Symbol.asyncIterator]();
+async function next(): Promise<any> {
+    // Closed input ends the exchange; Bun may hand over an empty last line first.
+    for (;;) {
+        const { value, done } = await lines.next();
+        if (done) return undefined;
+        if (value.trim()) return JSON.parse(value);
+    }
 }
+function answer(value: object) { console.log(JSON.stringify(value)); }
+
+const request = await next();
+const reference = String(request?.reference ?? '');
+if (!/^putgd\/proton\/lab-[a-z0-9-]+$/.test(reference)) { answer({ ok: false, error: 'invalid_request' }); process.exit(2); }
 const destination = { credentials: { mode: 'keychain', reference }, settings: {} };
 let ctx: Awaited<ReturnType<typeof openClient>>;
 try { ctx = await openClient(await openAccount({ destination }), { destination }); }
 catch (error) {
     // The helper's own codes only (keychain_unavailable, ...): never an exception's text.
-    console.log(JSON.stringify({ ok: false, error: (error as { code?: string })?.code ?? 'account_unavailable' }));
+    answer({ ok: false, error: (error as { code?: string })?.code ?? 'account_unavailable' });
     process.exit(1);
 }
-if (!ctx.auth.isLoggedIn()) {
-    console.log(JSON.stringify({ ok: false, error: 'authentication_required' }));
-    process.exit(1);
-}
-const now = Date.now(), links: Link[] = [];
-let shared = 0, unreadable = 0;
-const folderNames = new Map<string, string>();
-async function folderName(uid: string | undefined): Promise<string> {
-    if (!uid) return '';
-    if (!folderNames.has(uid)) {
-        try { const node = await ctx.sdk.getNode(uid); folderNames.set(uid, node.name.ok ? node.name.value : '(unreadable)'); }
-        catch { folderNames.set(uid, '(unreadable)'); }
+if (!ctx.auth.isLoggedIn()) { answer({ ok: false, error: 'authentication_required' }); process.exit(1); }
+
+// The lab account is the one the registry names: nothing is revoked in any other.
+let root;
+try { root = await ctx.sdk.getMyFilesRootFolder(); }
+catch { answer({ ok: false, error: 'account_unavailable' }); process.exit(1); }
+const accountMatches = !!request.account && root.ownedBy?.email === request.account;
+const folders = new Map<string, { name: string; top: boolean }>();
+async function folder(uid: string | undefined) {
+    if (!uid) return { name: '', top: false };
+    if (!folders.has(uid)) {
+        const [read] = await Promise.allSettled([ctx.sdk.getNode(uid)]);
+        const node = read.status === 'fulfilled' ? read.value : undefined;
+        folders.set(uid, { name: node?.name.ok ? node.name.value : '(unreadable)', top: node?.parentUid === root.uid });
     }
-    return folderNames.get(uid)!;
+    return folders.get(uid)!;
 }
-// Every node the account shares, wherever it is: one list for all of the builders' lab folders.
-// The list is read whole before anything changes, so a revoke can't move its pages.
+// Every node the account shares, wherever it is, read whole before anything changes so a revoke
+// can't move the list's pages.
 const uids: string[] = [];
-let listed = true;
+let listed = true, unreadable = 0;
 try { for await (const uid of ctx.sdk.iterateSharedNodeUids()) uids.push(uid); }
 catch { listed = false; }  // a list cut short: reported incomplete, never as "no links"
+const links: Link[] = [], linked: string[] = [];
 for (const uid of uids) {
-    shared++;
-    let info, node;
-    try { [info, node] = await Promise.all([ctx.sdk.getSharingInfo(uid), ctx.sdk.getNode(uid)]); }
-    catch { unreadable++; continue; }
-    const access = info?.urlAccess;
+    // Both reads finish before anything else, so no request (or the token refresh it may make) is
+    // still running when the process exits.
+    const [sharing, read] = await Promise.allSettled([ctx.sdk.getSharingInfo(uid), ctx.sdk.getNode(uid)]);
+    if (sharing.status === 'rejected' || read.status === 'rejected') { unreadable++; continue; }
+    const access = sharing.value?.urlAccess, node = read.value;
     if (!access) continue;
-    const created = new Date(access.creationTime);
-    const link: Link = { name: node.name.ok ? node.name.value : '(unreadable)', folder: await folderName(node.parentUid),
-        type: String(node.type), created: created.toISOString(), ageHours: Math.round((now - created.getTime()) / 36e5 * 10) / 10,
-        downloads: access.numberOfInitializedDownloads ?? 0,
-        ...(access.expirationTime ? { expires: new Date(access.expirationTime).toISOString() } : {}) };
-    if (request.revoke) {
-        if (link.ageHours < olderThan) link.revoke = 'kept_young';
-        else {
-            try {
-                await ctx.sdk.unshareNode(uid, { urlAccess: 'remove' });
-                // Confirmed only by a fresh read: the sharing info is never cached.
-                link.revoke = (await ctx.sdk.getSharingInfo(uid))?.urlAccess ? 'still_public' : 'revoked';
-            } catch { link.revoke = 'failed'; }
-        }
-    }
-    links.push(link);
+    const parent = await folder(node.parentUid);
+    links.push({ index: linked.length, name: node.name.ok ? node.name.value : '(unreadable)', folder: parent.name,
+        topFolder: parent.top, created: new Date(access.creationTime).toISOString() });
+    linked.push(uid);
 }
-links.sort((a, b) => a.created.localeCompare(b.created));
-const count = (state: string) => links.filter(link => link.revoke === state).length;
-console.log(JSON.stringify({ ok: true, complete: listed && unreadable === 0, sharedNodes: shared, unreadable, publicLinks: links.length,
-    olderThanHours: olderThan, revoked: count('revoked'), keptYoung: count('kept_young'),
-    failed: count('failed') + count('still_public'), links }));
+answer({ ok: true, accountMatches, complete: listed && unreadable === 0, sharedNodes: uids.length, unreadable, links });
+
+const chosen = await next();
+const results: { index: number; revoke: string }[] = [];
+for (const index of accountMatches ? chosen?.revoke ?? [] : []) {
+    const uid = linked[index];
+    if (uid === undefined) { results.push({ index, revoke: 'failed' }); continue; }
+    try {
+        await ctx.sdk.unshareNode(uid, { urlAccess: 'remove' });
+        // Confirmed only by a fresh read: the sharing info is never cached.
+        results.push({ index, revoke: (await ctx.sdk.getSharingInfo(uid))?.urlAccess ? 'still_public' : 'revoked' });
+    } catch { results.push({ index, revoke: 'failed' }); }
+}
+answer({ ok: true, results });
 process.exit(0);

@@ -614,8 +614,9 @@ def check(layout, session, owner, new_folder=False, clock=desktop_lock.now_utc, 
             # check's warning, not its failure: the session itself works.
             if sweep_due(registry, clock):
                 try:
-                    swept = sweep(layout, registry, helper_tree(registry['linkSweep']['runtime']), owner)
-                    outcome['linkSweep'] = {key: swept[key] for key in ('publicLinks', 'revoked', 'keptYoung')}
+                    swept = sweep(layout, registry, helper_tree(registry['linkSweep']['runtime']), owner, clock=clock)
+                    outcome['linkSweep'] = {'labLinks': len(swept['links']), 'revoked': swept['revoked'],
+                                            'outsideLabFolders': swept['outsideLabFolders']}
                 except LabFailure as failure:
                     outcome['linkSweep'] = {'failed': str(failure)[:300]}
         outcome.update(passed=True, state='ok')
@@ -650,8 +651,16 @@ def keepalive(layout, clock=desktop_lock.now_utc):
 
 # A lab run's link lives for minutes; one this old belongs to a run that ended without revoking it
 # (killed, timed out, its guest lost, or a tool that never revokes; #2412). The account is shared by
-# every builder's session, so a younger link may be a live run's on another builder and is kept.
+# every builder's session, so a younger link may be a live run's on another builder and is kept. A
+# sweep never revokes a younger link, whatever --older-than says.
 LINK_AGE_HOURS = 12
+# Only lab folders are swept: the account is also Patrick's own put.gd destination (its `put.gd`
+# folder), whose links may be shared on purpose. A lab folder sits directly in My files and is the
+# one this builder's registry records, or is named the way the lab's tools name the folders they
+# make: `check --new-folder`, proton_lend_smoke.py and the surface driver's Live Proton cell.
+LAB_FOLDERS = (r'putgd-lab-[a-z0-9-]+-check-\d{4}-\d\d-\d\dT\d{6}Z',  # proton_lab.py check --new-folder
+               r'putgd-lab-[a-z0-9.-]+-\d{8}T\d{6}Z',                  # proton_lend_smoke.py
+               r'putgd-tier1-[0-9a-f]{32}')                              # surface_driver live_outcomes
 # `check` sweeps at most this often, so the nightly's checks before and after each Proton cell
 # don't each list the whole account.
 SWEEP_EVERY_HOURS = 6
@@ -675,93 +684,172 @@ def helper_tree(path):
     return tree
 
 
-@contextlib.contextmanager
-def account_lock(reference):
-    """The application's own per-account lock (ProtonProvider::start), so no put.gd helper of this user
-    refreshes the session while the sweep uses it. Written as QLockFile writes it: PID, program, host."""
-    root = ACCOUNT_LOCKS
-    with contextlib.suppress(FileExistsError):
-        root.mkdir(mode=0o700)
-    info = root.lstat()
-    if root.is_symlink() or not root.is_dir() or info.st_uid != os.getuid() or info.st_mode & 0o077:
-        raise LabFailure(f'{root} is not a private folder of this user')
-    path = root / (hashlib.sha256(reference.encode()).hexdigest() + '.lock')
-    try:
-        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
-    except FileExistsError:
-        raise LabFailure('A put.gd process is using the lab account (its account lock is held); '
-                         'let it finish first') from None
-    try:
-        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)  # as QLockFile's native lock
-        program = Path(os.readlink('/proc/self/exe')).name
-        os.write(descriptor, f'{os.getpid()}\n{program}\n{socket.gethostname()}\n'.encode())
-        yield
-    finally:
-        os.close(descriptor)
-        path.unlink(missing_ok=True)
+def lab_folders(registry):
+    """The folders a sweep may revoke links in: this builder's recorded lab folder, and the name forms
+    of LAB_FOLDERS. Shown in the sweep's record."""
+    recorded = (registry.get('lastCheck') or {}).get('folderName')
+    return {'recorded': [recorded] if recorded else [], 'patterns': list(LAB_FOLDERS)}
 
 
-def run_sweep(tree, reference, older_than, revoke, run=subprocess.run):
-    """Run proton_links.ts from a new folder inside TREE and return its reply (never a link)."""
-    work = Path(tempfile.mkdtemp(prefix='.lab-links-', dir=tree))
-    data = work / 'data'
-    data.mkdir(mode=0o700)
-    script = work / SWEEP_SCRIPT.name
+def lab_link(link, folders):
+    """Whether LINK's file is in a lab folder that sits directly in My files."""
+    folder = link.get('folder') or ''
+    return link.get('topFolder') is True and (folder in folders['recorded'] or
+                                              any(re.fullmatch(pattern, folder) for pattern in folders['patterns']))
+
+
+def stale_lab_link(link, folders, cutoff):
+    """Whether the sweep revokes LINK: in a lab folder, and made at or before CUTOFF (exact time)."""
     try:
-        shutil.copyfile(SWEEP_SCRIPT, script)
-        environment = dict(minimal_environment(), PUTGD_PROTON_DATA_DIR=str(data),
-                           DBUS_SESSION_BUS_ADDRESS=f'unix:path=/run/user/{os.getuid()}/bus')
-        result = run([str(tree / BUN), 'run', str(script)], cwd=work, env=environment, capture_output=True, text=True,
-                     input=json.dumps({'reference': reference, 'olderThanHours': older_than, 'revoke': revoke}),
-                     timeout=SWEEP_SECONDS)
-        lines = result.stdout.strip().splitlines()
+        created = datetime.datetime.fromisoformat(str(link.get('created')).replace('Z', '+00:00'))
+    except ValueError:
+        return False
+    return lab_link(link, folders) and created.tzinfo is not None and created <= cutoff
+
+
+class Sweeper:
+    """proton_links.ts in a new folder inside TREE, holding the application's per-account lock.
+
+    The lock file (ProtonProvider::start's, as QLockFile writes it) names the Bun process and its
+    descriptor is inherited by it, so the lock lasts as long as Bun does even if this process is
+    killed: no put.gd helper can refresh the session while Bun may be refreshing it."""
+
+    def __init__(self, tree, reference, start=subprocess.Popen):
+        self.tree, self.reference, self.start = tree, reference, start
+
+    def __enter__(self):
+        root = ACCOUNT_LOCKS
+        with contextlib.suppress(FileExistsError):
+            root.mkdir(mode=0o700)
+        info = root.lstat()
+        if root.is_symlink() or not root.is_dir() or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise LabFailure(f'{root} is not a private folder of this user')
+        self.lock = root / (hashlib.sha256(self.reference.encode()).hexdigest() + '.lock')
         try:
-            reply = json.loads(lines[-1])
-        except (IndexError, ValueError):
+            self.descriptor = os.open(self.lock, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+        except FileExistsError:
+            raise LabFailure('A put.gd process is using the lab account (its account lock is held); '
+                             'let it finish first') from None
+        self.work = self.process = None
+        try:
+            fcntl.flock(self.descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)  # as QLockFile's native lock
+            self.work = Path(tempfile.mkdtemp(prefix='.lab-links-', dir=self.tree))
+            (self.work / 'data').mkdir(mode=0o700)
+            shutil.copyfile(SWEEP_SCRIPT, self.work / SWEEP_SCRIPT.name)
+            environment = dict(minimal_environment(), PUTGD_PROTON_DATA_DIR=str(self.work / 'data'),
+                               DBUS_SESSION_BUS_ADDRESS=f'unix:path=/run/user/{os.getuid()}/bus')
+            self.process = self.start([str(self.tree / BUN), 'run', str(self.work / SWEEP_SCRIPT.name)], cwd=self.work,
+                                      env=environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                      stderr=subprocess.DEVNULL, text=True, pass_fds=(self.descriptor,))
+            os.write(self.descriptor, f'{self.process.pid}\n{BUN.rsplit("/", 1)[-1]}\n{socket.gethostname()}\n'.encode())
+        except BaseException:
+            self.__exit__(None, None, None)
+            raise
+        return self
+
+    def ask(self, value):
+        """One line to the sweep and its one-line reply; None closes its input instead."""
+        if value is None:
+            self.process.stdin.close()
+        else:
+            self.process.stdin.write(json.dumps(value) + '\n')
+            self.process.stdin.flush()
+        # Read beside, so a sweep that stops answering can't hold `check` forever.
+        read = []
+        reader = threading.Thread(target=lambda: read.append(self.process.stdout.readline()), daemon=True)
+        reader.start()
+        reader.join(SWEEP_SECONDS)
+        line = read[0] if read else ''
+        try:
+            reply = json.loads(line)
+        except ValueError:
             reply = None
-        if not isinstance(reply, dict):  # stderr may hold a stack: only the exit status is kept
-            raise LabFailure(f'The link sweep gave no reply (exit {result.returncode})')
+        if not isinstance(reply, dict):  # only the exit status is ever kept, never the process's text
+            raise LabFailure(f'The link sweep gave no reply (exit {self.process.poll()})')
         return reply
-    finally:
-        for path in (script, *data.iterdir()):
-            path.unlink(missing_ok=True)
-        data.rmdir()
-        work.rmdir()
+
+    def __exit__(self, *failure):
+        if self.process is not None:
+            with contextlib.suppress(OSError):
+                self.process.stdin.close()
+            try:
+                self.process.wait(timeout=SWEEP_SECONDS)
+            except subprocess.TimeoutExpired:
+                # Left running and still holding the account lock: ending it mid-refresh could lose the session.
+                raise LabFailure(f'The link sweep did not finish in {SWEEP_SECONDS} s; its PID '
+                                 f'{self.process.pid} still holds the account lock') from None
+        os.close(self.descriptor)
+        self.lock.unlink(missing_ok=True)
+        if self.work is not None:
+            for path in (self.work / SWEEP_SCRIPT.name, *(self.work / 'data').glob('*')):
+                path.unlink(missing_ok=True)
+            with contextlib.suppress(FileNotFoundError):
+                (self.work / 'data').rmdir()
+            self.work.rmdir()
 
 
 def sweep_links(layout, session, owner, runtime=None, older_than=LINK_AGE_HOURS, revoke=True,
-                clock=desktop_lock.now_utc, heartbeat=True, run=subprocess.run):
-    """List every public link of the lab account and revoke those older than OLDER_THAN hours, under
-    this builder's Proton lock. Refused when the list was incomplete or a revoke is unconfirmed."""
+                clock=desktop_lock.now_utc, heartbeat=True, start=subprocess.Popen):
+    """List the lab account's public links and revoke those in lab folders made more than OLDER_THAN
+    hours ago, under this builder's Proton lock. Refused when the list was incomplete, the account
+    isn't the lab's, or a revoke is unconfirmed."""
     registry = require_registry(layout)
     tree = helper_tree(runtime or (registry.get('linkSweep') or {}).get('runtime'))
     if lab_app_processes(layout):
         raise LabFailure('The lab profile is open on the desktop; close it (close) before a sweep')
-    with holding(proton_lock(layout, registry['host'], clock), session, owner, 'proton_lab.py sweep-links',
-                 heartbeat=heartbeat):
-        return sweep(layout, registry, tree, owner, older_than, revoke, run)
+    lock = proton_lock(layout, registry['host'], clock)
+    if OUTSTANDING in (lock.status().get('blocked') or ''):
+        # A guest holds the current session: this builder's copy is stale until recover.
+        raise LabFailure('A lent copy of the session is outstanding; run proton_lab.py recover first')
+    with holding(lock, session, owner, 'proton_lab.py sweep-links', heartbeat=heartbeat):
+        return sweep(layout, registry, tree, owner, older_than, revoke, clock, start)
 
 
-def sweep(layout, registry, tree, owner, older_than=LINK_AGE_HOURS, revoke=True, run=subprocess.run):
+def sweep(layout, registry, tree, owner, older_than=LINK_AGE_HOURS, revoke=True, clock=desktop_lock.now_utc,
+          start=subprocess.Popen):
     """The sweep itself, for a caller that holds the Proton lock and has no lab resident running.
     Recorded in the registry as `lastLinkSweep`: names, folders, times and states only, never a link."""
-    with account_lock(registry['reference']):
-        reply = run_sweep(tree, registry['reference'], older_than, revoke, run)
-    record = {'at': now_text(), 'by': owner, 'revoke': revoke, 'olderThanHours': older_than,
-              **{key: reply.get(key) for key in ('ok', 'error', 'complete', 'sharedNodes', 'unreadable', 'publicLinks',
-                                                 'revoked', 'keptYoung', 'failed')}}
-    # Where each link was and what became of it, and only that.
-    record['links'] = [{key: link.get(key) for key in ('name', 'folder', 'created', 'ageHours', 'revoke')}
-                       for link in reply.get('links') or []]
+    if older_than < LINK_AGE_HOURS:
+        raise LabFailure(f'A sweep never revokes a link younger than {LINK_AGE_HOURS} hours: it may be a '
+                         "running lab's on another builder")
+    folders = lab_folders(registry)
+    cutoff = clock() - datetime.timedelta(hours=older_than)
+    record = {'at': now_text(), 'by': owner, 'revoke': revoke, 'olderThanHours': older_than, 'labFolders': folders}
+    chosen = []
+    try:
+        with Sweeper(tree, registry['reference'], start) as sweeper:
+            listing = sweeper.ask({'reference': registry['reference'], 'account': registry.get('account')})
+            links = listing.get('links') or []
+            chosen = [link['index'] for link in links if revoke and listing.get('accountMatches')
+                      and stale_lab_link(link, folders, cutoff)]
+            outcome = {result['index']: result['revoke']
+                       for result in sweeper.ask({'revoke': chosen} if chosen else None).get('results') or []}
+    except LabFailure as error:
+        listing, links, outcome = {'ok': False, 'error': str(error)[:300]}, [], {}
+    except (OSError, ValueError) as error:  # the process, its pipes or its folder: by kind only
+        listing, links, outcome = {'ok': False, 'error': type(error).__name__}, [], {}
+    record.update({key: listing.get(key) for key in ('ok', 'error', 'accountMatches', 'complete', 'sharedNodes',
+                                                      'unreadable')})
+    # Lab links, where each was and what became of it; other folders' links are only counted.
+    kept = [dict({key: link.get(key) for key in ('name', 'folder', 'created')},
+                 revoke=outcome.get(link['index'], 'kept')) for link in links
+            if lab_link(link, folders)]
+    record['links'] = kept
+    record['outsideLabFolders'] = len(links) - len(kept)
+    record['revoked'] = sum(link['revoke'] == 'revoked' for link in kept)
+    record['failed'] = sum(link['revoke'] in ('failed', 'still_public') for link in kept) + \
+        sum(index not in outcome for index in chosen)
     registry = require_registry(layout)
     registry['linkSweep'] = {'runtime': str(tree)}
     registry['lastLinkSweep'] = record
     write_registry(layout, registry)
-    if not reply.get('ok'):
-        raise LabFailure(f'The link sweep failed: {reply.get("error")}')
-    if not reply.get('complete') or reply.get('failed'):
-        raise LabFailure(f'The link sweep is incomplete: {reply.get("unreadable")} shared items unreadable, '
-                         f'{reply.get("failed")} revokes unconfirmed; see lastLinkSweep in {layout.registry}')
+    if not listing.get('ok'):
+        raise LabFailure(f'The link sweep failed: {listing.get("error")}')
+    if revoke and not listing.get('accountMatches'):
+        raise LabFailure("The signed-in account is not the one this builder's registry records; nothing was revoked")
+    if not listing.get('complete') or record['failed']:
+        raise LabFailure(f'The link sweep is incomplete: {listing.get("unreadable")} shared items unreadable, '
+                         f'{record["failed"]} revokes unconfirmed; see lastLinkSweep in {layout.registry}')
     return record
 
 
@@ -1268,12 +1356,12 @@ def main(argv=None):
     closing = commands.add_parser('close', help='quit the lab profile app on the desktop')
     checking = commands.add_parser('check', help='inspect the account and run Test connection (Proton lock)')
     checking.add_argument('--new-folder', action='store_true', help='first create a new isolated check folder')
-    sweeping = commands.add_parser('sweep-links', help="list the lab account's public links and revoke those older "
-                                                       f'than --older-than hours (Proton lock)')
+    sweeping = commands.add_parser('sweep-links', help="list the lab account's public links and revoke those in lab "
+                                                       'folders older than --older-than hours (Proton lock)')
     sweeping.add_argument('--runtime', metavar='TREE', help='a provisioned Proton helper source tree (build/dependencies/'
                                                             'proton-runtime/build-source); recorded, so check sweeps too')
     sweeping.add_argument('--older-than', type=float, default=LINK_AGE_HOURS, metavar='HOURS',
-                          help=f'revoke links at least this old (default {LINK_AGE_HOURS})')
+                          help=f'revoke lab links at least this old (default and minimum {LINK_AGE_HOURS})')
     sweeping.add_argument('--list-only', action='store_true', help='list and record, revoke nothing')
     lending = commands.add_parser('lend', help='lend the session to one VM run for COMMAND (Proton lock)')
     lending.add_argument('run')

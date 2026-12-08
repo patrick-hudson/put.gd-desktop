@@ -218,10 +218,14 @@ PY
         """Finish an earlier run (lend --guest-reference gives back its keychain name): inspect its link,
         which an interrupted create leaves unknown, then revoke it if it exists."""
         self.result['historyId'] = history_id
+        # A sharing operation still running refuses another: wait for it to end first.
+        self.wait(lambda: self.cli('history.detail', {'id': history_id}).get('shareStatus') != 'pending',
+                  lambda value: value, 'the pending sharing operation')
         inspected = self.sharing('history.inspectLink')
         if inspected.get('status') == 'shared':
             self.expect(self.sharing('history.revokeLink'), 'revoked')
-        elif inspected.get('state') != 'completed' or inspected.get('status') == 'unknown':
+        elif inspected.get('state') != 'completed' or inspected.get('status') not in ('private', 'revoked'):
+            # Only a link known to be gone is settled; anything else (unknown, failed, changed) may still be public.
             raise lab.LabError('The link could not be settled: ' + json.dumps(inspected))
         detail = self.cli('history.detail', {'id': history_id})
         self.step('detail', detail={key: detail.get(key) for key in ('shareStatus', 'uploadStatus')})
