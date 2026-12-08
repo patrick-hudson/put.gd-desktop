@@ -56,6 +56,50 @@ Profile lines(int width,int height,int lineHeight,int gap){
  for(int y=0;y<height;++y)if(gap==0||(y%(lineHeight+gap))<lineHeight)p.rowInk[y]=width/4;
  return p;
 }
+struct CustomTemplateSpec {
+ QByteArray text;
+ uint8_t style=0;
+ uint16_t aspect1024=1024;
+ uint8_t colour255=255;
+ bool shape=false;
+ std::vector<uint8_t> coarse; // coarseSide * coarseSide * 4 premultiplied RGBA
+ std::vector<uint8_t> full;   // side * side * 4 premultiplied RGBA
+};
+QByteArray buildCustomTemplates(int side,int coarseSide,const std::vector<CustomTemplateSpec>& specs){
+ const auto putU32=[](QByteArray& out,uint32_t v){
+  out.append(char(v&0xFF));out.append(char((v>>8)&0xFF));out.append(char((v>>16)&0xFF));out.append(char((v>>24)&0xFF));
+ };
+ const auto putU16=[](QByteArray& out,uint16_t v){
+  out.append(char(v&0xFF));out.append(char((v>>8)&0xFF));
+ };
+ QByteArray strings;
+ std::vector<uint32_t> strOffsets;
+ for(const auto& s:specs){strOffsets.push_back(uint32_t(strings.size()));strings.append(s.text);}
+ const uint32_t count=uint32_t(specs.size());
+ const uint32_t stringOffset=48u+12u*count;
+ const uint32_t stringBytes=uint32_t(strings.size());
+ const uint32_t coarseOffset=stringOffset+stringBytes;
+ const uint32_t pixelOffset=coarseOffset+count*uint32_t(coarseSide*coarseSide*4);
+ QByteArray out;
+ out.append("PGEM",4);
+ putU32(out,1);putU32(out,count);putU32(out,uint32_t(side));putU32(out,uint32_t(coarseSide));
+ putU32(out,stringOffset);putU32(out,stringBytes);putU32(out,coarseOffset);putU32(out,pixelOffset);
+ putU32(out,0);putU32(out,0);putU32(out,0);
+ for(size_t i=0;i<specs.size();++i){
+  const auto& s=specs[i];
+  putU32(out,strOffsets[i]);
+  out.append(char(s.text.size()));
+  out.append(char(s.style));
+  putU16(out,s.aspect1024);
+  out.append(char(s.colour255));
+  out.append(char(s.shape?1:0));
+  putU16(out,0);
+ }
+ out.append(strings);
+ for(const auto& s:specs)out.append(reinterpret_cast<const char*>(s.coarse.data()),qsizetype(s.coarse.size()));
+ for(const auto& s:specs)out.append(reinterpret_cast<const char*>(s.full.data()),qsizetype(s.full.size()));
+ return out;
+}
 }
 class OcrLogic final:public QObject {
  Q_OBJECT
@@ -432,6 +476,531 @@ private slots:
   Recognition job;job.lines={{QRect(0,8,200,24),0,0}};
   job.words={word("o",{QRect(20,12,12,14)},95),word("@",{QRect(100,10,20,20)},60),word("end",{QRect(130,12,6,16),QRect(137,12,6,16),QRect(144,12,6,16)},96)};
   QCOMPARE(recognized(job,canvas.view()),QString::fromUtf8("o @ end\n\U0001F602 \U0001F9DC"));
+ }
+ // Covers the batched coarse shortlist (>= 8 candidates on one background),
+ // direct-streaming single-background fast path, DirectPatch (scale == 1) and
+ // IntegralPatch (scale < 1) scoring, glyphs touching all four image edges,
+ // glued pairs, explicit hit identities/styles/rectangles, and keepCandidates
+ // parity without false positives on syntax-like colour bars.
+ void emojiScanFastPathsAndEdgeCases(){
+  const auto& t=EmojiTemplates::builtIn();
+  const QStringList glyphs={
+   QString::fromUtf8("\U0001F602"),QString::fromUtf8("\u2764\ufe0f"),
+   QString::fromUtf8("\U0001F525"),QString::fromUtf8("\U0001F680"),
+   QString::fromUtf8("\U0001F389"),QString::fromUtf8("\U0001F44D"),
+   QString::fromUtf8("\U0001F308"),QString::fromUtf8("\U0001F355"),
+  };
+  QList<int> idx;
+  for(const auto& g:glyphs){const int i=find(t,g);QVERIFY(i>=0);idx.append(i);}
+  struct Placed { QString text;int style;QRect rect; };
+  QList<Placed> expected;
+  const auto place=[&](Canvas& canvas,int ti,const QRect& r){
+   canvas.draw(t,ti,r);
+   expected.append({t.text(ti),t.style(ti),r});
+  };
+  constexpr int W=420,H=220;
+  Canvas canvas(W,H,Rgb{30,32,38});
+  // Row 1: 8 native-scale (<= 20px) emoji on one dark background (exercises batched shortlist + DirectPatch),
+  // touching the top-left (0,0) and top-right (W-w,0) borders.
+  for(int i=0;i<8;++i){
+   const int w=std::min(20,std::max(10,int(std::lround(20*t.aspect(idx[i])))));
+   const int x=(i==0)?0:(i==7)?(W-w):(2+i*50);
+   place(canvas,idx[i],QRect(x,0,w,20));
+  }
+  // Row 2: large scale < 1 emoji (40px and 60px, exercises IntegralPatch 2-row streaming SAT)
+  // plus a glued touching pair (exercises wide-box left/right sub-shortlists and pending split).
+  place(canvas,idx[0],QRect(12,48,int(std::lround(40*t.aspect(idx[0]))),40));
+  place(canvas,idx[2],QRect(76,44,int(std::lround(60*t.aspect(idx[2]))),60));
+  const int gw0=int(std::lround(20*t.aspect(idx[1]))),gw1=int(std::lround(20*t.aspect(idx[3])));
+  place(canvas,idx[1],QRect(170,56,gw0,20));
+  place(canvas,idx[3],QRect(170+gw0+1,56,gw1,20));
+  // Bottom-left (0, H-20) and bottom-right (W-w, H-20) border-touching glyphs.
+  const int bw0=std::min(20,std::max(10,int(std::lround(20*t.aspect(idx[5])))));
+  const int bw1=std::min(20,std::max(10,int(std::lround(20*t.aspect(idx[6])))));
+  place(canvas,idx[5],QRect(0,H-20,bw0,20));
+  place(canvas,idx[6],QRect(W-bw1,H-20,bw1,20));
+  // Distinct-background single-candidate panel (exercises direct-streaming groupSize <= 2 path).
+  for(int y=120;y<188;++y)for(int x=28;x<116;++x){
+   char* p=canvas.rgb.data()+3*(y*W+x);p[0]=char(244);p[1]=char(240);p[2]=char(228);
+  }
+  place(canvas,idx[4],QRect(52,140,int(std::lround(20*t.aspect(idx[4]))),20));
+  // Synthetic colourful syntax-highlighted code bars that must never produce emoji hits.
+  for(int b=0;b<6;++b){
+   const Rgb col=(b%3==0)?Rgb{220,75,75}:(b%3==1)?Rgb{80,195,120}:Rgb{95,155,235};
+   for(int y=135;y<147;++y)for(int x=140+b*40;x<162+b*40;++x){
+    if((x+y)%3==0)continue;
+    char* p=canvas.rgb.data()+3*(y*W+x);p[0]=char(col.r);p[1]=char(col.g);p[2]=char(col.b);
+   }
+  }
+  const auto normal=findEmoji(canvas.view(),t);
+  QVERIFY(!normal.cut);
+  QCOMPARE(normal.hits.size(),expected.size());
+  // Verify every placed glyph matches an explicit hit by identity, style, and rectangle.
+  QList<bool> matched(normal.hits.size(),false);
+  for(const auto& exp:expected){
+   int foundIdx=-1;
+   for(qsizetype hi=0;hi<normal.hits.size();++hi){
+    if(matched[hi])continue;
+    const auto& h=normal.hits[hi];
+    if(h.text==exp.text&&h.style==exp.style&&h.rect.intersects(exp.rect)&&
+       std::abs(h.rect.center().x()-exp.rect.center().x())<=2&&
+       std::abs(h.rect.center().y()-exp.rect.center().y())<=2){
+     foundIdx=int(hi);break;
+    }
+   }
+   QVERIFY2(foundIdx>=0,qPrintable(QString("Missing expected emoji %1 at (%2,%3,%4x%5)")
+    .arg(exp.text).arg(exp.rect.x()).arg(exp.rect.y()).arg(exp.rect.width()).arg(exp.rect.height())));
+   matched[foundIdx]=true;
+  }
+  // Verify keepCandidates=true finds the exact same hits and populates examined diagnostics.
+  EmojiOptions diag;diag.keepCandidates=true;
+  const auto withDiag=findEmoji(canvas.view(),t,diag);
+  QVERIFY(!withDiag.cut);
+  QCOMPARE(withDiag.hits.size(),normal.hits.size());
+  QCOMPARE(withDiag.examined.size(),qsizetype(withDiag.candidates));
+  QVERIFY(withDiag.examined.size()>=14);
+  for(qsizetype i=0;i<normal.hits.size();++i){
+   QCOMPARE(withDiag.hits[i].text,normal.hits[i].text);
+   QCOMPARE(withDiag.hits[i].style,normal.hits[i].style);
+   QCOMPARE(withDiag.hits[i].rect,normal.hits[i].rect);
+   QVERIFY(std::abs(withDiag.hits[i].distance-normal.hits[i].distance)<1e-6);
+  }
+ }
+ // Verifies that the built-in template pack satisfies the premultiplication and
+ // 2x2 coarse-vs-full consistency invariants relied on by coarse pruning.
+ void emojiBuiltInCoarseToFullBound(){
+  const auto& t=EmojiTemplates::builtIn();
+  QVERIFY(t.count()>0);
+  QCOMPARE(t.side(),2*t.coarseSide());
+  const int cs=t.coarseSide(),fs=t.side();
+  int maxTmplErr=0;
+  for(int ti=0;ti<t.count();++ti){
+   const uint8_t* cp=t.coarse(ti);
+   const uint8_t* fp=t.pixels(ti);
+   int err=0;
+   for(int y=0;y<cs;++y){
+    for(int x=0;x<cs;++x){
+     const int ci=(y*cs+x)*4;
+     const int ca=cp[ci+3],cinva=255-ca;
+     const int q0=((2*y)*fs+2*x)*4,q1=q0+4,q2=((2*y+1)*fs+2*x)*4,q3=q2+4;
+     const int fa0=fp[q0+3],fa1=fp[q1+3],fa2=fp[q2+3],fa3=fp[q3+3];
+     const int aErr=std::abs(4*ca-(fa0+fa1+fa2+fa3));
+     const bool exactA=(ca==0&&fa0==0&&fa1==0&&fa2==0&&fa3==0)||(ca==255&&fa0==255&&fa1==255&&fa2==255&&fa3==255);
+     const int rErr=exactA?0:4;
+     for(int c=0;c<3;++c){
+      const int cf=cp[ci+c];
+      QVERIFY(cf+cinva<=255);
+      const int fgErr=std::abs(4*cf-(int(fp[q0+c])+int(fp[q1+c])+int(fp[q2+c])+int(fp[q3+c])));
+      err+=fgErr+aErr+rErr;
+     }
+    }
+   }
+   if(err>maxTmplErr)maxTmplErr=err;
+  }
+  QVERIFY(t.coarseToFullSlack()>0);
+  QVERIFY(maxTmplErr+4*3*cs*cs<=t.coarseToFullSlack());
+ }
+ // Regression for mid-batch cancellation during pending-box matching when
+ // additional candidates remain in the same batch: builds a genuinely connected
+ // wide pair (4 candidates producing 5 hits) and exercises every stop() call
+ // index deterministically, verifying pending-loop cancellation without OOB access.
+ void emojiCancellationMidBatchPending(){
+  const auto& t=EmojiTemplates::builtIn();
+  const int a=find(t,QString::fromUtf8("\U0001F602"));
+  const int b=find(t,QString::fromUtf8("\U0001F525"));
+  const int c=find(t,QString::fromUtf8("\U0001F680"));
+  const int d=find(t,QString::fromUtf8("\U0001F355"));
+  QVERIFY(a>=0&&b>=0&&c>=0&&d>=0);
+  Canvas canvas(240,80,Rgb{28,30,36});
+  // Candidate 0 is a genuinely connected glued pair (bridged across its 2px seam
+  // so scanSeeds/group emits one wide candidate that splits via pending);
+  // candidates 1..3 share the same background and batch.
+  const int wa=int(std::lround(20*t.aspect(a))),wb=int(std::lround(20*t.aspect(b)));
+  canvas.draw(t,a,QRect(10,24,wa,20));
+  canvas.draw(t,b,QRect(10+wa,24,wb,20));
+  for(int y=32;y<36;++y)for(int x=10+wa-2;x<10+wa+2;++x){
+   char* o=canvas.rgb.data()+3*(y*240+x);o[0]=char(245);o[1]=char(190);o[2]=char(40);
+  }
+  canvas.draw(t,c,QRect(90,24,int(std::lround(20*t.aspect(c))),20));
+  canvas.draw(t,d,QRect(140,24,int(std::lround(20*t.aspect(d))),20));
+  canvas.draw(t,a,QRect(190,24,wa,20));
+
+  int totalCalls=0;
+  const auto full=findEmoji(canvas.view(),t,{},[&]{++totalCalls;return false;});
+  QVERIFY(!full.cut);
+  QCOMPARE(full.candidates,4);
+  QCOMPARE(full.hits.size(),qsizetype(5));
+  QVERIFY(totalCalls>=6);
+
+  bool sawMidBatchPendingStop=false;
+  for(int stopAt=1;stopAt<=totalCalls;++stopAt){
+   int calls=0;
+   bool fullDoneReleased=false;
+   ColourView view=canvas.view();
+   view.done=[&](int from,int to){if(from==0&&to==canvas.height)fullDoneReleased=true;};
+   const auto cut=findEmoji(view,t,{},[&]{return ++calls>=stopAt;});
+   QVERIFY(cut.cut);
+   QVERIFY(fullDoneReleased);
+   QVERIFY(cut.hits.size()<=full.hits.size());
+   if(cut.candidates==1&&cut.hits.size()==1)sawMidBatchPendingStop=true;
+  }
+  QVERIFY(sawMidBatchPendingStop);
+ }
+ // Regression tests for custom EmojiTemplates::load() packs:
+ // 1) coarse/full plane mismatch (blue coarse, red full) must still match in
+ //    both normal and diagnostic modes,
+ // 2) nonstandard template dimensions (64x64 full, 16x16 coarse, count=1),
+ // 3) exact std::lround compositing boundary (bg=11, invA=197, fg=31),
+ // 4) equal-score tie-breaking for identical templates, plain-shape suppression,
+ //    and symmetric shape rectangles.
+ void emojiCustomTemplatesAndBounds(){
+  // 1) Coarse/full mismatch counterexample: opaque blue 10x10 coarse, opaque red 20x20 full.
+  {
+   CustomTemplateSpec spec;
+   spec.text=QByteArrayLiteral("RED");
+   spec.coarse.resize(10*10*4);
+   for(int i=0;i<100;++i){spec.coarse[4*i]=0;spec.coarse[4*i+1]=0;spec.coarse[4*i+2]=255;spec.coarse[4*i+3]=255;}
+   spec.full.resize(20*20*4);
+   for(int i=0;i<400;++i){spec.full[4*i]=255;spec.full[4*i+1]=0;spec.full[4*i+2]=0;spec.full[4*i+3]=255;}
+   const QByteArray blob=buildCustomTemplates(20,10,{spec});
+   EmojiTemplates custom;
+   QVERIFY(custom.load(reinterpret_cast<const uint8_t*>(blob.constData()),blob.size()));
+   QCOMPARE(custom.coarseToFullSlack(),-1);
+   Canvas canvas(80,80,Rgb{255,255,255});
+   canvas.draw(custom,0,QRect(30,30,20,20));
+   const auto normal=findEmoji(canvas.view(),custom);
+   EmojiOptions diag;diag.keepCandidates=true;
+   const auto withDiag=findEmoji(canvas.view(),custom,diag);
+   QCOMPARE(normal.hits.size(),qsizetype(1));
+   QCOMPARE(normal.hits[0].text,QStringLiteral("RED"));
+   QCOMPARE(withDiag.hits.size(),qsizetype(1));
+   QCOMPARE(withDiag.hits[0].text,normal.hits[0].text);
+   QCOMPARE(withDiag.hits[0].rect,normal.hits[0].rect);
+  }
+  // 2) Nonstandard dimensions: side=64, coarseSide=16, count=1 (ink touches all 4 edges).
+  {
+   CustomTemplateSpec spec;
+   spec.text=QByteArrayLiteral("BIG64");
+   spec.coarse.assign(16*16*4,0);
+   spec.full.assign(64*64*4,0);
+   for(int y=0;y<16;++y)for(int x=0;x<16;++x){
+    const int i=(y*16+x)*4;
+    const bool inner=(x>=4&&x<12&&y>=4&&y<12);
+    spec.coarse[i]=inner?40:240;spec.coarse[i+1]=inner?160:180;spec.coarse[i+2]=inner?230:20;spec.coarse[i+3]=255;
+   }
+   for(int y=0;y<64;++y)for(int x=0;x<64;++x){
+    const int i=(y*64+x)*4;
+    const bool inner=(x>=16&&x<48&&y>=16&&y<48);
+    spec.full[i]=inner?40:240;spec.full[i+1]=inner?160:180;spec.full[i+2]=inner?230:20;spec.full[i+3]=255;
+   }
+   const QByteArray blob=buildCustomTemplates(64,16,{spec});
+   EmojiTemplates custom;
+   QVERIFY(custom.load(reinterpret_cast<const uint8_t*>(blob.constData()),blob.size()));
+   Canvas canvas(120,120,Rgb{20,24,30});
+   canvas.draw(custom,0,QRect(28,28,64,64));
+   const auto normal=findEmoji(canvas.view(),custom);
+   EmojiOptions diag;diag.keepCandidates=true;
+   const auto withDiag=findEmoji(canvas.view(),custom,diag);
+   QCOMPARE(normal.hits.size(),qsizetype(1));
+   QCOMPARE(normal.hits[0].text,QStringLiteral("BIG64"));
+   QCOMPARE(withDiag.hits.size(),qsizetype(1));
+   QCOMPARE(withDiag.hits[0].rect,normal.hits[0].rect);
+  }
+  // 3) Exact std::lround boundary: bg=11, alpha=58 (invA=197), fg=31 ->
+  //    exact 31 + lround(197*11/255.0) = 39 (|39-11|=28, NOT ink), whereas
+  //    Q15 gives 40 (|40-11|=29, grey ink) which drops colour share from 1.0 to 0.28.
+  {
+   CustomTemplateSpec spec;
+   spec.text=QByteArrayLiteral("EXACT");
+   spec.coarse.resize(10*10*4);
+   for(int y=0;y<10;++y)for(int x=0;x<10;++x){
+    const int i=y*10+x;
+    const bool red=(y==0||y==9||x==4);
+    spec.coarse[4*i]=red?255:31;spec.coarse[4*i+1]=red?0:31;spec.coarse[4*i+2]=red?0:31;spec.coarse[4*i+3]=red?255:58;
+   }
+   spec.full.resize(20*20*4);
+   for(int y=0;y<20;++y)for(int x=0;x<20;++x){
+    const int i=y*20+x;
+    const bool red=(y<2||y>=18||x==8||x==9);
+    spec.full[4*i]=red?255:31;spec.full[4*i+1]=red?0:31;spec.full[4*i+2]=red?0:31;spec.full[4*i+3]=red?255:58;
+   }
+   const QByteArray blob=buildCustomTemplates(20,10,{spec});
+   EmojiTemplates custom;
+   QVERIFY(custom.load(reinterpret_cast<const uint8_t*>(blob.constData()),blob.size()));
+   Canvas canvas(80,80,Rgb{11,11,11});
+   canvas.draw(custom,0,QRect(30,30,20,20));
+   const auto scan=findEmoji(canvas.view(),custom);
+   QCOMPARE(scan.hits.size(),qsizetype(1));
+   QCOMPARE(scan.hits[0].text,QStringLiteral("EXACT"));
+  }
+  // 4) Equal-score tie-breaking: identical templates, plain-shape suppression,
+  //    and symmetric shape rectangles.
+  {
+   CustomTemplateSpec a;
+   a.text=QByteArrayLiteral("FIRST");a.style=1;
+   a.coarse.resize(10*10*4);a.full.resize(20*20*4);
+   for(int i=0;i<100;++i){a.coarse[4*i]=20;a.coarse[4*i+1]=200;a.coarse[4*i+2]=80;a.coarse[4*i+3]=255;}
+   for(int i=0;i<400;++i){a.full[4*i]=20;a.full[4*i+1]=200;a.full[4*i+2]=80;a.full[4*i+3]=255;}
+   CustomTemplateSpec b=a;
+   b.text=QByteArrayLiteral("SECOND");b.style=2;
+
+   // Two identical emoji: preserves baseline tie-breaking (shortlist=1 selects
+   // descending coarse-pop winner SECOND; shortlist=10 keeps both and native fits
+   // selects smallest index FIRST), identical in normal and diagnostic modes.
+   {
+    const QByteArray blob=buildCustomTemplates(20,10,{a,b});
+    EmojiTemplates custom;
+    QVERIFY(custom.load(reinterpret_cast<const uint8_t*>(blob.constData()),blob.size()));
+    Canvas canvas(80,80,Rgb{255,255,255});
+    canvas.draw(custom,0,QRect(30,30,20,20));
+    for(const int sl:{1,10}){
+     EmojiOptions opt;opt.shortlist=sl;
+     const auto normal=findEmoji(canvas.view(),custom,opt);
+     opt.keepCandidates=true;
+     const auto withDiag=findEmoji(canvas.view(),custom,opt);
+     QCOMPARE(normal.hits.size(),qsizetype(1));
+     QCOMPARE(normal.hits[0].text,sl==1?QStringLiteral("SECOND"):QStringLiteral("FIRST"));
+     QCOMPARE(normal.hits[0].style,sl==1?2:1);
+     QCOMPARE(withDiag.hits.size(),qsizetype(1));
+     QCOMPARE(withDiag.hits[0].text,normal.hits[0].text);
+     QCOMPARE(withDiag.hits[0].rect,normal.hits[0].rect);
+    }
+   }
+   // 5) Colour-share boundary: template with 65/100 coloured ink pixels
+   //    (float 0.649999976f) against a 1.0 query and default colourShare=0.35
+   //    must be excluded (|double(0.65f) - 1.0| > 0.35), while 66/100 is included,
+   //    on both 1-candidate (direct streaming) and 3-candidate (cached laid_) groups.
+   {
+    const auto makeSharePack=[](int colouredCoarse){
+     CustomTemplateSpec spec;
+     spec.text=QByteArrayLiteral("EDGE");
+     spec.coarse.resize(10*10*4);
+     spec.full.resize(20*20*4);
+     for(int y=0;y<10;++y)for(int x=0;x<10;++x){
+      const int idx=y*10+x;
+      const bool col=(idx<colouredCoarse);
+      spec.coarse[4*idx]=col?255:0;spec.coarse[4*idx+1]=0;spec.coarse[4*idx+2]=0;spec.coarse[4*idx+3]=255;
+      for(int dy=0;dy<2;++dy)for(int dx=0;dx<2;++dx){
+       const int fi=((2*y+dy)*20+(2*x+dx))*4;
+       spec.full[fi]=col?255:0;spec.full[fi+1]=0;spec.full[fi+2]=0;spec.full[fi+3]=255;
+      }
+     }
+     return buildCustomTemplates(20,10,{spec});
+    };
+    const auto paintSquare=[](Canvas& cv,int x0,int y0){
+     for(int y=y0;y<y0+20;++y)for(int x=x0;x<x0+20;++x){
+      char* o=cv.rgb.data()+3*(y*cv.width+x);
+      o[0]=char(255);o[1]=0;o[2]=0;
+     }
+    };
+    Canvas oneCand(80,80,Rgb{255,255,255});
+    paintSquare(oneCand,30,30);
+    Canvas threeCands(200,80,Rgb{255,255,255});
+    paintSquare(threeCands,20,30);paintSquare(threeCands,80,30);paintSquare(threeCands,140,30);
+    EmojiOptions loose;loose.distance=0.5;loose.stretchedDistance=0.5;loose.relativeDistance=0.9;
+    {
+     const QByteArray blob65=makeSharePack(65);
+     EmojiTemplates t65;
+     QVERIFY(t65.load(reinterpret_cast<const uint8_t*>(blob65.constData()),blob65.size()));
+     QVERIFY(findEmoji(oneCand.view(),t65,loose).hits.isEmpty());
+     const auto cached65=findEmoji(threeCands.view(),t65,loose);
+     QCOMPARE(cached65.candidates,3);
+     QVERIFY(cached65.hits.isEmpty());
+    }
+    {
+     const QByteArray blob66=makeSharePack(66);
+     EmojiTemplates t66;
+     QVERIFY(t66.load(reinterpret_cast<const uint8_t*>(blob66.constData()),blob66.size()));
+     QCOMPARE(findEmoji(oneCand.view(),t66,loose).hits.size(),qsizetype(1));
+     const auto cached66=findEmoji(threeCands.view(),t66,loose);
+     QCOMPARE(cached66.candidates,3);
+     QCOMPARE(cached66.hits.size(),qsizetype(3));
+    }
+   }
+   // Plain shape as index 0 suppresses the tied emoji at index 1.
+   {
+    CustomTemplateSpec s0=a;s0.shape=true;
+    CustomTemplateSpec e1=b;e1.shape=false;
+    const QByteArray blob=buildCustomTemplates(20,10,{s0,e1});
+    EmojiTemplates custom;
+    QVERIFY(custom.load(reinterpret_cast<const uint8_t*>(blob.constData()),blob.size()));
+    Canvas canvas(80,80,Rgb{255,255,255});
+    canvas.draw(custom,0,QRect(30,30,20,20));
+    QVERIFY(findEmoji(canvas.view(),custom).hits.isEmpty());
+   }
+   // Wide symmetric solid bar where left/center/right 20x20 shapes tie identically:
+   // smallest Box (leftmost x0=20) wins deterministically.
+   {
+    const QByteArray blob=buildCustomTemplates(20,10,{a});
+    EmojiTemplates custom;
+    QVERIFY(custom.load(reinterpret_cast<const uint8_t*>(blob.constData()),blob.size()));
+    Canvas canvas(100,80,Rgb{255,255,255});
+    for(int y=30;y<50;++y)for(int x=20;x<50;++x){
+     char* o=canvas.rgb.data()+3*(y*100+x);
+     o[0]=char(20);o[1]=char(200);o[2]=char(80);
+    }
+    const auto normal=findEmoji(canvas.view(),custom);
+    EmojiOptions diag;diag.keepCandidates=true;
+    const auto withDiag=findEmoji(canvas.view(),custom,diag);
+    QVERIFY(!normal.hits.isEmpty());
+    QCOMPARE(normal.hits[0].rect,QRect(20,30,20,20));
+    QCOMPARE(withDiag.hits.size(),normal.hits.size());
+    for(qsizetype i=0;i<normal.hits.size();++i)QCOMPARE(withDiag.hits[i].rect,normal.hits[i].rect);
+   }
+  }
+ }
+ // Verifies exact parity when multiple candidates share a 4-level laidKey bucket
+ // with distinct actual backgrounds, across both cached laid_ groups (>= 3) and
+ // direct-streaming groups (<= 2), including wide-box reruns.
+ void emojiSameBucketDistinctBackgrounds(){
+  const auto& t=EmojiTemplates::builtIn();
+  const int g0=find(t,QString::fromUtf8("\U0001F602"));
+  const int g1=find(t,QString::fromUtf8("\U0001F525"));
+  const int g2=find(t,QString::fromUtf8("\U0001F680"));
+  const int g3=find(t,QString::fromUtf8("\U0001F389"));
+  const int g4=find(t,QString::fromUtf8("\U0001F44D"));
+  QVERIFY(g0>=0&&g1>=0&&g2>=0&&g3>=0&&g4>=0);
+  Canvas canvas(360,180,Rgb{128,128,128});
+  const auto fillPanel=[&](int x0,int y0,int w,int h,Rgb bg){
+   for(int y=y0;y<y0+h;++y)for(int x=x0;x<x0+w;++x){
+    char* p=canvas.rgb.data()+3*(y*360+x);
+    p[0]=char(bg.r);p[1]=char(bg.g);p[2]=char(bg.b);
+   }
+  };
+  // 3 panels sharing laidKey (60,60,60): (240,240,240), (241,242,243), (243,243,243).
+  fillPanel(10,10,90,70,Rgb{240,240,240});
+  fillPanel(110,10,110,70,Rgb{241,242,243});
+  fillPanel(230,10,110,70,Rgb{243,243,243});
+  canvas.draw(t,g0,QRect(40,32,int(std::lround(20*t.aspect(g0))),20));
+  const int w1=int(std::lround(20*t.aspect(g1))),w2=int(std::lround(20*t.aspect(g2)));
+  canvas.draw(t,g1,QRect(136,32,w1,20));
+  canvas.draw(t,g2,QRect(136+w1+1,32,w2,20));
+  canvas.draw(t,g3,QRect(272,32,int(std::lround(20*t.aspect(g3))),20));
+  // 2 panels comfortably inside laidKey (5,5,5): (21,21,21) with a 40x40 glyph
+  // (area 1600, sorts first as group representative) and (22,22,22) with a
+  // genuinely connected 40x20 glued pair (area ~800, sorts second so pending-box
+  // streaming runs on candidate 2 of a 2-candidate streaming group).
+  fillPanel(10,95,120,76,Rgb{21,21,21});
+  fillPanel(145,95,130,76,Rgb{22,22,22});
+  canvas.draw(t,g4,QRect(44,112,int(std::lround(40*t.aspect(g4))),40));
+  const int w0=int(std::lround(20*t.aspect(g0)));
+  canvas.draw(t,g0,QRect(184,122,w0,20));
+  canvas.draw(t,g1,QRect(184+w0,122,w1,20));
+  for(int y=130;y<134;++y)for(int x=184+w0-2;x<184+w0+2;++x){
+   char* o=canvas.rgb.data()+3*(y*360+x);o[0]=char(245);o[1]=char(190);o[2]=char(40);
+  }
+
+  const auto normal=findEmoji(canvas.view(),t);
+  EmojiOptions diag;diag.keepCandidates=true;
+  const auto withDiag=findEmoji(canvas.view(),t,diag);
+  QVERIFY(!normal.cut);
+  QVERIFY(!withDiag.cut);
+  QVERIFY(normal.candidates<normal.hits.size());
+  QCOMPARE(normal.hits.size(),qsizetype(7));
+  QCOMPARE(withDiag.hits.size(),normal.hits.size());
+  for(qsizetype i=0;i<normal.hits.size();++i){
+   QCOMPARE(withDiag.hits[i].text,normal.hits[i].text);
+   QCOMPARE(withDiag.hits[i].style,normal.hits[i].style);
+   QCOMPARE(withDiag.hits[i].rect,normal.hits[i].rect);
+   QVERIFY(std::abs(withDiag.hits[i].distance-normal.hits[i].distance)<1e-6);
+  }
+
+  // Deterministic S3 regression: prove pending-box matching on candidate 2 of a
+  // 2-candidate streaming group keeps candidate 1's representative background
+  // (bg1=13 vs bg2=14, both comfortably inside laidKey (3,3,3) = [12, 16)).
+  // RIGHT has 28% opaque red and 72% opaque grey (42,42,42):
+  //   - on bg2=14: |42-14|=28 (NOT ink) -> laid colour share = 1.00 (matches)
+  //   - on bg1=13: |42-13|=29 (grey ink) -> laid colour share = 0.28 (filtered out)
+  {
+   CustomTemplateSpec bigSpec;
+   bigSpec.text=QByteArrayLiteral("BIG");
+   bigSpec.coarse.resize(10*10*4);bigSpec.full.resize(20*20*4);
+   for(int i=0;i<100;++i){bigSpec.coarse[4*i]=30;bigSpec.coarse[4*i+1]=200;bigSpec.coarse[4*i+2]=60;bigSpec.coarse[4*i+3]=255;}
+   for(int i=0;i<400;++i){bigSpec.full[4*i]=30;bigSpec.full[4*i+1]=200;bigSpec.full[4*i+2]=60;bigSpec.full[4*i+3]=255;}
+
+   CustomTemplateSpec leftSpec;
+   leftSpec.text=QByteArrayLiteral("LEFT");
+   leftSpec.coarse.resize(10*10*4);leftSpec.full.resize(20*20*4);
+   for(int i=0;i<100;++i){leftSpec.coarse[4*i]=20;leftSpec.coarse[4*i+1]=80;leftSpec.coarse[4*i+2]=240;leftSpec.coarse[4*i+3]=255;}
+   for(int i=0;i<400;++i){leftSpec.full[4*i]=20;leftSpec.full[4*i+1]=80;leftSpec.full[4*i+2]=240;leftSpec.full[4*i+3]=255;}
+
+   CustomTemplateSpec rightSpec;
+   rightSpec.text=QByteArrayLiteral("RIGHT");
+   rightSpec.coarse.resize(10*10*4);rightSpec.full.resize(20*20*4);
+   for(int y=0;y<10;++y)for(int x=0;x<10;++x){
+    const int i=(y*10+x)*4;
+    const bool red=(y==0||y==9||x==0);
+    rightSpec.coarse[i]=red?255:42;rightSpec.coarse[i+1]=red?0:42;rightSpec.coarse[i+2]=red?0:42;rightSpec.coarse[i+3]=255;
+   }
+   for(int y=0;y<20;++y)for(int x=0;x<20;++x){
+    const int i=(y*20+x)*4;
+    const bool red=(y<2||y>=18||x<2);
+    rightSpec.full[i]=red?255:42;rightSpec.full[i+1]=red?0:42;rightSpec.full[i+2]=red?0:42;rightSpec.full[i+3]=255;
+   }
+
+   const QByteArray blob=buildCustomTemplates(20,10,{bigSpec,leftSpec,rightSpec});
+   EmojiTemplates custom;
+   QVERIFY(custom.load(reinterpret_cast<const uint8_t*>(blob.constData()),blob.size()));
+
+   const auto fillRect=[](Canvas& cv,int x0,int y0,int w,int h,Rgb bg){
+    for(int y=y0;y<y0+h;++y)for(int x=x0;x<x0+w;++x){
+     char* p=cv.rgb.data()+3*(y*cv.width+x);p[0]=char(bg.r);p[1]=char(bg.g);p[2]=char(bg.b);
+    }
+   };
+
+   // 1) Glued LEFT+RIGHT alone on bg2=14: 1 wide candidate splits via pending into 2 hits (LEFT + RIGHT).
+   {
+    Canvas aloneCv(120,80,Rgb{14,14,14});
+    aloneCv.draw(custom,1,QRect(40,30,20,20));
+    aloneCv.draw(custom,2,QRect(60,30,20,20));
+    const auto alone=findEmoji(aloneCv.view(),custom);
+    QCOMPARE(alone.candidates,1);
+    QCOMPARE(alone.hits.size(),qsizetype(2));
+    QCOMPARE(alone.hits[0].text,QStringLiteral("LEFT"));
+    QCOMPARE(alone.hits[1].text,QStringLiteral("RIGHT"));
+   }
+
+   // 2) Two-candidate streaming group in bucket (3,3,3):
+   //    candidate 0 = 48x48 BIG on bg1=13 (area 2304, sorts first -> representative bg=13),
+   //    candidate 1 = 40x20 LEFT+RIGHT on bg2=14 (area 800, sorts second -> pending split MUST keep repBg=13).
+   //    Reverting representative-bg propagation would match RIGHT (3 hits instead of 2).
+   {
+    Canvas streamCv(260,120,Rgb{128,128,128});
+    fillRect(streamCv,10,10,110,100,Rgb{13,13,13});
+    fillRect(streamCv,135,10,115,100,Rgb{14,14,14});
+    streamCv.draw(custom,0,QRect(40,36,48,48));
+    streamCv.draw(custom,1,QRect(172,50,20,20));
+    streamCv.draw(custom,2,QRect(192,50,20,20));
+    const auto streamRes=findEmoji(streamCv.view(),custom);
+    EmojiOptions diagOpt;diagOpt.keepCandidates=true;
+    const auto streamDiag=findEmoji(streamCv.view(),custom,diagOpt);
+    QCOMPARE(streamRes.candidates,2);
+    QCOMPARE(streamRes.hits.size(),qsizetype(2));
+    QCOMPARE(streamRes.hits[0].text,QStringLiteral("BIG"));
+    QCOMPARE(streamRes.hits[1].text,QStringLiteral("LEFT"));
+    QCOMPARE(streamDiag.hits.size(),streamRes.hits.size());
+    for(qsizetype i=0;i<streamRes.hits.size();++i)QCOMPARE(streamDiag.hits[i].text,streamRes.hits[i].text);
+   }
+
+   // 3) Three-candidate cached laid_ group in the same bucket (3,3,3) produces the exact same outcome
+   //    for the glued pair on bg2=14 (BIG, BIG, LEFT — RIGHT excluded under repBg=13).
+   {
+    Canvas cachedCv(380,120,Rgb{128,128,128});
+    fillRect(cachedCv,10,10,110,100,Rgb{13,13,13});
+    fillRect(cachedCv,130,10,110,100,Rgb{13,13,13});
+    fillRect(cachedCv,250,10,120,100,Rgb{14,14,14});
+    cachedCv.draw(custom,0,QRect(40,36,48,48));
+    cachedCv.draw(custom,0,QRect(160,36,48,48));
+    cachedCv.draw(custom,1,QRect(290,50,20,20));
+    cachedCv.draw(custom,2,QRect(310,50,20,20));
+    const auto cachedRes=findEmoji(cachedCv.view(),custom);
+    QCOMPARE(cachedRes.candidates,3);
+    QCOMPARE(cachedRes.hits.size(),qsizetype(3));
+    QCOMPARE(cachedRes.hits[0].text,QStringLiteral("BIG"));
+    QCOMPARE(cachedRes.hits[1].text,QStringLiteral("BIG"));
+    QCOMPARE(cachedRes.hits[2].text,QStringLiteral("LEFT"));
+   }
+  }
  }
  // An emoji goes where the line reads past it: between two words of a
  // right-to-left line in their logical order, after the one word of a

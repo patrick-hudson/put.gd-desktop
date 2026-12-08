@@ -28,7 +28,13 @@ const EmojiTemplates& EmojiTemplates::builtIn(){
  static const EmojiTemplates templates=[]{
   EmojiTemplates loaded;
   if(!loaded.load(putgd_emoji_templates,putgd_emoji_templates_end-putgd_emoji_templates))loaded={};
-  else loaded.mapped_=true;
+  else{
+   loaded.mapped_=true;
+   // Built-in templates.bin is generated with 2x2 area-averaged coarse planes
+   // (proven worst-case 4*coarseSum - fullSum <= 3042; enforced by test_ocr_logic
+   // so we never fault in the 13 MB full-pixel pages on jobs without emoji).
+   loaded.coarseToFullSlack_=3600;
+  }
   return loaded;
  }();
  return templates;
