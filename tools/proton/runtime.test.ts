@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { MemberRole, NodeType, RevisionState, NodeWithSameNameExistsValidationError, RateLimitedError, ServerError, ValidationError, type NodeEntity } from '@protontech/drive-sdk';
-import { checkName, createFolder, destinationFolder, readDestination, inspectAccount, keychainFailure, sessionUnread, sharePasswordTarget, stat, upload, share, serviceFailure, transferHost, REREAD_PAUSES_MS } from './runtime';
+import { beginRequest, checkName, createFolder, destinationFolder, readDestination, inspectAccount, keychainFailure, sessionUnread, sharePasswordTarget, stat, upload, share, serviceFailure, transferHost, REREAD_PAUSES_MS } from './runtime';
 import { ProtocolError, makeReceipt, type JsonObject } from './protocol';
 import { LINK_AHEAD_MS, LinkAhead, LinkOpenPGP, SLOW_ANSWER_MS, SharedAccountReads, fastestConnectionFetch, keepUserDataAcrossRefresh, keychain, linkPasswordAhead, linkPreparation, saveToKeychain } from './account';
 import { initSharingModule } from '@protontech/drive-sdk/internal/sharing';
@@ -1399,6 +1399,99 @@ test('a file this process just uploaded is read again until the service shows it
         expect((await share(run.stub.ctx, other)).status).not.toBe('shared');
         expect(run.fileReads()).toBe(1);
     } finally { REREAD_PAUSES_MS.splice(0, REREAD_PAUSES_MS.length, ...pauses); await rm(directory, { recursive: true, force: true }); }
+});
+// A file uploaded with `linkFollows`, and the share request that makes its link. `earlyReads` of
+// the file answer as the service does just after an upload; `batchFailures` batched reads fail.
+async function linkAfterUpload(options: { linkFollows?: boolean; earlyReads?: number; batchFailures?: number } = {}) {
+    const directory = await mkdtemp(join(tmpdir(), 'putgd-read-ahead-'));
+    const path = join(directory, 'synthetic.bin'), data = Buffer.alloc(32, 112);
+    await writeFile(path, data, { mode: 0o600 });
+    const sha256 = createHash('sha256').update(data).digest('hex');
+    const stub = sharingContext();
+    const sdk = stub.ctx.sdk as any, whole = sdk.getNode, batch = sdk.iterateNodes;
+    let fileReads = 0, failures = options.batchFailures ?? 0;
+    const signals: AbortSignal[] = [];
+    // The batched reads of the file (not the upload's own read of its folder), by their cancellation.
+    sdk.iterateNodes = async function* (uids: string[], signal: AbortSignal) {
+        if (uids.includes('file-node')) signals.push(signal);
+        if (failures > 0 && uids.includes('file-node')) { --failures; throw new ServerError('synthetic-private-provider-detail'); }
+        yield* batch.call(sdk, uids);
+    };
+    sdk.getNode = async (uid: string) => {
+        const node = await whole(uid);
+        if (uid === 'folder') return node;
+        const bare = { uid: node.activeRevision.uid, state: node.activeRevision.state, contentAuthor: node.activeRevision.contentAuthor };
+        if (++fileReads <= (options.earlyReads ?? 0)) return { ...node, activeRevision: bare };
+        return { ...node, activeRevision: { ...bare, claimedSize: data.length, claimedAdditionalMetadata: { putgd: { publicationId: 'publication', sha256 } } } };
+    };
+    sdk.iterateFolderChildrenNodeUids = async function* () {};
+    sdk.getFileUploader = async () => ({ uploadFromStream: async (stream: ReadableStream) => {
+        const reader = stream.getReader(); while (!(await reader.read()).done) {}
+        return { completion: async () => ({ nodeUid: 'file-node', nodeRevisionUid: 'file-revision' }) };
+    } });
+    try {
+        const uploaded = await upload(stub.ctx, { ...statRequest(), method: 'upload', condition: 'absent', linkFollows: options.linkFollows ?? true,
+            artifact: { path, bytes: data.length, mime: 'application/octet-stream', sha256 } });
+        expect(uploaded.status).toBe('uploaded');
+        return { stub, request: { ...stub.request, receipt: uploaded.receipt }, fileReads: () => fileReads, signals };
+    } finally { await rm(directory, { recursive: true, force: true }); }
+}
+test('a link that follows an upload starts its first read when the upload completes, and the share makes no second one', async () => {
+    const ahead = await linkAfterUpload();
+    await settle(5);
+    // Read before the share request arrives.
+    expect(ahead.fileReads()).toBe(1);
+    const shared = await share(ahead.stub.ctx, ahead.request);
+    expect(shared.status).toBe('shared'); expect(shared.receipt.directUrl).toContain('#capability');
+    expect(ahead.fileReads()).toBe(2); expect(ahead.stub.mutations()).toBe(1);
+    // The read ahead was on its own cancellation, which nothing ended.
+    expect(ahead.signals.length).toBe(2); expect(ahead.signals[0]).not.toBe(ahead.signals[1]); expect(ahead.signals[0].aborted).toBe(false);
+    // Today's path, with no link following the upload: the same answer, both reads made by the share.
+    const plain = await linkAfterUpload({ linkFollows: false });
+    await settle(5);
+    expect(plain.fileReads()).toBe(0);
+    const today = await share(plain.stub.ctx, plain.request);
+    expect(plain.fileReads()).toBe(2);
+    expect(shared).toEqual(today);
+});
+test('a request between the upload and its share drops the read started ahead, and the share reads for itself', async () => {
+    for (const between of ['stat', 'checkName', 'upload', 'warm']) {
+        const ahead = await linkAfterUpload();
+        beginRequest(ahead.stub.ctx, between);
+        expect(ahead.signals[0].aborted).toBe(true);
+        expect(ahead.stub.calls.map(call => call.method)).toContain('link-unused');
+        const before = ahead.fileReads(), batches = ahead.signals.length;
+        const shared = await share(ahead.stub.ctx, ahead.request);
+        expect(shared.status).toBe('shared');
+        // No longer just uploaded here: one read before the link and one after, both its own.
+        expect(ahead.fileReads() - before).toBe(2); expect(ahead.signals.length - batches).toBe(2);
+    }
+    // The share itself keeps it.
+    const kept = await linkAfterUpload();
+    beginRequest(kept.stub.ctx, 'share');
+    expect(kept.signals[0].aborted).toBe(false);
+    expect((await share(kept.stub.ctx, kept.request)).status).toBe('shared'); expect(kept.fileReads()).toBe(2);
+    // A share of another receipt does not take it, and ends it.
+    const other = await linkAfterUpload();
+    const another = { ...other.request, receipt: { ...other.request.receipt, publicationId: 'another-publication' } };
+    await share(other.stub.ctx, another);
+    expect(other.signals[0].aborted).toBe(true); expect(other.signals.length).toBe(2);
+});
+test('an early answer to the read started ahead is read again, and a failed one is made again by the share', async () => {
+    const pauses = [...REREAD_PAUSES_MS];
+    REREAD_PAUSES_MS.fill(1);
+    try {
+        const early = await linkAfterUpload({ earlyReads: 1 });
+        const shared = await share(early.stub.ctx, early.request);
+        expect(shared.status).toBe('shared');
+        // The early read ahead, the read again after a pause, and the read after the link.
+        expect(early.fileReads()).toBe(3); expect(early.signals.length).toBe(3); expect(early.stub.mutations()).toBe(1);
+        const failed = await linkAfterUpload({ batchFailures: 1 });
+        const result = await share(failed.stub.ctx, failed.request);
+        expect(result.status).toBe('shared'); expect(result.error).toEqual({});
+        // The failed read ahead, then the share's own read before the link and the one after it.
+        expect(failed.signals.length).toBe(3); expect(failed.fileReads()).toBe(2);
+    } finally { REREAD_PAUSES_MS.splice(0, REREAD_PAUSES_MS.length, ...pauses); }
 });
 test('a keychain exchange the service refused is made again before the refusal is believed (#1418)', async () => {
     const pauses = [1, 1, 1];

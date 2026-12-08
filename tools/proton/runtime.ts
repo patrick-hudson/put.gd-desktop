@@ -70,22 +70,22 @@ export async function accountRoot(ctx: Context, request: JsonObject, configuredR
 }
 // One batched read from the service, never from this request's cache (see `fresh`).
 // A node the service does not return is absent from the result.
-async function readNodes(ctx: Context, uids: string[]): Promise<Map<string, NodeEntity>> {
+async function readNodes(ctx: Context, uids: string[], signal: AbortSignal = controller.signal): Promise<Map<string, NodeEntity>> {
     const nodes = new Map<string, NodeEntity>();
     await ctx.fresh(async () => {
-        for await (const node of ctx.sdk.iterateNodes([...new Set(uids)], controller.signal))
+        for await (const node of ctx.sdk.iterateNodes([...new Set(uids)], signal))
             if (!('missingUid' in node)) nodes.set(node.uid, node);
     });
     return nodes;
 }
 // The configured folder, checked against the account, with any `further` nodes: one
 // batch for all of them instead of a request each.
-export async function readDestination(ctx: Context, request: JsonObject, further: string[] = []) {
+export async function readDestination(ctx: Context, request: JsonObject, further: string[] = [], signal: AbortSignal = controller.signal) {
     if (!ctx.auth.isLoggedIn()) throw new ProtocolError('authentication_required');
     const { accountRootUid, folderUid } = configured(request);
     ctx.warm();
     let nodes = new Map<string, NodeEntity>(), failed: unknown;
-    try { nodes = await readNodes(ctx, [accountRootUid, folderUid, ...further]); }
+    try { nodes = await readNodes(ctx, [accountRootUid, folderUid, ...further], signal); }
     catch (error) { failed = error; }
     // The service names My files, not the configured UID: another root is another account.
     const root = await accountRoot(ctx, request);
@@ -148,21 +148,23 @@ export async function checkName(ctx: Context, request: JsonObject) {
 }
 // One read of the file a receipt names. `early` marks an answer the service gave without an error
 // that may only predate the upload: the file not returned at all, or returned with its own
-// revision and none of that revision's metadata (`revisionWithoutMetadata`).
-async function readFile(ctx: Context, request: JsonObject): Promise<{ checked: JsonObject; early: boolean }> {
+// revision and none of that revision's metadata (`revisionWithoutMetadata`). `failed` marks a
+// read that ended in an error.
+type FileRead = { checked: JsonObject; early: boolean; failed?: boolean };
+async function readFile(ctx: Context, request: JsonObject, signal: AbortSignal = controller.signal): Promise<FileRead> {
     const proof = receipt(request), ref = proof.objectReference;
     try {
-        const node = (await readDestination(ctx, request, [ref.nodeUid])).nodes.get(ref.nodeUid);
+        const node = (await readDestination(ctx, request, [ref.nodeUid], signal)).nodes.get(ref.nodeUid);
         if (!node) {
             // An unanswered lookup is not absence. Only a complete folder list proves missing here.
-            for await (const uid of ctx.sdk.iterateFolderChildrenNodeUids(ref.folderUid, undefined, controller.signal))
+            for await (const uid of ctx.sdk.iterateFolderChildrenNodeUids(ref.folderUid, undefined, signal))
                 if (uid === ref.nodeUid) return { checked: status('unknown'), early: true };
             return { checked: status('missing'), early: true };
         }
         const ownership = classifyNode(node, ref, proof.publicationId);
         return { checked: status(ownership, ownership === 'own' ? { receipt: proof } : {}),
             early: ownership === 'unknown' || (ownership === 'foreign' && revisionWithoutMetadata(node, ref)) };
-    } catch (error) { return { checked: status('unknown', { error: serviceFailure(error, 'operation_unknown', ctx.auth.isLoggedIn()) }), early: false }; }
+    } catch (error) { return { checked: status('unknown', { error: serviceFailure(error, 'operation_unknown', ctx.auth.isLoggedIn()) }), early: false, failed: true }; }
 }
 export async function stat(ctx: Context, request: JsonObject) { return (await readFile(ctx, request)).checked; }
 async function reconcile(ctx: Context, request: JsonObject) {
@@ -198,11 +200,32 @@ const API_HOST = 'drive-api.proton.me';
 // another revision, name, folder or trash is believed at once. A file that stays unread gets no
 // link and is reported `unknown`, which the application inspects again on Retry, never
 // `changed`, which says the file was replaced and ends the link step.
-let uploadedHere: { key: string; nodeUid: string; revisionUid: string; publicationId: string; at: number } | undefined;
+//
+// When a link follows the upload, the read a share begins with is started as soon as the upload
+// completes (`readAhead`), on its own cancellation: the application's own work between the
+// upload's answer and the share request then overlaps it. Only the share that link is made by
+// takes it, for that very receipt; any other request drops it, as it drops `uploadedHere`. A
+// read that ended in an error is not taken: the share reads for itself.
+type ReadAhead = { reference: string; read: Promise<FileRead>; stop: AbortController };
+let uploadedHere: { key: string; nodeUid: string; revisionUid: string; publicationId: string; at: number; ahead?: ReadAhead } | undefined;
 export const REREAD_PAUSES_MS = [250, 500, 1000, 2000, 4000];
 const JUST_UPLOADED_MS = 30000;
-async function ownershipAfterUpload(ctx: Context, request: JsonObject, justUploaded: boolean) {
-    let { checked, early } = await readFile(ctx, request);
+function readAhead(ctx: Context, request: JsonObject): ReadAhead | undefined {
+    try {
+        const stop = new AbortController(), reference = JSON.stringify(receipt(request).objectReference);
+        const read = readFile(ctx, request, stop.signal);
+        read.catch(() => {});
+        return { reference, read, stop };
+    } catch { return undefined; }
+}
+function dropReadAhead(): void {
+    uploadedHere?.ahead?.stop.abort();
+    if (uploadedHere) uploadedHere.ahead = undefined;
+}
+async function ownershipAfterUpload(ctx: Context, request: JsonObject, justUploaded: boolean, started?: Promise<FileRead>) {
+    let first = started ? await started.catch(() => undefined) : undefined;
+    if (!first || first.failed) first = await readFile(ctx, request);
+    let { checked, early } = first;
     if (!justUploaded) return checked;
     for (const pause of REREAD_PAUSES_MS) {
         if (!early || controller.signal.aborted) break;
@@ -276,8 +299,10 @@ export async function upload(ctx: Context, request: JsonObject): Promise<JsonObj
             const pending = await uploader.uploadFromStream(stream, [], bytes => uploadProgress?.report(bytes));
             const completed = await pending.completion();
             const made = makeReceipt(request, completed.nodeUid, completed.nodeRevisionUid);
+            dropReadAhead();
             uploadedHere = { key: destinationKey(request), nodeUid: completed.nodeUid, revisionUid: completed.nodeRevisionUid,
-                publicationId: request.publicationId, at: performance.now() };
+                publicationId: request.publicationId, at: performance.now(),
+                ahead: request.linkFollows === true ? readAhead(ctx, { ...request, method: 'share', receipt: made }) : undefined };
             const usedHost = transferHost(sentTo);
             return status('uploaded', { receipt: made, ...(usedHost ? { transferHost: usedHost } : {}) });
         } catch (error) {
@@ -302,7 +327,12 @@ export async function share(ctx: Context, request: JsonObject) {
     const here = uploadedHere, ref = proof.objectReference;
     const justUploaded = options.action === 'create' && !!here && here.key === destinationKey(request) && here.nodeUid === ref.nodeUid &&
         here.revisionUid === ref.revisionUid && here.publicationId === proof.publicationId && performance.now() - here.at < JUST_UPLOADED_MS;
-    const checked = await ownershipAfterUpload(ctx, request, justUploaded);
+    // The read started when the upload completed serves this link only, for this very receipt.
+    const ahead = here?.ahead;
+    if (here) here.ahead = undefined;
+    const started = justUploaded && ahead?.reference === JSON.stringify(ref) ? ahead.read : undefined;
+    if (!started) ahead?.stop.abort();
+    const checked = await ownershipAfterUpload(ctx, request, justUploaded, started);
     if (checked.status !== 'own') return { ...shareOutcome(proof, options.action, '', checked.status), error: checked.error };
     let customPassword: string | undefined;
     if (options.action === 'create' && passwordReference) {
@@ -412,6 +442,12 @@ async function* requestLines(): AsyncGenerator<Buffer> {
         }
     }
 }
+// What an upload prepared (its link's password, the read the link starts with) serves the
+// share that follows it, and nothing else: any other request ends it.
+export function beginRequest(ctx: Pick<Context, 'linkUnused'>, method: string): void {
+    if (method === 'share') return;
+    ctx.linkUnused(); dropReadAhead(); uploadedHere = undefined;
+}
 async function run(request: JsonObject): Promise<JsonObject> {
     if (request.method === 'remove') throw new ProtocolError('unsupported_safe_removal');
     if (request.method === 'storeSharePassword') {
@@ -442,8 +478,7 @@ async function run(request: JsonObject): Promise<JsonObject> {
     }
     if (request.method === 'warm' && !sessions) throw new ProtocolError('unsupported_request');
     const ctx = await context(request);
-    // What an upload prepared serves the link that follows it, and nothing else.
-    if (request.method !== 'share') { ctx.linkUnused(); uploadedHere = undefined; }
+    beginRequest(ctx, request.method);
     // A session started ahead of its first request signs in, opens its connections and reads
     // the account. It changes nothing, and the requests after it still make their own reads.
     if (request.method === 'warm') {

@@ -4,12 +4,15 @@ import { NullCache, type EntityResult } from '@protontech/drive-sdk/cache';
 // for node metadata. Nothing is written to disk or outlives the process.
 export class RequestCache<T> extends NullCache<T> {
     private readonly entries = new Map<string, { value: T; tags: readonly string[] }>();
-    private answering = true;
+    // Fresh reads under way. Reads can overlap (one started ahead of a request, and the
+    // request's own), so the cache answers again only when the last of them has ended.
+    private freshReads = 0;
+    private get answering(): boolean { return this.freshReads === 0; }
     // Runs a read the cache must not answer: every lookup misses meanwhile, so the SDK
     // fetches from the service. What it fetched is stored and answers later lookups.
     async fresh<R>(read: () => Promise<R>): Promise<R> {
-        this.answering = false;
-        try { return await read(); } finally { this.answering = true; }
+        ++this.freshReads;
+        try { return await read(); } finally { --this.freshReads; }
     }
     override async clear(): Promise<void> { this.entries.clear(); }
     override async setEntity(key: string, value: T, tags: string[] = []): Promise<void> {

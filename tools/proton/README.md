@@ -72,7 +72,11 @@ for more than ten seconds after its preparation, and a preparation that failed
 are computed in line, as before. A preparation ends with the request after the
 upload, whatever that request is, and nothing of it is stored. The link itself
 is then four requests in sequence: the ownership read, the share, the link and
-the second ownership read.
+the second ownership read. The first of them starts when the upload completes,
+on its own cancellation, so the application's work between the upload's answer
+and the share request overlaps it; only the share of that very receipt takes it,
+any other request drops it, and a read that ended in an error is made again by
+the share.
 
 An upload's answer names the storage host its blocks went to (`transferHost`),
 and an upload request may name one (`transferHostHint`). The application keeps
@@ -114,7 +118,8 @@ wins, and again there when its stream on the winner fails; a cancelled one
 ends its streams at once. File blocks go to Proton's storage hosts through the
 ordinary client as before. An idle kept connection is pinged every 20 seconds.
 
-Sharing reads the file before and after the link is made. For a file this
+Sharing reads the file before and after the link is made; after an upload whose
+link follows, the read before it was started when the upload completed. For a file this
 process uploaded within the last thirty seconds, a read that may predate the
 upload is made again before it is believed: one the service answered without
 an error and that either did not return the file (the pinned SDK also leaves
@@ -237,7 +242,7 @@ and one for node metadata. Neither is written to disk or outlives the process.
 The helper's own destination and ownership checks never read the metadata
 cache: each one is a batched service read of the account root, the configured
 folder and, for stat and sharing, the file, during which the cache answers
-nothing. The SDK reuses what that read returned for its own parent and key
+nothing; when two such reads overlap, it answers again only after the last ends. The SDK reuses what that read returned for its own parent and key
 lookups, which were a request each before. Sharing still reads the file from
 the service before and after the mutation. The user and address keys load
 beside the first Drive read, and a new link's SRP modulus beside the share's

@@ -47,3 +47,23 @@ test('a fresh read is never answered from the cache, and what it stored answers 
     await expect(cache.fresh(async () => { throw new Error('synthetic'); })).rejects.toThrow('synthetic');
     expect(await cache.getEntity('node')).toBe('after');
 });
+test('overlapping fresh reads keep the cache from answering until the last of them ends', async () => {
+    const cache = new RequestCache<string>();
+    await cache.setEntity('node', 'before');
+    let endFirst!: () => void, endSecond!: () => void;
+    const first = cache.fresh(() => new Promise<void>(resolve => { endFirst = resolve; }));
+    const second = cache.fresh(() => new Promise<void>(resolve => { endSecond = resolve; }));
+    endFirst(); await first;
+    // The second read is still under way: it must not be answered from the cache.
+    await expect(cache.getEntity('node')).rejects.toThrow();
+    for await (const entry of cache.iterateEntities(['node'])) expect(entry.ok).toBe(false);
+    endSecond(); await second;
+    expect(await cache.getEntity('node')).toBe('before');
+    // A failed read ends its count too.
+    const failing = cache.fresh(async () => { throw new Error('synthetic'); });
+    const third = cache.fresh(() => new Promise<void>(resolve => { endSecond = resolve; }));
+    await expect(failing).rejects.toThrow('synthetic');
+    await expect(cache.getEntity('node')).rejects.toThrow();
+    endSecond(); await third;
+    expect(await cache.getEntity('node')).toBe('before');
+});
