@@ -7491,3 +7491,10 @@ context = "Capture output exceptions: accessible name of an exception's Remove b
 [settings.settings_window.custom_uploader_default]
 text = "Custom uploader"
 context = "Destinations: the name a new custom uploader destination gets."
+
+[settings.settings_window.exceptions_count]
+one = "%{count} exception"
+other = "%{count} exceptions"
+count = "count"
+params = {count = "int"}
+context = "Capture output: how many actions use their own output, on the exceptions disclosure."
