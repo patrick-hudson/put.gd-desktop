@@ -613,19 +613,28 @@ private slots:
  // A destination that can never encrypt (Proton Drive) gets it when the action is invoked, during the
  // capture; an upload that asks for encryption gets none at all.
  void warmUpWithTheTextCheckWaitsOnlyWhereEncryptCanStillBeTurnedOn_data() {
-  QTest::addColumn<bool>("encryptable");QTest::addColumn<bool>("encrypt");QTest::addColumn<int>("atInvoke");QTest::addColumn<int>("atEnqueue");
-  QTest::newRow("destination that cannot encrypt")<<false<<false<<1<<1;
-  QTest::newRow("destination that can encrypt")<<true<<false<<0<<1;
-  QTest::newRow("upload that asks for encryption")<<true<<true<<0<<0;
+  QTest::addColumn<bool>("encryptable");QTest::addColumn<bool>("encrypt");QTest::addColumn<QString>("check");QTest::addColumn<QString>("publication");
+  QTest::addColumn<bool>("profileEncrypt");QTest::addColumn<int>("atInvoke");QTest::addColumn<int>("atEnqueue");
+  QTest::newRow("destination that cannot encrypt")<<false<<false<<"passed"<<"default"<<false<<1<<1;
+  QTest::newRow("destination that can encrypt")<<true<<false<<"passed"<<"default"<<false<<0<<1;
+  QTest::newRow("upload that asks for encryption")<<true<<true<<"passed"<<"default"<<false<<0<<0;
+  // Its encrypt check hasn't passed: passing it is a way to turn Encrypt on from the editor.
+  QTest::newRow("encrypt check not passed")<<true<<false<<"untested"<<"default"<<false<<0<<1;
+  // A private upload has no link to encrypt: the editor refuses On.
+  QTest::newRow("private upload")<<true<<false<<"passed"<<"private"<<false<<1<<1;
+  // The destination encrypts by default: nothing is reached before the upload is encrypted.
+  QTest::newRow("profile with encryption on")<<true<<false<<"passed"<<"default"<<true<<0<<0;
  }
  void warmUpWithTheTextCheckWaitsOnlyWhereEncryptCanStillBeTurnedOn() {
-  QFETCH(bool,encryptable);QFETCH(bool,encrypt);QFETCH(int,atInvoke);QFETCH(int,atEnqueue);
+  QFETCH(bool,encryptable);QFETCH(bool,encrypt);QFETCH(QString,check);QFETCH(QString,publication);QFETCH(bool,profileEncrypt);QFETCH(int,atInvoke);QFETCH(int,atEnqueue);
   QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();provider->encryptable=encryptable;registry.add("opaque",provider);
   SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});
   auto doc=configuration(d.path());auto preferences=doc["preferences"].toObject();preferences["sensitiveTextCheck"]=QJsonObject{{"enabled",true},{"categories",QJsonArray{"card","key"}}};doc["preferences"]=preferences;
+  auto actions=doc["actions"].toObject();auto clipboard=actions["clipboard"].toObject();clipboard["publicationMode"]=publication;actions["clipboard"]=clipboard;doc["actions"]=actions;
+  if(profileEncrypt){auto profiles=doc["profiles"].toArray();auto profile=profiles[0].toObject();profile["encrypt"]=QJsonObject{{"mode","on"}};profiles[0]=profile;doc["profiles"]=profiles;}
   QVERIFY(settings.save(doc,{}));
   Source source;source.payload=textPayload();source.defer=true;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
-  operations.setEncryptHooks([](const QString&,const QJsonObject&){return QJsonObject{{"state","passed"}};},[](const QString&,const QJsonObject&){return QString();});
+  operations.setEncryptHooks([check](const QString&,const QJsonObject&){return QJsonObject{{"state",check}};},[](const QString&,const QJsonObject&){return QString();});
   operations.invoke("clipboard",[&](Error e,QJsonObject){QVERIFY2(!e,qPrintable(e.message));},encrypt?QJsonObject{{"encrypt",true}}:QJsonObject{});
   // The content is still being read: only the invocation has happened.
   PUTGD_TRY_COMPARE(source.acquisitions.size(),1);
