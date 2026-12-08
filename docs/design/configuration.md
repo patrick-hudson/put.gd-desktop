@@ -605,6 +605,12 @@ such as an image host (`acceptedTypes` in its capabilities,
   Destinations removes the link with it.
 - Without the key (**Don't upload**, the default), nothing follows: a request holding anything
   the destination refuses doesn't start. A new destination is never linked for the user.
+- Only a destination that takes only some file types follows its link (#2465), as only its
+  Settings page shows the **Other uploads** card. A link stored on any other destination, by
+  hand or through the settings API, is kept but does nothing: encrypted uploads and albums stay
+  with that destination, and nothing reports the link. So does the link of a custom uploader
+  switched from **Images only** to any file. Every path that follows the link asks
+  `FileUploads::otherUploads`, which applies this rule.
 
 ## Destination checks
 
