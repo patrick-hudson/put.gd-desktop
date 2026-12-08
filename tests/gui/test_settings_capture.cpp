@@ -224,10 +224,10 @@ private slots:
  void hotkeyRowsAreInlineOnTheFirstViewOfTheirPage(){
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
   CredentialStore secrets;UiSessionFixture fixture(service,secrets);QSignalSpy status(&fixture.session,&UiSession::statusChanged);MainWindow window(fixture.session);window.resize(1440,880);window.navigate("settings");window.show();
-  QVERIFY(QTest::qWaitForWindowExposed(&window));auto* settings=window.settings();QCOMPARE(settings->currentPage(),QString("General"));
+  QVERIFY(putgd::test::waitForWindowExposed(&window));auto* settings=window.settings();QCOMPARE(settings->currentPage(),QString("General"));
   // The opening snapshot lands while General is shown, as it does long before anyone opens Hotkeys;
   // after it nothing refreshes the editor, so only the page's own layout can place its rows.
-  PUTGD_TRY_VERIFY(status.count()>0);QTest::qWait(200);const auto refreshes=status.count();
+  PUTGD_TRY_VERIFY(status.count()>0);putgd::test::settle(200);const auto refreshes=status.count();
   auto* editor=settings->shortcutEditor();QVERIFY(editor);QVERIFY(!editor->isVisible());
   QList<QWidget*> rows;for(auto* row:editor->findChildren<QWidget*>())if(row->property("preferenceRow").toBool()&&row->objectName().startsWith("shortcutRow"))rows<<row;
   QVERIFY(rows.size()>=6);
@@ -238,7 +238,7 @@ private slots:
   auto* rail=window.findChild<QListWidget*>("settingsNavigation");QVERIFY(rail);int hotkeys=-1;for(int i=0;i<rail->count();++i)if(rail->item(i)->text()=="Hotkeys")hotkeys=i;QVERIFY(hotkeys>=0);
   rail->setCurrentRow(hotkeys);
   PUTGD_TRY_VERIFY(editor->isVisible()&&firstPaint.stacked.size()>=3);
-  QTest::qWait(100);
+  putgd::test::settle(100);
   for(auto it=firstPaint.stacked.cbegin();it!=firstPaint.stacked.cend();++it)QVERIFY2(!it.value(),qPrintable(it.key()->objectName()+" painted stacked first"));
   for(auto* row:std::as_const(rows)){
    QVERIFY2(row->width()>400,qPrintable(row->objectName()+" is "+QString::number(row->width())+" px"));
@@ -250,7 +250,7 @@ private slots:
  }
  // A row too narrow for its caption beside its key stacks them, and goes back side by side once wide again.
  void hotkeyRowsStackWhenNarrowAndUnstackWhenWide(){
-  ShortcutEditor editor;editor.resize(900,800);editor.show();QVERIFY(QTest::qWaitForWindowExposed(&editor));
+  ShortcutEditor editor;editor.resize(900,800);editor.show();QVERIFY(putgd::test::waitForWindowExposed(&editor));
   auto* row=editor.findChild<QWidget*>("shortcutRowRegion");QVERIFY(row);auto* line=qobject_cast<QBoxLayout*>(row->layout()->itemAt(0)->layout());QVERIFY(line);
   PUTGD_TRY_VERIFY(row->width()>400);QVERIFY(!row->property("stacked").toBool());QCOMPARE(line->direction(),QBoxLayout::LeftToRight);
   editor.resize(300,800);
