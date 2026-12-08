@@ -90,10 +90,22 @@ private:
  void finish(QJsonObject result,bool terminal){
   // Only the child event-loop owner joins the module's original SDK worker.
   {std::lock_guard lock(progressMutex_);progressClosed_=true;}
-  module_.reset();deadline_.stop();heartbeat_.stop();progressTimer_.stop();
+  // A kept call leaves the module, its SDK and the driver's client in place for the next one.
+  if(!(terminal&&keep_&&!failed_&&driver_))module_.reset();
+  deadline_.stop();heartbeat_.stop();progressTimer_.stop();
   if(failed_){control_.stop();app_.exit(3);return;}
   if(terminal){flushTraces();if(failed_)return;flushProgress(true);if(failed_)return;terminal_=true;auto object=envelope();object["kind"]="result";object["data"]=result;if(control_.send("checkpoint",object).isEmpty()){fail();return;}deadline_.start(10000);return;}
   QTimer::singleShot(0,&app_,[this]{app_.exit(0);});
+ }
+ // After a kept call's acknowledged result: every per-call value starts again, and the resident hears
+ // that this worker is ready for its next activation.
+ void becomeIdle(){
+  active_=terminal_=keep_=false;
+  {std::lock_guard lock(progressMutex_);progressClosed_=false;latestProgress_.reset();traces_.clear();droppedTraces_=0;}
+  progressInFlight_.clear();pendingKind_.clear();pendingRpc_.clear();
+  {std::lock_guard lock(exchangeMutex_);pending_.reset();rpc_=0;}
+  cancellation_=std::make_shared<std::atomic_bool>(false);extraLanes_=std::make_shared<std::atomic_int>(0);
+  if(control_.send("idle",envelope()).isEmpty())fail();
  }
  void stopPrepared(){
   if(cleaning_)return;
@@ -139,7 +151,11 @@ private:
   if(type=="checkpointAccepted"&&active_&&object.size()==6&&object["kind"]=="uploadProgress"&&!progressInFlight_.isEmpty()&&object["replyTo"]==progressInFlight_.first()&&object["data"].isObject()&&object["data"].toObject().isEmpty()){
    progressInFlight_.removeFirst();return;
   }
-  if(type=="checkpointAccepted"&&terminal_&&object.size()==6&&object["kind"]=="result"&&object["replyTo"]=="terminal"&&object["data"].isObject()&&object["data"].toObject().isEmpty()){deadline_.stop();QTimer::singleShot(0,&app_,[this]{app_.exit(0);});return;}
+  if(type=="checkpointAccepted"&&terminal_&&object.size()==6&&object["kind"]=="result"&&object["replyTo"]=="terminal"&&object["data"].isObject()&&object["data"].toObject().isEmpty()){
+   deadline_.stop();
+   if(keep_&&module_&&driver_){becomeIdle();return;}
+   QTimer::singleShot(0,&app_,[this]{app_.exit(0);});return;
+  }
   if(type=="checkpointAccepted"&&active_&&!terminal_&&object.size()==6&&object["kind"]==pendingKind_&&object["replyTo"]==pendingRpc_&&object["data"].isObject()){
    std::shared_ptr<Exchange> pending;{std::lock_guard lock(exchangeMutex_);pending=pending_;pending_.reset();}
    if(!pending){fail();return;}
@@ -151,12 +167,13 @@ private:
    const auto lanes=object["lanes"].toDouble(-1);if(lanes<0||lanes>=s3MaximumPartLanes||lanes!=int(lanes)){fail();return;}
    if(!terminal_)extraLanes_->store(int(lanes));return;
   }
-  if(type!="activate"||!ready_||active_||object.size()!=5||!object["method"].isString()||!object["request"].isObject()||!s3wire::validateRequest(object["method"].toString(),object["request"].toObject())){fail();return;}
-  active_=true;heartbeat_.start();if(object["method"]=="upload")progressTimer_.start();
+  const bool kept=object.size()==6&&object["keep"]==true;
+  if(type!="activate"||!ready_||active_||(object.size()!=5&&!kept)||!object["method"].isString()||!object["request"].isObject()||!s3wire::validateRequest(object["method"].toString(),object["request"].toObject())){fail();return;}
+  active_=true;keep_=kept;heartbeat_.start();if(object["method"]=="upload")progressTimer_.start();
   auto acknowledged=envelope();acknowledged["kind"]="activated";acknowledged["data"]=QJsonObject{{"method",object["method"].toString()}};
   if(control_.send("observed",acknowledged).isEmpty()){fail();return;}
   const auto method=object["method"].toString();const auto request=object["request"].toObject();auto* module=module_.get();
-  module->post([this,module,method,request]{
+  module->post([this,module,method,request,keep=kept]{
    QJsonObject result;bool delivered=false;
    auto checkpoint=[this](const QJsonObject& progress,std::function<void(Error)> ack){auto data=exchange("checkpoint",{{"progress",progress}});Error error;if(data.size()!=1||!data["error"].isObject()||!s3wire::decode(data["error"].toObject(),error))error=uncertain();ack(error);};
    try{
@@ -169,7 +186,7 @@ private:
     else if(method=="abandon"){Destination destination;s3wire::decode(request["destination"].toObject(),destination);driver_->abandon(destination,request["journal"].toObject(),[&](Error error){if(!delivered){result={{"error",s3wire::encode(error)}};delivered=true;}});}
     else if(method=="testDestination"){Destination destination;s3wire::decode(request["destination"].toObject(),destination);driver_->testDestination(destination,checkpoint,[&](QJsonObject value,Error error){if(!delivered){result={{"result",value},{"error",s3wire::encode(error)}};delivered=true;}});}
    }catch(...){delivered=false;}
-   module->destroyDriver(driver_);driver_=nullptr;
+   if(!keep||!delivered){module->destroyDriver(driver_);driver_=nullptr;}
    QMetaObject::invokeMethod(&app_,[this,result,delivered]{if(!delivered){failed_=true;abortExchange();}finish(result,delivered);},Qt::QueuedConnection);
   });
  }
@@ -178,7 +195,7 @@ private:
  std::mutex progressMutex_;std::optional<UploadProgress> latestProgress_;QStringList progressInFlight_;bool progressClosed_=false;
  QList<QJsonObject> traces_;qint64 droppedTraces_=0;std::shared_ptr<std::atomic_int> extraLanes_=std::make_shared<std::atomic_int>(0);
  std::mutex exchangeMutex_;std::shared_ptr<Exchange> pending_;quint64 rpc_=0;bool aborted_=false;
- bool bootstrapped_=false,ready_=false,active_=false,failed_=false,cleaning_=false,terminal_=false;
+ bool bootstrapped_=false,ready_=false,active_=false,failed_=false,cleaning_=false,terminal_=false,keep_=false;
 };
 }
 }

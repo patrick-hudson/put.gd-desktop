@@ -44,6 +44,7 @@ struct S3Provider::State {
     std::mutex mutex;
     std::condition_variable drained;
     int queued = 0;
+    int sessions = 0;           // Operations holding openSession(); guarded by mutex.
     bool closing = false;
     State(CredentialStore& store, S3UploadPolicy uploads, int laneLimit) : credentials(store), policy(uploads), maximumLanes(laneLimit) {
         lanes.push_back(std::make_unique<Lane>());
@@ -63,7 +64,7 @@ struct S3Provider::State {
         bool release = false;
         {
             std::lock_guard lock(mutex);
-            release = releaseIdleDriver && lane.queued == 1 && lane.driver;
+            release = releaseIdleDriver && lane.queued == 1 && lane.driver && sessions == 0;
         }
         if (release) {
             // Keep this job counted until SDK shutdown finishes on its owner.
@@ -79,6 +80,25 @@ struct S3Provider::State {
         --queued;
         queuedSnapshot.store(queued);
         drained.notify_all();
+    }
+    // The last session gone: each idle lane's kept worker is shut down on its own module worker.
+    void closeSession() {
+        std::vector<Lane*> idle;
+        {
+            std::lock_guard lock(mutex);
+            if (--sessions > 0) return;
+            for (const auto& lane : lanes)
+                if (lane->queued == 0 && lane->driver) {
+                    ++lane->queued;
+                    ++queued;
+                    idle.push_back(lane.get());
+                }
+            queuedSnapshot.store(queued);
+        }
+        for (auto* lane : idle) {
+            try { lane->module->post([this, lane] { complete(*lane); }); }
+            catch (...) { complete(*lane, false); }
+        }
     }
     // An idle lane first, then a new lane up to the limit, then the shortest queue.
     Lane& select() {
@@ -125,8 +145,12 @@ struct S3Provider::State {
                             [this](const QString& profile, const QJsonObject& reference) {
                                 return credentials.cached(profile, reference);
                             }, [&owner](const Destination& value) { return owner.readiness(value); }, error, cancellation);
-                        { std::lock_guard lock(mutex); lane->retained = lane->driver != nullptr; }
-                        if (lane->driver) work(*lane->driver);
+                        bool keep = false;
+                        { std::lock_guard lock(mutex); lane->retained = lane->driver != nullptr; keep = sessions > 0; }
+                        if (lane->driver) {
+                            lane->driver->keepWorker(keep);
+                            work(*lane->driver);
+                        }
                         else fail(error);
                     }
                 } catch (...) {
@@ -146,6 +170,14 @@ struct S3Provider::State {
         }
     }
 };
+std::shared_ptr<void> S3Provider::openSession(const Destination&) {
+    {
+        std::lock_guard lock(state_->mutex);
+        ++state_->sessions;
+    }
+    auto* state = state_.get();
+    return std::shared_ptr<void>(new char(0), [state](void* handle) { delete static_cast<char*>(handle); state->closeSession(); });
+}
 int S3Provider::maximumLanes() {
 #if defined(Q_OS_LINUX)
     return 32;

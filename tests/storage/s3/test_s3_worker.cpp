@@ -125,6 +125,31 @@ private slots:
         PUTGD_TRY_COMPARE_WITH_TIMEOUT(child.state(),QProcess::NotRunning,5000);
         QCOMPARE(child.exitStatus(),QProcess::NormalExit);QCOMPARE(child.exitCode(),0);QVERIFY(!wireFailed);
     }
+    // An operation's session keeps one worker from the name check to the upload and the stat: the
+    // same process serves them all over its open connection, and it exits once the session ends.
+    // Without a session, each request's worker has exited before its answer arrives, as before.
+    void sessionKeepsOneWorkerUntilItEnds() {
+        test::S3Fixture fixture;
+        const auto workers = [] { return test::childProcesses("putgd-s3-worker"); };
+        {
+            const auto session = fixture.provider.openSession(fixture.destination);
+            const auto request = fixture.request("kept.txt", "kept bytes");
+            const auto kept = workers();
+            QCOMPARE(kept.size(), 1);
+            const auto uploaded = fixture.upload(request);
+            QCOMPARE(uploaded.status, QString("uploaded"));
+            QCOMPARE(workers(), kept);
+            const auto stat = fixture.await<StatResult>([&](auto cb) { fixture.provider.stat(uploaded.receipt, cb); });
+            QCOMPARE(stat.status, QString("own"));
+            QCOMPARE(workers(), kept);
+            QCOMPARE(fixture.provider.diagnostics()["retainedDrivers"].toInt(), 1);
+        }
+        PUTGD_TRY_VERIFY_WITH_TIMEOUT(workers().isEmpty(), 10000);
+        PUTGD_TRY_COMPARE_WITH_TIMEOUT(fixture.provider.diagnostics()["retainedDrivers"].toInt(), 0, 5000);
+        const auto oneShot = fixture.request("one-shot.txt", "one shot");
+        QCOMPARE(oneShot.condition, QString("absent"));
+        QVERIFY(workers().isEmpty());
+    }
     // The resident asks for idle upload lanes every 100 ms while it waits, so one such update can
     // cross the worker's result on the wire. A valid one is dropped and the worker still exits cleanly;
     // a worker that exits with an error makes the resident discard a finished answer as "ended

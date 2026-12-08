@@ -59,7 +59,10 @@ public:
  Error startFailure()const{return startError_?startError_:unavailable();}
  // `kill` and `cancellation` stop the startup handshake too: the helper is killed, and
  // startFailure() then says it was stopped (Quit, #1602), never that S3 is missing.
+ void keepWorker(bool keep)override{keep_=keep;}
  bool prepare(const std::shared_ptr<std::atomic_bool>& kill={},const std::shared_ptr<std::atomic_bool>& cancellation={}){
+  // A kept worker that has ended since its last call is replaced.
+  if(process_&&process_->state()==QProcess::NotRunning)resetProcess();
   if(process_)return ready_&&!failed_;
   startError_={};
   ready_=activated_=activationAcknowledged_=terminal_=failed_=cancelSent_=checkpointException_=false;reply_={};pending_.reset();
@@ -169,6 +172,9 @@ private:
    failed_=true;return;
   }
   if(type=="checkpoint"&&activated_&&activationAcknowledged_&&!terminal_&&object.size()==5&&object["kind"]=="result"&&object["data"].isObject()&&!pending_){terminal_=true;reply_=object["data"].toObject();exitDeadline_.start();answer("result","terminal",{});return;}
+  // A kept worker says it is ready for the next call once it has the acknowledgement: in place of a
+  // normal exit, the sign that nothing went wrong after its result.
+  if(type=="idle"&&activeKeep_&&terminal_&&!idle_&&object.size()==3){idle_=true;return;}
   if(type!="observed"||!activated_||!activationAcknowledged_||terminal_||object.size()!=6||!object["kind"].isString()||!object["rpc"].isString()||!object["data"].isObject()||pending_){failed_=true;return;}
   activity_.restart();
   const auto kind=object["kind"].toString(),rpc=object["rpc"].toString();bool ok=false;const auto number=rpc.toULongLong(&ok);
@@ -205,10 +211,11 @@ private:
  }
  Error run(const QString& method,const QJsonObject& request,const Destination& destination,const std::shared_ptr<std::atomic_bool>& cancellation,DurableCheckpoint checkpoint,QJsonObject& result,std::function<void(const UploadProgress&)> progress={},const std::shared_ptr<std::atomic_bool>& kill={}){
   if(!s3wire::validateRequest(method,request))return invalidRequest(method,request);
-  destination_=destination;checkpoint_=std::move(checkpoint);rpc_=0;activeMethod_=method;
+  destination_=destination;checkpoint_=std::move(checkpoint);rpc_=0;activeMethod_=method;idle_=false;
   progress_=std::move(progress);uploadBytes_=method=="upload"?request["artifact"].toObject()["bytes"].toInteger():0;
   if(!prepare(kill,cancellation)){progress_={};return startFailure();}
   auto activate=envelope();activate["method"]=method;activate["request"]=request;
+  activeKeep_=keep_;if(activeKeep_)activate["keep"]=true;
   // SDK CURL bounds each HTTP exchange; allow the complete driver's bounded
   // call chain, slow local artifact hashing and durable persistence separately.
   // A multipart upload makes up to three attempts per part plus its create,
@@ -251,15 +258,21 @@ private:
    }
    if(cancellation&&cancellation->load()&&!cancelSent_){auto cancel=envelope();cancel["cancel"]=true;if(control_->send("shutdown",cancel).isEmpty())failed_=true;cancelSent_=true;cancelDeadline.start();}
    process_->waitForReadyRead(20);
+   if(activeKeep_&&idle_)break;
    if((!activationAcknowledged_&&workDeadline.elapsed()>10000)||
       (activationAcknowledged_&&!pending_&&activity_.elapsed()>(limits_.childSilenceMs>0?limits_.childSilenceMs:15000))||workDeadline.elapsed()>totalBudget||
       (pending_&&checkpointDeadline_.elapsed()>checkpointLimit())||(terminal_&&exitDeadline_.elapsed()>5000)||(cancelSent_&&cancelDeadline.elapsed()>cancellationGrace))failed_=true;
   }
   // Process EOF may leave a final complete frame buffered.
   if(!failed_&&process_->bytesAvailable())process_->waitForReadyRead(1);
-  const bool success=!failed_&&!checkpointException_&&terminal_&&process_->state()==QProcess::NotRunning&&process_->exitStatus()==QProcess::NormalExit&&process_->exitCode()==0;
+  // A one-shot worker's result counts only after it exits normally; a kept one's after it says it is idle.
+  const bool success=!failed_&&!checkpointException_&&terminal_&&(activeKeep_?idle_&&process_->state()!=QProcess::NotRunning:
+                     process_->state()==QProcess::NotRunning&&process_->exitStatus()==QProcess::NormalExit&&process_->exitCode()==0);
   if(success)result=reply_;
-  resetProcess();checkpoint_={};progress_={};destination_={};return success?Error{}:uncertain(method);
+  // A kept worker that was asked to cancel is not used again.
+  if(success&&activeKeep_&&!cancelSent_){activated_=activationAcknowledged_=terminal_=idle_=cancelSent_=checkpointException_=false;reply_={};pending_.reset();}
+  else resetProcess();
+  activeKeep_=false;checkpoint_={};progress_={};destination_={};return success?Error{}:uncertain(method);
  }
  void closePrepared(){
   if(process_&&ready_&&!activated_&&!failed_){auto value=envelope();value["cancel"]=true;control_->send("shutdown",value);process_->waitForFinished(10000);}
@@ -282,6 +295,7 @@ private:
  std::function<void(const UploadProgress&)> progress_;qint64 uploadBytes_=0;
  std::function<int(int)> lanes_;std::function<void(const QJsonObject&)> trace_;
  bool ready_=false,activated_=false,activationAcknowledged_=false,terminal_=false,failed_=false,cancelSent_=false,checkpointException_=false;qint64 stderrBytes_=0;
+ bool keep_=false,activeKeep_=false,idle_=false;
  Error startError_;
  HelperOutput output_{"putgd-s3-worker",logS3(),true};
 };

@@ -8,6 +8,9 @@ using ReadinessCheck = std::function<Error(const Destination&)>;
 class S3Driver {
 public:
     virtual ~S3Driver() = default;
+    // While on, the process driver keeps its worker after each call for the next one, with its
+    // S3 client and open connection, instead of letting it exit (an operation's session).
+    virtual void keepWorker(bool) {}
     virtual void checkName(const Destination&, const QString&, std::function<void(NameCheck)>, std::shared_ptr<std::atomic_bool> cancellation = {}) = 0;
     virtual void upload(const UploadRequest&, std::function<void(UploadResult)>) = 0;
     virtual void refreshLink(const StorageReceipt& value, std::function<void(StatResult)> reply) {reply({"unknown",value,{"unsupported","Link refresh unavailable",{}}});}
