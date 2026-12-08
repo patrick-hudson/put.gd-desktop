@@ -1057,9 +1057,13 @@ private slots:
   const auto saved=[&](const QString& label){for(const auto& value:service.document()["profiles"].toArray())if(value.toObject()["label"]==label)return value.toObject();return QJsonObject{};};
   // Add destination lists Imgur alone under Image hosts.
   auto* addMenu=window.findChild<QMenu*>("destinationAddMenu");QVERIFY(addMenu);
-  QStringList seen;bool inHosts=false;
-  for(auto* action:addMenu->actions()){if(action->isSeparator()){inHosts=action->text()=="Image hosts";continue;}if(inHosts)seen<<action->objectName();}
-  QCOMPARE(seen,QStringList({"addImgur"}));
+  // Found by type and object name, never by the section's words: Imgur is alone in its group, and the
+  // menu gives it its own section.
+  QString group;for(const auto& type:SettingsWindow::destinationTypes())if(type.id==imgur::providerId)group=type.group;
+  QStringList peers;for(const auto& type:SettingsWindow::destinationTypes())if(type.group==group)peers<<type.id;
+  QVERIFY(!group.isEmpty());QCOMPARE(peers,QStringList({imgur::providerId}));
+  const auto actions=addMenu->actions();int at=-1;for(int i=0;i<actions.size();++i)if(actions[i]->objectName()=="addImgur")at=i;
+  QVERIFY(at>0);QVERIFY(actions[at-1]->isSeparator());QVERIFY(at+1==actions.size()||actions[at+1]->isSeparator());
   auto state=drive({{"action","add"},{"label","Pics"}});
   QCOMPARE(state["provider"].toString(),QString("imgur"));
   QCOMPARE(state["account"].toString(),QString("anonymous"));
