@@ -171,7 +171,8 @@ provider and reports `capabilities.album` `{available, reason?, reasonCode?}`. I
 only when destinations are saved and none can show a page, as with Catbox, Litterbox, Proton
 Drive, Nextcloud, Google Drive, Dropbox or SFTP without a Link address. The tray, the action bar
 and Settings → Hotkeys then turn off **Make an album** and **Album from images…** with that reason,
-while an unfinished album still opens. A destination whose provider this build lacks counts for
+while an unfinished album still opens. The tray shows **Add host for albums…** under them, which
+opens Destinations. A destination whose provider this build lacks counts for
 neither.
 
 `diagnosticSettings` is what a diagnostics package may show of a profile's settings;
@@ -319,6 +320,137 @@ New bytes go out only when the destination's rules take them, checked where they
 
 A provider still checks the file itself before its request: the Catbox provider refuses a file
 `fileProblem` refuses without starting its helper.
+
+### Other uploads go to
+
+A destination that takes only some file types lists them in `acceptedTypes`: an image host
+such as Imgur, or a custom uploader set to take **Images** only (its `acceptedTypes` is every
+image type put.gd knows, `destinationrules::imageTypes`, and it reports `encryptUnavailable`
+and `pageUnavailable`, because an encrypted link and an album are pages). Its profile can name
+another saved destination in `otherUploads` ([configuration](configuration.md#other-uploads-go-to)).
+There is no app-wide switch: naming one is the user's standing choice to route automatically,
+and a new destination is never linked for the user. The user guide's words are in
+[errors](../user/errors.md#uploads-an-image-host-doesnt-take).
+
+The rule is the same at every entry point (a capture, **Upload clipboard**, `upload.files`, a
+recording's Upload, `putgd-cli` and MCP):
+
+- **Linked.** Whatever the destination refuses for its type goes to the linked destination
+  without asking: text, other files, video recordings it can't take, and encrypted links or
+  albums it can't make. A mixed selection splits, a copied file list included. A size refusal
+  never follows the link. When the linked destination itself refuses (its type, its size, an
+  encrypted link, an album, or it can't take this upload at all), the whole request doesn't
+  start, and the refusal gives the linked destination's own reason.
+- **Not linked.** A request holding any file the destination refuses, or copied text, uploads
+  nothing: it is refused as a whole before anything is sent.
+
+`FileUploads` holds the rule. `follow` returns the linked destination when the refusal is
+`destination_type_unsupported`, the link is usable for this upload's sharing and Encrypt choice
+(`candidate`) and it takes the file under its own rules; otherwise it fills `linkRefusal` with
+why the link won't. `refusal` turns what each rule refused (`Refusals`: not taken, neither
+takes, too large for the link, too large for the destination itself, link unusable) into one
+error for the whole request. `capabilityRefusal` does the same for an encrypted link or an
+album, and `withOtherUploadsFix` for a single type refusal from a destination that links none.
+The type phrase (`typePhrase`, "PNG, JPEG and GIF", or "images" when every image type is taken)
+and the recovery sentence R (`recovery`, "Choose where other uploads go in Destinations →
+Imgur, then upload again.") live in `core/ImageTypes.h`, so Settings, the tray and the notices
+say the same words.
+
+**Rule refusals are not failures.** `ruleRefusal` marks the error with `details.ruleRefusal`,
+and `fixIn: "otherUploads"` where Other uploads can fix it. Every surface that treats failures
+specially honors it: the notification has normal urgency and no Save diagnostics, the tray shows
+no failure badge and leaves it out of Failed uploads, and History shows a recorded request as
+"Didn't start", muted, with no Retry or Save diagnostics. Save diagnostics stays for real
+failures. The details are `profileId`, `otherUploads` (ID or `null`), `refusedBy`, `cause` (the
+message without R), and optionally `files` and `alternatives` `[{profileId, label}]` (data only,
+never said in the notice). `refusal` and `capabilityRefusal` set both, with `files` as
+`[{name, code, refusedBy}]` for a refusal that covers several files; `withOtherUploadsFix` keeps
+a single file's own details without them, and `privateProfile` adds neither. `error.message` is the notification's body.
+
+- **Captures and Upload clipboard.** A still capture is a PNG, which an image host accepts, so it
+  never follows the link because of its format. It can follow the link for a capability the
+  destination lacks, such as encrypted links or private uploads; recordings are covered below.
+  Copied text and copied files are
+  checked as one request before anything is stored (`OperationService::admitImported`). What
+  follows the link moves the operation there (`moveDestination`). A mixed copied file list
+  splits after acquisition into two operations: the first keeps what its destination takes and
+  the second, which the first names, takes the rest to the link. Both join the clipboard copy
+  group before any link is committed and both are recorded before either sends. A copied folder
+  the payload doesn't zip isn't split around: its acquisition refuses the whole list, so nothing
+  of it uploads.
+- **upload.files.** The files the destination takes are one operation, and the ones that
+  follow are a second, to the linked destination. The selection is checked against the
+  resource limits as a whole before it splits. Every record is saved before any part starts:
+  when one can't be saved, none starts, and a part already saved ends as
+  `operation_not_started` ("Upload didn't start because put.gd couldn't record the rest of this
+  request. Upload the files again."). If even that can't be saved, put.gd says History has
+  unsaved results and never retries that part from its row. The reply's `operationId` is the
+  first, and `operations` lists every part's ID. Without `encrypt` in the request, each part
+  keeps the Encrypt choice of the destination the request was for. A file manager's client
+  waits until every part has acquired its files, and posts no notice of its own for a rule
+  refusal: the resident posts it, with its button.
+- **A recording.** When no destination was chosen in the review (or `recording.upload` names no
+  `profileId`) and the chosen format is one the destination refuses (MP4 or WebM on an image
+  host), the review shows the linked destination as the one **Upload** goes to and says why in
+  its details ("Imgur doesn't accept MP4, so this clip goes to Files, where it sends other
+  uploads."), and `recording.upload` follows the link before the export
+  (`RecordingService::Host::follow`). The link's own rules still apply: an estimated size over
+  its limit warns, and the exact export decides. A GIF goes to the image host itself.
+  `recording.review` `inspect`'s `upload.followed` says the window shows the linked destination.
+- **An encrypted upload** (**Capture region (encrypted)**, **Upload encrypted files…**,
+  `encrypt` `true`, or the destination's own Encrypted links setting) goes to the linked
+  destination when the destination can't encrypt and the link can
+  (`OperationService::encryptingProfile`). Its encrypted-page check is the link's.
+- **A new album** goes to the linked destination when the capture default can't show albums.
+  An album draft keeps its own destination.
+- **A private upload** (#2431) to a destination that takes only some types and can't upload
+  privately goes to the link when that one can (`OperationService::privateProfile`); otherwise
+  nothing starts (`unsupported_capability`, a rule refusal Other uploads can't fix, so no
+  button).
+
+Each operation that went to the link carries `request.routedFrom` and History's note,
+"Destination changed to Files because Imgur doesn't accept .txt files."
+(`destinationChangedNote`). The note follows the state words in History's details, never in
+their place.
+
+**One notice per request.** The parts of a split carry `request.id` and `request.parts`, and
+the tray holds each part's ending until the last one ends, then says the whole request once
+(`TrayController::requestNotice`). A request whose every part was stopped by a rule says its
+first refusal, with **Choose what happens**. A split where a part was refused by a rule, cancelled
+or skipped because its name already exists there, and nothing went wrong, is titled "N of M uploaded", M counting files across the
+request, with normal urgency and no Save diagnostics. "Finished with errors" is only for a part
+that really failed, whose outcome is unknown, that was interrupted, that lost a share link or
+its local copy, or that ended with an operation error. Each part says its own
+outcome after what it uploaded ("1 file for Pics was cancelled.", "The upload to Files was
+interrupted.", "Its share link couldn't be created or confirmed. Check it in History.", "Its
+local copy couldn't be saved.", or for a part that uploaded nothing "The local copy for Files
+couldn't be saved.", "1 file for Files was skipped because its name already exists there."). The clipboard sentence adds up every part's copy: a split that copied
+each link as it finished says "Each link was copied as it finished; the clipboard has the last
+one."
+
+**Choose what happens** is a notification action, and clicking the notice does the same. It
+opens Destinations → Imgur with the Other uploads **Go to** box focused (the UI process view
+`otherUploads:<profile id>`), or Destinations alone when that destination has been removed. It never uploads or replays the refused request. When no
+notification server answers, the resident opens a non-error dialog with the same words ("Upload
+didn't start — put.gd", **Choose what happens** and **Close**) instead of dropping the refusal;
+the main window's **Upload files…** always uses that dialog.
+
+`OperationService::routes()` reports every hotkey command in `capabilities.routes` as
+`{available, profileId?, acceptedTypes?, otherUploads?, reason?, reasonCode?}`. It is routing
+information for the surfaces that offer a command, not a promise that an upload succeeds. A
+command that still works for some of its content, such as **Upload clipboard** on an image host,
+stays available, with `reason` saying what can't go and where to fix it ("Imgur takes PNG, JPEG
+and GIF files only, so copied text and other files can't upload." then R). Settings → Hotkeys
+shows that reason on a row with a key, and the reason of a command that can't work at all
+(`available` false) on every row. **Upload files…** starts on the files the destination takes
+while it links none, and the file managers that can read a marker offer **Upload with put.gd**
+only for those ([file manager upload](file-manager-upload.md#image-hosts)).
+
+The tray's Output submenu says it in its read-only summary, right after "All actions: …":
+"PNG, JPEG and GIF only" (or "Images only") when nothing is linked, "Other uploads: Files" when
+it is. With mixed outputs, one line for each such destination in use: "Imgur: PNG, JPEG and GIF
+only" or "Imgur · other uploads: Files". Under the album rows it shows **Add host for albums…**
+while no destination can show an album, which opens Destinations.
 
 ## SFTP
 

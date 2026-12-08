@@ -390,7 +390,7 @@ random name, in the ordinary words and without other destinations.
 | Code | `details` | User action |
 |---|---|---|
 | `destination_object_too_large` | A refused file or recording: `bytes`, `maximumObjectBytes`, optional `alternatives`, `itemIndex`, `estimated`, `export`. A refused **Upload files…** selection: `files`, optional `alternatives` (below) | The file is over the destination's limit. The message names the size and the limit ("This file is 287 MB. Catbox accepts files up to 200 MB."), and a type with its own lower limit is named (".gif files"). Encrypted, it names the page or data file instead: "Encrypted, this file uploads as a page of up to 79 KB." before encrypting, "Encrypted, this file uploads as a 73 KB page." after, "Encrypted, this file uploads as a … page, with its data in a file beside it." or "Encrypted, this file's data uploads beside its page as a file of up to …" (a split upload's page or data file), then the destination's limit. Trim or crop it, or choose one of the destinations the message names |
-| `destination_type_unsupported` | A refused file or recording: `extension`, optional `alternatives`, `itemIndex`. A refused **Upload files…** selection: `files`, optional `alternatives` (below) | The destination never takes files with this extension ("Catbox doesn't accept .exe files."). Encrypted, the extension is the page's or the data file's: "Backup doesn't accept .html files, and encrypted, this file uploads as a .html page." or "Backup doesn't accept .bin files, and encrypted, a file over 64 MB uploads its data as a .bin file beside its page." Choose another destination or format, or turn off **Encrypt** |
+| `destination_type_unsupported` | A refused file or recording: `extension`, optional `alternatives`, `itemIndex`. A refused **Upload files…** selection: `files`, optional `alternatives` (below). From a destination that takes only some types: the details of a [rule refusal](#uploads-an-image-host-doesnt-take) | The destination never takes files with this extension ("Catbox doesn't accept .exe files."). Encrypted, the extension is the page's or the data file's: "Backup doesn't accept .html files, and encrypted, this file uploads as a .html page." or "Backup doesn't accept .bin files, and encrypted, a file over 64 MB uploads its data as a .bin file beside its page." Choose another destination or format, or turn off **Encrypt** |
 | `destination_unavailable` | `profileId` or none | `recording.upload` or the review's destination switcher (`recording.review` `destination`) named a saved destination that can't take this upload at all: it can't take encrypted uploads (turn off **Encrypt**), it has no private uploads, its settings aren't valid, or this capture isn't set to upload. The message says which. `editor.destination` answers every refusal with this code and the reason, a size or type included |
 | `profile_not_found` | `profileId` | `recording.upload` named a destination that isn't saved, or `recording.review` `destination` named one its switcher doesn't offer |
 
@@ -423,6 +423,102 @@ starts anyway and reconciles it first. Whatever it would then send meets the rul
 file sends nothing: it fails, or stays unknown with this code when put.gd can't tell whether its
 first copy arrived (a destination that names its own files, or an unfinished multipart upload put.gd recorded).
 
+### Uploads an image host doesn't take
+
+A destination that takes only some file types, such as Imgur or a custom uploader
+set to take **Images** only, can send everything else to another saved destination: its
+**Other uploads** setting in **Destinations → Imgur** (`profiles[].otherUploads`, default
+**Don't upload**). This works the same from every place an upload starts: a capture hotkey,
+**Upload clipboard**, **Upload files…**, **Upload with put.gd**, a recording's **Upload**,
+`putgd-cli` and agents.
+
+- **With a destination chosen,** whatever the image host refuses for its type (copied text,
+  other files, video recordings, and encrypted links or albums it can't make) goes to that
+  destination without asking. A mixed selection splits, a copied file list too: the images go
+  to the image host, the rest to the other destination. A copied folder that isn't uploaded as
+  a .zip is the exception: the copied list is refused as a whole, as before, and nothing of it
+  uploads. A file that is too large for the image
+  host never goes elsewhere. When the other destination refuses something itself (its type, its
+  size, an encrypted link or an album), the whole request doesn't start, and the notice gives
+  that destination's own reason.
+- **With Don't upload,** a request holding anything the image host refuses, or copied text,
+  uploads nothing. It is refused as a whole before anything is sent.
+
+These are **rule refusals**, not failures: the notification has normal urgency and no
+**Save diagnostics**, the tray shows no failure badge, and the request isn't listed under
+**Failed uploads**. Its title is **Upload didn't start**, and there is one notice per request.
+Where choosing another destination can fix it, the notice has a **Choose what happens** button
+(clicking the notice does the same). It opens **Destinations → Imgur** with its Other uploads
+**Go to** box focused, or Destinations alone if Imgur has been removed since. It never uploads
+or repeats the request. The body ends with the same step, for desktops that show no buttons:
+
+| What happened | Body |
+| --- | --- |
+| Don't upload, every file refused, one type | "Imgur doesn't accept .txt files. Choose where other uploads go in Destinations → Imgur, then upload again." ("files without an extension" when they have none) |
+| Don't upload, copied text | "Imgur doesn't accept copied text. Choose where …" |
+| Don't upload, Imgur takes some of the files | "Imgur doesn't accept 1 of these 5 files (payload.txt). Choose where …" (two names, then "and 1 more") |
+| Don't upload, every file refused, several types | "Imgur doesn't accept these 2 files (payload.txt and notes.zip). Choose where …" |
+| Don't upload, encrypted link or album | "Imgur can't make encrypted links." or "Imgur can't show albums.", then the step |
+| The other destination refuses the type | "Neither Imgur nor Files accepts .zip files." (or "copied text", "2 of these 5 files (…)"), then the step |
+| The other destination refuses the size | "notes.zip is 230 MB and Files accepts files up to 100 MB." or "2 of these 5 files are too large for Files (up to 100 MB).", then the step |
+| The other destination can't make it | "Neither Imgur nor Files can make encrypted links." or "… can show albums.", then the step |
+| The other destination can't take uploads | "Files can't take uploads right now. Check it in Destinations → Files." ("… Check it in Destinations." when it has no name) |
+
+A file too large for the image host itself keeps its usual explanation ("This file is 30 MB.
+Imgur accepts files up to 20 MB."), under the same title, with no button: choosing another
+destination for other uploads wouldn't help it. When no notification server answers, put.gd
+shows the same words in a dialog, "Upload didn't start — put.gd", with **Choose what happens**
+and **Close**. The main window's **Upload files…** always uses that dialog.
+
+A private upload to an image host that can't upload privately goes to the other destination
+when that one can, and otherwise doesn't start: "Imgur doesn't support private uploads. Change
+Sharing or Destination in Settings → Save & share." (`unsupported_capability`), or "Neither Imgur
+nor Files supports private uploads. …". Other uploads can't fix a Sharing choice, so this notice
+has no button.
+
+When the request did start, one notification covers every part of it, after the last part ends:
+
+| What happened | Title and body |
+| --- | --- |
+| Split, all uploaded | **Upload complete**: "3 files uploaded to Imgur and 1 to Files. 4 links copied to clipboard." |
+| Everything went to the other destination | **Upload complete**: "Uploaded to Files because Imgur doesn't accept .txt files. Link copied to clipboard. Click to open in browser." Several files: "2 files uploaded to Files because Imgur doesn't accept them." Encrypted: "Uploaded to Files because Imgur can't make encrypted links." Album: "Album uploaded to Files because Imgur can't show albums." |
+| A part was refused by a rule, cancelled or skipped | **N of M uploaded**, M counting files across the whole request (when every part was refused: **Upload didn't start** with **Choose what happens**), with normal urgency and no **Save diagnostics**: "1 file uploaded to Files. photo.png: This file is 30 MB. Pics accepts files up to 20 MB. Link copied to clipboard." A cancelled part says "1 file for Pics was cancelled." or "3 files for Pics were cancelled.", and a skipped one "1 file for Files was skipped because its name already exists there." or "3 files for Files were skipped because their names already exist there." |
+| A part failed, its outcome is unknown, it was interrupted, or it lost its share link or local copy | **Finished with errors**: each part in its own words, such as "3 files uploaded to Imgur. payload.txt couldn't upload to Files (access denied).", "Upload status unknown for payload.txt on Files. Check History before retrying." or "The upload to Files was interrupted." After what a part uploaded: "Its share link couldn't be created or confirmed. Check it in History." ("3 share links couldn't be created or confirmed. Check them in History.") or "Its local copy couldn't be saved." ("3 local copies couldn't be saved."). A part that uploaded nothing names its destination: "The local copy for Files couldn't be saved." ("3 local copies for Files couldn't be saved."). Then the copy sentence. **Save diagnostics for this upload** is offered for a real failure |
+
+The copy sentence follows what was copied. Each part's links join one clipboard copy, so
+**Copy all links as a list** holds them all. When each link was copied as it finished, the
+notice says so: "1 file uploaded to Pics and 1 to Files. 2 links copied to clipboard. Each link
+was copied as it finished; the clipboard has the last one." When only some were: "2 of 4 links
+copied to clipboard one at a time. Copy the rest from History." The same words are used for any
+upload with more than one link copied as it finished, with "copied as Markdown" or "copied as
+HTML" for those link formats and "Send the passphrase separately." after encrypted links.
+
+In History, what went to the other destination is an ordinary row on that destination, and its
+details say why: "Destination changed to Files because Imgur doesn't accept .txt files." ("these
+files" for several types, "copied text", "can't make encrypted links", "can't show albums",
+"doesn't support private uploads"). The row's own state says whether the upload worked. A
+refused **Upload clipboard** request leaves a row titled "Copied text", "Copied file" or
+"Copied files" with the state "Didn't start" and the cause ("Imgur doesn't accept copied
+text."). It isn't a failure: it has no **Retry** and no **Save diagnostics**, and while the
+image host is still saved its details offer **Choose what happens**. A refused **Upload files…**
+or **Upload with put.gd** selection leaves no row.
+
+For agents the codes stay the same: `destination_type_unsupported`,
+`destination_object_too_large`, `files_rejected` when the refusals differ, the
+[encrypted link](#encrypted-links) codes for an encrypted link, `page_unavailable` for an album,
+`unsupported_capability` for private sharing and `destination_unavailable` for a destination
+that can't take uploads. `error.message` is the notification's body. A rule refusal's `details`
+has `ruleRefusal` `true`, `fixIn` `"otherUploads"` where Other uploads can fix it, `profileId`
+(the image host), `otherUploads` (the other destination's ID, or `null`), `refusedBy` (the
+destination whose rule refused), `cause` (the body without the last step), and optionally `files` and `alternatives`. A
+refusal that covers several files lists each in `files` as `{name, code, refusedBy}`, at most
+200. A single file's refusal keeps that file's own details instead, and a private-sharing
+refusal has neither. `alternatives` lists the saved destinations that would take every refused
+file, as data only; the notice doesn't name them. A refused
+**Upload clipboard** request also has `copied` `{kind, count}`. A split request answers with
+every part's ID in `operations`, and each part that went to the other destination has the
+History note. Follow each one with `operation.inspect`.
+
 ## Encrypted links
 
 These come from [encrypted links](../design/encrypted-links.md). When an upload was to be encrypted and
@@ -450,6 +546,7 @@ link, turn off **Encrypt** and upload it again.
 | `encrypt_passphrase_unset` | none | "Choose On with a passphrase for Encrypted links on this destination first." `setup.storeEncryptPassphrase` or `setup.unlockEncryptPassphrase` for a destination that has no passphrase entry |
 | `history_not_encrypted` | none | "This item isn't an encrypted link." Forget key works only on encrypted links |
 | `history_busy` | none | "This upload is running, or History is already changing it. Wait a moment, then select Forget key again." Forget key is refused while the upload runs, a **Retry upload** included, or while another History change to it is being written |
+| `operation_not_started` | none | **Upload files…** or **Upload with put.gd** split the files between a destination and the one it names for other uploads, and put.gd couldn't record the second part, so neither part started and nothing was uploaded. Upload the files again |
 | `operation_busy` (Forget key) | none | "History is changing this upload. Try again in a moment." **Retry upload**, **Retry local save** or copying the result while Forget key writes that upload's record |
 | `encrypt_too_late` | `operationId` | "This upload has already started, so Encrypt can't change now." `operation.encrypt` after the edit was submitted or the upload began. Turn **Encrypt** on or off before you select **Upload** |
 | `operation_not_found` (`operation.encrypt`) | none | "That operation has finished, or there is none with this ID." The operation has ended, so its Encrypt choice can't change any more, or no operation has that ID, such as a mistyped one |
