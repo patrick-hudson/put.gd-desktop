@@ -270,13 +270,15 @@ includes keychain data ([diagnostics.md](diagnostics.md#diagnostics-package)). K
 this implementation does not promise locked or securely wiped process memory.
 
 The resident also keeps the last Backblaze B2 account authorization in memory (#2382). Every B2
-request runs in a new `putgd-b2-worker`; a worker returns the authorization it used (the token,
-API and download addresses, account ID and bucket ID) with a result that worked. The resident keeps
-it for at most 12 hours (a B2 token lasts 24, and a worker renews one B2 reports expired) and gives
-it, on stdin with the keys, to the next worker for the same profile, key and bucket, which then
-skips `b2_authorize_account` and `b2_list_buckets`. It is never written to History, a journal,
-the log, diagnostics or disk. A failed request drops it, a changed key misses it, and Test
-connection always authorizes afresh.
+request runs in a new `putgd-b2-worker`; a worker that finishes its request without an error
+returns the authorization it used: the token, API and download addresses, account ID, bucket ID,
+bucket type and the key's allowed capabilities. The resident gives it, on stdin with the keys, to
+the next worker for the same profile, credential reference, key, API address and bucket, which
+then skips `b2_authorize_account` and `b2_list_buckets`. It is reused for at most 12 hours (a B2
+token lasts 24, and a worker tries to authorize again when B2 says its token expired); an older one
+stays in memory, unused, until a later request replaces it or put.gd quits. A worker request that
+fails drops it, and **Test upload and link** always authorizes afresh. It is never written to
+History, a journal, the log, diagnostics or disk.
 
 The explicit GUI **Show** action can read an unlocked saved S3 secret access key through `setup.revealCredentialSecret`. It returns only that secret from the resident cache for the saved profile and accepted/observed revision; it does no keychain IO. If the cache is empty, unlock saved credentials explicitly first. The CLI rejects this method and the MCP helper does not expose it. The UI holds the revealed value read-only until Hide, a destination/provider change, page hide, close, reload, or credential clearing. Revealed saved values never become credential drafts, setup job records, snapshots, diagnostics, or checkpoints.
 
