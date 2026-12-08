@@ -215,22 +215,23 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     topmost and the bottommost frame are not the same one, the page was proved to move in
     two columns of some row of the screen, and at least one column, but not every one,
     came through the count of changes and the test for arrivals below (columns the page
-    was proved to move in, and columns that repeat, are taken out after that). A move of
+    was proved to move in, but for one or two inside a pane, and columns that repeat, are
+    taken out after that). A move of
     the whole view switches it off for the capture.
   - **Which columns.** Each 8-pixel column is judged by itself. It counts as static when
-    the page was never proved to move in it, no more than a twentieth of its cells ever
+    the page was never proved to move in it (with the exception below), no more than a twentieth of its cells ever
     changed from one placed frame to the next (any pixel of the cell, compared exactly:
     in a dark window much is equally bright), and nothing arrived by the page's step. An
     arrival is a cell that changed, shows something other than the first frame showed
     there (any pixel of it), and shows exactly the pixels the cell a step away showed in
-    the frame placed before, with an edge that came along: the cell's rows right above
-    and below show what lay above and below there too, and at least one of them differs
-    from the cell's own row. Brightness alone does not count. Something that comes and
-    goes over a pane (a browser's status line fading in over its foot, a tooltip, its
-    text changing) is for a frame about as bright as what was a step away, and a plain
-    patch of it looks like the plain patch under it; neither is the page arriving, and
-    such a thing stays within the count of changes. One arrival makes the column the
-    page's for the rest of the capture. A page that repeats at every step (a table of equal rows
+    the frame placed before, with an edge that came along: the rows right above and
+    below the cell's, where both frames have them, must match exactly a step away too,
+    and at least one of them must differ from the cell's own row. Brightness alone, or a
+    matching plain patch without a matching edge, is no arrival; it adds only to the
+    count of changes (a browser's status line fading in over a pane's foot is for a frame
+    about as bright as what was a step away, and where its text changes a plain patch of
+    it looks like the plain patch under it). One arrival makes the column the page's for
+    the rest of the capture. A page that repeats at every step (a table of equal rows
     scrolled by whole rows) changes at no place of the screen either. So a pixel column
     counts as repeating when, at every distance the page moved by that can be compared
     (the first 16 distinct ones, each shorter than the frame), most of its pixels that
@@ -238,7 +239,11 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     there too beside one that differs; a plain pixel column does not count. An 8-pixel
     column with one pixel column that repeats is left to the other rules (a dashed rule
     one pixel wide down a table is the page's too): a pane's text does not look like the
-    text a step under it. What the excluded rectangle covers, and
+    text a step under it. The proofs of the page's motion go by brightness, and in a
+    pane's list two entries a step apart can look alike in one cell: one or two
+    neighbouring columns the page was proved to move in, that pass every other test here
+    and have a pane's column on either side, are the pane's all the same (the page is
+    never that narrow between two panes). What the excluded rectangle covers, and
     what it uncovers as it moves, is not counted as a change, and nothing it covered in a
     frame is drawn from that frame. Neighbouring static columns are one pane. Its plain
     row is, per pixel column, the colour at least half of its pixels have in the topmost
@@ -258,15 +263,18 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     cookie box floating over it, the window's edge) in at least two of the pane's
     columns and an eighth of them (in a pane one column wide, in that one) decides: when
     that row is below the top of the rows the page moves through, the seam is there,
-    moved up to the nearest rows that are plain in the bottommost frame (the frame the
-    part is drawn from) when they are within the larger of 16 rows and a sixteenth of the
-    frame's height, and that part goes to the end whole. When it is not
+    moved up to the nearest rows that are plain in the bottommost frame alone (the frame
+    the part is drawn from; half the pane's width or more must show in that frame) when
+    they are within the larger of 16 rows and a sixteenth of the frame's height, and that
+    part goes to the end whole. When it is not
     below, the seam stays where the plain rows put it. Only a part with a ground of its
-    own counts as such a foot: in the pixel columns of its cells where the bottommost
-    frame shows anything but the pane's plain row, it shows that in seven pixels of
-    eight (a box, a picture, a widget on another colour). The rules for pinned parts
-    sometimes take the last entry of a pane's list as pinned at the end; that is text on
-    the pane's own ground, and it stays with the list above it.
+    own counts as such a foot, judged per 8-row block of it in the bottommost frame:
+    taking the pixel columns of its cells that show anything but the pane's plain row
+    there, at least seven eighths of their visible pixels together must differ from that
+    row (a box, a picture, a widget on another colour). The rules for pinned parts
+    sometimes take the last entry of a pane's list as pinned at the end; text on the
+    pane's own ground falls short of that share, and the entry stays with the list above
+    it.
   - **What only the last frame shows.** A cell that changes in rows the page's step has
     just uncovered cannot be tested as an arrival: the frame before does not show where
     it would have come from. The next moving frame judges it again by the same rules: it
@@ -654,14 +662,17 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
   rules for pinned parts, as before, while its neighbours can still be static. Something
   small that only the topmost frame showed in a static pane (a notice dismissed at once,
   in a capture scrolled downwards) can stay in the image. Two panes side by side with
-  nothing scrolling between them share one seam. The page's own content in an otherwise
-  empty column is told by the count of changes once it has swept a twentieth of the
-  frame's height, and before that only by exact pixels that moved: content the browser
-  draws anew at each step (text at a fractional scale) that is in such a column for the
-  last few frames only can be painted over with the column's plain row. A pinned part on
-  another colour that the rules for pinned parts draw at the image's end counts as a
-  pane's foot even when it is an entry of the pane's list (a selected entry, alone, low in
-  the pane); it is then drawn at the end, away from its list.
+  nothing scrolling between them share one seam. In a column not otherwise found to be
+  the page's (proved to move, repeating, or changed where the last step uncovered it),
+  the count of changes rules out static drawing once more than a twentieth of its cells
+  have changed; before that, an arrival needs exact pixels that moved with an edge. So
+  content the browser draws anew at each step (text at a fractional scale) can be painted
+  over with the column's plain row, most likely when it is in an otherwise empty column
+  for the last few frames only. A pinned part that passes the foot test above counts as
+  a pane's foot even when it is an entry of the pane's list (a selected entry on another
+  colour, alone, low in the pane); it is then drawn at the end, away from its list. A
+  pane cut by a column that does change (more than a twentieth of its cells) is two
+  panes to the pass, each with its own seam.
 - **Pinned parts that do not line up with the tracker's 8-row blocks** can leave a row or
   two behind. A toolbar whose edge falls two rows into a block of the page keeps that
   block from being held back; a page row seen only there (after a flick past it) is
