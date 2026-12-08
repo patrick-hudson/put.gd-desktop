@@ -9,4 +9,12 @@ Destination Destination::fromJson(const QJsonObject& o) {return {o["providerId"]
 QJsonObject StorageReceipt::toJson() const {return {{"schemaVersion",schemaVersion},{"destination",destination.toJson()},{"objectReference",objectReference},{"concurrencyToken",concurrencyToken},{"publicationId",publicationId},{"directUrl",directUrl}};}
 StorageReceipt StorageReceipt::fromJson(const QJsonObject& o) {return {o["schemaVersion"].toInt(),Destination::fromJson(o["destination"].toObject()),o["objectReference"].toObject(),o["concurrencyToken"].toString(),o["publicationId"].toString(),o["directUrl"].toString()};}
 Error StorageReceipt::validate() const {if(schemaVersion!=1||destination.providerId.isEmpty()||destination.profileId.isEmpty()||destination.profileRevision.isEmpty()||objectReference.isEmpty()||publicationId.isEmpty()) return {"receipt_invalid","The destination returned an incomplete upload receipt.",{}}; return {};}
+QJsonObject StorageReceipt::publicReference(QJsonObject reference) {
+ for(const auto* key:{"deletehash","albumDeletehash"})if(reference.contains(QLatin1String(key)))reference[QLatin1String(key)]=QStringLiteral("[redacted]");
+ return reference;
+}
+QJsonObject StorageReceipt::publicReceipt(QJsonObject receipt) {
+ if(receipt.contains("objectReference"))receipt["objectReference"]=publicReference(receipt.value("objectReference").toObject());
+ return receipt;
+}
 }

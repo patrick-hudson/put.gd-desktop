@@ -51,6 +51,7 @@ ALLOWED = {
     # Uguu reuses the custom uploader's plain-HTTP and returned-address rules.
     'storage/uguu': {'core', 'storage/http', 'storage/worker'},
     'storage/catbox': {'core', 'secrets', 'storage/worker'},
+    'storage/imgur': {'core', 'storage/worker'},
     # #1941: the resident withholds a decoded code holding a secret from text.inspect with Quick redact's matcher
     # alone (the putgd_quick_redact library: Qt Core and Gui, no widgets); editor includes only core.
     'app': {'client', 'core', 'editor', 'ipc', 'secrets', 'encrypt'},
@@ -67,7 +68,7 @@ ALLOWED = {
     # The CLI checks replies with the session protocol every client shares (#2199).
     'cli': {'client', 'core', 'encrypt'},
     'main': {'app', 'core', 'platform', 'platform/budgie', 'platform/gnome', 'platform/hyprland', 'platform/kde', 'platform/wayland', 'platform/x11',
-             'storage/b2', 'storage/catbox', 'storage/dav', 'storage/dropbox', 'storage/gcs', 'storage/gdrive', 'storage/http', 'storage/proton', 'storage/s3', 'storage/sftp', 'storage/uguu', 'ui'},
+             'storage/b2', 'storage/catbox', 'storage/dav', 'storage/dropbox', 'storage/gcs', 'storage/gdrive', 'storage/http', 'storage/imgur', 'storage/proton', 'storage/s3', 'storage/sftp', 'storage/uguu', 'ui'},
 }
 
 # (including file, included module): why that file may still do it.

@@ -1,0 +1,620 @@
+#include "ImgurBrowser.h"
+#include "core/HostEnvironment.h"
+#include <QCryptographicHash>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QHostAddress>
+#include <QJsonDocument>
+#include <QRandomGenerator>
+#include <QRegularExpression>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QUrl>
+#include <cerrno>
+#include <csignal>
+#include <fcntl.h>
+#include <poll.h>
+#include <sys/prctl.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <vector>
+
+namespace putgd::imgur {
+namespace {
+constexpr qsizetype maximumMessage = 16 * 1024 * 1024;
+// The page hook: wraps XHR and fetch and reports every api.imgur.com/3/album and /3/upload exchange
+// through `report`, the channel the driver gives it. It reads only what Imgur's own page sends and
+// receives for those calls, and never changes a request.
+const char* hookSource = R"JS((report) => {
+  const send = (o) => { try { report(JSON.stringify(o)); } catch (e) {} };
+  const watched = (u) => /^https:\/\/api\.imgur\.com\/3\/(album|upload)/.test(String(u)) || /\/3\/(album|upload)(\/|\?|$)/.test(String(u)) && location.hostname === '127.0.0.1';
+  const X = XMLHttpRequest.prototype, open = X.open, header = X.setRequestHeader, post = X.send;
+  X.open = function (m, u) { this.__putgd = { m: String(m), u: String(u), a: '' }; return open.apply(this, arguments); };
+  X.setRequestHeader = function (k, v) { if (this.__putgd && /^authorization$/i.test(k)) this.__putgd.a = String(v); return header.apply(this, arguments); };
+  X.send = function () {
+    const r = this.__putgd;
+    if (r && watched(r.u)) this.addEventListener('loadend', () => {
+      let b = ''; try { b = typeof this.responseText === 'string' ? this.responseText.slice(0, 65536) : ''; } catch (e) {}
+      send({ m: r.m, u: r.u, s: this.status, b, a: r.a });
+    });
+    return post.apply(this, arguments);
+  };
+  const F = window.fetch;
+  if (F) window.fetch = function (input, init) {
+    const u = String((input && input.url) || input), m = String((init && init.method) || (input && input.method) || 'GET');
+    let a = ''; try { a = new Headers((init && init.headers) || (input && input.headers) || {}).get('authorization') || ''; } catch (e) {}
+    const p = F.apply(this, arguments);
+    if (watched(u)) p.then((res) => res.clone().text().then((b) => send({ m, u, s: res.status, b: b.slice(0, 65536), a }))).catch(() => send({ m, u, s: 0, b: '', a }));
+    return p;
+  };
+})JS";
+
+QString homeOf(const QProcessEnvironment& env) { const auto home = env.value("HOME"); return home.isEmpty() ? QDir::homePath() : home; }
+QString dataHome(const QProcessEnvironment& env) {
+    const auto xdg = env.value("XDG_DATA_HOME");
+    return xdg.startsWith('/') ? xdg : homeOf(env) + "/.local/share";
+}
+bool privateFolder(const QString& path) {
+    if (!QDir().mkpath(path)) return false;
+    return QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+}
+QByteArray compact(const QJsonObject& value) { return QJsonDocument(value).toJson(QJsonDocument::Compact); }
+
+// ---- Chromium: the DevTools protocol over fds 3 and 4 ----
+class CdpSession final : public Session {
+public:
+    int toBrowser = -1, fromBrowser = -1;
+    ~CdpSession() override { close(); if (toBrowser >= 0) ::close(toBrowser); if (fromBrowser >= 0) ::close(fromBrowser); }
+    bool begin(Error& error) {
+        // The first page, attached flat so its commands carry its sessionId.
+        const auto targets = command("Target.getTargets", {}, {}, 15000, error);
+        if (error) return false;
+        QString target;
+        for (const auto& value : targets.value("targetInfos").toArray())
+            if (value.toObject().value("type").toString() == "page") { target = value.toObject().value("targetId").toString(); break; }
+        if (target.isEmpty()) {
+            const auto created = command("Target.createTarget", {{"url", "about:blank"}}, {}, 15000, error);
+            if (error) return false;
+            target = created.value("targetId").toString();
+        }
+        const auto attached = command("Target.attachToTarget", {{"targetId", target}, {"flatten", true}}, {}, 15000, error);
+        if (error) return false;
+        page_ = attached.value("sessionId").toString();
+        for (const auto* method : {"Page.enable", "Runtime.enable"}) { command(method, {}, page_, 15000, error); if (error) return false; }
+        command("Runtime.addBinding", {{"name", "putgdReport"}}, page_, 15000, error);
+        if (error) return false;
+        command("Page.addScriptToEvaluateOnNewDocument", {{"source", QString("(%1)((s) => window.putgdReport(s));").arg(QString::fromUtf8(hookSource))}}, page_, 15000, error);
+        if (error) return false;
+        if (options_.allowList) { command("Fetch.enable", {{"patterns", QJsonArray{QJsonObject{{"urlPattern", "*"}}}}}, page_, 15000, error); if (error) return false; }
+        return true;
+    }
+    bool navigate(const QString& url, Error& error) override {
+        const auto r = command("Page.navigate", {{"url", url}}, page_, 30000, error);
+        if (!error && !r.value("errorText").toString().isEmpty())
+            error = {"imgur_unreachable", "The browser couldn't open Imgur (" + quotable(r.value("errorText").toString(), 80) + "). Check your network and try again.", {}};
+        return !error;
+    }
+    QString evaluate(const QString& expression, int timeoutMs, Error& error) override {
+        const auto r = command("Runtime.evaluate", {{"expression", expression}, {"returnByValue", true}, {"awaitPromise", true}}, page_, timeoutMs, error);
+        if (error) return {};
+        if (r.contains("exceptionDetails")) { error = {"imgur_layout_changed", "Imgur's page didn't run put.gd's check. It may have changed.", {}}; return {}; }
+        return r.value("result").toObject().value("value").toString();
+    }
+    bool setFile(const QString& selector, const QString& path, Error& error) override {
+        const auto r = command("Runtime.evaluate", {{"expression", QString("document.querySelector(%1)").arg(QString::fromUtf8(QJsonDocument(QJsonArray{selector}).toJson(QJsonDocument::Compact)).mid(1).chopped(1))}}, page_, 15000, error);
+        if (error) return false;
+        const auto object = r.value("result").toObject().value("objectId").toString();
+        if (object.isEmpty()) { error = {"imgur_layout_changed", "Imgur's upload page has no file input put.gd can use. It may have changed.", {}}; return false; }
+        command("DOM.setFileInputFiles", {{"files", QJsonArray{path}}, {"objectId", object}}, page_, 15000, error);
+        return !error;
+    }
+    bool pump(int ms) override {
+        QElapsedTimer timer; timer.start();
+        do {
+            if (cancelled() || gone_) return false;
+            QJsonObject message;
+            if (!next(message, std::max<qint64>(0, ms - timer.elapsed()))) continue;
+            dispatch(message);
+        } while (timer.elapsed() < ms);
+        return !gone_ && !cancelled();
+    }
+protected:
+    void requestClose() override {
+        if (gone_) return;
+        Error ignored;
+        // The browser answers, or the pipe closes as it goes; either ends this.
+        const int id = send("Browser.close", {}, {});
+        QElapsedTimer timer; timer.start();
+        while (!gone_ && timer.elapsed() < 2000) { QJsonObject m; if (next(m, 200) && m.value("id").toInt() == id) break; }
+    }
+private:
+    QString page_;
+    int nextId_ = 1;
+    QByteArray buffer_;
+    int send(const QString& method, const QJsonObject& params, const QString& session) {
+        QJsonObject message{{"id", nextId_}, {"method", method}, {"params", params}};
+        if (!session.isEmpty()) message["sessionId"] = session;
+        auto bytes = compact(message);
+        bytes.append('\0');
+        qsizetype written = 0;
+        while (written < bytes.size()) {
+            const auto n = ::write(toBrowser, bytes.constData() + written, size_t(bytes.size() - written));
+            if (n > 0) { written += n; continue; }
+            if (n < 0 && errno == EINTR) continue;
+            if (n < 0 && errno == EAGAIN) { pollfd p{toBrowser, POLLOUT, 0}; ::poll(&p, 1, 1000); continue; }
+            gone_ = true;
+            break;
+        }
+        return nextId_++;
+    }
+    // The next whole message, within `ms`.
+    bool next(QJsonObject& message, qint64 ms) {
+        QElapsedTimer timer; timer.start();
+        for (;;) {
+            if (const auto end = buffer_.indexOf('\0'); end >= 0) {
+                message = QJsonDocument::fromJson(buffer_.left(end)).object();
+                buffer_.remove(0, end + 1);
+                return true;
+            }
+            if (gone_ || buffer_.size() > maximumMessage) { gone_ = true; return false; }
+            const auto left = ms - timer.elapsed();
+            if (left <= 0) return false;
+            pollfd p{fromBrowser, POLLIN, 0};
+            const int ready = ::poll(&p, 1, int(std::min<qint64>(left, 250)));
+            if (cancelled()) return false;
+            if (ready <= 0) continue;
+            char chunk[65536];
+            const auto n = ::read(fromBrowser, chunk, sizeof chunk);
+            if (n > 0) buffer_.append(chunk, qsizetype(n));
+            else if (n == 0 || (errno != EINTR && errno != EAGAIN)) gone_ = true;
+        }
+    }
+    void dispatch(const QJsonObject& message) {
+        const auto method = message.value("method").toString();
+        const auto params = message.value("params").toObject();
+        if (method == "Fetch.requestPaused") {
+            const QUrl url(params.value("request").toObject().value("url").toString());
+            const bool allowed = url.scheme() == "data" || url.scheme() == "blob" || url.scheme() == "about" || allowedHost(url.host(), options_.visible) || QHostAddress(url.host()).isLoopback();
+            const auto id = params.value("requestId").toString();
+            if (allowed) send("Fetch.continueRequest", {{"requestId", id}}, message.value("sessionId").toString());
+            else send("Fetch.failRequest", {{"requestId", id}, {"errorReason", "BlockedByClient"}}, message.value("sessionId").toString());
+        } else if (method == "Runtime.bindingCalled" && params.value("name").toString() == "putgdReport") {
+            const auto report = QJsonDocument::fromJson(params.value("payload").toString().toUtf8()).object();
+            if (!report.isEmpty() && reports.size() < 200) reports.append(report);
+        } else if (method == "Target.detachedFromTarget" && message.value("params").toObject().value("sessionId").toString() == page_) {
+            gone_ = true;
+        } else if (method == "Inspector.detached" || method == "Target.targetDestroyed") {
+            if (method == "Inspector.detached") gone_ = true;
+        }
+    }
+    QJsonObject command(const QString& method, const QJsonObject& params, const QString& session, int timeoutMs, Error& error) {
+        const int id = send(method, params, session);
+        QElapsedTimer timer; timer.start();
+        while (timer.elapsed() < timeoutMs) {
+            QJsonObject message;
+            if (!next(message, timeoutMs - timer.elapsed())) {
+                if (gone_) break;
+                if (cancelled()) { error = {"cancelled", "Upload cancelled", {}}; return {}; }
+                continue;
+            }
+            if (message.value("id").toInt() == id) {
+                if (message.contains("error")) {
+                    error = {"imgur_browser_failed", "The browser refused a step of the upload (" + quotable(message.value("error").toObject().value("message").toString(), 100) + ").", {{"step", method}}};
+                    return {};
+                }
+                return message.value("result").toObject();
+            }
+            dispatch(message);
+        }
+        error = gone_ ? Error{"imgur_browser_closed", "The browser closed before the step finished.", {{"step", method}}}
+                      : Error{"imgur_browser_timeout", "The browser didn't answer in time.", {{"step", method}}};
+        return {};
+    }
+};
+
+// ---- Firefox: WebDriver BiDi over a loopback WebSocket (RFC 6455, client side, text frames) ----
+class WebSocket {
+public:
+    bool open(const QUrl& url, Error& error) {
+        socket_.connectToHost(QHostAddress::LocalHost, quint16(url.port()));
+        if (!socket_.waitForConnected(10000)) { error = {"imgur_browser_failed", "Couldn't connect to Firefox's automation port.", {}}; return false; }
+        QByteArray nonce(16, Qt::Uninitialized);
+        for (auto& b : nonce) b = char(QRandomGenerator::system()->bounded(256));
+        const auto key = nonce.toBase64();
+        const QByteArray request = "GET " + url.path().toUtf8() + " HTTP/1.1\r\nHost: 127.0.0.1:" + QByteArray::number(url.port()) +
+            "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " + key + "\r\nSec-WebSocket-Version: 13\r\n\r\n";
+        socket_.write(request);
+        socket_.waitForBytesWritten(5000);
+        QElapsedTimer timer; timer.start();
+        while (!buffer_.contains("\r\n\r\n") && timer.elapsed() < 10000 && buffer_.size() < 16384) {
+            if (!socket_.waitForReadyRead(500)) { if (socket_.state() != QAbstractSocket::ConnectedState) break; continue; }
+            buffer_ += socket_.readAll();
+        }
+        const auto end = buffer_.indexOf("\r\n\r\n");
+        const auto head = buffer_.left(end);
+        const auto accept = QCryptographicHash::hash(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11", QCryptographicHash::Sha1).toBase64();
+        if (end < 0 || !head.startsWith("HTTP/1.1 101") || !head.toLower().contains("sec-websocket-accept: " + accept.toLower())) {
+            error = {"imgur_browser_failed", "Firefox's automation port didn't accept the connection.", {}};
+            return false;
+        }
+        buffer_.remove(0, end + 4);
+        return true;
+    }
+    bool sendText(const QByteArray& payload) {
+        QByteArray frame;
+        frame.append(char(0x81));
+        const auto n = payload.size();
+        if (n < 126) frame.append(char(0x80 | n));
+        else if (n < 65536) { frame.append(char(0x80 | 126)); frame.append(char((n >> 8) & 0xff)); frame.append(char(n & 0xff)); }
+        else { frame.append(char(0x80 | 127)); for (int i = 7; i >= 0; --i) frame.append(char((quint64(n) >> (8 * i)) & 0xff)); }
+        QByteArray mask(4, Qt::Uninitialized);
+        for (auto& b : mask) b = char(QRandomGenerator::system()->bounded(256));
+        frame += mask;
+        QByteArray masked = payload;
+        for (qsizetype i = 0; i < masked.size(); ++i) masked[i] = char(masked[i] ^ mask[i % 4]);
+        frame += masked;
+        socket_.write(frame);
+        return socket_.waitForBytesWritten(5000) || socket_.bytesToWrite() == 0;
+    }
+    // One whole text message within `ms`; false on timeout or close (closed() then says so).
+    bool next(QByteArray& message, qint64 ms, const std::function<bool()>& stop) {
+        QElapsedTimer timer; timer.start();
+        for (;;) {
+            if (takeFrame(message)) return true;
+            if (closed_) return false;
+            const auto left = ms - timer.elapsed();
+            if (left <= 0 || (stop && stop())) return false;
+            if (!socket_.waitForReadyRead(int(std::min<qint64>(left, 250)))) {
+                if (socket_.state() != QAbstractSocket::ConnectedState) closed_ = true;
+                continue;
+            }
+            buffer_ += socket_.readAll();
+            if (buffer_.size() > maximumMessage + 16) closed_ = true;
+        }
+    }
+    bool closed() const { return closed_; }
+    void close() { socket_.abort(); closed_ = true; }
+private:
+    QTcpSocket socket_;
+    QByteArray buffer_, partial_;
+    bool closed_ = false;
+    bool takeFrame(QByteArray& message) {
+        for (;;) {
+            if (buffer_.size() < 2) return false;
+            const auto b0 = quint8(buffer_[0]), b1 = quint8(buffer_[1]);
+            const bool fin = b0 & 0x80, masked = b1 & 0x80;
+            const int opcode = b0 & 0x0f;
+            quint64 length = b1 & 0x7f;
+            qsizetype at = 2;
+            if (length == 126) { if (buffer_.size() < 4) return false; length = (quint64(quint8(buffer_[2])) << 8) | quint8(buffer_[3]); at = 4; }
+            else if (length == 127) { if (buffer_.size() < 10) return false; length = 0; for (int i = 0; i < 8; ++i) length = (length << 8) | quint8(buffer_[2 + i]); at = 10; }
+            if (length > quint64(maximumMessage)) { closed_ = true; return false; }
+            QByteArray key;
+            if (masked) { if (buffer_.size() < at + 4) return false; key = buffer_.mid(at, 4); at += 4; }
+            if (quint64(buffer_.size() - at) < length) return false;
+            auto payload = buffer_.mid(at, qsizetype(length));
+            buffer_.remove(0, at + qsizetype(length));
+            if (masked) for (qsizetype i = 0; i < payload.size(); ++i) payload[i] = char(payload[i] ^ key[i % 4]);
+            if (opcode == 0x8) { closed_ = true; return false; }
+            if (opcode == 0x9) { pong(payload); continue; }
+            if (opcode == 0xA) continue;
+            if (opcode == 0x1 || opcode == 0x0) {
+                partial_ += payload;
+                if (partial_.size() > maximumMessage) { closed_ = true; return false; }
+                if (fin) { message = partial_; partial_.clear(); return true; }
+                continue;
+            }
+            continue;
+        }
+    }
+    void pong(const QByteArray& payload) {
+        QByteArray frame;
+        frame.append(char(0x8A));
+        frame.append(char(0x80 | std::min<qsizetype>(payload.size(), 125)));
+        const QByteArray mask(4, '\0');
+        frame += mask + payload.left(125);
+        socket_.write(frame);
+    }
+};
+
+class BidiSession final : public Session {
+public:
+    int errorPipe = -1;
+    ~BidiSession() override { close(); if (errorPipe >= 0) ::close(errorPipe); }
+    bool begin(Error& error) {
+        // Firefox prints "WebDriver BiDi listening on ws://127.0.0.1:<port>" once it is ready.
+        QByteArray err;
+        QElapsedTimer timer; timer.start();
+        static const QRegularExpression listening(QStringLiteral("WebDriver BiDi listening on (ws://127\\.0\\.0\\.1:\\d+)"));
+        QString address;
+        while (timer.elapsed() < 45000 && address.isEmpty()) {
+            if (cancelled()) { error = {"cancelled", "Upload cancelled", {}}; return false; }
+            pollfd p{errorPipe, POLLIN, 0};
+            if (::poll(&p, 1, 250) <= 0) continue;
+            char chunk[4096];
+            const auto n = ::read(errorPipe, chunk, sizeof chunk);
+            if (n <= 0) break;
+            err.append(chunk, qsizetype(n));
+            if (err.size() > 65536) err = err.right(16384);
+            if (const auto m = listening.match(QString::fromUtf8(err)); m.hasMatch()) address = m.captured(1);
+        }
+        if (address.isEmpty()) {
+            error = err.contains("already running")
+                ? Error{"imgur_browser_profile_busy", "Firefox is already using put.gd's Imgur profile. Wait for the other upload or close that window, then try again.", {}}
+                : Error{"imgur_browser_failed", "Firefox didn't start its automation channel.", {{"stderr", quotable(QString::fromUtf8(err.right(400)), 200)}}};
+            return false;
+        }
+        if (!socket_.open(QUrl(address + "/session"), error)) return false;
+        command("session.new", {{"capabilities", QJsonObject{}}}, 20000, error);
+        if (error) return false;
+        const auto tree = command("browsingContext.getTree", {}, 15000, error);
+        if (error) return false;
+        context_ = tree.value("contexts").toArray().first().toObject().value("context").toString();
+        if (context_.isEmpty()) { error = {"imgur_browser_failed", "Firefox opened no window put.gd can drive.", {}}; return false; }
+        command("session.subscribe", {{"events", QJsonArray{"script.message", "network.beforeRequestSent", "browsingContext.contextDestroyed"}}}, 15000, error);
+        if (error) return false;
+        command("script.addPreloadScript", {{"functionDeclaration", QString::fromUtf8(hookSource)}, {"arguments", QJsonArray{QJsonObject{{"type", "channel"}, {"value", QJsonObject{{"channel", "putgd"}}}}}}}, 15000, error);
+        if (error) return false;
+        if (options_.allowList) { command("network.addIntercept", {{"phases", QJsonArray{"beforeRequestSent"}}}, 15000, error); if (error) return false; }
+        return true;
+    }
+    bool navigate(const QString& url, Error& error) override {
+        command("browsingContext.navigate", {{"context", context_}, {"url", url}, {"wait", "none"}}, 30000, error);
+        if (error && error.details.value("bidi").toString() == "unknown error") error = {"imgur_unreachable", "The browser couldn't open Imgur. Check your network and try again.", {}};
+        return !error;
+    }
+    QString evaluate(const QString& expression, int timeoutMs, Error& error) override {
+        const auto r = command("script.evaluate", {{"expression", expression}, {"target", QJsonObject{{"context", context_}}}, {"awaitPromise", true}, {"resultOwnership", "none"}}, timeoutMs, error);
+        if (error) return {};
+        if (r.value("type").toString() != "success") { error = {"imgur_layout_changed", "Imgur's page didn't run put.gd's check. It may have changed.", {}}; return {}; }
+        return r.value("result").toObject().value("value").toString();
+    }
+    bool setFile(const QString& selector, const QString& path, Error& error) override {
+        const auto r = command("script.evaluate", {{"expression", QString("document.querySelector(%1)").arg(QString::fromUtf8(QJsonDocument(QJsonArray{selector}).toJson(QJsonDocument::Compact)).mid(1).chopped(1))},
+                                                    {"target", QJsonObject{{"context", context_}}}, {"awaitPromise", false}, {"resultOwnership", "root"}}, 15000, error);
+        if (error) return false;
+        const auto shared = r.value("result").toObject().value("sharedId").toString();
+        if (shared.isEmpty()) { error = {"imgur_layout_changed", "Imgur's upload page has no file input put.gd can use. It may have changed.", {}}; return false; }
+        command("input.setFiles", {{"context", context_}, {"element", QJsonObject{{"sharedId", shared}}}, {"files", QJsonArray{path}}}, 15000, error);
+        return !error;
+    }
+    bool pump(int ms) override {
+        QElapsedTimer timer; timer.start();
+        do {
+            if (cancelled() || gone_) return false;
+            QByteArray raw;
+            if (!socket_.next(raw, std::max<qint64>(0, ms - timer.elapsed()), [this] { return cancelled(); })) { if (socket_.closed()) gone_ = true; continue; }
+            dispatch(QJsonDocument::fromJson(raw).object());
+        } while (timer.elapsed() < ms);
+        return !gone_ && !cancelled();
+    }
+protected:
+    void requestClose() override {
+        if (gone_ || socket_.closed()) return;
+        const int id = send("browser.close", {});
+        QElapsedTimer timer; timer.start();
+        while (!socket_.closed() && timer.elapsed() < 2000) { QByteArray raw; if (socket_.next(raw, 200, {}) && QJsonDocument::fromJson(raw).object().value("id").toInt() == id) break; }
+        socket_.close();
+    }
+private:
+    WebSocket socket_;
+    QString context_;
+    int nextId_ = 1;
+    int send(const QString& method, const QJsonObject& params) {
+        if (!socket_.sendText(compact({{"id", nextId_}, {"method", method}, {"params", params}}))) gone_ = true;
+        return nextId_++;
+    }
+    void dispatch(const QJsonObject& message) {
+        const auto method = message.value("method").toString();
+        const auto params = message.value("params").toObject();
+        if (method == "network.beforeRequestSent" && params.value("isBlocked").toBool()) {
+            const auto request = params.value("request").toObject();
+            const QUrl url(request.value("url").toString());
+            const bool allowed = url.scheme() == "data" || url.scheme() == "blob" || url.scheme() == "about" || allowedHost(url.host(), options_.visible) || QHostAddress(url.host()).isLoopback();
+            send(allowed ? QStringLiteral("network.continueRequest") : QStringLiteral("network.failRequest"), {{"request", request.value("request").toString()}});
+        } else if (method == "script.message" && params.value("channel").toString() == "putgd") {
+            const auto report = QJsonDocument::fromJson(params.value("data").toObject().value("value").toString().toUtf8()).object();
+            if (!report.isEmpty() && reports.size() < 200) reports.append(report);
+        } else if (method == "browsingContext.contextDestroyed" && params.value("context").toString() == context_) {
+            gone_ = true;
+        }
+    }
+    QJsonObject command(const QString& method, const QJsonObject& params, int timeoutMs, Error& error) {
+        const int id = send(method, params);
+        QElapsedTimer timer; timer.start();
+        while (timer.elapsed() < timeoutMs) {
+            QByteArray raw;
+            if (!socket_.next(raw, timeoutMs - timer.elapsed(), [this] { return cancelled(); })) {
+                if (socket_.closed()) { gone_ = true; break; }
+                if (cancelled()) { error = {"cancelled", "Upload cancelled", {}}; return {}; }
+                continue;
+            }
+            const auto message = QJsonDocument::fromJson(raw).object();
+            if (message.value("id").toInt() == id && message.contains("type")) {
+                if (message.value("type").toString() == "error") {
+                    error = {"imgur_browser_failed", "The browser refused a step of the upload (" + quotable(message.value("message").toString(), 100) + ").", {{"step", method}, {"bidi", message.value("error").toString()}}};
+                    return {};
+                }
+                return message.value("result").toObject();
+            }
+            dispatch(message);
+        }
+        error = gone_ ? Error{"imgur_browser_closed", "The browser closed before the step finished.", {{"step", method}}}
+                      : Error{"imgur_browser_timeout", "The browser didn't answer in time.", {{"step", method}}};
+        return {};
+    }
+};
+}
+
+// ---- Finding and starting a browser ----
+QJsonObject Browser::toJson() const { return {{"name", name}, {"path", path}, {"kind", kindName(kind)}, {"snap", snap}}; }
+QList<Browser> detect(const QProcessEnvironment& env) {
+    QList<Browser> found;
+    QStringList seen;
+    for (const auto& candidate : browserNames()) {
+        const auto path = host::findProgram(candidate.name, env);
+        if (path.isEmpty()) continue;
+        const auto resolved = QFileInfo(path).canonicalFilePath();
+        // A Flatpak export (flatpak run …) can't pass the automation channel through its sandbox.
+        if (resolved.contains("/flatpak/")) continue;
+        if (seen.contains(resolved.isEmpty() ? path : resolved)) continue;
+        seen.append(resolved.isEmpty() ? path : resolved);
+        found.append({candidate.name, path, snapName(path), candidate.kind});
+    }
+    return found;
+}
+Browser choose(const QJsonObject& settings, const QProcessEnvironment& env, Error& error) {
+    const auto explicitPath = settings.value("browserPath").toString();
+    const auto wanted = settings.value("browser").toString("auto");
+    if (!explicitPath.isEmpty()) {
+        const QFileInfo info(explicitPath);
+        if (!info.isFile() || !info.isExecutable()) { error = {"imgur_browser_missing", "The browser set for Imgur uploads isn't there any more. Choose another in Settings → Destinations → Imgur.", {}}; return {}; }
+        Browser b{info.fileName(), explicitPath, snapName(explicitPath), kindOf(explicitPath)};
+        if (b.kind == Kind::None && wanted != "auto") b.kind = wanted == "firefox" ? Kind::Firefox : Kind::Chromium;
+        if (b.kind == Kind::None) { error = {"imgur_browser_missing", "put.gd can't tell which kind of browser the program set for Imgur uploads is. Choose Chromium or Firefox in Settings → Destinations → Imgur.", {}}; return {}; }
+        return b;
+    }
+    for (const auto& b : detect(env))
+        if (wanted == "auto" || kindName(b.kind) == wanted) return b;
+    error = {"imgur_browser_missing", wanted == "auto"
+        ? QStringLiteral("Imgur uploads need Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed from your distribution or as a Snap. Install one, or choose another destination.")
+        : QStringLiteral("The browser chosen for Imgur uploads isn't installed. Choose another in Settings → Destinations → Imgur."), {}};
+    return {};
+}
+QString signInProfile(const Browser& browser, const QString& profileId, const QProcessEnvironment& env) {
+    static const QRegularExpression safe(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"));
+    if (!safe.match(profileId).hasMatch()) return {};
+    if (!browser.snap.isEmpty()) return homeOf(env) + "/snap/" + browser.snap + "/common/putgd/imgur/" + profileId;
+    return dataHome(env) + "/putgd/imgur/" + profileId + "/" + kindName(browser.kind);
+}
+QString runFolder(const Browser& browser, const QProcessEnvironment& env) {
+    const auto base = browser.snap.isEmpty() ? QDir::tempPath() : homeOf(env) + "/snap/" + browser.snap + "/common/putgd";
+    if (!privateFolder(base)) return {};
+    QTemporaryDir dir(base + "/imgur-run-XXXXXX");
+    if (!dir.isValid()) return {};
+    dir.setAutoRemove(false);
+    QFile::setPermissions(dir.path(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    return dir.path();
+}
+
+struct Launch {
+    static std::unique_ptr<Session> run(const Session::Options& options, Error& error) {
+        const bool chromium = options.browser.kind == Kind::Chromium;
+        QStringList arguments;
+        if (chromium) {
+            arguments << "--remote-debugging-pipe" << "--user-data-dir=" + options.profile << "--no-first-run" << "--no-default-browser-check"
+                      << "--disable-extensions" << "--disable-sync" << "--disable-background-networking" << "--disable-component-update"
+                      << "--mute-audio" << "--password-store=basic";
+            if (!options.visible) arguments << "--headless=new";
+            arguments << "about:blank";
+        } else {
+            arguments << "--no-remote" << "--new-instance" << "--profile" << options.profile << "--remote-debugging-port=0";
+            if (!options.visible) arguments << "--headless";
+            arguments << "about:blank";
+            // Quiet first runs: no default-browser check, welcome page or data-reporting notice.
+            QFile prefs(options.profile + "/user.js");
+            if (prefs.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                prefs.write("user_pref(\"browser.shell.checkDefaultBrowser\", false);\nuser_pref(\"browser.aboutwelcome.enabled\", false);\n"
+                            "user_pref(\"datareporting.policy.dataSubmissionEnabled\", false);\nuser_pref(\"toolkit.telemetry.reportingpolicy.firstRun\", false);\n"
+                            "user_pref(\"browser.startup.homepage_override.mstone\", \"ignore\");\n");
+        }
+        int toChild[2] = {-1, -1}, fromChild[2] = {-1, -1}, errors[2] = {-1, -1};
+        const auto cleanup = [&] { for (int fd : {toChild[0], toChild[1], fromChild[0], fromChild[1], errors[0], errors[1]}) if (fd >= 0) ::close(fd); };
+        if ((chromium && (::pipe2(toChild, O_CLOEXEC) != 0 || ::pipe2(fromChild, O_CLOEXEC) != 0)) || (!chromium && ::pipe2(errors, O_CLOEXEC) != 0)) {
+            cleanup();
+            error = {"imgur_browser_failed", "Couldn't prepare the browser's automation channel.", {}};
+            return {};
+        }
+        // Everything the child needs is made before fork: after it, only async-signal-safe calls.
+        QList<QByteArray> words{QFile::encodeName(options.browser.path)}, variables;
+        for (const auto& argument : arguments) words.append(QFile::encodeName(argument));
+        for (const auto& variable : options.environment.toStringList()) variables.append(variable.toLocal8Bit());
+        std::vector<char*> argv, envp;
+        for (auto& word : words) argv.push_back(word.data());
+        for (auto& variable : variables) envp.push_back(variable.data());
+        argv.push_back(nullptr);
+        envp.push_back(nullptr);
+        const int devnull = ::open("/dev/null", O_RDWR | O_CLOEXEC);
+        const pid_t parent = ::getpid();
+        const pid_t pid = ::fork();
+        if (pid == 0) {
+            ::setpgid(0, 0);
+            ::prctl(PR_SET_PDEATHSIG, SIGKILL);
+            if (::getppid() != parent) ::_exit(127);
+            sigset_t none; sigemptyset(&none); ::sigprocmask(SIG_SETMASK, &none, nullptr);
+            ::signal(SIGPIPE, SIG_DFL);
+            if (devnull >= 0) { ::dup2(devnull, STDIN_FILENO); ::dup2(devnull, STDOUT_FILENO); }
+            if (chromium) {
+                if (devnull >= 0) ::dup2(devnull, STDERR_FILENO);
+                // fd 3 is what the browser reads, fd 4 what it writes.
+                const int in = ::fcntl(toChild[0], F_DUPFD, 10), out = ::fcntl(fromChild[1], F_DUPFD, 10);
+                ::dup2(in, 3);
+                ::dup2(out, 4);
+            } else {
+                ::dup2(errors[1], STDERR_FILENO);
+            }
+            ::execve(argv[0], argv.data(), envp.data());
+            ::_exit(127);
+        }
+        if (devnull >= 0) ::close(devnull);
+        if (pid < 0) { cleanup(); error = {"imgur_browser_failed", "Couldn't start the browser.", {}}; return {}; }
+        ::setpgid(pid, pid);
+        std::unique_ptr<Session> session;
+        bool ok = false;
+        if (chromium) {
+            auto cdp = std::make_unique<CdpSession>();
+            ::close(toChild[0]); ::close(fromChild[1]);
+            cdp->toBrowser = toChild[1]; cdp->fromBrowser = fromChild[0];
+            ::fcntl(cdp->fromBrowser, F_SETFL, ::fcntl(cdp->fromBrowser, F_GETFL) | O_NONBLOCK);
+            cdp->options_ = options; cdp->pid_ = pid;
+            ok = cdp->begin(error);
+            session = std::move(cdp);
+        } else {
+            auto bidi = std::make_unique<BidiSession>();
+            ::close(errors[1]);
+            bidi->errorPipe = errors[0];
+            bidi->options_ = options; bidi->pid_ = pid;
+            ok = bidi->begin(error);
+            session = std::move(bidi);
+        }
+        if (!ok) {
+            // A Chromium whose profile is in use waits silently; say so rather than "timed out".
+            if (chromium && error.code == "imgur_browser_timeout")
+                error = {"imgur_browser_profile_busy", "The browser didn't answer. Another window may be using put.gd's Imgur profile: close it, or wait for the other upload, then try again.", {}};
+            session->close();
+            return {};
+        }
+        return session;
+    }
+};
+std::unique_ptr<Session> Session::start(const Options& options, Error& error) {
+    if (options.browser.kind == Kind::None) { error = {"imgur_browser_missing", "No browser was chosen for Imgur uploads.", {}}; return {}; }
+    return Launch::run(options, error);
+}
+// Each driver closes in its own destructor, while it can still ask the browser to close; this only
+// makes sure the process group is gone.
+Session::~Session() { reap(0); }
+void Session::close() {
+    if (pid_ <= 0) return;
+    requestClose();
+    reap(1500);
+}
+void Session::reap(int graceMs) {
+    if (pid_ <= 0) return;
+    QElapsedTimer timer; timer.start();
+    int status = 0;
+    bool reaped = false;
+    while (timer.elapsed() < graceMs) {
+        const auto r = ::waitpid(pid_, &status, WNOHANG);
+        if (r == pid_ || (r < 0 && errno == ECHILD)) { reaped = true; break; }
+        ::usleep(20000);
+    }
+    // The whole group: renderers, GPU and content processes, crash handlers.
+    ::kill(-pid_, SIGKILL);
+    if (!reaped) while (::waitpid(pid_, &status, 0) < 0 && errno == EINTR) {}
+    pid_ = -1;
+    gone_ = true;
+}
+}

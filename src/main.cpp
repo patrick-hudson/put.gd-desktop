@@ -15,6 +15,7 @@
 #include "storage/gcs/GcsProvider.h"
 #include "storage/gdrive/GDriveProvider.h"
 #include "storage/dropbox/DropboxProvider.h"
+#include "storage/imgur/ImgurProvider.h"
 #include "storage/uguu/UguuProvider.h"
 #include "storage/catbox/CatboxProvider.h"
 #include "storage/proton/ProtonProvider.h"
@@ -290,6 +291,8 @@ int main(int argc,char* argv[]) {
  // Catbox and Litterbox: public third-party hosts with one shared helper.
  auto catboxHost=std::make_shared<putgd::CatboxProvider>(credentials,putgd::catbox::catboxId);providers.add(putgd::catbox::catboxId,catboxHost);
  auto litterboxHost=std::make_shared<putgd::CatboxProvider>(credentials,putgd::catbox::litterboxId);providers.add(putgd::catbox::litterboxId,litterboxHost);
+ // Imgur: through the user's own browser, one helper (and one browser) per request.
+ auto imgur=std::make_shared<putgd::ImgurProvider>();providers.add(putgd::imgur::providerId,imgur);
  putgd::SettingsService settings(locations.configPath(),[&providers](const auto& id,const auto& value) {return providers.validate(id,value);},nullptr,[&providers](const auto& id,const auto& value){return providers.validateCredentials(id,value);},[&providers](const auto& id,const auto& value){return providers.validateStored(id,value);});
  auto gdriveProfilesMutex=std::make_shared<std::mutex>();
  auto gdriveProfiles=std::make_shared<QJsonArray>();
@@ -806,6 +809,30 @@ int main(int argc,char* argv[]) {
      error={"cancelled","The destination test was cancelled before every check finished.",{}};
     if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())||result["shareCleanupStatus"].toString()==QLatin1String("unconfirmed")))
      error={"destination_test_incomplete","The test file may not be reachable or may still be in your Dropbox App folder. Check Dropbox and test again.",{}};
+    reply(error,result);
+   });
+   return;
+  }
+  // Imgur: Test uploads a synthetic image, fetches its link back and deletes it and its album;
+  // inspectAccount opens the page without uploading; connectAccount opens a visible window to sign in
+  // (its own Sign in), and signOut deletes the destination's browser profile.
+  if(destination.providerId==putgd::imgur::providerId){
+   const auto path=dataRoot+"/destination-tests/"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".json";
+   const auto cancellation=setup.cancellation(destination.profileId,kind);
+   if(kind=="testDestination"&&!operations.destinationTestsReady()){auto error=operations.notReadyError();error.details["notAttempted"]=true;reply(error,{});return;}
+   if(!QStringList{"testDestination","inspectAccount","connectAccount","signOut"}.contains(kind)){reply({"setup_unsupported","Imgur has no setup step of this kind",{}},{});return;}
+   operations.background([imgur,kind,destination,cancellation](putgd::Error& error){
+    QJsonObject out;const auto take=[&](QJsonObject result,putgd::Error e){out=result;error=e;};
+    if(kind=="testDestination")imgur->testUpload(destination,take);
+    else if(kind=="inspectAccount"){imgur->testDestination(destination,take);QJsonObject found;putgd::Error ignored;imgur->detectBrowsers([&](QJsonObject r,putgd::Error e){found=r;ignored=e;});out["browsers"]=found.value("browsers");}
+    else if(kind=="connectAccount")imgur->signIn(destination,cancellation,take);
+    else imgur->signOut(destination,take);
+    return out;
+   },[path,kind,reply=std::move(reply)](putgd::Error error,QJsonObject result){
+    // The journal keeps what the test found; the image's delete keys are never in it.
+    if(kind=="testDestination"){auto journalError=checkpointFile(path,{{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}});if(!error&&journalError)error=journalError;}
+    if(kind=="testDestination"&&!error&&(!result.value("uploaded").toBool()||result.value("linkAfterDelete").toString()!="missing"))
+     error={"destination_test_incomplete","The test image may not have uploaded or may still be on Imgur. Check its link and test again.",{}};
     reply(error,result);
    });
    return;

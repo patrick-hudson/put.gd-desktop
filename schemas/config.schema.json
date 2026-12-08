@@ -667,7 +667,8 @@
                 "dropbox",
                 "uguu",
                 "catbox",
-                "litterbox"
+                "litterbox",
+                "imgur"
               ]
             }
           }
@@ -1028,6 +1029,22 @@
               "properties": {
                 "settings": {
                   "$ref": "#/$defs/litterboxSettings"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "provider": {
+                  "const": "imgur"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "settings": {
+                  "$ref": "#/$defs/imgurSettings"
                 }
               }
             }
@@ -2473,6 +2490,54 @@
           "minimum": 1000,
           "maximum": 3600000,
           "default": 600000
+        }
+      }
+    },
+    "imgurSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "account",
+        "browser"
+      ],
+      "properties": {
+        "account": {
+          "type": "string",
+          "enum": [
+            "anonymous",
+            "signedIn"
+          ],
+          "default": "anonymous",
+          "description": "anonymous uploads without an account (Imgur may remove them); signedIn uploads to the Imgur account signed in to put.gd's own browser profile for this destination. That profile keeps Imgur's sign-in cookie on disk, private to you (0700), the one place put.gd keeps a sign-in outside the credential store."
+        },
+        "browser": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "chromium",
+            "firefox"
+          ],
+          "default": "auto",
+          "description": "Which installed browser uploads: auto prefers a Chromium-family browser (Chromium, Chrome, Brave, Edge, Vivaldi), then Firefox."
+        },
+        "browserPath": {
+          "type": "string",
+          "maxLength": 4096,
+          "default": "",
+          "description": "An absolute path to the browser's program, or empty for the one found on PATH."
+        },
+        "uploadUrl": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2048,
+          "default": "https://imgur.com/upload",
+          "description": "Imgur's upload page. Production accepts only https://imgur.com/upload; tests may use a literal loopback HTTP fixture."
+        },
+        "requestTimeoutMs": {
+          "type": "integer",
+          "minimum": 30000,
+          "maximum": 900000,
+          "default": 180000
         }
       }
     },

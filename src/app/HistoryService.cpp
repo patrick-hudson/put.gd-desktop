@@ -176,6 +176,9 @@ void HistoryService::detail(const QString& id,JsonReply reply) {
   data["shareProgress"]=publicProgress(data["shareProgress"].toObject());markRemovedDestinations(data,profiles);
   OperationCache operations(store);const auto* operation=operations.find(data.value("operationId").toString());
   auto receipt=StorageReceipt::fromJson(data["receipt"].toObject());auto provider=operations_.providers().find(receipt.destination.providerId);if(provider)data["capabilities"]=provider->receiptCapabilities(receipt).toJson();
+  // A host's delete keys stay in the store; the detail shows that there are some, not what they are.
+  if(data.contains("receipt"))data["receipt"]=StorageReceipt::publicReceipt(data.value("receipt").toObject());
+  if(data.contains("objectReference"))data["objectReference"]=StorageReceipt::publicReference(data.value("objectReference").toObject());
   // No receipt yet (a failed upload, or one whose outcome is unknown): the operation's destination says what its provider can do.
   else if(operation)if(auto planned=operations_.providers().find(operation->destination.providerId))data["capabilities"]=planned->capabilities(operation->destination).toJson();
   // #2179: whether it can go on a page, the live pages that hold it, and for a page what it holds.

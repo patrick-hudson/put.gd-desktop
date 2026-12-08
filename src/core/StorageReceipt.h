@@ -18,5 +18,11 @@ struct StorageReceipt {
  QJsonObject toJson() const;
  static StorageReceipt fromJson(const QJsonObject&);
  Error validate() const;
+ // An objectReference as put.gd shows it outside History's own store (session replies, agents, the
+ // History window): the delete keys a host returned (Imgur's deletehash and albumDeletehash), which
+ // delete the upload by themselves, are replaced by "[redacted]".
+ static QJsonObject publicReference(QJsonObject reference);
+ // The same for a receipt's JSON.
+ static QJsonObject publicReceipt(QJsonObject receipt);
 };
 }

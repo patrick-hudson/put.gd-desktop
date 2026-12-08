@@ -80,6 +80,8 @@ include(cmake/Dropbox.cmake)
 include(cmake/Uguu.cmake)
 # Catbox and Litterbox destinations
 include(cmake/Catbox.cmake)
+# Imgur destination
+include(cmake/Imgur.cmake)
 # The crash handler and debug splitting for every product binary.
 include(cmake/ProductBinaries.cmake)
 # The file-manager menu plugins.
@@ -134,6 +136,8 @@ include(cmake/DropboxTests.cmake)
 include(cmake/UguuTests.cmake)
 # Catbox and Litterbox destination tests
 include(cmake/CatboxTests.cmake)
+# Imgur destination tests
+include(cmake/ImgurTests.cmake)
 # The scroll-capture stitcher, control loop and helper session tests.
 include(cmake/TestsScroll.cmake)
 # Package metadata.

@@ -1,0 +1,105 @@
+#include "ImgurCommon.h"
+#include <QDir>
+#include <QFileInfo>
+#include <QHostAddress>
+#include <QRegularExpression>
+#include <QUrl>
+
+namespace putgd::imgur {
+const QStringList& acceptedTypes() {
+    static const QStringList types{QStringLiteral("png"), QStringLiteral("apng"), QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("gif")};
+    return types;
+}
+QJsonObject defaults() {
+    return {{"account", "anonymous"}, {"browser", "auto"}, {"browserPath", ""}, {"uploadUrl", uploadUrl}, {"requestTimeoutMs", 180000}};
+}
+const QStringList& settingKeys() {
+    static const QStringList keys{QStringLiteral("account"), QStringLiteral("browser"), QStringLiteral("browserPath"), QStringLiteral("uploadUrl"), QStringLiteral("requestTimeoutMs")};
+    return keys;
+}
+bool isLoopbackUrl(const QString& urlText) {
+    const QUrl url(urlText, QUrl::StrictMode);
+    if (!url.isValid() || url.scheme() != QLatin1String("http") || !url.userInfo().isEmpty()) return false;
+    const QHostAddress address(url.host());
+    return !address.isNull() && address.isLoopback();
+}
+Error validateSettings(const QJsonObject& s) {
+    const auto bad = [](const QString& message, const QString& field) { return Error{"config_invalid", message, {{"field", field}}}; };
+    for (auto it = s.begin(); it != s.end(); ++it)
+        if (!settingKeys().contains(it.key())) return bad("Imgur settings have an unsupported field.", it.key());
+    if (!QStringList{"anonymous", "signedIn"}.contains(s.value("account").toString())) return bad("Choose Anonymous or Signed in for the Imgur account.", "account");
+    if (!QStringList{"auto", "chromium", "firefox"}.contains(s.value("browser").toString())) return bad("Choose a browser for Imgur uploads.", "browser");
+    const auto path = s.value("browserPath");
+    if (!path.isUndefined() && (!path.isString() || (!path.toString().isEmpty() && (!QDir::isAbsolutePath(path.toString()) || path.toString().size() > 4096 || path.toString().contains('\n')))))
+        return bad("The browser path must be an absolute path to the browser's program.", "browserPath");
+    const auto upload = s.value("uploadUrl").toString(uploadUrl);
+    if (upload != uploadUrl && !isLoopbackUrl(upload)) return bad("Imgur uploads go to https://imgur.com/upload.", "uploadUrl");
+    const auto timeout = s.value("requestTimeoutMs");
+    if (!timeout.isUndefined() && (!timeout.isDouble() || timeout.toDouble() < 30000 || timeout.toDouble() > 900000 || timeout.toDouble() != double(timeout.toInt())))
+        return bad("The Imgur request timeout is between 30 and 900 seconds.", "requestTimeoutMs");
+    return {};
+}
+QString kindName(Kind kind) { return kind == Kind::Chromium ? QStringLiteral("chromium") : kind == Kind::Firefox ? QStringLiteral("firefox") : QString(); }
+const QList<Candidate>& browserNames() {
+    static const QList<Candidate> names{
+        {"chromium", Kind::Chromium}, {"chromium-browser", Kind::Chromium}, {"google-chrome-stable", Kind::Chromium}, {"google-chrome", Kind::Chromium},
+        {"brave-browser", Kind::Chromium}, {"microsoft-edge-stable", Kind::Chromium}, {"microsoft-edge", Kind::Chromium}, {"vivaldi-stable", Kind::Chromium},
+        {"vivaldi", Kind::Chromium}, {"firefox", Kind::Firefox}, {"firefox-esr", Kind::Firefox}};
+    return names;
+}
+QString snapName(const QString& executable) {
+    const QFileInfo info(executable);
+    const auto dir = info.absolutePath();
+    if (dir == QLatin1String("/snap/bin")) return info.fileName();
+    const auto resolved = info.canonicalFilePath();
+    // /snap/bin/<name> is a link to /usr/bin/snap, which runs the snap the link is named after.
+    if (resolved == QLatin1String("/usr/bin/snap") && info.isSymLink()) return info.fileName();
+    static const QRegularExpression snapPath(QStringLiteral("^/snap/([a-z0-9-]+)/"));
+    const auto match = snapPath.match(resolved);
+    return match.hasMatch() ? match.captured(1) : QString();
+}
+Kind kindOf(const QString& executable) {
+    QStringList names{QFileInfo(executable).fileName()};
+    if (const auto resolved = QFileInfo(executable).canonicalFilePath(); !resolved.isEmpty()) names.append(QFileInfo(resolved).fileName());
+    if (const auto snap = snapName(executable); !snap.isEmpty()) names.prepend(snap);
+    for (const auto& name : names) {
+        const auto lower = name.toLower();
+        if (lower.startsWith(QLatin1String("firefox"))) return Kind::Firefox;
+        for (const auto* chromium : {"chrom", "google-chrome", "brave", "microsoft-edge", "msedge", "vivaldi"})
+            if (lower.startsWith(QLatin1String(chromium))) return Kind::Chromium;
+    }
+    return Kind::None;
+}
+bool allowedHost(const QString& host, bool visible) {
+    const auto h = host.toLower();
+    if (h == QLatin1String("imgur.com") || h.endsWith(QLatin1String(".imgur.com"))) return true;
+    // reCAPTCHA, for a person solving a challenge in the visible window.
+    if (visible && (h == QLatin1String("www.google.com") || h == QLatin1String("www.gstatic.com") || h == QLatin1String("www.recaptcha.net"))) return true;
+    return false;
+}
+QString acceptedLink(const QString& link, const QJsonObject& settings) {
+    static const QRegularExpression path(QStringLiteral("^/([A-Za-z0-9]{5,12})\\.(png|apng|jpe?g|gif)$"));
+    const QUrl url(link, QUrl::StrictMode);
+    if (!url.isValid() || !url.userInfo().isEmpty() || url.hasQuery() || url.hasFragment() || link.size() > 256) return {};
+    const auto fixture = settings.value("uploadUrl").toString(uploadUrl);
+    const bool loopback = fixture != uploadUrl && isLoopbackUrl(fixture);
+    const bool ok = (url.scheme() == QLatin1String("https") && url.host() == QLatin1String("i.imgur.com") && url.port(-1) == -1)
+        || (loopback && url.scheme() == QLatin1String("http") && url.host() == QUrl(fixture).host());
+    if (!ok || !path.match(url.path()).hasMatch()) return {};
+    return url.toString(QUrl::FullyEncoded);
+}
+QString imageId(const QString& link) {
+    const auto name = QUrl(link).path().section('/', -1);
+    return name.section('.', 0, 0);
+}
+QString quotable(const QString& text, int limit) {
+    QString out;
+    for (const auto c : text) {
+        if (out.size() >= limit) break;
+        if (c == '\n' || c == '\r' || c == '\t') { out += ' '; continue; }
+        if (!c.isPrint()) continue;
+        out += c;
+    }
+    return out.trimmed();
+}
+}
