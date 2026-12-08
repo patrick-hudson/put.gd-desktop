@@ -32,7 +32,13 @@ public:
  Qt::ItemFlags flags(const QModelIndex&)const override;
  void setQuery(const UiHistoryQuery&);void refresh();QJsonObject record(int)const;bool linkAvailable(int)const;
  bool busy()const{return queryBusy_;}
- qint64 total()const{return total_;}const UiHistoryQuery& query()const{return query_;}
+ qint64 total()const{return total_;}
+ // Rows with no stored file that have ended (refused, failed or cancelled before storing one): shown under All items
+ // beside the stored files, so the All items and day counts include them; paging stays by stored files.
+ qint64 noFileRows()const{return noFileCounted_?noFileRows_:0;}
+ qint64 noFileRows(const QDate& day)const{return noFileCounted_?noFileByDate_.value(day):0;}
+ // The same, whatever filter this page has: the sidebar's All items.
+ qint64 allNoFileRows()const{return noFileRows_;}const UiHistoryQuery& query()const{return query_;}
  // Stored files the page holds (history.list records, not grouped rows).
  int filesReturned()const{return records_.size();}
  // Failed uploads: no day sections; the time column carries the date.
@@ -138,6 +144,7 @@ private:
  // Per row, kept with rows_: the parsed local creation time and facts that
  // every paint asks for many times (#1064).
  UiSession& history_;UiHistoryQuery query_;QList<QJsonObject> rows_;QList<QDateTime> createdAt_;QList<RowFacts> facts_;mutable QStringList dayLabels_;mutable QDate dayLabelsFor_;bool multipleDestinations_=false;QJsonArray records_,operations_;qint64 total_=0;quint64 request_=0;
+ qint64 noFileRows_=0;QHash<QDate,qint64> noFileByDate_;bool noFileCounted_=false;
  QJsonObject categoryTotals_;QHash<QDate,qint64> dayCounts_;QDate continued_;QString countsKey_;QElapsedTimer countsAge_;quint64 countsRequest_=0;
  bool queryBusy_=false,loadInFlight_=false,loadPending_=false,showCancelled_=false;
  mutable QCache<QString,QImage> thumbnails_{8192};mutable QStringList thumbnailQueue_;mutable QSet<QString> thumbnailRequested_;mutable int thumbnailsLoading_=0;mutable quint64 thumbnailTicket_=0;mutable QHash<QString,quint64> thumbnailTickets_;mutable quint64 thumbnailGeneration_=0;qint64 timesMinute_=0;

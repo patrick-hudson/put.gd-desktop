@@ -1442,7 +1442,7 @@ void HistoryWindow::updateFooterLayout(){
 QString HistoryWindow::countNote()const{
  if(model_->busy())return {};const auto& q=model_->query();const auto total=model_->total();
  const bool narrowed=!q.search.isEmpty()||!activeFilters().isEmpty();const auto items=[](qint64 count){return QString("%1 %2").arg(QLocale().toString(count),count==1?"item":"items");};
- if(!narrowed)return items(total);
+ if(!narrowed)return items(total+model_->noFileRows());
  const int row=categories_->currentRow();const QString key=row==5?QString("failed"):row==1?QString("images"):row==2?QString("videos"):row==3?QString("text+other"):QString("all");
  const auto totals=model_->categoryTotals();if(!totals.contains(key))return QString("%1 matching %2").arg(QLocale().toString(total),total==1?"item":"items");
  return QString("%1 of %2").arg(QLocale().toString(total),items(totals[key].toInteger()));
@@ -1473,7 +1473,7 @@ void HistoryWindow::goToPage(int page){
 void HistoryWindow::updateCategoryCounts(){
  const auto totals=model_->categoryTotals();
  for(int row=0;row<categories_->count();++row){auto* item=categories_->item(row);if(item->flags()==Qt::NoItemFlags)continue;const auto category=row==5?QString("failed"):item->data(Qt::UserRole).toString().isEmpty()?QString("all"):item->data(Qt::UserRole).toString();
-  const auto value=totals.value(category);const qint64 count=value.isDouble()?value.toInteger():-1;const bool failed=row==5;
+  const auto value=totals.value(category);const qint64 count=value.isDouble()?value.toInteger()+(category=="all"?model_->allNoFileRows():0):-1;const bool failed=row==5;
   item->setData(Ui::NavigationDelegate::TrailingRole,count<0||(failed&&count==0)?QString{}:QLocale().toString(count));item->setData(Ui::NavigationDelegate::TrailingDangerRole,failed);
   item->setData(Qt::AccessibleDescriptionRole,count<0?QString{}:QString("%1 %2").arg(QLocale().toString(count),count==1?"item":"items"));}
 }

@@ -429,7 +429,7 @@ QVariant HistoryModel::data(const QModelIndex& i,int role)const{
  if(role==Qt::ToolTipRole){const auto scope=retryScope(r);return Ui::tooltipText(r["name"].toString()+"\n"+encrypted+statusText(r)+(scope.isEmpty()?QString():"\n"+scope));}
  if(role==DayRole){if(!daySections())return QString{};const auto current=section(i.row());return i.row()==0||current!=section(i.row()-1)?current:QString{};}
  if(role==SectionRole)return daySections()?section(i.row()):QString{};
- if(role==DayCountRole){if(!daySections()||facts_.at(i.row()).active)return QString{};const auto date=createdAt_.at(i.row()).date();return dayCounts_.contains(date)?itemCount(dayCounts_.value(date)):QString{};}
+ if(role==DayCountRole){if(!daySections()||facts_.at(i.row()).active)return QString{};const auto date=createdAt_.at(i.row()).date();return dayCounts_.contains(date)?itemCount(dayCounts_.value(date)+noFileRows(date)):QString{};}
  if(role==CreatedTipRole)return longTimestamp(createdAt_.at(i.row()));
  if(role==ActiveRole)return facts_.at(i.row()).active;
  if(role==FailedRole)return facts_.at(i.row()).failed;
@@ -489,7 +489,11 @@ void HistoryModel::rebuild(){
  // An untitled album recorded before albums were called that ("Page · 3 items") shows as "Album · 3 items".
  for(const auto& v:std::as_const(records_)){auto r=v.toObject();r["name"]=shownName(r);auto row=r;row["records"]=QJsonArray{r};const auto operation=r["operationId"].toString();if(!operation.isEmpty())byOperation[operation].append(groups.size());groups.append(row);}
  const bool specific=!query_.category.isEmpty()||!query_.mime.isEmpty()||!query_.profileId.isEmpty()||!query_.localStatus.isEmpty()||!query_.remoteStatus.isEmpty()||!query_.from.isEmpty()||!query_.to.isEmpty();
+ // The ended no-file rows All items shows, whatever this page or filter shows of them.
+ noFileRows_=0;noFileByDate_.clear();noFileCounted_=!specific&&query_.uploadStatus.isEmpty()&&query_.search.isEmpty();
  for(const auto& v:operations_){const auto op=v.toObject();const auto id=op["id"].toString();
+  if(!byOperation.contains(id)&&!Operation::activeState(op["state"].toString())&&op["items"].toArray().isEmpty()&&(op["state"]=="failed"||(op["state"]=="cancelled"&&showCancelled_))){
+   ++noFileRows_;++noFileByDate_[created(QJsonObject{{"created",op["created"]}}).date()];}
   if(byOperation.contains(id)){
    // A file of a batch also carries its own item, which its row shows while the batch runs.
    const auto items=op["items"].toArray();

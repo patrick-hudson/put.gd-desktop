@@ -212,6 +212,21 @@ private slots:
   for(int row=0;row<2;++row){const auto record=qobject_cast<HistoryModel*>(list->model())->record(row);QVERIFY(HistoryModel::failed(record));QVERIFY(HistoryModel::retryUpload(record));QVERIFY(HistoryModel::statusText(record).startsWith("Upload failed"));}
   auto* categories=window.findChild<QListWidget*>("historyCategories");PUTGD_TRY_COMPARE(categories->item(5)->data(Ui::NavigationDelegate::TrailingRole).toString(),QString("2"));
  }
+ // A refused request that stored no file is a row of All items, so All items counts it (#2430, k72 recheck).
+ void allItemsCountsRowsWithoutAFile() {
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  {HistoryStore ledger(operations.databasePath());
+   Operation stored;stored.id="operation-stored";stored.action="files";stored.created=QDateTime::currentDateTimeUtc().addSecs(-60).toString(Qt::ISODateWithMs);stored.restore(OperationState::Completed);stored.settings=settings.snapshot();
+   OperationItem item;item.artifact.id="file-stored";item.artifact.name="kept.png";item.artifact.mime="image/png";item.artifact.category="images";item.uploadStatus="uploaded";stored.items.append(item);QVERIFY(!ledger.saveOperation(stored));
+   Operation refused;refused.id="operation-refused";refused.action="files";refused.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);refused.settings=settings.snapshot();
+   refused.error=ruleRefusal({"files_rejected","gone.txt was moved or deleted. Select it again from where it is now.",{{"selected",QJsonObject{{"count",1}}}}});
+   refused.restore(OperationState::Failed);QVERIFY(!ledger.saveOperation(refused));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow window(fixture.session);window.show();
+  auto* list=window.findChild<QListView*>("historyList");auto* model=qobject_cast<HistoryModel*>(list->model());PUTGD_TRY_COMPARE(model->rowCount(),2);
+  QCOMPARE(model->allNoFileRows(),1);
+  auto* categories=window.findChild<QListWidget*>("historyCategories");PUTGD_TRY_COMPARE(categories->item(0)->data(Ui::NavigationDelegate::TrailingRole).toString(),QString("2"));
+  PUTGD_TRY_COMPARE(window.findChild<QWidget*>("historyCount")->accessibleName(),QString("2 items"));
+ }
  // #2287: four images from one file-manager upload are four History rows, each with its own file. Retry upload
  // re-runs the whole upload, so a file's row says how many uploads it starts and names the others.
  void eachFileOfAnUploadHasItsOwnRow() {
