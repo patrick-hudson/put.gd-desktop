@@ -195,7 +195,9 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
     error.details[QStringLiteral("engine")]=QStringLiteral("paddle");
     if(status.error==QLatin1String("reader_lock_busy")||status.error==QLatin1String("reader_lock_changed")||status.error==QLatin1String("cancelled"))return {};
     if(!status.installed){
-     error.details[QStringLiteral("reason")]=status.state==QLatin1String("missing")?QStringLiteral("model_missing"):status.state==QLatin1String("unsafe")?QStringLiteral("model_unsafe"):QStringLiteral("model_corrupt");
+     // An older pack is its own reason, so the check before uploading can say "update" rather than "damaged".
+     error.details[QStringLiteral("reason")]=status.state==QLatin1String("missing")?QStringLiteral("model_missing"):status.state==QLatin1String("unsafe")?QStringLiteral("model_unsafe")
+      :status.error==QLatin1String("outdated_pack")?QStringLiteral("model_outdated"):QStringLiteral("model_corrupt");
      error.message=status.state==QLatin1String("corrupt")&&status.error==QLatin1String("outdated_pack")
       ?QStringLiteral("An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract.")
       :status.state==QLatin1String("corrupt")

@@ -108,7 +108,7 @@ QJsonObject TextService::capabilities(const QHash<QString,Error>& sourceErrors,c
     modelError==QLatin1String("outdated_pack")
      ?QStringLiteral("An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract.")
      :QStringLiteral("The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract."),
-    {{QStringLiteral("engine"),QStringLiteral("paddle")},{QStringLiteral("reason"),QStringLiteral("model_corrupt")}}};
+    {{QStringLiteral("engine"),QStringLiteral("paddle")},{QStringLiteral("reason"),modelError==QLatin1String("outdated_pack")?QStringLiteral("model_outdated"):QStringLiteral("model_corrupt")}}};
   }else{
    paddleError={QStringLiteral("engine_unavailable"),
     QStringLiteral("PaddleOCR model is not downloaded. Download it in Settings → Text & redaction, or switch to Tesseract."),

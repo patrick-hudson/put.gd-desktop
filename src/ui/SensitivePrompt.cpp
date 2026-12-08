@@ -31,8 +31,21 @@ QString sensitiveReasonText(const QString& reason){
  if(reason=="name_unchecked")return QStringLiteral("Couldn't look up your account name in time.");
  if(reason=="language_missing")return QStringLiteral("A language chosen in Settings has no data installed, so text in it wasn't read.");
  if(reason=="matching_unfinished")return QStringLiteral("Matching didn't finish in time.");
+ if(reason=="model_missing")return QStringLiteral("The PaddleOCR model isn't downloaded yet. Download it in Settings → Text & redaction, or switch to Tesseract.");
+ if(reason=="model_outdated")return QStringLiteral("An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract.");
+ if(reason=="model_corrupt")return QStringLiteral("The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract.");
+ if(reason=="model_unsafe")return QStringLiteral("The PaddleOCR model folder failed safety checks. Check ~/.local/share/putgd/models/paddleocr, or switch to Tesseract.");
  if(reason=="unavailable")return QStringLiteral("Text recognition is not available.");
  return QStringLiteral("Text recognition failed.");
+}
+QString sensitiveReasonFor(const Error& error){
+ if(error.code=="language_unavailable")return QStringLiteral("language_missing");
+ if(error.code=="engine_unavailable"&&error.details.value("engine").toString()=="paddle"){
+  static const QStringList model{"model_missing","model_outdated","model_corrupt","model_unsafe"};
+  if(const auto reason=error.details.value("reason").toString();model.contains(reason))return reason;
+ }
+ static const QStringList unavailable{"text_helper_missing","engine_unavailable","helper_sandbox_unavailable"};
+ return unavailable.contains(error.code)?QStringLiteral("unavailable"):QStringLiteral("recognition_failed");
 }
 SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  // A panel of its own drawing, with no title bar or frame from the desktop. An ordinary window: it opens raised

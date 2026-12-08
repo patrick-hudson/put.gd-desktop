@@ -1201,6 +1201,11 @@ int main(int argc,char** argv){
   fixture.session.refreshSnapshot();
   if(!waitUntil([&]{return modelStatus->isVisible()&&modelStatus->text().contains("Not downloaded")&&modelAction->text()=="Download model";}))return 2;
   scroll->verticalScrollBar()->setValue(0);putgd::test::settle(40);if(!save("settings-text-engine-paddle-download"))return 2;
+  // The download a switch to PaddleOCR starts, part way: progress and Cancel.
+  catalogText["paddle"]=[&]{auto paddle=catalogText["paddle"].toObject();paddle["download"]=QJsonObject{{"state","running"},{"running",true},{"phase","downloading"},{"bytes",2516582},{"total",6310176},{"file","rec.onnx"}};return paddle;}();
+  fixture.session.refreshSnapshot();
+  if(!waitUntil([&]{return modelStatus->text().startsWith("Downloading")&&modelAction->text()=="Cancel";}))return 2;
+  scroll->verticalScrollBar()->setValue(0);putgd::test::settle(40);if(!save("settings-text-engine-paddle-downloading"))return 2;
   catalogText={{"available",true},{"engine","paddle"},{"languages",QJsonArray{QJsonObject{{"id","eng"},{"kind","packaged"},{"bytes",4113088}}}},{"tesseract",QJsonObject{{"available",true}}},
    {"paddle",QJsonObject{{"engine","paddle"},{"available",true},{"pack",pack},{"ort",ort},{"model",QJsonObject{{"state","installed"},{"installed",true},{"verified",true},{"bytes",6310176},{"totalBytes",6310176}}},{"download",QJsonObject{{"state","installed"},{"running",false},{"bytes",6310176},{"total",6310176}}}}}};
   fixture.session.refreshSnapshot();
@@ -1672,6 +1677,9 @@ int main(int argc,char** argv){
   }
   SensitivePrompt::Model partial;partial.findings.complete=false;partial.findings.reason="truncated";partial.preview=capture;partial.destination=found.destination;
   if(!prompt("70b-sensitive-prompt-incomplete",partial))return 2;
+  // PaddleOCR chosen with no model downloaded: the prompt says to download it, not that recognition is unavailable.
+  SensitivePrompt::Model noModel=partial;noModel.findings.reason="model_missing";
+  if(!prompt("70h-sensitive-prompt-paddle-model-missing",noModel))return 2;
   SensitivePrompt::Model files;files.findings.found={{"card",2}};files.editAllowed=false;files.file="File 2 of 3: receipt.png";files.preview=capture;files.destination=found.destination;files.falseAlarmAllowed=true;
   if(!prompt("70c-sensitive-prompt-files",files))return 2;
   // #1820: card numbers on Redact automatically, email on Warn: the card is covered already, the prompt asks about the email.

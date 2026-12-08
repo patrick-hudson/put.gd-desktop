@@ -1238,18 +1238,17 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
    }else if(installed){
     requestDeleteModel();
    }else{
-    paddleDownloadStarting_=true;
-    showTextEngineStatus();
-    settings_.request("text.downloadModel",{},this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject){
-     if(!g)return;
-     g->paddleDownloadStarting_=false;
-     if(error){g->paddleTransientNotice_=endSentence(error.message);g->showTextEngineStatus();return;}
-     g->settings_.refreshSnapshot([g](Error){if(g)g->showTextLanguages();});
-    });
+    startPaddleModelDownload();
    }
   });
  }
- connect(textEngine_,&QComboBox::currentIndexChanged,this,[this]{paddleTransientNotice_.clear();if(!loading_)showTextLanguages();});
+ connect(textEngine_,&QComboBox::currentIndexChanged,this,[this]{
+  paddleTransientNotice_.clear();
+  if(loading_)return;
+  showTextLanguages();
+  // Choosing PaddleOCR is asking to use it: the 6 MB model starts downloading, as Download model would.
+  if(textEngine_->currentData()==QLatin1String("paddle"))maybeAutoDownloadPaddleModel();
+ });
  for(const auto* caption:{"Language","Second language","Third language"}){
   auto* language=choices(this,QStringLiteral("textRecognitionLanguage%1").arg(textLanguages_.size()+1),{});textLanguages_.append(language);
   setting(textForm,caption,language,"/preferences/textRecognitionLanguages");
@@ -3579,6 +3578,32 @@ const QStringList& SettingsWindow::pageKeys(){static const QStringList keys{"Gen
 QString SettingsWindow::pageName(const QString& key){static const QHash<QString,QString> names{{"Output","Save & share"},{"Text","Text & redaction"},{"Shortcuts","Hotkeys"},{"Errors","Error log"}};return names.value(key,key);}
 int SettingsWindow::pageIndex(const QString& key)const{for(int i=0;i<tabs_->count();++i)if(tabs_->tabText(i)==key)return i;return -1;}
 QString SettingsWindow::currentPage()const{return tabs_->tabText(tabs_->currentIndex());}
+void SettingsWindow::startPaddleModelDownload(){
+ paddleTransientNotice_.clear();
+ paddleModelAction_->setEnabled(false);
+ if(paddleModelDelete_)paddleModelDelete_->setEnabled(false);
+ paddleDownloadStarting_=true;
+ showTextEngineStatus();
+ settings_.request("text.downloadModel",{},this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject){
+  if(!g)return;
+  g->paddleDownloadStarting_=false;
+  if(error){g->paddleTransientNotice_=endSentence(error.message);g->showTextEngineStatus();return;}
+  g->settings_.refreshSnapshot([g](Error){if(g)g->showTextLanguages();});
+ });
+}
+void SettingsWindow::maybeAutoDownloadPaddleModel(){
+ if(!paddleModelAction_||paddleDownloadStarting_)return;
+ const auto paddle=textCapabilities_["paddle"].toObject();
+ const auto model=paddle["model"].toObject(),download=paddle["download"].toObject();
+ // ONNX Runtime must be known to be there: an unknown or missing runtime keeps its warning, with nothing started.
+ if(!paddle["ort"].toObject()["available"].toBool()||model["installed"].toBool()||download["running"].toBool())return;
+ const QString state=model["state"].toString();
+ const bool older=state==QLatin1String("corrupt")&&model["error"].toString()==QLatin1String("outdated_pack");
+ if(state!=QLatin1String("missing")&&!older)return;
+ const QString last=download["state"].toString();
+ if(last==QLatin1String("cancelled")||last==QLatin1String("failed"))return;
+ startPaddleModelDownload();
+}
 void SettingsWindow::maybeRecheckOrtOnTextPage(){
  // Sol S8: when opening Text & redaction (via sidebar click or showPage) while
  // ORT was previously missing, trigger a bounded async recheck via text.status
