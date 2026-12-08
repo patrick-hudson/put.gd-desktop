@@ -1059,14 +1059,15 @@ void testStaticPanes() {
     int x0, x1;
     long long bad = 0;
   };
-  // The side panes are exact. The columns that do show the page are not yet:
-  // the tracker still tells flat cells apart by brightness alone, so the
-  // title bar's and the desktop's colours are voted into the page's pixels
-  // beside each border, and after a slow crawl into the input bar (#2390),
-  // and such a crawl stripes the flat squares at the page's end (#2391).
-  // Known limits, held where they are: the pixels that differ beside the left
-  // pane, in the messages and beside the right pane may not pass these counts
-  // (what the tracker gives now, and a tenth).
+  // The side panes are exact, and so are the columns that show the page on
+  // wheel steps: the title bar's and the desktop's colours, as bright as the
+  // page, are no longer voted into the page's pixels (#2390), and a crawl no
+  // longer stripes the flat squares with the input bar's first row (#2391).
+  // Known limits, held where they are (what the tracker gives now, and a
+  // tenth), in pixels beside the left pane, in the messages and beside the
+  // right pane: the page's first cell beside the left pane is held back with
+  // the pane's edge in some pairs and filled from above (and the cell the
+  // pane shares with the page continues it).
   struct Limits {
     long long left, messages, right;
   };
@@ -1128,16 +1129,16 @@ void testStaticPanes() {
     // spends many frames under what sits at the top of the side panes.
     std::vector<int> slowing = steps(0, end - 240, [&] { return rng.range(0, 99) < 85 ? rng.range(1, 9) : rng.range(30, 250); });
     while (slowing.back() < end) slowing.push_back(std::min(end, slowing.back() + rng.range(1, 3)));
-    run(win, "wheel steps", steps(0, end, [&] { return rng.range(60, 160); }), {9700, 60, 40});
-    run(win, "a person's scrolling, slowing at the end", slowing, {10000, 56000, 2300});
-    run(win, "from the end up, wheel steps", steps(end, 0, [&] { return rng.range(60, 160); }), {8800, 1100, 560});
+    run(win, "wheel steps", steps(0, end, [&] { return rng.range(60, 160); }), {0, 0, 0});
+    run(win, "a person's scrolling, slowing at the end", slowing, {0, 0, 0});
+    run(win, "from the end up, wheel steps", steps(end, 0, [&] { return rng.range(60, 160); }), {530, 1060, 0});
     // The page rests halfway down, and while it rests a mark appears on the
     // widget at the left pane's foot: the foot is drawn as the last screen
     // shows it, with the mark.
     std::vector<int> paused = steps(0, end, [&] { return rng.range(60, 160); });
     const size_t half = paused.size() / 2;
     paused.insert(paused.begin() + std::ptrdiff_t(half), 3, paused[half]);
-    run(win, "a mark appears at the left pane's foot while the page rests", paused, {9700, 60, 40}, half + 2);
+    run(win, "a mark appears at the left pane's foot while the page rests", paused, {0, 0, 0}, half + 2);
     // The page moves by a few rows a frame, as a smooth scroll does, and a
     // status line comes and goes over the left pane's foot: it fades in over
     // four frames, its text changes, it fades out; later another is there at
@@ -1164,7 +1165,7 @@ void testStaticPanes() {
     // the image's end.
     const PaneWindow win(83, 3000, PaneWindow::List::Full);
     run(win, "a list down the whole left pane, wheel steps", steps(0, win.end(), [&] { return rng.range(60, 160); }),
-        {10700, 1050, 40});
+        {370, 740, 0});
   }
   {
     // The list runs past the region's lower edge, beside the input bar (a
@@ -1173,7 +1174,20 @@ void testStaticPanes() {
     // nothing of it is at the image's end.
     const PaneWindow win(87, 3000, PaneWindow::List::Cut);
     run(win, "a list cut at the left pane's foot, wheel steps", steps(0, win.end(), [&] { return rng.range(60, 160); }),
-        {10400, 2150, 580});
+        {90, 185, 0});
+  }
+  {
+    // A marker two pixels wide down the page's right edge beside a run of
+    // messages, in the cell the right pane's border falls in. The frames voted
+    // it there, in the page's area, so it stays: the page's pixel beside the
+    // cell is drawn only into rows no frame settled. (Its own steps, so that
+    // the scenes after it play as they did.)
+    PaneWindow win(77, 3000);
+    for (int y = 1300; y < 1500; ++y)
+      for (int x = win.doc.w - 2; x < win.doc.w; ++x) win.doc.at(x, y) = 0x60A0E0;
+    Rng own(91);
+    run(win, "a marker down the page's edge beside the right pane, small steps", steps(0, win.end(), [&] { return own.range(20, 40); }),
+        {620, 775, 0});
   }
   {
     // Nothing pinned, and the page's margins empty but for what crosses them:
@@ -1470,6 +1484,38 @@ void testExcluded() {
                r.totals.hiddenCells == 40LL * (W / 2 / 8),
            counts(r) + fmt(", %lld pixels differ (row %d), %lld hidden cells in %lld rows", bad, firstBad, r.totals.hiddenCells,
                            r.totals.hiddenRows));
+  }
+  {
+    // A rule of the page that only one frame shows clear, on that frame's
+    // first rows, where the next frame shows the page's next rule: the first
+    // frame held the row under the box, the second shows it at the frame's
+    // top edge, and the third, a step of the rules' distance on, has the
+    // next rule at the same place of the screen. The rule looks like a line
+    // that stays along the frame's edge, and it is the page's all the same:
+    // no other frame showed its cells clear.
+    Document ruled = plainPage(29, W, V);
+    const uint32_t ink = 0x303438;
+    for (const int y : {162, 262})
+      for (int x = 0; x < W; ++x) ruled.img.at(x, y) = ink;
+    const Scene lined(ruled.img, ss);
+    std::vector<int> at{0, 160, 260};
+    Rng more(37);
+    while (at.back() < end) at.push_back(std::min(end, at.back() + more.range(60, 140)));
+    const TrackerRect e{0, 160, 248, 40};
+    const Played r = play(lined, at, {}, counter(e), e);
+    int firstBad = 0;
+    const long long bad = differing(r, pageRows(ruled.img, 0, ruled.img.h, W), {}, 0, &firstBad);
+    int drawn = 0;
+    if (r.totals.top <= 162 && r.totals.bottom > 162)
+      for (int x = 0; x < e.w; ++x) {
+        uint32_t v;
+        std::memcpy(&v, &r.image[(size_t(162 - r.totals.top) * W + size_t(x)) * 4], 4);
+        drawn += (v & 0xFFFFFF) == ink;
+      }
+    report("a rule only one frame showed clear, at its top edge: drawn, the page exact",
+           r.wrong == 0 && r.totals.skipped == 0 && bad == 0 && drawn == e.w && r.totals.hiddenCells == 0,
+           counts(r) + fmt(", %d wrong, %lld pixels differ (row %d), %d of %d rule pixels under the box drawn, %lld hidden cells",
+                           r.wrong, bad, firstBad, drawn, e.w, r.totals.hiddenCells));
   }
 }
 
