@@ -71,6 +71,17 @@ not held. A right-click is applied when the helper arrives. A second press of th
 hotkey is ignored. A failed or cancelled helper releases the hold, and it never
 outlasts `crosshairHoldMs` (5 s).
 
+On KDE Wayland the resident shows the crosshair the same way, before `putgd-region`
+has loaded. At a region hotkey it maps a transparent overlay surface on every output
+from its own Wayland connection (one pixel stretched over the output) and sets the
+crosshair cursor shape on it. A drag begun on it reaches the selector with its real
+coordinates, as on Hyprland. It takes no keyboard, so Escape still reaches the focused
+window until the selector maps. When the selector's surface takes the pointer, the
+surface goes away, so the selector's closing frame and the capture are unchanged. The
+same press starts `putgd-region` before the operation is accepted; the selection
+takes that process over and only then sends its bootstrap. If the press opens no
+selector (refused, or a countdown first), both stop at once.
+
 `UiProcessController` starts one matching `putgd-ui` window helper on demand.
 `UiApplicationController` owns the main History/Destinations/Settings window and
 About. `UiSession` caches JSON and bounded thumbnails; it owns no SQLite
