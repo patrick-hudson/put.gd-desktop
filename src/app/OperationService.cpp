@@ -1871,6 +1871,56 @@ Error OperationService::rebindDestination(Operation& op,const QString& profileId
  logging::info(logOperation(),"Operation destination changed",{{"operationId",op.id},{"action",op.action},{"from",from},{"profileId",profileId},{"provider",destination.providerId}});
  return {};
 }
+Error OperationService::retryRefusal(const Operation& op) const {
+ // An outcome that isn't known may already have landed: such a Retry always starts and reconciles it first; whatever it
+ // then sends meets the rules item by item before it goes (run()).
+ for(const auto& item:op.items){
+  if(item.uploadStatus=="unknown"||item.uploadStatus=="uploading")return {};
+  if(QStringList{"unknown","uploading"}.contains(item.encrypt.value("data").toObject().value("uploadStatus").toString()))return {};
+  // A share whose outcome isn't known is settled by Retry too.
+  if(item.shareStatus=="unknown")return {};
+ }
+ const auto provider=providers_.find(op.destination.providerId);
+ if(!provider||routeOf(op).destination!="upload")return {};
+ const auto caps=provider->capabilities(op.destination);
+ const auto label=FileUploads::label(op.settings,op.destination.profileId);
+ const bool encrypt=encryptWanted(op);const auto policy=uploadPolicy(op,encrypt);
+ QList<FileUploads::File> files;Error first;QString firstName,firstItem;
+ for(const auto& item:op.items){
+  if(terminalUpload(item.uploadStatus))continue;
+  // An outcome that isn't known may already have landed: Retry reconciles it first, and nothing a rule says may stop that.
+  if(item.uploadStatus=="unknown"||item.uploadStatus=="uploading")continue;
+  Error problem;QString name=item.artifact.name;qint64 bytes=item.artifact.bytes;
+  if(item.isPage()){
+   // An album page that was built goes out as its .html file; one that wasn't is built (and checked) again.
+   const auto file=item.page.value("file").toObject();if(file.isEmpty())continue;
+   name=file.value("name").toString(QStringLiteral("page.html"));bytes=qint64(file.value("bytes").toDouble());
+   problem=caps.fileProblem(name,bytes,label);
+  } else if(!item.encrypt.isEmpty()){
+   // Already encrypted: what encrypting wrote, by its exact size; a part already uploaded isn't sent again.
+   const auto data=item.encrypt.value("data").toObject();
+   problem=FileUploads::encryptedFileProblem(caps,data.isEmpty()?FileUploads::EncryptedPart::Page:FileUploads::EncryptedPart::SplitPage,qint64(item.encrypt.value("page").toObject().value("bytes").toDouble()),label);
+   // A data file already uploaded, or whose outcome isn't known (reconciled first), isn't judged again.
+   const bool dataToSend=!data.isEmpty()&&!QStringList{"uploaded","unknown","uploading"}.contains(data.value("uploadStatus").toString());
+   if(!problem&&dataToSend)problem=FileUploads::encryptedFileProblem(caps,FileUploads::EncryptedPart::Data,qint64(data.value("artifact").toObject().value("bytes").toDouble()),label);
+   // An encrypted page over the inline limit needs its data file served beside it.
+   if(!problem&&dataToSend&&!FileUploads::servesSplit(caps))problem={"encrypt_split_unavailable","Files over 64 MB are encrypted as a page and a data file beside it, which this destination's links can't serve. Turn off Encrypt to upload it as an ordinary link.",{}};
+  } else {
+   // The name it goes out under, as the first attempt chose it.
+   if(!item.candidate.isEmpty()&&!encrypt)name=item.candidate;
+   problem=FileUploads::fileProblem(caps,{name,bytes},label,policy);
+  }
+  files.append({name,bytes});
+  if(problem&&!first){first=problem;firstName=item.artifact.name;firstItem=item.artifact.id;}
+ }
+ if(!first)return {};
+ first.message=QStringLiteral("Retry didn't start. %1: %2").arg(firstName.left(200),first.message);
+ first.details.insert("itemId",firstItem);
+ // An album goes only where pages can be shown, which Edit album chooses: no other destination is named for one.
+ if(op.action==pageAction)return first;
+ // The destinations saved now: a new upload is how the file goes to one of them.
+ return FileUploads::withAlternatives(first,FileUploads::eligibleDestinations(settings_.snapshot(),providers_,policy,files,op.destination.profileId));
+}
 QJsonObject OperationService::uploadChoices(const Operation& op) const {
  const auto route=routeOf(op);
  if(route.destination!="upload"||op.destination.profileId.isEmpty())return {};
@@ -2303,6 +2353,10 @@ bool OperationService::buildPage(Operation& op,const Job& job,const ProviderCapa
   Artifact shown;shown.id=item.artifact.id;shown.path=inputs[index].path;shown.mime=source.value("type").toString();shown.category="images";shown.bytes=inputs[index].bytes;
   item.artifact.previewPath=artifacts.preview(shown,op.settings.previewCacheBytes,op.settings.limits.imagePixels);
  }
+ // #2406: the page is what goes out, so it meets the destination's file rules before it is sent (a Retry builds it again).
+ if(auto problem=capabilities.fileProblem(pageName,file.bytes,FileUploads::label(op.settings,op.destination.profileId))){
+  return fail(problem);
+ }
  logging::info(logOperation(),"Page built",{{"operationId",op.id},{"items",int(inputs.size())},{"encrypted",encrypting},{"contentBytes",double(result.bundle.bytes)},{"pageBytes",double(file.bytes)}});
  if(!saveItem(item))return false;
  // The page job has ended: its sources may go to cleanup again.
@@ -2552,6 +2606,14 @@ Operation OperationService::run(Job job) {
    if(check.status=="present")return settle("failed",{"encrypt_name_taken","The encrypted link's random data file name is already taken at the destination, so the upload didn't finish.",{}});
    part.objectReference=check.objectReference;part.concurrencyToken=check.concurrencyToken;part.condition="absent";if(!keep())return false;
   }
+  // #2406: new data bytes go out only when the destination's file rules take both the page and this data file, so a data
+  // file is never sent for a page that can't go. A journaled upload stays unknown until the provider settles it.
+  {const auto caps=provider->capabilities(op.destination);const auto label=FileUploads::label(op.settings,op.destination.profileId);
+   auto problem=caps.fileProblem(item.candidate.isEmpty()?item.uploadArtifact().name:item.candidate,item.uploadArtifact().bytes,label);
+   if(!problem)problem=caps.fileProblem(part.candidate,part.artifact.bytes,label);
+   // And its links must still serve a page with a data file beside it.
+   if(!problem&&!FileUploads::servesSplit(caps))problem={"encrypt_split_unavailable","Files over 64 MB are encrypted as a page and a data file beside it, which this destination's links can't serve. Turn off Encrypt to upload it as an ordinary link.",{}};
+   if(problem){part.uploadStatus=part.uploadJournal.isEmpty()?QStringLiteral("failed"):QStringLiteral("unknown");part.error=problem;return settle(part.uploadStatus,problem);}}
   part.uploadStatus="uploading";item.phase="uploading";if(!keep())return false;
   auto activity=std::make_shared<StorageActivity>(*this,!provider->reportsUploadProgress());
   auto uploaded=awaitProvider<UploadResult>([&](auto cb){
@@ -2598,7 +2660,7 @@ Operation OperationService::run(Job job) {
    // journaled before the attempt itself (uploading reads back as unknown).
    undone=QStringLiteral("unknown");
    // #2179: a page sent again here may leave its first copy at the destination, which put.gd can't find or delete.
-   if(item.isPage())item.page["secondCopy"]=true;
+   // (An album's possible second copy is recorded when the resend starts, below.)
    item.uploadStatus="stored";item.error={};if(auto error=artifacts.verify(item.uploadArtifact())) {item.uploadStatus=undone;item.error=error;commit(item,index);return;}
   }
   // A provider that settles its own uploads checks the key itself when it resumes a journaled
@@ -2626,8 +2688,24 @@ Operation OperationService::run(Job job) {
    if(stat.status!="missing") {item.phase="unknown";item.error=stat.error?stat.error:Error{"publication_unknown","Couldn't confirm whether the earlier upload succeeded. Check the destination before selecting Retry upload.",{}};if(!commit(item,index))return;return;}
    item.uploadStatus="stored";if(auto error=artifacts.verify(item.uploadArtifact())) {item.uploadStatus="failed";item.error=error;commit(item,index);return;}if(!commit(item,index))return;
   }
+  // #2406: new bytes go out only when the destination's file rules take them, whatever led here (a first attempt, a
+  // Retry, an earlier outcome reconciled as missing), checked with the name each attempt sends. A refusal sends
+  // nothing; an earlier outcome that may have landed (a server-named resend, a journaled upload) stays unknown.
+  const auto refusedByRules=[&]{
+   auto problem=capabilities.fileProblem(item.candidate.isEmpty()?item.uploadArtifact().name:item.candidate,item.uploadArtifact().bytes,FileUploads::label(op.settings,op.destination.profileId));
+   if(!problem)return false;
+   item.uploadStatus=undone=="unknown"||!item.uploadJournal.isEmpty()?QStringLiteral("unknown"):QStringLiteral("failed");item.phase=item.uploadStatus;item.error=problem;
+   logging::info(logOperation(),"Upload not sent: the destination's file rules refuse it",{{"operationId",op.id},{"itemId",item.artifact.id},{"code",problem.code}});
+   commit(item,index);return true;
+  };
+  // A split upload's data file is settled first (reconciled when its outcome isn't known); sendData checks the page and
+  // the data file before it sends new data bytes.
   if(item.encrypted()&&item.encrypt.value("form")=="split"&&!sendData(item,index,cancel))return;
   for(int attempts=0;attempts<32;++attempts) {
+   // Each attempt's name, as it sends it (a collision may choose another).
+   if(refusedByRules())return;
+   // #2179: a page sent again here may leave its first copy at the destination, which put.gd can't find or delete.
+   if(attempts==0&&undone=="unknown"&&item.isPage())item.page["secondCopy"]=true;
    item.uploadStatus="uploading";item.phase="uploading";item.uploadProgress.reset();if(!commit(item,index))return;
    struct ProgressState{std::mutex mutex;bool closed=false;std::optional<UploadProgress> latest;};
    auto activity=std::make_shared<StorageActivity>(*this,!provider->reportsUploadProgress());
@@ -3027,6 +3105,9 @@ void OperationService::retry(const QString& id,JsonReply reply,bool sharingOnly)
   if(sharingOnly)for(const auto& i:std::as_const(op.items))if(!terminalUpload(i.uploadStatus)){active_.remove(id);reply({"retry_would_upload","A file in this batch still needs to be uploaded. Select Retry upload instead.",{{"itemId",i.artifact.id}}},{});return;}
   bool pending=false;for(const auto& i:std::as_const(op.items))if(!terminalUpload(i.uploadStatus)||(sharing&&i.uploadStatus=="uploaded"&&(i.shareStatus=="unknown"||(i.shareStatus=="private"&&i.shareIntent=="create")||(mode=="share"&&(i.shareStatus=="not_requested"||(i.shareStatus=="failed"&&i.shareIntent=="create"))))))pending=true;
   if(!pending) {active_.remove(id);performCopy(op,true,reply);return;}
+  // #2406: the destination's file rules (size, refused or accepted types) are checked again before any request,
+  // as the first attempt's were; a file it is bound to refuse is said with the limit and where else it could go.
+  if(!sharingOnly)if(auto refused=retryRefusal(op)){active_.remove(id);logging::info(logOperation(),"Retry refused by the destination's file rules",{{"operationId",id},{"code",refused.code}});reply(refused,{});return;}
   if(provider)if(auto timeout=provider->retryRequestTimeout(op.destination,settings_.snapshot().profiles.value(op.destination.profileId)))op.requestTimeoutMs=std::max(op.requestTimeoutMs.value_or(0),*timeout);
   if(!op.advance(OperationState::Stored)){active_.remove(id);reply({"operation_busy","This upload is already running.",{}},{});return;}
   // #2179: a page that never built builds again from the same sources, which are pinned again until its job ends.
