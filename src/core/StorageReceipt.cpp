@@ -1,4 +1,5 @@
 #include "StorageReceipt.h"
+#include <QJsonArray>
 namespace putgd {
 QJsonObject Destination::toJson() const {
  QJsonObject o{{"providerId",providerId},{"profileId",profileId},{"profileRevision",profileRevision},{"settings",settings},{"credentials",credentialReference}};
