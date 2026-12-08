@@ -5097,7 +5097,7 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
         // (text that moved is drawn again with other antialiasing): a patch
         // of the cell five rows high is about as bright as the patch a step
         // away, and patterned like it, much more than like what this place
-        // showed before. Something that comes and
+        // showed before and than like what lay a few rows off the step. Something that comes and
         // goes over a pane (a browser's status line fading in, a tooltip, its
         // text changing) is for a frame about as bright as what was a step
         // away, and a plain patch of it looks like the plain patch under it;
@@ -5181,8 +5181,31 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
         // The place's pattern changed for real, towards the pattern a step
         // away: twice as close to that as to what was here, and within a
         // third of the patch's own contrast.
-        if (likeWas >= static_cast<long long>(kStaticLook) * (2 * reach + 1) * n && 2 * likeSrc <= likeWas && 3 * likeSrc <= own)
-          colArrived_[size_t(c)] = 1;
+        if (likeWas < static_cast<long long>(kStaticLook) * (2 * reach + 1) * n || 2 * likeSrc > likeWas || 3 * likeSrc > own) continue;
+        // And the likeness must belong to that step: a few rows higher or
+        // lower the frame before must look half as much like it, at most. The
+        // upright edge of a box, the stem of a letter and a plain patch look
+        // the same at any height, and say nothing of a move up or down.
+        int tried = 0;
+        bool apart = true;
+        for (const int off : {-(reach + 1), reach + 1}) {
+          if (ys + off - reach < 0 || ys + off + reach >= H) continue;
+          bool clear = true;
+          for (int dy = -reach; clear && dy <= reach; ++dy)
+            clear = !exclWas_[size_t(std::min((ys + off + dy) / BR, blockRowCount_ - 1)) * C + size_t(c)];
+          if (!clear) continue;
+          long long sumAlt = 0, likeAlt = 0;
+          for (int dy = -reach; dy <= reach; ++dy)
+            for (int x = cx0; x < cx1; ++x) sumAlt += level(&staticPx_[size_t(ys + off + dy) * W * 4], x);
+          for (int dy = -reach; dy <= reach; ++dy) {
+            const uint8_t* now = f.row(y + dy);
+            const uint8_t* alt = &staticPx_[size_t(ys + off + dy) * W * 4];
+            for (int x = cx0; x < cx1; ++x) likeAlt += std::llabs((level(now, x) * n - sumNow) - (level(alt, x) * n - sumAlt));
+          }
+          ++tried;
+          apart = apart && 2 * likeSrc <= likeAlt;
+        }
+        if (tried > 0 && apart) colArrived_[size_t(c)] = 1;
       }
     }
   }
