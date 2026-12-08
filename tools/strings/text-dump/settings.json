@@ -500,6 +500,7 @@
   "settings.settings_window.add_an_exception": "Add an exception…",
   "settings.settings_window.add_credentials": "Add credentials…",
   "settings.settings_window.add_destination": "Add destination",
+  "settings.settings_window.add_destination_title": "Add destination — put.gd",
   "settings.settings_window.add_the_put_gd_upload": "Add the put.gd upload entries to the right-click menu",
   "settings.settings_window.addressing": "Addressing",
   "settings.settings_window.adds_upload_with_put_gd": "Adds Upload with put.gd to supported file managers' right-click menus (default: on). Turning it off removes only the entries this AppImage created.",
@@ -525,6 +526,7 @@
   "settings.settings_window.applies_wait_before_capturing_to": "Applies Wait before capturing to hotkey captures too (default: off). When off, hotkeys capture immediately regardless of the delay.",
   "settings.settings_window.apply_to_all_kinds": "Apply to all kinds",
   "settings.settings_window.archive": "Archive",
+  "settings.settings_window.auto_ceiling_tip": "Auto uses a 1,024 GB ceiling here. put.gd still keeps %{reserve} free (5% of disk, 1–4 GB), and destination size limits still apply.",
   "settings.settings_window.auto_choice": "Auto",
   "settings.settings_window.automatic": "Automatic",
   "settings.settings_window.automatic_2": "Default: Automatic",
@@ -555,6 +557,7 @@
   "settings.settings_window.cancel": "Cancel",
   "settings.settings_window.cancel_paddleocr_model_download": "Cancel PaddleOCR model download",
   "settings.settings_window.capitals": "Capitals",
+  "settings.settings_window.capture_becomes": "A 1920 × 1080 capture becomes %{width} × %{height}.",
   "settings.settings_window.capture_delay": "Capture delay",
   "settings.settings_window.capture_output": "Capture output",
   "settings.settings_window.capture_region_capture_region_edit": "Capture region and Capture region & edit. Recording always selects over the live desktop.",
@@ -572,10 +575,12 @@
   "settings.settings_window.check_now": "Check now",
   "settings.settings_window.check_updates_once_a_day": "Check for updates once a day",
   "settings.settings_window.checking": "Checking…",
+  "settings.settings_window.checking_release": "Checking the release…",
   "settings.settings_window.checking_the_upload_destination": "Checking the upload destination…",
   "settings.settings_window.checks_app_put_gd_once": "Checks app.put.gd once a day for new releases (default: on), without sending your version, account, locale, or any ID. Updates are never installed automatically.",
   "settings.settings_window.checks_app_put_gd_once_2": "Checks app.put.gd once a day. Nothing installs automatically.",
   "settings.settings_window.checks_app_put_gd_when": "Checks app.put.gd when you select Check now. Nothing installs automatically.",
+  "settings.settings_window.checks_disabled_at_build": "Update checks were turned off when this build was made, for example by a distribution's own package.",
   "settings.settings_window.choose_a_backdrop_picture_put": "Choose a backdrop picture — put.gd",
   "settings.settings_window.choose_a_destination": "Choose a destination",
   "settings.settings_window.choose_a_folder_after_connecting": "Choose a folder after connecting",
@@ -654,6 +659,8 @@
   "settings.settings_window.days_to_keep_completed_history": "Days to keep completed History entries before automatic removal (default: Forever). Removing History entries doesn't delete uploaded files or local copies.",
   "settings.settings_window.days_to_keep_local_files": "Days to keep local files from failed or interrupted uploads for retry (default: 7 days). Change it to Forever to keep them until you clear them.",
   "settings.settings_window.debug_logging": "Debug logging",
+  "settings.settings_window.debug_off": "Writes detailed troubleshooting logs locally and turns off automatically after 24 hours.",
+  "settings.settings_window.debug_on": "On. Turns off automatically after 24 hours.",
   "settings.settings_window.delayed_capture": "Delayed capture",
   "settings.settings_window.desktop_capture": "Desktop capture",
   "settings.settings_window.desktop_doesnt_provide_it": "This desktop doesn't provide it.",
@@ -685,6 +692,7 @@
   "settings.settings_window.downloaded_pack_name_size_label": "Downloaded (%{pack_name}, %{size_label}), waiting for ONNX Runtime",
   "settings.settings_window.downloaded_pack_name_size_label_2": "Not downloaded (%{pack_name}, %{size_label})",
   "settings.settings_window.downloading_from_pkg_put_gd": "Downloading from pkg.put.gd:",
+  "settings.settings_window.downloading_github": "Downloading from the GitHub release:",
   "settings.settings_window.downloading_pack_name": "Downloading %{pack_name}…",
   "settings.settings_window.downloading_pack_name_bytes_of": "Downloading %{pack_name}: %{bytes} of %{dl_total}",
   "settings.settings_window.downloads_the_appimage_verifies_it": "Downloads the new AppImage, verifies it against SHA256SUMS, and replaces the current file in place. Keeps a hidden backup until the new version starts, and asks before installing an older version.",
@@ -712,6 +720,7 @@
   "settings.settings_window.encrypted_links_wasnt_saved_settings": "Encrypted links wasn't saved. Settings stopped saving; see its message.",
   "settings.settings_window.encrypted_links_work_here": "Encrypted links work here.",
   "settings.settings_window.encrypts_uploads_on_computer_only": "Encrypts uploads on this computer. Only someone with the full link, and the passphrase when one is set, can open them.",
+  "settings.settings_window.ended_by_signal": "ended by signal %{signal} (for example a logout)",
   "settings.settings_window.endpoint_2": "Endpoint",
   "settings.settings_window.endpoint_in_use": "Endpoint in use",
   "settings.settings_window.enter_a_dropbox_app_key": "Enter a Dropbox App key first.",
@@ -727,6 +736,7 @@
   "settings.settings_window.expiry_is_1h_12h_24h": "Expiry is 1h, 12h, 24h or 72h.",
   "settings.settings_window.failed_since": "Failed, partial and interrupted uploads since %{time}, and the log from then on.",
   "settings.settings_window.fedramp": "FedRAMP",
+  "settings.settings_window.fetching": "Downloading only what changed:",
   "settings.settings_window.field_is_root_images_videos": "field is root, images, videos, text or other.",
   "settings.settings_window.field_is_server_allowinsecurehttp": "field is server or allowInsecureHttp.",
   "settings.settings_window.file_hosts": "Public file hosts",
@@ -739,6 +749,7 @@
   "settings.settings_window.file_upload": "File upload",
   "settings.settings_window.files_in_a_batch": "Files in a batch",
   "settings.settings_window.files_stay": "Files already uploaded stay at the destination.",
+  "settings.settings_window.finding_parts": "Finding the parts this version already has:",
   "settings.settings_window.folder_created": "Folder created.",
   "settings.settings_window.folder_in_bucket": "Folder in bucket",
   "settings.settings_window.folder_name": "Folder name",
@@ -845,8 +856,10 @@
   "settings.settings_window.local_copies": "Local copies",
   "settings.settings_window.local_label_shown_in_menus": "Local label shown in menus and History.",
   "settings.settings_window.locked_in_the_system_keychain": "Locked in the system keychain",
+  "settings.settings_window.log_folder_unusable": "the log folder can't be used",
   "settings.settings_window.log_status_isnt_available_yet": "Log status isn't available yet.",
   "settings.settings_window.log_summary_name": "Log folder size, file count and oldest record",
+  "settings.settings_window.log_write_failed": "writing to it failed",
   "settings.settings_window.login_name": "Login name",
   "settings.settings_window.logs": "Logs",
   "settings.settings_window.logs_diagnostics_packages_stay_on": "Logs and diagnostics packages stay on this computer.",
@@ -880,6 +893,7 @@
   "settings.settings_window.more_languages": "More languages come from your distribution's Tesseract language packages, or from .traineddata files in ~/.local/share/putgd/tessdata.",
   "settings.settings_window.most_recent_unexpected_exit_detected": "Most recent unexpected exit detected on startup, such as a logout signal, crash, or power loss. Included in diagnostics packages.",
   "settings.settings_window.move_down": "Move down",
+  "settings.settings_window.move_invalid": "That destination can't move further in this direction.",
   "settings.settings_window.move_to_cloudflare_r2": "Move to Cloudflare R2",
   "settings.settings_window.move_to_r2_hint": "Switch this S3 destination to Cloudflare R2 using your Account ID instead of Region and Endpoint. Keeps its name, routes, and credentials.",
   "settings.settings_window.move_up": "Move up",
@@ -903,6 +917,7 @@
   "settings.settings_window.new_proton_folder_title": "New Proton folder — put.gd",
   "settings.settings_window.nextcloud_description": "Uploads to a folder in your Nextcloud files with a public share link.",
   "settings.settings_window.nightly": "Nightly",
+  "settings.settings_window.no_destination": "No destination",
   "settings.settings_window.no_destinations_yet": "No destinations yet\nAdd a destination to start uploading.",
   "settings.settings_window.no_expiration": "No expiration",
   "settings.settings_window.no_failed_uploads_in_period": "No failed uploads in this period; the log is still included.",
@@ -915,6 +930,7 @@
   "settings.settings_window.no_working_upload_destination": "No working upload destination.",
   "settings.settings_window.no_working_upload_destination_2": "No working upload destination",
   "settings.settings_window.none": "None",
+  "settings.settings_window.none_recorded": "None recorded.",
   "settings.settings_window.none_transparent": "None (transparent)",
   "settings.settings_window.not_available_desktop": "Not available on this desktop: %{reason}",
   "settings.settings_window.nothing_installs_automatically": "Nothing installs automatically.",
@@ -960,9 +976,11 @@
   "settings.settings_window.performance": "Performance",
   "settings.settings_window.phone_numbers": "Phone numbers",
   "settings.settings_window.picture": "Picture",
+  "settings.settings_window.picture_save_failed": "Couldn't save the picture to put.gd's data folder. Check your free disk space.",
   "settings.settings_window.plain_link": "Plain link",
   "settings.settings_window.preview": "Preview",
   "settings.settings_window.preview_save_a_redacted_zip": "Preview and save a redacted .zip of recent failures, settings, and logs",
+  "settings.settings_window.profile_limit": "At most 32 destinations are supported",
   "settings.settings_window.proton_account": "Proton account",
   "settings.settings_window.proton_drive_third_party_integration": "Proton Drive · Third-party integration",
   "settings.settings_window.proton_folder_prerequisite": "Choose an upload folder after connecting",
@@ -973,6 +991,7 @@
   "settings.settings_window.provider_is_catbox_litterbox": "provider is catbox or litterbox.",
   "settings.settings_window.put_gd_doesnt_know_servers": "put.gd doesn't know this server's host key yet. Compare it above before you trust it.",
   "settings.settings_window.put_gds_current_state": "put.gd's current state",
+  "settings.settings_window.putting_in_place": "Putting the new version in place…",
   "settings.settings_window.queued_actions": "Queued actions",
   "settings.settings_window.quick_redact_uses_list_so": "Quick redact uses this list. So does the sensitive-text check, when it is on and its My redaction list kind isn't Off. Both boxes stay in put.gd's configuration file and are never uploaded or logged.",
   "settings.settings_window.r2_overview_account_details_pasting": "R2 overview → Account details. Pasting the bucket's S3 API address here also fills Jurisdiction and Bucket.",
@@ -1090,6 +1109,7 @@
   "settings.settings_window.setdebuglogging_takes_enabled": "setDebugLogging takes enabled, true or false.",
   "settings.settings_window.settings_are_reloading_again_when": "Settings are reloading. Try again when they finish.",
   "settings.settings_window.settings_categories": "Settings categories",
+  "settings.settings_window.settings_changed_elsewhere": "Settings changed elsewhere — reload to continue.",
   "settings.settings_window.settings_changed_elsewhere_select_retry": "Settings changed elsewhere. Select Retry saving to apply your edits to the current file, or Reload from file… to discard them.",
   "settings.settings_window.settings_closed_before_checking_hotkeys": "Settings closed before checking hotkeys finished.",
   "settings.settings_window.settings_closed_before_encrypted_links": "Settings closed before Encrypted links was saved.",
@@ -1130,6 +1150,7 @@
   "settings.settings_window.startup_notifications_appearance_updates": "Startup, notifications, appearance and updates.",
   "settings.settings_window.status": "Status",
   "settings.settings_window.still_checking_the_upload_destination": "Still checking the upload destination; inspect until uploadTarget.checking is false.",
+  "settings.settings_window.stopped_unexpectedly": "stopped unexpectedly (a crash, forced kill, or power loss)",
   "settings.settings_window.storage": "Storage class",
   "settings.settings_window.storage_service": "Storage service",
   "settings.settings_window.store_link_password": "Store link password",
@@ -1138,6 +1159,8 @@
   "settings.settings_window.stored_values": "Stored values",
   "settings.settings_window.style_screenshots": "Style screenshots",
   "settings.settings_window.styles_region_window_monitor_desktop": "Styles region, window, monitor, desktop and scrolling captures before saving or uploading (default: off). When on, Capture region & edit starts with Style this image selected. Automatically styled captures kept locally include an -original file.",
+  "settings.settings_window.switch_to_nightly_commands": "Run these commands in a terminal to switch to nightly. Nightly builds update daily from the latest code.",
+  "settings.settings_window.switch_to_stable_commands": "Run these commands in a terminal to switch to stable. Because stable is usually older than nightly, the last command downgrades put.gd. Omit it to wait for a newer stable release.",
   "settings.settings_window.switching": "Switching…",
   "settings.settings_window.system_2": "System default",
   "settings.settings_window.system_crash_reports_stack_traces": "system crash reports, stack traces only",
@@ -1175,6 +1198,7 @@
   "settings.settings_window.uguu_your_own_server": "Uguu · Your own server",
   "settings.settings_window.unavailable_2": "Unavailable",
   "settings.settings_window.unhinged_mode": "Unhinged mode",
+  "settings.settings_window.unknown_reason": "unknown reason",
   "settings.settings_window.unlock_saved_credentials": "Unlock saved credentials",
   "settings.settings_window.unlock_saved_credentials_when_put": "Unlock saved credentials when put.gd starts",
   "settings.settings_window.unlocking_saved_credentials": "Unlocking saved credentials…",
@@ -1220,7 +1244,9 @@
   "settings.settings_window.uses_all_cpu_cores_at": "Uses all CPU cores at normal priority for text recognition, recording, and thumbnails (default: off). Heavy work finishes faster, but other apps may slow down. Memory limits still apply.",
   "settings.settings_window.uuid": "UUID",
   "settings.settings_window.verifying_sha_256_checksums": "Verifying SHA-256 checksums…",
+  "settings.settings_window.verifying_sums": "Checking against the release's SHA256SUMS…",
   "settings.settings_window.wait_before_capturing": "Wait before capturing",
+  "settings.settings_window.wait_for_setup": "Wait for destination setup to finish before reordering destinations.",
   "settings.settings_window.waiting_confirmation": "Waiting for confirmation",
   "settings.settings_window.warn_2": "Warn",
   "settings.settings_window.warn_asks_before_uploading_redact": "Warn asks before uploading, and Redact automatically covers matches without asking.",
@@ -5748,6 +5774,17 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "A 1920 × 1080 capture becomes %1 × %2.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.capture_becomes",
+   "qt": {
+    "width": "%1",
+    "height": "%2"
+   }
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "A folder on a WebDAV server.",
    "occurrence": 1,
    "count": 1,
@@ -5848,6 +5885,14 @@
    "occurrence": 1,
    "count": 3,
    "id": "settings.settings_window.add_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Add destination — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.add_destination_title",
    "qt": {}
   },
   {
@@ -6084,6 +6129,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "At most 32 destinations are supported",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.profile_limit",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Auto",
    "occurrence": 1,
    "count": 5,
@@ -6121,6 +6174,16 @@
    "count": 5,
    "id": "settings.settings_window.text_7",
    "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Auto uses a 1,024 GB ceiling here. put.gd still keeps %1 free (5% of disk, 1–4 GB), and destination size limits still apply.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.auto_ceiling_tip",
+   "qt": {
+    "reserve": "%1"
+   }
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -6480,6 +6543,22 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.check_now",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Checking against the release's SHA256SUMS…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.verifying_sums",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Checking the release…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.checking_release",
    "qt": {}
   },
   {
@@ -7024,6 +7103,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.couldnt_save_changes_select_retry",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Couldn't save the picture to put.gd's data folder. Check your free disk space.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.picture_save_failed",
    "qt": {}
   },
   {
@@ -7695,6 +7782,22 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Downloading from the GitHub release:",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.downloading_github",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Downloading only what changed:",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.fetching",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Downloads the new AppImage, verifies it against SHA256SUMS, and replaces the current file in place. Keeps a hidden backup until the new version starts, and asks before installing an older version.",
    "occurrence": 1,
    "count": 1,
@@ -8045,6 +8148,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.files_in_a_batch",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Finding the parts this version already has:",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.finding_parts",
    "qt": {}
   },
   {
@@ -9451,6 +9562,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "No destination",
+   "occurrence": 1,
+   "count": 2,
+   "id": "settings.settings_window.no_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "No destinations yet\nAdd a destination to start uploading.",
    "occurrence": 1,
    "count": 1,
@@ -9585,6 +9704,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.none_transparent",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "None recorded.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.none_recorded",
    "qt": {}
   },
   {
@@ -9774,6 +9901,14 @@
    "occurrence": 2,
    "count": 2,
    "id": "settings.settings_window.off_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "On. Turns off automatically after 24 hours.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.debug_on",
    "qt": {}
   },
   {
@@ -10172,6 +10307,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.links_on_litterbox_catbox_moe",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Putting the new version in place…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.putting_in_place",
    "qt": {}
   },
   {
@@ -10717,6 +10860,22 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Run these commands in a terminal to switch to nightly. Nightly builds update daily from the latest code.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.switch_to_nightly_commands",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Run these commands in a terminal to switch to stable. Because stable is usually older than nightly, the last command downgrades put.gd. Omit it to wait for a newer stable release.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.switch_to_stable_commands",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "S3 Express One Zone",
    "occurrence": 1,
    "count": 1,
@@ -11177,6 +11336,14 @@
    "occurrence": 2,
    "count": 2,
    "id": "settings.settings_window.settings_categories",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Settings changed elsewhere — reload to continue.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "settings.settings_window.settings_changed_elsewhere",
    "qt": {}
   },
   {
@@ -11789,6 +11956,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "That destination can't move further in this direction.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.move_invalid",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "That doesn't look like a Catbox userhash. Copy it again from your Catbox account page.",
    "occurrence": 1,
    "count": 1,
@@ -12062,6 +12237,14 @@
    "occurrence": 2,
    "count": 2,
    "id": "settings.settings_window.update_checks_arent_available_development",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Update checks were turned off when this build was made, for example by a distribution's own package.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.checks_disabled_at_build",
    "qt": {}
   },
   {
@@ -12434,6 +12617,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Wait for destination setup to finish before reordering destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.wait_for_setup",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Waiting for confirmation",
    "occurrence": 1,
    "count": 1,
@@ -12618,6 +12809,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Writes detailed troubleshooting logs locally and turns off automatically after 24 hours.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.debug_off",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Writes detailed troubleshooting logs locally and turns off automatically after 24 hours. Never logs credentials, tokens, or file contents.",
    "occurrence": 1,
    "count": 1,
@@ -12772,6 +12971,16 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "ended by signal %1 (for example a logout)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.ended_by_signal",
+   "qt": {
+    "signal": "%1"
+   }
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "field is root, images, videos, text or other.",
    "occurrence": 1,
    "count": 1,
@@ -12876,6 +13085,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "stopped unexpectedly (a crash, forced kill, or power loss)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.stopped_unexpectedly",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "system crash reports, stack traces only",
    "occurrence": 1,
    "count": 1,
@@ -12900,6 +13117,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "the log folder can't be used",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.log_folder_unusable",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "this desktop gives no clicks for a window recording.",
    "occurrence": 1,
    "count": 1,
@@ -12912,6 +13137,22 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.desktop_reports_no_pointer_clicks",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "unknown reason",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.unknown_reason",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "writing to it failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.log_write_failed",
    "qt": {}
   },
   {

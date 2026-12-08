@@ -583,7 +583,9 @@ private:
 };
 // What a chooser that could not open says, before what stays as it was.
 QString chooserFailureText(const QString& error){return error.isEmpty()?putgd::strings::settings::settings_window::chooser_failed():putgd::strings::settings::settings_window::chooser_failed_reason(error.left(1).toLower()+error.mid(1)+(error.endsWith('.')?"":"."));}
-QString capitalized(const QString& text){return text.isEmpty()?text:text.left(1).toUpper()+text.mid(1);}
+// An update channel inside a sentence, and at its start: stable and nightly have catalog words; another id shows as it is.
+QString channelWord(const QString& id){return id=="stable"?putgd::strings::settings::settings_window::channel_word::stable():id=="nightly"?putgd::strings::settings::settings_window::channel_word::nightly():id;}
+QString channelTitle(const QString& id){return id=="stable"?putgd::strings::settings::settings_window::channel_title::stable():id=="nightly"?putgd::strings::settings::settings_window::channel_title::nightly():id;}
 QString localTime(const QString& iso){const auto time=QDateTime::fromString(iso,Qt::ISODateWithMs);return time.isValid()?QLocale().toString(time.toLocalTime(),QLocale::ShortFormat):iso;}
 QString operationLine(const QJsonObject& op){
  static const QHash<QString,QString> actions{{"region",putgd::strings::settings::settings_window::region_capture()},{"window",putgd::strings::settings::settings_window::window_capture()},{"monitor",putgd::strings::settings::settings_window::monitor_capture()},{"desktop",putgd::strings::settings::settings_window::desktop_capture()},{"clipboard",putgd::strings::settings::settings_window::clipboard_upload()},{"edit",putgd::strings::settings::settings_window::edited_capture()},{"record",putgd::strings::settings::settings_window::screen_recording()},{"file",putgd::strings::settings::settings_window::file_upload()}};
@@ -1117,10 +1119,9 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
    params["channel"]=offer["to"];
    if(offer["older"].toBool()){
     const auto image=QFileInfo(settings_.diagnostics()["update"].toObject()["install"].toObject()["image"].toString()).fileName();
-    const auto target=offer["to"].toString()+" "+offer["version"].toString();
-    if(!Ui::confirm(this,putgd::strings::settings::settings_window::to_an_older_version_put(),"Switch to "+target+" (older than "+
-       settings_.diagnostics()["update"].toObject()["build"].toObject()["version"].toString()+")?\n\nReplaces "+image+" with "+target+
-       " after verifying its "+offer["to"].toString()+" signature. An older version may not open settings or history saved by a newer one.","Switch to "+target))return;
+    const auto target=putgd::strings::settings::settings_window::channel_version(channelWord(offer["to"].toString()),offer["version"].toString());
+    if(!Ui::confirm(this,putgd::strings::settings::settings_window::to_an_older_version_put(),putgd::strings::settings::settings_window::switch_older_title_body(target,
+       settings_.diagnostics()["update"].toObject()["build"].toObject()["version"].toString(),image,channelWord(offer["to"].toString())),putgd::strings::settings::settings_window::switch_to(target)))return;
     params["allowOlder"]=true;
    }
   }
@@ -2462,7 +2463,7 @@ void SettingsWindow::syncCaptureStyle(){
  stylePadding_->setCurrentIndex(stylePadding_->findData(style.padding));
  styleCorners_->setChecked(style.corners);styleShadow_->setChecked(style.shadow);
  const auto swatch=[](QToolButton* button,const QString& color){
-  QPixmap chip(Ui::scaled(16),Ui::scaled(16));chip.fill(QColor(color));button->setIcon(QIcon(chip));button->setText(color);button->setToolTip("Choose a color ("+color+")");
+  QPixmap chip(Ui::scaled(16),Ui::scaled(16));chip.fill(QColor(color));button->setIcon(QIcon(chip));button->setText(color);button->setToolTip(putgd::strings::settings::settings_window::choose_color(color));
  };
  swatch(styleColor_,style.color);swatch(styleColorEnd_,style.colorEnd);
  styleColorEnd_->setVisible(style.backdrop=="gradient");
@@ -2494,7 +2495,7 @@ void SettingsWindow::chooseStylePicture(){
   const auto folder=QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)+"/putgd/backdrops";
   const auto path=folder+"/"+QString::fromLatin1(QCryptographicHash::hash(png,QCryptographicHash::Sha256).toHex())+".png";
   QSaveFile file(path);
-  if(png.isEmpty()||!QDir().mkpath(folder)||!file.open(QIODevice::WriteOnly)||file.write(png)!=png.size()||!file.commit()){stylePictureName_->setText("Couldn't save the picture to put.gd's data folder. Check your free disk space.");return;}
+  if(png.isEmpty()||!QDir().mkpath(folder)||!file.open(QIODevice::WriteOnly)||file.write(png)!=png.size()||!file.commit()){stylePictureName_->setText(putgd::strings::settings::settings_window::picture_save_failed());return;}
   QFile::setPermissions(path,QFile::ReadOwner|QFile::WriteOwner);
   styleCustom_=true;editCaptureStyle([path](CaptureStyle& style){style.backdrop="picture";style.picture=path;});
  });
@@ -2531,7 +2532,7 @@ void SettingsWindow::renderStylePreview(){
  }
  stylePreview_->setPixmap(shown);
  const auto example=styleDraft_.geometry(QSize(1920,1080));
- styleSize_->setText(QString("A 1920 × 1080 capture becomes %1 × %2.").arg(example.canvas.width()).arg(example.canvas.height())+(styleDraft_.backdrop=="picture"&&style::loadPicture(styleDraft_.picture,QSize(64,64)).isNull()?QStringLiteral(" The picture can't be read, so Graphite is used until you choose another."):QString()));
+ styleSize_->setText(putgd::strings::settings::settings_window::capture_becomes(example.canvas.width(),example.canvas.height())+(styleDraft_.backdrop=="picture"&&style::loadPicture(styleDraft_.picture,QSize(64,64)).isNull()?QLatin1Char(' ')+putgd::strings::settings::settings_window::picture_unreadable():QString()));
 }
 void SettingsWindow::showSensitiveCheck(){
  // Without text recognition there is nothing to check with; a saved choice stays as it was, and a
@@ -2568,7 +2569,7 @@ void SettingsWindow::refreshDiagnostics(){
  const auto availability=[](const QJsonValue& value){const auto state=value.isObject()?value.toObject().value("available"):value;return state.isBool()?QString(state.toBool()?putgd::strings::settings::settings_window::available_2():putgd::strings::settings::settings_window::unavailable_2()):putgd::strings::settings::settings_window::reported();};
  const auto set=[this](const QString& key,const QString& value){capabilities_->findChild<QLabel*>("desktopSupport"+title(key))->setText(value);};
  const auto adapter=source["adapter"].toString();const QHash<QString,QString> adapters{{"gnome-wayland",putgd::strings::settings::settings_window::gnome_wayland()},{"kde-wayland",putgd::strings::settings::settings_window::kde_plasma_wayland()},{"budgie-wayland",putgd::strings::settings::settings_window::budgie_wayland()},{"wayland-data-control",putgd::strings::settings::settings_window::wayland_limited()},{"x11","X11"},{"x11-core","X11"},{"cinnamon-x11",putgd::strings::settings::settings_window::cinnamon_x11()},{"cinnamon-core-x11",putgd::strings::settings::settings_window::cinnamon_x11()},{"portal",putgd::strings::settings::settings_window::desktop_portal()}};set("integration",adapters.value(adapter,adapter.isEmpty()?putgd::strings::settings::settings_window::reported():adapter));for(const auto& action:QStringList{"region","window","desktop"})set(action,availability(capture.contains(action)?capture[action]:source[action]));QString shortcutState=availability(shortcuts);if(shortcuts["available"].toBool())for(const auto& binding:shortcuts["bindings"].toObject())if(binding.toObject()["state"]=="pending"){shortcutState=putgd::strings::settings::settings_window::waiting_confirmation();break;}set("shortcuts",shortcutState);set("tray",availability(data["trayAvailable"]));shortcuts_->setCommandReadiness(data["capabilities"].toObject());shortcuts_->setStatus(shortcuts);
- for(const auto& kind:QStringList{"window","desktop","monitor","delay"}){const auto reason=captureGap(capture.contains(kind)?capture[kind]:source[kind]);auto* label=capabilities_->findChild<QLabel*>("desktopSupport"+title(kind)+"GapLabel");auto* value=capabilities_->findChild<QLabel*>("desktopSupport"+title(kind)+"Gap");value->setText(reason.isEmpty()?QString{}:"Unavailable · "+reason);label->setVisible(!reason.isEmpty());value->setVisible(!reason.isEmpty());}
+ for(const auto& kind:QStringList{"window","desktop","monitor","delay"}){const auto reason=captureGap(capture.contains(kind)?capture[kind]:source[kind]);auto* label=capabilities_->findChild<QLabel*>("desktopSupport"+title(kind)+"GapLabel");auto* value=capabilities_->findChild<QLabel*>("desktopSupport"+title(kind)+"Gap");value->setText(reason.isEmpty()?QString{}:putgd::strings::settings::settings_window::unavailable_why(reason));label->setVisible(!reason.isEmpty());value->setVisible(!reason.isEmpty());}
 }
 
 void SettingsWindow::refresh(bool preserveDrafts){
@@ -2591,12 +2592,12 @@ void SettingsWindow::populate(){
   const auto effective=Settings::effectiveAction(draft_,name);const auto raw=actions[name].toObject();
   bool inherit=name=="record"?!raw.contains("destination"):captureDefaultsEnabled_?raw["destination"]=="default":effective["destination"]==base["destination"]&&effective["profileId"]==base["profileId"]&&effective["publicationMode"].toString("default")==base["publicationMode"].toString("default");
   useCaptureDefault_[name]->setChecked(inherit);
-  publicationModes_[name]->setCurrentIndex(publicationModes_[name]->findData(effective["publicationMode"].toString("default")));auto* c=actionProfiles_[name];c->clear();c->addItem("No destination",QString{});for(auto p:profiles)c->addItem(p.toObject()["label"].toString(),p.toObject()["id"].toString());c->setCurrentIndex(c->findData(effective["destination"]=="local"?QString{}:effective["profileId"].toString()));
+  publicationModes_[name]->setCurrentIndex(publicationModes_[name]->findData(effective["publicationMode"].toString("default")));auto* c=actionProfiles_[name];c->clear();c->addItem(putgd::strings::settings::settings_window::no_destination(),QString{});for(auto p:profiles)c->addItem(p.toObject()["label"].toString(),p.toObject()["id"].toString());c->setCurrentIndex(c->findData(effective["destination"]=="local"?QString{}:effective["profileId"].toString()));
  }
  captureProfile_->setCurrentIndex(captureProfile_->findData(base["destination"]=="local"?QString{}:base["profileId"].toString()));captureSharing_->setCurrentIndex(captureSharing_->findData(base["publicationMode"].toString("default")));
  bool exceptions=false;for(auto* inherit:std::as_const(useCaptureDefault_))exceptions|=!inherit->isChecked();captureExceptions_->setChecked(exceptions);
  shortcuts_->setActions(actions);auto archive=draft_["archive"].toObject();root_->setText(archive["root"].toString());keep_->setChecked(archive["keepUploads"].toBool());for(auto it=folders_.begin();it!=folders_.end();++it)it.value()->setText(archive["folders"].toObject()[it.key()].toString());if(auto* toggle=findChild<QToolButton*>("categoryFoldersToggle")){bool overrides=false;for(auto* field:std::as_const(folders_))overrides|=!field->text().isEmpty();toggle->setChecked(overrides);}
- naming_->setCurrentIndex(naming_->findData(draft_["naming"].toObject()["mode"].toString()));const auto effective=Settings::fromValidated(draft_);const QHash<QString,QString> formats{{"fileTemplate",effective.fileTemplate},{"captureTemplate",effective.captureTemplate},{"imageTemplate",effective.imageTemplate},{"textTemplate",effective.textTemplate}};for(auto it=templates_.begin();it!=templates_.end();++it)it.value()->setText(formats.value(it.key()));collision_->setCurrentIndex(collision_->findData(draft_["naming"].toObject()["collisionPolicy"].toString()));randomStyle_->setCurrentIndex(randomStyle_->findData(effective.randomName.style));randomLength_->setValue(effective.randomName.length);randomUppercase_->setChecked(effective.randomName.uppercase);randomDigits_->setChecked(effective.randomName.digits);showRandomNameRows();auto prefs=draft_["preferences"].toObject();uploadClipboard_->setCurrentIndex(uploadClipboard_->findData(effective.uploadClipboardBehavior));linkFormat_->setCurrentIndex(linkFormat_->findData(effective.linkFormat));if(textEngine_){const QSignalBlocker block(textEngine_);textEngine_->setCurrentIndex(qMax(0,textEngine_->findData(effective.textRecognitionEngine)));}showTextLanguages();{const auto joined=[](const QStringList& lines){return lines.join(QChar(0x0A));};quickRedactTerms_->setPlainText(joined(effective.quickRedactTerms));quickRedactPatterns_->setPlainText(joined(effective.quickRedactPatterns));}styleDraft_=effective.captureStyle;styleCustom_=styleDraft_.presetId()=="custom";syncCaptureStyle();sensitiveCheck_->setChecked(effective.sensitiveTextCheck);for(auto it=sensitiveKinds_.begin();it!=sensitiveKinds_.end();++it)it.value()->setCurrentIndex(it.value()->findData(effective.sensitiveTextCover.contains(it.key())?QStringLiteral("redact"):effective.sensitiveTextCategories.contains(it.key())?QStringLiteral("warn"):QStringLiteral("off")));showSensitiveCheck();regionSelection_->setCurrentIndex(regionSelection_->findData(effective.regionSelectionMode));captureDelay_->setCurrentIndex(captureDelay_->findData(effective.captureDelaySeconds));captureDelayShortcuts_->setChecked(effective.captureDelayShortcuts);fileManagerFolders_->setCurrentIndex(fileManagerFolders_->findData(effective.fileManagerFolders));fileManagerMenu_->setChecked(effective.fileManagerMenu||!fileManagerMenu_->isEnabled());recordingFrameRate_->setCurrentIndex(recordingFrameRate_->findData(effective.recordingFrameRate));{int chosen=recordingMicrophone_->findData(effective.recordingMicrophoneDevice);if(chosen<0){recordingMicrophone_->addItem(effective.recordingMicrophoneDevice+" (not connected)",effective.recordingMicrophoneDevice);chosen=recordingMicrophone_->count()-1;}recordingMicrophone_->setCurrentIndex(chosen);}scrollHeight_->setValue(effective.scrollCaptureMaxHeight);scrollFromTop_->setChecked(effective.scrollCaptureFromTop);scrollAutoScroll_->setChecked(effective.scrollCaptureAutoScroll);recordingClicks_->setChecked(effective.recordingClickHighlights);unhinged_->setChecked(effective.unhingedMode);appearance_->setCurrentIndex(appearance_->findData(effective.appearanceTheme));notifications_->setChecked(prefs["notifications"].toBool());login_->setChecked(prefs["launchAtLogin"].toBool());debugLogging_->setChecked(prefs["diagnostics"].toObject()["debugLogging"].toBool());unlockAtStartup_->setChecked(effective.unlockCredentialsAtStartup);checkUpdates_->setChecked(effective.checkForUpdates);updateChannelSetting_=effective.updateChannel;updateChannelShown_.clear();showUpdateChannel();
+ naming_->setCurrentIndex(naming_->findData(draft_["naming"].toObject()["mode"].toString()));const auto effective=Settings::fromValidated(draft_);const QHash<QString,QString> formats{{"fileTemplate",effective.fileTemplate},{"captureTemplate",effective.captureTemplate},{"imageTemplate",effective.imageTemplate},{"textTemplate",effective.textTemplate}};for(auto it=templates_.begin();it!=templates_.end();++it)it.value()->setText(formats.value(it.key()));collision_->setCurrentIndex(collision_->findData(draft_["naming"].toObject()["collisionPolicy"].toString()));randomStyle_->setCurrentIndex(randomStyle_->findData(effective.randomName.style));randomLength_->setValue(effective.randomName.length);randomUppercase_->setChecked(effective.randomName.uppercase);randomDigits_->setChecked(effective.randomName.digits);showRandomNameRows();auto prefs=draft_["preferences"].toObject();uploadClipboard_->setCurrentIndex(uploadClipboard_->findData(effective.uploadClipboardBehavior));linkFormat_->setCurrentIndex(linkFormat_->findData(effective.linkFormat));if(textEngine_){const QSignalBlocker block(textEngine_);textEngine_->setCurrentIndex(qMax(0,textEngine_->findData(effective.textRecognitionEngine)));}showTextLanguages();{const auto joined=[](const QStringList& lines){return lines.join(QChar(0x0A));};quickRedactTerms_->setPlainText(joined(effective.quickRedactTerms));quickRedactPatterns_->setPlainText(joined(effective.quickRedactPatterns));}styleDraft_=effective.captureStyle;styleCustom_=styleDraft_.presetId()=="custom";syncCaptureStyle();sensitiveCheck_->setChecked(effective.sensitiveTextCheck);for(auto it=sensitiveKinds_.begin();it!=sensitiveKinds_.end();++it)it.value()->setCurrentIndex(it.value()->findData(effective.sensitiveTextCover.contains(it.key())?QStringLiteral("redact"):effective.sensitiveTextCategories.contains(it.key())?QStringLiteral("warn"):QStringLiteral("off")));showSensitiveCheck();regionSelection_->setCurrentIndex(regionSelection_->findData(effective.regionSelectionMode));captureDelay_->setCurrentIndex(captureDelay_->findData(effective.captureDelaySeconds));captureDelayShortcuts_->setChecked(effective.captureDelayShortcuts);fileManagerFolders_->setCurrentIndex(fileManagerFolders_->findData(effective.fileManagerFolders));fileManagerMenu_->setChecked(effective.fileManagerMenu||!fileManagerMenu_->isEnabled());recordingFrameRate_->setCurrentIndex(recordingFrameRate_->findData(effective.recordingFrameRate));{int chosen=recordingMicrophone_->findData(effective.recordingMicrophoneDevice);if(chosen<0){recordingMicrophone_->addItem(putgd::strings::settings::settings_window::microphone_not_connected(effective.recordingMicrophoneDevice),effective.recordingMicrophoneDevice);chosen=recordingMicrophone_->count()-1;}recordingMicrophone_->setCurrentIndex(chosen);}scrollHeight_->setValue(effective.scrollCaptureMaxHeight);scrollFromTop_->setChecked(effective.scrollCaptureFromTop);scrollAutoScroll_->setChecked(effective.scrollCaptureAutoScroll);recordingClicks_->setChecked(effective.recordingClickHighlights);unhinged_->setChecked(effective.unhingedMode);appearance_->setCurrentIndex(appearance_->findData(effective.appearanceTheme));notifications_->setChecked(prefs["notifications"].toBool());login_->setChecked(prefs["launchAtLogin"].toBool());debugLogging_->setChecked(prefs["diagnostics"].toObject()["debugLogging"].toBool());unlockAtStartup_->setChecked(effective.unlockCredentialsAtStartup);checkUpdates_->setChecked(effective.checkForUpdates);updateChannelSetting_=effective.updateChannel;updateChannelShown_.clear();showUpdateChannel();
  for(auto it=numbers_.begin();it!=numbers_.end();++it){QJsonValue value=draft_["limits"].toObject().contains(it.key())?draft_["limits"].toObject().value(it.key()):draft_["retention"].toObject().value(it.key());if(it.key()=="pendingImageBytes"&&value.isUndefined())value=effective.limits.pendingImageBytes;it.value()->setText(value.isNull()?QString{}:value.isString()?QStringLiteral("Auto"):ByteSize::exact(value.toInteger(),displayUnit(it.key())));}
  updateCaptureInheritance();loading_=false;updateResourceLimits();
 }
@@ -2611,20 +2612,21 @@ void SettingsWindow::updateResourceLimits(){
 void SettingsWindow::updateLimitHints(){
  const auto disk=effectiveLimits_["disk"].toObject();const auto reserve=disk["reserveBytes"].toInteger(-1);
  bool shared=true;const auto first=effectiveLimits_.value("maxFileBytes");shared=!first.isUndefined();for(const auto& key:Settings::artifactByteLimitKeys())shared&=numbers_.value(key)->text().trimmed().compare("auto",Qt::CaseInsensitive)==0&&effectiveLimits_.value(key)==first;
- uploadReserveHint_->setText(shared?(first.isNull()?QString("1,024 GB on this computer"):first.isDouble()?ByteSize::summary(first.toInteger())+" on this computer":QString{})+(reserve>0?" · keeps "+ByteSize::summary(reserve)+" free":QString{}):QString{});uploadReserveHint_->setVisible(!uploadReserveHint_->text().isEmpty());
+ {const QString size=first.isNull()?QStringLiteral("1,024 GB"):first.isDouble()?ByteSize::summary(first.toInteger()):QString{};
+  uploadReserveHint_->setText(!shared?QString{}:reserve>0?(size.isEmpty()?QStringLiteral(" · ")+putgd::strings::settings::settings_window::keeps_free(ByteSize::summary(reserve)):putgd::strings::settings::settings_window::on_this_computer_keeps(size,ByteSize::summary(reserve))):size.isEmpty()?QString{}:putgd::strings::settings::settings_window::on_this_computer(size));}uploadReserveHint_->setVisible(!uploadReserveHint_->text().isEmpty());
  for(auto it=limitHints_.begin();it!=limitHints_.end();++it){
   const bool automatic=numbers_.value(it.key())->text().trimmed().compare("auto",Qt::CaseInsensitive)==0;const auto value=effectiveLimits_.value(it.key());
   QString text;
-  if(automatic&&value.isNull())text="1,024 GB on this computer"+(reserve>0?" · keeps "+ByteSize::summary(reserve)+" free":QString{});
-  else if(automatic&&value.isDouble())text=ByteSize::summary(value.toInteger())+" on this computer";
+  if(automatic&&value.isNull())text=reserve>0?putgd::strings::settings::settings_window::on_this_computer_keeps(QStringLiteral("1,024 GB"),ByteSize::summary(reserve)):putgd::strings::settings::settings_window::on_this_computer(QStringLiteral("1,024 GB"));
+  else if(automatic&&value.isDouble())text=putgd::strings::settings::settings_window::on_this_computer(ByteSize::summary(value.toInteger()));
   it.value()->setText(text);it.value()->setVisible(!shared&&!text.isEmpty());
-  it.value()->setToolTip(text.isEmpty()?QString{}:QString("Auto uses a 1,024 GB ceiling here. put.gd still keeps %1 free (5% of disk, 1–4 GB), and destination size limits still apply.").arg(ByteSize::summary(qMax<qint64>(reserve,0))));
+  it.value()->setToolTip(text.isEmpty()?QString{}:putgd::strings::settings::settings_window::auto_ceiling_tip(ByteSize::summary(qMax<qint64>(reserve,0))));
  }
 }
 void SettingsWindow::addS3Profile(const QString& defaultLabel,const QString& name,const QString& provider){
- flushTyping();storeProfile();draft_=candidate();auto profiles=draft_["profiles"].toArray();if(profiles.size()>=32){status({"profile_limit","At most 32 destinations are supported",{}});return;}
+ flushTyping();storeProfile();draft_=candidate();auto profiles=draft_["profiles"].toArray();if(profiles.size()>=32){status({"profile_limit",putgd::strings::settings::settings_window::profile_limit(),{}});return;}
  bool accepted=false;// An agent names the destination itself (ui.r2Destination add); a person types it in the dialog.
- const auto destinationName=name.isEmpty()?Ui::askText(this,"Add destination — put.gd",putgd::strings::settings::settings_window::destination_name(),defaultLabel,"Add destination",&accepted):(accepted=true,name.trimmed());if(!accepted||destinationName.isEmpty())return;
+ const auto destinationName=name.isEmpty()?Ui::askText(this,putgd::strings::settings::settings_window::add_destination_title(),putgd::strings::settings::settings_window::destination_name(),defaultLabel,putgd::strings::settings::settings_window::add_destination(),&accepted):(accepted=true,name.trimmed());if(!accepted||destinationName.isEmpty())return;
  QJsonObject restored=provisionalProfile_.value("profile").toObject();
  QString id=restored.value("id").toString();int number=1;
  // #1704: a new ID is one neither this window nor the file has, so a destination being removed
@@ -2657,7 +2659,7 @@ void SettingsWindow::resetDraft(bool reloadFile){
  else settings_.refreshSnapshot(finish);
 }
 
-void SettingsWindow::rebuildProfiles(int selected,const QString& defaultProfile,bool keepEditor){const auto captureProfile=captureProfile_->currentData().toString();const bool previous=loading_;loading_=true;const auto profiles=draft_["profiles"].toArray();profileIndex_=-1;profile_->clear();for(auto p:profiles)profile_->addItem(p.toObject()["label"].toString(),p.toObject()["id"].toString());profile_->setCurrentIndex(selected);if(keepEditor&&selected>=0&&selected<profiles.size()&&profiles[selected].toObject()["id"].toString()==profileId_->text())profileIndex_=selected;else loadProfile();for(auto* combo:actionProfiles_){auto id=combo->currentData().toString();combo->clear();combo->addItem("No destination",QString{});for(auto p:profiles)combo->addItem(p.toObject()["label"].toString(),p.toObject()["id"].toString());int index=combo->findData(id.isEmpty()?defaultProfile:id);combo->setCurrentIndex(index<0?0:index);}captureProfile_->setCurrentIndex(captureProfile_->findData(captureProfile.isEmpty()?defaultProfile:captureProfile));if(!defaultProfile.isEmpty()){captureDefaultsEnabled_=true;captureRoutingEdited_=true;}updateCaptureInheritance();loading_=previous;}
+void SettingsWindow::rebuildProfiles(int selected,const QString& defaultProfile,bool keepEditor){const auto captureProfile=captureProfile_->currentData().toString();const bool previous=loading_;loading_=true;const auto profiles=draft_["profiles"].toArray();profileIndex_=-1;profile_->clear();for(auto p:profiles)profile_->addItem(p.toObject()["label"].toString(),p.toObject()["id"].toString());profile_->setCurrentIndex(selected);if(keepEditor&&selected>=0&&selected<profiles.size()&&profiles[selected].toObject()["id"].toString()==profileId_->text())profileIndex_=selected;else loadProfile();for(auto* combo:actionProfiles_){auto id=combo->currentData().toString();combo->clear();combo->addItem(putgd::strings::settings::settings_window::no_destination(),QString{});for(auto p:profiles)combo->addItem(p.toObject()["label"].toString(),p.toObject()["id"].toString());int index=combo->findData(id.isEmpty()?defaultProfile:id);combo->setCurrentIndex(index<0?0:index);}captureProfile_->setCurrentIndex(captureProfile_->findData(captureProfile.isEmpty()?defaultProfile:captureProfile));if(!defaultProfile.isEmpty()){captureDefaultsEnabled_=true;captureRoutingEdited_=true;}updateCaptureInheritance();loading_=previous;}
 void SettingsWindow::loadProfile(){
  const auto shownProfile=profileId_->text();
  credentialStorageNotice_->hide();if(destinationStatus_&&!conflict_)Ui::feedback(plain(destinationStatus_),{});bool previous=loading_;loading_=true;profileIndex_=profile_->currentIndex();auto profiles=draft_["profiles"].toArray();auto p=profileIndex_>=0&&profileIndex_<profiles.size()?profiles[profileIndex_].toObject():QJsonObject{};profileId_->setText(p["id"].toString());profileLabel_->setText(p["label"].toString());const auto s=p["settings"].toObject();bool s3=p["provider"]=="s3";const bool b2=p["provider"]=="backblaze-b2";const bool r2=p["provider"]==r2::providerId;const bool gcsDest=p["provider"]==gcs::providerId;const bool gdriveDest=p["provider"]==gdrive::providerId;const bool dropboxDest=p["provider"]==dropbox::providerId;const bool uguuDest=UguuPanel::handles(p["provider"].toString());const bool imgurDest=ImgurPanel::handles(p["provider"].toString());const bool catboxDest=CatboxPanel::handles(p["provider"].toString());const bool storage=s3||b2||r2||gcsDest;const bool http=p["provider"]==CustomUploaderPanel::provider();const bool dav=dav::isDav(p["provider"].toString());
@@ -2854,10 +2856,10 @@ void SettingsWindow::applyProfileOrder(const QStringList& order){
 }
 Error SettingsWindow::moveDestination(int from,int to){
  auto order=profileOrder();
- if(from<0||to<0||from>=order.size()||to>=order.size()||from==to)return {"destination_move_invalid","That destination can't move further in this direction.",{{"from",from},{"to",to}}};
+ if(from<0||to<0||from>=order.size()||to>=order.size()||from==to)return {"destination_move_invalid",putgd::strings::settings::settings_window::move_invalid(),{{"from",from},{"to",to}}};
  if(resetting_||!typingPause_)return {"ui_busy",putgd::strings::settings::settings_window::settings_are_reloading_again_when(),{}};
- if(conflict_)return {"config_conflict","Settings changed elsewhere — reload to continue.",{}};
- if(setupAccepting_||!setupJobs_.isEmpty())return {"setup_pending","Wait for destination setup to finish before reordering destinations.",{}};
+ if(conflict_)return {"config_conflict",putgd::strings::settings::settings_window::settings_changed_elsewhere(),{}};
+ if(setupAccepting_||!setupJobs_.isEmpty())return {"setup_pending",putgd::strings::settings::settings_window::wait_for_setup(),{}};
  reorderPending_=true;
  order.move(from,to);applyProfileOrder(order);
  // #1704: the order goes as a list of IDs, applied to the accepted list when it is sent, so an
@@ -2877,7 +2879,7 @@ void SettingsWindow::showUpdateChannel(){
  updateChannel_->setEnabled(!repository);Ui::setLocked(updateChannel_,repository);updateChannelSource_->setVisible(repository);
  if(repository){
   const auto channel=update["channel"].toString();
-  updateChannelSource_->setText("Set by your system's put.gd repository, "+update["action"].toObject()["file"].toString("which only you change")+".");
+  {const auto file=update["action"].toObject()["file"].toString();updateChannelSource_->setText(file.isEmpty()?putgd::strings::settings::settings_window::set_by_repository():putgd::strings::settings::settings_window::set_by_repository_file(file));}
   const QSignalBlocker block(updateChannel_);updateChannel_->setCurrentIndex(qMax(0,updateChannel_->findData(channel)));updateChannelShown_=channel;
   return;
  }
@@ -2905,7 +2907,7 @@ void SettingsWindow::refreshUpdateStatus(){
  const bool switching=supported&&build["packageTarget"]=="appimage"&&install["kind"]=="switch";
  updateActionsRow_->setVisible(available||!offer.isEmpty()||install["restartRequired"].toBool());
  downloadUpdate_->setVisible(!managed);openUpdates_->setVisible(managed&&action["updater"].isObject());
- if(managed){openUpdates_->setToolTip("Opens "+action["updater"].toObject()["name"].toString());updateCommand_->setText(action["command"].toString());}
+ if(managed){openUpdates_->setToolTip(putgd::strings::settings::settings_window::opens_updater(action["updater"].toObject()["name"].toString()));updateCommand_->setText(action["command"].toString());}
  // Moved to the other channel's repository, whose release is older: the
  // command that installs it anyway (#386).
  const auto older=managed?action["older"].toObject():QJsonObject{};
@@ -2915,9 +2917,7 @@ void SettingsWindow::refreshUpdateStatus(){
  updatesForm_->setRowVisible(otherChannelRow_,!other.isEmpty());
  if(!other.isEmpty()){
   const auto to=other["channel"].toString();
-  otherChannelText_->setText(to=="stable"?
-   QString("Run these commands in a terminal to switch to stable. Because stable is usually older than nightly, the last command downgrades put.gd. Omit it to wait for a newer stable release."):
-   QString("Run these commands in a terminal to switch to nightly. Nightly builds update daily from the latest code."));
+  otherChannelText_->setText(to=="stable"?putgd::strings::settings::settings_window::switch_to_stable_commands():putgd::strings::settings::settings_window::switch_to_nightly_commands());
   QStringList commands;for(const auto& command:other["commands"].toArray())commands.append(command.toString());
   otherChannelCommands_->setText(commands.join(" &&\n"));
  }
@@ -2926,7 +2926,7 @@ void SettingsWindow::refreshUpdateStatus(){
   static const QHash<QString,QString> reasons{
    {"development_build",putgd::strings::settings::settings_window::update_checks_arent_available_development()},
    {"no_package",putgd::strings::settings::settings_window::build_wasnt_made_by_a()},
-   {"disabled_at_build","Update checks were turned off when this build was made, for example by a distribution's own package."}};
+   {"disabled_at_build",putgd::strings::settings::settings_window::checks_disabled_at_build()}};
   Ui::feedback(updateStatus_,reasons.value(update["reason"].toString(),putgd::strings::settings::settings_window::build_doesnt_check_updates()));return;
  }
  const auto channel=update["channel"].toString();// A non-breaking hyphen keeps "26.1026.1-nightly" on one line.
@@ -2934,33 +2934,30 @@ void SettingsWindow::refreshUpdateStatus(){
  QString text;
  if(update["checking"].toBool())text=putgd::strings::settings::settings_window::checking();
  else if(switching&&!offer.isEmpty()){
-  const auto target=offer["to"].toString()+" "+offer["version"].toString();
-  text=offer["older"].toBool()?capitalized(target)+" is older than this "+build["channel"].toString()+" build ("+current+"). Switching installs the older version in its place.":
-   capitalized(target)+" is available. This is "+build["channel"].toString()+" "+current+". Switching replaces it with the "+offer["to"].toString()+" release.";
+  const auto target=putgd::strings::settings::settings_window::channel_version(channelTitle(offer["to"].toString()),offer["version"].toString());
+  text=offer["older"].toBool()?putgd::strings::settings::settings_window::switch_offer_older(target,channelWord(build["channel"].toString()),current):
+   putgd::strings::settings::settings_window::switch_offer_available(target,channelWord(build["channel"].toString()),current,channelWord(offer["to"].toString()));
  }
  else if(switching&&!result.isEmpty()&&result["latest"].isNull())
-  text="No "+channel+" release is out yet. This "+build["channel"].toString()+" build ("+current+") stays installed without "+build["channel"].toString()+
-   " updates while "+capitalized(channel)+" is selected.";
+  text=putgd::strings::settings::settings_window::no_release_while_selected(channelWord(channel),channelWord(build["channel"].toString()),current,channelTitle(channel));
  else if(!older.isEmpty())
-  text="Your system tracks the "+channel+" repository. "+capitalized(channel)+" "+older["version"].toString()+" is older than this "+build["channel"].toString()+" build ("+current+
-   "), so your updater will wait for a newer "+channel+" release. Run the command below to downgrade now.";
+  text=putgd::strings::settings::settings_window::repository_older(channelWord(channel),channelTitle(channel),older["version"].toString(),channelWord(build["channel"].toString()),current);
  else if(managed&&channel!=build["channel"].toString()&&!result.isEmpty()&&result["latest"].isNull())
-  text="No "+channel+" release is out yet. Your system tracks the "+channel+" repository, so this "+build["channel"].toString()+" build ("+current+
-   ") stays until the first "+channel+" release arrives.";
- else if(available&&managed)text="put.gd "+result["latest"].toString()+" is available from put.gd's "+action["channel"].toString()+" repository. This is "+current+".";
- else if(available)text="put.gd "+result["latest"].toString()+" is available. This is "+current+".";
- else if(!result.isEmpty()&&result["latest"].isNull())text="No "+channel+" release has been published yet. This is "+current+".";
- else if(!result.isEmpty())text="Up to date: "+current+" is the newest "+channel+" version.";
- else text="Not checked yet. This is "+current+".";
+  text=putgd::strings::settings::settings_window::no_release_repository(channelWord(channel),channelWord(build["channel"].toString()),current);
+ else if(available&&managed)text=putgd::strings::settings::settings_window::available_from_repository(result["latest"].toString(),channelWord(action["channel"].toString()),current);
+ else if(available)text=putgd::strings::settings::settings_window::update_available(result["latest"].toString(),current);
+ else if(!result.isEmpty()&&result["latest"].isNull())text=putgd::strings::settings::settings_window::no_release_published(channelWord(channel),current);
+ else if(!result.isEmpty())text=putgd::strings::settings::settings_window::up_to_date(current,channelWord(channel));
+ else text=putgd::strings::settings::settings_window::not_checked_yet(current);
  if(!update["checking"].toBool()){
-  if(!update["checkedAt"].isNull())text+=" Checked "+localTime(update["checkedAt"].toString())+".";
+  if(!update["checkedAt"].isNull())text+=QLatin1Char(' ')+putgd::strings::settings::settings_window::checked_at(localTime(update["checkedAt"].toString()));
   const auto error=update["error"].toObject();
-  if(!error.isEmpty())text+=" The last check failed: "+endSentence(error["message"].toString());
-  if(!update["nextCheckAt"].isNull())text+=" Next check "+localTime(update["nextCheckAt"].toString())+".";
-  else if(!update["check"].toBool())text+=" Daily checks are off.";
+  if(!error.isEmpty())text+=QLatin1Char(' ')+putgd::strings::settings::settings_window::last_check_failed(endSentence(error["message"].toString()));
+  if(!update["nextCheckAt"].isNull())text+=QLatin1Char(' ')+putgd::strings::settings::settings_window::next_check_at(localTime(update["nextCheckAt"].toString()));
+  else if(!update["check"].toBool())text+=QLatin1Char(' ')+putgd::strings::settings::settings_window::daily_checks_off();
  }
  if(available||!offer.isEmpty())Ui::success(updateStatus_,text);else Ui::feedback(updateStatus_,text);
- downloadUpdate_->setText("Download "+result["latest"].toString());
+ downloadUpdate_->setText(putgd::strings::settings::settings_window::download_version(result["latest"].toString()));
  refreshInstallStatus(update,available||!offer.isEmpty(),managed);
 }
 void SettingsWindow::refreshInstallStatus(const QJsonObject& update,bool available,bool managed){
@@ -2973,7 +2970,7 @@ void SettingsWindow::refreshInstallStatus(const QJsonObject& update,bool availab
  installUpdate_->setVisible(installable&&!restart);installUpdate_->setEnabled(!running);
  const auto offer=install["switch"].toObject();
  installUpdate_->setText(running?QString(offer.isEmpty()?putgd::strings::settings::settings_window::installing():putgd::strings::settings::settings_window::switching()):offer.isEmpty()?putgd::strings::settings::settings_window::download_install():
-  "Switch to "+offer["to"].toString()+" "+offer["version"].toString()+(offer["older"].toBool()?" (older)":""));
+  (offer["older"].toBool()?putgd::strings::settings::settings_window::switch_to_older(putgd::strings::settings::settings_window::channel_version(channelWord(offer["to"].toString()),offer["version"].toString())):putgd::strings::settings::settings_window::switch_to(putgd::strings::settings::settings_window::channel_version(channelWord(offer["to"].toString()),offer["version"].toString()))));
  // Download stays for anyone who would rather replace the file by hand.
  Ui::role(downloadUpdate_,installable?"secondary":"primary");
  downloadUpdate_->setVisible(!managed&&!restart);releaseNotes_->setVisible(!restart||available);
@@ -2987,33 +2984,35 @@ void SettingsWindow::refreshInstallStatus(const QJsonObject& update,bool availab
   if(total>0&&(install["phase"]=="zsync"||install["phase"]=="download")){installProgress_->setRange(0,1000);installProgress_->setValue(int(qBound(qint64(0),bytes*1000/total,qint64(1000))));}
   else installProgress_->setRange(0,0);
   const auto phase=install["phase"].toString();const auto method=install["method"].toString();
-  const auto amount=total>0?" "+ByteSize::fileSummary(bytes)+" of "+ByteSize::fileSummary(total):QString();
+  const bool sized=total>0;const auto done=ByteSize::fileSummary(bytes),all=ByteSize::fileSummary(total);
   // zsync first reads this version for the parts it can reuse, then fetches the rest (#1766).
-  const auto reused=install["reused"].toInteger();
-  QString text=phase=="zsync"?(install["step"]=="fetching"?"Downloading only what changed:"+amount+(reused>0?" ("+ByteSize::fileSummary(reused)+" reused from this version)":QString()):
-   "Finding the parts this version already has:"+amount):
-   phase=="download"?(method=="mirror"?putgd::strings::settings::settings_window::downloading_from_pkg_put_gd():QString("Downloading from the GitHub release:"))+amount:
-   phase=="verifying"?QString("Checking against the release's SHA256SUMS…"):phase=="installing"?QString("Putting the new version in place…"):QString("Checking the release…");
+  const auto reused=install["reused"].toInteger();const auto kept=ByteSize::fileSummary(reused);
+  QString text=phase=="zsync"?(install["step"]=="fetching"?(reused>0?(sized?putgd::strings::settings::settings_window::fetching_amount_reused(done,all,kept):putgd::strings::settings::settings_window::fetching_reused(kept)):(sized?putgd::strings::settings::settings_window::fetching_amount(done,all):putgd::strings::settings::settings_window::fetching())):
+   (sized?putgd::strings::settings::settings_window::finding_parts_amount(done,all):putgd::strings::settings::settings_window::finding_parts())):
+   phase=="download"?(method=="mirror"?(sized?putgd::strings::settings::settings_window::downloading_mirror_amount(done,all):putgd::strings::settings::settings_window::downloading_from_pkg_put_gd()):(sized?putgd::strings::settings::settings_window::downloading_github_amount(done,all):putgd::strings::settings::settings_window::downloading_github())):
+   phase=="verifying"?putgd::strings::settings::settings_window::verifying_sums():phase=="installing"?putgd::strings::settings::settings_window::putting_in_place():putgd::strings::settings::settings_window::checking_release();
   Ui::feedback(installStatus_,text);return;
  }
  // A switch says so (#344): the record names both channels.
  const auto from=installed["previousChannel"].toString(),to=installed["channel"].toString();
  const auto how=installed["method"].toString();
  const auto downloaded=installed["downloadedBytes"];
- const QString howText=how=="zsync"?" with a zsync update"+(downloaded.isDouble()?" that downloaded "+ByteSize::fileSummary(downloaded.toInteger()):QString()):how=="download"?QString(" from a full download"):QString();
+ const QString howText=how=="zsync"?(downloaded.isDouble()?putgd::strings::settings::settings_window::how_zsync_downloaded(ByteSize::fileSummary(downloaded.toInteger())):putgd::strings::settings::settings_window::how_zsync()):how=="download"?putgd::strings::settings::settings_window::how_download():QString();
  const bool switched=!from.isEmpty()&&!to.isEmpty()&&from!=to;
  if(restart){
-  QString text=(switched?"Switched to "+to+" ":QString("Installed "))+installed["version"].toString()+howText+". Restart put.gd to use it.";
-  if(install["backup"].isString())text+=" The previous version is kept as "+QFileInfo(install["backup"].toString()).fileName()+" until the new one has started.";
+  const auto version=installed["version"].toString();
+  QString text=switched?(howText.isEmpty()?putgd::strings::settings::settings_window::switched_restart(channelWord(to),version):putgd::strings::settings::settings_window::switched_how_restart(channelWord(to),version,howText)):(howText.isEmpty()?putgd::strings::settings::settings_window::installed_restart(version):putgd::strings::settings::settings_window::installed_how_restart(version,howText));
+  if(install["backup"].isString())text+=QLatin1Char(' ')+putgd::strings::settings::settings_window::previous_kept(QFileInfo(install["backup"].toString()).fileName());
   Ui::success(installStatus_,text);return;
  }
  const auto error=install["error"].toObject();
  if(state!="failed"&&updated){
-  Ui::success(installStatus_,(switched?"Switched from "+from+" "+installed["previousVersion"].toString()+" to "+to+" ":"Updated from "+installed["previousVersion"].toString()+" to ")+installed["version"].toString()+
-   howText+" on "+localTime(installed["installedAt"].toString())+".");
+  const auto previous=installed["previousVersion"].toString(),version=installed["version"].toString(),time=localTime(installed["installedAt"].toString());
+  Ui::success(installStatus_,switched?(howText.isEmpty()?putgd::strings::settings::settings_window::switched_from(channelWord(from),previous,channelWord(to),version,time):putgd::strings::settings::settings_window::switched_from_how(channelWord(from),previous,channelWord(to),version,howText,time))
+   :(howText.isEmpty()?putgd::strings::settings::settings_window::updated_from(previous,version,time):putgd::strings::settings::settings_window::updated_from_how(previous,version,howText,time)));
   return;
  }
- Ui::feedback(installStatus_,"The update wasn't installed: "+endSentence(error["message"].toString()),true);
+ Ui::feedback(installStatus_,putgd::strings::settings::settings_window::update_not_installed(endSentence(error["message"].toString())),true);
 }
 void SettingsWindow::checkForUpdates(std::function<void(Error,QJsonObject)> done){
  checkNow_->setEnabled(false);Ui::feedback(updateStatus_,putgd::strings::settings::settings_window::checking());
@@ -3025,25 +3024,29 @@ void SettingsWindow::checkForUpdates(std::function<void(Error,QJsonObject)> done
 void SettingsWindow::refreshLoggingStatus(){
  const auto data=settings_.diagnostics();const auto logging=data["logging"].toObject();
  const auto expires=logging["debugLoggingExpiresAt"].toString();
- debugLoggingStatus_->setText(logging["debugLogging"].toBool()&&!expires.isEmpty()?"On. Turns off automatically at "+localTime(expires)+".":debugLogging_->isChecked()?QString("On. Turns off automatically after 24 hours."):QString("Writes detailed troubleshooting logs locally and turns off automatically after 24 hours."));debugLoggingStatus_->setText(debugLoggingStatus_->text()+" Never logs credentials, tokens, or file contents.");static_cast<PreferenceCaption*>(debugLoggingStatus_)->refreshHeight();
- if(!logging["available"].toBool(true)||logging.isEmpty())logSummary_->setText(logging.isEmpty()?putgd::strings::settings::settings_window::log_status_isnt_available_yet():"The log folder isn't available: "+logging["directory"].toString());
+ debugLoggingStatus_->setText((logging["debugLogging"].toBool()&&!expires.isEmpty()?putgd::strings::settings::settings_window::debug_on_until(localTime(expires)):debugLogging_->isChecked()?putgd::strings::settings::settings_window::debug_on():putgd::strings::settings::settings_window::debug_off())+QLatin1Char(' ')+putgd::strings::settings::settings_window::debug_never_logs());static_cast<PreferenceCaption*>(debugLoggingStatus_)->refreshHeight();
+ if(!logging["available"].toBool(true)||logging.isEmpty())logSummary_->setText(logging.isEmpty()?putgd::strings::settings::settings_window::log_status_isnt_available_yet():putgd::strings::settings::settings_window::log_folder_unavailable(logging["directory"].toString()));
  else{
   const int files=logging["files"].toInt();const auto oldest=logging["oldestRecord"].toString();const auto retention=logging["retention"].toObject();
-  logSummary_->setText((files==1?QString("1 file"):QString("%1 files").arg(files))+" · "+ByteSize::summary(logging["bytes"].toInteger())+(oldest.isEmpty()?QString{}:" · oldest record "+localTime(oldest))+
-   (retention.isEmpty()?QString{}:QString(" · kept %1 days, up to %2").arg(retention["days"].toInt()).arg(ByteSize::summary(retention["bytes"].toInteger()))));
+  QStringList parts{putgd::strings::settings::settings_window::log_files(files),ByteSize::summary(logging["bytes"].toInteger())};
+  if(!oldest.isEmpty())parts<<putgd::strings::settings::settings_window::oldest_record(localTime(oldest));
+  if(!retention.isEmpty())parts<<putgd::strings::settings::settings_window::kept_days_up_to(retention["days"].toInt(),ByteSize::summary(retention["bytes"].toInteger()));
+  logSummary_->setText(parts.join(QStringLiteral(" · ")));
  }
  logSummary_->setToolTip(logSummary_->text()+(logging["directory"].toString().isEmpty()?QString{}:"\n"+logging["directory"].toString()));
  const bool degraded=data["loggingDegraded"].toBool()||logging["degraded"].toBool();
- static const QHash<QString,QString> reasons{{"unavailable","the log folder can't be used"},{"write_failed","writing to it failed"},{"disk_full",putgd::strings::settings::settings_window::the_disk_is_full()},{"queue_full",putgd::strings::settings::settings_window::records_arrived_faster_than_they()}};
+ static const QHash<QString,QString> reasons{{"unavailable",putgd::strings::settings::settings_window::log_folder_unusable()},{"write_failed",putgd::strings::settings::settings_window::log_write_failed()},{"disk_full",putgd::strings::settings::settings_window::the_disk_is_full()},{"queue_full",putgd::strings::settings::settings_window::records_arrived_faster_than_they()}};
  const auto dropped=logging["droppedRecords"].toInteger();
- loggingWarning_->setText(degraded?"Logging is degraded: "+reasons.value(logging["degradedReason"].toString(),logging["degradedReason"].toString("unknown reason"))+(dropped?QString(". %1 records were dropped").arg(dropped):QString{})+". Uploads and captures aren't affected.":QString{});
+ {const auto reason=reasons.value(logging["degradedReason"].toString(),logging["degradedReason"].isString()?logging["degradedReason"].toString():putgd::strings::settings::settings_window::unknown_reason());
+  loggingWarning_->setText(!degraded?QString{}:dropped?putgd::strings::settings::settings_window::logging_degraded_dropped(reason,dropped):putgd::strings::settings::settings_window::logging_degraded(reason));}
  loggingWarning_->setVisible(degraded);
  const auto unclean=data["uncleanExit"].toObject();const auto last=unclean["last"].toObject();
- if(last.isEmpty())uncleanExit_->setText(unclean.isEmpty()?putgd::strings::settings::settings_window::available_yet():QString("None recorded."));
+ if(last.isEmpty())uncleanExit_->setText(unclean.isEmpty()?putgd::strings::settings::settings_window::available_yet():putgd::strings::settings::settings_window::none_recorded());
  else{
   const auto version=last["previousVersion"].toString();const auto when=localTime(last["previousStart"].toString());
-  const auto cause=last["cause"]=="signal"?QString("ended by signal %1 (for example a logout)").arg(last["signal"].toInt()):QString("stopped unexpectedly (a crash, forced kill, or power loss)");
-  uncleanExit_->setText("put.gd"+(version.isEmpty()?QString{}:" "+version)+" started "+when+" and "+cause+". Found at the next start, "+localTime(last["detectedAt"].toString())+(unclean["detected"].toBool()?" (this start).":"."));
+  const auto cause=last["cause"]=="signal"?putgd::strings::settings::settings_window::ended_by_signal(last["signal"].toInt()):putgd::strings::settings::settings_window::stopped_unexpectedly();
+  const auto app=version.isEmpty()?QStringLiteral("put.gd"):QStringLiteral("put.gd ")+version;
+  uncleanExit_->setText(unclean["detected"].toBool()?putgd::strings::settings::settings_window::unclean_exit_this_start(app,when,cause,localTime(last["detectedAt"].toString())):putgd::strings::settings::settings_window::unclean_exit(app,when,cause,localTime(last["detectedAt"].toString())));
   Ui::role(uncleanExit_,last["cause"]=="signal"?"muted":"warning");
  }
 }
@@ -3054,7 +3057,7 @@ void SettingsWindow::clearLogs(std::function<void(Error,QJsonObject)> done){
    g->clearLogs_->setEnabled(true);
    if(error)g->status(error);else{
     const int reports=result["removedReports"].toInt();
-    Ui::feedback(plain(g->status_),QString("Logs cleared: %1 files, %2 removed.").arg(result["removedFiles"].toInt()).arg(ByteSize::summary(result["removedBytes"].toInteger()))+(reports==1?QString(" 1 false-alarm report removed."):reports>1?QString(" %1 false-alarm reports removed.").arg(reports):QString()));
+    Ui::feedback(plain(g->status_),putgd::strings::settings::settings_window::logs_cleared(result["removedFiles"].toInt(),ByteSize::summary(result["removedBytes"].toInteger()))+(reports>0?QLatin1Char(' ')+putgd::strings::settings::settings_window::reports_removed(reports):QString()));
    }
    // The log's new figures come with the next snapshot.
    g->settings_.refreshSnapshot([g,done,error,result](Error){if(g)g->refreshLoggingStatus();if(done)done(error,result);});return;

@@ -162,3 +162,65 @@ settings.settings_window.language_data_missing	Hand rewrite of name + " data is 
 settings.settings_window.languages_data_missing	Hand rewrite of names + " data is not installed, so those languages are skipped."; English unchanged.
 settings.settings_window.ort_missing	Hand rewrite of "ONNX Runtime isn't installed on this system. " + hint; English unchanged.
 settings.settings_window.download_failed	Hand rewrite of "Download failed: " + reason; English unchanged.
+settings.settings_window.choose_color	Hand rewrite of "Choose a color (" + color + ")"; English unchanged.
+settings.settings_window.picture_unreadable	Was " The picture can't be read, …" appended to the size example; the separating space stays in code, English unchanged.
+settings.settings_window.on_this_computer	Hand rewrite of size + " on this computer" (and the literal "1,024 GB on this computer"); English unchanged.
+settings.settings_window.on_this_computer_keeps	Hand rewrite of size + " on this computer" + " · keeps " + reserve + " free"; English unchanged.
+settings.settings_window.keeps_free	Hand rewrite of " · keeps " + reserve + " free" when no size is shown; the separator stays in code, English unchanged.
+settings.settings_window.set_by_repository_file	Hand rewrite of "Set by your system's put.gd repository, " + file + "."; English unchanged.
+settings.settings_window.set_by_repository	Hand rewrite of "Set by your system's put.gd repository, " + "which only you change" + "."; English unchanged.
+settings.settings_window.channel_word.stable	Clause form for the channel id "stable", which sentences used to show raw; English unchanged.
+settings.settings_window.channel_word.nightly	Clause form for the channel id "nightly", which sentences used to show raw; English unchanged.
+settings.settings_window.channel_title.stable	Replaces capitalized("stable"); English unchanged.
+settings.settings_window.channel_title.nightly	Replaces capitalized("nightly"); English unchanged.
+settings.settings_window.channel_version	Hand rewrite of channel + " " + version; English unchanged.
+settings.settings_window.switch_older_title_body	Hand rewrite of "Switch to " + target + " (older than " + version + ")?\n\nReplaces " + … ; English unchanged.
+settings.settings_window.switch_to	Hand rewrite of "Switch to " + channel + " " + version; English unchanged.
+settings.settings_window.switch_to_older	Hand rewrite of "Switch to " + channel + " " + version + " (older)"; English unchanged.
+settings.settings_window.opens_updater	Hand rewrite of "Opens " + name; English unchanged.
+settings.settings_window.switch_offer_older	Hand rewrite of capitalized(target) + " is older than this " + channel + " build (" + current + "). …"; English unchanged.
+settings.settings_window.switch_offer_available	Hand rewrite of capitalized(target) + " is available. This is " + … ; English unchanged.
+settings.settings_window.no_release_while_selected	Hand rewrite of "No " + channel + " release is out yet. This " + … ; English unchanged.
+settings.settings_window.repository_older	Hand rewrite of "Your system tracks the " + channel + " repository. " + … ; English unchanged.
+settings.settings_window.no_release_repository	Hand rewrite of "No " + channel + " release is out yet. Your system tracks the " + … ; English unchanged.
+settings.settings_window.available_from_repository	Hand rewrite of "put.gd " + latest + " is available from put.gd's " + channel + " repository. This is " + current + "."; English unchanged.
+settings.settings_window.update_available	Hand rewrite of "put.gd " + latest + " is available. This is " + current + "."; English unchanged.
+settings.settings_window.no_release_published	Hand rewrite of "No " + channel + " release has been published yet. This is " + current + "."; English unchanged.
+settings.settings_window.up_to_date	Hand rewrite of "Up to date: " + current + " is the newest " + channel + " version."; English unchanged.
+settings.settings_window.not_checked_yet	Hand rewrite of "Not checked yet. This is " + current + "."; English unchanged.
+settings.settings_window.checked_at	Was " Checked " + time + "." appended to the status; the separating space stays in code, English unchanged.
+settings.settings_window.last_check_failed	Was " The last check failed: " + reason appended to the status; the separating space stays in code, English unchanged.
+settings.settings_window.next_check_at	Was " Next check " + time + "." appended to the status; the separating space stays in code, English unchanged.
+settings.settings_window.daily_checks_off	Was " Daily checks are off." appended to the status; the separating space stays in code, English unchanged.
+settings.settings_window.download_version	Hand rewrite of "Download " + latest; English unchanged.
+settings.settings_window.fetching_amount	Hand rewrite of "Downloading only what changed:" + " " + done + " of " + total; English unchanged.
+settings.settings_window.fetching_reused	Hand rewrite of "Downloading only what changed:" + " (" + reused + " reused from this version)"; English unchanged.
+settings.settings_window.fetching_amount_reused	Hand rewrite of the zsync progress pieces; English unchanged.
+settings.settings_window.finding_parts_amount	Hand rewrite of "Finding the parts this version already has:" + " " + done + " of " + total; English unchanged.
+settings.settings_window.downloading_mirror_amount	Hand rewrite of "Downloading from pkg.put.gd:" + " " + done + " of " + total; English unchanged.
+settings.settings_window.downloading_github_amount	Hand rewrite of "Downloading from the GitHub release:" + " " + done + " of " + total; English unchanged.
+settings.settings_window.how_zsync_downloaded	Clause form of " with a zsync update" + " that downloaded " + size; English unchanged.
+settings.settings_window.how_zsync	Clause form of " with a zsync update"; English unchanged.
+settings.settings_window.how_download	Clause form of " from a full download"; English unchanged.
+settings.settings_window.installed_restart	Hand rewrite of "Installed " + version + ". Restart put.gd to use it."; English unchanged.
+settings.settings_window.installed_how_restart	Hand rewrite of "Installed " + version + how + ". Restart put.gd to use it."; English unchanged.
+settings.settings_window.switched_restart	Hand rewrite of "Switched to " + channel + " " + version + ". Restart put.gd to use it."; English unchanged.
+settings.settings_window.switched_how_restart	Hand rewrite of "Switched to " + channel + " " + version + how + ". Restart put.gd to use it."; English unchanged.
+settings.settings_window.previous_kept	Was " The previous version is kept as " + name + " until the new one has started." appended; the separating space stays in code, English unchanged.
+settings.settings_window.updated_from	Hand rewrite of "Updated from " + previous + " to " + version + " on " + time + "."; English unchanged.
+settings.settings_window.updated_from_how	Hand rewrite of "Updated from " + previous + " to " + version + how + " on " + time + "."; English unchanged.
+settings.settings_window.switched_from	Hand rewrite of "Switched from " + from + " " + previous + " to " + to + " " + version + " on " + time + "."; English unchanged.
+settings.settings_window.switched_from_how	Hand rewrite of the switch result with a how clause; English unchanged.
+settings.settings_window.update_not_installed	Hand rewrite of "The update wasn't installed: " + reason; English unchanged.
+settings.settings_window.debug_on_until	Hand rewrite of "On. Turns off automatically at " + time + "."; English unchanged.
+settings.settings_window.debug_never_logs	Was " Never logs credentials, tokens, or file contents." appended; the separating space stays in code, English unchanged.
+settings.settings_window.log_folder_unavailable	Hand rewrite of "The log folder isn't available: " + folder; English unchanged.
+settings.settings_window.log_files	Hand rewrite of a files == 1 ternary into a real plural; English unchanged.
+settings.settings_window.oldest_record	Hand rewrite of " · oldest record " + time; the separator stays in code, English unchanged.
+settings.settings_window.kept_days_up_to	Was " · kept %1 days, up to %2"; the separator stays in code, English unchanged.
+settings.settings_window.logging_degraded	Hand rewrite of "Logging is degraded: " + reason + ". Uploads and captures aren't affected."; English unchanged.
+settings.settings_window.unclean_exit	Hand rewrite of "put.gd" + version + " started " + when + " and " + cause + ". Found at the next start, " + time + "."; English unchanged.
+settings.settings_window.unclean_exit_this_start	Hand rewrite of the unclean exit sentence + " (this start)."; English unchanged.
+settings.settings_window.reports_removed	Hand rewrite of a reports == 1 ternary (each " "-prefixed) into a real plural; English unchanged.
+settings.settings_window.logs_cleared	Was "Logs cleared: %1 files, %2 removed." for every count; a real plural now reads "1 file" (before: "1 files").
+settings.settings_window.logging_degraded_dropped	Hand rewrite of "Logging is degraded: " + reason + ". %1 records were dropped" + ". Uploads …"; a real plural now reads "1 record was dropped" (before: "1 records were dropped").

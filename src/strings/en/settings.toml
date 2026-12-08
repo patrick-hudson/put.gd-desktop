@@ -6326,3 +6326,418 @@ context = "Text recognition: PaddleOCR model download error. reason is a sentenc
 text = "PaddleOCR (%{pack}) covers English, Simplified Chinese, and Latin-script languages. Other languages chosen below (%{languages}) aren't covered; switch to Tesseract for other scripts."
 params = {pack = "string", languages = "string"}
 context = "Text recognition: note when PaddleOCR doesn't cover a chosen language. languages is a comma-separated list."
+
+[settings.settings_window.choose_color]
+text = "Choose a color (%{color})"
+params = {color = "code"}
+context = "Capture style: tooltip of a color button. color is its hex code, such as #1E1E2E."
+
+[settings.settings_window.picture_save_failed]
+text = "Couldn't save the picture to put.gd's data folder. Check your free disk space."
+context = "Capture style: a backdrop picture couldn't be saved."
+
+[settings.settings_window.capture_becomes]
+text = "A 1920 × 1080 capture becomes %{width} × %{height}."
+params = {width = "int", height = "int"}
+context = "Capture style: how the style changes a capture's size, in pixels."
+
+[settings.settings_window.picture_unreadable]
+text = "The picture can't be read, so Graphite is used until you choose another."
+context = "Capture style: sentence after the size example when the backdrop picture can't be read."
+
+[settings.settings_window.no_destination]
+text = "No destination"
+context = "Capture output: the destination choice that only keeps a local copy."
+
+[settings.settings_window.on_this_computer]
+text = "%{size} on this computer"
+params = {size = "string"}
+context = "Settings › Advanced › Limits: the automatic limit on this computer, such as 1,024 GB on this computer."
+
+[settings.settings_window.on_this_computer_keeps]
+text = "%{size} on this computer · keeps %{reserve} free"
+params = {size = "string", reserve = "string"}
+context = "Settings › Advanced › Limits: the automatic limit and the disk space put.gd keeps free."
+
+[settings.settings_window.keeps_free]
+text = "keeps %{reserve} free"
+params = {reserve = "string"}
+context = "Settings › Advanced › Limits: the disk space put.gd keeps free, after a · separator."
+
+[settings.settings_window.auto_ceiling_tip]
+text = "Auto uses a 1,024 GB ceiling here. put.gd still keeps %{reserve} free (5% of disk, 1–4 GB), and destination size limits still apply."
+params = {reserve = "string"}
+context = "Settings › Advanced › Limits: tooltip of an automatic limit."
+
+[settings.settings_window.profile_limit]
+text = "At most 32 destinations are supported"
+context = "Error when adding a 33rd destination."
+
+[settings.settings_window.add_destination_title]
+text = "Add destination — put.gd"
+context = "Title of the dialog that names a new destination."
+
+[settings.settings_window.move_invalid]
+text = "That destination can't move further in this direction."
+context = "Error when moving a destination past the end of the list."
+
+[settings.settings_window.settings_changed_elsewhere]
+text = "Settings changed elsewhere — reload to continue."
+context = "Error when the configuration changed outside this window."
+
+[settings.settings_window.wait_for_setup]
+text = "Wait for destination setup to finish before reordering destinations."
+context = "Error when reordering destinations during setup."
+
+[settings.settings_window.set_by_repository_file]
+text = "Set by your system's put.gd repository, %{file}."
+params = {file = "path"}
+context = "Updates: why the channel can't change here. file is the repository's configuration file."
+
+[settings.settings_window.set_by_repository]
+text = "Set by your system's put.gd repository, which only you change."
+context = "Updates: why the channel can't change here, when the repository file isn't known."
+
+[settings.settings_window.channel_word.stable]
+text = "stable"
+context = "Updates: the stable channel's name inside a sentence (lower case), such as No stable release is out yet."
+
+[settings.settings_window.channel_word.nightly]
+text = "nightly"
+context = "Updates: the nightly channel's name inside a sentence (lower case), such as This nightly build."
+
+[settings.settings_window.channel_title.stable]
+text = "Stable"
+context = "Updates: the stable channel's name at the start of a sentence or as a selected choice."
+
+[settings.settings_window.channel_title.nightly]
+text = "Nightly"
+context = "Updates: the nightly channel's name at the start of a sentence or as a selected choice."
+
+[settings.settings_window.channel_version]
+text = "%{channel} %{version}"
+params = {channel = "string", version = "code"}
+context = "Updates: a release named by its channel and version, such as nightly 26.1208.1."
+
+[settings.settings_window.switch_older_title_body]
+text = "Switch to %{target} (older than %{current})?\n\nReplaces %{image} with %{target} after verifying its %{channel} signature. An older version may not open settings or history saved by a newer one."
+params = {target = "string", current = "code", image = "path", channel = "string"}
+context = "Updates: confirmation before switching an AppImage to an older release. target is channel_version; image the AppImage's file name."
+
+[settings.settings_window.switch_to]
+text = "Switch to %{target}"
+params = {target = "string"}
+context = "Updates: the button that switches an AppImage's channel. target is channel_version."
+
+[settings.settings_window.switch_to_older]
+text = "Switch to %{target} (older)"
+params = {target = "string"}
+context = "Updates: the button that switches an AppImage to an older release. target is channel_version."
+
+[settings.settings_window.opens_updater]
+text = "Opens %{name}"
+params = {name = "string"}
+context = "Updates: tooltip of the button that opens the system's software updater. name is that app's name."
+
+[settings.settings_window.switch_to_stable_commands]
+text = "Run these commands in a terminal to switch to stable. Because stable is usually older than nightly, the last command downgrades put.gd. Omit it to wait for a newer stable release."
+context = "Updates: before the commands that move a repository install to stable."
+
+[settings.settings_window.switch_to_nightly_commands]
+text = "Run these commands in a terminal to switch to nightly. Nightly builds update daily from the latest code."
+context = "Updates: before the commands that move a repository install to nightly."
+
+[settings.settings_window.checks_disabled_at_build]
+text = "Update checks were turned off when this build was made, for example by a distribution's own package."
+context = "Updates: why this build doesn't check for updates."
+
+[settings.settings_window.switch_offer_older]
+text = "%{target} is older than this %{build_channel} build (%{current}). Switching installs the older version in its place."
+params = {target = "string", build_channel = "string", current = "code"}
+context = "Updates status: the other channel's release is older. target is channel_version with the channel title-cased, such as Stable 26.1201.1."
+
+[settings.settings_window.switch_offer_available]
+text = "%{target} is available. This is %{build_channel} %{current}. Switching replaces it with the %{channel} release."
+params = {target = "string", build_channel = "string", current = "code", channel = "string"}
+context = "Updates status: the other channel has a release. target is channel_version with the channel title-cased."
+
+[settings.settings_window.no_release_while_selected]
+text = "No %{channel} release is out yet. This %{build_channel} build (%{current}) stays installed without %{build_channel} updates while %{channel_title} is selected."
+params = {channel = "string", build_channel = "string", current = "code", channel_title = "string"}
+context = "Updates status: the chosen channel has no release yet."
+
+[settings.settings_window.repository_older]
+text = "Your system tracks the %{channel} repository. %{channel_title} %{version} is older than this %{build_channel} build (%{current}), so your updater will wait for a newer %{channel} release. Run the command below to downgrade now."
+params = {channel = "string", channel_title = "string", version = "code", build_channel = "string", current = "code"}
+context = "Updates status: the repository's release is older than this build."
+
+[settings.settings_window.no_release_repository]
+text = "No %{channel} release is out yet. Your system tracks the %{channel} repository, so this %{build_channel} build (%{current}) stays until the first %{channel} release arrives."
+params = {channel = "string", build_channel = "string", current = "code"}
+context = "Updates status: the repository's channel has no release yet."
+
+[settings.settings_window.available_from_repository]
+text = "put.gd %{latest} is available from put.gd's %{channel} repository. This is %{current}."
+params = {latest = "code", channel = "string", current = "code"}
+context = "Updates status for a repository install."
+
+[settings.settings_window.update_available]
+text = "put.gd %{latest} is available. This is %{current}."
+params = {latest = "code", current = "code"}
+context = "Updates status."
+
+[settings.settings_window.no_release_published]
+text = "No %{channel} release has been published yet. This is %{current}."
+params = {channel = "string", current = "code"}
+context = "Updates status."
+
+[settings.settings_window.up_to_date]
+text = "Up to date: %{current} is the newest %{channel} version."
+params = {current = "code", channel = "string"}
+context = "Updates status."
+
+[settings.settings_window.not_checked_yet]
+text = "Not checked yet. This is %{current}."
+params = {current = "code"}
+context = "Updates status."
+
+[settings.settings_window.checked_at]
+text = "Checked %{time}."
+params = {time = "string"}
+context = "Updates status: sentence after the status, when put.gd last checked."
+
+[settings.settings_window.last_check_failed]
+text = "The last check failed: %{reason}"
+params = {reason = "string"}
+context = "Updates status: sentence after the status. reason is the error as a sentence."
+
+[settings.settings_window.next_check_at]
+text = "Next check %{time}."
+params = {time = "string"}
+context = "Updates status: sentence after the status, when put.gd checks next."
+
+[settings.settings_window.daily_checks_off]
+text = "Daily checks are off."
+context = "Updates status: sentence after the status."
+
+[settings.settings_window.download_version]
+text = "Download %{version}"
+params = {version = "code"}
+context = "Updates: the button that downloads the new release by hand."
+
+[settings.settings_window.fetching]
+text = "Downloading only what changed:"
+context = "Updates install progress (zsync) before the size is known."
+
+[settings.settings_window.fetching_amount]
+text = "Downloading only what changed: %{done} of %{total}"
+params = {done = "string", total = "string"}
+context = "Updates install progress (zsync). done and total are sizes such as 2.1 MB."
+
+[settings.settings_window.fetching_reused]
+text = "Downloading only what changed: (%{reused} reused from this version)"
+params = {reused = "string"}
+context = "Updates install progress (zsync) before the size is known. reused is a size such as 40 MB."
+
+[settings.settings_window.fetching_amount_reused]
+text = "Downloading only what changed: %{done} of %{total} (%{reused} reused from this version)"
+params = {done = "string", total = "string", reused = "string"}
+context = "Updates install progress (zsync). done, total and reused are sizes."
+
+[settings.settings_window.finding_parts]
+text = "Finding the parts this version already has:"
+context = "Updates install progress (zsync) before the size is known."
+
+[settings.settings_window.finding_parts_amount]
+text = "Finding the parts this version already has: %{done} of %{total}"
+params = {done = "string", total = "string"}
+context = "Updates install progress (zsync). done and total are sizes."
+
+[settings.settings_window.downloading_mirror_amount]
+text = "Downloading from pkg.put.gd: %{done} of %{total}"
+params = {done = "string", total = "string"}
+context = "Updates install progress. done and total are sizes."
+
+[settings.settings_window.downloading_github]
+text = "Downloading from the GitHub release:"
+context = "Updates install progress before the size is known."
+
+[settings.settings_window.downloading_github_amount]
+text = "Downloading from the GitHub release: %{done} of %{total}"
+params = {done = "string", total = "string"}
+context = "Updates install progress. done and total are sizes."
+
+[settings.settings_window.verifying_sums]
+text = "Checking against the release's SHA256SUMS…"
+context = "Updates install progress."
+
+[settings.settings_window.putting_in_place]
+text = "Putting the new version in place…"
+context = "Updates install progress."
+
+[settings.settings_window.checking_release]
+text = "Checking the release…"
+context = "Updates install progress."
+
+[settings.settings_window.how_zsync_downloaded]
+text = "with a zsync update that downloaded %{size}"
+params = {size = "string"}
+context = "Updates: clause saying how a release was installed, inside Installed … and Updated from … sentences."
+
+[settings.settings_window.how_zsync]
+text = "with a zsync update"
+context = "Updates: clause saying how a release was installed, inside Installed … and Updated from … sentences."
+
+[settings.settings_window.how_download]
+text = "from a full download"
+context = "Updates: clause saying how a release was installed, inside Installed … and Updated from … sentences."
+
+[settings.settings_window.installed_restart]
+text = "Installed %{version}. Restart put.gd to use it."
+params = {version = "code"}
+context = "Updates: a release is installed and waits for a restart."
+
+[settings.settings_window.installed_how_restart]
+text = "Installed %{version} %{how}. Restart put.gd to use it."
+params = {version = "code", how = "string"}
+context = "Updates: a release is installed and waits for a restart. how is a how_* clause."
+
+[settings.settings_window.switched_restart]
+text = "Switched to %{channel} %{version}. Restart put.gd to use it."
+params = {channel = "string", version = "code"}
+context = "Updates: the AppImage switched channel and waits for a restart."
+
+[settings.settings_window.switched_how_restart]
+text = "Switched to %{channel} %{version} %{how}. Restart put.gd to use it."
+params = {channel = "string", version = "code", how = "string"}
+context = "Updates: the AppImage switched channel and waits for a restart. how is a how_* clause."
+
+[settings.settings_window.previous_kept]
+text = "The previous version is kept as %{name} until the new one has started."
+params = {name = "string"}
+context = "Updates: sentence after Installed …, naming the backup file."
+
+[settings.settings_window.updated_from]
+text = "Updated from %{previous} to %{version} on %{time}."
+params = {previous = "code", version = "code", time = "string"}
+context = "Updates: the last update put.gd installed."
+
+[settings.settings_window.updated_from_how]
+text = "Updated from %{previous} to %{version} %{how} on %{time}."
+params = {previous = "code", version = "code", how = "string", time = "string"}
+context = "Updates: the last update put.gd installed. how is a how_* clause."
+
+[settings.settings_window.switched_from]
+text = "Switched from %{from} %{previous} to %{to} %{version} on %{time}."
+params = {from = "string", previous = "code", to = "string", version = "code", time = "string"}
+context = "Updates: the last channel switch put.gd installed. from and to are channel names."
+
+[settings.settings_window.switched_from_how]
+text = "Switched from %{from} %{previous} to %{to} %{version} %{how} on %{time}."
+params = {from = "string", previous = "code", to = "string", version = "code", how = "string", time = "string"}
+context = "Updates: the last channel switch put.gd installed. how is a how_* clause."
+
+[settings.settings_window.update_not_installed]
+text = "The update wasn't installed: %{reason}"
+params = {reason = "string"}
+context = "Updates: install failed. reason is the error as a sentence."
+
+[settings.settings_window.debug_on_until]
+text = "On. Turns off automatically at %{time}."
+params = {time = "string"}
+context = "Diagnostics: debug logging status."
+
+[settings.settings_window.debug_on]
+text = "On. Turns off automatically after 24 hours."
+context = "Diagnostics: debug logging status."
+
+[settings.settings_window.debug_off]
+text = "Writes detailed troubleshooting logs locally and turns off automatically after 24 hours."
+context = "Diagnostics: debug logging status."
+
+[settings.settings_window.debug_never_logs]
+text = "Never logs credentials, tokens, or file contents."
+context = "Diagnostics: sentence after the debug logging status."
+
+[settings.settings_window.log_folder_unavailable]
+text = "The log folder isn't available: %{folder}"
+params = {folder = "path"}
+context = "Diagnostics: the log folder can't be used."
+
+[settings.settings_window.log_files]
+one = "%{count} file"
+other = "%{count} files"
+count = "count"
+params = {count = "int"}
+context = "Diagnostics: how many log files there are, first in the log summary line."
+
+[settings.settings_window.oldest_record]
+text = "oldest record %{time}"
+params = {time = "string"}
+context = "Diagnostics: log summary part after a · separator."
+
+[settings.settings_window.kept_days_up_to]
+text = "kept %{days} days, up to %{size}"
+params = {days = "int", size = "string"}
+context = "Diagnostics: log retention, a log summary part after a · separator."
+
+[settings.settings_window.log_folder_unusable]
+text = "the log folder can't be used"
+context = "Diagnostics: clause inside Logging is degraded: …."
+
+[settings.settings_window.log_write_failed]
+text = "writing to it failed"
+context = "Diagnostics: clause inside Logging is degraded: …."
+
+[settings.settings_window.unknown_reason]
+text = "unknown reason"
+context = "Diagnostics: clause inside Logging is degraded: … when the reason isn't known."
+
+[settings.settings_window.logging_degraded]
+text = "Logging is degraded: %{reason}. Uploads and captures aren't affected."
+params = {reason = "string"}
+context = "Diagnostics warning. reason is a lower-case clause."
+
+[settings.settings_window.none_recorded]
+text = "None recorded."
+context = "Diagnostics: no unclean exit was recorded."
+
+[settings.settings_window.ended_by_signal]
+text = "ended by signal %{signal} (for example a logout)"
+params = {signal = "int"}
+context = "Diagnostics: clause inside the unclean exit sentence."
+
+[settings.settings_window.stopped_unexpectedly]
+text = "stopped unexpectedly (a crash, forced kill, or power loss)"
+context = "Diagnostics: clause inside the unclean exit sentence."
+
+[settings.settings_window.unclean_exit]
+text = "%{app} started %{when} and %{cause}. Found at the next start, %{found}."
+params = {app = "string", when = "string", cause = "string", found = "string"}
+context = "Diagnostics: the last unclean exit. app is put.gd with its version; cause an ended_by_signal or stopped_unexpectedly clause."
+
+[settings.settings_window.unclean_exit_this_start]
+text = "%{app} started %{when} and %{cause}. Found at the next start, %{found} (this start)."
+params = {app = "string", when = "string", cause = "string", found = "string"}
+context = "Diagnostics: the last unclean exit, found when this run started."
+
+[settings.settings_window.reports_removed]
+one = "%{count} false-alarm report removed."
+other = "%{count} false-alarm reports removed."
+count = "count"
+params = {count = "int"}
+context = "Diagnostics: sentence after Logs cleared when false-alarm reports were removed."
+
+[settings.settings_window.logs_cleared]
+one = "Logs cleared: %{files} file, %{size} removed."
+other = "Logs cleared: %{files} files, %{size} removed."
+count = "files"
+params = {files = "int", size = "string"}
+context = "Diagnostics: result of Clear logs. size is the space freed, such as 2.4 MB."
+
+[settings.settings_window.logging_degraded_dropped]
+one = "Logging is degraded: %{reason}. %{dropped} record was dropped. Uploads and captures aren't affected."
+other = "Logging is degraded: %{reason}. %{dropped} records were dropped. Uploads and captures aren't affected."
+count = "dropped"
+params = {reason = "string", dropped = "int"}
+context = "Diagnostics warning when records were lost. reason is a lower-case clause."
