@@ -279,3 +279,9 @@ settings.settings_window.encrypted_not_changed	Hand rewrite of "Encrypted links 
 settings.settings_window.encrypted_not_confirmed	Hand rewrite of "Encrypted links couldn't be confirmed as saved: " + message; English unchanged.
 settings.settings_window.encrypted_not_saved_shown	Hand rewrite of "Encrypted links wasn't saved. " + shown; English unchanged.
 settings.settings_window.encrypted_not_saved_reason	Hand rewrite of "Encrypted links wasn't saved: " + reason; English unchanged.
+settings.settings_window.template_help_files	Hand rewrite of "Template for " + noun + ". Tokens: {name}, … Put a dot before {ext}, …": one entry per template, tokens as code params; English unchanged.
+settings.settings_window.template_help_captures	Hand rewrite of "Template for " + noun + ". Tokens: …": one entry per template, tokens as code params; English unchanged.
+settings.settings_window.template_help_images	Hand rewrite of "Template for " + noun + ". Tokens: …": one entry per template, tokens as code params; English unchanged.
+settings.settings_window.template_help_text	Hand rewrite of "Template for " + "clipboard text" + ". Tokens: …": one entry per template, tokens as code params; English unchanged.
+settings.settings_window.use_different_output_for	Hand rewrite of actionLabel + ": use a different output"; English unchanged.
+settings.settings_window.remove_exception	Hand rewrite of "Remove " + label + " exception"; English unchanged. The action label comes from core's action table and is still lower-cased here.

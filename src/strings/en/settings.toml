@@ -7457,3 +7457,37 @@ context = "Agent error. shown is the error the page shows, a sentence."
 text = "Encrypted links wasn't saved: %{reason}"
 params = {reason = "string"}
 context = "Agent error."
+
+[settings.settings_window.template_help_files]
+text = "Template for copied and uploaded files when Naming is Custom template. Tokens: %{tokens}. Put a dot before %{ext}, with no folders or unknown tokens."
+params = {tokens = "code", ext = "code"}
+context = "File names: help of the file name template. tokens lists the literal tokens such as {name}; ext is the literal {ext}."
+
+[settings.settings_window.template_help_captures]
+text = "Template for screen captures. Tokens: %{tokens}. Put a dot before %{ext}, with no folders or unknown tokens."
+params = {tokens = "code", ext = "code"}
+context = "File names: help of the screen capture name template. tokens lists the literal tokens such as {name}; ext is the literal {ext}."
+
+[settings.settings_window.template_help_images]
+text = "Template for clipboard images. Tokens: %{tokens}. Put a dot before %{ext}, with no folders or unknown tokens."
+params = {tokens = "code", ext = "code"}
+context = "File names: help of the clipboard image name template. tokens lists the literal tokens such as {name}; ext is the literal {ext}."
+
+[settings.settings_window.template_help_text]
+text = "Template for clipboard text. Tokens: %{tokens}. Put a dot before %{ext}, with no folders or unknown tokens."
+params = {tokens = "code", ext = "code"}
+context = "File names: help of the clipboard text name template. tokens lists the literal tokens such as {name}; ext is the literal {ext}."
+
+[settings.settings_window.use_different_output_for]
+text = "%{action}: use a different output"
+params = {action = "string"}
+context = "Capture output exceptions: accessible name of an action's override switch. action is its label."
+
+[settings.settings_window.remove_exception]
+text = "Remove %{action} exception"
+params = {action = "string"}
+context = "Capture output exceptions: accessible name of an exception's Remove button. action is the action's label in lower case, such as capture window."
+
+[settings.settings_window.custom_uploader_default]
+text = "Custom uploader"
+context = "Destinations: the name a new custom uploader destination gets."

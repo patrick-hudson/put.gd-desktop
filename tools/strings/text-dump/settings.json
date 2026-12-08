@@ -687,6 +687,7 @@
   "settings.settings_window.custom": "Custom",
   "settings.settings_window.custom_3": "Custom template",
   "settings.settings_window.custom_file_name_pattern": "Custom file-name pattern",
+  "settings.settings_window.custom_uploader_default": "Custom uploader",
   "settings.settings_window.custom_uploader_http": "Custom uploader · HTTP",
   "settings.settings_window.custom_uploader_http_2": "Custom uploader (HTTP)",
   "settings.settings_window.damaged_paddleocr_model": "Delete damaged PaddleOCR model",
@@ -7764,6 +7765,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.custom_3",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Custom uploader",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.custom_uploader_default",
    "qt": {}
   },
   {
