@@ -157,3 +157,645 @@ context = "User text from src/ui/OtherUploadsCard.cpp."
 [history.other_uploads.title]
 text = "Other uploads"
 context = "User text from src/ui/OtherUploadsCard.cpp."
+
+# History's rows (src/ui/HistoryModel.cpp). A row's detail line and status are facts (chips) the window shows
+# separated by " · "; each entry here is one whole fact.
+
+[history.model.today]
+text = "Today"
+context = "Day heading in History."
+
+[history.model.yesterday]
+text = "Yesterday"
+context = "Day heading in History."
+
+[history.model.earlier]
+text = "Earlier"
+context = "Day heading in History for rows with no valid date."
+
+[history.model.items]
+one = "1 item"
+other = "%{count} items"
+count = "count"
+params = {count = "int"}
+context = "A day heading's count of stored files, and an album's item count."
+
+[history.model.just_now]
+text = "Just now"
+context = "History's time column within the last minute."
+
+[history.model.minutes_ago]
+text = "%{minutes} min ago"
+params = {minutes = "int"}
+context = "History's time column within the last hour; minutes is 1 to 59."
+
+[history.model.date_time]
+text = "%{date}, %{time}"
+params = {date = "string", time = "string"}
+context = "A date and a time of day, both already formatted for the locale (\"Dec 8, 2:14 PM\")."
+
+[history.model.in_progress]
+text = "In progress"
+context = "History's section heading for work still running."
+
+[history.model.continued]
+text = "%{day} · continued"
+params = {day = "string"}
+context = "Day heading when the page starts partway through that day; day is a day heading."
+
+[history.model.files_chip]
+text = "%{count} files"
+params = {count = "int"}
+context = "Detail line fact: how many files a row holds; count is 2 or more."
+
+[history.model.retry_more]
+text = "%{count} more"
+params = {count = "int"}
+context = "The last name in tray.retry list: how many more files aren't named."
+
+[history.model.retry_scope_one]
+text = "Retry upload sends %{name} from the same upload."
+params = {name = "string"}
+context = "Tooltip: Retry upload on this row also sends another file of the same upload."
+
+[history.model.retry_scope]
+text = "Retry sends all %{count} files from this upload that didn't upload: %{names}."
+params = {count = "int", names = "string"}
+context = "Tooltip: Retry on this row sends every file of the upload that didn't upload; names lists them, comma-separated."
+
+[history.model.comma_list]
+text = "%{list}, %{next}"
+params = {list = "string", next = "string"}
+context = "Adds one more name to a comma-separated list."
+
+[history.model.retry_uploads]
+text = "Retry %{count} uploads"
+params = {count = "int"}
+context = "Row button: Retry upload when it sends several files; count is 2 or more."
+
+[history.model.copy_results]
+text = "Copy %{count} results"
+params = {count = "int"}
+context = "Row button: Copy result when it copies several saved results; count is 2 or more."
+
+[history.model.a11y_name]
+text = "%{name}."
+params = {name = "string"}
+context = "Screen reader text of a row: its name, as a sentence."
+
+[history.model.a11y_album]
+one = "put.gd album, 1 item."
+other = "put.gd album, %{count} items."
+count = "count"
+params = {count = "int"}
+context = "Screen reader text of an album row, after its name."
+
+[history.model.encrypted_sentence]
+text = "Encrypted."
+context = "Screen reader text and tooltip of an encrypted row, before its status."
+
+[history.model.key_forgotten_sentence]
+text = "Encrypted, key forgotten."
+context = "Screen reader text and tooltip of an encrypted row whose key was forgotten."
+
+[history.model.recent_unavailable]
+text = "Recent captures unavailable: %{message}"
+params = {message = "string"}
+context = "Error shown in History when the recent operations couldn't be read; message is the reason, a sentence."
+
+[history.model.upload_to_failed]
+text = "Upload to %{destination} failed"
+params = {destination = "string"}
+context = "A failed upload's label in its row, naming where it was going."
+
+[history.model.name_album]
+text = "Album capture"
+context = "The name of a row for work that stored no file, from its action."
+
+[history.model.name_region]
+text = "Region capture"
+context = "The name of a row for work that stored no file, from its action."
+
+[history.model.name_window]
+text = "Window capture"
+context = "The name of a row for work that stored no file, from its action."
+
+[history.model.name_desktop]
+text = "Full desktop capture"
+context = "The name of a row for work that stored no file, from its action."
+
+[history.model.name_monitor]
+text = "Monitor capture"
+context = "The name of a row for work that stored no file, from its action."
+
+[history.model.name_clipboard]
+text = "Clipboard capture"
+context = "The name of a row for work that stored no file, from its action."
+
+[history.model.name_files]
+text = "File manager upload"
+context = "The name of a row for work that stored no file, from its action."
+
+[history.model.name_edit]
+text = "Region & edit capture"
+context = "The name of a row for work that stored no file, from its action."
+
+[history.model.name_scroll]
+text = "Scrolling region capture"
+context = "The name of a row for work that stored no file, from its action."
+
+[history.model.name_record]
+text = "Recording capture"
+context = "The name of a row for work that stored no file, from its action."
+
+[history.model.name_image]
+text = "Image capture"
+context = "The name of a row for work that stored no file, from its action."
+
+[history.model.name_text]
+text = "Text capture"
+context = "The name of a row for work that stored no file, from its action."
+
+[history.model.name_video]
+text = "Video capture"
+context = "The name of a row for work that stored no file, from its action."
+
+[history.model.name_file]
+text = "File capture"
+context = "The name of a row for work that stored no file, from its action."
+
+[history.model.name_copied_file]
+text = "Copied file"
+context = "The name of a refused clipboard request that held one file."
+
+[history.model.name_copied_files]
+text = "Copied files"
+context = "The name of a refused clipboard request that held files."
+
+[history.model.name_copied_image]
+text = "Copied image"
+context = "The name of a refused clipboard request that held an image."
+
+[history.model.name_copied_text]
+text = "Copied text"
+context = "The name of a refused clipboard request that held text."
+
+[history.model.name_selected_file]
+text = "Selected file"
+context = "The name of a refused file selection of one file."
+
+[history.model.name_selected_files]
+text = "Selected files"
+context = "The name of a refused file selection of several files."
+
+[history.status.didnt_start]
+text = "Didn't start"
+context = "Status fact: a destination rule stopped the request before anything was stored; the cause follows as its own fact."
+
+[history.status.record_setting_up]
+text = "Setting up recording…"
+context = "Status of a recording's row while it runs."
+
+[history.status.record_ready]
+text = "Ready to record"
+context = "Status of a recording's row while it runs."
+
+[history.status.record_recording]
+text = "Recording"
+context = "Status of a recording's row while it runs."
+
+[history.status.record_paused]
+text = "Recording paused"
+context = "Status of a recording's row while it runs."
+
+[history.status.record_stopping]
+text = "Stopping recording…"
+context = "Status of a recording's row while it runs."
+
+[history.status.record_reviewing]
+text = "Review recording"
+context = "Status of a recording's row while it runs."
+
+[history.status.record_exporting]
+text = "Saving recording copy…"
+context = "Status of a recording's row while it runs."
+
+[history.status.record_encoding]
+text = "Encoding recording…"
+context = "Status of a recording's row while it runs."
+
+[history.status.creating_link]
+text = "Creating share link…"
+context = "Status while a retry only makes share links."
+
+[history.status.waiting]
+text = "Waiting to upload…"
+context = "Status while a file waits for an upload slot."
+
+[history.status.editing]
+text = "Editing"
+context = "Status while the capture is open in the editor; tray.status.editing_hint follows."
+
+[history.status.editing_hint]
+text = "Upload or cancel in the editor"
+context = "Status fact after history.status.editing."
+
+[history.status.choose_edit]
+text = "Choose what to edit…"
+context = "Status while Region & edit waits for a choice; history.status.esc_hint follows."
+
+[history.status.esc_hint]
+text = "Press Esc to cancel"
+context = "Status fact while a selection waits."
+
+[history.status.selecting_region]
+text = "Selecting region…"
+context = "Status while a region is being selected; history.status.esc_hint follows."
+
+[history.status.reading_clipboard]
+text = "Reading clipboard…"
+context = "Status while the clipboard is read."
+
+[history.status.copying_files]
+text = "Copying files…"
+context = "Status while selected files are copied in."
+
+[history.status.capturing]
+text = "Capturing…"
+context = "Status while a capture is taken."
+
+[history.status.uploading]
+text = "Uploading"
+context = "Status while files upload; progress facts follow."
+
+[history.status.uploading_ellipsis]
+text = "Uploading…"
+context = "Status while files upload and no progress is known yet."
+
+[history.status.percent]
+text = "%{percent}%"
+params = {percent = "int"}
+context = "Status fact after history.status.uploading: the upload's progress."
+
+[history.status.transferred]
+text = "%{sent} transferred"
+params = {sent = "string"}
+context = "Status fact after history.status.uploading: bytes sent, total unknown (\"12 MB\")."
+
+[history.status.uploading_count]
+text = "%{count} uploading"
+params = {count = "int"}
+context = "Status fact while several files upload: how many are uploading; joined with history.status.counts_next."
+
+[history.status.waiting_count]
+text = "%{count} waiting"
+params = {count = "int"}
+context = "Status fact while several files upload: how many are waiting; joined with history.status.counts_next."
+
+[history.status.done_count]
+text = "%{count} done"
+params = {count = "int"}
+context = "Status fact while several files upload: how many are done; joined with history.status.counts_next."
+
+[history.status.failed_count]
+text = "%{count} failed"
+params = {count = "int"}
+context = "Status fact while several files upload: how many are failed; joined with history.status.counts_next."
+
+[history.status.cancelled_count]
+text = "%{count} cancelled"
+params = {count = "int"}
+context = "Status fact while several files upload: how many are cancelled; joined with history.status.counts_next."
+
+[history.status.counts_next]
+text = "%{counts}, %{next}"
+params = {counts = "string", next = "string"}
+context = "Adds one more count to the status fact of several files uploading."
+
+[history.status.checking_destination]
+text = "Checking destination…"
+context = "Status before upload: the destination is checked."
+
+[history.status.saving_locally]
+text = "Saving locally…"
+context = "Status while the local copy is saved."
+
+[history.status.building_album]
+text = "Building album…"
+context = "Status while an album is built before its upload."
+
+[history.status.encrypting_album]
+text = "Encrypting album…"
+context = "Status while an album is encrypted before its upload."
+
+[history.status.checking_text]
+text = "Checking for sensitive text…"
+context = "Status while the sensitive text check reads the capture."
+
+[history.status.review]
+text = "Review before uploading"
+context = "Status when the sensitive text check found something and waits."
+
+[history.status.preparing]
+text = "Preparing capture…"
+context = "Status of running work with no other words."
+
+[history.status.saved_previously]
+text = "Saved previously"
+context = "Status fact: the result was saved locally once; history.status.file_unavailable follows."
+
+[history.status.file_unavailable]
+text = "Local file unavailable"
+context = "Status fact: the local file is gone."
+
+[history.status.saved_locally]
+text = "Saved locally"
+context = "Status fact: the result is saved on this device."
+
+[history.status.copied_to_clipboard]
+text = "Copied to clipboard"
+context = "Status and detail fact: the local result was copied."
+
+[history.status.not_copied_changed]
+text = "Not copied (clipboard changed)"
+context = "Status fact: the local result wasn't copied because the clipboard changed."
+
+[history.status.shared_again]
+text = "Shared again as a new album"
+context = "A failed album's status after its draft was shared again as a new album."
+
+[history.status.cancelled]
+text = "Cancelled"
+context = "Status of cancelled work."
+
+[history.status.uploaded]
+text = "Uploaded"
+context = "Status fact: the file uploaded."
+
+[history.status.link_not_given_out]
+text = "Link not given out (plain http)"
+context = "Status and detail fact: the destination answered with plain http, so the link wasn't given out."
+
+[history.status.couldnt_copy_link]
+text = "Couldn't copy link"
+context = "Status and detail fact: the link couldn't be copied."
+
+[history.status.link_not_copied_changed]
+text = "Link not copied (clipboard changed)"
+context = "Status fact: the link wasn't copied because the clipboard changed."
+
+[history.status.shared_link]
+text = "Shared link"
+context = "Status and detail fact: the link was copied."
+
+[history.status.capture_complete]
+text = "Capture complete"
+context = "Status of a finished capture with nothing uploaded or saved."
+
+[history.status.couldnt_copy_result]
+text = "Couldn't copy result"
+context = "Detail fact: the local result couldn't be copied."
+
+[history.status.result_not_copied]
+text = "Result not copied"
+context = "Detail fact: the local result wasn't copied (clipboard changed)."
+
+[history.status.link_not_copied]
+text = "Link not copied"
+context = "Detail fact: the link wasn't copied (clipboard changed)."
+
+[history.remote.destination_removed]
+text = "Destination removed"
+context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+
+[history.remote.deletion_failed]
+text = "Deletion failed"
+context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+
+[history.remote.unknown]
+text = "Remote status unknown"
+context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+
+[history.remote.changed]
+text = "Remote file changed"
+context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+
+[history.remote.deleting]
+text = "Deleting from destination"
+context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+
+[history.remote.pending]
+text = "Waiting for deletion"
+context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+
+[history.remote.deleted]
+text = "Deleted from destination"
+context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+
+[history.remote.sharing_failed]
+text = "Sharing failed"
+context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+
+[history.remote.link_unfinished]
+text = "Share link not finished"
+context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+
+[history.remote.link_unknown]
+text = "Share link status unknown"
+context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+
+[history.remote.link_changed]
+text = "Share link changed"
+context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+
+[history.remote.link_pending]
+text = "Creating share link"
+context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+
+[history.remote.link_revoked]
+text = "Link revoked"
+context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+
+[history.remote.hidden_version]
+text = "Hidden (old version still stored)"
+context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+
+[history.remote.version_retained]
+text = "Old version still stored"
+context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+
+[history.remote.no_safe_delete]
+text = "Safe delete unavailable"
+context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+
+[history.remote.superseded]
+text = "Replaced by newer upload"
+context = "Status of a stored file whose remote or share state outranks its upload's outcome."
+
+[history.model.album_not_addable]
+text = "Albums can't go in an album."
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.album_not_shared]
+text = "Album not shared"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.cancel_file]
+text = "Cancel this file"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.cancel_operation]
+text = "Cancel operation"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.cancel_upload]
+text = "Cancel this upload"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.cancellation_requested]
+text = "Cancellation requested"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.cancelling_file]
+text = "Cancelling this file; the other files go on"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.capture_failed]
+text = "Capture failed"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.copy_link]
+text = "Copy link"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.copy_result]
+text = "Copy result"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.custom_uploader]
+text = "Custom uploader"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.edit_album]
+text = "Edit album"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.edit_failed]
+text = "Edit failed"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.encrypted]
+text = "Encrypted"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.encrypted_key_forgotten]
+text = "Encrypted, key forgotten"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.entry_no_file]
+text = "This entry has no file."
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.finish_share_link]
+text = "Finish share link"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.finish_share_links]
+text = "Finish share links"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.item_not_addable]
+text = "This item can't go in an album."
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.kind_album]
+text = "Album"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.kind_clipboard]
+text = "Clipboard"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.kind_file]
+text = "File"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.kind_file_manager]
+text = "File manager"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.kind_full_desktop]
+text = "Full desktop"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.kind_image]
+text = "Image"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.kind_monitor]
+text = "Monitor"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.kind_recording]
+text = "Recording"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.kind_region]
+text = "Region"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.kind_region_edit]
+text = "Region & edit"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.kind_scrolling_region]
+text = "Scrolling region"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.kind_text]
+text = "Text"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.kind_video]
+text = "Video"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.kind_window]
+text = "Window"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.local_save_failed]
+text = "Local save failed"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.retry_deletion]
+text = "Retry deletion"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.retry_local_save]
+text = "Retry local save"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.retry_upload]
+text = "Retry upload"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.s3_destination]
+text = "S3 destination"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.text_recognition_failed]
+text = "Text recognition failed"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.this_device]
+text = "This device"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.upload_failed]
+text = "Upload failed"
+context = "User text from src/ui/HistoryModel.cpp."
+
+[history.model.upload_running]
+text = "This upload is still running."
+context = "User text from src/ui/HistoryModel.cpp."
