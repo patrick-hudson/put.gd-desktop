@@ -608,6 +608,33 @@ private slots:
   const auto op=journal.operation(id);QCOMPARE(op.stateName(),QString("completed"));QCOMPARE(op.items[0].shareStatus,QString("shared"));QVERIFY(!op.error);
   QCOMPARE(source.copies,1);QVERIFY(op.items[0].receipt.directUrl.startsWith("https://example.invalid/shared#"));QCOMPARE(source.copied.text,op.items[0].receipt.directUrl);
  }
+ // With the sensitive text check on, the check's editor may still turn Encrypt on, and an encrypted
+ // upload reaches nothing before it is encrypted (#2079): the destination's warm-up waits for enqueue.
+ // A destination that can never encrypt (Proton Drive) gets it when the action is invoked, during the
+ // capture; an upload that asks for encryption gets none at all.
+ void warmUpWithTheTextCheckWaitsOnlyWhereEncryptCanStillBeTurnedOn_data() {
+  QTest::addColumn<bool>("encryptable");QTest::addColumn<bool>("encrypt");QTest::addColumn<int>("atInvoke");QTest::addColumn<int>("atEnqueue");
+  QTest::newRow("destination that cannot encrypt")<<false<<false<<1<<1;
+  QTest::newRow("destination that can encrypt")<<true<<false<<0<<1;
+  QTest::newRow("upload that asks for encryption")<<true<<true<<0<<0;
+ }
+ void warmUpWithTheTextCheckWaitsOnlyWhereEncryptCanStillBeTurnedOn() {
+  QFETCH(bool,encryptable);QFETCH(bool,encrypt);QFETCH(int,atInvoke);QFETCH(int,atEnqueue);
+  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();provider->encryptable=encryptable;registry.add("opaque",provider);
+  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});
+  auto doc=configuration(d.path());auto preferences=doc["preferences"].toObject();preferences["sensitiveTextCheck"]=QJsonObject{{"enabled",true},{"categories",QJsonArray{"card","key"}}};doc["preferences"]=preferences;
+  QVERIFY(settings.save(doc,{}));
+  Source source;source.payload=textPayload();source.defer=true;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  operations.setEncryptHooks([](const QString&,const QJsonObject&){return QJsonObject{{"state","passed"}};},[](const QString&,const QJsonObject&){return QString();});
+  operations.invoke("clipboard",[&](Error e,QJsonObject){QVERIFY2(!e,qPrintable(e.message));},encrypt?QJsonObject{{"encrypt",true}}:QJsonObject{});
+  // The content is still being read: only the invocation has happened.
+  PUTGD_TRY_COMPARE(source.acquisitions.size(),1);
+  QCOMPARE(provider->anticipations.load(),atInvoke);
+  source.acquisitions.takeFirst()({source.payload,{}});
+  PUTGD_TRY_COMPARE(operations.diagnostics()["activeOperations"].toInt(),0);
+  // Readied once at most, and what was readied ended with the operation.
+  QCOMPARE(provider->anticipations.load(),atEnqueue);QCOMPARE(provider->anticipationsHeld.load(),0);
+ }
  // When History cannot save an upload's result (a full disk, an I/O error; here SQLite cannot create its rollback
  // journal where a directory stands), put.gd remembers the operation, says so once per session, and refuses its Retry
  // before taking a slot or starting anything, since the saved row is stale. A restart's recovery fixes the row, and
