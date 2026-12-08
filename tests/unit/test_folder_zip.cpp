@@ -249,12 +249,20 @@ private slots:
   ClipboardPayload p;p.kind="files";p.files={d.filePath("one.bin"),root};p.zipFolders=true;ArtifactStore store(d.filePath("spool"));
   const auto id=[]{return QUuid::createUuid().toString(QUuid::WithoutBraces);};
   ResourceLimits limits;limits.maxFileBytes=2*mib;
-  auto r=store.acquire(id(),p,limits);QCOMPARE(r.error.code,QString("input_excessive"));QCOMPARE(r.error.details["itemIndex"].toInt(),1);
+  // #2428: beside a file that fits, a folder too large for one file is left out and the file is stored.
+  ArtifactStore partial(d.filePath("partial"));
+  auto r=partial.acquire(id(),p,limits);QVERIFY2(!r.error,qPrintable(r.error.message));QCOMPARE(r.artifacts.size(),1);
+  QCOMPARE(r.skipped.size(),1);QCOMPARE(r.skipped.first().toObject().value("index").toInt(),1);QCOMPARE(r.skipped.first().toObject().value("code").toString(),QString("input_excessive"));
+  QVERIFY2(r.skipped.first().toObject().value("message").toString().startsWith("Photos (folder) totals 3 MB. The Largest file limit is 2 MB"),qPrintable(r.skipped.first().toObject().value("message").toString()));
+  // Alone, it fails the acquisition as before.
+  p.files={root};r=store.acquire(id(),p,limits);QCOMPARE(r.error.code,QString("input_excessive"));QCOMPARE(r.error.details["itemIndex"].toInt(),0);
   QVERIFY2(r.error.message.startsWith("Photos (folder) totals 3 MB. The Largest file limit is 2 MB"),qPrintable(r.error.message));
+  p.files={d.filePath("one.bin"),root};
   limits=ResourceLimits{};limits.maxBatchBytes=3*mib+mib/2;r=store.acquire(id(),p,limits);
   QVERIFY2(r.error.message.contains("Photos (folder) totals 3 MB. This batch would pass the Largest batch limit"),qPrintable(r.error.message));
-  r=store.acquire(id(),p,ResourceLimits{},"clipboard",Settings::fromValidated(Settings::defaults()),{},2*mib);
-  QCOMPARE(r.error.code,QString("destination_object_too_large"));QVERIFY2(r.error.message.startsWith("Photos (folder) totals 3 MB. This destination accepts"),qPrintable(r.error.message));
+  r=partial.acquire(id(),p,ResourceLimits{},"clipboard",Settings::fromValidated(Settings::defaults()),{},2*mib);
+  QVERIFY(!r.error);QCOMPARE(r.skipped.first().toObject().value("code").toString(),QString("destination_object_too_large"));
+  QVERIFY2(r.skipped.first().toObject().value("message").toString().startsWith("Photos (folder) totals 3 MB. This destination accepts"),qPrintable(r.skipped.first().toObject().value("message").toString()));
   // The zip's own bound is checked too: many empty files total nothing but still take headers.
   const auto many=d.filePath("Many");for(int i=0;i<300;++i)QVERIFY(make(many+QStringLiteral("/empty-file-with-a-long-name-%1.txt").arg(i),{}));
   p.files={many};limits=ResourceLimits{};limits.maxFileBytes=32*1024;r=store.acquire(id(),p,limits);

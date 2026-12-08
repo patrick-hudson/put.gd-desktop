@@ -372,7 +372,47 @@ private slots:
   const auto small=write(files("small.txt"),"x");
   const auto partial=wait([&](JsonReply reply){operations_->uploadFiles({folder,small},"test","system",std::move(reply));},&error);
   QVERIFY2(!error,qPrintable(error.message));
-  QCOMPARE(finished(partial["operationId"].toString())["state"].toString(),QString("completed"));
+  // Agents get what was left out with its reason; the notice and History name it once.
+  QCOMPARE(partial["skipped"].toArray().size(),1);QCOMPARE(partial["skipped"].toArray().first().toObject().value("path").toString(),folder);
+  QCOMPARE(partial["skipped"].toArray().first().toObject().value("code").toString(),QString("destination_object_too_large"));
+  const auto uploaded=finished(partial["operationId"].toString());
+  QCOMPARE(uploaded["state"].toString(),QString("completed"));QCOMPARE(uploaded["items"].toArray().size(),1);
+  QCOMPARE(uploaded["request"].toObject().value("selected").toInt(),2);
+  QVERIFY2(uploaded["request"].toObject().value("leftOut").toString().startsWith("folder is ")&&uploaded["request"].toObject().value("leftOut").toString().endsWith(", so it wasn't sent."),qPrintable(uploaded["request"].toObject().value("leftOut").toString()));
+  QVERIFY(uploaded["note"].toString().contains(uploaded["request"].toObject().value("leftOut").toString()));
+ }
+ // #2429/#2430: what the input refused before anything was sent is not a failure, and leaves a "Didn't start" row.
+ void inputRefusalsAreNotFailures() {
+  Error error;
+  const auto gone=files("gone.txt");
+  wait([&](JsonReply reply){operations_->uploadFiles({gone},"test","system",std::move(reply));},&error);
+  QVERIFY(isRuleRefusal(error));QVERIFY(!otherUploadsFixes(error.details));
+  QVERIFY2(!error.message.startsWith("Upload didn't start"),qPrintable(error.message));QVERIFY(error.message.contains("gone.txt"));
+  auto recorded=finished(error.details["operationId"].toString());
+  QCOMPARE(recorded["state"].toString(),QString("failed"));QVERIFY(refusedByRule(recorded));
+  QCOMPARE(recorded["action"].toString(),QString("files"));QCOMPARE(recorded["error"].toObject().value("details").toObject().value("selected").toObject().value("count").toInt(),1);
+  // A copied file deleted since it was copied: Upload clipboard says so, as a refusal that names what was copied.
+  const auto kept=write(files("kept.txt"),"kept");
+  source_->payload.kind="files";source_->payload.files={kept,gone};source_->payload.bytes.clear();
+  const auto restoreSource=qScopeGuard([&]{source_->payload=test::textPayload();});
+  auto accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
+  QVERIFY2(!error,qPrintable(error.message));
+  auto operation=finished(accepted["operationId"].toString());
+  QVERIFY(refusedByRule(operation));QCOMPARE(operation["error"].toObject().value("code").toString(),QString("source_missing"));
+  QCOMPARE(operation["error"].toObject().value("message").toString(),QString("gone.txt was moved or deleted after it was copied. Copy it again from where it is now."));
+  QCOMPARE(operation["error"].toObject().value("details").toObject().value("copied").toObject().value("kind").toString(),QString("files"));QCOMPARE(operation["error"].toObject().value("details").toObject().value("copied").toObject().value("count").toInt(),2);
+  // #2428: a copied list with one file too large for the destination uploads the rest and names it.
+  provider_->maximumObjectBytes=6;const auto restoreLimit=qScopeGuard([&]{provider_->maximumObjectBytes=0;});
+  const auto big=write(files("big.txt"),"twelve bytes");
+  source_->payload.files={kept,big};
+  accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
+  QVERIFY2(!error,qPrintable(error.message));
+  operation=finished(accepted["operationId"].toString());
+  QCOMPARE(operation["state"].toString(),QString("completed"));QCOMPARE(operation["items"].toArray().size(),1);
+  QCOMPARE(operation["request"].toObject().value("selected").toInt(),2);
+  const auto leftOut=operation["request"].toObject().value("leftOut").toString();
+  QVERIFY2(leftOut.startsWith("big.txt is ")&&leftOut.contains(" accepts files up to ")&&leftOut.endsWith(", so it wasn't sent."),qPrintable(leftOut));
+  QVERIFY(operation["note"].toString().contains(leftOut));QVERIFY(!refusedByRule(operation));
  }
  // "Other uploads go to": an image host refuses other files with the fix said, and sends them to the destination
  // it links instead: a file batch splits into one operation per destination, clipboard text moves to the link,

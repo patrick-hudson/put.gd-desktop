@@ -503,8 +503,10 @@ void HistoryModel::rebuild(){
   if(!Operation::activeState(op["state"].toString())&&!QStringList{"failed","cancelled"}.contains(op["state"].toString()))continue;
   auto name=friendlyAction(op["action"].toString())+(op["action"]=="files"?" upload":" capture");
   // A refused clipboard request names what was copied: "Copied text", "Copied file" or "Copied files".
-  if(putgd::refusedByRule(op)){const auto copied=op["error"].toObject()["details"].toObject()["copied"].toObject();const auto kind=copied["kind"].toString();
-   if(kind=="files")name=copied["count"].toInt()==1?QStringLiteral("Copied file"):QStringLiteral("Copied files");else if(!kind.isEmpty())name=QStringLiteral("Copied text");}
+  // A refused file selection (#2430): "Selected file" or "Selected files".
+  if(putgd::refusedByRule(op)){const auto details=op["error"].toObject().value("details").toObject();const auto copied=details["copied"].toObject();const auto kind=copied["kind"].toString();
+   if(kind=="files")name=copied["count"].toInt()==1?QStringLiteral("Copied file"):QStringLiteral("Copied files");else if(kind=="image")name=QStringLiteral("Copied image");else if(!kind.isEmpty())name=QStringLiteral("Copied text");
+   else if(details.contains("selected"))name=details["selected"].toObject().value("count").toInt()==1?QStringLiteral("Selected file"):QStringLiteral("Selected files");}
   QJsonObject group{{"id","operation:"+id},{"operationId",id},{"created",op["created"]},{"operation",op},{"name",name},{"records",QJsonArray{}}};
   if(!query_.search.isEmpty()&&!group["name"].toString().contains(query_.search,Qt::CaseInsensitive))continue;
   groups.append(group);

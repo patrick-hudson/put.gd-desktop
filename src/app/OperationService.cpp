@@ -58,6 +58,17 @@
 #endif
 namespace putgd {
 namespace {
+// #2429/#2430: what the input or a limit refused before anything was sent (a file moved since it was copied, an empty
+// or oversized item, a destination's own rule, not enough room to queue it) is a refusal, not a failure. The title
+// already says the upload didn't start, so the message doesn't repeat it.
+Error inputRefusal(Error e){
+ static const QStringList codes{"source_missing","source_empty","invalid_path","input_excessive","destination_object_too_large","destination_type_unsupported","files_rejected","disk_space_insufficient"};
+ if(!e||isRuleRefusal(e)||!codes.contains(e.code))return e;
+ if(e.code=="files_rejected")for(const auto& value:e.details.value("files").toArray())if(value.toObject().value("code").toString()=="source_unavailable")return e;
+ for(const auto lead:{QLatin1String("Upload didn't start.\n"),QLatin1String("Upload didn't start. ")})if(e.message.startsWith(lead)){e.message=e.message.mid(lead.size());break;}
+ if(!e.details.contains("cause"))e.details.insert("cause",e.message);
+ return ruleRefusal(e);
+}
 // Another name for a taken candidate. A fresh random-characters name (#1729) can repeat another
 // item's pending name in the batch, so it is drawn again, up to 32 times, until it does not.
 QString renamedAwayFrom(const Settings& settings,const QString& name,int maximumBytes,const QSet<QString>& taken) {
@@ -577,7 +588,7 @@ void OperationService::invokeCapture(const QString& requestedAction,JsonReply re
      QMetaObject::invokeMethod(guarded,[guarded,op,flag,r=std::move(r)]() mutable {
       if(!guarded||guarded->stopping_)return;
       if(guarded->selectingId_==op.id&&!guarded->preparedOwners_.contains(op.id))guarded->selectingId_.clear();
-      if(r.error||flag->load()) {op.error=r.error;op.cancelled=flag->load()||r.error.code=="cancelled"||r.error.code=="source_cancelled";op.advance(op.cancelled?OperationState::Cancelled:OperationState::Failed);guarded->finish(op);return;}
+      if(r.error||flag->load()) {op.error=op.action=="clipboard"?inputRefusal(r.error):r.error;op.cancelled=flag->load()||r.error.code=="cancelled"||r.error.code=="source_cancelled";op.advance(op.cancelled?OperationState::Cancelled:OperationState::Failed);guarded->finish(op);return;}
       guarded->clipboardImports_.remove(op.id);
       if(op.action=="edit")guarded->startEditing(op,flag,std::move(r.payload));
       else guarded->admitImported(op,flag,std::move(r.payload));
@@ -611,7 +622,7 @@ void OperationService::admitImported(Operation op,std::shared_ptr<std::atomic_bo
   const auto caps=FileUploads::candidate(settings,providers_,policy,profileId);
   const auto link=linkId.isEmpty()?std::nullopt:FileUploads::candidate(settings,providers_,policy,linkId);
   FileUploads::Refusals refusals;refusals.profileId=profileId;refusals.linkId=linkId;refusals.policy=policy;refusals.total=int(items.size());refusals.copiedText=text;
-  QJsonArray kept,moved;QStringList movedNames,tooLargeLines;
+  QJsonArray kept,moved,leftOut;QStringList movedNames,tooLargeLines;
   if(!caps)return QJsonObject{{"admit",true}};
   for(int i=0;i<items.size();++i){
    const auto& item=items.at(i);
@@ -625,9 +636,14 @@ void OperationService::admitImported(Operation op,std::shared_ptr<std::atomic_bo
     else{moved.append(i);movedNames.append(item.first);}
     continue;
    }
-   if(own.code=="destination_object_too_large"){refusals.tooLarge.append(item);if(tooLargeLines.size()<8)tooLargeLines.append(paths.isEmpty()?own.message:item.first.left(120)+": "+own.message);continue;}
+   if(own.code=="destination_object_too_large"){refusals.tooLarge.append(item);if(tooLargeLines.size()<8)tooLargeLines.append(paths.isEmpty()?own.message:item.first.left(120)+": "+own.message);
+    leftOut.append(QJsonObject{{"index",i},{"name",item.first},{"code",own.code},{"bytes",double(item.second)},{"maximumObjectBytes",own.details.value("maximumObjectBytes")},{"encrypted",own.details.value("encrypted").toBool()}});continue;}
    kept.append(i);
   }
+  // #2428: in a copied list, a file too large for this destination alone is left out while the rest go on; with any
+  // other refusal, or nothing else left, the whole request doesn't start as before.
+  if(!text&&!refusals.tooLarge.isEmpty()&&refusals.notTaken.isEmpty()&&refusals.neitherTakes.isEmpty()&&refusals.tooLargeForLink.isEmpty()&&!(kept.isEmpty()&&moved.isEmpty()))
+   return QJsonObject{{"kept",kept},{"moved",moved},{"skipped",leftOut},{"because",FileUploads::typeBecause(movedNames,text)}};
   if(!refusals.tooLarge.isEmpty())refusals.tooLargeProblem=FileUploads::withAlternatives({"destination_object_too_large",tooLargeLines.join('\n'),{}},FileUploads::eligibleDestinations(settings,providers_,policy,refusals.tooLarge,profileId));
   if(const auto refused=FileUploads::refusal(settings,providers_,refusals))return QJsonObject{{"refusal",refused.toJson()}};
   // Sol A1: a split's parts are each under the limits a whole selection must meet (file count, largest file, largest
@@ -655,6 +671,15 @@ void OperationService::admitImported(Operation op,std::shared_ptr<std::atomic_bo
    op.advance(OperationState::Failed);finish(op);return;
   }
   const auto moved=result.value("moved").toArray();const auto kept=result.value("kept").toArray();
+  // #2428: what was left out for its size never goes anywhere; the request names it once, on this operation.
+  // A split names it on this operation only, after its sibling is copied from it.
+  const auto skipped=result.value("skipped").toArray();const int selected=int(shared->files.size());
+  const auto markSkipped=[&skipped,selected](Operation& part,const QString& profileId){FileUploads::markLeftOut(part.request,part.note,part.settings,profileId,skipped,selected);};
+  if(!skipped.isEmpty()&&(moved.isEmpty()||kept.isEmpty())){
+   markSkipped(op,op.destination.profileId);
+   QStringList files;for(const auto& index:moved.isEmpty()?kept:moved)files.append(shared->files.value(index.toInt()));
+   shared->files=files;
+  }
   if(moved.isEmpty()){admitUpload({op,std::move(*shared),true,flag,{}});return;}
   const auto from=op.destination.profileId;const bool encrypt=encryptWanted(op);const auto because=result.value("because").toString();
   if(kept.isEmpty()){
@@ -674,6 +699,7 @@ void OperationService::admitImported(Operation op,std::shared_ptr<std::atomic_bo
    op.advance(OperationState::Failed);finish(op);return;
   }
   Operation sibling=op;sibling.id=uuid();sibling.invocation=++invocation_;
+  if(!skipped.isEmpty())markSkipped(op,from);
   if(auto e=moveDestination(sibling,linkId,encrypt)){op.error=e;op.advance(OperationState::Failed);finish(op);return;}
   if(!sibling.encrypt.contains("requested"))sibling.encrypt["requested"]=encrypt;
   routed(sibling,sibling.settings,from,because);
@@ -796,8 +822,9 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
     if(caps->fileProblem(name,bytes).code=="destination_type_unsupported"){
      if(!linked){if(notTaken.size()<10000)notTaken.append({name,bytes});return FileUploads::fileProblem(*caps,{name,bytes},label,policy,upTo);}
      // The linked destination's own rules decide, and its own reason is the one said (build note 6).
-     if(!link){if(linkUnusable.size()<10000)linkUnusable.append({name,bytes});return linkProblem;}
+     if(!link){if(linkUnusable.size()<10000)linkUnusable.append({name,bytes});auto refused=linkProblem;refused.details.insert("followed",true);return refused;}
      Error problem=FileUploads::fileProblem(link->caps,{name,bytes},link->label,policy,upTo);
+     problem.details.insert("followed",true);
      if(problem&&neitherTakes.size()+tooLargeForLink.size()<10000)(problem.code=="destination_object_too_large"?tooLargeForLink:neitherTakes).append({name,bytes});
      return problem;
     }
@@ -842,10 +869,14 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
    if(caps->fileProblem(name,0).code=="destination_type_unsupported")others->append(i);
   }
   return QJsonObject{};
- },[this,snapshot,revision,route,destination,selected,reply,sensitiveMode,encrypt,linkId,others,encryptChoice,rerouted,requested,routedBecause,routedReason,installation](Error e,QJsonObject) mutable {
+ },[this,paths,snapshot,revision,route,destination,selected,reply,sensitiveMode,encrypt,linkId,others,encryptChoice,rerouted,requested,routedBecause,routedReason,installation](Error e,QJsonObject) mutable {
+  // #2429/#2430: a selection refused before anything was sent is a refusal, recorded in History as "Didn't start".
+  const bool refused=e&&!route.error;
+  if(refused)e=inputRefusal(e);
   if(!e)e=route.error;
   if(e){
    logging::warning(logOperation(),"File upload refused",{{"action",fileManagerAction},{"error",logging::errorFields(e)},{"requested",selected->files.size()}});
+   if(refused&&isRuleRefusal(e))e.details["operationId"]=recordRefusal(snapshot,revision,route,destination,e,int(paths.size()));
    announceRefusal(installation,e);
    if(e.code=="destination_required")emit destinationRequired();
    reply(e,{});return;
@@ -880,6 +911,8 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
    else if(rerouted)OperationService::routed(op,snapshot,requested,routedBecause,routedReason);
    ops.append(op);
   }
+  // #2428: files left out for their size are named once, on the request's first operation, and in its History note.
+  if(!ops.isEmpty())FileUploads::markLeftOut(ops.first().request,ops.first().note,snapshot,route.profileId,selected->skipped,int(selected->files.size()+selected->skipped.size()));
   // One notice for the request: every part names the request and its siblings (build note 1).
   // Each part's file count: the notice counts the request's files ("3 of 4 uploaded").
   if(ops.size()>1){QJsonArray ids;for(const auto& op:std::as_const(ops))ids.append(op.id);const auto request=uuid();for(int i=0;i<ops.size();++i){ops[i].request["id"]=request;ops[i].request["parts"]=ids;ops[i].request["files"]=int(parts.at(i).files.size());}}
@@ -907,6 +940,8 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
    const auto saved=result.value("operations").toArray();
    QJsonObject out{{"operationId",ops.first().id},{"operation",saved.first()}};
    if(ops.size()>1){QJsonArray ids;for(const auto& op:std::as_const(ops))ids.append(op.id);out["operations"]=ids;}
+   // #2428: what was left out for its size, each with its path, code and reason; the rest uploads.
+   if(!selected->skipped.isEmpty())out["skipped"]=selected->skipped;
    for(const auto& op:std::as_const(ops))observe(op.publicJson());
    reply({},out);
    for(int index=0;index<ops.size();++index){
@@ -2062,6 +2097,20 @@ void OperationService::routed(Operation& op,const Settings& settings,const QStri
 void OperationService::announceRefusal(const QString& installation,const Error& error){
  if(!installation.isEmpty()&&isRuleRefusal(error))emit ruleRefused(error);
 }
+QString OperationService::recordRefusal(const Settings& snapshot,const QString& revision,const FileUploads::Route& route,const Destination& destination,const Error& error,int count){
+ Operation op;op.id=uuid();op.action=fileManagerAction;op.settingsRevision=revision;op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+ op.settings=route.profileId.isEmpty()?snapshot:Settings::fromValidated(FileUploads::routedDocument(snapshot,route));
+ op.invocation=++invocation_;op.clipboardRevision=source_.clipboardRevision();op.destination=destination;
+ op.error=error;op.error.details["selected"]=QJsonObject{{"count",count}};
+ // The bounded per-file list stays in the reply; History keeps the cause, not every path.
+ op.error.details.remove("files");
+ op.advance(OperationState::Acquiring);op.phase="failed";op.advance(OperationState::Failed);op.copyStatus="no_result";
+ background([database=databasePath(),op](Error& e){HistoryStore store(database);e=store.saveOperation(op);return QJsonObject{};},[this,id=op.id](Error e,QJsonObject){
+  if(e){logging::warning(logHistory(),"Cannot record a refused file selection",{{"operationId",id},{"error",logging::errorFields(e)}});return;}
+  emit changed(id);emit observationsChanged();
+ });
+ return op.id;
+}
 QJsonObject OperationService::encryptStateFor(const QString& action) const {
  Operation op;op.action=action;op.settings=settings_.snapshot();
  const auto route=op.settings.actions.value(action);
@@ -2817,6 +2866,8 @@ Operation OperationService::run(Job job) {
    if(job.cancelled->load()){job.payload={};job.payloadLease.reset();op.cancelled=true;op.advance(OperationState::Cancelled);save();return op;}
   }
   following={};
+  const bool uploadBound=objectLimit.check!=nullptr;
+  const QJsonObject copied{{"kind",job.payload.kind=="text"?QStringLiteral("text"):job.payload.kind=="files"?QStringLiteral("files"):QStringLiteral("image")},{"count",job.payload.kind=="files"?int(job.payload.files.size()):1}};
   auto acquired=artifacts.acquire(op.id,job.payload,op.settings.limits,op.action,op.settings,QDateTime::fromString(op.created,Qt::ISODateWithMs),objectLimit);
   // #1893: a style problem never fails a capture. When the store refuses the styled PNG for its size or for disk space,
   // the capture as it was is stored instead, once, and History says why.
@@ -2863,7 +2914,12 @@ Operation OperationService::run(Job job) {
     logging::info(logOperation(),"Operation followed Other uploads",{{"operationId",op.id},{"action",op.action},{"from",from},{"profileId",op.destination.profileId},{"provider",op.destination.providerId},{"followed",following.followed},{"kept",following.kept}});
    }
   }
+  // #2429: what the input or a limit refused on an upload is a refusal; a clipboard one names what was copied.
+  if(acquired.error&&uploadBound)acquired.error=inputRefusal(acquired.error);
+  if(acquired.error&&isRuleRefusal(acquired.error)&&op.action=="clipboard"&&!acquired.error.details.contains("copied"))acquired.error.details["copied"]=copied;
   if(acquired.error) {op.error=acquired.error;op.advance(OperationState::Failed);save();logging::warning(logOperation(),"Acquisition failed",{{"operationId",op.id},{"error",logging::errorFields(op.error)}});return op;}
+  // #2428: files of a copied list left out for their size are named on the request and in History.
+  if(!acquired.skipped.isEmpty()&&!op.request.contains("skipped"))FileUploads::markLeftOut(op.request,op.note,op.settings,op.destination.profileId,acquired.skipped,copied.value("count").toInt());
   QList<Artifact> images;
   for(const auto& a:std::as_const(acquired.artifacts)) {OperationItem item;item.phase="stored";item.artifact=a;item.publicationId=uuid();op.items.append(item);if(a.category=="images")images.append(a);}
   if(!images.isEmpty()&&op.settings.previewCacheBytes>0){

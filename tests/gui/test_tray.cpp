@@ -348,6 +348,26 @@ private slots:
   }
   QVERIFY(checked>2000);
  }
+ // #2427: the diagnostics button names what the person did, never "operation"; #2428: a file left out for its size.
+ void diagnosticsNameTheActionAndLeftOutFilesAreSaid() {
+  for(const auto& action:Settings::invocableActionNames()+QStringList{"files","page","diagnostics","regionencrypted",""}){
+   const auto text=TrayController::diagnosticsActionText(QJsonObject{{"action",action},{"state","failed"},{"items",QJsonArray{}}});
+   QVERIFY2(text.startsWith("Save diagnostics for this ")&&!text.contains("operation"),qPrintable(action+": "+text));
+  }
+  QCOMPARE(TrayController::diagnosticsActionText(QJsonObject{{"action","clipboard"},{"items",QJsonArray{}}}),QString("Save diagnostics for this upload"));
+  const auto item=[](const QString& url){return QJsonObject{{"uploadStatus","uploaded"},{"shareStatus","shared"},{"receipt",QJsonObject{{"directUrl",url}}}};};
+  const QJsonObject request{{"skipped",QJsonArray{QJsonObject{{"name","big.mov"}}}},{"selected",5},{"leftOut","big.mov is 3.1 GB and Files accepts files up to 2 GB, so it wasn't sent."}};
+  QJsonObject operation{{"state","completed"},{"copyStatus","copied"},{"items",QJsonArray{item("https://a"),item("https://b"),item("https://c"),item("https://d")}},{"copy",QJsonObject{{"links",4},{"copied",4}}},{"request",request}};
+  QCOMPARE(TrayController::completionTitle(operation),QString("4 of 5 files uploaded"));
+  QCOMPARE(TrayController::completionMessage(operation,false),QString("big.mov is 3.1 GB and Files accepts files up to 2 GB, so it wasn't sent. 4 links copied to clipboard."));
+  // A request split in two names it once, after what each part uploaded.
+  auto first=operation;first["id"]="a";first["items"]=QJsonArray{item("https://a"),item("https://b"),item("https://c")};first["copy"]=QJsonObject{{"links",3},{"copied",3}};
+  auto second=operation;second["id"]="b";second.remove("request");second["items"]=QJsonArray{item("https://d")};second["copy"]=QJsonObject{{"links",1},{"copied",1}};
+  first["request"]=QJsonObject{{"label","Imgur"},{"skipped",request["skipped"]},{"selected",5},{"leftOut",request["leftOut"]}};second["request"]=QJsonObject{{"label","Files"}};
+  const auto notice=TrayController::requestNotice({first,second},[](const QString& id){return id;});
+  QCOMPARE(notice.title,QString("4 of 5 files uploaded"));
+  QCOMPARE(notice.message,QString("3 files uploaded to Imgur and 1 to Files. big.mov is 3.1 GB and Files accepts files up to 2 GB, so it wasn't sent. 4 links copied to clipboard."));
+ }
  // #1820: an upload the sensitive text check covered says what it covered, never after a check that couldn't finish.
  void aCoveredUploadSaysWhatWasCovered() {
   QJsonObject item;item["uploadStatus"]="uploaded";item["shareStatus"]="shared";

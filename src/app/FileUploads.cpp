@@ -72,7 +72,8 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
  const auto refusedBy=[&](const QString& path,const QString& name,qint64 bytes,const QString& plainReason,bool upTo=false){
   if(destination.check){
    if(auto e=upTo?destination.checkBound(name,bytes):destination.check(name,bytes)){
-    if(e.code=="destination_object_too_large"&&!e.details.value("followed").toBool())skip(path,e.code,e.message,bytes,qint64(e.details.value("maximumObjectBytes").toDouble()));
+    const auto by=e.details.value("refusedBy").toString();
+    if(e.code=="destination_object_too_large"&&!e.details.value("followed").toBool()&&(by.isEmpty()||by==e.details.value("profileId").toString())){skip(path,e.code,e.message,bytes,qint64(e.details.value("maximumObjectBytes").toDouble()));if(e.details.value("encrypted").toBool()){auto last=oversized.last().toObject();last["encrypted"]=true;oversized.replace(oversized.size()-1,last);}}
     else reject(path,e.code,e.message);
     return true;
    }
@@ -394,6 +395,36 @@ Error refusal(const Settings& settings,const ProviderRegistry& providers,const R
  details["alternatives"]=alternatives;
  const auto code=typed&&sized?QStringLiteral("files_rejected"):typed?QStringLiteral("destination_type_unsupported"):QStringLiteral("destination_object_too_large");
  return ruleRefusal({code,fixable?cause+" "+recovery(own):cause,details},fixable);
+}
+QString leftOut(const Settings& settings,const QString& profileId,const QJsonArray& skipped,int total){
+ if(skipped.isEmpty())return {};
+ const auto own=label(settings,profileId).left(120);
+ const auto nameOf=[](const QJsonObject& entry){auto name=entry.value("name").toString();if(name.isEmpty())name=entry.value("path").toString().section('/',-1);return shortName(name);};
+ if(skipped.size()==1){
+  const auto entry=skipped.first().toObject();const auto name=nameOf(entry);
+  const auto bytes=qint64(entry.value("bytes").toDouble()),limit=qint64(entry.value("maximumObjectBytes").toDouble());
+  if(entry.value("code").toString()=="input_excessive")return QStringLiteral("%1 is %2, over the Largest file limit of %3, so it wasn't sent.").arg(name,ByteSize::fileSummary(bytes),ByteSize::fileSummary(limit));
+  if(entry.value("encrypted").toBool()||limit<=0)return QStringLiteral("%1 is too large for %2, so it wasn't sent.").arg(name,own);
+  return QStringLiteral("%1 is %2 and %3 accepts files up to %4, so it wasn't sent.").arg(name,ByteSize::fileSummary(bytes),own,ByteSize::fileSummary(limit));
+ }
+ // Several: by the one limit they share when they share it, else by name.
+ qint64 limit=-1;bool shared=true;QStringList names;
+ for(const auto& value:skipped){
+  const auto entry=value.toObject();if(names.size()<3)names.append(nameOf(entry));
+  const auto own=entry.value("code").toString()=="input_excessive"||entry.value("encrypted").toBool()?-2:qint64(entry.value("maximumObjectBytes").toDouble());
+  if(limit==-1)limit=own;else if(limit!=own)shared=false;
+ }
+ const auto count=total>int(skipped.size())?QStringLiteral("%1 of these %2 files").arg(skipped.size()).arg(total):QStringLiteral("These %1 files").arg(skipped.size());
+ if(shared&&limit>0)return QStringLiteral("%1 are too large for %2 (up to %3), so they weren't sent.").arg(count,own,ByteSize::fileSummary(limit));
+ const auto listed=skipped.size()<=2?names.join(QStringLiteral(" and ")):QStringLiteral("%1, %2 and %3 more").arg(names.value(0),names.value(1)).arg(skipped.size()-2);
+ return QStringLiteral("%1 are too large to upload (%2), so they weren't sent.").arg(count,listed);
+}
+void markLeftOut(QJsonObject& request,QString& note,const Settings& settings,const QString& profileId,const QJsonArray& skipped,int total){
+ if(skipped.isEmpty())return;
+ QJsonArray kept;for(const auto& value:skipped){if(kept.size()==200)break;auto entry=value.toObject();if(entry.value("name").toString().isEmpty())entry["name"]=entry.value("path").toString().section('/',-1);entry.remove("path");entry.remove("index");kept.append(entry);}
+ const auto sentence=leftOut(settings,profileId,skipped,total);
+ request["skipped"]=kept;request["selected"]=total;request["leftOut"]=sentence;
+ note=note.isEmpty()?sentence:note+" "+sentence;
 }
 Error capabilityRefusal(const Settings& settings,const QString& profileId,Capability capability,bool linkCan){
  const auto link=otherUploads(settings,profileId);
