@@ -2264,10 +2264,6 @@ context = "User text from src/ui/SettingsWindow.cpp."
 text = "Click highlights"
 context = "User text from src/ui/SettingsWindow.cpp."
 
-[settings.settings_window.clipboard_images]
-text = "clipboard images"
-context = "User text from src/ui/SettingsWindow.cpp."
-
 [settings.settings_window.clipboard_images_2]
 text = "Clipboard images"
 context = "User text from src/ui/SettingsWindow.cpp."
@@ -2350,10 +2346,6 @@ context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.copied_uploaded_files]
 text = "Copied & uploaded files"
-context = "User text from src/ui/SettingsWindow.cpp."
-
-[settings.settings_window.copied_uploaded_files_when_naming]
-text = "copied and uploaded files when Naming is Custom template"
 context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.copies_each_link_as_it]
@@ -3909,10 +3901,6 @@ context = "User text from src/ui/SettingsWindow.cpp."
 text = "Scales with capture size, adding less padding around small regions and more around full screens."
 context = "User text from src/ui/SettingsWindow.cpp."
 
-[settings.settings_window.screen_captures]
-text = "screen captures"
-context = "User text from src/ui/SettingsWindow.cpp."
-
 [settings.settings_window.screen_captures_2]
 text = "Screen captures"
 context = "User text from src/ui/SettingsWindow.cpp."
@@ -4248,10 +4236,6 @@ context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.tests_an_upload_its_link]
 text = "Tests an upload, its link and cleanup."
-context = "User text from src/ui/SettingsWindow.cpp."
-
-[settings.settings_window.text_7]
-text = "Auto"
 context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.text_9]

@@ -29,42 +29,41 @@ QString titled(const QString& word) { return word.left(1).toUpper() + word.mid(1
 // The text of a row list's controls, by its list key; never built from a noun.
 enum class RowText { Add, NameLabel, ValueLabel, ValueOf, KeepSecret, Remove, RemoveNamed };
 QString rowText(const QString& list, RowText what, const QString& name = {}) {
-    namespace s = putgd::strings::settings::custom_uploader_panel;
     if (list == u"headers") switch (what) {
-        case RowText::Add: return s::header::add();
-        case RowText::NameLabel: return s::header::name_label();
-        case RowText::ValueLabel: return s::header::value_label();
-        case RowText::ValueOf: return s::header::value_of(name);
-        case RowText::KeepSecret: return s::header::keep_secret(name);
-        case RowText::Remove: return s::header::remove();
-        case RowText::RemoveNamed: return s::header::remove_named(name);
+        case RowText::Add: return putgd::strings::settings::custom_uploader_panel::header::add();
+        case RowText::NameLabel: return putgd::strings::settings::custom_uploader_panel::header::name_label();
+        case RowText::ValueLabel: return putgd::strings::settings::custom_uploader_panel::header::value_label();
+        case RowText::ValueOf: return putgd::strings::settings::custom_uploader_panel::header::value_of(name);
+        case RowText::KeepSecret: return putgd::strings::settings::custom_uploader_panel::header::keep_secret(name);
+        case RowText::Remove: return putgd::strings::settings::custom_uploader_panel::header::remove();
+        case RowText::RemoveNamed: return putgd::strings::settings::custom_uploader_panel::header::remove_named(name);
     }
     if (list == u"parameters") switch (what) {
-        case RowText::Add: return s::parameter::add();
-        case RowText::NameLabel: return s::parameter::name_label();
-        case RowText::ValueLabel: return s::parameter::value_label();
-        case RowText::ValueOf: return s::parameter::value_of(name);
-        case RowText::KeepSecret: return s::parameter::keep_secret(name);
-        case RowText::Remove: return s::parameter::remove();
-        case RowText::RemoveNamed: return s::parameter::remove_named(name);
+        case RowText::Add: return putgd::strings::settings::custom_uploader_panel::parameter::add();
+        case RowText::NameLabel: return putgd::strings::settings::custom_uploader_panel::parameter::name_label();
+        case RowText::ValueLabel: return putgd::strings::settings::custom_uploader_panel::parameter::value_label();
+        case RowText::ValueOf: return putgd::strings::settings::custom_uploader_panel::parameter::value_of(name);
+        case RowText::KeepSecret: return putgd::strings::settings::custom_uploader_panel::parameter::keep_secret(name);
+        case RowText::Remove: return putgd::strings::settings::custom_uploader_panel::parameter::remove();
+        case RowText::RemoveNamed: return putgd::strings::settings::custom_uploader_panel::parameter::remove_named(name);
     }
     if (list == u"arguments") switch (what) {
-        case RowText::Add: return s::field::add();
-        case RowText::NameLabel: return s::field::name_label();
-        case RowText::ValueLabel: return s::field::value_label();
-        case RowText::ValueOf: return s::field::value_of(name);
-        case RowText::KeepSecret: return s::field::keep_secret(name);
-        case RowText::Remove: return s::field::remove();
-        case RowText::RemoveNamed: return s::field::remove_named(name);
+        case RowText::Add: return putgd::strings::settings::custom_uploader_panel::field::add();
+        case RowText::NameLabel: return putgd::strings::settings::custom_uploader_panel::field::name_label();
+        case RowText::ValueLabel: return putgd::strings::settings::custom_uploader_panel::field::value_label();
+        case RowText::ValueOf: return putgd::strings::settings::custom_uploader_panel::field::value_of(name);
+        case RowText::KeepSecret: return putgd::strings::settings::custom_uploader_panel::field::keep_secret(name);
+        case RowText::Remove: return putgd::strings::settings::custom_uploader_panel::field::remove();
+        case RowText::RemoveNamed: return putgd::strings::settings::custom_uploader_panel::field::remove_named(name);
     }
     switch (what) {
-        case RowText::Add: return s::secret_row::add();
-        case RowText::NameLabel: return s::secret_row::name_label();
-        case RowText::ValueLabel: return s::secret_row::value_label();
-        case RowText::ValueOf: return s::secret_row::value_of(name);
-        case RowText::KeepSecret: return s::secret_row::keep_secret(name);
-        case RowText::Remove: return s::secret_row::remove();
-        case RowText::RemoveNamed: return s::secret_row::remove_named(name);
+        case RowText::Add: return putgd::strings::settings::custom_uploader_panel::secret_row::add();
+        case RowText::NameLabel: return putgd::strings::settings::custom_uploader_panel::secret_row::name_label();
+        case RowText::ValueLabel: return putgd::strings::settings::custom_uploader_panel::secret_row::value_label();
+        case RowText::ValueOf: return putgd::strings::settings::custom_uploader_panel::secret_row::value_of(name);
+        case RowText::KeepSecret: return putgd::strings::settings::custom_uploader_panel::secret_row::keep_secret(name);
+        case RowText::Remove: return putgd::strings::settings::custom_uploader_panel::secret_row::remove();
+        case RowText::RemoveNamed: return putgd::strings::settings::custom_uploader_panel::secret_row::remove_named(name);
     }
     return {};
 }

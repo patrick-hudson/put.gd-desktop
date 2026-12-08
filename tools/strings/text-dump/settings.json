@@ -612,7 +612,6 @@
   "settings.settings_window.clear_logs_2": "Clear logs",
   "settings.settings_window.clear_logs_put_gd": "Clear logs — put.gd",
   "settings.settings_window.click_highlights": "Click highlights",
-  "settings.settings_window.clipboard_images": "clipboard images",
   "settings.settings_window.clipboard_images_2": "Clipboard images",
   "settings.settings_window.clipboard_text_2": "Clipboard text",
   "settings.settings_window.clipboard_text_limit": "Clipboard text limit",
@@ -640,7 +639,6 @@
   "settings.settings_window.contents_checksums": "contents and checksums",
   "settings.settings_window.control_unavailable": "That control isn't shown or can't be used for this destination right now.",
   "settings.settings_window.copied_uploaded_files": "Copied & uploaded files",
-  "settings.settings_window.copied_uploaded_files_when_naming": "copied and uploaded files when Naming is Custom template",
   "settings.settings_window.copies_each_link_as_it": "Copies each link as it finishes (default), including each file of several uploaded together, or waits for overlapping uploads to finish and copies their links as one list. Clipboard changes cancel pending copies, but links stay in History.",
   "settings.settings_window.copy": "Copy",
   "settings.settings_window.copy_a_list_when_uploads": "Copy a list when uploads finish",
@@ -1142,7 +1140,6 @@
   "settings.settings_window.saving": "Saving…",
   "settings.settings_window.saving_uploading": "Saving and uploading…",
   "settings.settings_window.scales_with_capture_size_adding": "Scales with capture size, adding less padding around small regions and more around full screens.",
-  "settings.settings_window.screen_captures": "screen captures",
   "settings.settings_window.screen_captures_2": "Screen captures",
   "settings.settings_window.screen_recording": "Screen recording",
   "settings.settings_window.screen_recording_2": "Screen recording",
@@ -1277,7 +1274,6 @@
   "settings.settings_window.test_upload_link_is_already": "Test upload and link is already starting.",
   "settings.settings_window.testing_upload_link_cleanup": "Testing upload, link and cleanup…",
   "settings.settings_window.tests_an_upload_its_link": "Tests an upload, its link and cleanup.",
-  "settings.settings_window.text_7": "Auto",
   "settings.settings_window.text_9": "Default",
   "settings.settings_window.text_recognition": "Text recognition",
   "settings.settings_window.text_recognition_is_unavailable_so": "Text recognition is unavailable, so put.gd asks you before each upload it would have checked.",
@@ -6304,39 +6300,7 @@
    "text": "Auto",
    "occurrence": 1,
    "count": 5,
-   "id": "settings.settings_window.text_7",
-   "qt": {}
-  },
-  {
-   "file": "src/ui/SettingsWindow.cpp",
-   "text": "Auto",
-   "occurrence": 1,
-   "count": 5,
    "id": "settings.settings_window.auto_choice",
-   "qt": {}
-  },
-  {
-   "file": "src/ui/SettingsWindow.cpp",
-   "text": "Auto",
-   "occurrence": 2,
-   "count": 5,
-   "id": "settings.settings_window.text_7",
-   "qt": {}
-  },
-  {
-   "file": "src/ui/SettingsWindow.cpp",
-   "text": "Auto",
-   "occurrence": 3,
-   "count": 5,
-   "id": "settings.settings_window.text_7",
-   "qt": {}
-  },
-  {
-   "file": "src/ui/SettingsWindow.cpp",
-   "text": "Auto",
-   "occurrence": 5,
-   "count": 5,
-   "id": "settings.settings_window.text_7",
    "qt": {}
   },
   {
@@ -13913,26 +13877,10 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
-   "text": "clipboard images",
-   "occurrence": 1,
-   "count": 1,
-   "id": "settings.settings_window.clipboard_images",
-   "qt": {}
-  },
-  {
-   "file": "src/ui/SettingsWindow.cpp",
    "text": "contents and checksums",
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.contents_checksums",
-   "qt": {}
-  },
-  {
-   "file": "src/ui/SettingsWindow.cpp",
-   "text": "copied and uploaded files when Naming is Custom template",
-   "occurrence": 1,
-   "count": 1,
-   "id": "settings.settings_window.copied_uploaded_files_when_naming",
    "qt": {}
   },
   {
@@ -14079,14 +14027,6 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.records_arrived_faster_than_they",
-   "qt": {}
-  },
-  {
-   "file": "src/ui/SettingsWindow.cpp",
-   "text": "screen captures",
-   "occurrence": 1,
-   "count": 1,
-   "id": "settings.settings_window.screen_captures",
    "qt": {}
   },
   {
