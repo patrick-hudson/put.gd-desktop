@@ -27,7 +27,12 @@ separate run. These rules are what the tests below hold the transport to:
   (`awaitRetired`); past that the request goes on to the account lock, which can
   still report `proton_account_busy`. In the ordinary case it does not. Another
   process (a second resident, `proton_latency_probe`) can still get
-  `proton_account_busy` while a helper is kept.
+  `proton_account_busy` while a helper is kept;
+- a helper that took more than 2.5 seconds (`KeptSlowMs`) to answer a name
+  check, link request, `stat` or `reconcile` sent through a session is neither
+  kept nor passed on: it is retired when that session ends, and the next action,
+  or an operation already waiting for the account, starts its own once it has
+  gone. An upload, a warm-up and a helper's first answer do not count.
 
 **The grace is residual risk, not a proof.** A helper still refreshing the
 account's session when the grace ends, with Proton having accepted the refresh
@@ -44,6 +49,14 @@ risk because:
 - waiting the full cooperative 30 seconds instead would make every upload after
   a silently dead connection wait that long.
 
+The same three-second grace also applies, with no 2.5-second warm-up wait
+before it, when a request waits on one of the provider's own retiring helpers
+that is not a late re-warm: a helper started ahead that its action never used,
+and a kept helper that had just expired. Before this campaign that request
+reported `proton_account_busy` after two seconds instead. A helper retired for
+being slow is closed when its session ends, after a clean answer and with no
+request outstanding.
+
 Two related paths the review listed also kill at once, unchanged in kind from
 before this campaign: a request cancelled while it waits for a warm-up answer,
 and a helper that has spoken out of turn.
@@ -58,9 +71,8 @@ Hardening notes from the second review left as they are:
 See "the session" in [README.md](README.md).
 
 These are synthetic tests: the transport against the Python peer in
-`tests/fixtures/proton_transport.py`, no SDK and no Proton account. Live account
-checks of the kept helper are a separate run (a resident-level run against the
-live service is in progress) and are not recorded here.
+`tests/fixtures/proton_transport.py`, no SDK and no Proton account. The live
+run is recorded after them.
 
 Tested on m74 (Linux Mint 22.3, Qt 6.4.2, dev preset, SDK 1.11.945):
 `proton_transport` (32 cases with init and cleanup; 13 new rows replace the
@@ -73,6 +85,108 @@ kept check in `twoOperationsInvokedTogetherShareOneHelperWhicheverRunsFirst`. On
 the code before the invoke-time warm-up, the "cannot encrypt" and "private
 upload" rows failed. The new and changed transport cases passed 200 of 200 runs
 in a loop and 50 of 50 pinned to one CPU beside a busy loop.
+
+The slow rule (`KeptSlowMs`, above) was tested on aurora-amd's `putgd-build`
+Toolbx (Fedora 45, Qt 6.11.2, dev preset, SDK 1.11.945): `proton_transport` (38
+cases with init and cleanup; six new rows, the synthetic peer answering one
+named method late), `proton_contract`, `operations_contract`,
+`edit_operations_integration`, the full `ctest --preset dev` (182 of 182 passed)
+and the CI contract groups (release, proton, lab, observer, evidence, surface).
+On the previous provider (f4d1a26c2, its header given only the new test-time
+parameter) the three rows that hold the rule failed: a slow share and a slow
+name check were kept, and a slow helper was handed to the operation waiting for
+the account. The three rows that hold what it leaves alone (a slow upload, a
+share just under the threshold, a new helper's slow first answer) pass there
+too; the slow-upload and first-answer rows failed against a provider that
+counted uploads and first answers. The six rows passed 200 of 200 runs in a
+loop and 50 of 50 pinned to one CPU beside a busy loop.
+
+**Live resident run (2026-12-08, d69).** Debian 13, native Plasma Wayland, 4
+CPUs, the lab account through the real resident. Three variants were built from
+source: BASE from 597cde259 (before this campaign), CPP from 9fc9d03d6 (the kept
+helper, without the slow rule above), both with helper 148d4c62, and ALL,
+9fc9d03d6 with the helper sources of 054d7fcf3 (helper `f785a6e6…`, which is
+not on this branch; every ALL number below is from that changed helper).
+Method: per round and variant, three resident launches on a private profile with
+links on: a 64 KiB PNG in a new resident, the same size and then a 360,000-byte
+file each 10 seconds after the previous link, and a 64 KiB PNG and a desktop
+capture with the text check on, each in a new resident. Invoke to link is to the
+first link seen by polling every 40 ms (an upper bound); helper requests are
+timed from `strace`; every link was revoked afterwards.
+
+Median invoke to link in ms, n=8 per cell; 120 of 120 ended with a link:
+
+| Cell | BASE | CPP | ALL |
+| --- | ---: | ---: | ---: |
+| 64 KiB, new resident | 3445.7 | 3414.0 | 3126.3 |
+| 64 KiB, 10 s later | 3481.7 | 2355.9 | 2112.5 |
+| 360,000 bytes, 10 s later | 5208.0 | 5395.9 | 3997.5 |
+| 64 KiB, text check on | 3920.1 | 3429.4 | 2877.4 |
+| Desktop capture, text check on | 7344.9 | 6428.4 | 6181.4 |
+
+Paired by round, the median differences in ms (negative is faster) were, cell
+by cell in that order, CPP−BASE -54.9, -1159.6, -886.6, -458.1 and -1040.3, and
+ALL−CPP -301.0, -274.5, -151.2, -483.9 and -210.9. The CPP−BASE means of the
+first three cells were +117.1, -361.6 and +1016.4, carried by round 8 (below).
+
+Ten kept-helper cases, 39 of 39 runs passed (three each; cases 1, 2 and 4 also
+three on CPP), with no `proton_account_busy`, crash or helper left behind:
+
+1. expiry: the kept helper ended 89976.9 to 90028.5 ms after the last operation
+   was seen to end (the 22 to 24 ms short of 90 s are polling latency, not an
+   early expiry), `keptHelpers` went from 1 to 0 and the account lock was gone;
+2. the next upload 10 s later used the same helper after one warm-up (second
+   links 2169.9 to 2499.7 ms);
+3. a kept helper killed with SIGKILL was replaced by a new helper at the next
+   invoke (second links 2731.9 to 3268.4 ms);
+4. a kept helper frozen with SIGSTOP got one warm-up it could not answer, was
+   closed, killed and replaced (times below);
+5. History's inspect used the kept helper after one warm-up, started none, and
+   left nothing kept;
+6. Check account and folder ended the kept helper before its own started (4.3
+   to 9.4 ms after the old one exited); uploads after it linked;
+7. two uploads invoked 209.5 to 210.5 ms apart shared one helper, seven
+   requests on one pipe, which was kept afterwards;
+8. quitting with a kept helper took 157.4 to 209.1 ms and left no helper or
+   lock; the restarted resident's uploads linked;
+9. an upload 100 seconds later started a new helper and was not refused as
+   busy;
+10. a second upload with the text check on used the same helper after one
+    warm-up.
+
+The frozen helper's fallback (case 4, six runs): warm-up written 28.0 to 34.8 ms
+after invoke, input closed 2500.9 to 2501.6 ms later, SIGKILL 3004.8 to 3026.6
+ms after that, the new helper started 3.2 to 4.3 ms after the old one exited, and
+invoke to link was 8283.3 to 8406.8 ms on ALL and 8838.2 to 8905.3 ms on CPP.
+
+The kept helper's memory (case 1), RSS / PSS in KiB: on CPP 87712 to 91028 /
+81418 to 84705 at 30 seconds and 87708 to 91020 / 81415 to 84698 at 85; on ALL
+89172 to 89392 / 82777 to 83013 at 30 seconds and 89168 to 89388 / 82774 to
+83010 at 85. It exited at 90 seconds.
+
+Two earlier BASE attempts failed and are not in the numbers above. In the first,
+a new helper's warm-up went unanswered for 30 seconds; it was killed, its
+replacement's name check failed, and the upload ended partial after 41.67 s with
+no link. In the second, the 64 KiB uploads linked, but the 360,000-byte file's
+share ended `operation_unknown` after 7491 ms with no link recorded; its outcome
+was never confirmed and stays unknown, so a link change that went unrecorded
+cannot be ruled out. Three kept-helper case runs that overlapped other activity
+on d69 were run again, and only the clean reruns count.
+
+**A slow kept helper is why the slow rule exists.** In CPP round 8, one resident
+session's three uploads went through one helper, new for the first and kept for
+the other two. Their share requests took 3303.6, 7180.0 and 12192.2 ms where
+about 1.0 s is normal (the largest normal share in the run was 1446.0 ms), after
+ordinary warm-ups of 1195, 211 and 215 ms; invoke to link for the second and
+third was 8567.1 and 15293.7 ms against 3012.1 and 4928.6 ms for BASE in the
+same round, whose uploads went through new helpers and were normal. The helper
+reads a file it has just uploaded again after pauses of 0.25, 0.5, 1, 2 and 4
+seconds while the service says it is not there yet, and Proton answers each
+connection from one backend for the connection's life, so a helper whose
+connection sits on a backend that lags behind its own writes stays slow for as
+long as it is kept; before this campaign each upload would have had a new
+helper on a newly chosen connection. That is a kept helper slower than none.
+The cause on Proton's side was not traced.
 
 # Helper 148d4c62: native relink and P6 (#592, #2378)
 
