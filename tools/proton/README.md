@@ -92,7 +92,13 @@ network round trip on all of them, and a compiled `fetch` gives no say in which
 pooled connection carries a request. The helper therefore sends its first GET
 to the API on six new HTTP/2 connections at once, keeps the one that answers
 first, closes the others, and sends every later API request as a stream on the
-kept one. If that first answer took more than 0.1 s beyond the connection's
+kept one. A GET that arrives while that choice is still open joins it: it is
+sent on every candidate too, and answered from the winning connection's stream
+once the choice is made, so a cold session reads the user and My files beside
+the first read instead of a round after it. Any other request waits for the
+choice. A joined GET answered 401 is handed on like any other: the pinned
+account client makes one refresh for any number of requests refused with the
+same token. If the first answer took more than 0.1 s beyond the connection's
 ping, a second round of six looks for a faster connection in the background and
 replaces the first if it finds one, until a request is about to change
 something: from then on the kept connection stays, so a change and the reads
@@ -103,7 +109,9 @@ answers within four seconds, when the first answer is not a 200 or a 401, when
 a proxy is configured in the environment, or when a request on the kept
 connection fails. A failed GET, and a request the service says it never acted
 on, is sent again on the ordinary client; any other failure is reported as a
-lost connection is. File blocks go to Proton's storage hosts through the
+lost connection is. A joined GET goes to the ordinary client when no candidate
+wins, and again there when its stream on the winner fails; a cancelled one
+ends its streams at once. File blocks go to Proton's storage hosts through the
 ordinary client as before. An idle kept connection is pinged every 20 seconds.
 
 Sharing reads the file before and after the link is made. For a file this
