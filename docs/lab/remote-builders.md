@@ -1445,20 +1445,26 @@ lend proof on 2026-10-29 and 2026-10-30 ([evidence](https://github.com/patrick-h
     are Ubuntu and Kubuntu 26.04 and take the ubuntu26.04 .deb.
 - **Lost session.** Patrick signs in again on that builder only. Nobody else signs in,
   signs out or copies a session.
-- **Public links.** All five sessions are in one Proton account, so a link any lab run
-  leaves behind stays public until someone revokes it
-  ([#2412](https://github.com/patrick-hudson/put.gd-desktop/issues/2412)). The tools revoke
-  their own links on every way out they can reach. A run that is killed, or whose guest is
-  lost, leaves its link for the sweep: `proton_lab.py sweep-links --session ID --owner NAME`
-  lists every public link in the account and revokes those older than 12 hours, under the
-  builder's Proton lock. A younger link may belong to a run on another builder and is kept.
+- **Public links.** All five sessions are in one Proton account, which is also the account
+  Patrick's own put.gd uploads to (its `put.gd` folder). A link a lab run leaves behind stays
+  public until someone revokes it
+  ([#2412](https://github.com/patrick-hudson/put.gd-desktop/issues/2412)). The lab tools
+  revoke their own links on every way out they can reach. A run that is killed, or whose
+  guest is lost, leaves its link for the sweep: `proton_lab.py sweep-links --session ID
+  --owner NAME`, under the builder's Proton lock. The sweep revokes only links in lab folders
+  directly in My files: the folder the builder's registry records, and the names the lab's
+  tools give their folders (`putgd-lab-<host>-check-<stamp>`, `putgd-lab-<profile>-<stamp>`,
+  `putgd-tier1-<32 hex>`). It never touches `put.gd` or any other folder, only counts their
+  links, and only in the account the registry records. A link younger than 12 hours may
+  belong to a run on another builder and is kept; `--older-than` can't go lower.
   The sweep needs a provisioned helper source tree (`--runtime`, the `build/dependencies/
   proton-runtime/build-source` of a checkout on that builder where
   `tools/proton/provision_runtime.py` has run). Once a tree is recorded, `check` also sweeps,
   at most every 6 hours. d69 records `~/putgd-lab/proton-helper/src/...` (2026-12-08), so the
-  nightly's d69 checks keep the account clear. Use `--list-only` to look without revoking.
-  The registry's `lastLinkSweep` keeps names, folders, times and outcomes, never a link. On
-  2026-12-08 the sweep revoked 25 leftover links, 8 to 52 days old, and left 0.
+  nightly's d69 checks keep the lab folders clear. Use `--list-only` to look without revoking.
+  The registry's `lastLinkSweep` keeps the allow-list and each lab link's name, folder, time
+  and outcome, never a link. On 2026-12-08 an earlier, account-wide version of the sweep
+  revoked 25 leftover links, 8 to 52 days old, 9 of them in `put.gd`.
 
 ## Remote VM operating procedures
 
