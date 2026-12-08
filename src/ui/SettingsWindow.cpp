@@ -1833,6 +1833,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   if(providerType_->currentData()==dropbox::providerId){if(!dropboxPanel_->hasTypedSecrets()){status({"credential_invalid","Enter a Dropbox App key first.",{}});return;}QJsonObject values;const auto typed=dropboxPanel_->typedSecrets();for(auto it=typed.cbegin();it!=typed.cend();++it)values[it.key()]=it.value();beginSetup("storeCredentials",{{"values",values}});return;}
   QJsonObject value{{"accessKey",access_->text()},{"secretKey",secret_->text()},{"sessionToken",token_->text()}};beginSetup("storeCredentials",value);});connect(unlock,&QPushButton::clicked,this,[this]{beginSetup("unlockCredentials");});connect(test,&QPushButton::clicked,this,[this]{
   // Uguu: a typed address that can't be used is never quietly replaced by the last saved one.
+  if(UguuPanel::handles(providerType_->currentData().toString()))uguuPanel_->commitTyped();
   if(UguuPanel::handles(providerType_->currentData().toString())&&!uguuPanel_->problem().isEmpty()){status({"uguu_settings_invalid",uguuPanel_->problem(),{{"field","server"}}});return;}
   beginSetup("testDestination");});
  // Each page's status line carries its recovery actions beside the message:

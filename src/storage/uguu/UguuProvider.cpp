@@ -10,7 +10,7 @@ const QString cannotDelete = QStringLiteral(
     "Uguu has no way for put.gd to delete a file. Delete it on your Uguu server, or let the server remove it when its files expire.");
 }
 UguuProvider::UguuProvider() = default;
-UguuProvider::~UguuProvider() { stopping_ = true; }
+UguuProvider::~UguuProvider() { shutdown(); }
 QString UguuProvider::workerPath() {
     const auto app = QDir::cleanPath(QCoreApplication::applicationDirPath());
 #ifdef PUTGD_UGUU_BUILD_APP_DIR

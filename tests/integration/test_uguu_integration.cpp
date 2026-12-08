@@ -199,6 +199,13 @@ private slots:
         QCOMPARE(result.status, QString("failed"));
         QCOMPARE(result.error.code, QString("uguu_rate_limited"));
         QVERIFY(result.error.message.contains("Rate limit, please wait 60 seconds"));
+        // Uguu also answers in that JSON after it stored the file ("Failed to change file
+        // permissions", HTTP 500): the outcome is unknown, never a plain failure.
+        f.rules({{{"call", "upload"}, {"status", 500}, {"store", true}, {"body", "{\"success\":false,\"errorcode\":500,\"description\":\"Failed to change file permissions.\"}"}}});
+        result = f.upload(f.artifact("p.png", "png"), f.destination());
+        QCOMPARE(result.status, QString("unknown"));
+        QCOMPARE(result.error.code, QString("uguu_outcome_unknown"));
+        QVERIFY(result.error.message.contains("Failed to change file permissions"));
         // A gateway that gave up says nothing about what was stored.
         f.rules({{{"call", "upload"}, {"status", 502}, {"body", "<html>Bad Gateway</html>"}, {"contentType", "text/html"}}});
         result = f.upload(f.artifact("c.png", "png"), f.destination());

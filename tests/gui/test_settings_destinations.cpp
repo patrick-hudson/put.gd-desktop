@@ -800,6 +800,15 @@ private slots:
   QVERIFY2(state["problem"].isNull(),qPrintable(state["problem"].toString()));
   QCOMPARE(state["server"].toString(),QString("http://192.168.1.20:8080"));
   PUTGD_TRY_VERIFY(saved()["settings"].toObject()["server"]=="http://192.168.1.20:8080"&&saved()["settings"].toObject()["allowInsecureHttp"].toBool());
+  // Turning the switch off leaves that address unusable: it stays typed with its reason and
+  // isn't kept, so nothing the destination refuses is ever saved; a corrected address saves.
+  state=drive({{"action","set"},{"field","allowInsecureHttp"},{"value","false"}});
+  QVERIFY(!state["problem"].isNull());
+  QCOMPARE(state["typedServer"].toString(),QString("http://192.168.1.20:8080"));
+  PUTGD_TRY_VERIFY(saved()["settings"].toObject()["server"]==""&&!saved()["settings"].toObject()["allowInsecureHttp"].toBool());
+  state=drive({{"action","set"},{"field","server"},{"value","https://files.example.com"}});
+  QVERIFY(state["problem"].isNull());
+  PUTGD_TRY_COMPARE(saved()["settings"].toObject()["server"].toString(),QString("https://files.example.com"));
   // No credential row, store button or Encrypted links card for a destination that can't use them.
   auto* store=window.findChild<QPushButton*>("storeCredentials");if(store)QVERIFY(!store->isVisibleTo(&window));
   auto* encryptSection=window.findChild<QWidget*>("encryptedLinksSection");if(encryptSection)QVERIFY(!encryptSection->isVisibleTo(&window));

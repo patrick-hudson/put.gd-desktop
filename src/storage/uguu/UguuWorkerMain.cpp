@@ -293,10 +293,11 @@ private:
         }
         if (r.status < 200 || r.status >= 300) {
             error = refusal(r, "upload");
-            // Uguu's own JSON refusal means it decided not to store the file. A gateway that
-            // gave up, or a server error without that answer once it had the whole request,
-            // doesn't say what was stored.
-            if (!isUguuRefusal(r.body) && (r.status == 408 || r.status == 502 || r.status == 504 || (r.status >= 500 && r.reached))) {
+            // A gateway that gave up, or a server error once it had the whole request, doesn't
+            // say what was stored: Uguu answers some failures after it stored the file ("Failed
+            // to change file permissions", HTTP 500) in the same JSON as refusals before it. Only
+            // its rate limit, checked before anything is stored, is a refusal among them.
+            if (error.code != QLatin1String("uguu_rate_limited") && (r.status == 408 || r.status == 502 || r.status == 504 || (r.status >= 500 && r.reached))) {
                 uncertain = true;
                 error.code = "uguu_outcome_unknown";
                 error.message += resend;

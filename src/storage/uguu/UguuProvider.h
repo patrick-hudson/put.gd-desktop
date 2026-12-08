@@ -14,6 +14,8 @@ class UguuProvider final : public StorageProvider {
 public:
     UguuProvider();
     ~UguuProvider() override;
+    // put.gd is quitting: a running request is cancelled and no new one starts.
+    void shutdown() { stopping_ = true; }
     bool reportsUploadProgress() const override { return true; }
     int maximumConcurrentRequests(const Destination&) const override { return 3; }
     QJsonObject diagnostics() const override;

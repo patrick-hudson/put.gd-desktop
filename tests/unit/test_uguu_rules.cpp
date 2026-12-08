@@ -92,6 +92,7 @@ private slots:
         QTest::newRow("files folder") << "https://example.com" << "https://example.com/files/AbCdEfGh.png" << true;
         QTest::newRow("double extension") << "https://example.com" << "https://example.com/AbCdEfGh.tar.gz" << true;
         QTest::newRow("no extension") << "https://example.com" << "https://example.com/AbCdEfGh" << true;
+        QTest::newRow("long NAME_LENGTH") << "https://example.com" << QString("https://example.com/") + QString(100, 'a') + ".png" << true;
         QTest::newRow("https from a plain http server") << "http://192.168.1.20" << "https://192.168.1.20/AbCdEfGh.png" << true;
         QTest::newRow("other domain") << "https://uguu.example.com" << "https://files.example.net/AbCdEfGh.png" << false;
         QTest::newRow("whole tld") << "https://example.com" << "https://other.com/AbCdEfGh.png" << false;

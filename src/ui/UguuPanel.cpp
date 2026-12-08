@@ -117,6 +117,14 @@ void UguuPanel::commitServer() {
         if (const auto e = uguu::validateSettings(candidate)) problem = e.message;
     }
     problem_ = problem;
+    // Turning Allow plain HTTP off can leave the saved http:// address unusable: it isn't
+    // kept, so no setting is ever saved that the destination refuses. The field keeps it typed.
+    if (!problem.isEmpty() && uguu::validateSettings(settings_)) {
+        settings_["server"] = QString();
+        sync();
+        emit edited(QStringLiteral("server"));
+        return;
+    }
     if (problem.isEmpty()) {
         if (clean != server_->text()) { const QSignalBlocker block(server_); server_->setText(clean); }
         if (settings_.value("server").toString() != clean) {

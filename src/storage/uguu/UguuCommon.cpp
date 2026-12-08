@@ -137,7 +137,7 @@ QString acceptedLink(const QJsonObject& settings, const QByteArray& reply, qint6
     if (!linkHostAllowed(lowerHost(url), lowerHost(server))) return fail("the link was not on the server's host or its file domain");
     // Up to four folders (a FILE_DOMAIN such as example.com/files), then one stored file:
     // Uguu's generated name and the extension it kept, a double one such as .tar.gz included.
-    static const QRegularExpression path(QStringLiteral("^(/[A-Za-z0-9_-]{1,64}){0,4}/[A-Za-z0-9]{1,64}(\\.[A-Za-z0-9]{1,32}){0,2}$"));
+    static const QRegularExpression path(QStringLiteral("^(/[A-Za-z0-9_-]{1,64}){0,4}/[A-Za-z0-9]{1,255}(\\.[A-Za-z0-9]{1,32}){0,2}$"));
     if (!path.match(url.path(QUrl::FullyEncoded)).hasMatch()) return fail("the link did not name one stored file");
     if (why) why->clear();
     return url.toString(QUrl::FullyEncoded);

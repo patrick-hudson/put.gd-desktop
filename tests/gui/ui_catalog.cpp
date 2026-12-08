@@ -1393,8 +1393,8 @@ int main(int argc,char** argv){
   {
    if(auto* add=window.findChild<QPushButton*>("addS3Destination");add&&add->menu()){
     auto* menu=add->menu();menu->popup(add->mapToGlobal(QPoint(0,add->height())));putgd::test::settle(200);app.processEvents();
-    const auto image=menu->grab();menu->hide();if(!image.save(catalogShard().path(output,"settings-add-destination-menu.png")))return 2;
-    captures.append(QJsonObject{{"file","settings-add-destination-menu.png"},{"width",image.width()},{"height",image.height()}});
+    const auto image=menu->grab();if(!image.save(catalogShard().path(output,"settings-add-destination-menu.png"))||!writeInventory(output,"settings-add-destination-menu",*menu))return 2;menu->hide();
+    captures.append(QJsonObject{{"file","settings-add-destination-menu.png"},{"controls","settings-add-destination-menu.controls.json"},{"width",image.width()},{"height",image.height()}});
    }else return 2;
    provider->setCurrentIndex(provider->findData("uguu"));
    if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QWidget*>("uguuDisclosure")->isVisible();}))return 2;

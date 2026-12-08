@@ -30,6 +30,8 @@ public:
     void setAllowInsecureHttp(bool allow);
     // What is wrong with the typed server address, or empty. The settings keep the last good one.
     QString problem() const { return problem_; }
+    // Takes the typed address as editing it finished would (a test pressed with the field focused).
+    void commitTyped() { if (built_) commitServer(); }
     QString disclosure() const;
     QString testLabel() const;
     QString testScope() const;
