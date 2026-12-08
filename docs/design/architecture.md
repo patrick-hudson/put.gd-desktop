@@ -180,11 +180,25 @@ separately. Core and history never reconstruct an object from its URL or route
 an old receipt through an edited profile. Validation performs no network or
 credential-unlock work. See [provider contract](storage-providers.md).
 
-S3 is lazy: on Linux, each driver call starts `putgd-s3-worker`; the resident
+S3 is lazy: on Linux, a driver call starts `putgd-s3-worker`; the resident
 does not load AWS libraries. The worker loads the private module from the exact
 build/install path, checks its ABI/build/transport identity, and owns SDK
 initialization, clients, requests and shutdown on its SDK thread. Module code
 stays pinned for that process lifetime; normal worker exit releases its mappings.
+While any upload operation runs (each holds `StorageProvider::openSession`),
+every S3 call keeps its lane's worker afterwards in place of letting it exit,
+whatever the call (a deletion or Test connection made meanwhile too). A lane's
+next call, such as an upload's name check, the upload and what follows, then uses
+that process and can reuse its S3 client and open connections (#2388). After a
+kept call the worker answers `idle` in place of exiting, and its result counts only
+once it has. After the last operation's session ends, each lane's worker is shut
+down as soon as that lane has no request waiting; a request already waiting on the
+lane uses it once more, then it exits. A kept worker that ended while idle, sent an unexpected protocol
+message while idle, was asked to cancel or returned a result that doesn't decode is
+not used again. When a call made while an upload operation runs fails on a reused
+worker before the worker acknowledged it, and the call was neither cancelled nor
+stopped by Quit, nothing of it reached S3, so it runs once more on a new worker. With no upload operation running and no
+kept worker left, each call starts its own worker.
 Dispatch lanes and admission are bounded. SDK automatic retries are disabled,
 except for a request whose connection was never set up (no reply, and libcurl's
 "couldn't connect" or a failed TLS handshake) that is safe to send again: a read,
