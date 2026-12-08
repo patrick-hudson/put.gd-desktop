@@ -340,10 +340,11 @@ class Worker {
 public:
     Worker(const QJsonObject& request) : request_(request), destination_(Destination::fromJson(request["destination"].toObject())),
           client_(destination_.settings, request["credentials"].toObject()), seed_(request["session"].toObject()) { request_.remove("credentials"); request_.remove("session"); }
-    // The result carries the worker's authorization as "session"; the resident takes it out
-    // before anything else reads the result, and keeps it only in memory.
+    // A result that worked carries the worker's authorization as "session"; the resident takes
+    // it out before anything else reads the result, and keeps it only in memory.
     QJsonObject run(Error& error, bool& uncertain) {
         auto result = dispatch(error, uncertain);
+        if (error) return result;
         if (const auto session = client_.exportSession(); !session.isEmpty()) result["session"] = session;
         return result;
     }

@@ -2106,17 +2106,19 @@ Operation OperationService::run(Job job) {
  std::future<QHash<QString,QString>> previews;
  const auto adoptPreviews=[&op,&previews](bool wait){
   if(!previews.valid()||(!wait&&previews.wait_for(std::chrono::seconds(0))!=std::future_status::ready))return;
-  const auto made=previews.get();
+  QHash<QString,QString> made;
+  // A thumbnail is optional: whatever went wrong making one leaves only its preview out.
+  try{made=previews.get();}catch(...){}
   for(auto& item:op.items)if(made.contains(item.artifact.id))item.artifact.previewPath=made.value(item.artifact.id);
  };
  // Any History write of this run that fails with history_io marks the operation, even if a later write succeeds:
  // a checkpoint it skipped can leave a row that only a restart's recovery fixes (#1579).
  const auto refused=[this,id=op.id](const Error& e){if(e.code=="history_io"){QPointer<OperationService> owner(this);QMetaObject::invokeMethod(this,[owner,id]{if(owner)owner->rememberUnsavedHistory(id);},Qt::QueuedConnection);}return e;};
- auto save=[&]() {adoptPreviews(!op.active());auto e=refused(store.saveOperation(op,&providers_));if(e) {op.error=e;op.advance(OperationState::Failed);}else observe(op.publicJson());return !e;};
+ auto save=[&]() {adoptPreviews(!op.active());auto e=refused(store.saveOperation(op,&providers_));if(e) {adoptPreviews(true);op.error=e;op.advance(OperationState::Failed);}else observe(op.publicJson());return !e;};
  auto saveItem=[&](const OperationItem& item) {
   adoptPreviews(!op.active());
   auto e=refused(store.checkpointOperation(op,{item.artifact.id},&providers_));
-  if(e){op.error=e;op.advance(OperationState::Failed);return false;}
+  if(e){adoptPreviews(true);op.error=e;op.advance(OperationState::Failed);return false;}
   observe(op.publicJson());
   if(item.linkAvailable()) {
    int index=0;while(index<op.items.size()&&op.items[index].artifact.id!=item.artifact.id)++index;
@@ -2179,12 +2181,16 @@ Operation OperationService::run(Job job) {
   if(acquired.error) {op.error=acquired.error;op.advance(OperationState::Failed);save();logging::warning(logOperation(),"Acquisition failed",{{"operationId",op.id},{"error",logging::errorFields(op.error)}});return op;}
   QList<Artifact> images;
   for(const auto& a:std::as_const(acquired.artifacts)) {OperationItem item;item.phase="stored";item.artifact=a;item.publicationId=uuid();op.items.append(item);if(a.category=="images")images.append(a);}
-  if(!images.isEmpty()&&op.settings.previewCacheBytes>0)
-   previews=std::async(std::launch::async,[root=root_+"/artifacts",images,budget=op.settings.previewCacheBytes,pixels=op.settings.limits.imagePixels]{
+  if(!images.isEmpty()&&op.settings.previewCacheBytes>0){
+   const auto make=[root=root_+"/artifacts",images,budget=op.settings.previewCacheBytes,pixels=op.settings.limits.imagePixels]{
     QHash<QString,QString> made;ArtifactStore store(root);
     for(const auto& image:images)if(const auto path=store.preview(image,budget,pixels);!path.isEmpty())made.insert(image.id,path);
     return made;
-   });
+   };
+   // With no thread to spare they are made here, before the save, as they always were.
+   try{previews=std::async(std::launch::async,make);}
+   catch(...){const auto made=make();for(auto& item:op.items)if(made.contains(item.artifact.id))item.artifact.previewPath=made.value(item.artifact.id);}
+  }
   op.advance(OperationState::Stored);if(!save())return op;
   QJsonArray mimes;for(const auto& item:std::as_const(op.items))if(!mimes.contains(item.artifact.mime))mimes.append(item.artifact.mime);
   logging::info(logOperation(),"Artifacts acquired",{{"operationId",op.id},{"items",op.items.size()},{"byteCount",artifactBytes(op)},{"mimeTypes",mimes}});

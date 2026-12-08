@@ -2,7 +2,6 @@
 #include "storage/worker/ProviderExchange.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
-#include <QDateTime>
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -73,7 +72,7 @@ QJsonObject B2Provider::call(const QString& method, const Destination& destinati
     if (method != "testDestination") {
         std::lock_guard lock(sessionsMutex_);
         const auto found = sessions_.constFind(sessionKey);
-        if (found != sessions_.cend() && QDateTime::currentMSecsSinceEpoch() - found->obtainedMs < sessionLifetimeMs) params["session"] = found->value;
+        if (found != sessions_.cend() && found->age.isValid() && !found->age.hasExpired(sessionLifetimeMs)) params["session"] = found->value;
     }
     ++active_;
     struct Release { std::atomic_int& count; ~Release() { --count; } } release{active_};
@@ -99,7 +98,9 @@ QJsonObject B2Provider::call(const QString& method, const Destination& destinati
         if (error || !final["ok"].toBool() || session.isEmpty()) sessions_.remove(sessionKey);
         else if (sentSession != session) {
             if (sessions_.size() >= 32) sessions_.clear();
-            sessions_.insert(sessionKey, {session, QDateTime::currentMSecsSinceEpoch()});
+            Session kept{session, {}};
+            kept.age.start();
+            sessions_.insert(sessionKey, kept);
         }
     }
     if (error) return {};

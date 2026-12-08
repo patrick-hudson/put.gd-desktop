@@ -116,9 +116,14 @@ private slots:
     void laterWorkersReuseTheAuthorizationUntilARequestFails() {
         B2Fixture f;
         f.reset();
-        const auto uploaded = f.upload(f.request());
+        const auto request = f.request();
+        const auto uploaded = f.upload(request);
         QCOMPARE(uploaded.status, QString("uploaded"));
-        QCOMPARE(f.await<StatResult>([&](auto cb) { f.provider.stat(uploaded.receipt, cb); }).status, QString("own"));
+        const auto stat = f.await<StatResult>([&](auto cb) { f.provider.stat(uploaded.receipt, cb); });
+        QCOMPARE(stat.status, QString("own"));
+        // The account token never reaches a name check, receipt or stat that History keeps.
+        for (const auto& kept : {QJsonDocument(request.objectReference).toJson(), QJsonDocument(uploaded.receipt.toJson()).toJson(), QJsonDocument(stat.receipt.toJson()).toJson()})
+            QVERIFY(!kept.contains("account-token"));
         QCOMPARE(f.events("b2_authorize_account").size(), 1);
         QCOMPARE(f.events("b2_list_buckets").size(), 1);
         f.rules({QJsonObject{{"call", "b2_get_file_info"}, {"status", 401}, {"code", "unauthorized"}}});
@@ -127,6 +132,12 @@ private slots:
         QCOMPARE(f.await<StatResult>([&](auto cb) { f.provider.stat(uploaded.receipt, cb); }).status, QString("own"));
         QCOMPARE(f.events("b2_authorize_account").size(), 2);
         QCOMPARE(f.events("b2_list_buckets").size(), 2);
+        const auto tested = f.await<std::pair<QJsonObject, Error>>([&](auto cb) {
+            f.provider.testDestination(f.destination, [](auto, auto ack) { ack({}); }, [cb](QJsonObject value, Error e) { cb({std::move(value), std::move(e)}); });
+        });
+        QVERIFY2(!tested.second, qPrintable(tested.second.message));
+        QVERIFY(!QJsonDocument(tested.first).toJson().contains("account-token"));
+        QCOMPARE(f.events("b2_authorize_account").size(), 3);
         // No secret reaches the oracle's record.
         QVERIFY(!QJsonDocument(f.state()).toJson().contains("putgd-synthetic-b2-application-key"));
     }
