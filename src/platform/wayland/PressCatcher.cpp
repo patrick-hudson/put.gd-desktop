@@ -57,13 +57,18 @@ struct PressCatcher::Impl {
  wp_cursor_shape_manager_v1* shapes=nullptr;wp_cursor_shape_device_v1* shape=nullptr;wp_viewporter* viewporter=nullptr;
 #endif
  Options options;
- // A leave not yet confirmed as the selector taking the pointer.
- bool leavePending=false;
+ // Runs from a leave with no enter after it on any of these surfaces.
+ QTimer handOver;
  wl_seat* seat=nullptr;wl_pointer* pointer=nullptr;wl_keyboard* keyboard=nullptr;
  QHash<uint32_t,OutputEntry*> outputs;QList<Layer*> layers;QSocketNotifier* notifier=nullptr;QSocketNotifier* writeNotifier=nullptr;QTimer retry;
  // placed: at holds a position the compositor reported reliably during this catch.
  Layer* over=nullptr;QPointF at;bool placed=false,down=false,dispatching=false;uint32_t modifiers=0;
- explicit Impl(PressCatcher& owner):q(owner){retry.setSingleShot(true);QObject::connect(&retry,&QTimer::timeout,&q,[this]{open();});open();}
+ explicit Impl(PressCatcher& owner):q(owner){
+  retry.setSingleShot(true);QObject::connect(&retry,&QTimer::timeout,&q,[this]{open();});
+  handOver.setSingleShot(true);handOver.setInterval(handOverMs);
+  QObject::connect(&handOver,&QTimer::timeout,&q,[this]{if(!over&&!down&&!layers.isEmpty()){clearLayers();flush();}});
+  open();
+ }
  ~Impl(){reset();}
  void open(){
   if(display)return;
@@ -111,7 +116,7 @@ struct PressCatcher::Impl {
 #else
   if(wanted.crosshair)return false;
 #endif
-  options=wanted;leavePending=false;
+  options=wanted;handOver.stop();
   over=nullptr;placed=false;down=false;
   for(const auto& area:areas)for(auto* output:std::as_const(outputs))if(output->name==area.output){
    auto* entry=new Layer{this,wl_compositor_create_surface(compositor),nullptr,nullptr,area.logical};
@@ -132,7 +137,7 @@ struct PressCatcher::Impl {
    if(layer->viewport)wp_viewport_destroy(layer->viewport);
 #endif
    if(layer->layer)zwlr_layer_surface_v1_destroy(layer->layer);if(layer->surface)wl_surface_destroy(layer->surface);if(layer->buffer)wl_buffer_destroy(layer->buffer);delete layer;}
-  layers.clear();over=nullptr;placed=false;down=false;leavePending=false;
+  layers.clear();over=nullptr;placed=false;down=false;handOver.stop();
  }
  // From inside a listener the objects being dispatched must outlive it.
  void finishLater(){QTimer::singleShot(0,&q,[this]{clearLayers();flush();});}
@@ -158,6 +163,7 @@ struct PressCatcher::Impl {
  static void entered(void* data,wl_pointer*,uint32_t serial,wl_surface* surface,wl_fixed_t x,wl_fixed_t y){
   auto& self=*static_cast<Impl*>(data);if(!surface)return;
   for(auto* layer:std::as_const(self.layers))if(layer->surface==surface)self.over=layer;
+  if(self.over)self.handOver.stop();
 #ifdef PUTGD_CATCHER_CURSOR_SHAPE
   // The selector's crosshair, until the selector itself is under the pointer.
   if(self.over&&self.options.crosshair&&self.shape)wp_cursor_shape_device_v1_set_shape(self.shape,serial,WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CROSSHAIR);
@@ -176,17 +182,11 @@ struct PressCatcher::Impl {
  static void left(void* data,wl_pointer*,uint32_t,wl_surface*){
   auto& self=*static_cast<Impl*>(data);if(self.down)return;
   self.over=nullptr;
-  if(!self.options.handOver||self.leavePending||self.layers.isEmpty())return;
+  if(!self.options.handOver||self.layers.isEmpty())return;
   // Crossing outputs is a leave followed by an enter on another of these
   // surfaces, within a frame; with no enter for longer, another surface (the
-  // selector, mapped above) has the pointer.
-  self.leavePending=true;
-  QTimer::singleShot(handOverMs,&self.q,[&self]{
-   if(!self.leavePending)return;
-   self.leavePending=false;
-   if(self.over||self.down||self.layers.isEmpty())return;
-   self.clearLayers();self.flush();
-  });
+  // selector, mapped above) has the pointer. Each leave starts the wait anew.
+  self.handOver.start();
  }
  static void moved(void* data,wl_pointer*,uint32_t,wl_fixed_t x,wl_fixed_t y){auto& self=*static_cast<Impl*>(data);self.place(x,y);if(self.over)self.placed=true;if(self.down)emit self.q.pointer(PressCatcher::Move,self.at);}
  static void clicked(void* data,wl_pointer*,uint32_t,uint32_t,uint32_t button,uint32_t state){
