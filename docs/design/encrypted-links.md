@@ -596,9 +596,13 @@ When the link isn't safe, put.gd gives out no link:
   carries a link. The upload still counts as uploaded.
 - An encrypted item's key is forgotten at once, as **Forget key** does. The item's error is
   `page_link_insecure` ([failure codes](../user/errors.md#encrypted-links)), which the tray
-  notification shows. History's row says "Uploaded · Link not given out (plain http)". An album
-  gets the same error and the same row text; it has no key to forget.
-- The receipt stays whole, so **Delete from destination** and its Retry work as for any upload.
+  notification shows. History's row says "Uploaded · Link not given out (plain http)". An
+  encrypted album is an encrypted item: it loses its key and gets the same message. A plain album
+  gets the same error and the same row text, its message says "album", and it has no key to
+  forget, so its page still opens for anyone who has its address.
+- The receipt stays whole, so **Delete from destination** and its Retry work as they do for any
+  upload on that destination, with the same limits: a destination that can't delete safely offers
+  no Delete, and a split upload's data file that can't be deleted safely stays.
   The address isn't secret once the key is gone. Nothing presents it as a link.
 
 The key is the secret, so no record may pair it with an address that isn't safe:
@@ -607,7 +611,8 @@ The key is the secret, so no record may pair it with an address that isn't safe:
   that reconciles an earlier upload as its own, and a name collision that turns out to be its
   own. A split upload's data file is checked on the same three paths. When the data file's
   link isn't safe, the key is forgotten before the data file's receipt is written. The page is
-  still sent, so the item settles as uploaded and Delete removes both files.
+  still sent, so the item settles as uploaded, and Delete covers the page and its data file as for
+  any split upload.
 - `HistoryStore::persistOperation` forgets the key of any encrypted item whose page or data
   address isn't safe, on every write by any writer. A checkpoint rewrites that item's History
   record even when the checkpoint didn't name it as changed.
