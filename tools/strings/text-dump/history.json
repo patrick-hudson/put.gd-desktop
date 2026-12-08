@@ -1,0 +1,51 @@
+{
+ "version": 1,
+ "ids": {
+  "history.activity_strip.in_progress": "In progress",
+  "history.other_uploads.go_to": "Go to",
+  "history.other_uploads.picker_name": "Other uploads go to",
+  "history.other_uploads.title": "Other uploads"
+ },
+ "sources": [
+  {
+   "file": "src/ui/ActivityStrip.cpp",
+   "text": "In progress",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.activity_strip.in_progress",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/OtherUploadsCard.cpp",
+   "text": "Go to",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.other_uploads.go_to",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/OtherUploadsCard.cpp",
+   "text": "Other uploads",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.other_uploads.title",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/OtherUploadsCard.cpp",
+   "text": "Other uploads go to",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.other_uploads.picker_name",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/OtherUploadsCard.cpp",
+   "text": "Other uploads go to",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.other_uploads.picker_name",
+   "qt": {}
+  }
+ ]
+}

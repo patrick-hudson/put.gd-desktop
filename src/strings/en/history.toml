@@ -1,2 +1,159 @@
 # history: The History window: src/ui/History*, OtherUploadsCard, ActivityStrip.
 # Every id here starts with history. The entry format is in tools/strings/generate.py.
+
+# Lists in history sentences, in put.gd's English list style: "A and B", "A, B and C".
+
+[history.list.and_pair]
+text = "%{first} and %{last}"
+params = {first = "string", last = "string"}
+context = "The last two items of a list joined with and; first may already hold earlier items."
+
+[history.list.or_pair]
+text = "%{first} or %{last}"
+params = {first = "string", last = "string"}
+context = "The last two items of a list joined with or; first may already hold earlier items."
+
+[history.list.more]
+text = "%{list}, %{next}"
+params = {list = "string", next = "string"}
+context = "Adds one item to a list of three or more, before the and or or of the last."
+
+# A drag out of History that left some selected files out (src/ui/HistoryDrag.cpp).
+
+[history.drag.left_out_files]
+one = "Left out 1 selected file from the file drag."
+other = "Left out %{count} selected files from the file drag."
+count = "count"
+params = {count = "int"}
+context = "First sentence of the notice after a file drag left out selected rows."
+
+[history.drag.left_out_links]
+one = "Left out 1 selected file from the link drag."
+other = "Left out %{count} selected files from the link drag."
+count = "count"
+params = {count = "int"}
+context = "First sentence of the notice after a link drag left out selected rows."
+
+[history.drag.it_local_copy]
+text = "It has a local copy."
+context = "Reason sentence when the one left-out file and the one reason: it have only a local copy, so a link drag left them out."
+
+[history.drag.they_local_copy]
+text = "They have a local copy."
+context = "Reason sentence when every left-out file shares this one reason: they have only a local copy, so a link drag left them out."
+
+[history.drag.count_local_copy]
+one = "1 has a local copy."
+other = "%{count} have a local copy."
+count = "count"
+params = {count = "int"}
+context = "Reason sentence when left-out files have different reasons: count of them have only a local copy, so a link drag left them out."
+
+[history.drag.it_link_only]
+text = "It has only a link."
+context = "Reason sentence when the one left-out file and the one reason: it have only a link, so a file drag left them out."
+
+[history.drag.they_link_only]
+text = "They have only a link."
+context = "Reason sentence when every left-out file shares this one reason: they have only a link, so a file drag left them out."
+
+[history.drag.count_link_only]
+one = "1 has only a link."
+other = "%{count} have only a link."
+count = "count"
+params = {count = "int"}
+context = "Reason sentence when left-out files have different reasons: count of them have only a link, so a file drag left them out."
+
+[history.drag.it_nothing]
+text = "It has no local copy or live link."
+context = "Reason sentence when the one left-out file and the one reason: it have neither, so no drag can carry them."
+
+[history.drag.they_nothing]
+text = "They have no local copy or live link."
+context = "Reason sentence when every left-out file shares this one reason: they have neither, so no drag can carry them."
+
+[history.drag.count_nothing]
+one = "1 has no local copy or live link."
+other = "%{count} have no local copy or live link."
+count = "count"
+params = {count = "int"}
+context = "Reason sentence when left-out files have different reasons: count of them have neither, so no drag can carry them."
+
+# Destinations → <name> → Other uploads (src/ui/OtherUploadsCard.cpp). host is the destination that takes only some types.
+
+[history.other_uploads.none]
+text = "Don't upload"
+context = "Choice in the Go to box: files the destination doesn't take aren't uploaded."
+
+[history.other_uploads.add_choice]
+text = "Add destination…"
+context = "Choice in the Go to box: opens Destinations to add one."
+
+[history.other_uploads.takes_images]
+text = "%{host} takes images only."
+params = {host = "string"}
+context = "The card's first sentence when the destination takes every image type put.gd knows."
+
+[history.other_uploads.takes_types]
+text = "%{host} takes %{types} files only."
+params = {host = "string", types = "string"}
+context = "The card's first sentence: the types the destination takes, as a phrase (\"PNG, JPEG and GIF\")."
+
+[history.other_uploads.unlinked]
+text = "An upload holding anything else, or copied text, doesn't start. Encrypted links and albums don't upload either."
+context = "Sentences after the first while no destination is chosen for other uploads."
+
+[history.other_uploads.goes_to]
+text = "Copied text and files %{host} doesn't take go to %{label} without asking."
+params = {host = "string", label = "string"}
+context = "Sentence when other uploads go to another destination, label."
+
+[history.other_uploads.goes_to_such_as]
+text = "Copied text and files %{host} doesn't take, such as %{examples}, go to %{label} without asking."
+params = {host = "string", examples = "string", label = "string"}
+context = "Sentence when other uploads go to another destination; examples is an or-list of history.other_uploads.example_* (\"WebP or video recordings\")."
+
+[history.other_uploads.example_webp]
+text = "WebP"
+context = "An example of what the destination refuses, in history.other_uploads.goes_to_such_as."
+
+[history.other_uploads.example_video]
+text = "video recordings"
+context = "An example of what the destination refuses, in history.other_uploads.goes_to_such_as."
+
+[history.other_uploads.also_both]
+text = "So do encrypted links and albums."
+context = "Sentence: the other destination also takes encrypted links and albums."
+
+[history.other_uploads.also_neither]
+text = "Encrypted links and albums don't upload."
+context = "Sentence: the other destination takes neither encrypted links nor albums."
+
+[history.other_uploads.also_encrypted]
+text = "So do encrypted links, but not albums."
+context = "Sentence: the other destination takes encrypted links but not albums."
+
+[history.other_uploads.also_albums]
+text = "So do albums, but not encrypted links."
+context = "Sentence: the other destination takes albums but not encrypted links."
+
+[history.other_uploads.limits]
+text = "Limits on %{label} still apply, and images too large for %{host} aren't sent elsewhere."
+params = {label = "string", host = "string"}
+context = "Last sentence when other uploads go to another destination."
+
+[history.activity_strip.in_progress]
+text = "In progress"
+context = "User text from src/ui/ActivityStrip.cpp."
+
+[history.other_uploads.go_to]
+text = "Go to"
+context = "User text from src/ui/OtherUploadsCard.cpp."
+
+[history.other_uploads.picker_name]
+text = "Other uploads go to"
+context = "User text from src/ui/OtherUploadsCard.cpp."
+
+[history.other_uploads.title]
+text = "Other uploads"
+context = "User text from src/ui/OtherUploadsCard.cpp."

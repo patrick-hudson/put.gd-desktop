@@ -1,4 +1,5 @@
 #include "HistoryDrag.h"
+#include "putgd/strings/history.h"
 #include "RoundedBox.h"
 #include "Theme.h"
 #include "Ui.h"
@@ -146,13 +147,15 @@ QString leftOutNotice(const Payload& p){
  if(!p.leftOut)return {};
  // Short sentences (docs/design/voice.md): how many and from which drag, then each reason. No advice:
  // a file inside a grouped row comes back with the same row, so "drag it on its own" may not be true.
+ namespace said=strings::history::drag;
  const int reasons=(p.leftOutLocalCopy>0)+(p.leftOutLinkOnly>0)+(p.leftOutNothing>0);const bool one=p.leftOut==1;
- const auto subject=[&](int n){return reasons==1?QString(one?"It has":"They have"):QString("%1 %2").arg(n).arg(n==1?"has":"have");};
- const auto drag=p.kind==Payload::Kind::Links?QString("the link drag"):QString("the file drag");
- QStringList sentences{one?QString("Left out 1 selected file from %1.").arg(drag):QString("Left out %1 selected files from %2.").arg(p.leftOut).arg(drag)};
- if(p.leftOutLocalCopy)sentences.append(subject(p.leftOutLocalCopy)+" a local copy.");
- if(p.leftOutLinkOnly)sentences.append(subject(p.leftOutLinkOnly)+" only a link.");
- if(p.leftOutNothing)sentences.append(subject(p.leftOutNothing)+" no local copy or live link.");
+ // One reason: "It has"/"They have" for every file left out; several: each with its count.
+ using Plain=QString(*)();using Counted=QString(*)(qint64);
+ const auto reason=[&](int n,Plain it,Plain they,Counted counted){return reasons==1?(one?it():they()):counted(n);};
+ QStringList sentences{p.kind==Payload::Kind::Links?said::left_out_links(p.leftOut):said::left_out_files(p.leftOut)};
+ if(p.leftOutLocalCopy)sentences.append(reason(p.leftOutLocalCopy,&said::it_local_copy,&said::they_local_copy,&said::count_local_copy));
+ if(p.leftOutLinkOnly)sentences.append(reason(p.leftOutLinkOnly,&said::it_link_only,&said::they_link_only,&said::count_link_only));
+ if(p.leftOutNothing)sentences.append(reason(p.leftOutNothing,&said::it_nothing,&said::they_nothing,&said::count_nothing));
  return sentences.join(' ');
 }
 QPixmap pixmap(const Payload& payload,const QImage& thumbnail,qreal dpr){
