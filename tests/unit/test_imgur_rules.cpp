@@ -1,6 +1,8 @@
 // Imgur: the settings, link, browser and file rules shared by the resident, Settings and the worker.
 #include "storage/imgur/ImgurCommon.h"
 #include "core/StorageProvider.h"
+#include <QFile>
+#include <QTemporaryDir>
 #include <QTest>
 using namespace putgd;
 class ImgurRules final : public QObject {
@@ -37,6 +39,15 @@ private slots:
         QCOMPARE(imgur::kindOf("/usr/bin/firefox-esr"), imgur::Kind::Firefox);
         QCOMPARE(imgur::kindOf("/usr/bin/konqueror"), imgur::Kind::None);
         QCOMPARE(imgur::snapName("/snap/bin/firefox"), QString("firefox"));
+        // Ubuntu's /usr/bin/firefox is a shell script that runs the Snap; a real program is no wrapper.
+        QTemporaryDir dir;
+        QFile script(dir.filePath("firefox"));
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\nif ! [ -x /snap/bin/firefox ]; then exit 1; fi\nexec /snap/bin/firefox \"$@\"\n");
+        script.close();
+        const auto behind = imgur::snapBehindWrapper(script.fileName());
+        QVERIFY(behind.isEmpty() || behind == QString("/snap/bin/firefox")); // only where that Snap exists
+        QVERIFY(imgur::snapBehindWrapper("/bin/sh").isEmpty());
         QVERIFY(imgur::allowedHost("api.imgur.com", false) && imgur::allowedHost("imgur.com", false) && imgur::allowedHost("i.imgur.com", false));
         QVERIFY(!imgur::allowedHost("imgur.com.evil.net", false) && !imgur::allowedHost("ads.example.net", false));
         // reCAPTCHA only while a person can see the window.

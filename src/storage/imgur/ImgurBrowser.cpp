@@ -470,8 +470,10 @@ QList<Browser> detect(const QProcessEnvironment& env) {
     QList<Browser> found;
     QStringList seen;
     for (const auto& candidate : browserNames()) {
-        const auto path = host::findProgram(candidate.name, env);
+        auto path = host::findProgram(candidate.name, env);
         if (path.isEmpty()) continue;
+        // A wrapper script that runs a Snap: the Snap is started directly, with its own folders.
+        if (const auto snap = snapBehindWrapper(path); !snap.isEmpty()) path = snap;
         const auto resolved = QFileInfo(path).canonicalFilePath();
         // A Flatpak export (flatpak run …) can't pass the automation channel through its sandbox.
         if (resolved.contains("/flatpak/")) continue;
@@ -485,9 +487,11 @@ Browser choose(const QJsonObject& settings, const QProcessEnvironment& env, Erro
     const auto explicitPath = settings.value("browserPath").toString();
     const auto wanted = settings.value("browser").toString("auto");
     if (!explicitPath.isEmpty()) {
-        const QFileInfo info(explicitPath);
+        const auto wrapped = snapBehindWrapper(explicitPath);
+        const QString chosen = wrapped.isEmpty() ? explicitPath : wrapped;
+        const QFileInfo info(chosen);
         if (!info.isFile() || !info.isExecutable()) { error = {"imgur_browser_missing", "The browser set for Imgur uploads isn't there any more. Choose another in Settings → Destinations → Imgur.", {}}; return {}; }
-        Browser b{info.fileName(), explicitPath, snapName(explicitPath), kindOf(explicitPath)};
+        Browser b{info.fileName(), chosen, snapName(chosen), kindOf(chosen)};
         if (b.kind == Kind::None && wanted != "auto") b.kind = wanted == "firefox" ? Kind::Firefox : Kind::Chromium;
         if (b.kind == Kind::None) { error = {"imgur_browser_missing", "put.gd can't tell which kind of browser the program set for Imgur uploads is. Choose Chromium or Firefox in Settings → Destinations → Imgur.", {}}; return {}; }
         return b;

@@ -49,6 +49,8 @@ const QList<Candidate>& browserNames();
 Kind kindOf(const QString& executable);
 // The snap an executable runs (/snap/bin/firefox → "firefox"), or empty.
 QString snapName(const QString& executable);
+// The /snap/bin program a distribution's shell wrapper runs (Ubuntu's /usr/bin/firefox), or empty.
+QString snapBehindWrapper(const QString& executable);
 
 // The hosts the page may load anything from; everything else (ads, trackers) is refused. With
 // reCAPTCHA's only while a person can see the window.
