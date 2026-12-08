@@ -59,6 +59,9 @@ public:
  // #2179: focus "passphrase" (the page composer's locked-passphrase reason) focuses Unlock passphrase, else the
  // passphrase field, rather than Test upload and link.
  bool showEncryptedLinks(const QString& profileId,const QString& focus={});
+ // "Choose what happens" (image-only council 2026-12-08): the selected destination's Other uploads card with its
+ // "Go to" box focused. False when that destination isn't the one shown; without the card, the page as it opens.
+ bool showOtherUploads(const QString& profileId);
  QWidget* destinationsPage()const{return destinationPage_;}
  void clearCredentialInputs();
  void retryProtonBrowser();
@@ -281,7 +284,7 @@ private:
  void cancelDropboxSignIn();
  void revokeDropboxBeforeRemoving(const QString& profileId);
  bool dropboxSetupFinished(const QJsonObject& job,const QJsonObject& data,const Error& error,bool currentTest);
- class EncryptedLinksPanel* encryptPanel_=nullptr;QWidget* encryptSection_=nullptr;void loadEncryptPanel(bool edited);QString revealEncryptFor_,revealEncryptFocus_;void revealEncryptedLinks();std::function<void(Error,QJsonObject)> encryptTestReply_;QString encryptTestFor_;QHash<QString,QJsonObject> testOutcomes_;QString sftpInspected_;void inspectSftp();QString sftpInspectKey()const;
+ class EncryptedLinksPanel* encryptPanel_=nullptr;QWidget* encryptSection_=nullptr;void loadEncryptPanel(bool edited);QString revealEncryptFor_,revealEncryptFocus_;void revealEncryptedLinks();QString revealOtherUploadsFor_;void revealOtherUploads();std::function<void(Error,QJsonObject)> encryptTestReply_;QString encryptTestFor_;QHash<QString,QJsonObject> testOutcomes_;QString sftpInspected_;void inspectSftp();QString sftpInspectKey()const;
  // #1871: a Clear about to start; its setup job record carries the mark from then on.
  bool sftpClearPending_=false;
  QVector<QHash<QString,CredentialInputs>> credentialDrafts_;

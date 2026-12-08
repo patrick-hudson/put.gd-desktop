@@ -67,6 +67,8 @@ signals:void viewStateChanged();void activityChanged();
  // Open destination settings for a file whose destination's credentials aren't loaded.
  void destinationSettingsRequested(const QString& profileId);
  void captureSettingsRequested();void localCopySettingsRequested();
+ // "Choose what happens" on a request a destination rule stopped: Destinations → that destination, Other uploads focused.
+ void otherUploadsRequested(const QString& profileId);
  // Edit & upload from another source: "clipboard", or "file" with a path.
  void editRequested(const QString& source,const QString& path,bool captureStyle=false);void chooseImageRequested();
  // #2179 Share as one page. History asked the resident (page.addToDraft) and some items went in: the
@@ -115,7 +117,7 @@ private:
  bool compact()const{return compact_;}void setDetailsOpen(bool);void openSelectedDetails();
  void inspectSelectedDeletion();void deletionAction(const QString&);QJsonObject selectedDeletion_;QHash<QString,QString> deletionNames_;QLabel* deletionStatus_=nullptr;QPushButton *deletionRetry_=nullptr,*deletionCancel_=nullptr,*deletionForget_=nullptr;void forgetSelectedDeletion();
  void updateHeading();bool previewRetry_=false;Ui::ElidedLabel* heading_=nullptr;
- UiSession& session_;HistoryModel* model_=nullptr;QListView*table_=nullptr;QSplitter* split_=nullptr;QScrollArea* inspectorScroll_=nullptr;QStackedWidget*list_=nullptr;QLabel *status_=nullptr,*count_=nullptr,*preview_=nullptr,*empty_=nullptr,*title_=nullptr,*outcome_=nullptr,*activeLabel_=nullptr;QPlainTextEdit *details_=nullptr;QWidget*summary_=nullptr;QLabel*capabilityHint_=nullptr;QPushButton*changeLocalCopies_=nullptr;QLineEdit*link_=nullptr;QLabel* linkExpiry_=nullptr;QLabel* browserFeedback_=nullptr;QWidget* previousLink_=nullptr;QLineEdit* previousUrl_=nullptr;QComboBox*items_=nullptr;QProgressBar*progress_=nullptr;QWidget* activeBanner_=nullptr;QToolButton *grid_=nullptr;QCheckBox*showCancelled_=nullptr;QPushButton *copy_=nullptr,*open_=nullptr,*share_=nullptr,*revoke_=nullptr,*inspectLink_=nullptr,*retry_=nullptr,*cancel_=nullptr,*copyImage_=nullptr,*saveAs_=nullptr,*editAgain_=nullptr,*saveDiagnostics_=nullptr;
+ UiSession& session_;HistoryModel* model_=nullptr;QListView*table_=nullptr;QSplitter* split_=nullptr;QScrollArea* inspectorScroll_=nullptr;QStackedWidget*list_=nullptr;QLabel *status_=nullptr,*count_=nullptr,*preview_=nullptr,*empty_=nullptr,*title_=nullptr,*outcome_=nullptr,*activeLabel_=nullptr;QPlainTextEdit *details_=nullptr;QWidget*summary_=nullptr;QLabel*capabilityHint_=nullptr;QPushButton*changeLocalCopies_=nullptr;QPushButton*chooseOtherUploads_=nullptr;QLineEdit*link_=nullptr;QLabel* linkExpiry_=nullptr;QLabel* browserFeedback_=nullptr;QWidget* previousLink_=nullptr;QLineEdit* previousUrl_=nullptr;QComboBox*items_=nullptr;QProgressBar*progress_=nullptr;QWidget* activeBanner_=nullptr;QToolButton *grid_=nullptr;QCheckBox*showCancelled_=nullptr;QPushButton *copy_=nullptr,*open_=nullptr,*share_=nullptr,*revoke_=nullptr,*inspectLink_=nullptr,*retry_=nullptr,*cancel_=nullptr,*copyImage_=nullptr,*saveAs_=nullptr,*editAgain_=nullptr,*saveDiagnostics_=nullptr;
  QString unlockLinkItemId_,unlockLinkFormat_;
  // Copy text and Show QR code (#1428), beside Edit again and Copy link.
  QPushButton *copyText_=nullptr,*showQr_=nullptr;QPointer<QrCodeWindow> qrWindow_;QTimer* textPoll_=nullptr;QString textOperation_;

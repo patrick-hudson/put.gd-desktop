@@ -332,6 +332,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  connect(changeOutput,&QAction::triggered,this,[this]{navigate("settings");settings_->showCaptureSettings();});
  connect(history_,&HistoryWindow::captureSettingsRequested,changeOutput,&QAction::trigger);
  connect(history_,&HistoryWindow::localCopySettingsRequested,this,&MainWindow::showLocalCopySettings);
+ connect(history_,&HistoryWindow::otherUploadsRequested,this,[this](const QString& id){showDestination(id);settings_->showOtherUploads(id);});
  // History's Open error log, and its Open destination settings for a file's destination (#1753).
  connect(history_,&HistoryWindow::errorLogRequested,this,&MainWindow::showErrorLog);
  connect(history_,&HistoryWindow::destinationSettingsRequested,this,&MainWindow::showDestination);

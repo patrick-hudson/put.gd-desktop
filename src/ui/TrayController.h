@@ -43,6 +43,16 @@ public:
  void showSettings();
  void showHistory();
  void notifyFailure(const Error&);
+ // A destination rule's refusal (isRuleRefusal): "Upload didn't start", normal urgency, no diagnostics
+ // and no failure badge; "Choose what happens" when Other uploads can fix it (image-only council 2026-12-08).
+ void notifyRefusal(const Error&);
+ static QString refusalTitle() { return QStringLiteral("Upload didn't start"); }
+ static QString chooseOtherUploadsLabel() { return QStringLiteral("Choose what happens"); }
+ static constexpr const char* refusalCode = "upload_refused";
+ static constexpr const char* chooseOtherUploadsKey = "choose-other-uploads";
+ // Opens Destinations → that destination with its Other uploads "Go to" box focused, or Destinations
+ // when it is gone. Never uploads or replays anything.
+ void chooseOtherUploads(const QString& profileId);
  // Completion toast text: the operation's own error when it failed before any
  // item; for a failed or partial upload, the failure in plain words, whether a
  // local copy was kept and what was copied (#152).
@@ -149,14 +159,15 @@ private:
  // The Show in folder button: a refusal is logged and said, never silent.
  void showSavedPackage(const QString& path);
  // `code` names the notification in the log, which records each one (#250).
- void notifyMessage(const QString& code, const QString& title, const QString& message, bool warning, const QUrl& link = {}, const QString& diagnosticsOperation = {}, const QString& revealPath = {}, const QString& diagnosticsLabel = {});
+ // chooseProfile: a "Choose what happens" button (and click) that opens that destination's Other uploads.
+ void notifyMessage(const QString& code, const QString& title, const QString& message, bool warning, const QUrl& link = {}, const QString& diagnosticsOperation = {}, const QString& revealPath = {}, const QString& diagnosticsLabel = {}, const QString& chooseProfile = {});
  quint64 notifications_ = 0;
  // A scroll capture reads the screen for seconds, and a notice of put.gd's own
  // on it ends up in the picture (#1376; seen on Plasma and GNOME). When one is
  // prepared, the notices put.gd has open are closed and the capture is held a
  // moment while they go; notices that come up while it runs are kept back
  // and shown when it has ended. Other applications' notices are not put.gd's to close.
- struct HeldNotice { QString code, title, message; bool warning = false; QUrl link; QString diagnosticsOperation, revealPath, diagnosticsLabel; };
+ struct HeldNotice { QString code, title, message; bool warning = false; QUrl link; QString diagnosticsOperation, revealPath, diagnosticsLabel, chooseProfile; };
  QList<HeldNotice> heldNotices_;
  QList<QStringList> heldFileManagerNotices_;
  QStringList heldSensitivePrompts_; // #1829: prompts announced while a scrolling capture holds notices

@@ -2005,7 +2005,7 @@ bool SettingsWindow::eventFilter(QObject* watched,QEvent* event){
  // A destination opened before its page was on screen scrolls to its Endpoint problem now (#1676).
  if(watched==destinationPage_&&event->type()==QEvent::Show&&!loading_)showS3SettingsProblems();
  // #2118: Encrypted links asked for before the page was on screen is scrolled to now, once laid out.
- if(watched==destinationPage_&&event->type()==QEvent::Show)revealEncryptedLinks();
+ if(watched==destinationPage_&&event->type()==QEvent::Show){revealEncryptedLinks();revealOtherUploads();}
  if(watched==destinationPage_&&event->type()==QEvent::Hide)s3_["endpoint"]->setProperty("revealedFor",{});
  if(revealUpdates_&&(event->type()==QEvent::Move||event->type()==QEvent::Resize)&&watched==updatesCard_)revealUpdates();
  if(event->type()==QEvent::Hide&&watched==generalPage_&&!event->spontaneous())revealUpdates_=false;
@@ -3718,6 +3718,24 @@ void SettingsWindow::revealEncryptedLinks(){
   for(auto* parent=section->parentWidget();parent;parent=parent->parentWidget())if(auto* scroll=qobject_cast<QScrollArea*>(parent)){if(auto* layout=scroll->widget()->layout())layout->activate();scroll->ensureWidgetVisible(section,24,24);scroll->ensureWidgetVisible(target,24,24);break;}
   target->setFocus(Qt::TabFocusReason);target->setAttribute(Qt::WA_KeyboardFocusChange);target->window()->setAttribute(Qt::WA_KeyboardFocusChange);target->update();
   revealEncryptFor_.clear();revealEncryptFocus_.clear();
+ });
+}
+bool SettingsWindow::showOtherUploads(const QString& profileId){
+ if(profileId.isEmpty()||profileIndex_<0||profileId_->text()!=profileId)return false;
+ // Kept until the card is on screen, as the Encrypted links card is.
+ revealOtherUploadsFor_=profileId;revealOtherUploads();return true;
+}
+void SettingsWindow::revealOtherUploads(){
+ if(revealOtherUploadsFor_.isEmpty())return;
+ QTimer::singleShot(0,this,[this]{
+  if(revealOtherUploadsFor_.isEmpty()||profileId_->text()!=revealOtherUploadsFor_){revealOtherUploadsFor_.clear();return;}
+  // The card's "Go to" box (OtherUploadsCard); a destination without the card opens as Destinations opens it.
+  auto* section=findControl<QWidget*>("otherUploadsSection");auto* box=findControl<QWidget*>("otherUploads");
+  if(!section||!box){revealOtherUploadsFor_.clear();return;}
+  if(!box->isVisible())return;
+  for(auto* parent=section->parentWidget();parent;parent=parent->parentWidget())if(auto* scroll=qobject_cast<QScrollArea*>(parent)){if(auto* layout=scroll->widget()->layout())layout->activate();scroll->ensureWidgetVisible(section,24,24);scroll->ensureWidgetVisible(box,24,24);break;}
+  box->setFocus(Qt::TabFocusReason);box->setAttribute(Qt::WA_KeyboardFocusChange);box->window()->setAttribute(Qt::WA_KeyboardFocusChange);box->update();
+  revealOtherUploadsFor_.clear();
  });
 }
 void SettingsWindow::showUpdates(){

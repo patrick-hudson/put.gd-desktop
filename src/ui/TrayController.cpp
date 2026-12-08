@@ -272,7 +272,7 @@ TrayController::TrayController(OperationService& operations,
   for(const auto& managers:std::exchange(heldFileManagerNotices_,{}))notifyFileManagerMenu(managers);
   // A prompt announced during the capture, if it still waits (#1829).
   for(const auto& id:std::exchange(heldSensitivePrompts_,{}))if(operations_.sensitivePromptWaiting(id))announceSensitivePrompt(id);
-  for(const auto& n:std::exchange(heldNotices_,{}))notifyMessage(n.code,n.title,n.message,n.warning,n.link,n.diagnosticsOperation,n.revealPath,n.diagnosticsLabel);
+  for(const auto& n:std::exchange(heldNotices_,{}))notifyMessage(n.code,n.title,n.message,n.warning,n.link,n.diagnosticsOperation,n.revealPath,n.diagnosticsLabel,n.chooseProfile);
  },Qt::QueuedConnection);
  // A recording that ended itself on its byte budget says why (#225).
  connect(&operations_.recording(),&RecordingService::budgetStopped,this,[this](const QString&,const QJsonObject& stop) {
@@ -298,6 +298,7 @@ TrayController::TrayController(OperationService& operations,
    else if(key=="show-in-folder")showSavedPackage(value);
    else if(key.startsWith("restart-file-manager-"))restartFileManager(value);
    else if(key=="show-sensitive")operations_.raiseSensitivePrompt(value,token);
+   else if(key==chooseOtherUploadsKey){activationToken_=token;const auto clear=qScopeGuard([this]{activationToken_.clear();});chooseOtherUploads(value);}
   });
   connect(native_.get(), &NativeTray::menuAboutToShow,this,&TrayController::refreshMenu);
   connect(native_.get(), &NativeTray::availabilityResolved, this, &TrayController::availabilityResolved);
@@ -400,6 +401,13 @@ TrayController::TrayController(OperationService& operations,
    if (!guard || error) return;
    for(const auto& value:operation["items"].toArray()){const auto item=value.toObject();if(item["uploadStatus"]=="uploaded")guard->failedItems_.remove(item["artifact"].toObject()["id"].toString());}if(guard->failedItems_.isEmpty()&&guard->attentionLabel_=="Failed uploads")guard->errorPending_=false;
    const auto state = operation["state"].toString();
+   // A destination rule stopped it before anything was stored: not a failure (image-only council 2026-12-08).
+   if(refusedByRule(operation)){
+    guard->refreshActivity();
+    const auto error=operation["error"].toObject();
+    guard->notifyRefusal({error["code"].toString(),error["message"].toString(),error["details"].toObject()});
+    return;
+   }
    bool failed=meaningfulError(operation["error"].toObject())||state=="failed"||state=="partial"||state=="interrupted";
    for(const auto& value:operation["items"].toArray()) {
     const auto item=value.toObject();
@@ -463,6 +471,7 @@ QString TrayController::diagnosticsActionText(const QJsonObject& operation) {
  return QStringList{"region","window","desktop","edit"}.contains(action)?QString("Save diagnostics for this capture"):action=="record"?QString("Save diagnostics for this recording"):QString("Save diagnostics for this operation");
 }
 QString TrayController::completionTitle(const QJsonObject& operation) {
+ if(refusedByRule(operation))return refusalTitle();
  const auto items=operation["items"].toArray();bool localOnly=!items.isEmpty(),problem=operation["state"]!="completed"||meaningfulError(operation["error"].toObject()),localFailed=false;
  for(const auto& value:items){const auto item=value.toObject();const auto local=item["local"].toObject();localOnly&=item["uploadStatus"]=="local_only";localFailed|=local["status"]=="failed"||meaningfulError(local["error"].toObject());problem|=item["uploadStatus"]=="failed"||meaningfulError(item["error"].toObject())||localFailed;}
  // #2079: an encrypted link copied says so in the title, as the design words it.
@@ -765,6 +774,8 @@ void TrayController::refreshActivity() {
  iconColor_=color;iconPercent_=percent;iconRecording_=recording;iconGlyph_=glyph;iconDone_=done;activityText_=text;activityTitle_=tooltipTitle;
 }
 void TrayController::latchFailure(const Error& error,const QJsonObject& operation) {
+ // A destination rule's refusal is not a failure: no badge, nothing under Failed uploads.
+ if(isRuleRefusal(error)||refusedByRule(operation))return;
  auto cause=error;bool uploadFailed=false,localFailed=error.code=="archive_failed";
  for(const auto& value:operation["items"].toArray()){const auto item=value.toObject();const auto itemError=item["error"].toObject(),local=item["local"].toObject();uploadFailed|=item["uploadStatus"]!="uploaded"&&(item["uploadStatus"]=="failed"||meaningfulError(itemError)||operation["state"]=="interrupted")&&!operation["destination"].toObject()["providerId"].toString().isEmpty();localFailed|=local["status"]=="failed"||meaningfulError(local["error"].toObject());if(!cause&&meaningfulError(itemError))cause={itemError["code"].toString(),itemError["message"].toString(),itemError["details"].toObject()};}
  attentionOperation_=operation["id"].toString();attentionLabel_="Action failed";attentionView_="history";
@@ -974,10 +985,10 @@ int TrayController::closeOwnNotifications(std::function<void()> gone) {
  return 0;
 #endif
 }
-void TrayController::notifyMessage(const QString& code, const QString& title, const QString& message, bool warning,const QUrl& link,const QString& diagnosticsOperation,const QString& revealPath,const QString& diagnosticsLabel) {
+void TrayController::notifyMessage(const QString& code, const QString& title, const QString& message, bool warning,const QUrl& link,const QString& diagnosticsOperation,const QString& revealPath,const QString& diagnosticsLabel,const QString& chooseProfile) {
  Q_UNUSED(link);Q_UNUSED(diagnosticsOperation);Q_UNUSED(revealPath);Q_UNUSED(diagnosticsLabel);
  if(holdNotices_&&operations_.scroll().active()){
-  if(heldNotices_.size()<32)heldNotices_.append({code,title,message,warning,link,diagnosticsOperation,revealPath,diagnosticsLabel});
+  if(heldNotices_.size()<32)heldNotices_.append({code,title,message,warning,link,diagnosticsOperation,revealPath,diagnosticsLabel,chooseProfile});
   return;
  }
  // Each toast, so "a toast appeared" can be matched to its cause (#250). The
@@ -990,9 +1001,14 @@ void TrayController::notifyMessage(const QString& code, const QString& title, co
   QList<NotificationAction> actions;
   if(!diagnosticsOperation.isEmpty())actions.append({"save-diagnostics",diagnosticsLabel.isEmpty()?QString("Save diagnostics for this operation"):diagnosticsLabel,diagnosticsOperation});
   if(!revealPath.isEmpty())actions.append({"show-in-folder","Show in folder",revealPath});
-  native_->notify(title, message, warning,link,actions);
+  // A rule refusal Other uploads can fix: the button and a click on the notice open the setting.
+  if(!chooseProfile.isEmpty())actions.append({chooseOtherUploadsKey,chooseOtherUploadsLabel(),chooseProfile,true});
+  // No notification server answered: a refusal opens the non-error dialog instead of being dropped.
+  std::function<void()> undelivered;
+  if(code==refusalCode)undelivered=[guard=QPointer<TrayController>(this),title,message,chooseProfile]{if(guard)guard->showView("uploadRefused:"+QString::fromUtf8(QJsonDocument(QJsonObject{{"title",title},{"message",message},{"profileId",chooseProfile}}).toJson(QJsonDocument::Compact)));};
+  native_->notify(title, message, warning,link,actions,std::move(undelivered));
  }
- else if (tray_) showTrayMessage(title, message, warning, {});
+ else if (tray_) showTrayMessage(title, message, warning, chooseProfile.isEmpty()?QList<NotificationAction>{}:QList<NotificationAction>{{chooseOtherUploadsKey,chooseOtherUploadsLabel(),chooseProfile,true}});
 #else
  if (tray_) tray_->showMessage(title, message, warning ? QSystemTrayIcon::Warning : QSystemTrayIcon::Information);
 #endif
@@ -1089,6 +1105,7 @@ void TrayController::sendTrayMessage(const QString& title, const QString& messag
  QStringList names;QHash<QString,QString> values;QVariantMap hints{{"urgency",QVariant::fromValue(static_cast<uchar>(warning?2:1))}};
  if(transient)hints.insert("transient",true);
  for(const auto& action:actions){names<<action.key<<action.label;values.insert(action.key,action.value);}
+ for(const auto& action:actions)if(action.onClick){names<<"default"<<action.label;values.insert("default",action.key+'\n'+action.value);break;}
  // Buttons stay until used, as NativeTray's do where the server has no list to keep them in.
  if(!values.isEmpty()){
   hints.insert("resident",true);
@@ -1118,8 +1135,10 @@ void TrayController::trayNotificationAction(uint id,const QString& key) {
  // A resident notification isn't removed by its server when used; put.gd closes it.
  auto close=QDBusMessage::createMethodCall("org.freedesktop.Notifications","/org/freedesktop/Notifications","org.freedesktop.Notifications","CloseNotification");
  close<<id;QDBusConnection::sessionBus().asyncCall(close);
+ if(key=="default"){const auto chosen=value.section('\n',0,0);if(chosen==chooseOtherUploadsKey)chooseOtherUploads(value.section('\n',1));return;}
  if(key.startsWith("restart-file-manager-"))restartFileManager(value);
  else if(key=="show-sensitive")operations_.raiseSensitivePrompt(value,{});
+ else if(key==chooseOtherUploadsKey)chooseOtherUploads(value);
 }
 #endif
 void TrayController::setUpdateStatus(const QJsonObject& status) {
@@ -1144,8 +1163,23 @@ void TrayController::logError(const QString& kind,const Error& error,const QStri
  errorLog_->record(kind,error,context);
 }
 void TrayController::notifyFailure(const Error& error) {
+ if(isRuleRefusal(error)){notifyRefusal(error);return;}
  if(error)latchFailure(error);
  if (error) notifyMessage(error.code,"Action failed", error.message, true);
+}
+void TrayController::notifyRefusal(const Error& error) {
+ if(!error)return;
+ logging::info(logUi(),"Upload refused by a destination rule",{{"code",error.code},{"profileId",error.details.value("profileId")},{"refusedBy",error.details.value("refusedBy")}});
+ if(!operations_.settingsSnapshot().notifications)return;
+ // "Choose what happens" only where Other uploads can fix it, and only while that destination is still saved.
+ const auto profileId=error.details.value("profileId").toString();
+ const bool choose=otherUploadsFixes(error.details)&&!profileId.isEmpty()&&operations_.settingsSnapshot().profiles.contains(profileId);
+ notifyMessage(refusalCode,refusalTitle(),error.message,false,{},{},{},{},choose?profileId:QString());
+}
+void TrayController::chooseOtherUploads(const QString& profileId) {
+ // Destinations → <name> with its Other uploads "Go to" box focused; Destinations alone when it has been removed.
+ if(!profileId.isEmpty()&&operations_.settingsSnapshot().profiles.contains(profileId))showView("otherUploads:"+profileId);
+ else showView("destinations");
 }
 void TrayController::saveDiagnostics(const QString& operationId) {
  if(!saveDiagnostics_||operationId.isEmpty())return;
