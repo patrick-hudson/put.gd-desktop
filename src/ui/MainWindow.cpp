@@ -562,7 +562,8 @@ bool MainWindow::chooseFilesToUpload(bool encrypt){
  QList<FileDialog::Filter> filters;
  {const auto route=session_.diagnostics()["capabilities"].toObject()["routes"].toObject().value(Settings::uploadFilesActionName()).toObject();
   if(!encrypt&&route.contains("reason")&&!route.value("acceptedTypes").toArray().isEmpty()){
-   QStringList patterns;for(const auto& type:route.value("acceptedTypes").toArray())if(const auto name=type.toString();!name.isEmpty()&&patterns.size()<64)patterns.append(QStringLiteral("*.")+name);
+   // Portal globs are case-sensitive: each type in lower and upper case (CodeRabbit), wildcards kept.
+   QStringList patterns;for(const auto& type:route.value("acceptedTypes").toArray())if(const auto name=type.toString();!name.isEmpty()&&patterns.size()<128){patterns.append(QStringLiteral("*.")+name.toLower());patterns.append(QStringLiteral("*.")+name.toUpper());}
    filters={{"Files this destination takes",patterns},{"All files",{"*"}}};
   }}
  return uploadChooser_->open({FileDialog::Mode::OpenMany,encrypt?"Upload encrypted files — put.gd":"Upload files — put.gd",{},{},filters},[this,encrypt](const FileDialog::Result& result){

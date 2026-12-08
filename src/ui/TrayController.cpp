@@ -274,6 +274,7 @@ TrayController::TrayController(OperationService& operations,
   for(const auto& managers:std::exchange(heldFileManagerNotices_,{}))notifyFileManagerMenu(managers);
   // A prompt announced during the capture, if it still waits (#1829).
   for(const auto& id:std::exchange(heldSensitivePrompts_,{}))if(operations_.sensitivePromptWaiting(id))announceSensitivePrompt(id);
+  for(const auto& view:std::exchange(heldRefusalViews_,{}))showView(view);
   for(const auto& n:std::exchange(heldNotices_,{}))notifyMessage(n.code,n.title,n.message,n.warning,n.link,n.diagnosticsOperation,n.revealPath,n.diagnosticsLabel,n.chooseProfile);
  },Qt::QueuedConnection);
  // A recording that ended itself on its byte budget says why (#225).
@@ -413,7 +414,8 @@ TrayController::TrayController(OperationService& operations,
    const auto state = operation["state"].toString();
    // A part of a split request: the request's one notice says it (collectSplitPart). Forgotten here first, before any
    // early return, so a later Retry of that part notifies on its own (Sol A19).
-   const bool splitPart=guard->splitOutcomes_.remove(operation["id"].toString());
+   // Keyed to the attempt (its invocation): a Retry of a split part has a new one and notifies on its own (CodeRabbit).
+   const bool splitPart=guard->splitOutcomes_.remove(operation["id"].toString()+':'+operation["invocation"].toString());
    // A destination rule stopped it before anything was stored: not a failure (image-only council 2026-12-08).
    // A part of a split request is counted as that part's outcome instead (Sol A3).
    if(refusedByRule(operation)&&!splitPart){
@@ -545,7 +547,7 @@ void TrayController::collectSplitPart(const QJsonObject& operation) {
  const auto state=operation["state"].toString();const auto id=operation["id"].toString();
  if(parts.size()<2||requestId.isEmpty()||requestsDone_.contains(requestId)||!QStringList{"completed","partial","failed","interrupted","cancelled"}.contains(state))return;
  // Its own notice is the request's, whatever comes next for it.
- splitOutcomes_.insert(id);if(splitOutcomes_.size()>512)splitOutcomes_.erase(splitOutcomes_.begin());
+ splitOutcomes_.insert(id+':'+operation["invocation"].toString());if(splitOutcomes_.size()>512)splitOutcomes_.erase(splitOutcomes_.begin());
  // Still copying (a hand copy of a part whose list waits): its copyFinished brings the final record (Sol A18).
  if((state=="completed"||state=="partial")&&operation["copyStatus"]=="pending")return;
  auto& finished=requestParts_[requestId];finished.insert(id,operation);
@@ -572,7 +574,7 @@ void TrayController::collectSplitPart(const QJsonObject& operation) {
 TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObject>& parts,const std::function<QString(const QString&)>& label) {
  struct Part {
   QString id,label,refusal,reason,failedName,unknownName,cancelledWord,operationReason;
-  int requested=0,uploaded=0,failed=0,unknown=0,cancelled=0,skipped=0,localFailed=0,linkProblems=0;
+  int requested=0,uploaded=0,failed=0,unknown=0,cancelled=0,skipped=0,conflicts=0,localFailed=0,linkProblems=0;
   bool interrupted=false;
   bool real() const {return failed||unknown||localFailed||linkProblems||interrupted||!operationReason.isEmpty();}
  };
@@ -600,6 +602,8 @@ TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObj
    else if(status=="cancelled")++part.cancelled;
    // Sol A23: a file the collision policy skipped (its name exists) is neither uploaded nor failed.
    else if(status=="skipped")++part.skipped;
+   // Two files of one upload with the same name, with overwrite on: neither uploads (CodeRabbit).
+   else if(status=="conflict")++part.conflicts;
    else if(status=="failed"||meaningfulError(item["error"].toObject())){++part.failed;if(part.failedName.isEmpty())part.failedName=name;if(part.reason.isEmpty())part.reason=failureReason(item["error"].toObject());}
    if(local["status"]=="failed"||meaningfulError(local["error"].toObject()))++part.localFailed;
   }
@@ -607,7 +611,7 @@ TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObj
    // Ended before it stored anything: cancelled (Sol A20) or failed as a whole.
    if(state=="cancelled"||operation["cancelled"].toBool())part.cancelled=part.requested;
    else if(state!="completed"){part.failed=part.requested;part.reason=failureReason(error);}
-  } else if(state=="cancelled"&&part.uploaded+part.failed+part.unknown+part.cancelled+part.skipped<stored)part.cancelled=stored-part.uploaded-part.failed-part.unknown-part.skipped;
+  } else if(state=="cancelled"&&part.uploaded+part.failed+part.unknown+part.cancelled+part.skipped+part.conflicts<stored)part.cancelled=stored-part.uploaded-part.failed-part.unknown-part.skipped-part.conflicts;
   part.interrupted=state=="interrupted";
   if(part.reason.isEmpty()&&meaningfulError(error))part.reason=failureReason(error);
   // An operation error on a part that otherwise uploaded (a copy's error is the copy sentence's).
@@ -626,7 +630,7 @@ TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObj
  RequestNotice notice;
  bool allRefused=true,real=false,anyRefusedOrCancelled=false;int requested=0,uploaded=0;
  for(const auto& part:std::as_const(said)){
-  allRefused&=!part.refusal.isEmpty();real|=part.real();anyRefusedOrCancelled|=!part.refusal.isEmpty()||part.cancelled>0||part.skipped>0;
+  allRefused&=!part.refusal.isEmpty();real|=part.real();anyRefusedOrCancelled|=!part.refusal.isEmpty()||part.cancelled>0||part.skipped>0||part.conflicts>0;
   requested+=part.requested;uploaded+=part.uploaded;
   if(part.real()&&notice.diagnosticsOperation.isEmpty())notice.diagnosticsOperation=part.id;
  }
@@ -676,6 +680,7 @@ TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObj
    if(part.interrupted)body.append(QStringLiteral("The upload to %1 was interrupted.").arg(part.label));
    // Cancelled is neither failed nor unknown (Sol A20).
    if(part.cancelled)body.append(part.cancelled==1?QStringLiteral("1 file for %1 was cancelled.").arg(part.label):QStringLiteral("%1 files for %2 were cancelled.").arg(part.cancelled).arg(part.label));
+   if(part.conflicts)body.append(part.conflicts==1?QStringLiteral("1 file for %1 wasn't uploaded because another file in this upload has the same name.").arg(part.label):QStringLiteral("%1 files for %2 weren't uploaded because they share a name with another file in this upload.").arg(part.conflicts).arg(part.label));
    if(part.skipped)body.append(part.skipped==1?QStringLiteral("1 file for %1 was skipped because its name already exists there.").arg(part.label):QStringLiteral("%1 files for %2 were skipped because their names already exist there.").arg(part.skipped).arg(part.label));
   }
   body+=later;
@@ -1213,7 +1218,11 @@ void TrayController::notifyMessage(const QString& code, const QString& title, co
   if(!chooseProfile.isEmpty())actions.append({chooseOtherUploadsKey,chooseOtherUploadsLabel(),chooseProfile,true});
   // No notification server answered: a refusal opens the non-error dialog instead of being dropped.
   std::function<void()> undelivered;
-  if(code==refusalCode)undelivered=[guard=QPointer<TrayController>(this),title,message,chooseProfile]{if(guard)guard->showView("uploadRefused:"+QString::fromUtf8(QJsonDocument(QJsonObject{{"title",title},{"message",message},{"profileId",chooseProfile}}).toJson(QJsonDocument::Compact)));};
+  // Never into a scrolling capture's frames (CodeRabbit): the dialog waits for the capture's end, as notices do.
+  if(code==refusalCode)undelivered=[guard=QPointer<TrayController>(this),title,message,chooseProfile]{if(!guard)return;
+   const auto view="uploadRefused:"+QString::fromUtf8(QJsonDocument(QJsonObject{{"title",title},{"message",message},{"profileId",chooseProfile}}).toJson(QJsonDocument::Compact));
+   if(guard->holdNotices_){if(guard->heldRefusalViews_.size()<8)guard->heldRefusalViews_.append(view);return;}
+   guard->showView(view);};
   native_->notify(title, message, warning,link,actions,std::move(undelivered));
  }
  else if (tray_) showTrayMessage(title, message, warning, chooseProfile.isEmpty()?QList<NotificationAction>{}:QList<NotificationAction>{{chooseOtherUploadsKey,chooseOtherUploadsLabel(),chooseProfile,true}});
@@ -1294,6 +1303,13 @@ void TrayController::sendTrayMessage(const QString& title, const QString& messag
   const auto icon=warning?QSystemTrayIcon::Warning:QSystemTrayIcon::Information;
   if(actions.isEmpty()){tray->showMessage(title,message,icon);return;}
   // A waiting sensitive text prompt (#1829): a click on the balloon brings it forward.
+  // A rule refusal Other uploads can fix: a click on the balloon opens the setting, as the notice's button does (CodeRabbit).
+  if(actions.first().key==QLatin1String(chooseOtherUploadsKey)){
+   const auto clicked=trayRestartClick_=connect(tray,&QSystemTrayIcon::messageClicked,this,[this,tray,id=actions.first().value]{if(tray&&!tray->geometry().contains(QCursor::pos()))chooseOtherUploads(id);},Qt::SingleShotConnection);
+   tray->showMessage(title,message,icon,balloonMs);
+   QTimer::singleShot(balloonMs,this,[clicked]{disconnect(clicked);});
+   return;
+  }
   if(actions.first().key=="show-sensitive"){
    const auto clicked=trayRestartClick_=connect(tray,&QSystemTrayIcon::messageClicked,this,[this,tray,id=actions.first().value]{if(tray&&!tray->geometry().contains(QCursor::pos()))operations_.raiseSensitivePrompt(id,{});},Qt::SingleShotConnection);
    tray->showMessage(title,message+" Click to show it.",icon,balloonMs);

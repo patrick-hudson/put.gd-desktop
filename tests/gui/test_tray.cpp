@@ -234,6 +234,8 @@ private slots:
    <<"1 of 2 uploaded"<<false<<""<<"1 file uploaded to Pics. 1 file for Files was skipped because its name already exists there. Link copied to clipboard.";
   QTest::newRow("A24 a part that uploaded nothing lost its local copy")<<QJsonArray{uploadedPics,part("f","files","failed",{file("a.txt","failed",{{"error",QJsonObject{{"code","access_denied"},{"message","Access denied"}}},{"local",QJsonObject{{"status","failed"}}}})},"no_result",noCopy)}
    <<"Finished with errors"<<true<<"f"<<"2 files uploaded to Pics. a.txt couldn't upload to Files (access denied by the destination). The local copy for Files couldn't be saved. 2 links copied to clipboard.";
+  QTest::newRow("CodeRabbit two files with the same name")<<QJsonArray{part("p","pics","completed",{file("a.png","uploaded")},"copied",copy(1,1,true)),part("f","files","completed",{file("report.txt","conflict"),file("report.txt","conflict")},"no_result",noCopy)}
+   <<"1 of 3 uploaded"<<false<<""<<"1 file uploaded to Pics. 2 files for Files weren't uploaded because they share a name with another file in this upload. Link copied to clipboard.";
   QTest::newRow("mixed: copied and failed copy")<<QJsonArray{uploadedPics,part("f","files","completed",{file("a.txt","uploaded")},"failed",copy(1,0,true))}
    <<"Upload complete"<<false<<""<<"2 files uploaded to Pics and 1 to Files. 2 of 3 links copied to clipboard. Copy the rest from History.";
   QTest::newRow("mixed: every copy suppressed")<<QJsonArray{part("p","pics","completed",{file("a.png","uploaded")},"suppressed",copy(1,0,true)),part("f","files","completed",{file("a.txt","uploaded")},"suppressed",copy(1,0,true))}

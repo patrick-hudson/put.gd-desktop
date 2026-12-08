@@ -264,6 +264,12 @@ std::optional<Candidate> follow(const Settings& settings,const ProviderRegistry&
  if(!found){if(linkRefusal)*linkRefusal=unusable(settings,providers,policy,link);return std::nullopt;}
  // The linked destination takes it under its own rules, as this upload sends it (#2405: encrypted, a folder by its bound).
  if(auto problem=fileProblem(found->caps,file,found->label,policy,upTo)){if(linkRefusal)*linkRefusal=problem;return std::nullopt;}
+ // Encrypted and over the inline limit, it goes as a page with a data file beside it, which the link's links must serve
+ // together (CodeRabbit). An unknown size (a recording before its export) is checked once it is known.
+ if(policy.encrypt&&!upTo&&file.second>policy.encryptInlineBytes&&!servesSplit(found->caps)){
+  if(linkRefusal)*linkRefusal={"destination_unavailable",QStringLiteral("%1 can't serve an encrypted file this large, which uploads as a page with its data in a file beside it.").arg(found->label.left(120)),{{"profileId",found->profileId}}};
+  return std::nullopt;
+ }
  return found;
 }
 Error withOtherUploadsFix(Error problem,const Settings& settings,const ProviderRegistry& providers,const QString& profileId){

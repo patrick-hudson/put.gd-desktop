@@ -18,6 +18,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <atomic>
+#include <optional>
 #include <thread>
 #include <fcntl.h>
 #include <unistd.h>
@@ -479,6 +480,34 @@ private slots:
   document=linked(true);profiles=document["profiles"].toArray();auto unlinked=profiles.last().toObject();unlinked["otherUploads"]="gone";profiles[profiles.size()-1]=unlinked;document["profiles"]=profiles;
   QVERIFY(!Settings::validate(document,validator));
   QVERIFY(!Settings::fromValidated(document).profiles.value("pics").contains("otherUploads"));
+ }
+ // CodeRabbit (security): Other uploads never takes a diagnostics package to a destination it wasn't checked for, and an
+ // encrypted upload that follows the link keeps the passphrase its own destination requires.
+ void imageHostLinkKeepsDiagnosticsAndPassphrase() {
+  auto host=std::make_shared<test::OpaqueProvider>();host->acceptedTypes={"png","jp*"};registry_->add("imagehost-sec",host);
+  const auto saved=settings_->document();
+  const auto restore=qScopeGuard([&]{settings_->save(saved,settings_->revision());provider_->encryptable=false;});
+  auto document=saved;auto profiles=document["profiles"].toArray();
+  QJsonObject pics{{"id","pics"},{"label","Pics"},{"provider","imagehost-sec"},{"settings",QJsonObject{{"workspace","pics"}}},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}},{"otherUploads","test"}};
+  profiles.append(pics);document["profiles"]=profiles;
+  document["captureDefaults"]=QJsonObject{{"destination","upload"},{"profileId","pics"},{"publicationMode","default"}};
+  QVERIFY(settings_->save(document,settings_->revision()));
+  const int before=provider_->uploads.load();
+  // A diagnostics package for Pics, which takes no .zip, stays with Pics and is refused there; nothing goes to its link.
+  {const auto package=write(files("putgd-diagnostics-20261208-120000Z.zip"),"not really a zip");
+   Error refused;bool answered=false;std::optional<Operation> ended;
+   operations_->uploadDiagnostics(package,"pics",[&](Error e,QJsonObject){refused=e;answered=true;},[&](const Operation& op){ended=op;});
+   PUTGD_TRY_VERIFY(ended.has_value()||(answered&&refused));
+   if(ended){QCOMPARE(ended->destination.profileId,QString("pics"));QVERIFY(ended->state()!=OperationState::Completed);}
+   QCOMPARE(provider_->uploads.load(),before);QCOMPARE(host->uploads.load(),0);}
+  // Pics encrypts with a passphrase; its link would encrypt with a key only: refused, and nothing is sent.
+  {auto withPassphrase=document;auto list=withPassphrase["profiles"].toArray();auto own=list.last().toObject();
+   own["encrypt"]=QJsonObject{{"mode","passphrase"},{"passphraseCredentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}};list[list.size()-1]=own;withPassphrase["profiles"]=list;
+   QVERIFY(settings_->save(withPassphrase,settings_->revision()));provider_->encryptable=true;
+   const auto png=write(files("secret.png"),"not really a png");
+   Error error;wait([&](JsonReply reply){operations_->uploadFiles({png},{},"system",std::move(reply));},&error);
+   QCOMPARE(error.code,QString("encrypt_passphrase_required"));
+   QCOMPARE(provider_->uploads.load(),before);QCOMPARE(host->uploads.load(),0);}
  }
  // The words every refusal and the Settings card build on (image-only council 2026-12-08).
  void imageHostWords() {

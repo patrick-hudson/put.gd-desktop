@@ -2786,11 +2786,12 @@ Error ReviewWindow::uploadProblem(const UploadChoice& choice) const {
 const ReviewWindow::UploadChoice* ReviewWindow::followedChoice() const {
     if (!chosenProfile_.isEmpty() || uploadChoices_.isEmpty() || otherUploads_.isEmpty()) return nullptr;
     if (uploadProblem(uploadChoices_.first()).code != QLatin1String("destination_type_unsupported")) return nullptr;
-    // Its own rules decide; an estimated size over its limit only warns, as for any destination.
+    // Its own rules decide. It stays the destination when only its size limit refuses the clip, so Upload is blocked
+    // with that limit; a format it refuses too goes back to the clip's own destination (CodeRabbit).
     for (const auto& choice : uploadChoices_)
         if (choice.profileId == otherUploads_) {
             const auto problem = uploadProblem(choice);
-            return problem && !problem.details.value("estimated").toBool() ? nullptr : &choice;
+            return problem && problem.code == QLatin1String("destination_type_unsupported") ? nullptr : &choice;
         }
     return nullptr;
 }
