@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <limits>
 #include <utility>
+#include <QBuffer>
 #include <QImageReader>
 #include <QCryptographicHash>
 #include <QFile>
@@ -230,13 +231,18 @@ void CaptureProcessController::decode(QJsonObject descriptor){
   const qint64 raw=width*height*4;if(expectedBytes>raw+raw/1000+height+65536){reject("input_excessive","The capture helper's PNG is larger than its pixels allow","descriptor_ratio");return;}
   const int fd=::open(QFile::encodeName(path).constData(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW);struct stat s{};if(fd<0||::fstat(fd,&s)||!privateRegular(s)||s.st_size!=expectedBytes||QString::number(qulonglong(s.st_dev))!=device||QString::number(qulonglong(s.st_ino))!=inode){const QJsonObject found{{"fileBytes",fd>=0?qint64(s.st_size):qint64(-1)}};if(fd>=0)::close(fd);reject("capture_io","The temporary capture file is missing, replaced, or has the wrong size.","artifact_identity",found);return;}
   QFile file;if(!file.open(fd,QIODevice::ReadOnly,QFileDevice::AutoCloseHandle)){::close(fd);reject("capture_io","Couldn't open the temporary capture file.","artifact_open");return;}
-  QCryptographicHash hash(QCryptographicHash::Sha256);if(!hash.addData(&file)||QString::fromLatin1(hash.result().toHex())!=descriptor["sha256"].toString()){reject("capture_failed","The temporary capture file failed its SHA-256 check.","sha256");return;}file.seek(0);const auto header=file.read(33);file.seek(expectedBytes-12);const auto ending=file.read(12);
+  // Read once (its size is bounded and checked above): hashed, checked and decoded from memory, and
+  // kept as the artifact's bytes, so the resident never encodes these pixels again.
+  auto png=file.read(expectedBytes);file.close();
+  if(png.size()!=expectedBytes){reject("capture_io","Couldn't read the temporary capture file.","artifact_read");return;}
+  if(QString::fromLatin1(QCryptographicHash::hash(png,QCryptographicHash::Sha256).toHex())!=descriptor["sha256"].toString()){reject("capture_failed","The temporary capture file failed its SHA-256 check.","sha256");return;}
+  const auto header=png.left(33),ending=png.right(12);
   if(header.size()!=33||header.left(8)!=QByteArray::fromHex("89504e470d0a1a0a")||header.mid(8,8)!=QByteArray::fromHex("0000000d49484452")){reject("capture_failed","The temporary capture file has no PNG header.","png_signature");return;}
   if(ending!=QByteArray::fromHex("0000000049454e44ae426082")){reject("capture_failed","The temporary capture file's PNG is incomplete (missing IEND trailer).","png_trailer");return;}
   if(quint8(header[24])!=8){reject("capture_failed","The temporary capture file's PNG isn't 8-bit.","png_depth",{{"depth",int(quint8(header[24]))}});return;}
   // Qt 6.4.2 and 6.8.2 instantiate every installed image plugin for a named
   // format unless detection is off; the PNG signature was checked above.
-  file.seek(0);QImageReader reader(&file,"PNG");reader.setAutoDetectImageFormat(false);
+  QBuffer buffer(&png);buffer.open(QIODevice::ReadOnly);QImageReader reader(&buffer,"PNG");reader.setAutoDetectImageFormat(false);
   if(const auto size=reader.size();size!=QSize(int(width),int(height))){reject("capture_geometry","The temporary capture file's dimensions don't match its metadata.","reader_size",{{"pngWidth",size.width()},{"pngHeight",size.height()}});return;}
   const auto format=reader.imageFormat();
   if(format!=QImage::Format_RGB32&&format!=QImage::Format_ARGB32){reject("capture_failed","The temporary capture file's PNG isn't 8-bit RGB or RGBA.","reader_format",{{"format",int(format)}});return;}
@@ -245,7 +251,9 @@ void CaptureProcessController::decode(QJsonObject descriptor){
   QImage image(int(width),int(height),format);
   if(image.isNull()||image.sizeInBytes()>limits.imageBytes){reject("input_excessive","Cannot allocate the capture image within its limits","allocation");return;}
   if(!reader.read(&image)||image.size()!=QSize(int(width),int(height))||image.format()!=format||image.sizeInBytes()>limits.imageBytes){reject("capture_failed","Couldn't decode the temporary capture file.","reader_decode",{{"reader",int(reader.error())}});return;}
+  buffer.close();
   decoded->payload.image=std::move(image);decoded->payload.image.setDevicePixelRatio(1);decoded->payload.kind="image";decoded->payload.mime="image/png";
+  decoded->payload.encodedPng=std::move(png);
  });
  auto* worker=decoder_;connect(worker,&QThread::finished,this,[this,worker,decoded]{decoder_=nullptr;worker->deleteLater();if(failure_){complete();return;}if(decoded->error){fail(decoded->error);return;}result_=std::move(*decoded);if(!control_||!control_->send("accept",{{"nonce",nonce_},{"generation",QString::number(generation_)}})){fail(unavailable("capture_protocol","accept_send"));return;}accepted_=true;deadline_.stop();stopDeadline_.start(2000);if(exited_)complete();});worker->start();
 }

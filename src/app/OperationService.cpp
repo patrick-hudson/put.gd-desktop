@@ -833,7 +833,7 @@ void OperationService::checkPhase(const QString& id,const QString& phase,const Q
   logging::info(logOperation(),"Sensitive text check opened the editor",{{"operationId",id}});
   // Only the edited PNG can upload now: let the original go. The worker is inside the editor
   // and reads the payload no more. The journal keeps its acquiring row, which recovery ends.
-  if(const auto job=checkJobs_.value(id);job&&job->payload.kind!="files"){job->payload.image=QImage();job->payload.bytes.clear();}
+  if(const auto job=checkJobs_.value(id);job&&job->payload.kind!="files"){job->payload.image=QImage();job->payload.encodedPng.clear();job->payload.bytes.clear();}
   observe(op.publicJson());emit changed(id);emit observationsChanged();
   if(checkingId_==id){checkingId_.clear();pumpChecks();}
  }
@@ -893,7 +893,8 @@ void OperationService::checkFinished(const QString& id,std::shared_ptr<Job> shar
    QJsonObject written;
    if(!originalPath.isEmpty()){
     QByteArray png=original.kind=="png"?std::move(original.bytes):QByteArray();
-    if(original.kind=="image"){QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);if(!original.image.save(&buffer,"PNG"))png.clear();}
+    if(original.kind=="image"&&!original.encodedPng.isEmpty())png=std::move(original.encodedPng);
+    else if(original.kind=="image"){QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);if(!original.image.save(&buffer,"PNG"))png.clear();}
     original={};
     // The same reserve of free disk as any import: the PNG is written only where it fits.
     const auto reserved=png.isEmpty()?nullptr:ArtifactStore::reserveDisk(root,png.size());
@@ -974,6 +975,7 @@ void OperationService::styleCapture(Job& job,Operation& op) {
  // The same PNG the artifact store would encode; the image-job child decodes, styles and encodes it.
  QByteArray png;
  if(job.payload.kind=="png")png=job.payload.bytes;
+ else if(!job.payload.encodedPng.isEmpty())png=job.payload.encodedPng;
  else{QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);if(!job.payload.image.save(&buffer,"PNG"))png.clear();}
  if(png.isEmpty())return; // the store reports the encoding failure as before
  QElapsedTimer clock;clock.start();
@@ -1144,7 +1146,7 @@ void OperationService::enqueue(Job job) {
  // #1820: a job dropped here never reaches run(), so its staged covered copies and original go with it.
  if(job.cancelled->load()){discardCovered(job.replacedFiles);if(!job.originalPath.isEmpty()&&job.originalPath!="-")QFile::remove(job.originalPath);job.payload={};job.op.cancelled=true;job.op.advance(OperationState::Cancelled);finish(job.op);return;}
  if(job.payload.kind=="image"){
-  const auto bytes=job.payload.image.sizeInBytes();
+  const auto bytes=job.payload.image.sizeInBytes()+job.payload.encodedPng.size();
   const auto used=payloadBytes_->load();
   if(bytes>job.op.settings.limits.pendingImageBytes-used){
    job.payload={};job.op.error={"image_memory_limit","Memory for queued images is full. Wait for current images to finish, or raise Memory for queued images in Settings → Advanced → Resource limits.",{}};job.op.advance(OperationState::Failed);finish(job.op);return;
