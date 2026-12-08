@@ -665,7 +665,13 @@ Alongside Tesseract (the built-in default), `putgd-ocr` supports an optional pur
     characters) and `LICENSE` (11,376 bytes).
   - Files live in `$XDG_DATA_HOME/putgd/models/paddleocr` (default
     `~/.local/share/putgd/models/paddleocr`), owned by the user with private permissions.
-    put.gd never downloads the pack automatically in the background. Retired put.gd packs
+    put.gd never downloads the pack in the background. It starts the download only on an
+    explicit action: **Download model**, or choosing **PaddleOCR (higher accuracy)** in
+    Settings while ONNX Runtime is installed, no download is running, the pack is missing or
+    an older put.gd pack, and no download was cancelled or failed since put.gd started. A
+    folder with damaged files or one that failed safety checks is never downloaded into
+    automatically, and opening Settings, a refresh or an engine saved elsewhere (`putgd-cli`,
+    MCP, another window) starts nothing. Retired put.gd packs
     (such as `ppocrv5-mobile-en` with `ppocrv5_en_dict.txt`) are recognized as owned packs
     **only** when the directory carries a validated retired-pack `.putgd-pack-owner` sentinel:
     `paddleModel::inspect()` reports `state: "corrupt"` with `error: "outdated_pack"` rather
@@ -714,12 +720,19 @@ Alongside Tesseract (the built-in default), `putgd-ocr` supports an optional pur
     model pack is missing, corrupt or unsafe, recognition never silently falls back to
     Tesseract and the pre-upload sensitive-text check never silently reports clean:
     `capabilities.text` reports `engine_unavailable` for `ort_missing`, `model_missing`,
-    `model_unsafe`, and `model_corrupt` (incomplete packs, per-file validation failures, or
+    `model_unsafe`, `model_outdated` (an older put.gd pack, `model.error: "outdated_pack"`),
+    and `model_corrupt` (incomplete packs, per-file validation failures, or
     corruption already recorded by verification), and recognition itself fails explicitly with `engine_unavailable`
     (`details.engine: "paddle"`, with optional `details.reason`: `ort_missing`,
-    `model_missing`, `model_corrupt`, or `model_unsafe`; `TextJob` omits `details.reason`
-    when model verification passes or is inconclusive yet engine/ORT initialization still fails),
-    while the pre-upload check prompts with `complete: false` and `reason: "unavailable"`.
+    `model_missing`, `model_outdated`, `model_corrupt`, or `model_unsafe`; `TextJob` omits `details.reason`
+    when model verification passes or is inconclusive yet engine/ORT initialization still fails).
+    The pre-upload check prompts with `complete: false` and the model's own reason
+    (`model_missing`, `model_outdated`, `model_corrupt` or `model_unsafe`), so the panel says
+    what to do, for example "The PaddleOCR model isn't downloaded yet. Download it in Settings →
+    Text & redaction, or switch to Tesseract." Missing ONNX Runtime, a failed engine start, a
+    missing helper or an unavailable sandbox prompt with `reason: "unavailable"` ("Text
+    recognition is not available."). Messages about an unsafe folder name the folder in use,
+    with the home folder as `~`.
   - Because `ppocrv6-tiny`'s 6,904-character dictionary covers English (`eng`), Simplified
     Chinese (`chi_sim`), and 32 additional Latin-script languages (34 identifiers listed in
     `paddleManifest::supportedLanguages`), automatic script detection (`detectScript`) is
@@ -2267,7 +2280,7 @@ couldn't finish. Don't extend it into a general "are you sure?".
 | Overlaps | `redact` kinds are matched first, together, then each `warn` kind alone, on the same recognized words, so no `warn` kind's match hides another's. A word both find is covered. A `warn` match whose words the covers took entirely asks nothing; one they took only part of still asks. With no `redact` kind, matching is #1804's single pass |
 | Only `redact` kinds found | The helper's Quick redact marks for those kinds are the covers. It exports the document as a sanitized PNG and hands it off as an edit's PNG, with a `covered` count per kind and no prompt. The operation uploads that PNG, and `sensitive` holds `{found: {}, covered: {card: 1}, complete: true}`. The notification adds "Covered 1 card number." |
 | Found | `warn` kinds found: the operation's phase becomes `sensitive_text_found`, and its `sensitive` member holds `{found: {key: 1}, covered: {card: 1}, complete: true, prompt: 1}`, kinds and counts only. `found` lists the `warn` kinds left to decide; `covered` the `redact` kinds already covered. A person sees the panel. An agent decides with `operation.decide` |
-| Couldn't finish | Checking that couldn't finish asks too, and never passes silently. That covers: recognition failing or timing out; a result cut at its time or size limit (second reads never cause this); an image over 24 megapixels; an image the helper can't decode; text recognition being unavailable (including PaddleOCR selected without ONNX Runtime or without a valid downloaded model); a pattern from the list that didn't finish; an account lookup that didn't answer; matching cut at its deadline; and a language chosen in Settings with no data installed or not covered by PaddleOCR's `PP-OCRv6 Tiny` pack (including an uncovered desktop locale in Automatic mode when PaddleOCR is selected). `sensitive` then has `complete: false` and a `reason`: `recognition_failed`, `truncated`, `too_large`, `unavailable`, `patterns_skipped`, `name_unchecked`, `matching_unfinished` or `language_missing`. It also lists whatever was found. This holds with every kind on `redact`: what was found is covered first and the panel opens, focused on **Redact and upload** when a `warn` kind was found (`sensitive.found` not empty) and on **Cancel** otherwise; in report mode an unanswered decision times out to Cancel. **Upload anyway** then keeps the covers |
+| Couldn't finish | Checking that couldn't finish asks too, and never passes silently. That covers: recognition failing or timing out; a result cut at its time or size limit (second reads never cause this); an image over 24 megapixels; an image the helper can't decode; text recognition being unavailable (including PaddleOCR selected without ONNX Runtime or without a valid downloaded model); a pattern from the list that didn't finish; an account lookup that didn't answer; matching cut at its deadline; and a language chosen in Settings with no data installed or not covered by PaddleOCR's `PP-OCRv6 Tiny` pack (including an uncovered desktop locale in Automatic mode when PaddleOCR is selected). `sensitive` then has `complete: false` and a `reason`: `recognition_failed`, `truncated`, `too_large`, `unavailable`, `patterns_skipped`, `name_unchecked`, `matching_unfinished`, `language_missing`, or for PaddleOCR's model `model_missing`, `model_outdated`, `model_corrupt` or `model_unsafe`. It also lists whatever was found. This holds with every kind on `redact`: what was found is covered first and the panel opens, focused on **Redact and upload** when a `warn` kind was found (`sensitive.found` not empty) and on **Cancel** otherwise; in report mode an unanswered decision times out to Cancel. **Upload anyway** then keeps the covers |
 | No decision possible | A check that fails before it can find anything or ask uploads nothing. That happens when the image can't be staged (over the staging size limit, or a failed disk write), or when the helper is missing, crashes or gives no result within 40 seconds of starting. With **Keep a local copy** on, put.gd then tries to save the capture locally, as Cancel does, and its History item says "Not uploaded: put.gd couldn't check it for sensitive text."; if that save fails too (a full disk), the operation fails. Otherwise the operation fails with `sensitive_check_failed`, whose `details.cause` names what failed. If the helper fails after **Open in editor** opened the editor, the operation also fails with `sensitive_check_failed`, `details.cause` holding the editor's error, and there is no local-copy fallback |
 | Covered export fails | When the helper can't export or stage the covered PNG (an encoding failure, an image over the output limit, a failed disk write), including after **Upload anyway** or **Redact and upload**, the original is never sent in its place: the operation ends as under "No decision possible", saved locally as the original with **Keep a local copy** on, otherwise failed with `sensitive_check_failed` |
 | Local copy | Only a covered upload, with no prompt, after **Upload anyway** or after **Redact and upload**, keeps two copies. With **Keep a local copy** on, its History item and archive copy are the covered PNG. The original is saved to the archive too, beside it, with `-original` added to its name, and `sensitive.original` holds `{status, paths}`. It goes straight to the archive, outside the artifact store and its Waiting uploads budget, and is never uploaded. For a file-manager selection, the original is the user's file, copied only while its device, inode, size and modification time still match the check; a changed file isn't copied. A change in the moment between that comparison and the copy is not caught, and affects only the local copy. A failed save of the original is logged, `status` is `failed`, the notification adds "The original before covering couldn't be saved locally.", and the upload goes on |
@@ -2542,7 +2555,7 @@ error text. The user's side is in
 | `input_excessive` | Helper, parent | Over 24 megapixels, over the edge limit, or a wide image that bands cannot cut |
 | `text_job_io` | Helper | The helper could not read its input or write its result |
 | `language_unavailable` | Helper, resident | A language's data is not installed, is unsupported by PaddleOCR's model pack (`details.engine: "paddle"`), or a job named more than three, or more than 64 MiB. Names the language |
-| `engine_unavailable` | Helper, resident | Tesseract English data is missing or failed to start; or for PaddleOCR (`details.engine: "paddle"`, optional `details.reason`), ONNX Runtime is missing (`ort_missing`), the model pack is missing (`model_missing`), corrupt (`model_corrupt`) or unsafe (`model_unsafe`), or engine/ORT initialization failed after model checks (`reason` omitted) |
+| `engine_unavailable` | Helper, resident | Tesseract English data is missing or failed to start; or for PaddleOCR (`details.engine: "paddle"`, optional `details.reason`), ONNX Runtime is missing (`ort_missing`), the model pack is missing (`model_missing`), an older put.gd pack (`model_outdated`), corrupt (`model_corrupt`) or unsafe (`model_unsafe`), or engine/ORT initialization failed after model checks (`reason` omitted) |
 | `helper_sandbox_unavailable` | Helper, resident | The confinement could not be installed, or the kernel's Landlock is older than ABI 3 |
 | `text_job_timeout` | Parent | The 20 second deadline passed |
 | `text_job_failed` | Parent | The helper crashed, was killed, hit a resource limit, exited nonzero, or answered out of protocol |
