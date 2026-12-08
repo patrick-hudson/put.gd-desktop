@@ -301,6 +301,26 @@ These come from the Dropbox destination (`dropbox`, #2359; [dropbox.md](dropbox.
 | `dropbox_transport_unknown`, `dropbox_protocol` | optional `httpStatus`, `reason` | `putgd-dropbox-worker` couldn't start, lost connection, timed out, or received an unexpected response. Check your network and retry to reconcile before sending again |
 | `dropbox_not_selected` | none | `ui.dropboxDestination` ran without a Dropbox destination selected in Destinations (select one or pass `profileId`) |
 
+## Uguu
+
+These come from the Uguu destination (`uguu`, a self-hosted nokonoko/Uguu server; [uguu.md](uguu.md)). Messages name the server by its host and quote the server's own short, plain-text answer.
+
+| Code | `details` | User action |
+|---|---|---|
+| `uguu_settings_invalid` | optional `field` (`server`, `allowInsecureHttp`, `connectTimeoutMs`, `requestTimeoutMs`) | The server address is missing, isn't a base `https://` address, or is plain `http://` to another computer without **Allow plain HTTP**. Enter the address you open your Uguu site at |
+| `uguu_connect_failed`, `uguu_upload_interrupted` | `transport`, `requestStage` | The server couldn't be reached, or the connection ended before the file was sent; nothing was stored. Check the address and network, then **Retry upload** |
+| `uguu_not_detected` | `httpStatus` | **Test connection** reached the address, but its `upload.php` didn't answer as Uguu. Check the address (an install in a subfolder needs that folder) |
+| `uguu_redirected` | `httpStatus`, optional `requestStage` | The server answered with a redirect, which put.gd never follows; nothing was uploaded. Enter the address uploads should go to, for example with `https://` |
+| `uguu_type_refused` | `httpStatus`, `requestStage` | The server refuses this type of file (`415`, its `FILTER_EXTENSIONS` or `FILTER_MIME`). Upload it to another destination |
+| `uguu_too_large` | `httpStatus`, `requestStage` | The file is over the server's size limit (`413`). Upload it elsewhere, or ask the server's owner to raise the limit |
+| `uguu_rate_limited` | `httpStatus`, `requestStage` | The server is limiting uploads. Wait, then **Retry upload** |
+| `uguu_request_refused`, `uguu_server_error` | `httpStatus`, `requestStage` | The server refused the request or failed to handle it; the message quotes why |
+| `uguu_outcome_unknown` | `requestStage`, optional `httpStatus`, `transport` | The file was sent but no complete answer came back, so it may be on the server. put.gd can't check: **Retry upload** sends it again and may leave a second copy |
+| `uguu_response_unusable` | `requestStage`, `httpStatus`, `replyBytes` | The server answered, but not with a link put.gd trusts (another domain than the server's own host or a subdomain of it, more than one file, a different size). Nothing from the reply was kept; the file may be on the server |
+| `delete_unsupported`, `unsupported_capability` (Uguu) | none | Uguu has no deletion request. Delete the file on the server, or let the server's expiry remove it |
+| `uguu_protocol`, `uguu_failed` | none | `putgd-uguu-worker` received a request it doesn't support, or failed without a reason. Retry; reinstall put.gd if it persists |
+| `uguu_not_selected` | none | `ui.uguuDestination` ran without an Uguu destination selected in Destinations (select one or pass `profileId`) |
+
 ## Google Drive
 
 These come from the Google Drive destination (`google-drive`, #2346; [google-drive.md](google-drive.md)).

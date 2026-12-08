@@ -16,6 +16,7 @@ Everyday use of the app, its failures and its storage destinations.
 - An SFTP destination connects with the user's own OpenSSH client and never writes `~/.ssh` files; an unknown host key is trusted only by its exact fingerprint, into put.gd's own `known_hosts`.
 - SFTP uploads create the final name only when it is free and never create folders; a deletion first checks the file is still the one uploaded.
 - A custom uploader's server names each upload, so put.gd cannot check whether one arrived. A lost reply is shown as unknown, and only an explicit Retry sends the file again.
+- An Uguu destination takes no credentials, never uploads a file to test the server, and records a link only from a reply that names one stored file on the server's own domain; put.gd can't delete Uguu files.
 
 ## Documents
 
@@ -32,4 +33,5 @@ Everyday use of the app, its failures and its storage destinations.
 - [Proton Drive](proton-drive.md): the provider, its build checks, release gates and lab sessions.
 - [SFTP destination](sftp.md): your own server over SFTP with your OpenSSH client, host keys, uploads without links and deletion.
 - [WebDAV destination](nextcloud.md#webdav): plain WebDAV folders, links and deletion.
+- [Uguu destination](uguu.md): your own self-hosted Uguu server, its public links, a Test connection that uploads nothing, and the server's own refusals.
 - [Custom uploader (HTTP) destination](custom-uploader.md): your own server or any service with a ShareX `.sxcu` file, its placeholders, secrets, deletion and limits.

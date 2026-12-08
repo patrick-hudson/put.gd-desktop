@@ -428,6 +428,15 @@ or session memory) with named values `appKey` (optional custom public-client App
 must stay `off`. Validation performs no network or secret-store IO. See
 [Dropbox](../user/dropbox.md).
 
+`uguu` profiles hold `server` (the base address of a self-hosted nokonoko/Uguu install, such as
+`https://files.example.com` or `https://example.com/uguu`; empty until set, and an upload is refused
+while it is; no username, query, fragment, trailing `/` or `/upload`), `allowInsecureHttp`
+(boolean, default `false`; plain `http://` to another computer needs it, a literal loopback host
+doesn't), `connectTimeoutMs` (1,000–120,000, default 10,000) and `requestTimeoutMs`
+(1,000–3,600,000, default 600,000). Uguu takes no credentials: `credentials` is a session
+reference with `reference: null`. `encrypt.mode` must stay `off`. Validation performs no network
+IO. See [Uguu](../user/uguu.md).
+
 `google-drive` profiles (#2346) hold exactly `apiUrl` (default `https://www.googleapis.com`; must
 be `https://www.googleapis.com` with default port 443 and empty or `/` path, or literal loopback
 HTTP `127.0.0.1` / `::1` / `localhost` for offline tests—empty is invalid), `accountId` (stable
@@ -584,6 +593,7 @@ A record counts only while it matches the destination as saved now:
   | `gcs` | `apiUrl`, `bucket`, `objectPrefix`, `linkMode`, `publicUrlBase`, `storageClass` |
   | `dropbox` | `apiUrl`, `accountId`, `folderPath`, `shareByDefault` |
   | `google-drive` | `apiUrl`, `accountId`, `folderId`, `shareByDefault` |
+  | `uguu` | `server`, `allowInsecureHttp` |
   | `proton-drive` | `accountRootUid`, `folderUid` |
   | `custom-http` | `requestMethod`, `requestUrl`, `allowInsecureHttp`, `body`, `fileFormName`, `headers`, `parameters`, `arguments`, `secrets`, `data`, `dataSecret`, `responseUrl`, `deletionUrl`, `accepts` |
 
