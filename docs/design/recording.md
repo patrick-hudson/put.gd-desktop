@@ -53,6 +53,48 @@ clipboard). Cancel is available in every non-terminal state and uploads nothing.
   reuses the stored artifact; a failed export keeps the review open and the
   unedited clip private.
 
+## Destination limits before Upload
+
+A destination can refuse files over a size or of some types (Catbox: 200 MB; Litterbox: 1 GB;
+[storage providers](storage-providers.md#per-file-rules)). The review says so before Upload, and
+the resident checks again with the exact file before anything is admitted.
+
+- **What the review knows.** The review window gets `upload` in its options
+  (`OperationService::uploadChoices`): the recording's destination with its file rules, and up to
+  20 other saved destinations that could take this upload's sharing, each with its rules, label,
+  sharing words and whether it can encrypt. It checks the upload name `recording.<extension>`
+  against them. The size is exact from a saved copy or a refused export of the same revision and
+  output. Otherwise, for MP4 and WebM, it is estimated from the working clip's bytes for the kept
+  time, scaled to the output's pixels. GIF and WebP have no estimate.
+- **The warning.** When the size or type doesn't fit, a warning strip above Upload says the size
+  ("may be about" for an estimate) and the limit. When another destination would take the clip,
+  it offers **Upload to … instead**, which chooses the first such destination and starts the
+  upload at once. An **Upload to** switcher also replaces the destination menu. It lists the
+  current destination, even when that one refuses the clip, and the destinations that would take
+  it. A choice there only changes where Upload goes. With no other destination that takes it,
+  the warning says to trim the clip or use a smaller (or another) format. An estimate only
+  warns: Upload stays on and the exported file decides. An exact size or a refused type turns off
+  Upload to that destination. With **Encrypt** on, only destinations that can encrypt are
+  offered.
+- **Settings snapshot.** The alternatives are offered, checked and bound from the operation's own
+  settings snapshot (`op.settings`), not the current Settings. Changing a destination in
+  Settings while the review is open doesn't silently send this upload somewhere else.
+- **The resident's checks.** `recording.upload` (and the window's Upload) asks the shared
+  destination check twice: before the export with the type alone, and after it with the exact
+  size. A refusal after the export sends nothing, keeps the export, returns the session to
+  `reviewing` with `lastExport.error`, and reopens the review with the exact size
+  (`details.export`); the refusal's `details.alternatives` names the destinations that would take it. Try again isn't offered for these refusals. An Upload
+  to another destination at the same revision and output sends the kept export without exporting
+  again; any other change discards it.
+- **Moving the upload.** An upload to another saved destination (`profileId`) moves the
+  operation, which isn't admitted yet, there (`OperationService::rebindDestination`): its
+  destination, its route in its own settings with the same sharing, and so its History record.
+  The Encrypt choice shown stays this upload's.
+
+Agents use `recording.review` `destination {profileId}` and `recording.upload {profileId}`, and read
+`inspect`'s `upload` ([review window actions](recording/agent-control-and-tests.md#review-window-actions)).
+The codes are in [errors](../user/errors.md#destination-limits).
+
 ## Topic pages
 
 The rest of the contract is split by topic, with the text unchanged. Section names

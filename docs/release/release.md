@@ -586,6 +586,17 @@ dependency and no credentials), produces a split `.debug` file in release debug-
 (verified by `debug_symbols.py`), and provides the `--version-json` build identity checked by the
 install step, `check_source_build.py` and `audit_native.py`.
 
+### Catbox and Litterbox helper
+
+The Catbox and Litterbox destinations ([design](../design/storage-providers.md#catbox-and-litterbox),
+[user guide](../user/catbox.md)) run every request in one packaged helper executable,
+`putgd-catbox-worker`, shared by both destination types. It is installed with every package (DEB,
+RPM, pacman) and in the AppImage, links `Qt6::Core`, `Qt6::Network` and the crash handler, produces
+a split `.debug` file in release debug-split builds (verified by `debug_symbols.py` against its GNU
+build ID), and provides the `--version-json` build identity checked by the install step,
+`check_source_build.py` and `audit_native.py`. It needs no build-time key or secret. Neither
+`putgd` nor `putgd-ui` links `Qt6::Network` for it, and it adds no third-party dependency.
+
 ### Codec distribution decision (#419)
 
 Patrick delegated the distribution choice on 2026-10-23. Retain the software

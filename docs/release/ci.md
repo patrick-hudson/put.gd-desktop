@@ -195,7 +195,10 @@ provides, and a load check per plugin (`putgd-<fm>-check`, QPluginLoader for
 Peony); changes under `src/filemanager/` select the package jobs. Its `sbom` job writes a CycloneDX SBOM of every package and
 scans them with Grype ([SBOMs and vulnerability scans](release.md#sboms-and-vulnerability-scans)).
 With a release tag, `collect` verifies and assembles the
-public asset set. Both `ci.yml` and `package.yml` declare optional `workflow_call` secrets
+public asset set. The package audits (`audit_native.py`, `check_source_build.py`,
+whose receipt `collect` reads, and `debug_symbols.py`) name every packaged helper, so each
+package must carry `putgd-catbox-worker` with the other storage workers
+([releases](release.md#catbox-and-litterbox-helper)). Both `ci.yml` and `package.yml` declare optional `workflow_call` secrets
 `PUTGD_GDRIVE_OAUTH_CLIENT_ID`, `PUTGD_GDRIVE_OAUTH_CLIENT_SECRET`, and `PUTGD_DROPBOX_APP_KEY`
 (`required: false`),
 forwarded explicitly from `nightly.yml`, `release.yml`, and `ci.yml` (including `nightly`

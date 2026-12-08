@@ -384,6 +384,64 @@ The Google Drive destination (#2346) is tested in four layers:
   synthetic test file and folder it creates before exiting (if a step fails mid-run, check Google
   Drive for any residual synthetic objects).
 
+### Catbox and Litterbox suites
+
+The Catbox and Litterbox destinations are tested in three layers, with no live-host probe: a test
+upload to Catbox could not be deleted.
+
+- `catbox_rules` (`tests/unit/test_catbox_rules.cpp`, unit, no network or files): default
+  settings, refusing any `apiUrl` but the service's own or a literal loopback fixture, expiry
+  words, the userhash's form and `namedCredentials`, file names taken from links, quoted reply
+  text kept to one short line, and the file rules (`refusedTypes`, `doc*`, the `gif` limit) by
+  name and size.
+- `catbox_integration` (`tests/integration/test_catbox_integration.cpp`, integration, 180 s
+  timeout): the production `CatboxProvider` and `putgd-catbox-worker` against the scripted
+  loopback fixture `tests/fixtures/catbox_server.py`, which plays both services. It covers an
+  anonymous upload that carries no userhash and can't be deleted, a userhash upload deleted from
+  History, a refused deletion, each Litterbox expiry sent and recorded, refused types and files
+  over the limit that never start a request, untrusted replies never recorded as links, the real
+  file host as the only one production accepts, a lost reply as unknown and a refusal as a
+  failure, the userhash never reaching a message or a link, a userhash destination with no
+  stored userhash never uploading anonymously, a Test connection that uploads nothing, neither
+  host offering albums or encrypted links, and `capabilities.album` turning off when no saved
+  destination can show an album.
+- Settings GUI, catalog and MCP contracts: `catboxAndLitterboxFormsDiscloseAndKeepTheUserhashInside`
+  in `gui_settings_destinations` (`tests/gui/test_settings_destinations.cpp`),
+  `addDestinationAndServiceMenusMatchSingleOrderedCatalog` in `gui_settings_destination_drafts`
+  (the **Public file hosts** group), the `settings-catbox`, `settings-catbox-userhash` and
+  `settings-litterbox` captures in `putgd-ui-catalog`, and MCP `drive_catbox_destination` schema
+  rejection checks in `tests/integration/test_mcp.py`.
+
+### Destination limit suites
+
+The per-file rules and the switch to another destination
+([storage providers](../design/storage-providers.md#per-file-rules)) are tested where each
+surface asks them:
+
+- `file_uploads` (`tests/unit/test_file_uploads.cpp`):
+  `destinationCheckNamesSizeLimitAndAlternatives` (a refused type, a file over the limit, a lower
+  limit for one type, and the alternatives as encryption and private sharing allow) and
+  `refusalsNameADestinationThatTakesTheFile` (`upload.files` and a capture's artifact-store check
+  name the destination that takes the file, in the message and `details.alternatives`).
+- `recording_service_integration` (`tests/integration/test_recording_service.cpp`):
+  `anExportOverTheLimitIsKeptAndGoesToAnotherDestination` (the exact export refused, kept and sent
+  to another destination without a second export, with the operation, route and History moved)
+  and `anotherDestinationThatCantTakeTheUploadIsRefused`.
+- `gui_review_window_actions` (`tests/gui/test_review_window_actions.cpp`):
+  `overLimitClipIsSaidBeforeUploadWithADestinationThatTakesIt` (an estimate warns, an exact size
+  keeps Upload off, the switcher offers only destinations that take the clip).
+- `gui_editor_window` (`tests/gui/test_editor_window.cpp`):
+  `overLimitImageOffersADestinationThatTakesIt`.
+- `native_tray_integration` (`tests/integration/test_native_tray.cpp`): **Make an album** and
+  **Album from images…** turned off when no destination can show an album, and on for an
+  unfinished album.
+- MCP `choose_editor_destination`, `upload_recording` `profile_id` and `drive_recording_review`
+  `destination` in `tests/integration/test_mcp.py`.
+- The catalog captures `43-review-upload-limit` and `43a-review-upload-limit-light` (a clip over
+  its destination's limit with a destination that takes it, dark and light), and
+  `43b-review-upload-limit-none` and `43c-review-upload-limit-none-light` (an exact export refused
+  with nowhere else to go, Upload off).
+
 ## Scrolling capture suites
 
 A wrong stitch looks like a valid image, and the feature sends input to a live desktop, so

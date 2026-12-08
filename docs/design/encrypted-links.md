@@ -588,16 +588,17 @@ capabilities JSON gives them as `encryptedLinks` (true when `encryptUnavailable`
 | Custom uploaders (HTTP) | One page only, and only when the Test check passes. The server names what it stores, so the link has the server's name, not put.gd's random one. |
 | Nextcloud | No: "Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there." |
 | Proton Drive | No: "Proton Drive already encrypts files end to end." |
+| Catbox, Litterbox | No: "Catbox serves HTML files as plain text, so an encrypted page can't open there." (or Litterbox) |
 
 Every destination that can encrypt still needs a passed Test check, with an https link, before
-its first encrypted upload. Where a destination can never encrypt (Dropbox, Google Drive, Nextcloud, Proton Drive, SFTP
-without a Link address), put.gd offers nothing about it (#2145): Settings shows no **Encrypted
-links** card, the editor and recording review show no **Encrypt** toggle, and the tray shows no
+its first encrypted upload. Where a destination can never encrypt (Dropbox, Google Drive, Nextcloud, Proton Drive, Catbox,
+Litterbox, SFTP without a Link address), put.gd offers nothing about it (#2145): Settings shows no **Encrypted
+links** card (it reads each type's `encryptUnavailable` from the resident's `capabilities`), the editor and recording review show no **Encrypt** toggle, and the tray shows no
 **Capture region (encrypted)**. File managers hide **Upload encrypted with put.gd** where they
 can (#2136; the user guide lists the ones that keep it). The one exception is a mode still on
 there, which keeps the card and the toggle so **Off** stays reachable. The configuration refuses
-**On** and **On with a passphrase** on Dropbox, Google Drive, Nextcloud and Proton Drive
-([configuration](configuration.md#encrypted-links-setting)); an SFTP destination keeps its mode
+**On** and **On with a passphrase** on Dropbox, Google Drive, Nextcloud, Proton Drive, Catbox and
+Litterbox ([configuration](configuration.md#encrypted-links-setting)); an SFTP destination keeps its mode
 when its Link address is cleared. A request that asks to encrypt on any of them is refused with
 `encrypt_unavailable`.
 

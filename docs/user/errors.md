@@ -344,6 +344,63 @@ These come from the Google Drive destination (`google-drive`, #2346; [google-dri
 | `gdrive_worker_start`, `gdrive_transport_unknown`, `gdrive_protocol` | optional `reason` | `putgd-gdrive-worker` couldn't start, lost connection, timed out, or received an unexpected response. Check your network and retry to reconcile before sending again |
 | `gdrive_not_selected` | none | `ui.gdriveDestination` ran without a Google Drive destination selected in Destinations (select one or pass `profileId`), or `ui.fileDialog` `open` for `gdriveClient` ran without a Google Drive destination currently shown and its **Import JSON file…** button visible (on a built-in-client build, expand **Use your own OAuth client** first) |
 
+## Catbox and Litterbox
+
+These come from the Catbox and Litterbox destinations (`catbox`, `litterbox`;
+[catbox.md](catbox.md)). A file over the host's limit or of a type it refuses never starts a
+request: that is `destination_object_too_large` or `destination_type_unsupported`
+([below](#destination-limits)).
+
+| Code | `details` | User action |
+|---|---|---|
+| `catbox_connect_failed` | optional `requestStage`, `transport`, `httpStatus` | put.gd couldn't reach the host, so the upload or deletion didn't start, or Test connection failed. Check your network and select **Retry upload** or **Retry deletion** |
+| `catbox_upload_interrupted` | `requestStage`, `transport` | The connection ended before the whole file was sent, so nothing was stored. Select **Retry upload** when the host is reachable |
+| `catbox_outcome_unknown` | optional `requestStage`, `httpStatus`, `transport`, `reason` | The request was sent, but no complete reply came back (a lost or cut-off reply, a timeout, a redirect, a 408, 502 or 504, or a 5xx after the whole file was sent), the host answered a deletion without confirming it ("Files successfully deleted."), or the helper stopped first. When the helper stopped, `details` is empty or has only `reason`. The file may already be on the host, or still be there after a deletion, and put.gd can't check. **Retry upload** sends it again and may leave a second copy. For a deletion, select **Retry deletion** |
+| `catbox_response_unusable` | `requestStage`, `httpStatus`, `replyBytes` | The host answered the upload, but not with one link on its own file domain, or the link repeated the userhash. The upload's status is unknown and nothing from the reply is recorded or copied. **Retry upload** may leave a second copy |
+| `catbox_too_large` | `requestStage`, `httpStatus` | The host refused the file as too large (HTTP 413). Choose another destination |
+| `catbox_rate_limited` | `requestStage`, `httpStatus` | The host is limiting requests (HTTP 429). Wait, then retry |
+| `catbox_server_error` | `requestStage` or none, `httpStatus` | The host failed to handle the request (HTTP 5xx) before it had the whole file, or Test connection got a 5xx. Try again later |
+| `catbox_request_refused` | `requestStage`, `httpStatus` | The host refused the request with another 4xx status. Its reply is quoted when it is short plain text. A refused deletion (401, 403 or 412) asks you to check that the userhash in Destinations is the one the file was uploaded with |
+| `credential_setup_required` (Catbox) | none | The destination uploads with your userhash, which is locked or missing, or a deletion needs it. put.gd never falls back to an anonymous upload. Unlock saved credentials, or enter the userhash and select **Save to keychain** or **Use for this session**, or choose **Anonymous** under **Uploads** |
+| `credential_invalid` (Catbox) | none | The userhash isn't letters and digits only (8 to 128 of them), or a credential was sent for Litterbox, which keeps none. Copy the userhash again from your Catbox account page |
+| `delete_unsupported` (Catbox, Litterbox) | none | The file was uploaded to Catbox anonymously, or to Litterbox, so it can't be deleted. History says why, and for Litterbox when the file expires |
+| `diagnostics_destination_unsuitable` | `profileId` | put.gd doesn't send a diagnostics package to an anonymous Catbox destination, because it couldn't be deleted. Choose another destination, or switch this one to uploads with your userhash |
+| `catbox_worker_start`, `catbox_protocol`, `catbox_checkpoint_timeout`, `catbox_failed` | optional `reason` | `putgd-catbox-worker` couldn't start, sent a reply put.gd couldn't use, or failed in another way. Reinstall put.gd if the helper can't start |
+| `catbox_not_selected` | none | `ui.catboxDestination` ran without a Catbox or Litterbox destination selected in Destinations (select one or pass `profileId`) |
+
+## Destination limits
+
+A destination can refuse files over a size, or files of some types (Catbox and Litterbox
+refuse `.exe`, `.scr`, `.cpl`, `.doc*` and `.jar`). put.gd checks every file against those
+rules before anything is copied or sent: in **Upload files…** and **Upload with put.gd**, when a
+capture is queued, in the recording review and editor before **Upload**, and again with the
+exact file before it is uploaded.
+
+| Code | `details` | User action |
+|---|---|---|
+| `destination_object_too_large` | A refused file or recording: `bytes`, `maximumObjectBytes`, optional `alternatives`, `itemIndex`, `estimated`, `export`. A refused **Upload files…** selection: `files`, optional `alternatives` (below) | The file is over the destination's limit. The message names the size and the limit ("This file is 287 MB. Catbox accepts files up to 200 MB."), and a type with its own lower limit is named (".gif files"). Trim or crop it, or choose one of the destinations the message names |
+| `destination_type_unsupported` | A refused file or recording: `extension`, optional `alternatives`, `itemIndex`. A refused **Upload files…** selection: `files`, optional `alternatives` (below) | The destination never takes files with this extension ("Catbox doesn't accept .exe files."). Choose another destination or format |
+| `destination_unavailable` | `profileId` or none | `recording.upload` or the review's destination switcher (`recording.review` `destination`) named a saved destination that can't take this upload at all: it can't take encrypted uploads (turn off **Encrypt**), it has no private uploads, its settings aren't valid, or this capture isn't set to upload. The message says which. `editor.destination` answers every refusal with this code and the reason, a size or type included |
+| `profile_not_found` | `profileId` | `recording.upload` named a destination that isn't saved, or `recording.review` `destination` named one its switcher doesn't offer |
+
+`details.alternatives` lists up to 10 saved destinations, in Settings' order, that would take
+this upload's sharing and Encrypt choice and every file put.gd checked (in a selection of more
+than 10,000 files, such as a large folder, the first 10,000): `[{profileId, label}]`.
+For an **Upload files…** selection that means every file in it, the ones the first destination
+accepted included. The message names up to three ("You can upload it to Backup S3, Litterbox,
+Team WebDAV or another saved destination instead.").
+
+There are two kinds of refusal. A refused **Upload files…** or **Upload with put.gd**
+selection (`upload.files`) lists each refused file in `details.files` (at most 200) as
+`[{path, code, message}]`, beside the optional `alternatives`. It keeps
+`destination_object_too_large` or `destination_type_unsupported` as its code only when every
+refused file has that one code, and otherwise is `files_rejected`. A single refused file, such as
+a capture or a recording, has the file's own details instead: `bytes` and `maximumObjectBytes`
+for a size, `extension` for a type, and the optional `alternatives`. A recording whose exported file is refused keeps the export
+(`details.export` has its `bytes`, `revision` and `config`), and an upload to one of the
+alternatives at the same revision sends it without exporting again. Try again isn't offered for
+these refusals, because the same destination refuses the file again.
+
 ## Encrypted links
 
 These come from [encrypted links](../design/encrypted-links.md). When an upload was to be encrypted and

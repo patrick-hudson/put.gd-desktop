@@ -12,6 +12,8 @@ Everyday use of the app, its failures and its storage destinations.
 - Google Cloud Storage uses the native GCS JSON API with OAuth2 Service Account JWT authentication, generation-guarded writes and deletion, and local V4 Signed URLs; the Service Account JSON key stays in the credential store and never enters settings, logs, or diagnostics.
 - Dropbox uses public-client browser OAuth2 with PKCE (no app secret) inside `putgd-dropbox-worker`, targeting put.gd's App folder (`/Apps/put.gd`) in official builds (or your own App folder application when supplying a custom App key); custom App keys and OAuth tokens stay in the credential store and never enter settings, history, logs, or diagnostics.
 - Google Drive uses browser OAuth2 with PKCE and the non-sensitive `drive.file` scope inside `putgd-gdrive-worker`; OAuth client JSON and tokens stay in the credential store and never enter settings, history, logs, or diagnostics.
+- Catbox and Litterbox requests run in `putgd-catbox-worker`. A Catbox userhash stays in the credential store and never enters settings, History, logs or diagnostics. Their Test connection uploads nothing, and a returned link is recorded only when it is a single address on the host's own file domain.
+- A file over a destination's size limit, or of a type it refuses, is refused before anything is sent, and the refusal names the saved destinations that would take it.
 - A custom uploader's header, parameter, argument and body values are secrets unless a row says otherwise. An imported `.sxcu` token is held in the Settings window until it is stored in the keychain or the session cache; it never reaches `config.json`, a checkpoint, a log, History or a diagnostics package.
 - An SFTP destination connects with the user's own OpenSSH client and never writes `~/.ssh` files; an unknown host key is trusted only by its exact fingerprint, into put.gd's own `known_hosts`.
 - SFTP uploads create the final name only when it is free and never create folders; a deletion first checks the file is still the one uploaded.
@@ -34,4 +36,5 @@ Everyday use of the app, its failures and its storage destinations.
 - [SFTP destination](sftp.md): your own server over SFTP with your OpenSSH client, host keys, uploads without links and deletion.
 - [WebDAV destination](nextcloud.md#webdav): plain WebDAV folders, links and deletion.
 - [Uguu destination](uguu.md): your own self-hosted Uguu server, its public links, a Test connection that uploads nothing, and the server's own refusals.
+- [Catbox and Litterbox destinations](catbox.md): public file hosts you don't control; anonymous or userhash Catbox uploads, Litterbox expiry, size and type limits, and what Test connection checks.
 - [Custom uploader (HTTP) destination](custom-uploader.md): your own server or any service with a ShareX `.sxcu` file, its placeholders, secrets, deletion and limits.

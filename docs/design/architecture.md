@@ -152,6 +152,15 @@ text and arbitrary-file payloads share the artifact/archive/upload pipeline.
 File-manager selections enter through `uploadFiles`; folder handling is described
 in [file-manager upload](file-manager-upload.md).
 
+A destination's own file rules (a size limit, refused or accepted types, a lower limit for some
+types) are checked by one shared rule, `ProviderCapabilities::fileProblem`, before anything is
+copied or sent: by `uploadFiles` for each file, by the artifact store for every file of an
+upload route and again for the stored file by its upload name, and by the recording review and
+the editor before Upload. A refusal names the other saved destinations that would take the file
+(`FileUploads::eligibleDestinations`), and the review and the editor can move a capture that
+isn't admitted yet to one of them
+([storage providers](storage-providers.md#per-file-rules)).
+
 The operation journal and per-item history commit in one SQLite transaction.
 If History refuses any write an operation makes (a full disk, an I/O error), its row
 may stay stale for the rest of the session; that is a known limit. A later write that
@@ -212,7 +221,8 @@ worker never authorizes blind replay of a possible mutation. See [S3](../user/s3
 performs Google Cloud Storage JSON API and OpenSSL V4/JWT signing work in a fresh process
 per request (#2339), `putgd-dropbox-worker` performs Dropbox API v2 and public-client OAuth2
 PKCE work in a fresh process per request (#2359), `putgd-gdrive-worker` performs Google Drive API v3 and RFC 8252 OAuth2
-PKCE work in a fresh process per request (#2346), `putgd-http-worker` performs the one request of a custom HTTP uploader, `putgd-webdav-worker`
+PKCE work in a fresh process per request (#2346), `putgd-catbox-worker` performs the one request of a Catbox or
+Litterbox destination, `putgd-http-worker` performs the one request of a custom HTTP uploader, `putgd-webdav-worker`
 the one request of a Nextcloud or WebDAV destination (#1872), and `putgd-sftp-worker`
 runs the user's own `ssh` and keeps that connection for a destination's requests
 (see [storage providers](storage-providers.md#sftp)). Proton uses the
@@ -230,12 +240,12 @@ follows (`UploadRequest::linkFollows`) and which storage host the account last
 used, both only to save time. The provider checks
 the runtime's hash once per file, in the background after start when a Proton
 destination is configured. Their distinct collision, version and sharing semantics remain
-behind the common receipt contract. See [B2](../user/b2.md), [GCS](../user/gcs.md), [Dropbox](../user/dropbox.md), [Google Drive](../user/google-drive.md), [SFTP](../user/sftp.md) and [Proton](../user/proton-drive.md).
+behind the common receipt contract. See [B2](../user/b2.md), [GCS](../user/gcs.md), [Dropbox](../user/dropbox.md), [Google Drive](../user/google-drive.md), [Catbox and Litterbox](../user/catbox.md), [SFTP](../user/sftp.md) and [Proton](../user/proton-drive.md).
 
 `SetupService` owns explicit credential storage/unlock and destination/account
 setup. Configuration and journals contain references, never secret inputs.
-S3, Cloudflare R2, Backblaze B2, Google Cloud Storage, Dropbox, Google Drive, Nextcloud, WebDAV, SFTP and
-custom HTTP uploaders use `CredentialStore`; Proton account and share-password storage uses its
+S3, Cloudflare R2, Backblaze B2, Google Cloud Storage, Dropbox, Google Drive, Nextcloud, WebDAV, SFTP,
+Catbox (its optional userhash) and custom HTTP uploaders use `CredentialStore`; Proton account and share-password storage uses its
 helper's secret-service namespace. Startup can read saved credentials; uploads
 do not initiate unlock. `UpdateService` delegates checks and AppImage installation
 to short-lived `putgd-cli` children, and `OcrModelService` delegates explicit on-demand

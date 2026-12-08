@@ -220,6 +220,19 @@ tokens, access tokens, or authorization codes. Secrets travel to `putgd-gdrive-w
 its private standard-input request and are scrubbed with `OPENSSL_cleanse` before the worker exits
 ([storage providers](storage-providers.md#google-drive)).
 
+A Catbox destination (`catbox`) stores one optional named value, `userhash`, in
+`CredentialStore` (keychain default `putgd/catbox/<profile id>`, or session memory). It is checked
+as 8 to 128 letters and digits (`catbox::validUserhash`), and an empty value clears it
+(**Clear** in Settings). Settings stores it only on **Save to keychain** or **Use for this
+session**, keeps the typed text masked and never in settings or view state, and `ui.catboxDestination`
+carries no userhash. `setup.credentialHint` reports only whether it is stored. It reaches
+`putgd-catbox-worker` only in the request line on standard input, only when the destination uploads
+with it or for a deletion, and the worker overwrites it before it exits. A reply that repeats it is
+quoted with `[userhash]` in its place, and a returned link that contains it is refused. A
+destination with `useUserhash` off doesn't need it, so its credentials don't count as required.
+Litterbox (`litterbox`) keeps no credentials: its reference is `{"mode":"session","reference":null}`
+and any value stored for it is refused ([storage providers](storage-providers.md#catbox-and-litterbox)).
+
 What is looked for as a credential in a server's replies and addresses is narrower
 than what is stored: see
 [What counts as a credential](../user/custom-uploader.md#what-counts-as-a-credential).

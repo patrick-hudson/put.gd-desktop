@@ -25,7 +25,8 @@ to paste into a chat, a ticket or a pull request. put.gd takes screenshots, scro
 pages and screen recordings. You can mark up and redact an image, trim, cut and cover
 parts of a clip, or copy text and QR codes straight off your screen. Uploads go to
 storage you control: Amazon S3 or an S3-compatible server, Backblaze B2, Cloudflare R2,
-Google Cloud Storage, Dropbox, Google Drive, Nextcloud, Proton Drive, SFTP, WebDAV or a custom HTTP uploader. There is no put.gd
+Google Cloud Storage, Dropbox, Google Drive, Nextcloud, Proton Drive, SFTP, WebDAV or a custom HTTP uploader. For a quick
+public link you can also use Catbox or Litterbox, public hosts you don't control. There is no put.gd
 account and no put.gd cloud.
 
 If you've used ShareX on Windows or CleanShot X on a Mac, it's that idea, built for Linux.
@@ -95,15 +96,18 @@ A few desktops need one more thing:
    [Nextcloud](https://app.put.gd/userguide/destinations-nextcloud.html#nextcloud),
    [Proton Drive](https://app.put.gd/userguide/destinations-proton.html)),
    **File servers** ([SFTP](https://app.put.gd/userguide/destinations-sftp.html),
-   [WebDAV](https://app.put.gd/userguide/destinations-nextcloud.html#webdav)) or
+   [WebDAV](https://app.put.gd/userguide/destinations-nextcloud.html#webdav)),
+   **Public file hosts** ([Catbox and Litterbox](docs/user/catbox.md)) or
    [Custom uploader (HTTP)](https://app.put.gd/userguide/destinations-custom.html)
    (import a ShareX `.sxcu` file or fill in the request), then enter its details.
 2. Save credentials with **Save to keychain** (for Dropbox select **Sign in with Dropbox…**,
    for Google Drive select **Sign in with Google…**,
    for Nextcloud select **Sign in…**, for Proton Drive select **Connect account…** and pick a
-   folder, and for SFTP you can rely on your SSH agent and `~/.ssh/config`). Run the destination's
-   test (**Test upload and link** for most; for Proton Drive, **Check account and folder**, which
-   checks access without uploading), then **Make default** if it isn't already.
+   folder, for SFTP you can rely on your SSH agent and `~/.ssh/config`, and Litterbox and
+   anonymous Catbox need none). Run the destination's test (**Test upload and link** for most;
+   for Proton Drive, **Check account and folder**, which checks access without uploading; for
+   Catbox and Litterbox, **Test connection**, which only checks that the host answers, not that
+   uploads or your account work), then **Make default** if it isn't already.
 3. Press a hotkey:
 
    | Hotkey | Captures |
