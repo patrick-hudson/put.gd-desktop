@@ -6057,81 +6057,30 @@ TrackTotals ScrollTracker::finish() {
   for (size_t i = 0; i < parts.size(); ++i) groupTop[size_t(find(int(i)))] = std::min(groupTop[size_t(find(int(i)))], parts[i].r0);
   std::vector<uint8_t> topAnchored(parts.size());
   for (size_t i = 0; i < parts.size(); ++i) topAnchored[i] = groupTop[size_t(find(int(i)))] * BR * 2 < height_;
-  // A pinned thing is in the image as rectangles of blocks. The narrow parts
-  // of a group that share columns (a side bar's list, under a third of the
-  // width as above) are one rectangle, their bounding box, so that the
-  // ragged edge of the list (an item's text a block longer than the mask)
-  // and the flat rows between its items come with it. A wide part (a bar
-  // across the page) is its own box, and between two parts of the group one
-  // above the other so are the flat rows, in the columns both span. Inside
-  // the screen that shows it once, the rest of those rectangles is what that
-  // screen showed there. Not the group's bounding box: a group shaped like an
-  // L (a topic bar joined to the top of a side bar, the side bar's foot far
-  // below) would take in all the page beside the side bar under the topic
-  // bar, and the first screen's bar under the page with it (#2458).
+  // A pinned thing is in the image as a rectangle: its group's bounding
+  // box of blocks, so that the ragged edge of a side bar's list (an item's
+  // text a block longer than the mask) comes with it. Inside the screen that
+  // shows it once, the rest of the box is what that screen showed there.
   std::vector<int> boxOf(size_t(R) * C, -1);
   {
+    std::vector<Part> box(parts.size());
+    for (size_t i = 0; i < parts.size(); ++i) {
+      Part& b = box[size_t(find(int(i)))];
+      b.r0 = std::min(b.r0, parts[i].r0);
+      b.r1 = std::max(b.r1, parts[i].r1);
+      b.c0 = std::min(b.c0, parts[i].c0);
+      b.c1 = std::max(b.c1, parts[i].c1);
+    }
     for (size_t i = 0; i < parts.size(); ++i)
       for (int r = parts[i].r0; r <= parts[i].r1; ++r)
         for (int c = parts[i].c0; c <= parts[i].c1; ++c)
           if (label[size_t(r) * C + c] == int(i)) boxOf[size_t(r) * C + c] = find(int(i));
     // Widened by a block, as the mask is: the last item's descenders.
-    const auto box = [&](int r0, int r1, int c0, int c1, int g) {
-      for (int r = std::max(0, r0 - 1); r <= std::min(R - 1, r1 + 1); ++r)
-        for (int c = std::max(0, c0 - 1); c <= std::min(C - 1, c1 + 1); ++c)
-          if (boxOf[size_t(r) * C + c] < 0) boxOf[size_t(r) * C + c] = g;
-    };
-    const auto narrow = [&](const Part& part) { return (part.c1 - part.c0 + 1) * 3 < C; };
-    std::vector<std::vector<size_t>> members(parts.size());
-    for (size_t i = 0; i < parts.size(); ++i) members[size_t(find(int(i)))].push_back(i);
-    for (size_t g = 0; g < members.size(); ++g) {
-      std::vector<size_t>& m = members[g];
-      if (m.empty()) continue;
-      std::sort(m.begin(), m.end(), [&](size_t a, size_t b) { return parts[a].r0 < parts[b].r0; });
-      // The narrow parts, in runs that share columns: one bounding box each.
-      std::vector<Part> lists;
-      for (size_t k = 0; k < m.size(); ++k) {
-        const Part& part = parts[m[k]];
-        if (!narrow(part)) continue;
-        int into = -1;
-        for (size_t j = 0; j < lists.size(); ++j) {
-          if (part.c0 > lists[j].c1 || part.c1 < lists[j].c0) continue;
-          if (into < 0) {
-            into = int(j);
-          } else {  // it joins two runs
-            lists[size_t(into)].c0 = std::min(lists[size_t(into)].c0, lists[j].c0);
-            lists[size_t(into)].c1 = std::max(lists[size_t(into)].c1, lists[j].c1);
-            lists[size_t(into)].r0 = std::min(lists[size_t(into)].r0, lists[j].r0);
-            lists[size_t(into)].r1 = std::max(lists[size_t(into)].r1, lists[j].r1);
-            lists[j].r1 = -1;  // emptied
-            lists[j].c0 = 1 << 30;
-          }
-        }
-        if (into < 0) {
-          into = int(lists.size());
-          lists.push_back({});
-        }
-        Part& list = lists[size_t(into)];
-        list.r0 = std::min(list.r0, part.r0);
-        list.r1 = std::max(list.r1, part.r1);
-        list.c0 = std::min(list.c0, part.c0);
-        list.c1 = std::max(list.c1, part.c1);
-      }
-      for (const Part& list : lists)
-        if (list.r1 >= 0) box(list.r0, list.r1, list.c0, list.c1, int(g));
-      // The part that reaches lowest so far, and the next one that starts under it.
-      size_t low = 0;
-      for (size_t k = 0; k < m.size(); ++k) {
-        const Part& part = parts[m[k]];
-        box(part.r0, part.r1, part.c0, part.c1, int(g));
-        if (k > 0) {
-          const Part& above = parts[m[low]];
-          const int c0 = std::max(above.c0, part.c0), c1 = std::min(above.c1, part.c1);
-          if (part.r0 > above.r1 + 1 && c0 <= c1) box(above.r1 + 1, part.r0 - 1, c0, c1, int(g));
-        }
-        if (k == 0 || part.r1 > parts[m[low]].r1) low = k;
-      }
-    }
+    for (size_t g = 0; g < box.size(); ++g)
+      if (find(int(g)) == int(g))
+        for (int r = std::max(0, box[g].r0 - 1); r <= std::min(R - 1, box[g].r1 + 1); ++r)
+          for (int c = std::max(0, box[g].c0 - 1); c <= std::min(C - 1, box[g].c1 + 1); ++c)
+            if (boxOf[size_t(r) * C + c] < 0) boxOf[size_t(r) * C + c] = int(g);
   }
   // Where the first or the last screen shows each pinned thing (#1538): a
   // column that sticks lies lower on the first screen than where it stuck
@@ -6217,6 +6166,13 @@ TrackTotals ScrollTracker::finish() {
       }
     }
   }
+  // The screen's first and last block rows the page moved through (pageRows_,
+  // as known now). Under the last one the first screen shows what is under
+  // the page (an input bar, the window's edge), and above the first one the
+  // last screen shows what is over it.
+  int pageRow0 = 0, pageRow1 = R - 1;
+  while (pageRow0 < R && !pageRows_[size_t(pageRow0)]) ++pageRow0;
+  while (pageRow1 >= 0 && !pageRows_[size_t(pageRow1)]) --pageRow1;
   // Per block of the first and the last screen, the pinned group drawn there.
   std::vector<int> drawnTop(size_t(R) * C, -1), drawnBottom(size_t(R) * C, -1);
   auto overlay = [&](const FrameCopy& copy, bool topSide) {
@@ -6232,9 +6188,19 @@ TrackTotals ScrollTracker::finish() {
           }
           // The copy's row that shows this row of the thing.
           const int y = r * BR + k + shiftOf[size_t(g)];
+          // A box's cells that are none of its group's parts are not taken
+          // from beyond the page, where the screen shows what is pinned at
+          // the other end: the first screen's input bar is at the image's
+          // end, not under the first screen (#2458). Nor from the page's own
+          // first or last block row, which such a bar shares with it.
+          const int yr = std::min(std::max(y, 0) / BR, R - 1);
+          const bool beyond =
+              pageRow0 <= pageRow1 && (topSide ? pageRow1 < R - 1 && yr >= pageRow1 : pageRow0 > 0 && yr <= pageRow0);
           const auto take = [&](int cc) {
-            return boxOf[size_t(r) * C + cc] == g && y >= 0 && y < height_ &&
-                   copy.tag[size_t(std::min(y / BR, R - 1)) * C + cc] == copy.serial;
+            if (boxOf[size_t(r) * C + cc] != g || y < 0 || y >= height_ || copy.tag[size_t(yr) * C + cc] != copy.serial)
+              return false;
+            const int l = label[size_t(r) * C + cc];
+            return !beyond || (l >= 0 && find(l) == g);
           };
           if (!take(c)) {
             ++c;
@@ -6355,10 +6321,7 @@ TrackTotals ScrollTracker::finish() {
   // title bar, an input bar, the window's edge), wherever the copy holds it:
   // kept whole (the first screen), as a row beyond the page (keepCopy), or as
   // a block held back. Those rows were left to the plain fill, which drew the
-  // bar above them on.
-  int pageRow0 = 0, pageRow1 = R - 1;
-  while (pageRow0 < R && !pageRows_[size_t(pageRow0)]) ++pageRow0;
-  while (pageRow1 >= 0 && !pageRows_[size_t(pageRow1)]) --pageRow1;
+  // bar above them on. (pageRow0 and pageRow1, above.)
   // Not a part of the page that changes in place (a video at the page's top
   // is never proved to move either): it is in the image from one frame, and
   // a second frame's pixels beside them would show two pictures of it.
