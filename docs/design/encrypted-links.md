@@ -31,7 +31,7 @@ The user guide gives the same table in plain words:
 | The chat or email service the link is sent through | **No.** It receives the full link, key included. When that service is outside your trust boundary, set a passphrase and send it another way. |
 | Anyone the full link is forwarded to | **No**, unless a passphrase is set (see below) |
 | The recipient's browser history, synced history, and extensions that can read tabs or history | **No.** The key stays in the address bar like any bearer link. |
-| Someone on the network path of a plain `http` link | **No.** An active attacker can serve another page in its place, one that reads the fragment. The protection is that the Test check refuses a link that isn't https (loopback excepted), so encrypted uploads never get a plain `http` link. |
+| Someone on the network path of a plain `http` link | **No.** An active attacker can serve another page in its place, one that reads the fragment. The protection is that the Test check refuses a destination whose test link isn't https (loopback excepted). |
 | Someone who can *change* files in the bucket and swaps the page for one that steals the key | **No** for the page on its own. Stated as a known limit. `putgd-cli open` verifies the page before decrypting. |
 | Recipient's device or browser compromised | No |
 
@@ -223,7 +223,7 @@ sets `referrer` to `no-referrer` and `robots` to `noindex, nofollow`.
 A one-page link works offline once loaded; a two-file link needs its `./NAME.bin` fetch
 first. The viewer works in phone browsers through the QR code: WebCrypto works in current iOS
 and Android browsers. Browsers offer WebCrypto only on secure pages
-(https, or this computer), so on a plain `http` page the viewer decrypts nothing and says
+(https, or this computer), so on a plain `http` page from anywhere but a loopback address the viewer decrypts nothing and says
 "This browser decrypts only on secure pages. Ask for an https link." That refusal is not a
 protection against a network attacker, who can serve another page in its place. It sends no
 request with the key and keeps the key only in the address bar, which also puts it in the browser's
@@ -240,6 +240,10 @@ whose `size` isn't a whole number from 0 to 2 GB.
 | Up to 64 MB (67,108,864 bytes) | One self-contained `.html` page. Works on every destination that serves HTML as a page. |
 | Over 64 MB, up to 2 GB (2,147,483,648 bytes) | The page plus `NAME.bin` beside it. The page fetches `./NAME.bin` from its own origin, so no CORS setup is needed. This needs a destination with a public Link address; per-object presigned or authorized links can't serve it. |
 | Over 2 GB, or over 64 MB where the destination can't serve two files | Nothing uploads. The item fails before anything is sent, with `encrypt_too_large` or `encrypt_split_unavailable`. Turn off **Encrypt** to upload it as an ordinary link. |
+
+A destination's own file rules (a size limit, refused or accepted types) apply to what uploads,
+the page and the data file, not to the file itself
+([per-file rules](storage-providers.md#per-file-rules), #2405).
 
 The one-page form holds base64, so its page is about a third larger than the file. The page
 gets a random name of 12 letters and digits (`EncryptJob::randomName`), never the capture's own
@@ -358,7 +362,20 @@ Encryption sits in the shared pipeline between the immutable artifact and naming
    - `encrypt_split_unavailable`: the file is over 64 MB, so it needs the page and a data file
      beside it, and the destination's links can't serve the two side by side (S3 and R2 with
      expiring links, B2 with authorized links, GCS with V4 signed links, custom uploaders). An SFTP destination without
-     a Link address can't encrypt any file, so it answers `encrypt_unavailable`.
+     a Link address can't encrypt any file, so it answers `encrypt_unavailable`. Such a
+     destination isn't offered as an alternative for an encrypted file over 64 MB
+     (`FileUploads::servesSplit`).
+   - `destination_object_too_large` or `destination_type_unsupported`: the destination's file
+     rules refuse the page or the data file (#2405). `FileUploads::fileProblem` checks them at
+     their largest sizes (`encrypt::encryptedSize`) before anything is encrypted, wherever a
+     plain file is checked: `upload.files`, the artifact store and `uploadRefusal`. After
+     encrypting, `encryptItems` checks what was written by its exact size before it is sent,
+     removes a refused page and data file while they still hold what encrypting wrote, and
+     fails the item. The message says what goes out ("Encrypted, this file uploads as a page of
+     up to 79 KB. Backup accepts files up to 50 KB."), and the destinations it names take the
+     file encrypted. While **Encrypt** is on, the editor and the recording review check the page
+     themselves, from the frames `uploadChoices` sends (`encryptedForms`), so their warning,
+     **Upload to … instead** and **Upload to** switcher judge the page, not the PNG or the clip.
    - `encrypt_failed` (or `encrypt_viewer_changed`): the encryption helper is missing, failed, timed out
      or wrote files that didn't match its answer, or the resident couldn't create the job's
      output files ([process boundaries](#process-boundaries)). Only files the resident created
@@ -400,7 +417,9 @@ Encryption sits in the shared pipeline between the immutable artifact and naming
    its own once-only mark (`incompleteUploadReported` in `encrypt.data`), apart from the page's.
 6. **Retry** sends the same page and data file again, so a link already shared keeps working.
    An item a Retry sends that was never encrypted (it failed or was cancelled first) is encrypted
-   then. While Forget key writes the operation's record, `operation.retry`,
+   then. A Retry checks the destination's file rules first: an encrypted item by the exact page
+   and data file encrypting wrote, one not encrypted yet by the largest page, and again before
+   each part is sent ([Retry and the file rules](storage-providers.md#retry-and-the-file-rules)). While Forget key writes the operation's record, `operation.retry`,
    `operation.retryLocalSave` and `operation.copy` answer `operation_busy`, so none of them
    can write the key back.
 7. **The link** is the destination's link for the page, then `#` and the key
@@ -590,8 +609,8 @@ capabilities JSON gives them as `encryptedLinks` (true when `encryptUnavailable`
 | Proton Drive | No: "Proton Drive already encrypts files end to end." |
 | Catbox, Litterbox | No: "Catbox serves HTML files as plain text, so an encrypted page can't open there." (or Litterbox) |
 
-Every destination that can encrypt still needs a passed Test check, with an https link, before
-its first encrypted upload. Where a destination can never encrypt (Dropbox, Google Drive, Nextcloud, Proton Drive, Catbox,
+Every destination that can encrypt still needs a passed Test check, with an https link (or an
+http link on this computer), before its first encrypted upload. Where a destination can never encrypt (Dropbox, Google Drive, Nextcloud, Proton Drive, Catbox,
 Litterbox, SFTP without a Link address), put.gd offers nothing about it (#2145): its page in Destinations shows no **Encrypted
 links** card (it reads each type's `encryptUnavailable` from the resident's `capabilities`), the editor and recording review show no **Encrypt** toggle, and the tray shows no
 **Capture region (encrypted)**. File managers hide **Upload encrypted with put.gd** where they
@@ -644,12 +663,15 @@ reachable.
   open…". The check proves put.gd's viewer pages, plain or encrypted, which encrypted links and
   [albums](share-as-one-page.md) both open in, so the card speaks of both.
   When the check passes, the card's status refresh offers **On** in place and the button goes.
-  The words depend on the check: never run ("Needs one passed Test upload and link first. The
-  test checks that this destination opens put.gd's encrypted links and albums in a browser over
-  https."), never run
+  The words depend on the check: passed ("Test upload and link showed this destination opens
+  put.gd's encrypted links and albums in a browser over https (or over http on this
+  computer)."), never run ("Needs one passed Test upload and link first. The test checks that
+  this destination opens put.gd's encrypted links and albums in a browser over https (or over
+  http on this computer)."), never run
   on a destination whose uploads already passed, such as one set up before the check existed
   ("Needs one more Test upload and link. Uploads work here, but the test hasn't checked that
-  put.gd's encrypted links and albums open in a browser over https."), changed ("Needs Test upload
+  put.gd's encrypted links and albums open in a browser over https (or over http on this
+  computer)."), changed ("Needs Test upload
   and link again. The destination changed after its last check for encrypted links and albums."),
   and failed (the check's reason, or "This destination didn't pass the check for encrypted links and
   albums.", then "Fix that, then select Test upload and link again."). With **On** saved and the

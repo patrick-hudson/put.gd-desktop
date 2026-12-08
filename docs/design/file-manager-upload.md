@@ -356,7 +356,14 @@ the entry does depends on how old it is:
 ## Destination
 
 File-manager uploads always upload; they never fall back to a local-only
-save. The destination is resolved once when the request is accepted and stored
+save, with two exceptions from the sensitive text check: a check that is
+cancelled, times out or can't run with **Keep a local copy** on, and the editor
+its **Open in editor** opens (#2407). That editor's **Upload to** switcher can
+move the upload to another saved destination, and a choice that can no longer
+be used when the edit is handed off keeps it on this computer only, with
+History saying why; both change the operation's `captureDefaults` route
+([image editor](image-editor.md#destination-limits-before-upload)). Otherwise
+the destination is resolved once when the request is accepted and stored
 with the operation, so a retry or a restarted resident uses the same one:
 
 1. the capture default destination (**Settings → Save & share → Capture output**)
@@ -435,6 +442,12 @@ Nothing asked to be encrypted is ever uploaded unencrypted:
   and a file over a size limit (`encrypt_too_large`, `encrypt_split_unavailable`)
   fail each item before it is sent. The resident's failure notice says why, and
   History keeps the upload.
+- The destination's own file rules judge what each file uploads as: its
+  encrypted `.html` page and, over 64 MB, the `.bin` data file beside it, at
+  their largest sizes, so a file they refuse is refused before anything is
+  accepted, with the destinations that take it encrypted (#2405). A folder is
+  judged by its zip's upper bound and refused only when every form it could
+  take would be ([per-file rules](storage-providers.md#per-file-rules)).
 - A build from before the encrypted entry has no `--encrypt` option, so an old
   client refuses that command line with a usage error and uploads nothing. Before
   it sends an encrypted upload, the client reads `capabilities`; only a resident
