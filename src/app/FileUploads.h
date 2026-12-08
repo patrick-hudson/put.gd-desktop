@@ -86,11 +86,6 @@ Error withOtherUploadsFix(Error problem,const Settings&,const ProviderRegistry&,
 // The destination for something only some destinations can do (an encrypted link, an album):
 // `profileId` when `usable` says it can, else its linked destination when that one can, else empty.
 QString followFor(const Settings&,const QString& profileId,const std::function<bool(const QString&)>& usable);
-// A file batch split by destination (upload.files): the files `profileId` takes, in order, and
-// the ones it refuses for their type that its linked destination takes. `others` is empty when
-// nothing needs to follow; `problem` is the first file neither destination takes.
-struct Split { QList<int> own,others; QString othersProfileId; Error problem; };
-Split split(const Settings&,const ProviderRegistry&,const Policy&,const QString& profileId,const QList<File>& files);
 // A destination's file rules and label for the review window and the editor:
 // {profileId, label, fileRules, summary, encrypt?}.
 QJsonObject describe(const Settings&,const ProviderRegistry&,const Candidate&,const QString& publicationMode);

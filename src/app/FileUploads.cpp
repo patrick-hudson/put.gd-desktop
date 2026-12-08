@@ -234,19 +234,6 @@ QString followFor(const Settings& settings,const QString& profileId,const std::f
  const auto link=otherUploads(settings,profileId);
  return !link.isEmpty()&&usable(link)?link:QString();
 }
-Split split(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QString& profileId,const QList<File>& files){
- Split result;
- const auto caps=capabilitiesOf(settings,providers,profileId);
- const auto name=label(settings,profileId);
- for(int i=0;i<files.size();++i){
-  const auto& file=files.at(i);
-  const auto problem=caps?caps->fileProblem(file.first,file.second,name):Error{};
-  if(!problem){result.own.append(i);continue;}
-  if(const auto link=follow(settings,providers,policy,profileId,file)){result.others.append(i);result.othersProfileId=link->profileId;continue;}
-  if(!result.problem)result.problem=problem;
- }
- return result;
-}
 QJsonObject describe(const Settings& settings,const ProviderRegistry& providers,const Candidate& candidate,const QString& publicationMode){
  const auto destination=destinationOf(settings,candidate.profileId);
  const auto provider=providers.find(destination.providerId);
