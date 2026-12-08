@@ -17,6 +17,8 @@ bool knownType(const QString& type){
   "checked",
   // Image editor Encrypt toggle (#2079): the window's choice, which the resident applies at upload.
   "encrypt",
+  // Image editor Upload to switcher: the destination chosen there, which the resident applies at upload.
+  "destination",
   // Image editor Not sensitive (#2134): the helper staged a false-alarm report; the resident answers.
   "falseAlarm","reportResult",
   // Image editor Too large to edit (#2183): the panel shows in place of the editor, with the image's size.
