@@ -239,3 +239,19 @@ settings.settings_window.select_to_apply_credentials	Hand rewrite of "Select " +
 settings.settings_window.page_general	The page key General was its own name; the name is now a catalog entry and the key stays an identity.
 settings.settings_window.page_capture	The page key Capture was its own name; the name is now a catalog entry and the key stays an identity.
 settings.settings_window.page_advanced	The page key Advanced was its own name; the name is now a catalog entry and the key stays an identity.
+settings.settings_window.state.default_state	Hand rewrite of "Default · " + state; English unchanged.
+settings.settings_window.cred.service_account_key_stored	Was "Service account key stored · " + where; the separator stays in code, English unchanged.
+settings.settings_window.cred.password_stored	Hand rewrite of names.join(" and ") + " stored" for the password alone (SFTP), and of " · Password stored" (WebDAV); English unchanged.
+settings.settings_window.cred.passphrase_stored	Hand rewrite of names.join(" and ") + " stored" for the key passphrase alone; English unchanged.
+settings.settings_window.cred.password_passphrase_stored	Hand rewrite of names.join(" and ") + " stored" for both secrets; English unchanged.
+settings.settings_window.cred.secrets_stored	Hand rewrite of "%1 stored"; English unchanged.
+settings.settings_window.cred.secrets_not_stored_yet	Was " · %1 not stored yet"; the separator stays in code, English unchanged.
+settings.settings_window.cred.app_password_stored	Was " · App password stored"; the separator stays in code, English unchanged.
+settings.settings_window.cred.secret_key_stored	Was " · Secret key stored"; the separator stays in code, English unchanged.
+settings.settings_window.cred.session_token_stored	Was " · Session token stored"; the separator stays in code, English unchanged.
+settings.settings_window.cred.userhash_stored	Was "Userhash stored · " + where; the separator stays in code, English unchanged.
+settings.settings_window.routes_not_saved	Hand rewrite of "Capture settings for " + label + " weren't saved because " + label + " couldn't be saved."; English unchanged.
+settings.settings_window.not_saved_reason	Hand rewrite of label + " wasn't saved: " + reason; English unchanged.
+settings.settings_window.order_restored	Was " The previous destination order is restored." appended; the separating space stays in code, English unchanged.
+settings.settings_window.retry_saving_when_ready	Was " Select Retry saving when ready. …" appended to the error; the separating space stays in code, English unchanged.
+settings.settings_window.before_moving_to_r2	Hand rewrite of "Before moving to Cloudflare R2: " + reason; English unchanged.

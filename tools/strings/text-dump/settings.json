@@ -570,6 +570,7 @@
   "settings.settings_window.captures_clipboard_uploads_saved_on": "Captures and clipboard uploads saved on this computer, with or without uploading.",
   "settings.settings_window.card_numbers": "Card numbers",
   "settings.settings_window.catbox_file_host": "Catbox · Public file host",
+  "settings.settings_window.changes_before_update": "Changes made before an update can't be merged automatically. Reload from file… discards them.",
   "settings.settings_window.changes_save_automatically_when_valid": "Changes save automatically when valid.",
   "settings.settings_window.channel": "Channel",
   "settings.settings_window.characters_before_the_extension_from": "Characters before the extension, from 4 to 64 (default: 12). Twelve mixed letters and numbers give over 10^21 combinations.",
@@ -646,6 +647,19 @@
   "settings.settings_window.create_diagnostics_package": "Create diagnostics package",
   "settings.settings_window.create_diagnostics_package_put_gd": "Create diagnostics package — put.gd",
   "settings.settings_window.create_folder": "Create folder",
+  "settings.settings_window.cred.built_in_app_key": "Built-in App key",
+  "settings.settings_window.cred.built_in_oauth_client": "Built-in OAuth client",
+  "settings.settings_window.cred.custom_app_key_stored": "Custom App key stored",
+  "settings.settings_window.cred.custom_oauth_client_stored": "Custom OAuth client stored",
+  "settings.settings_window.cred.dropbox_session_stored": "Dropbox session stored",
+  "settings.settings_window.cred.for_this_session": "For this session",
+  "settings.settings_window.cred.google_session_stored": "Google session stored",
+  "settings.settings_window.cred.none_stored": "None stored",
+  "settings.settings_window.cred.none_stored_ssh": "None stored · signs in with your SSH agent or key files",
+  "settings.settings_window.cred.type_new_key_id": "Type a new key ID to replace it",
+  "settings.settings_window.cred.type_new_secret": "Type a new secret to replace it",
+  "settings.settings_window.cred.type_new_token": "Type a new token to replace it",
+  "settings.settings_window.cred.userhash_stored": "Userhash stored",
   "settings.settings_window.credential_storage": "Credential storage",
   "settings.settings_window.credentials_card": "Credentials",
   "settings.settings_window.credentials_card_hint": "Credentials never enter settings or history. Typed replacements are cleared after use and when this window closes or reloads.",
@@ -667,6 +681,7 @@
   "settings.settings_window.debug_logging": "Debug logging",
   "settings.settings_window.debug_off": "Writes detailed troubleshooting logs locally and turns off automatically after 24 hours.",
   "settings.settings_window.debug_on": "On. Turns off automatically after 24 hours.",
+  "settings.settings_window.default_destination_tip": "Default destination for captures and clipboard uploads",
   "settings.settings_window.delayed_capture": "Delayed capture",
   "settings.settings_window.desktop_capture": "Desktop capture",
   "settings.settings_window.desktop_doesnt_provide_it": "This desktop doesn't provide it.",
@@ -1005,6 +1020,7 @@
   "settings.settings_window.putting_in_place": "Putting the new version in place…",
   "settings.settings_window.queued_actions": "Queued actions",
   "settings.settings_window.quick_redact_uses_list_so": "Quick redact uses this list. So does the sensitive-text check, when it is on and its My redaction list kind isn't Off. Both boxes stay in put.gd's configuration file and are never uploaded or logged.",
+  "settings.settings_window.r2_move_unavailable": "Move to Cloudflare R2 isn't offered for this destination.",
   "settings.settings_window.r2_overview_account_details_pasting": "R2 overview → Account details. Pasting the bucket's S3 API address here also fills Jurisdiction and Bucket.",
   "settings.settings_window.random_characters": "Random characters",
   "settings.settings_window.random_name": "Random name",
@@ -1076,6 +1092,7 @@
   "settings.settings_window.s3_storage_uploads_standard_other": "S3 storage class for new uploads (default: STANDARD). Other classes have different retrieval and storage costs, so use one your destination supports.",
   "settings.settings_window.same_as_above": "Same as above",
   "settings.settings_window.same_as_save_to": "Same as Save to",
+  "settings.settings_window.save_before_showing": "Save valid destination settings before showing credentials.",
   "settings.settings_window.save_diagnostics_packages_to_put": "Save diagnostics packages to — put.gd",
   "settings.settings_window.save_package": "Save package",
   "settings.settings_window.save_share": "Save & share",
@@ -1164,6 +1181,21 @@
   "settings.settings_window.startup": "Startup",
   "settings.settings_window.startup_notifications": "Startup and notifications",
   "settings.settings_window.startup_notifications_appearance_updates": "Startup, notifications, appearance and updates.",
+  "settings.settings_window.state.account_folder_checked": "Account and folder checked",
+  "settings.settings_window.state.check_failed": "Check failed",
+  "settings.settings_window.state.choose_folder": "Choose a folder",
+  "settings.settings_window.state.configured": "Configured",
+  "settings.settings_window.state.connected": "Connected",
+  "settings.settings_window.state.needs_bucket": "Needs a bucket",
+  "settings.settings_window.state.needs_checking": "Needs checking",
+  "settings.settings_window.state.needs_credentials": "Needs credentials",
+  "settings.settings_window.state.needs_folder_address": "Needs a folder address",
+  "settings.settings_window.state.needs_request_url": "Needs a request URL",
+  "settings.settings_window.state.needs_server": "Needs a server",
+  "settings.settings_window.state.needs_testing": "Needs testing",
+  "settings.settings_window.state.ready_to_test": "Ready to test",
+  "settings.settings_window.state.signed_out": "Signed out",
+  "settings.settings_window.state.test_failed": "Test failed",
   "settings.settings_window.status": "Status",
   "settings.settings_window.still_checking_the_upload_destination": "Still checking the upload destination; inspect until uploadTarget.checking is false.",
   "settings.settings_window.stopped_unexpectedly": "stopped unexpectedly (a crash, forced kill, or power loss)",
@@ -1253,6 +1285,7 @@
   "settings.settings_window.use_a_different_output": "Use a different output",
   "settings.settings_window.use_bucket_policy": "Use bucket policy",
   "settings.settings_window.use_bucket_policy_sends_no": "Use bucket policy sends no ACL (default). Request public read sets a public-read object ACL, which needs bucket ACLs enabled and s3:PutObjectAcl. Bucket policy or Block Public Access can still block access.",
+  "settings.settings_window.use_by_default_tip": "Use this destination by default for captures and clipboard uploads",
   "settings.settings_window.use_capture_region_output": "Use Capture region output",
   "settings.settings_window.use_capture_region_output_2": ": use Capture region output",
   "settings.settings_window.use_no_link_password": "Use no link password",
@@ -1269,6 +1302,7 @@
   "settings.settings_window.wait_before_capturing": "Wait before capturing",
   "settings.settings_window.wait_for_setup": "Wait for destination setup to finish before reordering destinations.",
   "settings.settings_window.waiting_confirmation": "Waiting for confirmation",
+  "settings.settings_window.waiting_for_setup_save": "Waiting for destination setup to finish before saving your edits.",
   "settings.settings_window.warn_2": "Warn",
   "settings.settings_window.warn_asks_before_uploading_redact": "Warn asks before uploading, and Redact automatically covers matches without asking.",
   "settings.settings_window.wayland_limited": "Wayland · Limited",
@@ -5870,6 +5904,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Account and folder checked",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.state.account_folder_checked",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Add a backdrop, padding, rounded corners, and a shadow around screenshots.",
    "occurrence": 1,
    "count": 1,
@@ -6392,6 +6434,22 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Built-in App key",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.cred.built_in_app_key",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Built-in OAuth client",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.cred.built_in_oauth_client",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "CPU use",
    "occurrence": 1,
    "count": 1,
@@ -6528,6 +6586,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Changes made before an update can't be merged automatically. Reload from file… discards them.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.changes_before_update",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Changes save automatically when valid.",
    "occurrence": 1,
    "count": 1,
@@ -6572,6 +6638,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.check_captures_sensitive_text_before",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Check failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.state.check_failed",
    "qt": {}
   },
   {
@@ -6708,6 +6782,14 @@
    "occurrence": 2,
    "count": 2,
    "id": "settings.settings_window.choose_a_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Choose a folder",
+   "occurrence": 1,
+   "count": 3,
+   "id": "settings.settings_window.state.choose_folder",
    "qt": {}
   },
   {
@@ -7008,6 +7090,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Configured",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.state.configured",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Connect account…",
    "occurrence": 1,
    "count": 1,
@@ -7020,6 +7110,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.connect_timeout",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Connected",
+   "occurrence": 1,
+   "count": 10,
+   "id": "settings.settings_window.state.connected",
    "qt": {}
   },
   {
@@ -7360,6 +7458,22 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Custom App key stored",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.cred.custom_app_key_stored",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Custom OAuth client stored",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.cred.custom_oauth_client_stored",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Custom file-name pattern",
    "occurrence": 1,
    "count": 3,
@@ -7452,6 +7566,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.text_9",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Default destination for captures and clipboard uploads",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.default_destination_tip",
    "qt": {}
   },
   {
@@ -7891,6 +8013,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Dropbox session stored",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.cred.dropbox_session_stored",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "EU",
    "occurrence": 1,
    "count": 1,
@@ -8293,6 +8423,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "For this session",
+   "occurrence": 1,
+   "count": 7,
+   "id": "settings.settings_window.cred.for_this_session",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Forever",
    "occurrence": 1,
    "count": 3,
@@ -8369,6 +8507,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.google_cloud_storage_through_its",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Google session stored",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.cred.google_session_stored",
    "qt": {}
   },
   {
@@ -9519,6 +9665,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Move to Cloudflare R2 isn't offered for this destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.r2_move_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Move up",
    "occurrence": 1,
    "count": 1,
@@ -9571,6 +9725,62 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.nearline",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Needs a bucket",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.state.needs_bucket",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Needs a folder address",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.state.needs_folder_address",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Needs a request URL",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.state.needs_request_url",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Needs a server",
+   "occurrence": 1,
+   "count": 3,
+   "id": "settings.settings_window.state.needs_server",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Needs checking",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.state.needs_checking",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Needs credentials",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.state.needs_credentials",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Needs testing",
+   "occurrence": 1,
+   "count": 10,
+   "id": "settings.settings_window.state.needs_testing",
    "qt": {}
   },
   {
@@ -9805,6 +10015,22 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.none_recorded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "None stored",
+   "occurrence": 1,
+   "count": 6,
+   "id": "settings.settings_window.cred.none_stored",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "None stored · signs in with your SSH agent or key files",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.cred.none_stored_ssh",
    "qt": {}
   },
   {
@@ -10487,6 +10713,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Ready to test",
+   "occurrence": 1,
+   "count": 10,
+   "id": "settings.settings_window.state.ready_to_test",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Recognition engine",
    "occurrence": 1,
    "count": 1,
@@ -11145,6 +11379,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Save valid destination settings before showing credentials.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.save_before_showing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Saved",
    "occurrence": 1,
    "count": 1,
@@ -11673,6 +11915,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Signed out",
+   "occurrence": 1,
+   "count": 5,
+   "id": "settings.settings_window.state.signed_out",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Signing out…",
    "occurrence": 1,
    "count": 1,
@@ -12001,6 +12251,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Test failed",
+   "occurrence": 1,
+   "count": 10,
+   "id": "settings.settings_window.state.test_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Test service account, upload, link access, cleanup, and resumable upload",
    "occurrence": 1,
    "count": 1,
@@ -12287,6 +12545,30 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.turn_on_keep_a_local",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Type a new key ID to replace it",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.cred.type_new_key_id",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Type a new secret to replace it",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.cred.type_new_secret",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Type a new token to replace it",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.cred.type_new_token",
    "qt": {}
   },
   {
@@ -12750,6 +13032,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Use this destination by default for captures and clipboard uploads",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.use_by_default_tip",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Used only with Custom template naming.",
    "occurrence": 1,
    "count": 1,
@@ -12810,6 +13100,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.waiting_confirmation",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Waiting for destination setup to finish before saving your edits.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.waiting_for_setup_save",
    "qt": {}
   },
   {

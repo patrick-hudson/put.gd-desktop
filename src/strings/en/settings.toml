@@ -6895,3 +6895,205 @@ context = "Settings: the Text page's name in the rail and its heading."
 [settings.settings_window.page_advanced]
 text = "Advanced"
 context = "Settings: the Advanced page's name in the rail and its heading."
+
+[settings.settings_window.state.needs_server]
+text = "Needs a server"
+context = "Destinations list: a destination's state."
+
+[settings.settings_window.state.signed_out]
+text = "Signed out"
+context = "Destinations list: a destination's state."
+
+[settings.settings_window.state.needs_folder_address]
+text = "Needs a folder address"
+context = "Destinations list: a WebDAV destination's state."
+
+[settings.settings_window.state.choose_folder]
+text = "Choose a folder"
+context = "Destinations list: a destination's state."
+
+[settings.settings_window.state.needs_request_url]
+text = "Needs a request URL"
+context = "Destinations list: a custom uploader's state."
+
+[settings.settings_window.state.needs_bucket]
+text = "Needs a bucket"
+context = "Destinations list: an object storage destination's state."
+
+[settings.settings_window.state.needs_credentials]
+text = "Needs credentials"
+context = "Destinations list: a destination's state."
+
+[settings.settings_window.state.connected]
+text = "Connected"
+context = "Destinations list: the destination's last test passed."
+
+[settings.settings_window.state.test_failed]
+text = "Test failed"
+context = "Destinations list: the destination's last test failed."
+
+[settings.settings_window.state.needs_testing]
+text = "Needs testing"
+context = "Destinations list: the last upload failed; test again."
+
+[settings.settings_window.state.ready_to_test]
+text = "Ready to test"
+context = "Destinations list: set up but not tested."
+
+[settings.settings_window.state.account_folder_checked]
+text = "Account and folder checked"
+context = "Destinations list: a Proton Drive destination's last check passed."
+
+[settings.settings_window.state.check_failed]
+text = "Check failed"
+context = "Destinations list: a Proton Drive destination's last check failed."
+
+[settings.settings_window.state.needs_checking]
+text = "Needs checking"
+context = "Destinations list: a Proton Drive destination's last upload failed."
+
+[settings.settings_window.state.configured]
+text = "Configured"
+context = "Destinations list: a Proton Drive destination set up but not checked."
+
+[settings.settings_window.state.default_state]
+text = "Default · %{state}"
+params = {state = "string"}
+context = "Destinations list: the default destination's state."
+
+[settings.settings_window.default_destination_tip]
+text = "Default destination for captures and clipboard uploads"
+context = "Destinations: tooltip of the default button on the default destination."
+
+[settings.settings_window.use_by_default_tip]
+text = "Use this destination by default for captures and clipboard uploads"
+context = "Destinations: tooltip of the button that makes a destination the default."
+
+[settings.settings_window.cred.userhash_stored]
+text = "Userhash stored"
+context = "Destination credentials hint, one part of a · separated line."
+
+[settings.settings_window.cred.for_this_session]
+text = "For this session"
+context = "Destination credentials hint: where credentials are kept, one part of a · separated line."
+
+[settings.settings_window.cred.none_stored]
+text = "None stored"
+context = "Destination credentials hint."
+
+[settings.settings_window.cred.dropbox_session_stored]
+text = "Dropbox session stored"
+context = "Destination credentials hint, one part of a · separated line."
+
+[settings.settings_window.cred.custom_app_key_stored]
+text = "Custom App key stored"
+context = "Destination credentials hint, one part of a · separated line."
+
+[settings.settings_window.cred.built_in_app_key]
+text = "Built-in App key"
+context = "Destination credentials hint, one part of a · separated line."
+
+[settings.settings_window.cred.google_session_stored]
+text = "Google session stored"
+context = "Destination credentials hint, one part of a · separated line."
+
+[settings.settings_window.cred.custom_oauth_client_stored]
+text = "Custom OAuth client stored"
+context = "Destination credentials hint, one part of a · separated line."
+
+[settings.settings_window.cred.built_in_oauth_client]
+text = "Built-in OAuth client"
+context = "Destination credentials hint, one part of a · separated line."
+
+[settings.settings_window.cred.service_account_key_stored]
+text = "Service account key stored"
+context = "Destination credentials hint, one part of a · separated line."
+
+[settings.settings_window.cred.none_stored_ssh]
+text = "None stored · signs in with your SSH agent or key files"
+context = "SFTP destination credentials hint."
+
+[settings.settings_window.cred.password_stored]
+text = "Password stored"
+context = "Destination credentials hint, one part of a · separated line."
+
+[settings.settings_window.cred.passphrase_stored]
+text = "Key passphrase stored"
+context = "SFTP destination credentials hint, one part of a · separated line."
+
+[settings.settings_window.cred.password_passphrase_stored]
+text = "Password and Key passphrase stored"
+context = "SFTP destination credentials hint, one part of a · separated line."
+
+[settings.settings_window.cred.secrets_stored]
+text = "%{count} stored"
+params = {count = "int"}
+context = "Custom uploader credentials hint: how many secret values are stored, one part of a · separated line."
+
+[settings.settings_window.cred.secrets_not_stored_yet]
+text = "%{count} not stored yet"
+params = {count = "int"}
+context = "Custom uploader credentials hint: how many secret values aren't stored yet, one part of a · separated line."
+
+[settings.settings_window.cred.app_password_stored]
+text = "App password stored"
+context = "Nextcloud destination credentials hint, one part of a · separated line."
+
+[settings.settings_window.cred.secret_key_stored]
+text = "Secret key stored"
+context = "Object storage destination credentials hint, one part of a · separated line."
+
+[settings.settings_window.cred.session_token_stored]
+text = "Session token stored"
+context = "Object storage destination credentials hint, one part of a · separated line."
+
+[settings.settings_window.cred.type_new_key_id]
+text = "Type a new key ID to replace it"
+context = "Destination credentials: placeholder of the access key field when one is stored."
+
+[settings.settings_window.cred.type_new_secret]
+text = "Type a new secret to replace it"
+context = "Destination credentials: placeholder of the secret field when one is stored."
+
+[settings.settings_window.cred.type_new_token]
+text = "Type a new token to replace it"
+context = "Destination credentials: placeholder of the session token field when one is stored."
+
+[settings.settings_window.changes_before_update]
+text = "Changes made before an update can't be merged automatically. Reload from file… discards them."
+context = "Settings error when edits made before an update conflict with the file."
+
+[settings.settings_window.waiting_for_setup_save]
+text = "Waiting for destination setup to finish before saving your edits."
+context = "Settings status while a destination setup job runs."
+
+[settings.settings_window.routes_not_saved]
+text = "Capture settings for %{name} weren't saved because %{name} couldn't be saved."
+params = {name = "string"}
+context = "Settings: capture routes to a destination that couldn't be saved. name is the destination's name."
+
+[settings.settings_window.not_saved_reason]
+text = "%{name} wasn't saved: %{reason}"
+params = {name = "string", reason = "string"}
+context = "Settings: a destination that couldn't be saved. name is its name; reason the error message."
+
+[settings.settings_window.order_restored]
+text = "The previous destination order is restored."
+context = "Settings: sentence after the conflict message when a reorder was undone."
+
+[settings.settings_window.retry_saving_when_ready]
+text = "Select Retry saving when ready. Saving won't retry automatically."
+context = "Settings: sentence after a save error."
+
+[settings.settings_window.r2_move_unavailable]
+text = "Move to Cloudflare R2 isn't offered for this destination."
+context = "Agent error."
+
+[settings.settings_window.before_moving_to_r2]
+text = "Before moving to Cloudflare R2: %{reason}"
+params = {reason = "string"}
+context = "Error when an S3 destination can't move to Cloudflare R2 yet. reason is a sentence."
+
+[settings.settings_window.save_before_showing]
+text = "Save valid destination settings before showing credentials."
+context = "Error when Show credentials is used on unsaved settings."
