@@ -4998,9 +4998,9 @@ constexpr int kStaticGap = 48;
 // runs to the pane's foot are not a foot.
 constexpr int kStaticTail = 8;
 // A pinned part has a ground of its own where this many pixel rows of one of
-// its 8-row blocks are solid: not the pane's plain row in seven of eight of
-// the part's pixels there. (A rule under a heading is a row or two; a line of
-// text has no solid row.)
+// its 8-row blocks are solid across a run of its pixel columns a cell wide or
+// more: not the pane's plain row in seven of eight of the run's pixels. (A
+// rule under a heading is a row or two; a line of text has no solid row.)
 constexpr int kStaticGroundRows = 3;
 }  // namespace
 
@@ -5176,7 +5176,7 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
     g1 = std::max(g1, r);
   }
   if (g1 < 0) return;
-  const int y0 = g0 * BR, y1 = std::min(H, (g1 + 1) * BR);
+  const int y0 = g0 * BR;
   const int gap = std::max(kStaticGap, H / 12);
   const auto at = [&](const FrameCopy& copy, int x, int y) { return px(&copy.px[(size_t(y) * W + size_t(x)) * 4]); };
   // Not what the excluded rectangle covered in that frame (put.gd's own bar).
@@ -5217,8 +5217,11 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
   // the page's too). The proofs go by brightness, and in a pane's list two
   // entries a step apart can look alike in one cell: a static column or two
   // the page was "proved" to move in, with a pane's column on either side, is
-  // the pane's all the same (the page is never that narrow between two panes,
-  // and a pane cut there gets two seams).
+  // the pane's all the same (a pane cut there gets two seams), as long as no
+  // cell of it ever changed where the pane's column beside it did not change
+  // in the same row: what crosses the pane (a status line) changes them all,
+  // something of the page's alone in that column (a mark in a gutter between
+  // empty margins) changes only its own.
   enum : uint8_t { kNoPane, kPane, kProved };
   std::vector<uint8_t> kind(static_cast<size_t>(C), kNoPane);
   for (const int c : staticCols_) {
@@ -5233,7 +5236,12 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
     }
     int e = c;
     while (e < C && kind[size_t(e)] == kProved) ++e;
-    if (e - c <= 2 && e < C && kind[size_t(c - 1)] == kPane && kind[size_t(e)] == kPane) std::fill(kind.begin() + c, kind.begin() + e, uint8_t(kPane));
+    bool heal = e - c <= 2 && e < C && kind[size_t(c - 1)] == kPane && kind[size_t(e)] == kPane;
+    for (int y = 0; heal && y < H; ++y) {
+      const uint8_t* ever = &everChanged_[size_t(y) * C];
+      for (int k = c; heal && k < e; ++k) heal = !ever[k] || ever[c - 1] || ever[e];
+    }
+    if (heal) std::fill(kind.begin() + c, kind.begin() + e, uint8_t(kPane));
     c = e;
   }
   std::vector<uint32_t> bg, column;
@@ -5351,44 +5359,53 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
     // an eighth of them or more (in a pane one column wide, in that one): the
     // block-wide rim of a part beside the pane is not in it.
     // And only a part with a ground of its own is a foot: one of its 8-row
-    // blocks holds at least three solid pixel rows in the bottommost frame. A
-    // row is solid when, of the pixel columns of the part's cells that show
-    // anything but the pane's plain row in that block, seven in eight show
-    // something else in it (a box, a picture, a widget on another colour,
-    // also one a few rows high across two blocks). An entry of the pane's own
-    // list is text on the pane's ground, with no solid row: it stays with the
-    // list above it, whichever of the entries the rules for pinned parts
-    // happened to take as pinned at the end. The seam goes to the part's first
-    // solid row.
+    // blocks holds a filled surface in the bottommost frame. That is a run of
+    // neighbouring pixel columns of the part's cells, a cell wide or more, each
+    // showing something other than the pane's plain row somewhere in the
+    // block, with at least three solid pixel rows: rows in which seven in
+    // eight of the run's pixels are not the plain row (a box, a picture, a
+    // widget on another colour, also one a few rows high across two blocks).
+    // An entry of the pane's own list is text on the pane's ground: between
+    // and inside its letters the plain row shows, so no run of it has a solid
+    // row, and it stays with the list above it, whichever of the entries the
+    // rules for pinned parts happened to take as pinned at the end. The seam
+    // goes to the surface's first solid row.
     {
       const int need = std::min(c1 - c0, std::max(2, (c1 - c0) / 8));
-      std::vector<int> inked;
-      // The first solid row of the part's block row r, or -1.
+      std::vector<uint8_t> inked(static_cast<size_t>(n));
+      // The first solid row of a filled surface in the part's block row r, or -1.
       const auto groundTop = [&](int r) {
         const int ya = r * BR, yb = std::min(H, (r + 1) * BR);
-        inked.clear();
+        const auto off = [&](int x, int y) { return !hid(bot, x, y) && !sameColour(at(bot, x, y), bg[size_t(x - x0)]); };
+        std::fill(inked.begin(), inked.end(), 0);
         for (int c = c0; c < c1; ++c) {
           if (anchored[size_t(r) * C + c] != 2) continue;
           for (int x = c * P; x < std::min(W, (c + 1) * P); ++x)
-            for (int y = ya; y < yb; ++y)
-              if (!hid(bot, x, y) && !sameColour(at(bot, x, y), bg[size_t(x - x0)])) {
-                inked.push_back(x);
-                break;
-              }
+            for (int y = ya; y < yb && !inked[size_t(x - x0)]; ++y) inked[size_t(x - x0)] = off(x, y);
         }
-        int solid = 0, first = -1;
-        for (int y = ya; y < yb && !inked.empty(); ++y) {
-          size_t seen = 0, off = 0;
-          for (const int x : inked) {
-            if (hid(bot, x, y)) continue;
-            ++seen;
-            off += !sameColour(at(bot, x, y), bg[size_t(x - x0)]);
+        int first = -1;
+        for (int xa = x0; xa < x1;) {
+          if (!inked[size_t(xa - x0)]) {
+            ++xa;
+            continue;
           }
-          if (2 * seen < inked.size() || 8 * off < 7 * seen) continue;
-          ++solid;
-          if (first < 0) first = y;
+          int xb = xa;
+          while (xb < x1 && inked[size_t(xb - x0)]) ++xb;
+          int solid = 0, top = -1;
+          for (int y = ya; y < yb && xb - xa >= P; ++y) {
+            int seen = 0, differ = 0;
+            for (int x = xa; x < xb; ++x) {
+              seen += !hid(bot, x, y);
+              differ += off(x, y);
+            }
+            if (2 * seen < xb - xa || 8 * differ < 7 * seen) continue;
+            ++solid;
+            if (top < 0) top = y;
+          }
+          if (solid >= kStaticGroundRows && (first < 0 || top < first)) first = top;
+          xa = xb;
         }
-        return solid >= kStaticGroundRows ? first : -1;
+        return first;
       };
       int foot = -1;
       for (int r = 0; r < R && foot < 0; ++r) {
