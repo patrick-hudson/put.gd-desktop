@@ -408,13 +408,20 @@ private slots:
   PUTGD_TRY_VERIFY_WITH_TIMEOUT(!Operation::activeState(f.inspect(id)["state"].toString()),20000);
   HistoryStore journal(f.operations->databasePath());const auto op=journal.operation(id);
   if(usable){QCOMPARE(op.stateName(),QString("completed"));QCOMPARE(spare->uploads.load(),1);QCOMPARE(f.provider->uploads.load(),0);QCOMPARE(op.destination.profileId,QString("spare"));return;}
+  // The edit is kept on this computer, with no destination, and History says why.
+  QCOMPARE(op.stateName(),QString("completed"));QCOMPARE(op.items.first().uploadStatus,QString("local_only"));
+  QVERIFY(QFileInfo::exists(op.items.first().artifact.path));QVERIFY(op.destination.profileId.isEmpty());
   QVERIFY2(op.note.contains("Not uploaded: the destination chosen in the editor couldn't take it"),qPrintable(op.note));
   QCOMPARE(op.settings.document["captureDefaults"].toObject()["destination"].toString(),QString("local"));
   QCOMPARE(spare->uploads.load(),0);QCOMPARE(f.provider->uploads.load(),0);
-  // Retry never sends it to the destination the user moved away from.
-  (void)call([&](JsonReply r){f.operations->retry(id,std::move(r));});
-  PUTGD_TRY_VERIFY(f.operations->diagnostics()["activeOperations"].toInt()==0);
-  QCOMPARE(f.provider->uploads.load(),0);
+  // As if it was interrupted before it was stored: a Retry of a pending item follows the local route, never the
+  // destination the user moved away from.
+  {auto doc=op.toJson();auto items=doc["items"].toArray();auto item=items[0].toObject();item["uploadStatus"]="failed";item["phase"]="failed";items[0]=item;doc["items"]=items;doc["state"]="failed";
+   const auto stuck=Operation::fromJson(doc);QCOMPARE(stuck.items.first().uploadStatus,QString("failed"));QVERIFY(!journal.saveOperation(stuck));}
+  const auto retried=call([&](JsonReply r){f.operations->retry(id,std::move(r));});
+  QVERIFY2(!retried.error,qPrintable(retried.error.code+": "+retried.error.message));QVERIFY(retried.result["retryAccepted"].toBool());
+  PUTGD_TRY_VERIFY_WITH_TIMEOUT(!journal.operation(id).active()&&f.operations->diagnostics()["activeOperations"].toInt()==0,20000);
+  QCOMPARE(f.provider->uploads.load(),0);QCOMPARE(spare->uploads.load(),0);
  }
  // #1893 with #1898: Redact and upload with Capture style on covers first, then styles: the covers sit on the digits inside
  // the frame. Open in editor starts styled, and its export is not styled a second time.

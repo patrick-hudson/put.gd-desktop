@@ -1310,6 +1310,8 @@ bool OperationService::applyEditorDestination(Operation& op) {
   if(op.action==fileManagerAction){auto defaults=document.value("captureDefaults").toObject();defaults["destination"]="local";defaults["profileId"]=QJsonValue::Null;document["captureDefaults"]=defaults;}
   else {local(op.action);if(op.action==Settings::scrollEditActionName())local(QStringLiteral("edit"));document["actions"]=actions;}
   op.settings=Settings::fromValidated(document);}
+ // Kept locally, as the check's own local-only paths: no destination, so History files it on this computer.
+ op.destination={};
  const auto note=QStringLiteral("Not uploaded: the destination chosen in the editor couldn't take it (%1). It was kept on this computer.").arg(e.message);
  op.note=op.note.isEmpty()?note:op.note+" "+note;
  logging::info(logOperation(),"Editor destination choice not used",{{"operationId",op.id},{"profileId",chosen},{"code",e.code}});
