@@ -31,7 +31,7 @@
     add_dependencies(test_capture_process test_capture_helper_fixture)
     putgd_xvfb_display(xvfb)
     add_test(NAME capture_process_integration COMMAND xvfb-run ${xvfb} -s "-screen 0 1280x800x24 -noreset" $<TARGET_FILE:test_capture_process>)
-    set_tests_properties(capture_process_integration PROPERTIES ENVIRONMENT "QT_IMAGEIO_MAXALLOC=1;XDG_SESSION_TYPE=x11;WAYLAND_DISPLAY=" TIMEOUT 90)
+    set_tests_properties(capture_process_integration PROPERTIES ENVIRONMENT "QT_IMAGEIO_MAXALLOC=1;QT_QPA_PLATFORM=xcb;XDG_SESSION_TYPE=x11;WAYLAND_DISPLAY=" TIMEOUT 90)
     add_executable(test_x11_core_clipboard tests/integration/test_x11_core_clipboard.cpp)
     target_link_libraries(test_x11_core_clipboard PRIVATE putgd_x11_listeners Qt6::Test PkgConfig::PUTGD_XCB)
     putgd_xvfb_display(xvfb)

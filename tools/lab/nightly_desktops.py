@@ -443,6 +443,32 @@ def verdict(out, recipe):
         return cell(assertion='terminal audited receipt missing or invalid', receipt=str(Path(out)/'receipt.json'))
 
 
+# surface_driver.run refuses live admission before it writes any receipt, naming blockers from
+# tools/lab/surface_driver/gate.py. Only that line with these known blockers reaches the cell (#2439).
+ADMISSION_BLOCKERS = frozenset((
+    'redaction-not-loaded', 'prewrite-frame-gate-not-loaded', 'end-run-scan-not-wired',
+    'placement-not-disposable', 'physical-desktop-refused', 'placement-unproven', 'catalog-missing',
+    'catalog-empty', 'catalog-controls-missing', 'catalog-build-mismatch', 'catalog-pin-unavailable',
+    'driver-classifier-differs-from-build', 'driver-pin-differs-from-build',
+    'catalog-secret-states-differ-from-pin'))
+
+
+def admission_refusal(log, destination):
+    """The live admission refusal for DESTINATION in an attempt's log, or None."""
+    prefix = 'live destination '+destination+' blocked by secret-safe evidence: '
+    try:
+        lines = Path(log).read_text(errors='replace').splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        line = line.strip()
+        if line.startswith(prefix):
+            blockers = line[len(prefix):].split(', ')
+            if blockers and all(b in ADMISSION_BLOCKERS for b in blockers):
+                return line
+    return None
+
+
 def controller_ssh_identities(*, proc=Path('/proc')):
     """Excuse only live SSH clients forked by our controller for other rows.
 
@@ -1645,6 +1671,12 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
                             except (RuntimeError, subprocess.TimeoutExpired):
                                 pass
                             observed = verdict(target, recipe)
+                            # A refused attempt never reaches the runner, so it leaves no output directory.
+                            refused = (None if destination == 'local' or target.exists()
+                                       else admission_refusal(rowout/(name+'.log'), destination))
+                            if refused:
+                                # Nothing ran or was published; another attempt would be refused the same way.
+                                observed['assertion'] = refused+'; nothing was published'
                             observed['attempt'] = attempt
                             cells[flow].setdefault('attempts', []).append(observed)
                             cells[flow].update(observed)
@@ -1676,7 +1708,7 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
                                     if not value.get('attempts'):
                                         value['assertion'] = 'row stopped; '+reason
                                 break
-                            if observed['status'] == 'green':
+                            if observed['status'] == 'green' or refused:
                                 break
                         cells[flow]['seconds'] = round(time.monotonic()-flow_started, 3)
                         if record.get('stoppedEarly'):

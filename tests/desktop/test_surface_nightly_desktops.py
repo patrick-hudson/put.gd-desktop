@@ -1,6 +1,7 @@
 """Controller policy tests; these do not claim graphical desktop acceptance."""
 import json
 import os
+import re
 from pathlib import Path
 import signal
 import subprocess
@@ -476,6 +477,85 @@ class NightlyTests(unittest.TestCase):
                                              nightly.time.monotonic() + 10**6)
             self.reset = reset
             return records[0], cells, retire, (root/'putgd-lab/locks/tier1-guest.lock.d').exists()
+
+    def test_a_live_cell_refused_at_admission_names_the_refusal_and_is_not_retried(self):
+        """#2439: run.py refuses live admission before any receipt; the cell says why, once."""
+        from tools.lab import lab, nightly_desktop_guest as guest
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/'putgd-lab/locks').mkdir(parents=True)
+            pins = root/'pins'
+            pins.write_text('localhost ssh-ed25519 synthetic-public-pin\n')
+            artifacts = root/'artifacts'
+            (artifacts/'packages').mkdir(parents=True)
+            package = artifacts/'packages/putgd-test-test.deb'
+            package.write_bytes(b'synthetic package')
+            identity = dict(driver=BUILD, gitCommit=BUILD, packages={package.name:nightly.digest(package)})
+            row = dict(name='Test', profile='test', knownHosts=str(pins), bootstrapKey='unused', package='deb',
+                       asset='test.deb', desktop='test', golden='/unused/golden', live=True, proton=False)
+            attempts = []
+            def command(argv, **kwargs):
+                if argv[:2] == ['git', 'rev-parse']:
+                    return BUILD
+                if 'launch' in argv:
+                    run = Path(argv[argv.index('--run')+1])
+                    run.mkdir(parents=True)
+                    (run/'state.json').write_text('{}')
+                if '-m' in argv:
+                    attempts.append(Path(argv[argv.index('--out')+1]).name)
+                    destination = argv[argv.index('--destination')+1]
+                    if destination != 'local':
+                        Path(kwargs['log']).write_text('live destination '+destination+' blocked by secret-safe '
+                                                       'evidence: driver-pin-differs-from-build\n')
+                        raise RuntimeError('synthetic exit 1')
+                    target = Path(argv[argv.index('--out')+1])
+                    target.mkdir()
+                    (target/'receipt.json').write_text('{}')
+            with patch.object(nightly, 'ROOT', root), patch.object(nightly.Path, 'home', return_value=root), \
+                    patch.object(nightly, 'await_host', return_value=0), patch.object(nightly, 'preflight', return_value={}), \
+                    patch.object(nightly, 'command', side_effect=command), \
+                    patch.object(nightly, 'verdict', side_effect=lambda target, recipe: nightly.cell('green')
+                                 if (target/'receipt.json').exists() else
+                                 nightly.cell(assertion='terminal audited receipt missing or invalid')), \
+                    patch.object(guest, 'prepare', return_value=root/'profiles'), \
+                    patch.object(guest, 'hold_package_updates'), \
+                    patch.object(lab, 'state', return_value=dict(id='test', golden_sha256='a'*64)), \
+                    patch.object(lab, 'reset'), patch.object(nightly, 'guest_clients_live', return_value=False), \
+                    patch.object(nightly, 'retire'), patch('tools.lab.desktop_lock.Desktop') as lock:
+                lock.return_value.acquire.return_value = {}
+                lock.return_value.release.return_value = {}
+                lock.return_value.heartbeat.return_value = {}
+                lock.return_value.status.return_value = dict(state='free')
+                record = nightly.worker_run(dict(host='d69', rows=[row]), 'vtest', identity, artifacts, root/'output',
+                                            nightly.time.monotonic() + 10**6)[0]
+        live = [flow for flow in nightly.LIVE if flow != 'proton_region_upload']
+        self.assertTrue(live)
+        for flow in live:
+            value = record['cells'][flow]
+            self.assertEqual(value['status'], 'not_run')
+            self.assertEqual(value['assertion'], 'live destination s3 blocked by secret-safe evidence: '
+                                                 'driver-pin-differs-from-build; nothing was published')
+            self.assertEqual(len(value['attempts']), 1)
+            self.assertEqual(attempts.count(flow+'-1'), 1)
+            self.assertNotIn(flow+'-2', attempts)
+        # Every blocker gate.py can name is known here.
+        gate = (Path(nightly.__file__).parent/'surface_driver/gate.py').read_text()
+        named = set(re.findall(r"(?:append\(|return \[|in \()'([a-z]+(?:-[a-z]+)+)'", gate))
+        named |= set(re.findall(r"'(catalog-[a-z-]+)'", gate))
+        self.assertTrue({'driver-pin-differs-from-build', 'catalog-missing'} <= named)
+        self.assertLessEqual(named, nightly.ADMISSION_BLOCKERS)
+        # Only that line with known blockers is carried; any other log text stays private.
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp)/'x.log'
+            for text in ('live destination s3 blocked by secret-safe evidence: catalog-missing; rm -rf /\n',
+                         'live destination s3 blocked by secret-safe evidence: catalog-missing, some-private-word\n'):
+                log.write_text(text)
+                self.assertIsNone(nightly.admission_refusal(log, 's3'))
+            log.write_text('noise\nlive destination proton blocked by secret-safe evidence: catalog-missing, '
+                           'placement-unproven\n')
+            self.assertIsNone(nightly.admission_refusal(log, 's3'))
+            self.assertEqual(nightly.admission_refusal(log, 'proton'), 'live destination proton blocked by '
+                             'secret-safe evidence: catalog-missing, placement-unproven')
 
     def proton_lend_row(self, lends, provision_state='cleanup_confirmed', provider='ksecretd'):
         """Run a live Proton-only row whose lends play LENDS in turn: 'clean' stops before the test with

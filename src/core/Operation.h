@@ -55,6 +55,13 @@ struct OperationItem {
  static OperationItem fromJson(const QJsonObject&);
  UploadRequest uploadRequest(const Destination&,std::optional<int> requestTimeoutMs={}) const;
  bool linkAvailable() const;
+ // Whether a put.gd page (encrypted link or album) at this link opens safely: https, or http on this computer.
+ static bool safePageLink(const QString& url);
+ // An encrypted item or page with an address that isn't safe to give out: its page's, or its data file's (#2436).
+ bool unsafePageAddress() const;
+ // Forgets an encrypted item's key, as Forget key does.
+ void forgetKey();
+
  // An uploaded file whose wanted link was not confirmed or not yet made: one
  // link-only retry finishes it with the options kept at upload (#1496).
  bool linkFinishable() const;

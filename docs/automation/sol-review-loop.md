@@ -63,14 +63,15 @@ back on findings that are wrong.
 
 ## 2. Start Sol
 
-1. Pick the newest Sol model from an `orchestrator_capabilities` result taken in this thread,
-   never from a remembered or hardcoded id: a newer Sol can appear at any time. T3 allows one
+1. Use the Sol model Patrick has chosen: `gpt-6.1-sol` (provider `codex`) with
+   `reasoningEffort: high`. A newer Sol in the catalog doesn't change the choice; Patrick
+   changes it by naming another model. When Patrick names one, use the id he gave, even before
+   this line is updated. Confirm the model is listed in an `orchestrator_capabilities` result
+   taken in this thread; if it isn't, say so and don't substitute another. T3 allows one
    capability lookup per thread, and another only after an error or when Patrick names a
-   different provider; take the thread's lookup before its first loop. When Patrick names a
-   newer Sol model, use the id he gave; if `delegate_task` rejects it, that error permits a
-   fresh lookup. A long-running thread can therefore lag a release; the model named in each
-   findings comment shows which one reviewed. Keep the chosen model for every round of the
-   loop. Use `reasoningEffort: high`. Record provider, model and effort.
+   different provider; take the thread's lookup before its first loop. If `delegate_task`
+   rejects a newly named model, that error permits a fresh lookup. Keep the same model for
+   every round of the loop. Record provider, model and effort.
 2. Every round is a new `delegate_task` with `role: "review"`, `mode: "async"`,
    `isolation: "worktree"`, a new `clientRequestId` and `target: {providerInstanceId: "codex",
    model: <Sol>, options: {reasoningEffort: "high"}}`. Save the `taskId`. T3 prepares the
@@ -173,7 +174,7 @@ If no findings came back, say so in one line under the heading. If the loop is s
 both sides of each disputed item.
 
 A pull request merges only when its latest Sol review comment says approved for its current
-head. A push after that comment starts a new loop: pick the model again as in step 2.1, review
+head. A push after that comment starts a new loop: take the model from step 2.1, review
 the new commits, and post a new comment.
 Docs-only pull requests start with a single round, plus a short round on any fix.
 

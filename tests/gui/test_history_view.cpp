@@ -182,6 +182,12 @@ private slots:
   QCOMPARE(HistoryModel::statusText(row(changed,{changed})),QString("Share link changed"));
   auto noIntent=file;noIntent["shareIntent"]="";noIntent["linkFinishable"]=false;QCOMPARE(HistoryModel::statusText(row(noIntent,{noIntent})),QString("Share link status unknown"));
  }
+ // #2436: an uploaded page whose link wasn't given out says so, also when a sibling's link was copied.
+ void withheldPageLinkIsSaidEvenWhenASiblingCopied(){
+  const QJsonObject file{{"id","file-a"},{"operationId","op"},{"uploadStatus","uploaded"},{"shareStatus","shared"},{"error",QJsonObject{{"code","page_link_insecure"},{"message","The destination answered with a plain http link."}}},{"receipt",QJsonObject{}}};
+  auto row=file;row["records"]=QJsonArray{file};row["operation"]=QJsonObject{{"state","completed"},{"copyStatus","copied"},{"items",QJsonArray{file}}};
+  QCOMPARE(HistoryModel::statusText(row),QString("Uploaded · Link not given out (plain http)"));
+ }
  // The tray counts an unknown-outcome upload as failed and opens Failed uploads:
  // that page lists it and its sidebar count includes it (#1539).
  void failedUploadsListAndCountUnknownOutcomes() {

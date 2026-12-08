@@ -25,6 +25,12 @@ QJsonObject publicProgress(QJsonObject progress){progress.remove("shareId");prog
 QJsonObject publicSharing(QJsonObject doc){if(doc.contains("progress"))doc["progress"]=publicProgress(doc["progress"].toObject());return doc;}
 // #2179: a file is there at exactly these bytes (one stat).
 bool presentAt(const QString& path,qint64 bytes){if(path.isEmpty()||bytes<0)return false;const QFileInfo info(path);return info.isFile()&&info.size()==bytes;}
+// #2436: what a client (the History window, agents) gets of a record: an encrypted link's key only inside its link
+// ("link", given only where it is safe), never on its own. The store keeps the key for the link and Forget key.
+QJsonObject forClients(QJsonObject record){
+ if(record.contains("encrypt")){auto encrypt=record["encrypt"].toObject();encrypt.remove("key");record["encrypt"]=encrypt;}
+ return record;
+}
 // The operations behind a page of records, each read once per request; null when its journal is gone.
 class OperationCache {
 public:
@@ -158,7 +164,7 @@ void HistoryService::list(const HistoryQuery& query,JsonReply reply) {
  operations_.background([path,query,profiles,active](Error& e) {HistoryStore store(path);auto page=store.list(query);e=page.error;auto result=page.toJson();auto records=result["records"].toArray();OperationCache operations(store);
   for(qsizetype i=0;i<records.size();++i){auto record=records[i].toObject();if(record.contains("shareProgress"))record["shareProgress"]=publicProgress(record["shareProgress"].toObject());markRemovedDestinations(record,profiles);
    const auto* op=operations.find(record.value("operationId").toString());
-   record["pageAddable"]=pageAddable(record,op,active);if(const auto batch=batchOf(op);!batch.isEmpty())record["batch"]=batch;records[i]=record;}
+   record["pageAddable"]=pageAddable(record,op,active);if(const auto batch=batchOf(op);!batch.isEmpty())record["batch"]=batch;records[i]=forClients(record);}
   result["records"]=records;return result;},std::move(reply));
 }
 void HistoryService::counts(const HistoryQuery& query,const QList<std::pair<QString,QString>>& days,JsonReply reply) {if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}const auto path=operations_.databasePath();operations_.background([path,query,days](Error& e) {HistoryStore store(path);return store.counts(query,days,&e);},std::move(reply));}
@@ -177,7 +183,7 @@ void HistoryService::detail(const QString& id,JsonReply reply) {
   const auto pages=livePages(store,operations_.providers(),profiles,e);if(e)return QJsonObject{};
   data["onPages"]=onPages(pages,id);
   if(data.contains("page"))data["page"]=pageDetail(data,operation,operations,active);
-  return data;},reply);
+  return forClients(data);},reply);
 }
 void HistoryService::preview(const QString& id,JsonReply reply,bool retry) {operations_.makePreview(id,std::move(reply),retry);}
 void HistoryService::clear(JsonReply reply) {if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}const auto path=operations_.databasePath();operations_.background([path](Error& e) {HistoryStore store(path);e=store.clear();return QJsonObject{{"cleared",!e},{"pendingDeletionTargetsRetained",true}};},[this,reply=std::move(reply)](Error e,QJsonObject result){if(!e)notifyChanged();reply(e,result);});}

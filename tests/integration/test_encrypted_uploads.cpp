@@ -23,6 +23,8 @@
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QUuid>
+#include <QSqlQuery>
+#include <QSqlDatabase>
 using namespace putgd;using namespace putgd::test;
 namespace {
 // A destination that keeps what it was sent, by name, and serves it under one public folder:
@@ -54,7 +56,8 @@ public:
   });
  }
  void stat(const StorageReceipt& r,std::function<void(StatResult)> cb) override {storage.stat(r,cb);}
- void reconcile(const UploadRequest& r,std::function<void(StatResult)> cb) override {storage.reconcile(r,cb);}
+ // A reconciled upload answers with this destination's own link, as its upload would have.
+ void reconcile(const UploadRequest& r,std::function<void(StatResult)> cb) override {storage.reconcile(r,[this,r,cb](StatResult stat){if(stat.status=="own")stat.receipt.directUrl=linkBase+r.candidate;cb(stat);});}
  void remove(const DeleteRequest& r,DurableCheckpoint d,std::function<void(DeleteResult)> cb) override {storage.remove(r,d,cb);}
  QByteArray file(const QString& name) const {QMutexLocker lock(&mutex);return files.value(name);}
  int count() const {QMutexLocker lock(&mutex);return int(files.size());}
@@ -68,6 +71,8 @@ QString encryptHelper(const QTemporaryDir& dir,const QString& body) {
 }
 Artifact input(const QTemporaryDir& dir) {Artifact file;file.path=fixture(dir.path(),"in.txt","plain");file.bytes=5;file.name="in.txt";file.mime="text/plain";return file;}
 QByteArray read(const QString& path) {QFile file(path);return file.open(QIODevice::ReadOnly)?file.readAll():QByteArray();}
+// Every History record (the projection agents and the window read), raw.
+QByteArray rawHistory(const QString& path){QByteArray out;{auto db=QSqlDatabase::addDatabase("QSQLITE","raw-history");db.setDatabaseName(path);if(db.open()){QSqlQuery q(db);if(q.exec("SELECT data FROM history"))while(q.next())out+=q.value(0).toByteArray();}db.close();}QSqlDatabase::removeDatabase("raw-history");return out;}
 QByteArray pattern(qint64 size) {QByteArray out(size,'\0');for(qint64 i=0;i<size;++i)out[i]=char((i*131+17)%253);return out;}
 // Opens an encrypted page as a recipient would: the page, and for the split form its data file beside it.
 Error open(const KeepingProvider& provider,const QString& link,const QString& passphrase,QByteArray& plain,encrypt::Meta& meta) {
@@ -730,6 +735,119 @@ private slots:
   const auto page=qint64(item.encrypt["page"].toObject()["bytes"].toDouble());
   QCOMPARE(refused.message,QStringLiteral("Retry didn't start. small.txt: Encrypted, this file uploads as a %1 page. Synthetic opaque provider accepts files up to %2.").arg(ByteSize::fileSummary(page),ByteSize::fileSummary(2048)));
   QCOMPARE(f.provider->count(),0);
+ }
+ // #2436: an encrypted link is given out only where its page opens safely: https, or http on this computer. A destination
+ // that answers an upload with a plain http link elsewhere keeps the upload, but no link is copied or recorded, and the
+ // reason is said.
+ void encryptedLinkOnPlainHttpIsNotGivenOut_data(){QTest::addColumn<QString>("base");QTest::addColumn<bool>("given");
+  QTest::newRow("https")<<"https://files.example.invalid/f/"<<true;
+  QTest::newRow("http-elsewhere")<<"http://files.example.invalid/f/"<<false;
+  QTest::newRow("http-this-computer")<<"http://127.0.0.1:9/f/"<<true;}
+ void encryptedLinkOnPlainHttpIsNotGivenOut(){
+  QFETCH(QString,base);QFETCH(bool,given);
+  Fixture f({{"mode","on"}});f.provider->linkBase=base;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto op=f.upload("a secret, not for plain http","secret.txt");const auto item=op.items.first();
+  QCOMPARE(item.uploadStatus,QString("uploaded"));QVERIFY(item.encrypted());QCOMPARE(f.provider->count(),1);
+  QCOMPARE(item.linkAvailable(),given);
+  const auto record=f.detail(item.artifact.id);
+  const QRegularExpression anyKey(QStringLiteral("v1\\.[A-Za-z0-9_-]{43}"));
+  const auto keyOnDisk=[&]{for(QDirIterator it(f.dir.path(),QDir::Files|QDir::Hidden,QDirIterator::Subdirectories);it.hasNext();){QFile file(it.next());if(file.open(QIODevice::ReadOnly)&&anyKey.match(QString::fromLatin1(file.readAll())).hasMatch())return true;}return false;};
+  // A safe link's key is kept (for its link and Forget key): the scan below finds keys where they are.
+  if(given){QVERIFY(item.link().startsWith(base));QVERIFY(f.source.copiedTexts.contains(item.link()));QCOMPARE(record["link"].toString(),item.link());QVERIFY(keyOnDisk());return;}
+  QVERIFY(item.link().isEmpty());QCOMPARE(item.error.code,QString("page_link_insecure"));
+  QVERIFY2(item.error.message.contains("plain http")&&item.error.message.contains("Its key was forgotten"),qPrintable(item.error.message));
+  // The key is gone everywhere: the operation, an agent's view of it, History's record; nothing was copied.
+  QVERIFY(item.encrypt["key"].toString().isEmpty());QVERIFY(item.encrypt["keyForgotten"].toBool());
+  const auto shown=QJsonDocument(op.publicJson()).toJson(QJsonDocument::Compact)+QJsonDocument(record).toJson(QJsonDocument::Compact);
+  QVERIFY2(!shown.contains("#v1.")&&!shown.contains("\"key\":\"v1."),shown.constData());
+  for(const auto& text:f.source.copiedTexts)QVERIFY2(!text.contains("#v1."),qPrintable(text));
+  QVERIFY(record["link"].toString().isEmpty());
+  // What was uploaded stays in History, with its key forgotten, as Forget key leaves it (Delete stays offered there).
+  QVERIFY(!record.isEmpty());QVERIFY(record["encrypt"].toObject()["keyForgotten"].toBool());
+  // No key is left anywhere put.gd wrote (its History database, freed pages included, journals, logs and files):
+  // nothing on disk can pair a key with the address that wasn't safe.
+  QVERIFY(!keyOnDisk());
+ }
+ // #2436: a key leaves put.gd only inside a link safe to give out. The operation as agents see it carries that link
+ // (the tray opens it) but never the bare key, nor do History's replies, also for a record saved before this check whose
+ // link is plain http (rewritten here): it gives out no link. Its receipt stays whole, so Delete still has it.
+ void keysStayInsideSafeLinks(){
+  Fixture f({{"mode","on"}});PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto op=f.upload("a secret","secret.txt");const auto item=op.items.first();QVERIFY(item.linkAvailable());
+  const auto key=item.encrypt["key"].toString();QVERIFY(!key.isEmpty());
+  QCOMPARE(op.publicJson()["items"].toArray()[0].toObject()["link"].toString(),item.link());
+  QVERIFY(!QJsonDocument(op.publicJson()["items"].toArray()[0].toObject()["encrypt"].toObject()).toJson().contains(key.toUtf8()));
+  HistoryService history(*f.operations);
+  const auto detail=[&]{QJsonObject out;bool done=false;history.detail(item.artifact.id,[&](Error,QJsonObject d){out=d;done=true;});(void)waitFor([&]{return done;},10000);return out;};
+  auto shown=detail();QVERIFY(shown["link"].toString().endsWith("#"+key));QVERIFY(!shown["encrypt"].toObject().contains("key"));
+  HistoryStore journal(f.operations->databasePath());
+  QVERIFY(rawHistory(f.operations->databasePath()).contains(key.toUtf8()));  // the raw read sees a safe link's key
+  {auto doc=journal.operation(op.id).toJson();auto items=doc["items"].toArray();auto entry=items[0].toObject();auto receipt=entry["receipt"].toObject();
+   receipt["directUrl"]=QStringLiteral("http://files.example.invalid/f/")+entry["candidate"].toString();entry["receipt"]=receipt;items[0]=entry;doc["items"]=items;
+   // A checkpoint that names none of its items as changed still rewrites this one's History record.
+   QVERIFY(!journal.checkpointOperation(Operation::fromJson(doc),{}));}
+  // Whoever writes it, no record pairs a key with an address that isn't safe: the store forgot it on that write.
+  QVERIFY(journal.operation(op.id).items.first().encrypt["key"].toString().isEmpty());
+  QVERIFY(!rawHistory(f.operations->databasePath()).contains(key.toUtf8()));
+  shown=detail();
+  QVERIFY(shown["link"].toString().isEmpty());QVERIFY(!shown["linkAvailable"].toBool());
+  QVERIFY2(!QJsonDocument(shown).toJson(QJsonDocument::Compact).contains(key.toUtf8()),"no key in History's reply");
+  // Delete is prepared from the whole receipt.
+  QJsonObject prepared;Error prepareError;bool done=false;history.prepareDelete({item.artifact.id},[&](Error e,QJsonObject d){prepareError=e;prepared=d;done=true;});PUTGD_TRY_VERIFY(done);
+  QVERIFY2(!prepareError,qPrintable(prepareError.code+": "+prepareError.message));QCOMPARE(prepared["targets"].toArray().size(),qsizetype(1));
+  QVERIFY(!QJsonDocument(prepared).toJson(QJsonDocument::Compact).contains(key.toUtf8()));
+ }
+ // A record an older put.gd left pairing a key with a plain http address (written here behind the store's back) has
+ // its key forgotten when the resident starts.
+ void unsafeKeysLeftByAnOlderWriterAreForgottenAtStartup_data(){
+  QTest::addColumn<QString>("change");
+  QTest::newRow("plain-http")<<QStringLiteral("UPDATE operations SET data=json_set(data,'$.items[0].receipt.directUrl','http://files.example.invalid/f/x.html') WHERE id='%1'");
+  QTest::newRow("https-without-host")<<QStringLiteral("UPDATE operations SET data=json_set(data,'$.items[0].receipt.directUrl','https:///f/x.html') WHERE id='%1'");
+  QTest::newRow("plain-http-renewed-as-https")<<QStringLiteral("UPDATE operations SET data=json_set(data,'$.items[0].receipt.directUrl','http://files.example.invalid/f/x.html') WHERE id='%1'; "
+                                                "UPDATE item_state SET data=json_set(data,'$.shareReceipt',json_set((SELECT json_extract(data,'$.items[0].receipt') FROM operations WHERE id='%1'),'$.directUrl','https://files.example.test/f/x.html')) WHERE operation_id='%1'");
+  QTest::newRow("renewed-plain-http")<<QStringLiteral("UPDATE item_state SET data=json_set(data,'$.shareReceipt',json_set((SELECT json_extract(data,'$.items[0].receipt') FROM operations WHERE id='%1'),'$.directUrl','http://files.example.invalid/f/x.html')) WHERE operation_id='%1'");
+ }
+ void unsafeKeysLeftByAnOlderWriterAreForgottenAtStartup(){
+  QFETCH(QString,change);
+  Fixture f({{"mode","on"}});PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto op=f.upload("a secret","secret.txt");const auto key=op.items.first().encrypt["key"].toString();QVERIFY(!key.isEmpty());
+  f.operations.reset();
+  {auto db=QSqlDatabase::addDatabase("QSQLITE","raw-2436");db.setDatabaseName(f.dir.filePath("data/history.sqlite"));QVERIFY(db.open());
+   QSqlQuery raw(db);for(const auto& statement:change.arg(op.id).split("; ")){QVERIFY(raw.exec(statement));QCOMPARE(raw.numRowsAffected(),1);}
+   raw.finish();db.close();}
+  QSqlDatabase::removeDatabase("raw-2436");
+  {HistoryStore before(f.dir.filePath("data/history.sqlite"));QCOMPARE(before.operation(op.id).items.first().encrypt["key"].toString(),key);}
+  f.operations=std::make_unique<OperationService>(f.dir.filePath("data"),*f.settings,f.registry,f.source);PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto after=HistoryStore(f.operations->databasePath()).operation(op.id).items.first();
+  QVERIFY(after.encrypt["key"].toString().isEmpty());QVERIFY(after.encrypt["keyForgotten"].toBool());QVERIFY(!after.linkAvailable());
+  QCOMPARE(after.error.code,QString("page_link_insecure"));  // History says why
+  QVERIFY(!rawHistory(f.operations->databasePath()).contains(key.toUtf8()));
+ }
+ // A split upload whose data file comes back on plain http: its key is forgotten before anything records that address.
+ // The page is still sent, so the item settles as uploaded and Delete covers both files. Nothing on disk holds a key.
+ void splitUploadWithAnUnsafeDataLinkForgetsItsKey(){
+  Fixture f({{"mode","on"}});f.operations->setEncryptLimitsForTesting(64,1LL<<30);f.provider->linkBase=QStringLiteral("http://files.example.invalid/f/");PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto op=f.upload(pattern(200),"clip.webm");const auto item=op.items.first();
+  QCOMPARE(item.encrypt["form"].toString(),QString("split"));QCOMPARE(f.provider->count(),2);QCOMPARE(item.uploadStatus,QString("uploaded"));
+  QCOMPARE(item.error.code,QString("page_link_insecure"));QVERIFY(item.encrypt["key"].toString().isEmpty());QVERIFY(!item.linkAvailable());
+  HistoryService history(*f.operations);
+  QJsonObject prepared;Error prepareError;bool done=false;history.prepareDelete({item.artifact.id},[&](Error e,QJsonObject d){prepareError=e;prepared=d;done=true;});PUTGD_TRY_VERIFY(done);
+  QVERIFY2(!prepareError,qPrintable(prepareError.code+": "+prepareError.message));
+  QVERIFY(!prepared["targets"].toArray()[0].toObject()["encryptData"].toObject().isEmpty());
+  const QRegularExpression anyKey(QStringLiteral("v1\\.[A-Za-z0-9_-]{43}"));
+  for(QDirIterator it(f.dir.path(),QDir::Files|QDir::Hidden,QDirIterator::Subdirectories);it.hasNext();){QFile file(it.next());if(file.open(QIODevice::ReadOnly))QVERIFY2(!anyKey.match(QString::fromLatin1(file.readAll())).hasMatch(),qPrintable(it.filePath()));}
+ }
+ // A Retry that finds an earlier upload landed (reconciled as its own) applies the same rule as a fresh upload.
+ void reconciledUploadOnPlainHttpGivesNoLink(){
+  Fixture f({{"mode","on"}});f.provider->linkBase=QStringLiteral("http://files.example.invalid/f/");f.provider->storage.loseReply=true;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto op=f.upload("a secret","secret.txt");QCOMPARE(op.items.first().uploadStatus,QString("unknown"));
+  f.provider->storage.loseReply=false;
+  bool done=false;f.operations->retry(op.id,[&](Error,QJsonObject){done=true;});PUTGD_TRY_VERIFY(done);
+  HistoryStore journal(f.operations->databasePath());
+  PUTGD_TRY_VERIFY(!journal.operation(op.id).active()&&f.operations->diagnostics()["activeOperations"].toInt()==0);
+  const auto item=journal.operation(op.id).items.first();
+  QCOMPARE(item.uploadStatus,QString("uploaded"));QVERIFY(!item.linkAvailable());QVERIFY(item.encrypt["key"].toString().isEmpty());QCOMPARE(item.error.code,QString("page_link_insecure"));
+  for(const auto& t:f.source.copiedTexts)QVERIFY2(!t.contains("#v1."),qPrintable(t));
  }
  // An encrypted request that encrypting can't take is never sent unencrypted: it fails before anything
  // goes out, and Retry keeps it encrypted (#2079, the design's limits).

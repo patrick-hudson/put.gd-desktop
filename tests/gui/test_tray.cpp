@@ -205,6 +205,18 @@ private slots:
   const auto notice=TrayController::requestNotice({a,b},[](const QString&){return QStringLiteral("Pics");});
   QVERIFY(notice.refusal);QCOMPARE(notice.title,QString("Upload didn't start"));QCOMPARE(notice.message,QString("Pics doesn't accept .txt files. R"));
  }
+ // #2436: an uploaded page whose link wasn't given out (plain http) says why, alone, beside a copied sibling, and in a
+ // batch where another file failed.
+ void withheldPageLinkSaysWhy() {
+  const QString why=QStringLiteral("The destination answered with a plain http link, so put.gd didn't give out this encrypted link.");
+  const QJsonObject withheld{{"uploadStatus","uploaded"},{"shareStatus","shared"},{"encrypt",QJsonObject{{"status","encrypted"},{"keyForgotten",true}}},{"error",QJsonObject{{"code","page_link_insecure"},{"message",why}}}};
+  const QJsonObject copied{{"uploadStatus","uploaded"},{"shareStatus","shared"},{"receipt",QJsonObject{{"directUrl","https://a"}}}};
+  const QJsonObject failed{{"uploadStatus","failed"},{"shareStatus","not_requested"},{"error",QJsonObject{{"code","permission_denied"},{"message","Access denied"}}}};
+  QVERIFY(TrayController::completionMessage({{"state","completed"},{"copyStatus","no_result"},{"items",QJsonArray{withheld}}},false).contains(why));
+  QVERIFY(TrayController::completionMessage({{"state","completed"},{"copyStatus","copied"},{"items",QJsonArray{copied,withheld}},{"copy",QJsonObject{{"links",1},{"copied",1}}}},false).contains(why));
+  const auto partial=TrayController::completionMessage({{"state","partial"},{"copyStatus","no_result"},{"items",QJsonArray{withheld,failed}}},false);
+  QVERIFY2(partial.contains(why)&&partial.contains("1 failed"),qPrintable(partial));
+ }
  // #2127: one request's several links copied as one list ("list"); the notice says how many. #2289: with
  // each_link they were copied one at a time, so the clipboard holds the last, and the notice says that.
  void severalLinksCopiedSayHowMany() {
