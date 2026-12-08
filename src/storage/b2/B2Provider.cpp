@@ -1,6 +1,8 @@
 #include "B2Provider.h"
 #include "storage/worker/ProviderExchange.h"
 #include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -63,6 +65,16 @@ QJsonObject B2Provider::call(const QString& method, const Destination& destinati
     params["method"] = method;
     params["destination"] = destination.toJson();
     params["credentials"] = QJsonObject{{"keyId", credential->accessKey}, {"applicationKey", credential->secretKey}};
+    // A B2 authorization token lasts 24 hours; one reused for up to 12 is renewed by the worker if B2 says it expired.
+    const auto sessionKey = destination.profileId + '\n' + QJsonDocument(destination.credentialReference).toJson(QJsonDocument::Compact) + '\n' +
+        QCryptographicHash::hash((credential->accessKey + ':' + credential->secretKey).toUtf8(), QCryptographicHash::Sha256).toHex() + '\n' +
+        destination.settings["apiUrl"].toString() + '\n' + destination.settings["bucket"].toString();
+    constexpr qint64 sessionLifetimeMs = 12LL * 3600 * 1000;
+    if (method != "testDestination") {
+        std::lock_guard lock(sessionsMutex_);
+        const auto found = sessions_.constFind(sessionKey);
+        if (found != sessions_.cend() && QDateTime::currentMSecsSinceEpoch() - found->obtainedMs < sessionLifetimeMs) params["session"] = found->value;
+    }
     ++active_;
     struct Release { std::atomic_int& count; ~Release() { --count; } } release{active_};
     // Reconcile and refreshLink only read the bucket (a download authorization changes nothing in it).
@@ -76,16 +88,28 @@ QJsonObject B2Provider::call(const QString& method, const Destination& destinati
     // File data has no request timeout (#1782), only the worker's stall limit: never cut a worker
     // while one of its requests may still be inside that limit.
     const auto perRequest = qMax(destination.settings["requestTimeoutMs"].toInt(600000), qMax(destination.settings["connectTimeoutMs"].toInt(10000), 30000));
+    const auto sentSession = params.value("session").toObject();
     const auto final = worker::exchange(workerPath(), method, std::move(params), perRequest,
                                         policy, stopping_, error, uncertain, cancellation, progress, checkpoint, kill, std::move(lanes));
+    auto result = final["result"].toObject();
+    const auto session = result.take("session").toObject();
+    {
+        // Kept only after a request that worked: any failure, an authorization one included, drops it.
+        std::lock_guard lock(sessionsMutex_);
+        if (error || !final["ok"].toBool() || session.isEmpty()) sessions_.remove(sessionKey);
+        else if (sentSession != session) {
+            if (sessions_.size() >= 32) sessions_.clear();
+            sessions_.insert(sessionKey, {session, QDateTime::currentMSecsSinceEpoch()});
+        }
+    }
     if (error) return {};
     if (!final["ok"].toBool()) {
         error = parseError(final["error"].toObject());
         if (uncertain) *uncertain = final["uncertain"].toBool() && !definite(error.code);
-        return final["result"].toObject();
+        return result;
     }
     if (uncertain) *uncertain = false;
-    return final["result"].toObject();
+    return result;
 }
 void B2Provider::checkName(const Destination& destination, const QString& candidate, std::function<void(NameCheck)> reply, std::shared_ptr<std::atomic_bool> cancellation) {
     Error e;

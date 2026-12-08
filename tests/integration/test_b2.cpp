@@ -110,6 +110,26 @@ private slots:
         s["apiUrl"] = "http://api.backblazeb2.com";
         QVERIFY(b2::validateSettings(s));
     }
+    // Each request runs in a new worker. A later one reuses the authorization an earlier one made
+    // for this key and bucket, which the resident keeps in memory, so one file's name check, upload
+    // and stat authorize once. A failed request drops it, and Test connection always authorizes.
+    void laterWorkersReuseTheAuthorizationUntilARequestFails() {
+        B2Fixture f;
+        f.reset();
+        const auto uploaded = f.upload(f.request());
+        QCOMPARE(uploaded.status, QString("uploaded"));
+        QCOMPARE(f.await<StatResult>([&](auto cb) { f.provider.stat(uploaded.receipt, cb); }).status, QString("own"));
+        QCOMPARE(f.events("b2_authorize_account").size(), 1);
+        QCOMPARE(f.events("b2_list_buckets").size(), 1);
+        f.rules({QJsonObject{{"call", "b2_get_file_info"}, {"status", 401}, {"code", "unauthorized"}}});
+        QCOMPARE(f.await<StatResult>([&](auto cb) { f.provider.stat(uploaded.receipt, cb); }).status, QString("unknown"));
+        QCOMPARE(f.events("b2_authorize_account").size(), 1);
+        QCOMPARE(f.await<StatResult>([&](auto cb) { f.provider.stat(uploaded.receipt, cb); }).status, QString("own"));
+        QCOMPARE(f.events("b2_authorize_account").size(), 2);
+        QCOMPARE(f.events("b2_list_buckets").size(), 2);
+        // No secret reaches the oracle's record.
+        QVERIFY(!QJsonDocument(f.state()).toJson().contains("putgd-synthetic-b2-application-key"));
+    }
     void singleUploadPublicLinkStatAndExactDeletion() {
         B2Fixture f;
         f.reset();

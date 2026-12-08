@@ -118,6 +118,30 @@ public:
         credentials_ = {};
     }
     Session session;
+    // An authorization an earlier worker made for this key and bucket, kept by the resident in
+    // memory only. Adopted whole or not at all; an expired token is renewed by call() as usual.
+    bool adopt(const QJsonObject& seed) {
+        if (seed.value("bucket").toString() != settings_.value("bucket").toString()) return false;
+        Session value;
+        value.apiUrl = seed["apiUrl"].toString();
+        value.downloadUrl = seed["downloadUrl"].toString();
+        value.token = seed["token"].toString();
+        value.accountId = seed["accountId"].toString();
+        value.bucketId = seed["bucketId"].toString();
+        value.bucketType = seed["bucketType"].toString();
+        value.allowed = seed["allowed"].toObject();
+        for (const auto& c : value.allowed["capabilities"].toArray()) value.capabilities << c.toString();
+        if (value.apiUrl.isEmpty() || value.downloadUrl.isEmpty() || value.token.isEmpty() || value.accountId.isEmpty() || value.bucketId.isEmpty()) return false;
+        std::lock_guard lock(sessionMutex_);
+        session = value;
+        return true;
+    }
+    QJsonObject exportSession() {
+        std::lock_guard lock(sessionMutex_);
+        if (session.token.isEmpty() || session.bucketId.isEmpty()) return {};
+        return {{"bucket", settings_.value("bucket")}, {"apiUrl", session.apiUrl}, {"downloadUrl", session.downloadUrl}, {"token", session.token},
+                {"accountId", session.accountId}, {"bucketId", session.bucketId}, {"bucketType", session.bucketType}, {"allowed", session.allowed}};
+    }
 
     // `sentBytes` hears the body bytes the transport has read for this request.
     Response send(const QByteArray& verb, const QUrl& url, const QList<QPair<QByteArray, QByteArray>>& headers, const QByteArray& body = {},
@@ -315,13 +339,26 @@ std::optional<Hashes> hashFile(const QString& path, qint64 offset = 0, qint64 le
 class Worker {
 public:
     Worker(const QJsonObject& request) : request_(request), destination_(Destination::fromJson(request["destination"].toObject())),
-          client_(destination_.settings, request["credentials"].toObject()) { request_.remove("credentials"); }
+          client_(destination_.settings, request["credentials"].toObject()), seed_(request["session"].toObject()) { request_.remove("credentials"); request_.remove("session"); }
+    // The result carries the worker's authorization as "session"; the resident takes it out
+    // before anything else reads the result, and keeps it only in memory.
     QJsonObject run(Error& error, bool& uncertain) {
+        auto result = dispatch(error, uncertain);
+        if (const auto session = client_.exportSession(); !session.isEmpty()) result["session"] = session;
+        return result;
+    }
+private:
+    QJsonObject dispatch(Error& error, bool& uncertain) {
         const auto method = request_["method"].toString();
         if (auto e = validateSettings(destination_.settings)) { error = e; return {}; }
         if (destination_.providerId != "backblaze-b2") { error = {"b2_protocol", "Request is not for a Backblaze B2 destination", {}}; return {}; }
-        if (auto e = client_.authorize()) { error = e; return {}; }
-        if (auto e = client_.resolveBucket()) { error = e; return {}; }
+        // Test connection always authorizes the key afresh.
+        const bool adopted = method != "testDestination" && client_.adopt(seed_);
+        seed_ = {};
+        if (!adopted) {
+            if (auto e = client_.authorize()) { error = e; return {}; }
+            if (auto e = client_.resolveBucket()) { error = e; return {}; }
+        }
         if (method == "checkName") return checkName(error);
         if (method == "upload") return upload(error, uncertain);
         if (method == "reconcile") return reconcile(error);
@@ -346,13 +383,13 @@ public:
         error = {"b2_protocol", "Unsupported worker method", {}};
         return {};
     }
-private:
     QJsonObject request_;
     Destination destination_;
     // Test upload and link (#1690): its synthetic upload is sent once. After an unclear reply it
     // stays unknown, because a resend could store a second version that nothing records.
     bool synthetic_ = false;
     Client client_;
+    QJsonObject seed_;
     QJsonObject settings() const { return destination_.settings; }
 
     void progress(const QString& phase, qint64 sent, qint64 total) { stdio.progress(phase, sent, total); }
