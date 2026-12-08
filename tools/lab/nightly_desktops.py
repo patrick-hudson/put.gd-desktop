@@ -443,6 +443,21 @@ def verdict(out, recipe):
         return cell(assertion='terminal audited receipt missing or invalid', receipt=str(Path(out)/'receipt.json'))
 
 
+# surface_driver.run refuses live admission before it writes any receipt. Its one line names only
+# fixed blocker identifiers, so this exact shape is safe to carry into the cell (#2439).
+ADMISSION_REFUSAL = re.compile(r'live destination (?:s3|proton) blocked by secret-safe evidence: '
+                               r'[a-z][a-z-]*(?:, [a-z][a-z-]*)*')
+
+
+def admission_refusal(log):
+    """The live admission refusal an attempt's log ends with, or None."""
+    try:
+        lines = Path(log).read_text(errors='replace').splitlines()
+    except OSError:
+        return None
+    return next((line.strip() for line in lines if ADMISSION_REFUSAL.fullmatch(line.strip())), None)
+
+
 def controller_ssh_identities(*, proc=Path('/proc')):
     """Excuse only live SSH clients forked by our controller for other rows.
 
@@ -1645,6 +1660,10 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
                             except (RuntimeError, subprocess.TimeoutExpired):
                                 pass
                             observed = verdict(target, recipe)
+                            refused = None if (target/'receipt.json').exists() else admission_refusal(rowout/(name+'.log'))
+                            if refused:
+                                # Nothing ran or was published; another attempt would be refused the same way.
+                                observed['assertion'] = refused+'; nothing was published'
                             observed['attempt'] = attempt
                             cells[flow].setdefault('attempts', []).append(observed)
                             cells[flow].update(observed)
@@ -1676,7 +1695,7 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
                                     if not value.get('attempts'):
                                         value['assertion'] = 'row stopped; '+reason
                                 break
-                            if observed['status'] == 'green':
+                            if observed['status'] == 'green' or refused:
                                 break
                         cells[flow]['seconds'] = round(time.monotonic()-flow_started, 3)
                         if record.get('stoppedEarly'):
