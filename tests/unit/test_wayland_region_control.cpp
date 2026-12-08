@@ -394,6 +394,13 @@ private slots:
   qunsetenv("PUTGD_TEST_KDE_REGION_HELPER");
   QCOMPARE(::kill(pid_t(left),0),-1);
  }
+ void droppedPrestartThatFailsToStartIsFreed() {
+  // A refused press drops its helper while it may still be starting; a start that
+  // then fails reports an error, never finished, and must not leave its process behind.
+  WaylandRegionProcess process("/does-not-exist-putgd-region");
+  for(int i=0;i<3;++i){process.prestart();process.dropPrestart();}
+  PUTGD_TRY_COMPARE(process.findChildren<QProcess*>().size(),qsizetype(0));
+ }
  void missingHelperFailsOnce() {
   WaylandRegionProcess process("/does-not-exist-putgd-region");int callbacks=0;
   process.start(frames(),[&](QRectF r,Error e){QVERIFY(r.isEmpty());QCOMPARE(e.code,QString("capture_start_failed"));++callbacks;});

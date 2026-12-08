@@ -120,9 +120,6 @@ int main(int argc,char** argv){
   return QCoreApplication::exec();
  }
  putgd::UiControlPipes handles;if(!handles.valid())return 2;
- // Fontconfig loads beside Qt's start-up; the pill font's preload below waits for it.
- std::thread fontconfig=putgd::warmFontconfig();
- const auto joinFontconfig=qScopeGuard([&]{if(fontconfig.joinable())fontconfig.join();});
  // This X11 helper paints native overlays and a compact instruction badge. Avoid initializing
  // GTK/style plugins on every screenshot; the separate
  // settings/history process keeps its native fonts and dialogs. Leave cursor,
@@ -130,6 +127,10 @@ int main(int argc,char** argv){
  QGuiApplication::setDesktopSettingsAware(false);
  qunsetenv("QT_QPA_PLATFORMTHEME");
  qunsetenv("QT_STYLE_OVERRIDE");
+ // Fontconfig loads beside Qt's start-up, after the last change to the
+ // environment it reads; the pill font's preload below waits for it.
+ std::thread fontconfig=putgd::warmFontconfig();
+ const auto joinFontconfig=qScopeGuard([&]{if(fontconfig.joinable())fontconfig.join();});
  QApplication app(argc,argv);app.setQuitOnLastWindowClosed(false);QCoreApplication::setOrganizationName("putgd");QCoreApplication::setApplicationName("putgd-capture");QCoreApplication::setApplicationVersion(putgd::buildVersion());
  // Load the pill font while this process connects to X and waits for
  // bootstrap and preview; the outline never waits for it (#1063).

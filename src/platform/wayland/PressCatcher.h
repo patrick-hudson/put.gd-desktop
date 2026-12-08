@@ -34,8 +34,8 @@ public:
  // keyboard takes the keyboard on demand (Esc and the arrow keys come here);
  // tiny maps a one-pixel buffer stretched over the output (wp_viewporter), so
  // the compositor reads no output-sized buffer; handOver ends the catcher once
- // the pointer leaves for a surface that is not one of its own, as it does when
- // the selector maps above it, unless a drag is under way.
+ // the pointer has left for a surface that is not one of its own for 100 ms, as
+ // it does when the selector maps above it, unless a drag is under way.
  struct Options {bool crosshair=false,keyboard=true,tiny=false,handOver=false;};
  explicit PressCatcher(QObject* parent=nullptr);
  ~PressCatcher() override;
@@ -44,7 +44,8 @@ public:
  // the selector then works on its own.
  bool start(const QList<Area>&);
  bool start(const QList<Area>&,const Options&);
- // Ends it now, a drag in progress included.
+ // Ends it now, a drag in progress included; from inside one of its own
+ // signals, as soon as that event has been handled.
  void stop();
  bool running()const;
 signals:

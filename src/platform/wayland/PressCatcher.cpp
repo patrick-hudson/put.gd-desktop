@@ -22,6 +22,7 @@
 
 namespace putgd {
 namespace {
+constexpr int handOverMs=100;
 struct OutputEntry {wl_output* native=nullptr;QString name;};
 int qtKeyOf(uint32_t code){
  switch(code){
@@ -56,8 +57,8 @@ struct PressCatcher::Impl {
  wp_cursor_shape_manager_v1* shapes=nullptr;wp_cursor_shape_device_v1* shape=nullptr;wp_viewporter* viewporter=nullptr;
 #endif
  Options options;
- // handedOver: the pointer left for a surface of someone else's (the selector).
- bool handedOver=false,leavePending=false;
+ // A leave not yet confirmed as the selector taking the pointer.
+ bool leavePending=false;
  wl_seat* seat=nullptr;wl_pointer* pointer=nullptr;wl_keyboard* keyboard=nullptr;
  QHash<uint32_t,OutputEntry*> outputs;QList<Layer*> layers;QSocketNotifier* notifier=nullptr;QSocketNotifier* writeNotifier=nullptr;QTimer retry;
  // placed: at holds a position the compositor reported reliably during this catch.
@@ -110,7 +111,7 @@ struct PressCatcher::Impl {
 #else
   if(wanted.crosshair)return false;
 #endif
-  options=wanted;handedOver=false;leavePending=false;
+  options=wanted;leavePending=false;
   over=nullptr;placed=false;down=false;
   for(const auto& area:areas)for(auto* output:std::as_const(outputs))if(output->name==area.output){
    auto* entry=new Layer{this,wl_compositor_create_surface(compositor),nullptr,nullptr,area.logical};
@@ -159,9 +160,7 @@ struct PressCatcher::Impl {
   for(auto* layer:std::as_const(self.layers))if(layer->surface==surface)self.over=layer;
 #ifdef PUTGD_CATCHER_CURSOR_SHAPE
   // The selector's crosshair, until the selector itself is under the pointer.
-  // After that the pointer comes back here only as the selector closes, and the
-  // shape is left as the selector left it.
-  if(self.over&&self.options.crosshair&&!self.handedOver&&self.shape)wp_cursor_shape_device_v1_set_shape(self.shape,serial,WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CROSSHAIR);
+  if(self.over&&self.options.crosshair&&self.shape)wp_cursor_shape_device_v1_set_shape(self.shape,serial,WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CROSSHAIR);
 #else
   Q_UNUSED(serial);
 #endif
@@ -178,14 +177,15 @@ struct PressCatcher::Impl {
   auto& self=*static_cast<Impl*>(data);if(self.down)return;
   self.over=nullptr;
   if(!self.options.handOver||self.leavePending||self.layers.isEmpty())return;
-  // A leave followed in the same batch by an enter on another of these surfaces
-  // is the pointer crossing outputs; otherwise another surface took it.
+  // Crossing outputs is a leave followed by an enter on another of these
+  // surfaces, within a frame; with no enter for longer, another surface (the
+  // selector, mapped above) has the pointer.
   self.leavePending=true;
-  QTimer::singleShot(0,&self.q,[&self]{
+  QTimer::singleShot(handOverMs,&self.q,[&self]{
    if(!self.leavePending)return;
    self.leavePending=false;
    if(self.over||self.down||self.layers.isEmpty())return;
-   self.handedOver=true;self.clearLayers();self.flush();
+   self.clearLayers();self.flush();
   });
  }
  static void moved(void* data,wl_pointer*,uint32_t,wl_fixed_t x,wl_fixed_t y){auto& self=*static_cast<Impl*>(data);self.place(x,y);if(self.over)self.placed=true;if(self.down)emit self.q.pointer(PressCatcher::Move,self.at);}
@@ -275,6 +275,7 @@ PressCatcher::PressCatcher(QObject* parent):QObject(parent),d_(std::make_unique<
 PressCatcher::~PressCatcher()=default;
 bool PressCatcher::start(const QList<Area>& areas){return d_->start(areas,{});}
 bool PressCatcher::start(const QList<Area>& areas,const Options& options){return d_->start(areas,options);}
-void PressCatcher::stop(){d_->clearLayers();d_->flush();}
+// From a listener (a cancel the catcher reported), the surfaces go after dispatch.
+void PressCatcher::stop(){if(d_->dispatching){d_->finishLater();return;}d_->clearLayers();d_->flush();}
 bool PressCatcher::running()const{return !d_->layers.isEmpty();}
 }

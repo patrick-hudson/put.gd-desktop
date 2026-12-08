@@ -57,9 +57,6 @@ int main(int argc,char** argv) {
   if(!numeric||countdownSeconds<1||!putgd::Settings::captureDelayChoices().contains(countdownSeconds)) return 2;
  }
  putgd::UiControlPipes handles; if(!countdownMode&&!handles.valid()) return 2;
- // Fontconfig loads beside Qt's start-up; the pill font's preload below waits for it.
- std::thread fontconfig=countdownMode?std::thread{}:putgd::warmFontconfig();
- const auto joinFontconfig=qScopeGuard([&]{if(fontconfig.joinable())fontconfig.join();});
  // This helper paints its own surfaces and pills from the app theme. Plasma's
  // platform theme would load KDE Frameworks, Qt Quick and Mesa on every region
  // press, 90 ms of the hotkey on Kubuntu's native package, for one thing the
@@ -71,6 +68,10 @@ int main(int argc,char** argv) {
   qunsetenv("QT_QPA_PLATFORMTHEME");
   qunsetenv("QT_STYLE_OVERRIDE");
  }
+ // Fontconfig loads beside Qt's start-up, after the last change to the
+ // environment it reads; the pill font's preload below waits for it.
+ std::thread fontconfig=countdownMode?std::thread{}:putgd::warmFontconfig();
+ const auto joinFontconfig=qScopeGuard([&]{if(fontconfig.joinable())fontconfig.join();});
  int applicationArguments=countdownMode?1:argc;
  QApplication app(applicationArguments,argv); app.setQuitOnLastWindowClosed(false);
  if(plasmaFont) QGuiApplication::setFont(putgd::kdeDesktopFont(putgd::kdeGlobalsPaths()));

@@ -149,8 +149,10 @@ void WaylandRegionProcess::dropPrestarted(bool wait) {
  if(!child) return;
  child->disconnect(this);
  if(child->state()==QProcess::NotRunning) { child->deleteLater(); return; }
- // It was told nothing and owns no surface: stop it, and reap it once it has gone.
+ // It was told nothing and owns no surface: stop it, and reap it once it has
+ // gone. A start that fails instead reports an error and never finishes.
  connect(child,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),child,&QObject::deleteLater);
+ connect(child,&QProcess::errorOccurred,child,[child]{if(child->state()==QProcess::NotRunning)child->deleteLater();});
  child->kill();
  if(wait) child->waitForFinished(1000);
 }
