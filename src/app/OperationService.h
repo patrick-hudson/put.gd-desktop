@@ -196,6 +196,10 @@ public:
  // Applies the editor's Upload to choice (destinationChoices_) to an edit being handed off; true when the
  // choice could no longer be used and the edit is only kept on this computer (History says why).
  bool applyEditorDestination(Operation&);
+ // #2406: why a Retry can't send this operation's files to its destination (ProviderCapabilities::fileProblem,
+ // as the first attempt was checked): every file still to send, encrypted ones by what encrypting wrote or
+ // will write, with the saved destinations that would take them. Error{}: Retry may start.
+ Error retryRefusal(const Operation&) const;
  // Moves an operation that hasn't been admitted yet (a recording in review, an edit not yet
  // queued) to the saved destination `profileId`: its destination, its route in its own settings
  // and so its History record. Refused, with the operation unchanged, when that destination isn't
