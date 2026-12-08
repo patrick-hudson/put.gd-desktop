@@ -205,6 +205,117 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   page moved within the last 8 placed frames. When the capture ends, the last placed
   frame's rows past what the frames before it showed are written wherever nothing is held
   back.
+- A column of the screen that never shows the page (a side pane of a window in several
+  panes, the window's own edge, a page's empty margin) is drawn as a taller window would
+  show it ([#2393](https://github.com/patrick-hudson/put.gd-desktop/pull/2393)): its top
+  as the topmost frame shows it, its foot as the bottommost frame shows it, and its own
+  plain row between, pixel for pixel, so a border down its side runs on. This is a last
+  pass over the finished image: frames are placed, and the page is painted, as before.
+  - **When it runs.** After at least three placed frames beyond the first, when the
+    topmost and the bottommost frame are not the same one, the page was proved to move in
+    two columns of some row of the screen, and at least one column, but not every one,
+    came through the count of changes and the test for arrivals below (columns the page
+    was proved to move in, but for one or two inside a pane, and columns that repeat, are
+    taken out after that). A move of
+    the whole view switches it off for the capture.
+  - **Which columns.** Each 8-pixel column is judged by itself. It counts as static when
+    the page was never proved to move in it (with the exception below), no more than a twentieth of its cells ever
+    changed from one placed frame to the next (any pixel of the cell, compared exactly:
+    in a dark window much is equally bright), and nothing arrived by the page's step. An
+    arrival is a cell that changed, shows something other than the first frame showed
+    there (any pixel of it), and shows exactly the pixels the cell a step away showed in
+    the frame placed before; the rows right above and below the cell's must match
+    exactly a step away too, where both frames have them and the excluded rectangle
+    covered neither their place on the screen (in either frame) nor the place they would
+    have come from (in the frame before). Then one of two things must hold. An edge came
+    along: at least one of those rows differs from the cell's own row. Or a flat row
+    went: what the cell's place showed in the frame before was one colour across the
+    cell, and every pixel of it has changed (a header's band or a rule one pixel high
+    that scrolled away, with the page's plain ground from a step below in its place).
+    Brightness alone is no arrival, and without an edge that came along a plain patch
+    that was partly there before is none either; they add only to the count of changes. A browser's status line fading in
+    over a pane's foot is for a frame about as bright as what was a step away; and where
+    its text changes, the plain patch left looks like the plain patch under it, but it
+    showed between the letters before. One arrival makes the column the page's for
+    the rest of the capture. A page that repeats at every step (a table of equal rows
+    scrolled by whole rows) changes at no place of the screen either. So a pixel column
+    counts as repeating when, at every distance the page moved by that can be compared
+    (the first 16 distinct ones, each shorter than the frame), most of its pixels that
+    differ from the one above or below show the same that far down in the topmost frame,
+    there too beside one that differs; a plain pixel column does not count. An 8-pixel
+    column with one pixel column that repeats is left to the other rules (a dashed rule
+    one pixel wide down a table is the page's too): a pane's text does not look like the
+    text a step under it. The proofs of the page's motion go by brightness, and in a
+    pane's list two entries a step apart can look alike in one cell: one or two
+    neighbouring columns the page was proved to move in, that pass every other test here
+    and have a pane's column on either side, are the pane's all the same, as long as no
+    cell of them ever changed in a row where neither of those two pane columns changed
+    (a status line across the pane changes them all; a mark of the page's alone in a
+    gutter changes only its own column, which then stays the page's). What the excluded rectangle covers, and
+    what it uncovers as it moves, is not counted as a change, and nothing it covered in a
+    frame is drawn from that frame. Neighbouring static columns are one pane. Its plain
+    row is, per pixel column, the colour at least half of its pixels have in the topmost
+    and the bottommost frame, from the top of the rows the page moves through down; a
+    pixel column with no such colour takes the pane's commonest, and a pane with none in
+    any pixel column (a picture down its whole height) is left as the other rules drew
+    it.
+  - **Where the seam goes.** Every pane first gets a seam by its own plain rows. The
+    pane stretches at the end of its longest run of plain
+    rows (the lowest of equally long ones), when that run is at least 48 rows and at
+    least a twelfth of the frame's height. A row is plain only where half the pane's
+    width or more was not under the excluded rectangle in the topmost or the bottommost
+    frame. Without such a run, the seam is the end of the pane's lowest plain rows when
+    what lies under them is 8 rows or fewer (a border, the window's edge); else the pane
+    is at the top whole: the last entries of a list that runs to the pane's foot are not
+    a foot. The rules for pinned parts can overrule this, with a part they draw at the
+    image's end (a widget at the pane's foot, a cookie box floating over it). The part
+    is looked for 8-row block by block from the top of the screen: the first block in
+    which it lies in at least two of the pane's columns and an eighth of them (in a pane
+    one column wide, in that one) and has a ground of its own decides. It has one when
+    the block holds a filled surface in the bottommost frame: a stretch of the part's
+    cells 8 pixel columns wide that shows no pixel of the pane's plain row, the same
+    stretch in at least three pixel rows of the block (a box, a picture, a widget on
+    another colour, also one a few rows high that lies across two blocks, and the end of
+    a box with its shadow beside it). Pixels under the excluded rectangle do not count.
+    The pane's foot is the first such row (the highest, of several surfaces in the
+    block). The seam is at the foot when the foot is below the top of the rows the page
+    moves through; otherwise it stays where the plain rows put it. A pinned part can lie
+    across two panes, cut by a column the page moves in (a box that floats over a list,
+    with what stands beside its end). Two neighbouring panes are joined when no more
+    than two columns lie between them and, in some 8-row block, the rules for pinned
+    parts draw at the image's end in the last column of the one, the first column of the
+    other and every column between; a row of panes joined pair by pair is one group. If
+    any pane of the group has a foot below the top of the page's rows, the highest such
+    foot is the foot of them all and replaces each one's own seam, and the move up
+    described next passes over a row when it is known not to be plain in at least one of
+    them. A group with no such foot, and panes that merely stand close, keep their own
+    seams.
+    From there it moves up over the rows right above that are known not to be plain in
+    the bottommost frame alone (the frame the part is drawn from), and stops right under
+    the nearest row that is plain in that frame, when that is within the larger of 16
+    rows and a sixteenth of the frame's height. A row of which that frame shows too
+    little to tell (less than half the pane's width, under the excluded rectangle, and
+    nothing in the rest that settles it) prevents the move and leaves the seam at the
+    solid row. The
+    part then goes to the end whole. The rules for pinned parts sometimes take the last
+    entry of a pane's list as pinned at the end: ordinary text on the pane's own
+    ground shows the plain row between and inside its letters, and a letter's stem is
+    narrower than 8 pixels, so it fails that test (large or heavy lettering, or a thick
+    dash, may not), and an entry that fails it stays with the list above it. A rule one or two rows
+    high is no foot either.
+  - **What only the last frame shows.** A cell that changes in rows the page's step has
+    just uncovered cannot be tested as an arrival: the frame before does not show where
+    it would have come from. Neither can one whose source the excluded rectangle covered
+    in the frame before; it is treated the same way. The next moving frame judges it again by the same rules: it
+    stayed, or it changed again and is tested where it can be. When there is no next one
+    (a label in an empty margin that only the last frame shows), the frames' own
+    painting has the cell at its page row; if the pass would draw other pixels there
+    (the topmost frame's above the seam, the bottommost frame's from the seam down, the
+    plain row between), the pane is left as the other rules drew it.
+  - **The pane's edge.** A pane's last pixels and its border often fall inside the
+    8-pixel column it shares with the page. Each pixel column there, from the pane
+    outwards, is drawn with the pane while no pixel of it changed in any placed frame and
+    it does not repeat in that way.
 - A pinned part that starts to move is still that part: a side column that lets go where
   its own column ends is followed, also while it slides under a header, and drawn once.
   A bar a third of the frame wide or more and a third of its height or less is held back
@@ -562,6 +673,50 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
   compare. On a news article in Chrome (Plasma 6.8.2) it skipped most frames, and the banner's
   colour was drawn in strips through the image while the capture ended `done`. Read
   `framesSkipped`: a capture that skipped many frames needs a look.
+- **Window chrome as bright as the page** (a title bar's plain inside, the desktop under the
+  window's edge in a region dragged a little too wide, in a dark window) can be painted
+  into the page: the tracker tells plain cells apart by brightness, not colour. Since
+  #2393 a side pane that counts as static (above) is drawn from the frames themselves, and
+  in the test's three-pane window both panes come out exact; what is left is in the
+  columns that do show the page: the page's few pixels in the 8-pixel cell it shares with
+  a pane's border take the title bar's colour, and after a slow crawl to the page's end
+  the input bar under the page can take the desktop's
+  ([#2390](https://github.com/patrick-hudson/put.gd-desktop/issues/2390)).
+- **A slow crawl to the page's end** (1 to 3 rows a frame, a smooth scroll coming to rest)
+  can leave plain coloured squares in the last screen striped
+  ([#2391](https://github.com/patrick-hudson/put.gd-desktop/issues/2391)).
+- **A side pane is drawn as static only where it is static for the whole capture.** Each
+  8-pixel column is judged by itself: one in which more than a twentieth of the cells
+  change (a list that scrolls by itself, a banner that comes to cover it) goes by the
+  rules for pinned parts, as before, while its neighbours can still be static. Something
+  small that only the topmost frame showed in a static pane (a notice dismissed at once,
+  in a capture scrolled downwards) can stay in the image. Neighbouring static columns
+  are one pane with one seam. In a column not otherwise ruled out by
+  the tests for motion, repetition and the last frame above,
+  the count of changes rules out static drawing once more than a twentieth of its cells
+  have changed; before that, an arrival needs exact pixels that moved, with an edge or in
+  place of a flat row. So content the browser draws anew at each step (text at a
+  fractional scale) can be painted over with the column's plain row, most likely when it
+  is in an otherwise empty column for a few frames only; so can a word seen in one frame
+  only, in rows that frame's step had just uncovered, unless something else in its
+  column gives the column away (on a recorded Hacker News page it is the header's band
+  scrolling off at the first step). A pinned part that passes the foot test above counts as
+  a pane's foot even when it is an entry of the pane's list (a selected entry on another
+  colour, alone, low in the pane); it is then drawn at the end, away from its list. A
+  coloured part fewer than three rows high in each block it lies in, or with no stretch
+  8 pixels wide free of the pane's plain row, is not taken as a foot. A
+  pane cut by a column that does change (more than a twentieth of its cells) is two
+  panes to the pass, each with its own seam, unless they are joined by the test for a
+  shared foot above; the
+  pixels between them that do not belong to either half's edge (see "The pane's edge"
+  above) stay as the other rules drew them. A flat thing that comes to lie over a flat
+  part of a pane in another colour, and has exactly the colour the pane shows a step
+  away (a white bubble over a grey bar in a white pane), can pass the arrival test
+  above; the columns in which it does are then left to the other rules for the rest of
+  the capture. With put.gd's bar inside the region, a mark that appears in a pane in
+  the last frame, in a cell whose source the bar covered, makes the pass leave that
+  pane as the other rules drew it if the pass would draw other pixels at the mark's
+  page row.
 - **Pinned parts that do not line up with the tracker's 8-row blocks** can leave a row or
   two behind. A toolbar whose edge falls two rows into a block of the page keeps that
   block from being held back; a page row seen only there (after a flick past it) is
