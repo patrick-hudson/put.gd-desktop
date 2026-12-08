@@ -87,7 +87,7 @@ def validate_inventory(root: Path, expected_manifest: dict | None = None, *, req
     required = ["usr/bin/" + name for name in programs] + keeper
     required += ["usr/" + name for name in DESKTOP_ASSETS]
     required += ["usr/share/putgd/" + name for name in
-                 ("build-info.json", "dependency-lock.json", "aws-runtime-manifest.json")]
+                 ("build-info.json", "dependency-lock.json", "aws-runtime-manifest.json", "strings/en.cat")]
     required += ["usr/share/doc/putgd/" + name for name in
                  ("LICENSE", "qrcodegen-LICENSE", "onnxruntime-LICENSE", "runtime-notices.txt", "copyright", "changelog.gz", "wayland-ext-data-control-v1.xml",
                   "wayland-wlr-data-control-unstable-v1.xml", "wayland-ext-image-copy-capture-v1.xml",

@@ -292,6 +292,15 @@ def audit_scroll_input(appdir: Path) -> str:
     return SCROLL_INPUT_LIBRARY
 
 
+def audit_string_catalog(appdir: Path) -> str:
+    """The interface strings the binaries look up from $APPDIR/usr/share/putgd/strings."""
+    appdir = appdir.resolve()
+    catalog = appdir / "usr/share/putgd/strings/en.cat"
+    if not catalog.is_file() or catalog.is_symlink() or not catalog.read_bytes().startswith(b"PUTGDSTR"):
+        raise ValueError("AppImage must carry the string catalog usr/share/putgd/strings/en.cat")
+    return "usr/share/putgd/strings/en.cat"
+
+
 def audit_secret_service(appdir: Path) -> dict:
     """Load QtKeychain's dlopened backend with the image's own dependency set.
 
@@ -708,6 +717,7 @@ def audit_deployed(appdir: Path, inventory: dict) -> dict:
               "bundledDependenciesResolvedInsideImage": True,
               "checkedDependencyPrefixes": list(BUNDLED_DEPENDENCY_PREFIXES),
               "secretService": audit_secret_service(appdir),
+              "stringCatalog": audit_string_catalog(appdir),
               "ocr": audit_ocr_runtime(appdir)}
     if media_audit:
         result["recording"] = media_audit

@@ -65,6 +65,9 @@ class SourceArchive(unittest.TestCase):
         for name in included:
             self.assertTrue((root / name).is_file(), name)
             self.assertTrue(source_archive._included(name), name)
+        # cmake/Strings.cmake runs the generator on the catalog.
+        for name in ('tools/strings/generate.py', 'src/strings/en.toml'):
+            self.assertTrue(source_archive._included(name), name)
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='pgsource-')
