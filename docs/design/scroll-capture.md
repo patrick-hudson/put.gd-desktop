@@ -225,8 +225,9 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     arrival is a cell that changed, shows something other than the first frame showed
     there (any pixel of it), and shows exactly the pixels the cell a step away showed in
     the frame placed before, with an edge that came along: the rows right above and
-    below the cell's, where both frames have them and the excluded rectangle covered
-    neither, must match exactly a step away too,
+    below the cell's must match exactly a step away too, where both frames have them and
+    the excluded rectangle covered neither their place on the screen (in either frame)
+    nor the place they would have come from (in the frame before),
     and at least one of them must differ from the cell's own row. Brightness alone, or a
     matching plain patch without a matching edge, is no arrival; it adds only to the
     count of changes (a browser's status line fading in over a pane's foot is for a frame
@@ -243,8 +244,10 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     text a step under it. The proofs of the page's motion go by brightness, and in a
     pane's list two entries a step apart can look alike in one cell: one or two
     neighbouring columns the page was proved to move in, that pass every other test here
-    and have a pane's column on either side, are the pane's all the same (the page is
-    never that narrow between two panes). What the excluded rectangle covers, and
+    and have a pane's column on either side, are the pane's all the same, as long as no
+    cell of them ever changed in a row where neither of those two pane columns changed
+    (a status line across the pane changes them all; a mark of the page's alone in a
+    gutter changes only its own column, which then stays the page's). What the excluded rectangle covers, and
     what it uncovers as it moves, is not counted as a change, and nothing it covered in a
     frame is drawn from that frame. Neighbouring static columns are one pane. Its plain
     row is, per pixel column, the colour at least half of its pixels have in the topmost
@@ -264,21 +267,26 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     is looked for 8-row block by block from the top of the screen: the first block in
     which it lies in at least two of the pane's columns and an eighth of them (in a pane
     one column wide, in that one) and has a ground of its own decides. It has one when
-    the block holds at least three solid pixel rows in the bottommost frame. A row is
-    solid when, of the pixel columns of the part's cells that show anything but the
-    pane's plain row somewhere in that block, at least half are visible in the row and at
-    least seven eighths of those show something other than the plain row (a box, a
-    picture, a widget on another colour, also one a few rows high that lies across two
-    blocks). The seam is at the block's first solid row when that row is below the top
-    of the rows the page moves through; otherwise it stays where the plain rows put it.
-    From there it moves up over the rows right above that are not plain in the
-    bottommost frame alone (the frame the part is drawn from), to the nearest row that
-    is plain in that frame, when that is within the larger of 16 rows and a sixteenth of
-    the frame's height; a row that frame shows less than half the pane's width of (under
-    the excluded rectangle) stops the move and leaves the seam at the solid row. The
+    the block holds a filled surface in the bottommost frame: a run of neighbouring
+    pixel columns of the part's cells, at least 8 pixels wide, each showing something
+    other than the pane's plain row somewhere in the block, with at least three solid
+    pixel rows. A row is solid when at least half of the run is visible in it and at
+    least seven eighths of what is visible is not the plain row (a box, a picture, a
+    widget on another colour, also one a few rows high that lies across two blocks).
+    The seam is at the first solid row (the highest, of several surfaces in the block)
+    when that row is below the top of the rows the page moves through; otherwise it
+    stays where the plain rows put it.
+    From there it moves up over the rows right above that are known not to be plain in
+    the bottommost frame alone (the frame the part is drawn from), and stops right under
+    the nearest row that is plain in that frame, when that is within the larger of 16
+    rows and a sixteenth of the frame's height. A row of which that frame shows too
+    little to tell (less than half the pane's width, under the excluded rectangle, and
+    nothing in the rest that settles it) prevents the move and leaves the seam at the
+    solid row. The
     part then goes to the end whole. The rules for pinned parts sometimes take the last
     entry of a pane's list as pinned at the end: a line of text on the pane's own ground
-    has no solid row, and the entry stays with the list above it. A rule one or two rows
+    shows the plain row between and inside its letters, so no run of it has a solid row,
+    and the entry stays with the list above it. A rule one or two rows
     high is no foot either.
   - **What only the last frame shows.** A cell that changes in rows the page's step has
     just uncovered cannot be tested as an arrival: the frame before does not show where
@@ -667,8 +675,8 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
   rules for pinned parts, as before, while its neighbours can still be static. Something
   small that only the topmost frame showed in a static pane (a notice dismissed at once,
   in a capture scrolled downwards) can stay in the image. Two panes side by side with
-  nothing scrolling between them share one seam. In a column not otherwise found to be
-  the page's (proved to move, repeating, or changed where the last step uncovered it),
+  nothing scrolling between them share one seam. In a column not otherwise ruled out by
+  the tests for motion, repetition and the last frame above,
   the count of changes rules out static drawing once more than a twentieth of its cells
   have changed; before that, an arrival needs exact pixels that moved with an edge. So
   content the browser draws anew at each step (text at a fractional scale) can be painted
@@ -676,8 +684,8 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
   for the last few frames only. A pinned part that passes the foot test above counts as
   a pane's foot even when it is an entry of the pane's list (a selected entry on another
   colour, alone, low in the pane); it is then drawn at the end, away from its list. A
-  coloured part fewer than three rows high in each block it lies in is not taken as a
-  foot. A
+  coloured part fewer than three rows high in each block it lies in, or narrower than 8
+  pixels, is not taken as a foot. A
   pane cut by a column that does change (more than a twentieth of its cells) is two
   panes to the pass, each with its own seam.
 - **Pinned parts that do not line up with the tracker's 8-row blocks** can leave a row or
