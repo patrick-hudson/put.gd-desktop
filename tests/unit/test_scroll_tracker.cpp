@@ -1149,6 +1149,27 @@ void testStaticPanes() {
            counts(r) + fmt(", %d wrong%s, %lld pixels differ (row %d)", r.wrong, r.firstWrong.c_str(), bad, firstBad));
   }
   {
+    // A label in the page's empty margin that only the last frame shows, in
+    // the rows its long last step uncovered: nothing could tell that the page
+    // brought it, and the margin never changed before. It is the page's, and
+    // stays where the page has it.
+    const int W = 640, V = 400;
+    Image doc = columnPage(61, W, 3600, 200, 600, 160, 200, 600);
+    Rng ink(63);
+    drawTextLine(doc, 1608, 24, 104, ink);
+    SceneSpec ss;
+    ss.width = W;
+    ss.height = V;
+    const Scene scene(doc, ss);
+    std::vector<int> pos = steps(0, 1200, [] { return 60; });
+    pos.push_back(1440);
+    const Played r = play(scene, pos);
+    int firstBad = 0;
+    const long long bad = differing(r, pageRows(doc, 0, 1440 + V, W), {}, 0, &firstBad);
+    report("a label in an empty margin that only the last frame shows: the page's, exact", r.wrong == 0 && bad == 0,
+           counts(r) + fmt(", %d wrong%s, %lld pixels differ (row %d)", r.wrong, r.firstWrong.c_str(), bad, firstBad));
+  }
+  {
     // A page column that repeats at every step (a table's empty cells, a rule
     // every 20 rows, scrolled by whole rows): no place of the screen changes
     // there either, yet it is the page's, and its rules stay in every row.

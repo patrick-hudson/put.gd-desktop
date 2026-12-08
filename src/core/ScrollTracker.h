@@ -506,6 +506,10 @@ class ScrollTracker {
   std::vector<uint32_t> firstPrint_;    // per frame row and cell: a fingerprint of all the cell's pixels in the first frame
   std::vector<uint8_t> changedNow_;     // per block: a cell of a static column changed in the pair being placed
   std::vector<uint8_t> exclWas_;        // per block: under the excluded rectangle in the frame placed before
+  // Cells (frame row, cell column) of static columns that changed in the last
+  // moving pair where the page's step uncovered them, so nothing could tell
+  // whether the page brought them: perhaps the page's, seen once.
+  std::vector<std::pair<int, int>> freshCells_;
   int staticPairs_ = 0;                 // placed pairs counted
   bool staticOff_ = false;              // the whole view moved once: nothing is taken as static
   void keepCopy(const FrameView& frame, const Signature& cur, FrameCopy& copy, long long pos, bool all, int fromRow);

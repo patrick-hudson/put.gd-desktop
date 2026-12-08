@@ -5045,6 +5045,9 @@ void ScrollTracker::noteStatic(const FrameView& f, const Signature& cur, int d) 
   // drawn again with other antialiasing.
   const unsigned strict = unsigned(opts_.cellTolerance) / 8, moved = unsigned(opts_.cellTolerance) / 4;
   std::fill(rowChanged_.begin(), rowChanged_.end(), 0);
+  // What the pair before left untested has been seen again by now: it changed
+  // again (and is judged below) or stayed while the page moved.
+  if (d != 0) freshCells_.clear();
   for (int y = 0; y < H; ++y) {
     const size_t block = size_t(std::min(y / BR, blockRowCount_ - 1)) * C, at = size_t(y) * C;
     const bool there = d != 0 && y + d >= 0 && y + d < H;
@@ -5084,7 +5087,13 @@ void ScrollTracker::noteStatic(const FrameView& f, const Signature& cur, int d) 
         // what the frame before showed a step away (where the rectangle did
         // not cover it then): the same pixels, or about as bright in a cell
         // that looked otherwise than this one did.
-        if (!there || exclWas_[srcBlock + size_t(c)]) continue;
+        // Where the step uncovered the row, nothing can tell: remembered
+        // until the next moving pair (drawStaticColumns).
+        if (!there) {
+          if (d != 0) freshCells_.emplace_back(y, c);
+          continue;
+        }
+        if (exclWas_[srcBlock + size_t(c)]) continue;
         if (printAt(row, c) == firstPrint_[at + size_t(c)]) continue;
         bool same = true;
         for (int x = cx0; same && x < cx1; ++x) same = px(row + size_t(x) * 4) == px(src + size_t(x) * 4);
@@ -5249,14 +5258,17 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
       if (!sure[size_t(i)]) bg[size_t(i)] = pane;
     // Its plain rows: the plain row itself in both frames, but for two pixels
     // in a hundred (the desktop beside the window, a pixel or two wide; none
-    // in a pane only a few pixels wide).
+    // in a pane only a few pixels wide). A row the excluded rectangle hid in
+    // both frames over half the pane or more shows too little to be plain.
     const int allowed = std::min(std::max(2, n / 50), n / 8);
     for (int y = y0; y < H; ++y) {
-      int off = 0;
-      for (int x = x0; x < x1 && off <= allowed; ++x)
-        off += (!hid(top, x, y) && !sameColour(at(top, x, y), bg[size_t(x - x0)])) ||
-               (!hid(bot, x, y) && !sameColour(at(bot, x, y), bg[size_t(x - x0)]));
-      plain[size_t(y)] = off <= allowed;
+      int off = 0, seen = 0;
+      for (int x = x0; x < x1 && off <= allowed; ++x) {
+        const bool t = !hid(top, x, y), b = !hid(bot, x, y);
+        seen += t || b;
+        off += (t && !sameColour(at(top, x, y), bg[size_t(x - x0)])) || (b && !sameColour(at(bot, x, y), bg[size_t(x - x0)]));
+      }
+      plain[size_t(y)] = off <= allowed && 2 * seen >= n;
     }
     // The seam: the end of the pane's longest run of plain rows when that is
     // a real gap (the lowest of equals). Else the end of its lowest plain rows
@@ -5305,6 +5317,18 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
         while (up > y0 && seam - up < reach && !plain[size_t(up - 1)]) --up;
         if (up > y0 && plain[size_t(up - 1)]) seam = up;
       }
+    }
+    // A cell that changed in the last moving pair where the step had just
+    // uncovered it may be the page's, seen once (a label in an empty margin
+    // that only the last frame showed): the frames' own painting has it at its
+    // page row. Where this pass would not draw it there (it is above the seam
+    // of the bottommost frame, under the seam of the topmost, or in a frame
+    // that is neither), the pane is left as the other rules drew it.
+    {
+      bool lost = false;
+      for (const auto& [y, c] : freshCells_)
+        if (c >= c0 && c < c1) lost |= lastPos_ == bot.pos ? y < seam : lastPos_ == top.pos ? y >= seam : true;
+      if (lost) continue;
     }
     bgRow.resize(size_t(n) * 4);
     buf.resize(size_t(n) * 4);
