@@ -3092,7 +3092,7 @@ QJsonObject SettingsWindow::diagnosticsState()const{
  return state;
 }
 bool SettingsWindow::chooseOutputFolder(QLineEdit* field){
- return folderChooser_->open({FileDialog::Mode::Folder,"Choose output folder — put.gd",field->text(),{},{}},[this,field=QPointer<QLineEdit>(field)](const FileDialog::Result& result){if(field)outputFolderChosen(field,result);});
+ return folderChooser_->open({FileDialog::Mode::Folder,putgd::strings::settings::settings_window::choose_output_folder_title(),field->text(),{},{}},[this,field=QPointer<QLineEdit>(field)](const FileDialog::Result& result){if(field)outputFolderChosen(field,result);});
 }
 // A cancel says nothing; a failure is not a cancel: it is shown under the row
 // whose Browse… opened it, the folder unchanged, with Try again.
@@ -3110,21 +3110,21 @@ void SettingsWindow::fileDialogCommand(const QString& dialog,const QString& acti
  if(dialog=="sftpKey"){
   // #1892: Choose… beside SSH key, for the SFTP destination shown in Destinations.
   auto* choose=findControl<QPushButton*>("sftpChooseKey");
-  if(action=="open"&&(!destinationPage_||!destinationPage_->isVisible()||providerType_->currentData()!=SftpPanel::provider()||!choose||!choose->isVisibleTo(destinationPage_))){reply({"sftp_not_selected","Show an SFTP destination in Destinations first.",{}},{});return;}
+  if(action=="open"&&(!destinationPage_||!destinationPage_->isVisible()||providerType_->currentData()!=SftpPanel::provider()||!choose||!choose->isVisibleTo(destinationPage_))){reply({"sftp_not_selected",putgd::strings::settings::settings_window::show_sftp_first(),{}},{});return;}
   chooser=&sftpPanel_->keyChooser();
   if(action=="open"&&chooser->isOpen()){reply({"file_dialog_open",putgd::strings::settings::settings_window::choose_the_ssh_key_file(),{}},chooser->state());return;}
   if(action=="open")sftpPanel_->chooseKey();
  }else if(dialog=="gcsKey"){
   // #2339: Import key file… beside Service account key, for the GCS destination shown in Destinations.
   auto* choose=findControl<QPushButton*>("gcsImportKey");
-  if(action=="open"&&(!destinationPage_||!destinationPage_->isVisible()||providerType_->currentData()!=gcs::providerId||!choose||!choose->isVisibleTo(destinationPage_))){reply({"gcs_not_selected","Show a Google Cloud Storage destination in Destinations first.",{}},{});return;}
+  if(action=="open"&&(!destinationPage_||!destinationPage_->isVisible()||providerType_->currentData()!=gcs::providerId||!choose||!choose->isVisibleTo(destinationPage_))){reply({"gcs_not_selected",putgd::strings::settings::settings_window::show_gcs_first(),{}},{});return;}
   chooser=&gcsPanel_->keyChooser();
   if(action=="open"&&chooser->isOpen()){reply({"file_dialog_open",putgd::strings::settings::settings_window::import_service_account_json_is(),{}},chooser->state());return;}
   if(action=="open")gcsPanel_->chooseKeyFile();
  }else if(dialog=="gdriveClient"){
   // #2346: Import JSON file… beside OAuth client JSON, for the Google Drive destination shown in Destinations.
   auto* choose=findControl<QPushButton*>("gdriveImportClient");
-  if(action=="open"&&(!destinationPage_||!destinationPage_->isVisible()||providerType_->currentData()!=gdrive::providerId||!choose||!choose->isVisibleTo(destinationPage_))){reply({"gdrive_not_selected","Show a Google Drive destination in Destinations first.",{}},{});return;}
+  if(action=="open"&&(!destinationPage_||!destinationPage_->isVisible()||providerType_->currentData()!=gdrive::providerId||!choose||!choose->isVisibleTo(destinationPage_))){reply({"gdrive_not_selected",putgd::strings::settings::settings_window::show_gdrive_first(),{}},{});return;}
   chooser=&gdrivePanel_->clientChooser();
   if(action=="open"&&chooser->isOpen()){reply({"file_dialog_open",putgd::strings::settings::settings_window::import_google_oauth_client_json(),{}},chooser->state());return;}
   if(action=="open")gdrivePanel_->chooseClientFile();
@@ -3137,7 +3137,7 @@ void SettingsWindow::fileDialogCommand(const QString& dialog,const QString& acti
   QLineEdit* target=field.isEmpty()||field=="root"?root_:folders_.value(field);
   if(!target){reply({"invalid_request",putgd::strings::settings::settings_window::field_is_root_images_videos(),{}},{});return;}
   showPage("Output");chooseOutputFolder(target);
- }else if(action=="open"){reply({"file_dialog_open","Choose output folder is already open.",{}},chooser->state());return;}
+ }else if(action=="open"){reply({"file_dialog_open",putgd::strings::settings::settings_window::chooser_already_open(),{}},chooser->state());return;}
  if(action=="cancel")chooser->cancel();
  reply({},chooser->state());
 }
@@ -3146,9 +3146,9 @@ void SettingsWindow::diagnosticsCommand(const QJsonObject& params,std::function<
  auto* dialog=static_cast<DiagnosticsPackageDialog*>(packageDialog_.data());const bool open=dialog&&dialog->isVisible();
  auto withState=[g=QPointer<SettingsWindow>(this),reply](Error error,QJsonObject result){if(!g){reply(error,result);return;}auto state=g->diagnosticsState();if(!result.isEmpty())state["result"]=result;reply(error,state);};
  if(action=="inspect"){reply({},diagnosticsState());return;}
- if(action=="setDesktopDetails"){if(!params["enabled"].isBool()){reply({"invalid_request","setDesktopDetails takes enabled, true or false.",{}},{});return;}showPage("Advanced");findChild<QToolButton*>("desktopSupportDetailsToggle")->setChecked(params["enabled"].toBool());reply({},diagnosticsState());return;}
+ if(action=="setDesktopDetails"){if(!params["enabled"].isBool()){reply({"invalid_request",putgd::strings::settings::settings_window::set_desktop_details_takes(),{}},{});return;}showPage("Advanced");findChild<QToolButton*>("desktopSupportDetailsToggle")->setChecked(params["enabled"].toBool());reply({},diagnosticsState());return;}
  if(action=="copyDetails"){findChild<QPushButton*>("copyDesktopDetails")->click();reply({},diagnosticsState());return;}
- if(action=="showConfigFolder"){host::showInFolder(settings_.path(),[withState](const QJsonObject& result){withState(result["opened"].toBool()?Error{}:Error{"folder_open_failed","Couldn't show the configuration file in its folder.",{}},result);});return;}
+ if(action=="showConfigFolder"){host::showInFolder(settings_.path(),[withState](const QJsonObject& result){withState(result["opened"].toBool()?Error{}:Error{"folder_open_failed",putgd::strings::settings::settings_window::config_reveal_failed(),{}},result);});return;}
  if(action=="refreshDesktopSupport"){settings_.refreshSnapshot([g=QPointer<SettingsWindow>(this),withState](Error error){if(g)g->refreshDiagnostics();withState(error,{});});return;}
  if(action=="setDebugLogging"){
   if(!params["enabled"].isBool()){reply({"invalid_request",putgd::strings::settings::settings_window::setdebuglogging_takes_enabled(),{}},{});return;}
@@ -3157,7 +3157,7 @@ void SettingsWindow::diagnosticsCommand(const QJsonObject& params,std::function<
  }
  if(action=="clearLogs"){showPage("Advanced");clearLogs(withState);return;}
  if(action=="openPackage"){showPage("Advanced");openDiagnosticsPackage(params["operation"].toString());dialog=static_cast<DiagnosticsPackageDialog*>(packageDialog_.data());if(params.contains("includeNames"))dialog->setIncludeNames(params["includeNames"].toBool());dialog->whenPreviewed([withState](Error error,QJsonObject){withState(error,{});});return;}
- if(!open){reply({"diagnostics_dialog_closed","Open Create diagnostics package first (action openPackage).",{}},{});return;}
+ if(!open){reply({"diagnostics_dialog_closed",putgd::strings::settings::settings_window::open_package_first(),{}},{});return;}
  if(action=="setPackage"){
   if(params.contains("folder"))if(auto error=dialog->setFolder(params["folder"].toString(),true)){reply(error,{});return;}
   if(params.contains("includeNames"))dialog->setIncludeNames(params["includeNames"].toBool());
@@ -3175,11 +3175,11 @@ void SettingsWindow::diagnosticsCommand(const QJsonObject& params,std::function<
  }
  if(action=="showInFolder"){dialog->reveal(withState);return;}
  if(action=="closePackage"){dialog->reject();reply({},diagnosticsState());return;}
- reply({"invalid_request","Unknown diagnostics action.",{}},{});
+ reply({"invalid_request",putgd::strings::settings::settings_window::unknown_diagnostics_action(),{}},{});
 }
 Error SettingsWindow::moveSelectedDestination(int delta,const QString& profileId,QJsonObject& result){
- if(!profileId.isEmpty()){const int index=profileOrder().indexOf(profileId);if(index<0)return {"profile_not_found","No destination has that ID.",{{"profileId",profileId}}};if(index!=profile_->currentIndex())profile_->setCurrentIndex(index);}
- const int from=profile_->currentIndex();if(from<0)return {"destination_not_selected","Select a destination first.",{}};
+ if(!profileId.isEmpty()){const int index=profileOrder().indexOf(profileId);if(index<0)return {"profile_not_found",putgd::strings::settings::settings_window::no_destination_with_id(),{{"profileId",profileId}}};if(index!=profile_->currentIndex())profile_->setCurrentIndex(index);}
+ const int from=profile_->currentIndex();if(from<0)return {"destination_not_selected",putgd::strings::settings::settings_window::select_destination_first(),{}};
  if(auto error=moveDestination(from,from+delta))return error;
  result={{"selected",profileId_->text()},{"order",QJsonArray::fromStringList(profileOrder())},{"saving",queued("order")}};return {};
 }
@@ -3338,7 +3338,7 @@ bool SettingsWindow::meetsPreconditions(SaveOperation& op){
  const bool has=acceptedHas(op.id);
  if(!op.adding&&!has){
   QString label=op.profile["label"].toString();if(label.isEmpty())label=op.id;
-  const auto message=label+" was removed elsewhere; your changes to it weren't saved.";
+  const auto message=putgd::strings::settings::settings_window::removed_elsewhere(label);
   if(!removedElsewhere_.contains(message))removedElsewhere_.append(message);
   for(auto it=notSaved_.begin();it!=notSaved_.end();)if(it.key().startsWith(op.id+"|"))it=notSaved_.erase(it);else ++it;
   dropRoutesTo(op.id);answered_=true;return false;
@@ -3461,7 +3461,7 @@ void SettingsWindow::dropRoutesTo(const QString& id,const QString& reason){
  // Actions set to inherit a default output the file doesn't have, and that is no longer queued,
  // have nothing to inherit: the resident would refuse them.
  if(!acceptedDocument().value("captureDefaults").isObject()&&!queued("/captureDefaults"))saveQueue_.erase(std::remove_if(saveQueue_.begin(),saveQueue_.end(),[](const SaveOperation& op){return op.key.startsWith("routing:/actions/")&&setsInheritance(op);}),saveQueue_.end());
- if(saveQueue_.size()!=before){const auto message=reason.isEmpty()?QStringLiteral("Capture settings for a destination removed elsewhere weren't saved."):reason;if(!removedElsewhere_.contains(message))removedElsewhere_.append(message);answered_=true;}
+ if(saveQueue_.size()!=before){const auto message=reason.isEmpty()?putgd::strings::settings::settings_window::capture_settings_removed():reason;if(!removedElsewhere_.contains(message))removedElsewhere_.append(message);answered_=true;}
 }
 void SettingsWindow::queueOrder(){
  SaveOperation op;op.kind=SaveOperation::Kind::Order;op.key="order";op.order=profileOrder();op.controls[QString()]=destinationList_;
@@ -3491,7 +3491,7 @@ void SettingsWindow::queueRouting(QWidget* control,const QString& onlyFor){
   if(!onlyFor.isEmpty()&&shown!=onlyFor&&!(inherits&&inherited==onlyFor))continue;
   if(removing.contains(named)&&shown.isEmpty()&&!queued(path))continue;
   // A route to an add refused outright waits for nothing: it goes once that add is saved.
-  if(refusedAdd(shown)||(inherits&&refusedAdd(inherited))){const auto message=QStringLiteral("Capture settings for an unsaved destination haven't been saved yet.");if(!removedElsewhere_.contains(message)){removedElsewhere_.append(message);answered_=true;}continue;}
+  if(refusedAdd(shown)||(inherits&&refusedAdd(inherited))){const auto message=putgd::strings::settings::settings_window::capture_settings_unsaved();if(!removedElsewhere_.contains(message)){removedElsewhere_.append(message);answered_=true;}continue;}
   // A route set back to the accepted one still goes when a queued or sent operation is changing it.
   // With no default output in the file, the sharing mode shown is the Region action's: it goes
   // only if the user changed it.
@@ -3609,17 +3609,17 @@ QJsonObject SettingsWindow::applyOperation(QJsonObject doc,const SaveOperation& 
 void SettingsWindow::updateCaptureInheritance(){
  auto describe=[this](QLabel* label,bool upload){
   const bool local=keep_->isChecked();
-  const auto text=upload?(local?QString("Uploads to the selected destination and keeps a local copy."):QString("Uploads to the selected destination without a local copy.")):(local?QString("Uploads are off. Keeps a local copy in your folders."):QString("New captures have no output. Choose a destination or turn on Keep a local copy."));
+  const auto text=upload?(local?putgd::strings::settings::settings_window::uploads_and_keeps():putgd::strings::settings::settings_window::uploads_no_local()):(local?putgd::strings::settings::settings_window::uploads_off_keeps():putgd::strings::settings::settings_window::no_output());
   if(label==captureOutputNotice_){label->setText(text);Ui::role(label,!upload&&!local?"warning":"secondary");}else Ui::feedback(label,text,!upload&&!local);
  };
- const auto defaultLabel=[this](QComboBox* profile){const auto resolved=destinationDefaultSharing(profile->currentData().toString());return resolved.isEmpty()?sharingLabel("default"):QString("Destination default — ")+(resolved=="private"?"private upload":"shared link");};
+ const auto defaultLabel=[this](QComboBox* profile){const auto resolved=destinationDefaultSharing(profile->currentData().toString());return resolved.isEmpty()?sharingLabel("default"):(resolved=="private"?putgd::strings::settings::settings_window::destination_default_private():putgd::strings::settings::settings_window::destination_default_shared());};
  captureSharing_->setItemText(captureSharing_->findData("default"),defaultLabel(captureProfile_));
  const bool upload=!captureProfile_->currentData().toString().isEmpty();captureSharing_->setEnabled(upload);describe(captureOutputNotice_,upload);
  // The default's summary only repeats the controls around it; it shows while
  // there is no output, and its actions add one.
  const bool blocked=!upload&&!keep_->isChecked()&&!changesUnsaved();captureOutputBlock_->setVisible(blocked);captureOutputNotice_->setVisible(blocked);
- if(blocked){captureOutputNotice_->setText("New captures have no output. Choose a destination or turn on Keep a local copy.");Ui::role(captureOutputNotice_,"warning");}
- chooseOutput_->setText(captureProfile_->count()>1?putgd::strings::settings::settings_window::choose_a_destination():"Add a destination…");
+ if(blocked){captureOutputNotice_->setText(putgd::strings::settings::settings_window::no_output());Ui::role(captureOutputNotice_,"warning");}
+ chooseOutput_->setText(captureProfile_->count()>1?putgd::strings::settings::settings_window::choose_a_destination():putgd::strings::settings::settings_window::add_a_destination());
  for(const auto& name:Settings::presentationOrder()){
   auto *profile=actionProfiles_[name],*sharing=publicationModes_[name];
   // Hidden inherited controls retain the resolved values for agents.
@@ -3629,8 +3629,8 @@ void SettingsWindow::updateCaptureInheritance(){
   // upload is unavailable.
   const bool actionUpload=!profile->currentData().toString().isEmpty();profile->setEnabled(!inherit);Ui::setLocked(profile,inherit);sharing->setEnabled(!inherit&&actionUpload);Ui::setLocked(sharing,inherit&&actionUpload);for(auto* control:{profile,sharing})control->setMinimumHeight(qMax(Ui::scaled(Ui::Metric::control),control->sizeHint().height()));
   sharing->setItemText(sharing->findData("default"),defaultLabel(profile));
-  const auto inherited=[inherit,name](QComboBox* combo){return inherit?(name=="record"?": inherited from Capture region, ":": inherited from default, ")+combo->currentText():QString{};};
-  profile->setAccessibleName(actionLabel(name)+" destination"+inherited(profile));sharing->setAccessibleName(actionLabel(name)+" sharing"+inherited(sharing));
+  const auto inherited=[inherit,name](const QString& label,QComboBox* combo){return !inherit?label:name=="record"?putgd::strings::settings::settings_window::inherited_from_region(label,combo->currentText()):putgd::strings::settings::settings_window::inherited_from_default(label,combo->currentText());};
+  profile->setAccessibleName(inherited(putgd::strings::settings::settings_window::action_destination(actionLabel(name)),profile));sharing->setAccessibleName(inherited(putgd::strings::settings::settings_window::action_sharing(actionLabel(name)),sharing));
   // The status line feeds view state and agents; the row's summary shows it.
   describe(captureStatus_[name],actionUpload);captureStatus_[name]->hide();
   // Inherited rows defer to the default; errors belong to real overrides.
@@ -3645,7 +3645,7 @@ void SettingsWindow::updateCaptureInheritance(){
   // An exception with no output is a warning, as under Destination: the glyph carries the tone, the words stay neutral.
   {auto summaryText=inherit?(name=="record"?outputSummary(profile,sharing):fails?putgd::strings::settings::settings_window::nothing_is_saved_uploaded():putgd::strings::settings::settings_window::same_as_above()):outputSummary(profile,sharing);
    // An image host with nowhere for other uploads takes only images from the clipboard (council 2026-12-08).
-   if(name=="clipboard"&&actionUpload)for(const auto& value:draft_["profiles"].toArray()){const auto other=value.toObject();if(other["id"].toString()==profile->currentData().toString()&&OtherUploadsCard::takesOnlySomeTypes(other)&&!other.contains("otherUploads"))summaryText+=QStringLiteral(" (images only)");}
+   if(name=="clipboard"&&actionUpload)for(const auto& value:draft_["profiles"].toArray()){const auto other=value.toObject();if(other["id"].toString()==profile->currentData().toString()&&OtherUploadsCard::takesOnlySomeTypes(other)&&!other.contains("otherUploads"))summaryText=putgd::strings::settings::settings_window::images_only(summaryText);}
    Ui::feedback(captureSummary_[name],summaryText);}Ui::role(captureSummary_[name],!inherit&&fails?"warning":"secondary");
  }
  int overrides=0;for(auto* inherit:std::as_const(useCaptureDefault_))overrides+=!inherit->isChecked();const auto summary=overrides?QString("%1 %2").arg(overrides).arg(overrides==1?"exception":"exceptions"):putgd::strings::settings::settings_window::none();findChild<QLabel*>("captureExceptionsSummary")->setText(summary);captureExceptions_->setAccessibleDescription(summary);findChild<QToolButton*>("addCaptureException")->setEnabled(overrides<Settings::presentationOrder().size());findChild<QLabel*>("recordingOutputInheritance")->setVisible(useCaptureDefault_["record"]->isChecked()&&(actionProfiles_["region"]->currentData()!=captureProfile_->currentData()||outputSummary(actionProfiles_["region"],publicationModes_["region"])!=outputSummary(captureProfile_,captureSharing_)));
@@ -3655,11 +3655,12 @@ void SettingsWindow::updateCaptureInheritance(){
 // upload · destination, + local copy; Local only; or why the action fails.
 QString SettingsWindow::outputSummary(QComboBox* profile,QComboBox* sharing)const{
  const auto id=profile->currentData().toString();const bool local=keep_->isChecked();
- if(id.isEmpty())return local?QString("Local only"):putgd::strings::settings::settings_window::nothing_is_saved_uploaded();
+ if(id.isEmpty())return local?putgd::strings::settings::settings_window::local_only():putgd::strings::settings::settings_window::nothing_is_saved_uploaded();
  const auto mode=sharing->currentData().toString();const bool privateUpload=(mode=="default"?destinationDefaultSharing(id):mode)=="private";
  // #1871: a destination that gives no links (SFTP without a Link address) never promises one.
  bool links=true;const auto profiles=draft_["profiles"].toArray();for(int i=0;i<profiles.size();++i)if(profiles[i].toObject()["id"]==id)links=commandtext::givesLinks(i==profileIndex_?editedProfile():profiles[i].toObject());
- return QString(privateUpload?putgd::strings::settings::settings_window::upload_2():links?putgd::strings::settings::settings_window::shared_link_2():"Upload only")+" · "+profile->currentText()+(local?QString(" + local copy"):QString{});
+ const QString mode=privateUpload?putgd::strings::settings::settings_window::upload_2():links?putgd::strings::settings::settings_window::shared_link_2():putgd::strings::settings::settings_window::upload_only();
+ return local?putgd::strings::settings::settings_window::mode_destination_local(mode,profile->currentText()):putgd::strings::settings::settings_window::mode_destination(mode,profile->currentText());
 }
 QString SettingsWindow::destinationDefaultSharing(const QString& profileId)const{
  // Mirrors the providers' defaultPublicationMode: Proton Drive, Google Drive and Dropbox can default to private.
@@ -3693,10 +3694,10 @@ void SettingsWindow::queueCaptureEdit(QWidget* control){
  queueRouting(control);
 }
 QString SettingsWindow::autosaveText()const{
- if(conflict_)return "Settings changed elsewhere — reload to continue.";
+ if(conflict_)return putgd::strings::settings::settings_window::settings_changed_elsewhere();
  if(autosaveBlocked_)return putgd::strings::settings::settings_window::couldnt_save_changes_select_retry();
- if(!protonPassword_->text().isEmpty())return "Select "+findControl<QPushButton*>("storeProtonPassword")->text()+" to apply the link password";
- if(!access_->text().isEmpty()||(!savedSecretShown_&&!secret_->text().isEmpty())||!token_->text().isEmpty())return "Select "+credentialStoreButton_->text()+" to apply credentials";
+ if(!protonPassword_->text().isEmpty())return putgd::strings::settings::settings_window::select_to_apply_link_password(findControl<QPushButton*>("storeProtonPassword")->text());
+ if(!access_->text().isEmpty()||(!savedSecretShown_&&!secret_->text().isEmpty())||!token_->text().isEmpty())return putgd::strings::settings::settings_window::select_to_apply_credentials(credentialStoreButton_->text());
  return {};
 }
 void SettingsWindow::clearCompletedFeedback(){
@@ -3718,7 +3719,7 @@ void SettingsWindow::showLocalCopySettings(){
 }
 const QStringList& SettingsWindow::pageKeys(){static const QStringList keys{"General","Capture","Output","Text","Shortcuts","Advanced","Errors"};return keys;}
 // Every page names itself here, so a page's visible name is never its key.
-QString SettingsWindow::pageName(const QString& key){static const QHash<QString,QString> names{{"General","General"},{"Capture","Capture"},{"Output",putgd::strings::settings::settings_window::save_share()},{"Text","Text & redaction"},{"Shortcuts",putgd::strings::settings::settings_window::hotkeys()},{"Advanced","Advanced"},{"Errors",putgd::strings::settings::settings_window::error_log()}};return names.value(key);}
+QString SettingsWindow::pageName(const QString& key){static const QHash<QString,QString> names{{"General",putgd::strings::settings::settings_window::page_general()},{"Capture",putgd::strings::settings::settings_window::page_capture()},{"Output",putgd::strings::settings::settings_window::save_share()},{"Text",putgd::strings::settings::settings_window::page_text()},{"Shortcuts",putgd::strings::settings::settings_window::hotkeys()},{"Advanced",putgd::strings::settings::settings_window::page_advanced()},{"Errors",putgd::strings::settings::settings_window::error_log()}};return names.value(key);}
 // Pages are found by the key each page widget carries, never by tab or rail text, so wording a page differently can't lose it.
 QString SettingsWindow::pageKeyAt(int index)const{auto* page=index>=0?tabs_->widget(index):nullptr;return page?page->property(kPageKey).toString():QString{};}
 int SettingsWindow::pageIndex(const QString& key)const{for(int i=0;i<tabs_->count();++i)if(pageKeyAt(i)==key)return i;return -1;}

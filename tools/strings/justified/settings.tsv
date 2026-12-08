@@ -224,3 +224,18 @@ settings.settings_window.unclean_exit_this_start	Hand rewrite of the unclean exi
 settings.settings_window.reports_removed	Hand rewrite of a reports == 1 ternary (each " "-prefixed) into a real plural; English unchanged.
 settings.settings_window.logs_cleared	Was "Logs cleared: %1 files, %2 removed." for every count; a real plural now reads "1 file" (before: "1 files").
 settings.settings_window.logging_degraded_dropped	Hand rewrite of "Logging is degraded: " + reason + ". %1 records were dropped" + ". Uploads …"; a real plural now reads "1 record was dropped" (before: "1 records were dropped").
+settings.settings_window.removed_elsewhere	Hand rewrite of label + " was removed elsewhere; …"; English unchanged.
+settings.settings_window.destination_default_private	Hand rewrite of "Destination default — " + "private upload"; English unchanged.
+settings.settings_window.destination_default_shared	Hand rewrite of "Destination default — " + "shared link"; English unchanged.
+settings.settings_window.action_destination	Hand rewrite of actionLabel + " destination"; English unchanged.
+settings.settings_window.action_sharing	Hand rewrite of actionLabel + " sharing"; English unchanged.
+settings.settings_window.inherited_from_region	Hand rewrite of name + ": inherited from Capture region, " + value; English unchanged.
+settings.settings_window.inherited_from_default	Hand rewrite of name + ": inherited from default, " + value; English unchanged.
+settings.settings_window.images_only	Hand rewrite of summary + " (images only)"; English unchanged.
+settings.settings_window.mode_destination	Hand rewrite of mode + " · " + destination; English unchanged.
+settings.settings_window.mode_destination_local	Hand rewrite of mode + " · " + destination + " + local copy"; English unchanged.
+settings.settings_window.select_to_apply_link_password	Hand rewrite of "Select " + button + " to apply the link password"; English unchanged.
+settings.settings_window.select_to_apply_credentials	Hand rewrite of "Select " + button + " to apply credentials"; English unchanged.
+settings.settings_window.page_general	The page key General was its own name; the name is now a catalog entry and the key stays an identity.
+settings.settings_window.page_capture	The page key Capture was its own name; the name is now a catalog entry and the key stays an identity.
+settings.settings_window.page_advanced	The page key Advanced was its own name; the name is now a catalog entry and the key stays an identity.

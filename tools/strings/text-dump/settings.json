@@ -496,6 +496,7 @@
   "settings.settings_window.action_is_inspect_set_clear": "action is inspect, set, clear, restore or check.",
   "settings.settings_window.action_is_inspect_show_page": "action is inspect or show; page is General, Capture, Output, Text, Shortcuts, Advanced or Errors.",
   "settings.settings_window.add_a_backdrop_padding_rounded": "Add a backdrop, padding, rounded corners, and a shadow around screenshots.",
+  "settings.settings_window.add_a_destination": "Add a destination…",
   "settings.settings_window.add_a_unique_suffix": "Add a unique suffix",
   "settings.settings_window.add_an_exception": "Add an exception…",
   "settings.settings_window.add_credentials": "Add credentials…",
@@ -561,6 +562,8 @@
   "settings.settings_window.capture_delay": "Capture delay",
   "settings.settings_window.capture_output": "Capture output",
   "settings.settings_window.capture_region_capture_region_edit": "Capture region and Capture region & edit. Recording always selects over the live desktop.",
+  "settings.settings_window.capture_settings_removed": "Capture settings for a destination removed elsewhere weren't saved.",
+  "settings.settings_window.capture_settings_unsaved": "Capture settings for an unsaved destination haven't been saved yet.",
   "settings.settings_window.capture_style": "Capture style",
   "settings.settings_window.capture_style_preview": "Capture style preview",
   "settings.settings_window.captures_cant_be_checked_text": "Captures can't be checked while text recognition is unavailable.",
@@ -588,9 +591,11 @@
   "settings.settings_window.choose_an_existing_folder": "Choose an existing folder.",
   "settings.settings_window.choose_folder": "Choose folder…",
   "settings.settings_window.choose_output_folder": "Choose default output folder",
+  "settings.settings_window.choose_output_folder_title": "Choose output folder — put.gd",
   "settings.settings_window.choose_picture": "Choose picture…",
   "settings.settings_window.choose_the_ssh_key_file": "Choose the SSH key file is already open.",
   "settings.settings_window.choose_top_level_folder": "Choose a top-level folder for future uploads.",
+  "settings.settings_window.chooser_already_open": "Choose output folder is already open.",
   "settings.settings_window.cinnamon_x11": "Cinnamon · X11",
   "settings.settings_window.clear_logs": "Clear logs…",
   "settings.settings_window.clear_logs_2": "Clear logs",
@@ -610,6 +615,7 @@
   "settings.settings_window.colors": "Colors",
   "settings.settings_window.commands_that_move_to_the": "Commands that move to the other channel",
   "settings.settings_window.commands_to_your_systems_apt": "Commands to switch your system's apt or dnf repository to the other channel and install its package. Run them in a terminal yourself.",
+  "settings.settings_window.config_reveal_failed": "Couldn't show the configuration file in its folder.",
   "settings.settings_window.configuration_file": "Configuration file",
   "settings.settings_window.configuration_file_status": "Configuration file status",
   "settings.settings_window.connect_account": "Connect account…",
@@ -855,6 +861,7 @@
   "settings.settings_window.local_activity_logs_kept_up": "Local activity logs, kept for up to 14 days and 50 MB by default. Clear logs deletes all log files and false-alarm reports, and starts a fresh log.",
   "settings.settings_window.local_copies": "Local copies",
   "settings.settings_window.local_label_shown_in_menus": "Local label shown in menus and History.",
+  "settings.settings_window.local_only": "Local only",
   "settings.settings_window.locked_in_the_system_keychain": "Locked in the system keychain",
   "settings.settings_window.log_folder_unusable": "the log folder can't be used",
   "settings.settings_window.log_status_isnt_available_yet": "Log status isn't available yet.",
@@ -918,6 +925,7 @@
   "settings.settings_window.nextcloud_description": "Uploads to a folder in your Nextcloud files with a public share link.",
   "settings.settings_window.nightly": "Nightly",
   "settings.settings_window.no_destination": "No destination",
+  "settings.settings_window.no_destination_with_id": "No destination has that ID.",
   "settings.settings_window.no_destinations_yet": "No destinations yet\nAdd a destination to start uploading.",
   "settings.settings_window.no_expiration": "No expiration",
   "settings.settings_window.no_failed_uploads_in_period": "No failed uploads in this period; the log is still included.",
@@ -925,6 +933,7 @@
   "settings.settings_window.no_input_device_was_found": "no input device was found.",
   "settings.settings_window.no_limit": "No limit",
   "settings.settings_window.no_microphone": "No microphone available: %{reason}",
+  "settings.settings_window.no_output": "New captures have no output. Choose a destination or turn on Keep a local copy.",
   "settings.settings_window.no_picture_chosen": "No picture chosen",
   "settings.settings_window.no_upload_destination_is_set": "No upload destination is set up.",
   "settings.settings_window.no_working_upload_destination": "No working upload destination.",
@@ -947,6 +956,7 @@
   "settings.settings_window.open_create_diagnostics_package_first": "Open Create diagnostics package first (ui.diagnostics openPackage).",
   "settings.settings_window.open_in_editor": "Open in editor",
   "settings.settings_window.open_open": "%{open} open",
+  "settings.settings_window.open_package_first": "Open Create diagnostics package first (action openPackage).",
   "settings.settings_window.open_settings_before_driving_hotkeys": "Open Settings before driving Hotkeys.",
   "settings.settings_window.open_software_updates": "Open software updates",
   "settings.settings_window.opening_browser_again": "Try opening browser again",
@@ -968,6 +978,7 @@
   "settings.settings_window.paddleocr_model_status": "PaddleOCR model status",
   "settings.settings_window.paddleocr_pack_name_covers_english_2": "PaddleOCR (%{pack_name}) covers English, Simplified Chinese, and Latin-script languages. Your system language (%{uncovered_label}) isn't covered; switch to Tesseract for other scripts.",
   "settings.settings_window.paddleocr_status_warning": "PaddleOCR status warning",
+  "settings.settings_window.page_text": "Text & redaction",
   "settings.settings_window.password": "Password",
   "settings.settings_window.paste_a_google_cloud_service": "Paste a Google Cloud Service Account JSON key or import a .json key file first.",
   "settings.settings_window.paste_a_google_oauth_desktop": "Paste a Google OAuth Desktop client JSON or import a .json file first.",
@@ -1097,6 +1108,7 @@
   "settings.settings_window.secret_access_key": "Secret access key",
   "settings.settings_window.secret_store_reference": "Secret-store reference",
   "settings.settings_window.select_all": "Select all",
+  "settings.settings_window.select_destination_first": "Select a destination first.",
   "settings.settings_window.select_retry_saving_before_saving": "Select Retry saving before saving credentials.",
   "settings.settings_window.select_scrollable_content_capture_a": "Select scrollable content and capture a tall image.",
   "settings.settings_window.selecting": "While selecting",
@@ -1105,6 +1117,7 @@
   "settings.settings_window.service_account": "Service account",
   "settings.settings_window.session_only": "This session only",
   "settings.settings_window.session_token": "Session token",
+  "settings.settings_window.set_desktop_details_takes": "setDesktopDetails takes enabled, true or false.",
   "settings.settings_window.set_every_kind_below_to": "Set every kind below to Off, Warn or Redact automatically",
   "settings.settings_window.setdebuglogging_takes_enabled": "setDebugLogging takes enabled, true or false.",
   "settings.settings_window.settings_are_reloading_again_when": "Settings are reloading. Try again when they finish.",
@@ -1127,8 +1140,11 @@
   "settings.settings_window.sharing": "Sharing",
   "settings.settings_window.show": "Show",
   "settings.settings_window.show_desktop_notifications": "Show desktop notifications",
+  "settings.settings_window.show_gcs_first": "Show a Google Cloud Storage destination in Destinations first.",
+  "settings.settings_window.show_gdrive_first": "Show a Google Drive destination in Destinations first.",
   "settings.settings_window.show_in_folder": "Show in folder",
   "settings.settings_window.show_secret_access_key": "Show secret access key",
+  "settings.settings_window.show_sftp_first": "Show an SFTP destination in Destinations first.",
   "settings.settings_window.show_the_endpoint_field_s3": "Show the Endpoint field for S3-compatible services. Turning this off hides the field without clearing a custom endpoint.",
   "settings.settings_window.sign_in": "Sign-in",
   "settings.settings_window.signing_out": "Signing out…",
@@ -1198,6 +1214,7 @@
   "settings.settings_window.uguu_your_own_server": "Uguu · Your own server",
   "settings.settings_window.unavailable_2": "Unavailable",
   "settings.settings_window.unhinged_mode": "Unhinged mode",
+  "settings.settings_window.unknown_diagnostics_action": "Unknown diagnostics action.",
   "settings.settings_window.unknown_reason": "unknown reason",
   "settings.settings_window.unlock_saved_credentials": "Unlock saved credentials",
   "settings.settings_window.unlock_saved_credentials_when_put": "Unlock saved credentials when put.gd starts",
@@ -1220,13 +1237,17 @@
   "settings.settings_window.upload_destination_action_no_destination": "Upload destination for this action, or No destination to turn uploads off. Local copies are set separately below.",
   "settings.settings_window.upload_each_file": "Upload each file",
   "settings.settings_window.upload_folder": "Upload folder",
+  "settings.settings_window.upload_only": "Upload only",
   "settings.settings_window.upload_with_put_gd_upload": "Upload with put.gd and Upload encrypted with put.gd in your file manager's right-click menu.",
   "settings.settings_window.upload_with_the_log_from": "This upload, with the log from ten minutes before it to ten minutes after its last record.",
   "settings.settings_window.uploading_a_test_image_to": "Uploading a test image to Imgur through your browser…",
   "settings.settings_window.uploads": "Uploads",
   "settings.settings_window.uploads_a_small_test_file_5": "Uploads a small test file, opens its link without signing in and compares it, then deletes it.",
   "settings.settings_window.uploads_a_small_test_file_6": "Uploads a small test file and opens its link. The file is deleted only when the server returns a deletion URL put.gd can use.",
+  "settings.settings_window.uploads_and_keeps": "Uploads to the selected destination and keeps a local copy.",
   "settings.settings_window.uploads_at_once": "Uploads at once",
+  "settings.settings_window.uploads_no_local": "Uploads to the selected destination without a local copy.",
+  "settings.settings_window.uploads_off_keeps": "Uploads are off. Keeps a local copy in your folders.",
   "settings.settings_window.use": "Use default",
   "settings.settings_window.use_a_custom_endpoint": "Use a custom endpoint",
   "settings.settings_window.use_a_different_output": "Use a different output",
@@ -5857,6 +5878,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Add a destination…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.add_a_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Add a unique suffix",
    "occurrence": 1,
    "count": 1,
@@ -6435,6 +6464,22 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Capture settings for a destination removed elsewhere weren't saved.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.capture_settings_removed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Capture settings for an unsaved destination haven't been saved yet.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.capture_settings_unsaved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Capture style",
    "occurrence": 1,
    "count": 1,
@@ -6711,6 +6756,22 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.choose_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Choose output folder is already open.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.chooser_already_open",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Choose output folder — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.choose_output_folder_title",
    "qt": {}
   },
   {
@@ -7111,6 +7172,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.picture_save_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Couldn't show the configuration file in its folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.config_reveal_failed",
    "qt": {}
   },
   {
@@ -9088,6 +9157,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Local only",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.local_only",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Locked in the system keychain",
    "occurrence": 1,
    "count": 7,
@@ -9530,6 +9607,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "New captures have no output. Choose a destination or turn on Keep a local copy.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "settings.settings_window.no_output",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "New folder…",
    "occurrence": 1,
    "count": 1,
@@ -9566,6 +9651,14 @@
    "occurrence": 1,
    "count": 2,
    "id": "settings.settings_window.no_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "No destination has that ID.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.no_destination_with_id",
    "qt": {}
   },
   {
@@ -9925,6 +10018,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.one_per_line_doesnt_matter",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Open Create diagnostics package first (action openPackage).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.open_package_first",
    "qt": {}
   },
   {
@@ -11252,6 +11353,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Select a destination first.",
+   "occurrence": 1,
+   "count": 3,
+   "id": "settings.settings_window.select_destination_first",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Select all",
    "occurrence": 1,
    "count": 1,
@@ -11480,6 +11589,30 @@
    "occurrence": 2,
    "count": 2,
    "id": "settings.settings_window.show",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Show a Google Cloud Storage destination in Destinations first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.show_gcs_first",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Show a Google Drive destination in Destinations first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.show_gdrive_first",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Show an SFTP destination in Destinations first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.show_sftp_first",
    "qt": {}
   },
   {
@@ -11924,6 +12057,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Text & redaction",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.page_text",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Text recognition",
    "occurrence": 1,
    "count": 1,
@@ -12190,6 +12331,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Unknown diagnostics action.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.unknown_diagnostics_action",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Unlock saved credentials",
    "occurrence": 1,
    "count": 1,
@@ -12361,6 +12510,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Upload only",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.upload_only",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Upload with put.gd and Upload encrypted with put.gd in your file manager's right-click menu.",
    "occurrence": 1,
    "count": 1,
@@ -12433,6 +12590,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Uploads are off. Keeps a local copy in your folders.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.uploads_off_keeps",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Uploads at once",
    "occurrence": 1,
    "count": 1,
@@ -12461,6 +12626,22 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.dropbox_description",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Uploads to the selected destination and keeps a local copy.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.uploads_and_keeps",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Uploads to the selected destination without a local copy.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.uploads_no_local",
    "qt": {}
   },
   {
@@ -13073,6 +13254,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.setdebuglogging_takes_enabled",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "setDesktopDetails takes enabled, true or false.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.set_desktop_details_takes",
    "qt": {}
   },
   {

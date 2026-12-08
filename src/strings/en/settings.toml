@@ -6741,3 +6741,157 @@ other = "Logging is degraded: %{reason}. %{dropped} records were dropped. Upload
 count = "dropped"
 params = {reason = "string", dropped = "int"}
 context = "Diagnostics warning when records were lost. reason is a lower-case clause."
+
+[settings.settings_window.choose_output_folder_title]
+text = "Choose output folder — put.gd"
+context = "Title of the folder chooser for a local copy folder."
+
+[settings.settings_window.show_sftp_first]
+text = "Show an SFTP destination in Destinations first."
+context = "Agent error: the SFTP key chooser needs an SFTP destination shown."
+
+[settings.settings_window.show_gcs_first]
+text = "Show a Google Cloud Storage destination in Destinations first."
+context = "Agent error: the key chooser needs a Google Cloud Storage destination shown."
+
+[settings.settings_window.show_gdrive_first]
+text = "Show a Google Drive destination in Destinations first."
+context = "Agent error: the action needs a Google Drive destination shown."
+
+[settings.settings_window.chooser_already_open]
+text = "Choose output folder is already open."
+context = "Agent error: the output folder chooser is open."
+
+[settings.settings_window.set_desktop_details_takes]
+text = "setDesktopDetails takes enabled, true or false."
+context = "Agent error for the setDesktopDetails diagnostics action."
+
+[settings.settings_window.config_reveal_failed]
+text = "Couldn't show the configuration file in its folder."
+context = "Error when the file manager couldn't show the configuration file."
+
+[settings.settings_window.open_package_first]
+text = "Open Create diagnostics package first (action openPackage)."
+context = "Agent error: the diagnostics package dialog isn't open."
+
+[settings.settings_window.unknown_diagnostics_action]
+text = "Unknown diagnostics action."
+context = "Agent error."
+
+[settings.settings_window.no_destination_with_id]
+text = "No destination has that ID."
+context = "Agent error."
+
+[settings.settings_window.select_destination_first]
+text = "Select a destination first."
+context = "Agent error."
+
+[settings.settings_window.removed_elsewhere]
+text = "%{name} was removed elsewhere; your changes to it weren't saved."
+params = {name = "string"}
+context = "Settings: a destination removed by another window or agent while you edited it. name is its name."
+
+[settings.settings_window.capture_settings_removed]
+text = "Capture settings for a destination removed elsewhere weren't saved."
+context = "Settings: capture routes for a destination removed elsewhere."
+
+[settings.settings_window.capture_settings_unsaved]
+text = "Capture settings for an unsaved destination haven't been saved yet."
+context = "Settings: capture routes for a destination that isn't saved yet."
+
+[settings.settings_window.uploads_and_keeps]
+text = "Uploads to the selected destination and keeps a local copy."
+context = "Capture output summary."
+
+[settings.settings_window.uploads_no_local]
+text = "Uploads to the selected destination without a local copy."
+context = "Capture output summary."
+
+[settings.settings_window.uploads_off_keeps]
+text = "Uploads are off. Keeps a local copy in your folders."
+context = "Capture output summary."
+
+[settings.settings_window.no_output]
+text = "New captures have no output. Choose a destination or turn on Keep a local copy."
+context = "Capture output summary and warning."
+
+[settings.settings_window.destination_default_private]
+text = "Destination default — private upload"
+context = "Capture output: the Sharing choice that follows the destination, which uploads privately."
+
+[settings.settings_window.destination_default_shared]
+text = "Destination default — shared link"
+context = "Capture output: the Sharing choice that follows the destination, which makes a share link."
+
+[settings.settings_window.add_a_destination]
+text = "Add a destination…"
+context = "Capture output: the destination choice when none exist."
+
+[settings.settings_window.action_destination]
+text = "%{action} destination"
+params = {action = "string"}
+context = "Capture output exceptions: accessible name of an action's destination choice. action is its label, such as Capture window."
+
+[settings.settings_window.action_sharing]
+text = "%{action} sharing"
+params = {action = "string"}
+context = "Capture output exceptions: accessible name of an action's sharing choice. action is its label."
+
+[settings.settings_window.inherited_from_region]
+text = "%{name}: inherited from Capture region, %{value}"
+params = {name = "string", value = "string"}
+context = "Capture output exceptions: accessible name of a recording choice that follows Capture region. name is the choice's name, value its current text."
+
+[settings.settings_window.inherited_from_default]
+text = "%{name}: inherited from default, %{value}"
+params = {name = "string", value = "string"}
+context = "Capture output exceptions: accessible name of a choice that follows the default. name is the choice's name, value its current text."
+
+[settings.settings_window.images_only]
+text = "%{summary} (images only)"
+params = {summary = "string"}
+context = "Capture output: the clipboard summary when the destination takes only images."
+
+[settings.settings_window.local_only]
+text = "Local only"
+context = "Capture output summary: no destination, a local copy."
+
+[settings.settings_window.upload_only]
+text = "Upload only"
+context = "Capture output summary: uploads without a link."
+
+[settings.settings_window.mode_destination]
+text = "%{mode} · %{destination}"
+params = {mode = "string", destination = "string"}
+context = "Capture output summary. mode is Upload, Shared link or Upload only; destination is its name."
+
+[settings.settings_window.mode_destination_local]
+text = "%{mode} · %{destination} + local copy"
+params = {mode = "string", destination = "string"}
+context = "Capture output summary with a local copy. mode is Upload, Shared link or Upload only."
+
+[settings.settings_window.select_to_apply_link_password]
+text = "Select %{button} to apply the link password"
+params = {button = "string"}
+context = "Settings: why changes aren't applied yet. button is the store button's label."
+
+[settings.settings_window.select_to_apply_credentials]
+text = "Select %{button} to apply credentials"
+params = {button = "string"}
+context = "Settings: why changes aren't applied yet. button is the credentials button's label."
+
+[settings.settings_window.page_general]
+text = "General"
+context = "Settings: the General page's name in the rail and its heading."
+
+[settings.settings_window.page_capture]
+text = "Capture"
+context = "Settings: the Capture page's name in the rail and its heading."
+
+[settings.settings_window.page_text]
+text = "Text & redaction"
+context = "Settings: the Text page's name in the rail and its heading."
+
+[settings.settings_window.page_advanced]
+text = "Advanced"
+context = "Settings: the Advanced page's name in the rail and its heading."
