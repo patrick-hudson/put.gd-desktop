@@ -7,9 +7,10 @@
 namespace putgd {
 namespace {
 QString iso(const QDateTime& time) {return time.toUTC().toString(Qt::ISODateWithMs);}
+// A destination rule's refusal (Error.h isRuleRefusal) is not a failure (image-only refusal spec, #2466): no entry.
 bool meaningful(const QJsonObject& error) {
  const auto code=error["code"].toString();
- return !code.isEmpty()&&code!="copy_suppressed"&&code!="cancelled";
+ return !code.isEmpty()&&code!="copy_suppressed"&&code!="cancelled"&&!isRuleRefusal(error);
 }
 Error errorFrom(const QJsonObject& error) {return {error["code"].toString(),error["message"].toString(),error["details"].toObject()};}
 // The first line, and its first sentence when that is shorter: the table's one-line message.
@@ -88,6 +89,8 @@ bool ErrorLog::userFacing(const Error& error) {
  static const QStringList protocol{"invalid_request","invalid_json","request_too_large","unsupported_version","wrong_session","unknown_method","initializing","operation_settling","credentials_require_settings","error_not_found","not_found"};
  const auto& code=error.code;
  if(code.isEmpty()||protocol.contains(code)||code.endsWith("_busy")||code.startsWith("ui_")||code=="cancelled"||code=="copy_suppressed")return false;
+ // A refused request (a file manager's ZIP to an image-only destination, a hotkey's capture) isn't a failure (#2466).
+ if(isRuleRefusal(error))return false;
  return true;
 }
 // A subject is matched by its digest: stable across restarts, distinct for distinct subjects,
