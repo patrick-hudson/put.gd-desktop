@@ -318,6 +318,13 @@ export async function share(ctx: Context, request: JsonObject) {
         if (!customPassword) throw new ProtocolError('keychain_unavailable');
     }
     let modulusUnused = () => {};
+    // For a new link on a file just uploaded here, the read after the link is made once the
+    // link's own request is on its way, beside it, instead of after its answer. Only a read that
+    // ended without an error and found the file this publication's own stands for the read after
+    // the link; any other answer is read again after the link, as for every other share. The
+    // trade: a change someone else makes while the link's request is in flight is not seen
+    // before the link is returned.
+    let besideLink: Promise<JsonObject | undefined> | undefined;
     try {
         const uid = proof.objectReference.nodeUid;
         let info;
@@ -327,19 +334,29 @@ export async function share(ctx: Context, request: JsonObject) {
             // A link prepared during the upload has its modulus already.
             if (options.action === 'create' && !(ctx.linkPrepared() && !customPassword)) modulusUnused = ctx.modulusAhead();
             ctx.linkBeingMade(options.action === 'create');
+            if (justUploaded) ctx.linkRequested(() => {
+                besideLink ??= readFile(ctx, request).then(read => read.checked, () => undefined);
+            });
             info = options.action === 'revoke' ? await ctx.sdk.unshareNode(uid, { urlAccess: 'remove' }) :
                 await ctx.sdk.shareNode(uid, { urlAccess: { role: MemberRole.Viewer, customPassword,
                     expiration: expirationDays ? new Date(Date.now() + expirationDays * 86400000) : undefined } });
         }
         // URL is returned intact by the SDK, including its capability fragment. Never reconstruct it.
         const directUrl = info?.urlAccess?.url ?? '';
-        const after = await ownershipAfterUpload(ctx, request, justUploaded);
+        ctx.linkRequested();
+        const beside = await besideLink;
+        // `own` is only ever a whole answer: a failed read is `unknown`, an early one `missing`, `unknown` or `foreign`.
+        const after = beside?.status === 'own' ? beside : await ownershipAfterUpload(ctx, request, justUploaded);
         return { ...shareOutcome(proof, options.action, directUrl, after.status, info?.urlAccess?.expirationTime), error: after.error };
     } catch (error) {
         const result = shareOutcome(proof, options.action, '', 'unknown');
         result.error = deadlineExpired ? deadlineError() : serviceFailure(error, 'operation_unknown', ctx.auth.isLoggedIn());
         return result;
-    } finally { customPassword = undefined; modulusUnused(); ctx.linkBeingMade(false); ctx.linkUnused(); }
+    } finally {
+        customPassword = undefined; modulusUnused(); ctx.linkBeingMade(false); ctx.linkRequested(); ctx.linkUnused();
+        // The entity cache answers nothing while a read runs (`fresh`): one never outlives its share.
+        await besideLink;
+    }
 }
 export async function createFolder(ctx: Context, request: JsonObject): Promise<JsonObject> {
     const folderName = name(request.options?.name ?? request.candidate);

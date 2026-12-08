@@ -71,8 +71,9 @@ A link with a share password of the user's own, a file over 4 MiB, a link asked
 for more than ten seconds after its preparation, and a preparation that failed
 are computed in line, as before. A preparation ends with the request after the
 upload, whatever that request is, and nothing of it is stored. The link itself
-is then four requests in sequence: the ownership read, the share, the link and
-the second ownership read.
+is then four requests: the ownership read, the share and the link in sequence,
+and the second ownership read, which is sent while the link's request is in
+flight (see the reads below).
 
 An upload's answer names the storage host its blocks went to (`transferHost`),
 and an upload request may name one (`transferHostHint`). The application keeps
@@ -120,7 +121,20 @@ wins, and again there when its stream on the winner fails or is answered 421,
 426 or 505; a cancelled one ends its streams at once. File blocks go to Proton's storage hosts through the
 ordinary client as before. An idle kept connection is pinged every 20 seconds.
 
-Sharing reads the file before and after the link is made. For a file this
+Sharing reads the file before the link is made and again after it. For a new
+link on a file this process has just uploaded, the second read is sent while
+the link's own request (`POST /drive/shares/:id/urls`) is in flight, 25 ms after
+that request reaches the HTTP client, instead of after the link's answer. It is
+believed only when it ended without an error and found the file this
+publication's own. Any other answer (one that may predate the upload, one that
+cannot tell whose the file is, a failed read, or another revision, name, folder
+or trash) is read again after the link's answer, as for every other share, and
+that read decides. The trade: a change someone else makes to the file after
+that read and before the link's answer is not seen before the link is returned.
+That window is as long as the link's request takes, so a slow or retried
+request makes it longer. Inspect, revoke, a link for a file not uploaded just
+now, and a link the SDK updates without a new link request read after their
+change. For a file this
 process uploaded within the last thirty seconds, a read that may predate the
 upload is made again before it is believed: one the service answered without
 an error and that either did not return the file (the pinned SDK also leaves
@@ -323,7 +337,10 @@ cache: each one is a batched service read of the account root, the configured
 folder and, for stat and sharing, the file, during which the cache answers
 nothing. The SDK reuses what that read returned for its own parent and key
 lookups, which were a request each before. Sharing still reads the file from
-the service before and after the mutation. The user and address keys load
+the service before and after the mutation; for a new link on a file just
+uploaded, the read after it is sent while the link's request is in flight. The
+read beside the link overlaps none of the SDK's own cache lookups: once that
+request is sent, the pinned SDK only waits for its answer. The user and address keys load
 beside the first Drive read, and a new link's SRP modulus beside the share's
 creation, or beside the upload when the link was prepared there. One 64 KiB publish made 38 requests before these changes and makes
 20 with them from three `--stdio` helpers.
@@ -333,7 +350,9 @@ expirationDays,passwordReference}`. The caller persists its mutation checkpoint
 before launching. Create uses viewer access and preserves the SDK URL intact.
 Revoke removes URL access only. Changed identity/revision rejects mutation.
 After SDK sharing/inspection, ownership is checked again through fresh server
-reads. Changed or unknown ownership suppresses the returned URL; there is no
+reads (for a new link on a file just uploaded, one sent while the link's request
+is in flight, and read again after the link unless it found the file whole and
+this publication's own). Changed or unknown ownership suppresses the returned URL; there is no
 rollback touching other member shares. Expired URL access returns private with
 `linkAvailable:false`. Only active, unexpired URL access is returned as usable.
 Create and inspect results carry the service-confirmed `expiresAt` (ISO 8601 UTC)
