@@ -249,7 +249,7 @@ private slots:
  // putgd-cli or MCP is refused before anything is sent, and none is once the check passed.
  void checkRequiredSaysWhyAndWhatToDo_data() {
   QTest::addColumn<QString>("check");QTest::addColumn<QString>("says");
-  QTest::newRow("untested")<<"untested"<<"needs one passed Test upload and link before it can encrypt. It checks that encrypted pages open over https. Select it in Destinations → %1.";
+  QTest::newRow("untested")<<"untested"<<"needs one passed Test upload and link before it can encrypt. It checks that encrypted pages open over https (or over http on this computer). Select it in Destinations → %1.";
   QTest::newRow("changed")<<"changed"<<"changed after its encrypted-page check. Select Test upload and link in Destinations → %1 again.";
   QTest::newRow("failed")<<"failed"<<"didn't pass the encrypted-page check: Synthetic check refusal. Fix that, then select Test upload and link in Destinations → %1.";
  }

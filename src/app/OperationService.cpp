@@ -87,7 +87,7 @@ QString encryptCheckMessage(const QJsonObject& check,const QJsonObject& profile)
  const auto state=check.value("state").toString();
  if(state=="failed")return QStringLiteral("%1 didn't pass the encrypted-page check: %2 Fix that, then select Test upload and link in %3.").arg(name,check.value("reason").toString(),destinationPage(label));
  if(state=="changed")return QStringLiteral("%1 changed after its encrypted-page check. Select Test upload and link in %2 again.").arg(name,destinationPage(label));
- return QStringLiteral("%1 needs one passed Test upload and link before it can encrypt. It checks that encrypted pages open over https. Select it in %2.").arg(name,destinationPage(label));
+ return QStringLiteral("%1 needs one passed Test upload and link before it can encrypt. It checks that encrypted pages open over https (or over http on this computer). Select it in %2.").arg(name,destinationPage(label));
 }
 // #2079: an encrypted file opens only from its link, which a private upload doesn't get.
 QString encryptNeedsLink() {return QStringLiteral("Encrypted files open only from their link, and Sharing is set to Private upload. Change Sharing in Settings → Save & share, or turn off Encrypt to upload it privately.");}

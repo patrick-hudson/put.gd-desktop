@@ -111,13 +111,13 @@ void EncryptedLinksPanel::refresh() {
  // so the lines speak of both (council 2026-12-02).
  QString text;
  if(!reason.isEmpty()){text=reason;if(mode()!="off")text+=QStringLiteral(" Until then, encrypted uploads here fail. Choose Off to upload without encryption.");}
- else if(passed)text=QStringLiteral("Test upload and link showed this destination opens put.gd's encrypted links and albums in a browser over https.");
+ else if(passed)text=QStringLiteral("Test upload and link showed this destination opens put.gd's encrypted links and albums in a browser over https (or over http on this computer).");
  else if(testing_)text=QStringLiteral("Testing upload, link and how put.gd's links open…");
  else {
   if(checkState_=="failed"||checkState_=="unsupported")text=(checkReason_.isEmpty()?QStringLiteral("This destination didn't pass the check for encrypted links and albums."):checkReason_)+QStringLiteral(" Fix that, then select Test upload and link again.");
   else if(checkState_=="changed")text=QStringLiteral("Needs Test upload and link again. The destination changed after its last check for encrypted links and albums.");
-  else if(connectionPassed_)text=QStringLiteral("Needs one more Test upload and link. Uploads work here, but the test hasn't checked that put.gd's encrypted links and albums open in a browser over https.");
-  else text=QStringLiteral("Needs one passed Test upload and link first. The test checks that this destination opens put.gd's encrypted links and albums in a browser over https.");
+  else if(connectionPassed_)text=QStringLiteral("Needs one more Test upload and link. Uploads work here, but the test hasn't checked that put.gd's encrypted links and albums open in a browser over https (or over http on this computer).");
+  else text=QStringLiteral("Needs one passed Test upload and link first. The test checks that this destination opens put.gd's encrypted links and albums in a browser over https (or over http on this computer).");
   if(mode()!="off")text+=QStringLiteral(" Encrypted uploads here fail until it passes.");
  }
  state_->setText(text);
