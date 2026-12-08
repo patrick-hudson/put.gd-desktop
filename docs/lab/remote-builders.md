@@ -1462,9 +1462,11 @@ lend proof on 2026-10-29 and 2026-10-30 ([evidence](https://github.com/patrick-h
   The sweep needs a provisioned helper source tree (`--runtime`, the `build/dependencies/
   proton-runtime/build-source` of a checkout on that builder where
   `tools/proton/provision_runtime.py` has run). Once a tree is recorded, `check` also sweeps:
-  6 hours after the last complete sweep that revoked, or on the next check after one that
-  failed, was incomplete or only listed. A failed sweep is a `linkSweep` warning in the check's
-  reply, not a failed check. d69 records `~/putgd-lab/proton-helper/src/...` (2026-12-08), so the
+  on the first check more than 6 hours after the last complete sweep in revoke mode (even one
+  that found nothing to revoke), or on the next check after one that failed, was incomplete or
+  only listed. A failed sweep is a `linkSweep` warning in the check's reply, not a failed check,
+  with one exception: a sweep process that doesn't exit in time fails the check and leaves the
+  Proton lock held and blocked until that process has exited. d69 records `~/putgd-lab/proton-helper/src/...` (2026-12-08), so the
   nightly's d69 checks sweep stale lab links regularly and report any sweep that failed. Use `--list-only` to look without revoking.
   The registry's `lastLinkSweep` keeps the allow-list and each lab link's name, folder, time
   and outcome, never a link. On 2026-12-08 an earlier, account-wide version of the sweep
