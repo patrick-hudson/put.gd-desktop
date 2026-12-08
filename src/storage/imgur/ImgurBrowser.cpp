@@ -558,37 +558,47 @@ std::optional<DefaultBrowser> defaultBrowser(const QProcessEnvironment& env) {
         for (const auto& d : desktops) lists.append(dir + "/applications/" + d + "-mimeapps.list");
         lists.append(dir + "/applications/mimeapps.list");
     }
-    for (const auto* scheme : {"x-scheme-handler/https", "x-scheme-handler/http"})
-        for (const auto& list : std::as_const(lists))
-            for (const auto& id : keyfileGroup(list, QStringLiteral("Default Applications")).value(QString::fromLatin1(scheme)).split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
-                const auto file = desktopFile(id.trimmed(), env);
-                if (file.isEmpty()) continue;  // not installed: the spec goes on to the next one
-                const auto entry = keyfileGroup(file, QStringLiteral("Desktop Entry"));
-                // Only a valid, installed application counts; otherwise the next one listed is the default.
-                if (entry.value(QStringLiteral("Type")) != QLatin1String("Application") || entry.value(QStringLiteral("Hidden")) == QLatin1String("true")) continue;
-                if (const auto tryExec = entry.value(QStringLiteral("TryExec")); !tryExec.isEmpty()) {
-                    const auto found = tryExec.startsWith('/') ? tryExec : host::findProgram(tryExec, env);
-                    if (found.isEmpty() || !QFileInfo(found).isExecutable()) continue;
-                }
-                {
-                    const auto program = execProgram(entry.value(QStringLiteral("Exec")));
-                    const auto resolved = program.startsWith('/') ? program : host::findProgram(program, env);
-                    if (program.isEmpty() || resolved.isEmpty() || !QFileInfo(resolved).isExecutable()) continue;
-                }
-                DefaultBrowser found{id.trimmed(), entry.value(QStringLiteral("Name")), std::nullopt};
-                if (!entry.value(QStringLiteral("X-Flatpak")).isEmpty()) return found;  // a Flatpak isn't driven here
-                auto program = execProgram(entry.value(QStringLiteral("Exec")));
-                if (!program.isEmpty() && !program.startsWith('/')) program = host::findProgram(program, env);
-                if (program.isEmpty() || !QFileInfo(program).isExecutable()) return found;
-                if (const auto snap = snapBehindWrapper(program); !snap.isEmpty()) program = snap;
-                if (QFileInfo(program).canonicalFilePath().contains(QLatin1String("/flatpak/"))) return found;
-                const auto kind = kindOf(program);
-                if (kind == Kind::None) return found;
-                Browser b{QFileInfo(program).fileName(), program, snapName(program), kind};
-                b.isDefault = true;
-                found.browser = b;
-                return found;
-            }
+    // One desktop ID: nothing when it isn't a valid installed application (the lookup goes on), else what it is.
+    const auto resolve = [&](const QString& id) -> std::optional<DefaultBrowser> {
+        const auto file = desktopFile(id, env);
+        if (file.isEmpty()) return std::nullopt;  // not installed: the spec goes on to the next one
+        const auto entry = keyfileGroup(file, QStringLiteral("Desktop Entry"));
+        // Only a valid, installed application counts; otherwise the next one listed is the default.
+        if (entry.value(QStringLiteral("Type")) != QLatin1String("Application") || entry.value(QStringLiteral("Hidden")) == QLatin1String("true")) return std::nullopt;
+        if (const auto tryExec = entry.value(QStringLiteral("TryExec")); !tryExec.isEmpty()) {
+            const auto found = tryExec.startsWith('/') ? tryExec : host::findProgram(tryExec, env);
+            if (found.isEmpty() || !QFileInfo(found).isExecutable()) return std::nullopt;
+        }
+        {
+            const auto program = execProgram(entry.value(QStringLiteral("Exec")));
+            const auto resolved = program.startsWith('/') ? program : host::findProgram(program, env);
+            if (program.isEmpty() || resolved.isEmpty() || !QFileInfo(resolved).isExecutable()) return std::nullopt;
+        }
+        DefaultBrowser found{id, entry.value(QStringLiteral("Name")), std::nullopt};
+        if (!entry.value(QStringLiteral("X-Flatpak")).isEmpty()) return found;  // a Flatpak isn't driven here
+        auto program = execProgram(entry.value(QStringLiteral("Exec")));
+        if (!program.isEmpty() && !program.startsWith('/')) program = host::findProgram(program, env);
+        if (program.isEmpty() || !QFileInfo(program).isExecutable()) return found;
+        if (const auto snap = snapBehindWrapper(program); !snap.isEmpty()) program = snap;
+        if (QFileInfo(program).canonicalFilePath().contains(QLatin1String("/flatpak/"))) return found;
+        const auto kind = kindOf(program);
+        if (kind == Kind::None) return found;
+        Browser b{QFileInfo(program).fileName(), program, snapName(program), kind};
+        b.isDefault = true;
+        found.browser = b;
+        return found;
+    };
+    // The spec's order for each scheme (https first): Default Applications in every list; then, with none valid,
+    // the Added Associations and each data folder's mimeinfo.cache, as the desktop itself falls back.
+    for (const auto* scheme : {"x-scheme-handler/https", "x-scheme-handler/http"}) {
+        const auto key = QString::fromLatin1(scheme);
+        QStringList ids;
+        for (const auto& list : std::as_const(lists)) ids += keyfileGroup(list, QStringLiteral("Default Applications")).value(key).split(QLatin1Char(';'), Qt::SkipEmptyParts);
+        for (const auto& list : std::as_const(lists)) ids += keyfileGroup(list, QStringLiteral("Added Associations")).value(key).split(QLatin1Char(';'), Qt::SkipEmptyParts);
+        for (const auto& dir : std::as_const(dataDirs)) ids += keyfileGroup(dir + "/applications/mimeinfo.cache", QStringLiteral("MIME Cache")).value(key).split(QLatin1Char(';'), Qt::SkipEmptyParts);
+        for (const auto& id : std::as_const(ids))
+            if (auto found = resolve(id.trimmed())) return found;
+    }
     return std::nullopt;
 }
 QList<Browser> detect(const QProcessEnvironment& env) {

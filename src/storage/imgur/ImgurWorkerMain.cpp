@@ -187,7 +187,8 @@ private:
     // The path the browser reads the file from: a Snap browser sees neither /tmp nor hidden folders,
     // so it gets a copy in its own folder.
     QString stage(const QString& path, const QString& name, Error& error) {
-        if (browser_.snap.isEmpty()) return path;
+        // Always an absolute path: a browser resolves a relative one against its own working folder.
+        if (browser_.snap.isEmpty()) return QFileInfo(path).absoluteFilePath();
         const auto staged = run_ + "/" + (name.isEmpty() ? QFileInfo(path).fileName() : QFileInfo(name).fileName());
         if (!QFile::copy(path, staged)) { error = {"imgur_browser_profile_denied", "put.gd couldn't hand the file to the Snap browser.", {}}; return {}; }
         return staged;
