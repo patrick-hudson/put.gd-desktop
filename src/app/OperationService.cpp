@@ -2189,7 +2189,7 @@ Operation OperationService::run(Job job) {
    };
    // With no thread to spare they are made here, before the save, as they always were.
    try{previews=std::async(std::launch::async,make);}
-   catch(...){const auto made=make();for(auto& item:op.items)if(made.contains(item.artifact.id))item.artifact.previewPath=made.value(item.artifact.id);}
+   catch(...){try{const auto made=make();for(auto& item:op.items)if(made.contains(item.artifact.id))item.artifact.previewPath=made.value(item.artifact.id);}catch(...){}}
   }
   op.advance(OperationState::Stored);if(!save())return op;
   QJsonArray mimes;for(const auto& item:std::as_const(op.items))if(!mimes.contains(item.artifact.mime))mimes.append(item.artifact.mime);
