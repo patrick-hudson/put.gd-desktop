@@ -866,7 +866,7 @@ void TrayController::refreshMenu() {
   for(const auto& id:std::as_const(inUse)){
    const auto types=FileUploads::acceptedTypes(settings,operations_.providers(),id);if(types.isEmpty()||state.outputRows.size()>=9)continue;
    auto phrase=FileUploads::typePhrase(types);phrase=phrase.left(1).toUpper()+phrase.mid(1);
-   const auto link=FileUploads::otherUploads(settings,id);
+   const auto link=FileUploads::otherUploads(settings,operations_.providers(),id);
    const auto row=output.mixed?(link.isEmpty()?QStringLiteral("%1: %2 only").arg(name(id),phrase):QStringLiteral("%1 · other uploads: %2").arg(name(id),name(link)))
                               :(link.isEmpty()?QStringLiteral("%1 only").arg(phrase):QStringLiteral("Other uploads: %1").arg(name(link)));
    if(output.mixed)state.outputRows.append(row);else state.outputRows.insert(qMin(at++,int(state.outputRows.size())),row);

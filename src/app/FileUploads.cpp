@@ -243,10 +243,6 @@ Error withAlternatives(Error problem,const QList<Candidate>& alternatives){
  problem.details.insert("alternatives",listed);
  return problem;
 }
-QString otherUploads(const Settings& settings,const QString& profileId){
- const auto link=settings.profiles.value(profileId).value("otherUploads").toString();
- return link!=profileId&&settings.profiles.contains(link)?link:QString();
-}
 namespace {
 std::optional<ProviderCapabilities> capabilitiesOf(const Settings& settings,const ProviderRegistry& providers,const QString& profileId){
  if(!settings.profiles.contains(profileId))return std::nullopt;
@@ -276,11 +272,17 @@ bool takesOnlySomeTypes(const Settings& settings,const ProviderRegistry& provide
  const auto caps=capabilitiesOf(settings,providers,profileId);
  return caps&&!caps->acceptedTypes.isEmpty();
 }
+QString otherUploads(const Settings& settings,const ProviderRegistry& providers,const QString& profileId){
+ const auto link=settings.profiles.value(profileId).value("otherUploads").toString();
+ if(link==profileId||!settings.profiles.contains(link))return {};
+ // #2465: the visible rule decides, not the stored link. Where the card doesn't show, the link does nothing.
+ return takesOnlySomeTypes(settings,providers,profileId)?link:QString();
+}
 std::optional<Candidate> follow(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QString& profileId,const File& file,bool upTo,Error* linkRefusal){
  if(linkRefusal)*linkRefusal={};
  const auto caps=capabilitiesOf(settings,providers,profileId);
  if(!caps||caps->fileProblem(file.first,file.second).code!=QLatin1String("destination_type_unsupported"))return std::nullopt;
- const auto link=otherUploads(settings,profileId);
+ const auto link=otherUploads(settings,providers,profileId);
  if(link.isEmpty())return std::nullopt;
  auto found=candidate(settings,providers,policy,link);
  // The linked destination itself: why it can't be used for this upload, under its own name.
@@ -296,7 +298,7 @@ std::optional<Candidate> follow(const Settings& settings,const ProviderRegistry&
  return found;
 }
 Error withOtherUploadsFix(Error problem,const Settings& settings,const ProviderRegistry& providers,const QString& profileId){
- if(problem.code!=QLatin1String("destination_type_unsupported")||!otherUploads(settings,profileId).isEmpty()||!takesOnlySomeTypes(settings,providers,profileId))return problem;
+ if(problem.code!=QLatin1String("destination_type_unsupported")||!otherUploads(settings,providers,profileId).isEmpty()||!takesOnlySomeTypes(settings,providers,profileId))return problem;
  // The destination's own sentence ("Imgur doesn't accept .mp4 files."), the alternatives kept as data only, then R.
  auto cause=problem.message;if(const auto at=cause.indexOf(QLatin1String(" You can upload it to "));at>0)cause.truncate(at);
  problem.message=cause+" "+recovery(label(settings,profileId));
@@ -435,8 +437,8 @@ void markLeftOut(QJsonObject& request,QString& note,const Settings& settings,con
  request["skipped"]=kept;request["selected"]=total;request["leftOut"]=sentence;
  note=note.isEmpty()?sentence:note+" "+sentence;
 }
-Error capabilityRefusal(const Settings& settings,const QString& profileId,Capability capability,bool linkCan){
- const auto link=otherUploads(settings,profileId);
+Error capabilityRefusal(const Settings& settings,const ProviderRegistry& providers,const QString& profileId,Capability capability,bool linkCan){
+ const auto link=otherUploads(settings,providers,profileId);
  if(!link.isEmpty()&&linkCan)return {};
  const auto own=label(settings,profileId).left(120);
  const auto what=capability==Capability::EncryptedLinks?QStringLiteral("make encrypted links"):QStringLiteral("show albums");
@@ -444,9 +446,9 @@ Error capabilityRefusal(const Settings& settings,const QString& profileId,Capabi
  const QJsonObject details{{"profileId",profileId},{"otherUploads",link.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(link)},{"refusedBy",link.isEmpty()?profileId:link},{"cause",cause},{"files",QJsonArray{}},{"alternatives",QJsonArray{}}};
  return ruleRefusal({capability==Capability::EncryptedLinks?QStringLiteral("encrypt_unavailable"):QStringLiteral("page_unavailable"),cause+" "+recovery(own),details},true);
 }
-QString followFor(const Settings& settings,const QString& profileId,const std::function<bool(const QString&)>& usable){
+QString followFor(const Settings& settings,const ProviderRegistry& providers,const QString& profileId,const std::function<bool(const QString&)>& usable){
  if(profileId.isEmpty()||usable(profileId))return profileId;
- const auto link=otherUploads(settings,profileId);
+ const auto link=otherUploads(settings,providers,profileId);
  return !link.isEmpty()&&usable(link)?link:QString();
 }
 QJsonObject describe(const Settings& settings,const ProviderRegistry& providers,const Candidate& candidate,const QString& publicationMode){
