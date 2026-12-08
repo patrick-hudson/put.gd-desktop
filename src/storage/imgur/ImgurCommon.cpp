@@ -1,7 +1,6 @@
 #include "ImgurCommon.h"
 #include <QDir>
 #include <QFileInfo>
-#include <QHostAddress>
 #include <QRegularExpression>
 #include <QUrl>
 
@@ -20,8 +19,9 @@ const QStringList& settingKeys() {
 bool isLoopbackUrl(const QString& urlText) {
     const QUrl url(urlText, QUrl::StrictMode);
     if (!url.isValid() || url.scheme() != QLatin1String("http") || !url.userInfo().isEmpty()) return false;
-    const QHostAddress address(url.host());
-    return !address.isNull() && address.isLoopback();
+    // A literal loopback address only (Qt Core: no name lookup, no QHostAddress).
+    const auto host = url.host();
+    return host == QLatin1String("::1") || (host.startsWith(QLatin1String("127.")) && host.count('.') == 3);
 }
 Error validateSettings(const QJsonObject& s) {
     const auto bad = [](const QString& message, const QString& field) { return Error{"config_invalid", message, {{"field", field}}}; };
