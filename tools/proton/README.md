@@ -136,10 +136,15 @@ starts then too, because Encrypt can never be turned on for Proton Drive.
 Starting ahead never waits for the
 account lock or the runtime's hash; an Edit & upload starts nothing ahead. The
 next request for the account takes the waiting helper after reading the
-warm-up's answer; a warm-up that was refused, unclear or late ends that helper
-and the request starts its own. A helper started ahead that nobody used ends when its action
-does: it is left to finish what it is doing, since a helper killed during a
-session refresh loses the account. It asks a session's helper again only after a clean
+warm-up's answer, which must be exactly `{"ok":true,"result":{}}` and must come
+within 30 seconds of the warm-up being written; a warm-up that was refused,
+unclear or late ends that helper and the request starts its own. A helper started
+ahead that nobody used ends when its action does: it is left to finish what it
+is doing, since a helper killed during a session refresh loses the account. A
+request that finds the account held by one of the application's own helpers
+still ending this way waits for it instead of reporting `proton_account_busy`,
+and hurries it: three seconds (`KeptGraceMs`) after its input closed, it is
+killed. It asks a session's helper again only after a clean
 answer (`ok:true` with an empty `result.error`) and only while the helper is
 running and silent; otherwise it ends that helper and starts another for the
 next request. History and setup actions start a `--stdio` helper (History's use a
@@ -159,18 +164,28 @@ account lock meanwhile.
 When no registered operation is left to take it, that helper is kept for the
 next action for 90 seconds (`KeptHelperMs`, on the boot clock, so a machine that
 slept past it finds it expired), still holding the account lock and its
-connection. The next action invoked for the account writes it a `warm` request:
-that answer is its health check and overlaps the capture, and it is allowed 2.5
-seconds (`KeptWarmMs`) instead of a fresh helper's 30. A kept helper whose
-warm-up is late, refused or unclear, or that has ended, is replaced exactly as a
-helper started ahead is; while an action is registered for the account its
-expiry waits, and it is kept again when the last one ends without taking it.
-History's requests, which have no session, use a kept helper as it is and it
-ends with them; account setup ends it first. When its time is up it is retired
-like a helper nobody used, and quitting ends it. Another process asking for the
-same account within that time (a second resident, `proton_latency_probe`) waits
-two seconds for the lock and gets `proton_account_busy`. `diagnostics()` reports
-the number of kept helpers as `keptHelpers`.
+connection. Every use of a kept helper follows a `warm` request written to it
+after it was last kept: that answer is its health check. The next action invoked
+for the account writes it at once, so it overlaps the capture, after reading any
+answer the helper already gave an earlier warm-up; a request that takes a kept
+helper no warm-up was written to since (its action was cancelled first, a
+History request, a retry) writes one itself and waits for the answer. Each
+warm-up is allowed 2.5 seconds (`KeptWarmMs`) instead of a fresh helper's 30,
+counted from when it was written, so one written long before and still
+unanswered is replaced without a further wait. A kept helper that has ended, or
+has said anything but answers to its warm-ups, is written nothing more and is
+killed. One whose warm-up is late may be in the middle of a session refresh: its
+input is closed, it is given three seconds (`KeptGraceMs`) to end by itself, it
+is killed only if it is still running then, and the request's own helper starts
+only once it has gone. While an action is registered for the account the kept
+helper's expiry waits, and it is kept again when the last one ends without
+taking it. History's requests, which have no session, take a kept helper after
+its warm-up and it ends with them; account setup (connecting, signing out) ends
+it first. When its time is up it is retired like a helper nobody used, and
+quitting ends it. Another process can get `proton_account_busy` during that
+time: a second resident or `proton_latency_probe` asking for the same account
+waits two seconds for the lock and gives up while a kept helper holds it.
+`diagnostics()` reports the number of kept helpers as `keptHelpers`.
 
 The application checks the bundled runtime's SHA-512 before it starts a helper.
 Hashing the 110 MB file takes most of a second, so one verdict stands while the

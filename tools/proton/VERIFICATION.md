@@ -1,20 +1,43 @@
 # Kept helper between operations (2026-12-08, helper unchanged)
 
 The application now keeps a session's helper for 90 seconds after its last
-operation (`ProtonProvider::KeptHelperMs`, boot clock) instead of ending it, and
-the next action re-warms it with a 2.5-second bound (`KeptWarmMs`); with the
-sensitive text check on, an upload to Proton Drive is warmed when it is invoked,
-not at enqueue. Only C++ changed: the helper stays `148d4c62…` and no gate
-reopens. See "the session" in [README.md](README.md).
+operation (`ProtonProvider::KeptHelperMs`, boot clock) instead of ending it; with
+the sensitive text check on, an upload to Proton Drive is warmed when it is
+invoked, not at enqueue. The helper binary is unchanged: it stays `148d4c62…` and
+no gate reopens. The transport's lifecycle around it is not unchanged, and these
+rules are what the tests below hold it to:
 
-Tested on aurora-amd's `putgd-build` Toolbx (dev preset, SDK 1.11.945) with the
-synthetic peer, no live Proton: `proton_transport` (20 cases, 9 new and one
-restored from before #1422's cut), `proton_contract`, `operations_contract`
-(with a new case for the warm-up with the text check) and the full
-`ctest --preset dev`. The ten new transport rows and the text-check row failed
-on the previous code. The new transport cases passed 200 of 200 runs in a loop,
-30 of 30 sharing one CPU with a busy loop, and 20 of 20 with the test's process
-group stopped 80 ms of every 100 ms at `PUTGD_TEST_TIME_SCALE=3`.
+- every use of a kept helper follows a `warm` request written to it after it was
+  last kept, answered exactly `{"ok":true,"result":{}}`; a kept helper that said
+  anything else is written nothing and killed;
+- each warm-up's 2.5 seconds (`KeptWarmMs`; 30 for a helper started ahead) are
+  counted from when it was written, not from when its answer is read;
+- a kept helper whose warm-up is late is closed, given 3 seconds
+  (`KeptGraceMs`) to end by itself, and killed only then; its replacement starts
+  only once it has gone;
+- a request that finds the account held by one of the application's own helpers
+  still ending waits for it, hurrying it the same way, instead of reporting
+  `proton_account_busy`. Another process (a second resident,
+  `proton_latency_probe`) can still get `proton_account_busy` while a helper is
+  kept.
+
+See "the session" in [README.md](README.md).
+
+These are synthetic tests: the transport against the Python peer in
+`tests/fixtures/proton_transport.py`, no SDK and no Proton account. Live account
+checks of the kept helper are a separate run and are not recorded here.
+
+Tested on m74 (Linux Mint 22.3, Qt 6.4.2, dev preset, SDK 1.11.945):
+`proton_transport` (32 cases with init and cleanup; 13 new rows replace the
+one History row they generalize), `proton_contract`, `operations_contract` (six
+rows for the warm-up with the text check, three of them new: an encrypt check
+not passed, a private upload, a profile with Encrypted links on) and the full
+`ctest --preset dev`. On the previous provider (b89e9e0dd) 12 of the 13 new
+transport rows failed; the two-account row passes there too, as does the new
+kept check in `twoOperationsInvokedTogetherShareOneHelperWhicheverRunsFirst`. On
+the code before the invoke-time warm-up, the "cannot encrypt" and "private
+upload" rows failed. The new and changed transport cases passed 200 of 200 runs
+in a loop and 50 of 50 pinned to one CPU beside a busy loop.
 
 # Helper 148d4c62: native relink and P6 (#592, #2378)
 
