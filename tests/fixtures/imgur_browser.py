@@ -17,7 +17,8 @@ its arguments, pids/<pid> the browser's own pid while it runs, signals.log each 
 files.log each file the page was given. IMGUR_FAKE_MODE chooses the page's behaviour: ok (default),
 challenge, ratelimit, refuse, layout, region, signedin; or the browser's: noclose (ignores
 Browser.close, ends on SIGTERM), stubborn (ignores both), nopage (Vivaldi: no first page, and a tab
-it opens answers nothing until it navigates).
+it opens answers nothing until it navigates), killworker (SIGKILLs its worker on the first navigation,
+then hangs until a signal ends it).
 """
 import base64
 import hashlib
@@ -213,6 +214,10 @@ def run_cdp():
             elif method == 'Target.attachToTarget':
                 result = {'sessionId': 'S1'}
             elif method == 'Page.navigate':
+                if MODE == 'killworker':
+                    os.kill(os.getppid(), signal.SIGKILL)
+                    while True:
+                        signal.pause()  # a hung browser: only a signal ends it
                 send({'id': mid, 'sessionId': 'S1', 'result': {'frameId': 'F1'}})
                 page.navigate(params['url'], intercept)
                 continue

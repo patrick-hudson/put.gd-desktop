@@ -51,6 +51,27 @@ class ImgurIntegration final : public QObject {
     QString stat(const StorageReceipt& r) { QString out; provider_.stat(r, [&](StatResult s) { out = s.status; }); return out; }
     QStringList lines(const QString& name) const { QFile f(state() + "/" + name); f.open(QIODevice::ReadOnly); return QString::fromUtf8(f.readAll()).split('\n', Qt::SkipEmptyParts); }
     void mode(const QString& m) { qputenv("IMGUR_FAKE_MODE", m.toUtf8()); }
+    // A fake `flatpak` that knows one app with network access and runs the scripted browser for `run --user <id>`,
+    // first on PATH; answers the app's exported launcher.
+    QString fakeFlatpak(const QString& id) {
+        const auto launcher = dir_.filePath("flatpak/inst/exports/bin/" + id);
+        QDir().mkpath(dir_.filePath("flatpak/bin")); QDir().mkpath(QFileInfo(launcher).absolutePath()); QDir().mkpath(state());
+        const auto write = [&](const QString& path, const QByteArray& text) {
+            QFile f(path); if (!f.open(QIODevice::WriteOnly)) return; f.write(text); f.close();
+            f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        };
+        write(launcher, "#!/bin/sh\nexit 1\n");
+        const auto app = id.toUtf8();
+        write(dir_.filePath("flatpak/bin/flatpak"), "#!/bin/sh\n"
+            "if [ \"$1\" = info ]; then case \"$2\" in\n"
+            "  --show-permissions) printf '[Context]\\nshared=network;ipc;\\n' ;;\n"
+            "  --show-location) printf '" + dir_.filePath("flatpak/inst").toUtf8() + "/app/%s/x86_64/stable/c1\\n' \"$3\" ;;\n"
+            "  " + app + ") printf 'Installation: user\\n' ;;\n"
+            "  *) exit 1 ;;\nesac; exit 0; fi\n"
+            "if [ \"$1 $2 $3\" = \"run --user " + app + "\" ]; then shift 3; echo \"run --user " + app + "\" >> " + QFile::encodeName(state()) + "/flatpak.log\n"
+            "  exec python3 " + QByteArray(IMGUR_FIXTURE_PATH) + " --as chromium \"$@\"; fi\nexit 1\n");
+        return launcher;
+    }
 private slots:
     void initTestCase() {
         QVERIFY(dir_.isValid());
@@ -144,22 +165,7 @@ private slots:
     }
     void flatpakChromiumUploads() {
         QFETCH(QString, id); QFETCH(QString, mode);
-        const auto launcher = dir_.filePath("flatpak/inst/exports/bin/" + id);
-        QDir().mkpath(dir_.filePath("flatpak/bin")); QDir().mkpath(QFileInfo(launcher).absolutePath()); QDir().mkpath(state());
-        const auto write = [&](const QString& path, const QByteArray& text) {
-            QFile f(path); QVERIFY(f.open(QIODevice::WriteOnly)); f.write(text); f.close();
-            QVERIFY(f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
-        };
-        write(launcher, "#!/bin/sh\nexit 1\n");
-        const auto app = id.toUtf8();
-        write(dir_.filePath("flatpak/bin/flatpak"), "#!/bin/sh\n"
-            "if [ \"$1\" = info ]; then case \"$2\" in\n"
-            "  --show-permissions) printf '[Context]\\nshared=network;ipc;\\n' ;;\n"
-            "  --show-location) printf '" + dir_.filePath("flatpak/inst").toUtf8() + "/app/%s/x86_64/stable/c1\\n' \"$3\" ;;\n"
-            "  " + app + ") printf 'Installation: user\\n' ;;\n"
-            "  *) exit 1 ;;\nesac; exit 0; fi\n"
-            "if [ \"$1 $2 $3\" = \"run --user " + app + "\" ]; then shift 3; echo \"run --user " + app + "\" >> " + QFile::encodeName(state()) + "/flatpak.log\n"
-            "  exec python3 " + QByteArray(IMGUR_FIXTURE_PATH) + " --as chromium \"$@\"; fi\nexit 1\n");
+        const auto launcher = fakeFlatpak(id);
         const auto path = qgetenv("PATH");
         const auto restore = qScopeGuard([&] { qputenv("PATH", path); });
         qputenv("PATH", QFile::encodeName(dir_.filePath("flatpak/bin")) + ":/usr/bin:/bin");
@@ -196,6 +202,25 @@ private slots:
             QCOMPARE(::kill(pid.toInt(), 0), -1);
             QFile::remove(state() + "/pids/" + pid);
         }
+    }
+    // A worker that dies (SIGKILL, so it can't clean up) leaves a Flatpak Chromium, which gets no death signal, to the
+    // guardian: it ends the browser's group with SIGTERM first. Here the browser hangs, so only that signal ends it.
+    void aDeadWorkersBrowserIsEnded() {
+        QFile::remove(state() + "/signals.log");
+        const auto launcher = fakeFlatpak("com.google.Chrome");
+        const auto path = qgetenv("PATH");
+        const auto restore = qScopeGuard([&] { qputenv("PATH", path); });
+        qputenv("PATH", QFile::encodeName(dir_.filePath("flatpak/bin")) + ":/usr/bin:/bin");
+        mode("killworker");
+        auto d = destination("chromium");
+        d.settings["browser"] = "chromium";
+        d.settings["browserPath"] = launcher;
+        const auto r = upload(d, artifact("shot.png", png()));
+        QVERIFY(r.status != "uploaded");
+        PUTGD_TRY_COMPARE(lines("signals.log").join('\n'), QString("TERM chromium"));
+        PUTGD_TRY_VERIFY(QDir(state() + "/pids").entryList(QDir::Files).isEmpty());
+        // A killed worker can't remove its run folder; this test's own goes now.
+        QVERIFY(QDir(dir_.filePath("home/.var/app/com.google.Chrome/putgd")).removeRecursively());
     }
     // Test upload and link: a synthetic PNG goes up, its link serves it back byte for byte, and it is deleted.
     void testUploadLeavesNothingBehind() {

@@ -857,7 +857,9 @@ struct Launch {
         // The guardian: a second child that only waits for this worker to end, however it ends (a
         // SIGKILL included), and then ends the browser's whole group. PR_SET_PDEATHSIG reaches only
         // the browser's first process, not its renderers. It reads one pipe; nothing else after fork.
-        // A byte on the pipe is the worker saying it has ended the group itself.
+        // A byte on the pipe is the worker saying it has ended the group itself. The guardian joins the
+        // browser's group: a group's number can't be handed out again while any process is in it, so
+        // every signal it sends to the group reaches the browser's own processes and no others.
         int watch[2] = {-1, -1};
         pid_t guardian = -1;
         if (::pipe2(watch, O_CLOEXEC) == 0) {
@@ -865,19 +867,25 @@ struct Launch {
             if (guardian == 0) {
                 // It holds nothing of the worker's: no pipe to the browser or the resident stays open through it.
                 for (int fd = 0; fd < 4096; ++fd) if (fd != watch[0]) ::close(fd);
+                struct sigaction ignore{};
+                ignore.sa_handler = SIG_IGN;
+                ::sigaction(SIGTERM, &ignore, nullptr);
+                // A member of the group, or (the browser's group already gone) nothing to end.
+                const bool member = ::setpgid(0, pid) == 0 || ::getpgrp() == pid;
                 char byte;
                 ssize_t got;
                 while ((got = ::read(watch[0], &byte, 1)) < 0 && errno == EINTR) {}
-                if (got == 1) ::_exit(0);
+                if (got == 1 || !member) ::_exit(0);
                 // The worker is gone. SIGTERM first, so a browser shuts down its own way (a Flatpak Chromium's portal sandboxes
-                // go with it), then SIGKILL for whatever is left after 2 s. The group's number can't be reused while any
-                // process is in it, so SIGKILL goes only to a group that still exists, never to one whose number is free.
+                // go with it), then after 2 s SIGKILL for whatever is left, this guardian included.
                 ::kill(-pid, SIGTERM);
-                for (int i = 0; i < 40 && ::kill(-pid, 0) == 0; ++i) { const timespec pause{0, 50 * 1000 * 1000}; ::nanosleep(&pause, nullptr); }
-                if (::kill(-pid, 0) == 0) ::kill(-pid, SIGKILL);
+                const timespec pause{2, 0};
+                ::nanosleep(&pause, nullptr);
+                ::kill(-pid, SIGKILL);
                 ::_exit(0);
             }
             ::close(watch[0]);
+            if (guardian > 0) ::setpgid(guardian, pid);
             if (guardian < 0) { ::close(watch[1]); watch[1] = -1; }
         }
         // Without a guardian the browser's other processes could outlive a worker that is killed: it doesn't run.
@@ -950,7 +958,8 @@ void Session::reap(int graceMs) {
         // The whole group: renderers, GPU and content processes, crash handlers.
         ::kill(-pid_, SIGKILL);
     }
-    // The guardian ends now, told the group is ended, while the first process is still unreaped.
+    // The guardian, a member of the group, went with the SIGKILL above; one that never joined (the group was gone
+    // already) is told the group is ended and exits.
     if (guardian_ >= 0) { const char done = 1; while (::write(guardian_, &done, 1) < 0 && errno == EINTR) {} ::close(guardian_); guardian_ = -1; }
     if (guardianPid_ > 0) { int status = 0; while (::waitpid(guardianPid_, &status, 0) < 0 && errno == EINTR) {} guardianPid_ = -1; }
     if (pid_ > 0) {
