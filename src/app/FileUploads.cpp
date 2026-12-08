@@ -224,7 +224,7 @@ std::optional<Candidate> follow(const Settings& settings,const ProviderRegistry&
 }
 Error withOtherUploadsFix(Error problem,const Settings& settings,const ProviderRegistry& providers,const QString& profileId){
  if(problem.code!=QLatin1String("destination_type_unsupported")||!otherUploads(settings,profileId).isEmpty()||!takesOnlySomeTypes(settings,providers,profileId))return problem;
- problem.message+=QStringLiteral(" Choose where other uploads go in Settings → Destinations → %1.").arg(label(settings,profileId).left(120));
+ problem.message+=QStringLiteral(" Choose where other uploads go in Destinations → %1.").arg(label(settings,profileId).left(120));
  problem.details.insert("profileId",profileId);
  problem.details.insert("otherUploads",QJsonValue::Null);
  return problem;

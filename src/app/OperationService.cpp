@@ -647,7 +647,7 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
   for(const auto& value:e.details.value("files").toArray()){const auto code=value.toObject().value("code").toString();if(code.startsWith(QLatin1String("destination_")))destinationProblem=true;if(code=="destination_type_unsupported")typeProblem=true;}
   if(e&&destinationProblem){
    if(typeProblem&&!link&&FileUploads::takesOnlySomeTypes(snapshot,providers_,destination.profileId)){
-    e.message+=QStringLiteral("\nChoose where other uploads go in Settings → Destinations → %1.").arg(FileUploads::label(snapshot,destination.profileId).left(120));
+    e.message+=QStringLiteral("\nChoose where other uploads go in Destinations → %1.").arg(FileUploads::label(snapshot,destination.profileId).left(120));
     e.details.insert("profileId",destination.profileId);e.details.insert("otherUploads",QJsonValue::Null);
    }
    e=FileUploads::withAlternatives(e,FileUploads::eligibleDestinations(snapshot,providers_,policy,asked,destination.profileId));selected->error=e;
@@ -3331,7 +3331,7 @@ QJsonObject OperationService::routes() const {
   const auto link=FileUploads::otherUploads(snapshot,profileId);
   if(!link.isEmpty()){entry["otherUploads"]=link;return entry;}
   QStringList types;for(const auto& type:caps.acceptedTypes)types.append(type.toUpper());
-  entry["reason"]=QStringLiteral("%1 takes only %2 files, so %3 can't upload. Choose where other uploads go in Settings → Destinations → %1.").arg(FileUploads::label(snapshot,profileId).left(120),types.join(QStringLiteral(", ")),what);
+  entry["reason"]=QStringLiteral("%1 takes only %2 files, so %3 can't upload. Choose where other uploads go in Destinations → %1.").arg(FileUploads::label(snapshot,profileId).left(120),types.join(QStringLiteral(", ")),what);
   entry["reasonCode"]=QStringLiteral("destination_type_unsupported");
   return entry;
  };

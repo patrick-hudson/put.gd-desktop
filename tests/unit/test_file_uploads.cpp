@@ -326,19 +326,19 @@ private slots:
   QCOMPARE(operations_->fileManagerTypes(),(QStringList{"png","jp*"}));
   auto routes=operations_->routes();
   QCOMPARE(routes["clipboard"].toObject()["reasonCode"].toString(),QString("destination_type_unsupported"));
-  QVERIFY2(routes["clipboard"].toObject()["reason"].toString().endsWith("Choose where other uploads go in Settings → Destinations → Pics."),qPrintable(routes["clipboard"].toObject()["reason"].toString()));
+  QVERIFY2(routes["clipboard"].toObject()["reason"].toString().endsWith("Choose where other uploads go in Destinations → Pics."),qPrintable(routes["clipboard"].toObject()["reason"].toString()));
   QVERIFY(routes["clipboard"].toObject()["available"].toBool());QVERIFY(!routes["region"].toObject().contains("reason"));
   QVERIFY(routes["record"].toObject().contains("reason"));
   Error error;wait([&](JsonReply reply){operations_->uploadFiles({png,txt},{},"system",std::move(reply));},&error);
   QCOMPARE(error.code,QString("destination_type_unsupported"));
-  QVERIFY2(error.message.contains("notes.txt: Pics doesn't accept .txt files.")&&error.message.contains("Choose where other uploads go in Settings → Destinations → Pics."),qPrintable(error.message));
+  QVERIFY2(error.message.contains("notes.txt: Pics doesn't accept .txt files.")&&error.message.contains("Choose where other uploads go in Destinations → Pics."),qPrintable(error.message));
   QVERIFY(error.details["otherUploads"].isNull());
   // Clipboard text is refused the same way, in History, and nothing is sent.
   auto accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
   QVERIFY2(!error,qPrintable(error.message));
   auto operation=finished(accepted["operationId"].toString());
   QCOMPARE(operation["state"].toString(),QString("failed"));QCOMPARE(operation.value("error").toObject().value("code").toString(),QString("destination_type_unsupported"));
-  QVERIFY2(operation.value("error").toObject().value("message").toString().contains("Choose where other uploads go in Settings → Destinations → Pics."),qPrintable(operation.value("error").toObject().value("message").toString()));
+  QVERIFY2(operation.value("error").toObject().value("message").toString().contains("Choose where other uploads go in Destinations → Pics."),qPrintable(operation.value("error").toObject().value("message").toString()));
   QCOMPARE(host->uploads.load(),hostBefore);QCOMPARE(provider_->uploads.load(),otherBefore);
   // Linked: the batch splits, the image to Pics and the text to the linked destination, each its own operation.
   QVERIFY(settings_->save(linked(true),settings_->revision()));

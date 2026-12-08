@@ -80,7 +80,7 @@ bool takesOnlySomeTypes(const Settings&,const ProviderRegistry&,const QString& p
 // refusal isn't about its type, or when there is no usable link that takes it.
 std::optional<Candidate> follow(const Settings&,const ProviderRegistry&,const Policy&,const QString& profileId,const File&);
 // A type refusal from a destination that takes only some types and links none, with where to
-// fix it said ("Choose where other uploads go in Settings → Destinations → Imgur.") and
+// fix it said ("Choose where other uploads go in Destinations → Imgur.") and
 // details.otherUploads null. Anything else comes back as it was.
 Error withOtherUploadsFix(Error problem,const Settings&,const ProviderRegistry&,const QString& profileId);
 // The destination for something only some destinations can do (an encrypted link, an album):
