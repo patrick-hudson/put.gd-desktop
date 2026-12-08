@@ -1,6 +1,7 @@
 #include "ImgurCommon.h"
 #include <QDir>
 #include <QFile>
+#include <QHash>
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QUrl>
@@ -59,19 +60,22 @@ QString snapName(const QString& executable) {
     const auto match = snapPath.match(resolved);
     return match.hasMatch() ? match.captured(1) : QString();
 }
-QString snapBehindWrapper(const QString& executable) {
+QString snapBehindWrapper(const QString& executable, const QString& snapRoot) {
     // Ubuntu's /usr/bin/firefox and /usr/bin/chromium-browser are small shell scripts that run the Snap (and
-    // change the desktop's default-browser settings on the way). The Snap itself is what put.gd starts.
+    // change the desktop's default-browser settings on the way). The Snap itself is what put.gd starts. Only such
+    // a wrapper counts: an executable script named for a browser whose Snap it execs, the Snap installed.
     const QFileInfo info(executable);
-    if (!info.isFile() || info.size() > 65536 || info.isSymLink()) return {};
+    if (!info.isFile() || info.isSymLink() || !info.isExecutable() || info.size() > 65536) return {};
+    static const QHash<QString, QString> snaps{{QStringLiteral("firefox"), QStringLiteral("firefox")}, {QStringLiteral("chromium-browser"), QStringLiteral("chromium")}, {QStringLiteral("chromium"), QStringLiteral("chromium")}};
+    const auto snap = snaps.value(info.fileName());
+    if (snap.isEmpty()) return {};
     QFile file(executable);
     if (!file.open(QIODevice::ReadOnly)) return {};
-    const auto head = file.read(4096);
-    if (!head.startsWith("#!")) return {};
-    static const QRegularExpression snap(QStringLiteral("/snap/bin/([a-z0-9-]+)"));
-    const auto match = snap.match(QString::fromUtf8(head));
-    if (!match.hasMatch()) return {};
-    const auto target = QStringLiteral("/snap/bin/") + match.captured(1);
+    const auto head = QString::fromUtf8(file.read(65536));
+    if (!head.startsWith(QLatin1String("#!"))) return {};
+    const auto target = snapRoot + "/" + snap;
+    const QRegularExpression launch(QStringLiteral("^\\s*exec\\s+\"?%1\"?(\\s|$)").arg(QRegularExpression::escape(target)), QRegularExpression::MultilineOption);
+    if (!launch.match(head).hasMatch()) return {};
     return QFileInfo(target).isExecutable() ? target : QString();
 }
 Kind kindOf(const QString& executable) {

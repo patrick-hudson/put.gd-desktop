@@ -477,8 +477,11 @@ QList<Browser> detect(const QProcessEnvironment& env) {
         const auto resolved = QFileInfo(path).canonicalFilePath();
         // A Flatpak export (flatpak run …) can't pass the automation channel through its sandbox.
         if (resolved.contains("/flatpak/")) continue;
-        if (seen.contains(resolved.isEmpty() ? path : resolved)) continue;
-        seen.append(resolved.isEmpty() ? path : resolved);
+        // Every Snap launcher resolves to /usr/bin/snap: a Snap is told apart by its own name.
+        const auto snap = snapName(path);
+        const auto key = snap.isEmpty() ? (resolved.isEmpty() ? path : resolved) : QStringLiteral("snap:") + snap;
+        if (seen.contains(key)) continue;
+        seen.append(key);
         found.append({candidate.name, path, snapName(path), candidate.kind});
     }
     return found;

@@ -1,6 +1,7 @@
 // Imgur: the settings, link, browser and file rules shared by the resident, Settings and the worker.
 #include "storage/imgur/ImgurCommon.h"
 #include "core/StorageProvider.h"
+#include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QTest>
@@ -41,12 +42,21 @@ private slots:
         QCOMPARE(imgur::snapName("/snap/bin/firefox"), QString("firefox"));
         // Ubuntu's /usr/bin/firefox is a shell script that runs the Snap; a real program is no wrapper.
         QTemporaryDir dir;
-        QFile script(dir.filePath("firefox"));
-        QVERIFY(script.open(QIODevice::WriteOnly));
-        script.write("#!/bin/sh\nif ! [ -x /snap/bin/firefox ]; then exit 1; fi\nexec /snap/bin/firefox \"$@\"\n");
-        script.close();
-        const auto behind = imgur::snapBehindWrapper(script.fileName());
-        QVERIFY(behind.isEmpty() || behind == QString("/snap/bin/firefox")); // only where that Snap exists
+        QDir().mkpath(dir.filePath("snap"));QDir().mkpath(dir.filePath("usr"));
+        const auto file = [&](const QString& name, const QByteArray& text) {
+            QFile f(dir.filePath(name)); f.open(QIODevice::WriteOnly); f.write(text); f.close();
+            f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner); return f.fileName();
+        };
+        const auto snapRoot = dir.filePath("snap");
+        file("snap/firefox", "#!/bin/sh\n");file("snap/chromium", "#!/bin/sh\n");
+        const auto launch = [&](const QString& snap) { return QByteArray("#!/bin/sh\nif ! [ -x ") + (snapRoot + "/" + snap).toUtf8() + " ]; then exit 1; fi\nexec " + (snapRoot + "/" + snap).toUtf8() + " \"$@\"\n"; };
+        QCOMPARE(imgur::snapBehindWrapper(file("usr/firefox", launch("firefox")), snapRoot), snapRoot + "/firefox");
+        QCOMPARE(imgur::snapBehindWrapper(file("usr/chromium-browser", launch("chromium")), snapRoot), snapRoot + "/chromium");
+        // Not a wrapper: another name, a mention without exec, a name that runs another Snap, a missing Snap.
+        QVERIFY(imgur::snapBehindWrapper(file("usr/my-tool", launch("firefox")), snapRoot).isEmpty());
+        QVERIFY(imgur::snapBehindWrapper(file("usr/firefox", "#!/bin/sh\n# see " + (snapRoot + "/firefox").toUtf8() + "\nexec /opt/other \"$@\"\n"), snapRoot).isEmpty());
+        QVERIFY(imgur::snapBehindWrapper(file("usr/firefox", launch("chromium")), snapRoot).isEmpty());
+        QVERIFY(imgur::snapBehindWrapper(file("usr/firefox", launch("firefox")), dir.filePath("nosnap")).isEmpty());
         QVERIFY(imgur::snapBehindWrapper("/bin/sh").isEmpty());
         QVERIFY(imgur::allowedHost("api.imgur.com", false) && imgur::allowedHost("imgur.com", false) && imgur::allowedHost("i.imgur.com", false));
         QVERIFY(!imgur::allowedHost("imgur.com.evil.net", false) && !imgur::allowedHost("ads.example.net", false));

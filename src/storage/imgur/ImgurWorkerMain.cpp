@@ -725,9 +725,11 @@ private:
             const auto profile = signInProfile(b, destination_.profileId, env_);
             if (!profile.isEmpty() && QFileInfo::exists(profile)) removed |= QDir(profile).removeRecursively();
         }
-        if (const auto path = destination_.settings.value("browserPath").toString(); !path.isEmpty()) {
-            const Browser b{QFileInfo(path).fileName(), path, snapName(path), kindOf(path)};
-            const auto profile = signInProfile(b, destination_.profileId, env_);
+        if (!destination_.settings.value("browserPath").toString().isEmpty()) {
+            // The browser exactly as an upload chooses it (a wrapper resolved to its Snap).
+            Error ignored;
+            const auto b = choose(destination_.settings, env_, ignored);
+            const auto profile = ignored ? QString() : signInProfile(b, destination_.profileId, env_);
             if (!profile.isEmpty() && QFileInfo::exists(profile)) removed |= QDir(profile).removeRecursively();
         }
         Q_UNUSED(error);
