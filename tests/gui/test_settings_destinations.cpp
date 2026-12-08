@@ -933,6 +933,10 @@ private slots:
   QVERIFY(service.save(Settings::developmentTemplate(),{}));
   UiSessionFixture fixture(service,secrets);
   fixture.setup.setNamedCredentials(catbox::namedCredentials);
+  // The helper's answer to Test connection, as putgd-catbox-worker gives it: the host answered, nothing was uploaded.
+  fixture.setup.setProviderSetup([](const QString& kind,const Destination& destination,const QJsonObject&,JsonReply reply,std::function<void(QJsonObject)>){
+   if(kind!="testDestination"){reply({"setup_unsupported","Not in this test",{}},{});return;}
+   reply({},{{"service",catbox::serviceName(destination.providerId)},{"reachable",true},{"uploaded",false},{"userhash","anonymous"}});});
   MainWindow window(fixture.session);window.navigate("destinations");window.show();
   auto* settings=window.settings();QVERIFY(settings);
   const auto drive=[&](const QJsonObject& cmd,QJsonObject& out){
@@ -967,6 +971,11 @@ private slots:
   auto* encryptSection=window.findChild<QWidget*>("encryptedLinksSection");
   if(encryptSection)QVERIFY(!encryptSection->isVisibleTo(&window));
   PUTGD_TRY_VERIFY([&]{for(const auto& v:service.document()["profiles"].toArray())if(v.toObject()["provider"]=="catbox")return true;return false;}());
+  // Its success says what it checked, never that an upload or link worked.
+  PUTGD_TRY_VERIFY(window.settings()->flushAutosave());
+  drive({{"action","test"}},state);
+  PUTGD_TRY_VERIFY([&]{QJsonObject s;drive({{"action","inspect"}},s);return s["status"].toString().contains("Connection successful. Catbox answers.");}());
+  {QJsonObject s;drive({{"action","inspect"}},s);QVERIFY2(s["status"].toString().contains("Nothing was uploaded")&&!s["status"].toString().contains("upload and link work"),qPrintable(s["status"].toString()));}
   // With a userhash: Credentials shows its masked row, and nothing typed leaves the window.
   drive({{"action","set"},{"field","uploads"},{"value","userhash"}},state);
   QCOMPARE(state["uploads"].toString(),QString("userhash"));
