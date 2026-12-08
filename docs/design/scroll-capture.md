@@ -242,19 +242,28 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     any pixel column (a picture down its whole height) is left as the other rules drew
     it.
   - **Where the seam goes.** The pane stretches at the end of its longest run of plain
-    rows (the lowest of equally long ones), when that run is at least 48 rows and at least
-    a twelfth of the frame's height. Without such a run, the seam is the end of the pane's
-    lowest plain rows when what lies under them is 8 rows or fewer (a border, the window's
-    edge); else the pane is at the top whole: the last entries of a list that runs to the
-    pane's foot are not a foot. The rules for pinned parts can overrule this. The highest
-    row of the screen in which they draw something at the image's end (a widget at the
-    pane's foot, a cookie box floating over it, the window's edge) in at least two of the
-    pane's columns and an eighth of them (in a pane one column wide, in that one)
-    decides: when that row is below the top of the
-    rows the page moves through, the seam is there, moved up to the nearest plain rows
-    when they are within the larger of 16 rows and a sixteenth of the frame's height, and
-    that part goes to the end whole. When it is not below, the seam stays where the plain
-    rows put it.
+    rows (the lowest of equally long ones), when that run is at least 48 rows and at
+    least a twelfth of the frame's height. A row is plain only where half the pane's
+    width or more was not under the excluded rectangle in the topmost or the bottommost
+    frame. Without such a run, the seam is the end of the pane's lowest plain rows when
+    what lies under them is 8 rows or fewer (a border, the window's edge); else the pane
+    is at the top whole: the last entries of a list that runs to the pane's foot are not
+    a foot. The rules for pinned parts can overrule this. The highest row of the screen
+    in which they draw something at the image's end (a widget at the pane's foot, a
+    cookie box floating over it, the window's edge) in at least two of the pane's
+    columns and an eighth of them (in a pane one column wide, in that one) decides: when
+    that row is below the top of the rows the page moves through, the seam is there,
+    moved up to the nearest plain rows when they are within the larger of 16 rows and a
+    sixteenth of the frame's height, and that part goes to the end whole. When it is not
+    below, the seam stays where the plain rows put it.
+  - **What only the last frame shows.** A cell that changes in rows the page's step has
+    just uncovered cannot be tested as an arrival: the frame before does not show where
+    it would have come from. The next moving frame settles it (it stays, or it moves and
+    is an arrival). When there is no next one (a label in an empty margin that only the
+    last frame shows), the frames' own painting has the cell at its page row; if the
+    pass would draw other pixels there (the topmost frame's above the seam, the
+    bottommost frame's from the seam down, the plain row between), the pane is left as
+    the other rules drew it.
   - **The pane's edge.** A pane's last pixels and its border often fall inside the
     8-pixel column it shares with the page. Each pixel column there, from the pane
     outwards, is drawn with the pane while no pixel of it changed in any placed frame and
