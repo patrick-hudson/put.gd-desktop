@@ -585,6 +585,27 @@ Other destinations that can't encrypt, such as SFTP without a Link address, keep
 and their encrypted uploads fail with `encrypt_unavailable`. The destination's page shows its **Encrypted links** card only while its mode is still on, so **Off** stays reachable (#2145). `encrypt` is not part of the connection
 fingerprint below, so changing it keeps the destination's check records.
 
+## Other uploads go to
+
+A profile's optional `otherUploads` key names another saved destination for what this one
+refuses because of its type. It is meant for a destination that takes only some file types,
+such as an image host (`acceptedTypes` in its capabilities,
+[storage providers](storage-providers.md#other-uploads-go-to)).
+
+```json
+"otherUploads": "r2-1"
+```
+
+- The value is another profile's `id`. A link to the profile itself, or to a profile that has
+  an `otherUploads` of its own, fails at `/profiles/otherUploads` with "Other uploads go to
+  must name another saved destination." or "Other uploads go to must name a destination that
+  doesn't send its own uploads elsewhere." One step only, so a chain never forms.
+- A link to a profile that isn't saved is no error: `Settings::normalized` drops it before
+  validation, from any document, whoever edited it. Removing the linked destination in
+  Destinations removes the link with it.
+- Without the key (**Don't upload**, the default), nothing follows: a request holding anything
+  the destination refuses doesn't start. A new destination is never linked for the user.
+
 ## Destination checks
 
 The resident keeps each destination's last check in `destination-status.json` in the

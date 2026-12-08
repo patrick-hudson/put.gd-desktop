@@ -527,6 +527,35 @@ or removed, for example because a folder or link stands in its place. The
 resident logs that failure and tries again at its next start or settings change,
 and until then the menus follow the marker as it is.
 
+## Image hosts
+
+When the destination **Upload with put.gd** goes to takes only some file types (an image host
+such as Imgur, or a custom uploader set to take **Images** only) and names no other destination
+for the rest ([other uploads](storage-providers.md#other-uploads-go-to)), the entry is offered
+only for files it takes, where a file manager can tell. The resident keeps a second marker,
+`upload-images-only` in the same `putgd/file-manager/` folder, holding the types it takes, one
+lowercase extension per line (a trailing `*` matches every extension it starts). It writes it
+at start and after every settings change, only when the answer changes, and removes it once
+the destination takes any file or names another for the rest.
+
+The Files (Nautilus), Caja and Peony plugins read it at each menu (one small read) and leave
+**Upload with put.gd** out unless every selected item's name ends in one of those extensions.
+They read names only: a folder is left out unless its own name ends in one of them. The rule is `putgd_fm_takes` in
+`src/filemanager/encrypted-entry.h`, the same plain C the plugins and the resident's tests
+share. **Upload encrypted with put.gd** keeps following its own marker.
+
+Static entries can't read it: Dolphin's service menu, Nemo, PCManFM-Qt, Thunar, Pantheon,
+COSMIC, the AppImage's Scripts entries and the DING script still show the entry. Choosing it
+for files the destination refuses is refused before anything is copied, as one rule refusal for
+the whole selection ("Imgur doesn't accept 1 of these 5 files (payload.txt). Choose where other
+uploads go in Destinations → Imgur, then upload again.", `destination_type_unsupported`). The
+client posts no notice of its own for a rule refusal: the resident posts **Upload didn't start**,
+with normal urgency and a **Choose what happens** button
+([errors](../user/errors.md#uploads-an-image-host-doesnt-take)). With another destination named,
+a mixed selection uploads: the files the image host takes go to it, the rest to the other
+destination, as two operations of one request with one notification. The client waits until
+both have their own copy of the files before it exits.
+
 ## Notifications without a tray
 
 Notifications go to `org.freedesktop.Notifications` whether or not a
@@ -549,5 +578,6 @@ the encrypted entry exactly as a menu does with
 at once, and an item's `encrypt` details (status, form, key) only once that item
 is encrypted. Without `installation`
 there is no identity check. Poll `operation.inspect` with the returned
-`operationId`. Both settings take `settings.patch` and MCP
+`operationId`, and with every ID in `operations` when the reply has it (a selection split
+between a destination and the one it names for other uploads). Both settings take `settings.patch` and MCP
 `patch_configuration` like any other.
