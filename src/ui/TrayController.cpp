@@ -415,8 +415,8 @@ TrayController::TrayController(OperationService& operations,
 #ifdef Q_OS_LINUX
    const auto items=operation["items"].toArray();
    if(guard->native_&&items.size()==1) {
-    const auto item=OperationItem::fromJson(items.first().toObject());
-    if(item.linkAvailable())link=QUrl(item.link());
+    // The link the operation gives out (Operation::publicJson): only one safe to open (#2436).
+    if(const auto given=items.first().toObject()["link"].toString();!given.isEmpty())link=QUrl(given);
    }
 #endif
    // A failed upload offers a diagnostics package for just that operation (#122).
@@ -522,6 +522,8 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
   if(!copied.isEmpty())parts.append(copied);
   // #1871: an SFTP upload without a Link address says where the file went; the clipboard is left as it was.
   if(!hasLink&&items.size()==1){const auto receipt=items.first().toObject()["receipt"].toObject();const auto place=receipt["objectReference"].toObject()["location"].toString();if(receipt["destination"].toObject()["providerId"]=="sftp"&&!place.isEmpty())parts.append("Saved to "+place+".");}
+  // #2436: a page whose link wasn't given out (plain http) says why, once.
+  for(const auto& value:items)if(const auto error=value.toObject()["error"].toObject();error["code"]==QLatin1String("page_link_insecure")){parts.append(error["message"].toString());break;}
   if(hasLink)parts.append("Click to open in browser.");
   return parts.join(' ');
  }
@@ -567,6 +569,8 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
  if(savedLocally)text+=savedLocally==1?" A local copy was saved.":QString(" %1 local copies were saved.").arg(savedLocally);
  if(!originalNote.isEmpty())text+=" "+originalNote;
  if(!copied.isEmpty())text+=" "+copied;
+ // #2436: an uploaded page whose link wasn't given out says why here too, in a batch that partly failed.
+ for(const auto& value:items)if(const auto item=value.toObject();item["uploadStatus"]=="uploaded"&&item["error"].toObject()["code"]==QLatin1String("page_link_insecure")){text+=" "+item["error"].toObject()["message"].toString();break;}
  if(hasLink)text+=" Click to open in browser.";
  return text;
 }

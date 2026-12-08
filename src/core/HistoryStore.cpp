@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QMap>
 #include <QSqlQuery>
 #include <QSqlError>
 #include <QUuid>
@@ -104,9 +105,37 @@ HistoryStore::HistoryStore(QString path):root_(QFileInfo(path).absolutePath()) {
  connection_=QUuid::createUuid().toString();db_=QSqlDatabase::addDatabase("QSQLITE",connection_);db_.setDatabaseName(path);db_.setConnectOptions("QSQLITE_BUSY_TIMEOUT=10000");
  if(!db_.open()) {error_=sqlError();return;} QFile::setPermissions(path,QFile::ReadOwner|QFile::WriteOwner);error_=initialize();
 }
+Error HistoryStore::forgetUnsafeKeys() {
+ if(error_)return error_;
+ // Every keyed encrypted item's addresses (its page's, its data file's and a renewed one), checked with the same rule
+ // as every write; only operations that hold such a key are loaded and saved again.
+ QSqlQuery q(db_);q.setForwardOnly(true);
+ if(!q.exec("SELECT operations.id,json_extract(item.value,'$.artifact.id'),json_extract(item.value,'$.receipt.directUrl'),json_extract(item.value,'$.encrypt.data.receipt.directUrl'),json_extract(item_state.data,'$.shareReceipt.directUrl') "
+            "FROM operations,json_each(operations.data,'$.items') AS item LEFT JOIN item_state ON item_state.id=json_extract(item.value,'$.artifact.id') "
+            "WHERE json_extract(item.value,'$.encrypt.status')='encrypted' AND coalesce(json_extract(item.value,'$.encrypt.key'),'')<>''"))return sqlError();
+ const auto unsafe=[](const QVariant& url){return !url.toString().isEmpty()&&!OperationItem::safePageLink(url.toString());};
+ // Items, not just operations: operation() reads a renewed link over the original, so a safe renewal would hide an
+ // unsafe original from the write's own check.
+ QMap<QString,QSet<QString>> unsafeItems;
+ while(q.next())if(unsafe(q.value(2))||unsafe(q.value(3))||unsafe(q.value(4)))unsafeItems[q.value(0).toString()].insert(q.value(1).toString());
+ if(q.lastError().isValid())return sqlError();
+ q.finish();
+ for(auto it=unsafeItems.cbegin();it!=unsafeItems.cend();++it){
+  Error e;auto op=operation(it.key(),&e);if(e)return e;
+  for(auto& item:op.items)if(it.value().contains(item.artifact.id)){
+   item.forgetKey();
+   // History says why the link is no longer given out.
+   if(item.uploadStatus==QLatin1String("uploaded"))item.error={"page_link_insecure",QStringLiteral("The destination's saved link uses plain http, so put.gd forgot this encrypted link's key: on plain http anyone on the network path could replace the page. What was uploaded can't be opened; Delete removes it."),{}};
+  }
+  if(auto saved=saveOperation(op);saved)return saved;
+ }
+ return {};
+}
 HistoryStore::~HistoryStore() {db_.close();db_=QSqlDatabase{};QSqlDatabase::removeDatabase(connection_);}
 Error HistoryStore::initialize() {
- QSqlQuery q(db_);if(!q.exec("PRAGMA foreign_keys=ON")||!q.exec("PRAGMA user_version")||!q.next()) return sqlError(); const int version=q.value(0).toInt();
+ // #2436: a forgotten encrypted-link key (Forget key, or a link that wasn't safe to give out) leaves no copy in the
+ // file's freed pages: SQLite zeroes deleted and overwritten content.
+ QSqlQuery q(db_);if(!q.exec("PRAGMA secure_delete=ON")||!q.exec("PRAGMA foreign_keys=ON")||!q.exec("PRAGMA user_version")||!q.next()) return sqlError(); const int version=q.value(0).toInt();
  if(version>7) return {"history_version","This History database was created by a newer version of put.gd.",{}};
  // The error log table (#1753) is created beside schema 7 without raising the version, so an
  // older put.gd still opens this journal; it never reads the table.
@@ -184,8 +213,14 @@ Error HistoryStore::saveOperation(const Operation& op,const ProviderRegistry* pr
 Error HistoryStore::checkpointOperation(const Operation& op,const QSet<QString>& changedItems,const ProviderRegistry* providers) {
  return persistOperation(op,providers,&changedItems);
 }
-Error HistoryStore::persistOperation(const Operation& given,const ProviderRegistry* providers,const QSet<QString>* changedItems) {
+Error HistoryStore::persistOperation(const Operation& incoming,const ProviderRegistry* providers,const QSet<QString>* changedItems) {
  if(error_) return error_;
+ // #2436: no record pairs an encrypted link's key with an address that isn't safe to give out (its page's or its data
+ // file's): such a key is forgotten before anything is written, whichever writer this is.
+ // A checkpoint rewrites its changed items' History records only, so an item whose key is forgotten here joins them.
+ Operation given=incoming;QSet<QString> changed=changedItems?*changedItems:QSet<QString>{};
+ for(auto& item:given.items)if(item.encrypted()&&!item.encrypt.value("key").toString().isEmpty()&&item.unsafePageAddress()){item.forgetKey();changed.insert(item.artifact.id);}
+ if(changedItems)changedItems=&changed;
  bool encryptedKeys=false;for(const auto& item:given.items)encryptedKeys|=item.encrypted()&&!item.encrypt.value("key").toString().isEmpty();
  // #2079: reading before writing takes the write lock first, as saveDeletion does.
  if(encryptedKeys?!beginWrite():!db_.transaction()) return sqlError();
@@ -258,6 +293,8 @@ Error HistoryStore::refreshLink(const QString& id,const StorageReceipt& before,c
  if(!beginWrite())return sqlError();
  Error e;const auto current=detail(id,&e);
  if(e||!current["linkRefreshable"].toBool()||current["receipt"].toObject()!=before.toJson()) {db_.rollback();return e?e:Error{"link_changed","The saved link changed. Select it again.",{}};}
+ // #2436: a renewed link for a put.gd page (encrypted link or album) must be safe to give out too; the saved one stays.
+ if((current["encrypt"].toObject()["status"]==QLatin1String("encrypted")||!current["page"].toObject().isEmpty())&&!OperationItem::safePageLink(after.directUrl)){db_.rollback();return {"page_link_insecure","The destination answered with a plain http link, so put.gd kept the saved link: on plain http anyone on the network path could replace the page.",{}};}
  auto a=before.objectReference,b=after.objectReference;a.remove("linkExpiresAt");b.remove("linkExpiresAt");
  const auto expiry=QDateTime::fromString(after.objectReference["linkExpiresAt"].toString(),Qt::ISODateWithMs);
  if(after.validate()||after.directUrl.isEmpty()||!expiry.isValid()||expiry<=QDateTime::currentDateTimeUtc()||a!=b||before.destination.toJson()!=after.destination.toJson()||before.publicationId!=after.publicationId||before.concurrencyToken!=after.concurrencyToken){db_.rollback();return {"link_identity_changed","The refreshed link didn't match the uploaded file.",{}};}

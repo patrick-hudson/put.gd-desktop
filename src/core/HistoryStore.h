@@ -32,6 +32,9 @@ public:
  Error removeTextOperation(const QString& id);
  Operation operation(const QString&,Error* = nullptr) const;
  QList<Operation> recover(Error* = nullptr);
+ // #2436: forgets the key of any record (saved before put.gd checked links, or by an older writer) that pairs an
+ // encrypted link's key with an address that isn't safe, as every write does. The resident runs it once at startup.
+ Error forgetUnsafeKeys();
  Error indexPublications(const ProviderRegistry&);
  HistoryPage list(const HistoryQuery&) const;
  // History's counts: per-category totals of every stored file (all, images,
