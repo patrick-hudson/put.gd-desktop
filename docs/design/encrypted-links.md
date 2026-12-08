@@ -31,7 +31,7 @@ The user guide gives the same table in plain words:
 | The chat or email service the link is sent through | **No.** It receives the full link, key included. When that service is outside your trust boundary, set a passphrase and send it another way. |
 | Anyone the full link is forwarded to | **No**, unless a passphrase is set (see below) |
 | The recipient's browser history, synced history, and extensions that can read tabs or history | **No.** The key stays in the address bar like any bearer link. |
-| Someone on the network path of a plain `http` link | **No.** An active attacker can serve another page in its place, one that reads the fragment. The protection is that the Test check refuses a destination whose test link isn't https (loopback excepted). |
+| Someone on the network path of a plain `http` link | **No.** An active attacker can serve another page in its place, one that reads the fragment. The protection is that put.gd never gives out such a link: the Test check refuses a destination whose test link isn't https (loopback excepted), and every upload's own link is checked again, with the key forgotten when it fails ([An upload's own link](#an-uploads-own-link)). |
 | Someone who can *change* files in the bucket and swaps the page for one that steals the key | **No** for the page on its own. Stated as a known limit. `putgd-cli open` verifies the page before decrypting. |
 | Recipient's device or browser compromised | No |
 
@@ -580,6 +580,57 @@ ran on its current keys, which includes every destination set up before the chec
 (#2118). Settings compares the fingerprint with the destination as edited, so an edited
 connection shows `changed` when a check ran on the saved connection, and stays `untested` when
 none did. Either way **On** isn't offered until a Test of that connection passes.
+
+## An upload's own link
+
+The Test check judges one test page. A destination can still answer a real upload with another
+link, such as a custom uploader whose response template gives `http://<another host>/…`. So the
+link of every encrypted upload and every album is checked by the same rule as the Test check
+(#2436): `OperationItem::safePageLink` accepts a valid absolute https address with a host, or
+http to `localhost`, `127.0.0.1` or `::1`. The Test check calls the same function.
+
+When the link isn't safe, put.gd gives out no link:
+
+- `OperationItem::linkAvailable` and History's stored `link` require a safe link, so nothing is
+  copied, opened, shown as a QR code or sent in a notification, and no agent or History reply
+  carries a link. The upload still counts as uploaded.
+- An encrypted item's key is forgotten at once, as **Forget key** does. The item's error is
+  `page_link_insecure` ([failure codes](../user/errors.md#encrypted-links)), which the tray
+  notification shows. History's row says "Uploaded · Link not given out (plain http)". An album
+  gets the same error and the same row text; it has no key to forget.
+- The receipt stays whole, so **Delete from destination** and its Retry work as for any upload.
+  The address isn't secret once the key is gone. Nothing presents it as a link.
+
+The key is the secret, so no record may pair it with an address that isn't safe:
+
+- Every path that settles an upload checks the link before it commits: a fresh upload, a Retry
+  that reconciles an earlier upload as its own, and a name collision that turns out to be its
+  own. A split upload's data file is checked on the same three paths. When the data file's
+  link isn't safe, the key is forgotten before the data file's receipt is written. The page is
+  still sent, so the item settles as uploaded and Delete removes both files.
+- `HistoryStore::persistOperation` forgets the key of any encrypted item whose page or data
+  address isn't safe, on every write by any writer. A checkpoint rewrites that item's History
+  record even when the checkpoint didn't name it as changed.
+- At startup the resident runs `HistoryStore::forgetUnsafeKeys` once, beside
+  `indexPublications`. It checks each keyed item's page address, data address and renewed
+  address (`item_state.shareReceipt`) with the same rule, and forgets the keys of the items that
+  fail, with `page_link_insecure`. A record an older put.gd wrote this way is cleaned there. An
+  error stops startup, which retries.
+- A renewed link (`HistoryStore::refreshLink`) for an encrypted item or an album that isn't safe
+  is refused with `page_link_insecure`, and the saved receipt stays.
+- History's database runs with `PRAGMA secure_delete=ON`, so a forgotten key (Forget key, or
+  this path) leaves no copy in the file's freed pages. History uses SQLite's default rollback
+  journal (no WAL), which is deleted at each commit. Measured on a 10,000-record History of
+  53 MB, forgetting a key took 7.2 ms with it on and 8.0 ms with it off. The fsync at commit
+  dominates, so the cost isn't measurable.
+
+What stays outside this guarantee is a copy on the user's own computer that only someone with
+local access to their files could read: a rollback journal left by a hard crash in the middle of a
+commit (the next open rolls it back and deletes it), core dumps and swap. The same database holds
+every safe link's key so that Retry works, so that reader has those keys anyway.
+
+The rule judges the link put.gd gives out. Where a destination later redirects a browser is the
+Test check's step 5.
 
 ## Where it works
 
