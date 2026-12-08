@@ -700,8 +700,11 @@ class Replay:
             return value if value.get('shareStatus') != 'pending' else None
         for history_id in sorted(rows):
             try:
-                if self.wait(lambda: settled(history_id), 'Sharing did not settle').get('shareStatus') in \
-                        ('revoked', 'private'):
+                status = self.wait(lambda: settled(history_id), 'Sharing did not settle').get('shareStatus')
+                if status == 'unknown':  # a revoke is refused until an inspection says what is there
+                    self.cli('history.inspectLink', {'id': history_id})
+                    status = self.wait(lambda: settled(history_id), 'Link inspection did not settle').get('shareStatus')
+                if status in ('revoked', 'private'):
                     continue  # no link
                 self.cli('history.revokeLink', {'id': history_id})
                 final = self.wait(lambda: settled(history_id), 'Link revoke did not settle')

@@ -820,7 +820,8 @@ class LinkSweep(LendTest):
         locks.start()
         self.addCleanup(locks.stop)
         registry = proton.read_registry(self.layout)
-        registry.update(account='lab@example.invalid', lastCheck={'folderName': 'putgd-lab-d69-check'})
+        # Even a profile that selected `put.gd` never makes it a lab folder.
+        registry.update(account='lab@example.invalid', lastCheck={'folderName': 'put.gd'})
         proton.write_registry(self.layout, registry)
 
     def sweep(self, fake, **options):
@@ -832,7 +833,7 @@ class LinkSweep(LendTest):
 
     def test_only_old_links_in_lab_folders_are_revoked_and_none_is_kept_as_a_link(self):
         links = [self.link(0, 'put.gd'),                                             # Patrick's own folder
-                 self.link(1, 'putgd-lab-d69-check', url='https://drive.proton.me/urls/SYNTHETIC#key'),
+                 self.link(1, 'putgd-lab-d69-check-2026-10-23T213912Z', url='https://drive.proton.me/urls/SYNTHETIC#key'),
                  self.link(2, 'putgd-tier1-' + 'a' * 32),
                  self.link(3, 'putgd-lab-m74-20261029T101500Z', created=self.YOUNG),  # maybe a running lab's
                  self.link(4, 'putgd-tier1-' + 'b' * 32, top=False),                  # not directly in My files
@@ -844,10 +845,9 @@ class LinkSweep(LendTest):
         self.assertEqual([(link['name'], link['revoke']) for link in record['links']],
                          [('file1.png', 'revoked'), ('file2.png', 'revoked'), ('file3.png', 'kept')])
         self.assertEqual((record['revoked'], record['outsideLabFolders'], record['failed']), (2, 3, 0))
-        self.assertIn('putgd-lab-d69-check', record['labFolders']['recorded'])
+        self.assertEqual(record['labFolders'], list(proton.LAB_FOLDERS))
         text = self.layout.registry.read_text()
         self.assertNotIn('https://', text)
-        self.assertNotIn('put.gd"', text)
         self.assertEqual(list(proton.ACCOUNT_LOCKS.iterdir()), [])
         self.assertEqual(sorted(path.name for path in self.tree.iterdir()), ['account.ts', 'node_modules'])
         self.assertEqual(self.lock().status()['state'], 'free')
@@ -856,18 +856,29 @@ class LinkSweep(LendTest):
             self.sweep(Sweep(self, links), older_than=1)
 
     def test_another_account_revokes_nothing_and_an_incomplete_list_is_not_a_clean_sweep(self):
-        other = Sweep(self, [self.link(0, 'putgd-lab-d69-check')], account=False)
+        other = Sweep(self, [self.link(0, 'putgd-lab-d69-check-2026-10-23T213912Z')], account=False)
         with self.assertRaises(proton.LabFailure):
             self.sweep(other)
         self.assertFalse([request for request in other.requests if request and 'revoke' in request])
+        self.assertTrue(proton.sweep_due(proton.read_registry(self.layout), self.clock))
         # What could be read is still swept, but a list with unreadable items never counts as clean.
         with self.assertRaises(proton.LabFailure):
-            self.sweep(Sweep(self, [self.link(0, 'putgd-lab-d69-check')], complete=False))
+            self.sweep(Sweep(self, [self.link(0, 'putgd-lab-d69-check-2026-10-23T213912Z')], complete=False))
         self.assertTrue(proton.sweep_due(proton.read_registry(self.layout), self.clock))
-        listed = Sweep(self, [self.link(0, 'putgd-lab-d69-check')])
+        listed = Sweep(self, [self.link(0, 'putgd-lab-d69-check-2026-10-23T213912Z')])
         self.sweep(listed, revoke=False)
         self.assertFalse([request for request in listed.requests if request and 'revoke' in request])
         self.assertTrue(proton.sweep_due(proton.read_registry(self.layout), self.clock))
+
+    def test_a_sweep_process_that_does_not_exit_keeps_the_lock_held_and_blocked(self):
+        hung = Sweep(self, [])
+        hung.wait = mock.Mock(side_effect=subprocess.TimeoutExpired('bun', proton.SWEEP_SECONDS))
+        with self.assertRaises(proton.SweepLeftRunning):
+            self.sweep(hung)
+        state = self.lock().status()
+        self.assertEqual(state['lock']['session'], 'local_sweeper')
+        self.assertIn(proton.SWEEP_RUNNING, state['blocked'])
+        self.assertEqual(len(list(proton.ACCOUNT_LOCKS.glob('*.lock'))), 1)  # still naming that process
 
 
 class CommandLine(LendTest):

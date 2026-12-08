@@ -47,13 +47,14 @@ let root;
 try { root = await ctx.sdk.getMyFilesRootFolder(); }
 catch { answer({ ok: false, error: 'account_unavailable' }); process.exit(1); }
 const accountMatches = !!request.account && root.ownedBy?.email === request.account;
-const folders = new Map<string, { name: string; top: boolean }>();
+const folders = new Map<string, { name: string; top: boolean; read: boolean }>();
 async function folder(uid: string | undefined) {
-    if (!uid) return { name: '', top: false };
+    if (!uid) return { name: '', top: false, read: true };
     if (!folders.has(uid)) {
         const [read] = await Promise.allSettled([ctx.sdk.getNode(uid)]);
         const node = read.status === 'fulfilled' ? read.value : undefined;
-        folders.set(uid, { name: node?.name.ok ? node.name.value : '(unreadable)', top: node?.parentUid === root.uid });
+        folders.set(uid, { name: node?.name.ok ? node.name.value : '(unreadable)', top: node?.parentUid === root.uid,
+            read: !!node?.name.ok });
     }
     return folders.get(uid)!;
 }
@@ -72,6 +73,7 @@ for (const uid of uids) {
     const access = sharing.value?.urlAccess, node = read.value;
     if (!access) continue;
     const parent = await folder(node.parentUid);
+    if (!parent.read) unreadable++;  // a link whose folder can't be told is never a complete sweep's
     links.push({ index: linked.length, name: node.name.ok ? node.name.value : '(unreadable)', folder: parent.name,
         topFolder: parent.top, created: new Date(access.creationTime).toISOString() });
     linked.push(uid);

@@ -201,7 +201,7 @@ def holding(lock, session, owner, purpose, minutes=LOCK_MINUTES, heartbeat=True,
         stop.set()
         if progress['outstanding']:
             with contextlib.suppress(desktop_lock.LockError):
-                lock.heartbeat(session, blocked=(OUTSTANDING + ': ' +
+                lock.heartbeat(session, blocked=((progress.get('reason') or OUTSTANDING) + ': ' +
                                                  (str(error) or type(error).__name__))[:300])
             raise
         if acquired:
@@ -595,7 +595,7 @@ def check(layout, session, owner, new_folder=False, clock=desktop_lock.now_utc, 
         outcome['warning'] = warning
     account = {}
     try:
-        with holding(proton_lock(layout, host, clock), session, owner, purpose, heartbeat=heartbeat):
+        with holding(proton_lock(layout, host, clock), session, owner, purpose, heartbeat=heartbeat) as progress:
             with headless(layout, registry, keychain=True) as resident:
                 account = setup_or_fail(resident, 'inspectAccount', {})
                 changes = {'accountRootUid': account['accountRootUid']} if account.get('accountRootUid') else {}
@@ -614,9 +614,12 @@ def check(layout, session, owner, new_folder=False, clock=desktop_lock.now_utc, 
             # check's warning, not its failure: the session itself works.
             if sweep_due(registry, clock):
                 try:
-                    swept = sweep(layout, registry, helper_tree(registry['linkSweep']['runtime']), owner, clock=clock)
+                    swept = guarded_sweep(progress, layout, registry, helper_tree(registry['linkSweep']['runtime']),
+                                          owner, clock=clock)
                     outcome['linkSweep'] = {'labLinks': len(swept['links']), 'revoked': swept['revoked'],
                                             'outsideLabFolders': swept['outsideLabFolders']}
+                except SweepLeftRunning:
+                    raise  # the lock stays held and blocked until that process exits
                 except LabFailure as failure:
                     outcome['linkSweep'] = {'failed': str(failure)[:300]}
         outcome.update(passed=True, state='ok')
@@ -655,9 +658,9 @@ def keepalive(layout, clock=desktop_lock.now_utc):
 # sweep never revokes a younger link, whatever --older-than says.
 LINK_AGE_HOURS = 12
 # Only lab folders are swept: the account is also Patrick's own put.gd destination (its `put.gd`
-# folder), whose links may be shared on purpose. A lab folder sits directly in My files and is the
-# one this builder's registry records, or is named the way the lab's tools name the folders they
-# make: `check --new-folder`, proton_lend_smoke.py and the surface driver's Live Proton cell.
+# folder), whose links may be shared on purpose. A lab folder sits directly in My files and is named
+# the way the lab's tools name the folders they make: `check --new-folder`, proton_lend_smoke.py and
+# the surface driver's Live Proton cell. (Every builder's lab profile folder is a check folder.)
 LAB_FOLDERS = (r'putgd-lab-[a-z0-9-]+-check-\d{4}-\d\d-\d\dT\d{6}Z',  # proton_lab.py check --new-folder
                r'putgd-lab-[a-z0-9.-]+-\d{8}T\d{6}Z',                  # proton_lend_smoke.py
                r'putgd-tier1-[0-9a-f]{32}')                              # surface_driver live_outcomes
@@ -684,27 +687,59 @@ def helper_tree(path):
     return tree
 
 
-def lab_folders(registry):
-    """The folders a sweep may revoke links in: this builder's recorded lab folder, and the name forms
-    of LAB_FOLDERS. Shown in the sweep's record."""
-    recorded = (registry.get('lastCheck') or {}).get('folderName')
-    return {'recorded': [recorded] if recorded else [], 'patterns': list(LAB_FOLDERS)}
-
-
-def lab_link(link, folders):
-    """Whether LINK's file is in a lab folder that sits directly in My files."""
+def lab_link(link):
+    """Whether LINK's file is in a lab folder (LAB_FOLDERS) that sits directly in My files. Only the
+    names the lab's tools give: never a folder a profile merely selects, such as `put.gd`."""
     folder = link.get('folder') or ''
-    return link.get('topFolder') is True and (folder in folders['recorded'] or
-                                              any(re.fullmatch(pattern, folder) for pattern in folders['patterns']))
+    return link.get('topFolder') is True and any(re.fullmatch(pattern, folder) for pattern in LAB_FOLDERS)
 
 
-def stale_lab_link(link, folders, cutoff):
+def stale_lab_link(link, cutoff):
     """Whether the sweep revokes LINK: in a lab folder, and made at or before CUTOFF (exact time)."""
     try:
         created = datetime.datetime.fromisoformat(str(link.get('created')).replace('Z', '+00:00'))
     except ValueError:
         return False
-    return lab_link(link, folders) and created.tzinfo is not None and created <= cutoff
+    return lab_link(link) and created.tzinfo is not None and created <= cutoff
+
+
+class SweepLeftRunning(LabFailure):
+    """The sweep's Bun process outlived its time and may still be using the session."""
+
+
+SWEEP_RUNNING = 'link sweep still running, wait for its PID to exit'
+
+
+def guarded_sweep(progress, *args, **options):
+    """sweep(), keeping the Proton lock held and blocked (not released) while a sweep process the call
+    had to leave running may still refresh the session: a lend then would export a stale copy."""
+    progress.update(outstanding=True, reason=SWEEP_RUNNING)
+    try:
+        record = sweep(*args, **options)
+    except SweepLeftRunning:
+        raise
+    except BaseException:
+        progress.update(outstanding=False, reason=None)
+        raise
+    progress.update(outstanding=False, reason=None)
+    return record
+
+
+def lend_processes():
+    """This user's proton_lab.py lend or recover processes: while one runs, its session may be lent."""
+    found = []
+    for entry in Path('/proc').iterdir():
+        if not entry.name.isdigit() or int(entry.name) == os.getpid():
+            continue
+        try:
+            if entry.stat().st_uid != os.getuid():
+                continue
+            argv = (entry / 'cmdline').read_bytes().decode(errors='replace').split('\0')
+        except OSError:
+            continue
+        if any(Path(word).name == 'proton_lab.py' for word in argv) and ({'lend', 'recover'} & set(argv)):
+            found.append(int(entry.name))
+    return found
 
 
 class Sweeper:
@@ -776,8 +811,8 @@ class Sweeper:
                 self.process.wait(timeout=SWEEP_SECONDS)
             except subprocess.TimeoutExpired:
                 # Left running and still holding the account lock: ending it mid-refresh could lose the session.
-                raise LabFailure(f'The link sweep did not finish in {SWEEP_SECONDS} s; its PID '
-                                 f'{self.process.pid} still holds the account lock') from None
+                raise SweepLeftRunning(f'The link sweep did not finish in {SWEEP_SECONDS} s; its PID '
+                                       f'{self.process.pid} still holds the account lock') from None
         os.close(self.descriptor)
         self.lock.unlink(missing_ok=True)
         if self.work is not None:
@@ -798,11 +833,12 @@ def sweep_links(layout, session, owner, runtime=None, older_than=LINK_AGE_HOURS,
     if lab_app_processes(layout):
         raise LabFailure('The lab profile is open on the desktop; close it (close) before a sweep')
     lock = proton_lock(layout, registry['host'], clock)
-    if OUTSTANDING in (lock.status().get('blocked') or ''):
-        # A guest holds the current session: this builder's copy is stale until recover.
-        raise LabFailure('A lent copy of the session is outstanding; run proton_lab.py recover first')
-    with holding(lock, session, owner, 'proton_lab.py sweep-links', heartbeat=heartbeat):
-        return sweep(layout, registry, tree, owner, older_than, revoke, clock, start)
+    if OUTSTANDING in (lock.status().get('blocked') or '') or lend_processes():
+        # A guest may hold the current session: this builder's copy is stale until it comes back.
+        raise LabFailure('The session is lent (a lend or recover is running, or a lent copy is outstanding); '
+                         'sweep after it is back')
+    with holding(lock, session, owner, 'proton_lab.py sweep-links', heartbeat=heartbeat) as progress:
+        return guarded_sweep(progress, layout, registry, tree, owner, older_than, revoke, clock, start)
 
 
 def sweep(layout, registry, tree, owner, older_than=LINK_AGE_HOURS, revoke=True, clock=desktop_lock.now_utc,
@@ -812,20 +848,20 @@ def sweep(layout, registry, tree, owner, older_than=LINK_AGE_HOURS, revoke=True,
     if older_than < LINK_AGE_HOURS:
         raise LabFailure(f'A sweep never revokes a link younger than {LINK_AGE_HOURS} hours: it may be a '
                          "running lab's on another builder")
-    folders = lab_folders(registry)
     cutoff = clock() - datetime.timedelta(hours=older_than)
-    record = {'at': now_text(), 'by': owner, 'revoke': revoke, 'olderThanHours': older_than, 'labFolders': folders}
-    chosen = []
+    record = {'at': now_text(), 'by': owner, 'revoke': revoke, 'olderThanHours': older_than, 'labFolders': list(LAB_FOLDERS)}
+    chosen, left_running = [], None
     try:
         with Sweeper(tree, registry['reference'], start) as sweeper:
             listing = sweeper.ask({'reference': registry['reference'], 'account': registry.get('account')})
             links = listing.get('links') or []
             chosen = [link['index'] for link in links if revoke and listing.get('accountMatches')
-                      and stale_lab_link(link, folders, cutoff)]
+                      and stale_lab_link(link, cutoff)]
             outcome = {result['index']: result['revoke']
                        for result in sweeper.ask({'revoke': chosen} if chosen else None).get('results') or []}
     except LabFailure as error:
         listing, links, outcome = {'ok': False, 'error': str(error)[:300]}, [], {}
+        left_running = error if isinstance(error, SweepLeftRunning) else None
     except (OSError, ValueError) as error:  # the process, its pipes or its folder: by kind only
         listing, links, outcome = {'ok': False, 'error': type(error).__name__}, [], {}
     record.update({key: listing.get(key) for key in ('ok', 'error', 'accountMatches', 'complete', 'sharedNodes',
@@ -833,7 +869,7 @@ def sweep(layout, registry, tree, owner, older_than=LINK_AGE_HOURS, revoke=True,
     # Lab links, where each was and what became of it; other folders' links are only counted.
     kept = [dict({key: link.get(key) for key in ('name', 'folder', 'created')},
                  revoke=outcome.get(link['index'], 'kept')) for link in links
-            if lab_link(link, folders)]
+            if lab_link(link)]
     record['links'] = kept
     record['outsideLabFolders'] = len(links) - len(kept)
     record['revoked'] = sum(link['revoke'] == 'revoked' for link in kept)
@@ -843,6 +879,8 @@ def sweep(layout, registry, tree, owner, older_than=LINK_AGE_HOURS, revoke=True,
     registry['linkSweep'] = {'runtime': str(tree)}
     registry['lastLinkSweep'] = record
     write_registry(layout, registry)
+    if left_running:
+        raise left_running  # as itself: the caller keeps the Proton lock held and blocked
     if not listing.get('ok'):
         raise LabFailure(f'The link sweep failed: {listing.get("error")}')
     if revoke and not listing.get('accountMatches'):
@@ -863,7 +901,8 @@ def sweep_due(registry, clock=desktop_lock.now_utc):
     except ValueError:
         return True
     # A list-only sweep revoked nothing, so it doesn't count.
-    return not (last.get('ok') and last.get('complete') and last.get('revoke') and not last.get('failed')) or \
+    return not (last.get('ok') and last.get('accountMatches') and last.get('complete') and last.get('revoke')
+                and not last.get('failed')) or \
         age > datetime.timedelta(hours=SWEEP_EVERY_HOURS)
 
 
