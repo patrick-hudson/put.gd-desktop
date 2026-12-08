@@ -387,7 +387,7 @@ private slots:
   const auto gone=files("gone.txt");
   wait([&](JsonReply reply){operations_->uploadFiles({gone},"test","system",std::move(reply));},&error);
   QVERIFY(isRuleRefusal(error));QVERIFY(!otherUploadsFixes(error.details));
-  QVERIFY2(!error.message.startsWith("Upload didn't start"),qPrintable(error.message));QVERIFY(error.message.contains("gone.txt"));
+  QCOMPARE(error.message,QString("gone.txt was moved or deleted. Select it again from where it is now."));
   auto recorded=finished(error.details["operationId"].toString());
   QCOMPARE(recorded["state"].toString(),QString("failed"));QVERIFY(refusedByRule(recorded));
   QCOMPARE(recorded["action"].toString(),QString("files"));QCOMPARE(recorded["error"].toObject().value("details").toObject().value("selected").toObject().value("count").toInt(),1);

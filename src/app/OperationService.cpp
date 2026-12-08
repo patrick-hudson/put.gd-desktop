@@ -66,6 +66,13 @@ Error inputRefusal(Error e){
  if(!e||isRuleRefusal(e)||!codes.contains(e.code))return e;
  if(e.code=="files_rejected")for(const auto& value:e.details.value("files").toArray())if(value.toObject().value("code").toString()=="source_unavailable")return e;
  for(const auto lead:{QLatin1String("Upload didn't start.\n"),QLatin1String("Upload didn't start. ")})if(e.message.startsWith(lead)){e.message=e.message.mid(lead.size());break;}
+ // Selected files that are gone: what happened and what to do, not a bare "no longer exists".
+ if(const auto files=e.details.value("files").toArray();e.code=="files_rejected"&&!files.isEmpty()){
+  QStringList names;bool missing=true;
+  for(const auto& value:files){const auto file=value.toObject();missing&=file.value("code").toString()=="source_missing";if(names.size()<3)names.append(file.value("path").toString().section('/',-1).left(120));}
+  if(missing)e.message=files.size()==1?QStringLiteral("%1 was moved or deleted. Select it again from where it is now.").arg(names.first())
+   :QStringLiteral("%1 files were moved or deleted (%2). Select them again from where they are now.").arg(files.size()).arg(files.size()>3?names.join(QStringLiteral(", "))+QStringLiteral(" and more"):names.join(QStringLiteral(", ")));
+ }
  if(!e.details.contains("cause"))e.details.insert("cause",e.message);
  return ruleRefusal(e);
 }
