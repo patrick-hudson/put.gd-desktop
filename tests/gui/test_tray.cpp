@@ -370,6 +370,13 @@ private slots:
   const auto notice=TrayController::requestNotice({first,second},[](const QString& id){return id;});
   QCOMPARE(notice.title,QString("4 of 5 files uploaded"));
   QCOMPARE(notice.message,QString("3 files uploaded to Imgur and 1 to Files. big.mov is 3.1 GB and Files accepts files up to 2 GB, so it wasn't sent. 4 links copied to clipboard."));
+  // One part refused by a rule beside a file left out for its size: the count is still of everything named (Sol S12).
+  {auto own=first;own["items"]=QJsonArray{item("https://a")};own["copy"]=QJsonObject{{"links",1},{"copied",1}};
+   own["request"]=QJsonObject{{"label","Imgur"},{"skipped",request["skipped"]},{"selected",3},{"leftOut",request["leftOut"]},{"files",1}};
+   QJsonObject refused{{"id","b"},{"state","failed"},{"items",QJsonArray{}},{"request",QJsonObject{{"label","Files"},{"files",1}}},
+    {"error",QJsonObject{{"code","destination_type_unsupported"},{"message","Neither Imgur nor Files accepts .exe files."},{"details",QJsonObject{{"ruleRefusal",true}}}}}};
+   const auto mixed=TrayController::requestNotice({own,refused},[](const QString& id){return id;});
+   QCOMPARE(mixed.title,QString("1 of 3 uploaded"));}
  }
  // #1820: an upload the sensitive text check covered says what it covered, never after a check that couldn't finish.
  void aCoveredUploadSaysWhatWasCovered() {

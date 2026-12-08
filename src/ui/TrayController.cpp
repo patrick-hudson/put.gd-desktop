@@ -667,6 +667,7 @@ TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObj
   if(!leftOut.isEmpty())body.append(leftOut["leftOut"].toString());
   notice.title=completionTitle(merged);
  } else {
+  // #2428: what the request named, files left out for their size included.
   notice.title=real?QStringLiteral("Finished with errors"):QStringLiteral("%1 of %2 uploaded").arg(uploaded).arg(qMax(leftOut.contains("selected")?leftOut["selected"].toInt():requested,uploaded));
   notice.warning=real;if(!real)notice.diagnosticsOperation.clear();
   // What uploaded, each with what went wrong after it (Sol A15, A22: every problem, not only the first).
