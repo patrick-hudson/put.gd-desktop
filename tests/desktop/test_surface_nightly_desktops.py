@@ -1,6 +1,7 @@
 """Controller policy tests; these do not claim graphical desktop acceptance."""
 import json
 import os
+import re
 from pathlib import Path
 import signal
 import subprocess
@@ -537,13 +538,24 @@ class NightlyTests(unittest.TestCase):
             self.assertEqual(len(value['attempts']), 1)
             self.assertEqual(attempts.count(flow+'-1'), 1)
             self.assertNotIn(flow+'-2', attempts)
-        # Only that exact line is carried; any other log text stays private.
-        log = Path(tempfile.mkdtemp())/'x.log'
-        log.write_text('live destination s3 blocked by secret-safe evidence: a-b; rm -rf /\nsecret=abc\n')
-        self.assertIsNone(nightly.admission_refusal(log))
-        log.write_text('noise\nlive destination proton blocked by secret-safe evidence: catalog-missing, x-y\n')
-        self.assertEqual(nightly.admission_refusal(log),
-                         'live destination proton blocked by secret-safe evidence: catalog-missing, x-y')
+        # Every blocker gate.py can name is known here.
+        gate = (Path(nightly.__file__).parent/'surface_driver/gate.py').read_text()
+        named = set(re.findall(r"(?:append\(|return \[|in \()'([a-z]+(?:-[a-z]+)+)'", gate))
+        named |= set(re.findall(r"'(catalog-[a-z-]+)'", gate))
+        self.assertTrue({'driver-pin-differs-from-build', 'catalog-missing'} <= named)
+        self.assertLessEqual(named, nightly.ADMISSION_BLOCKERS)
+        # Only that line with known blockers is carried; any other log text stays private.
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp)/'x.log'
+            for text in ('live destination s3 blocked by secret-safe evidence: catalog-missing; rm -rf /\n',
+                         'live destination s3 blocked by secret-safe evidence: catalog-missing, some-private-word\n'):
+                log.write_text(text)
+                self.assertIsNone(nightly.admission_refusal(log, 's3'))
+            log.write_text('noise\nlive destination proton blocked by secret-safe evidence: catalog-missing, '
+                           'placement-unproven\n')
+            self.assertIsNone(nightly.admission_refusal(log, 's3'))
+            self.assertEqual(nightly.admission_refusal(log, 'proton'), 'live destination proton blocked by '
+                             'secret-safe evidence: catalog-missing, placement-unproven')
 
     def proton_lend_row(self, lends, provision_state='cleanup_confirmed', provider='ksecretd'):
         """Run a live Proton-only row whose lends play LENDS in turn: 'clean' stops before the test with
