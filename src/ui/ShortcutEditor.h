@@ -55,7 +55,6 @@ public:
 
 protected:
  bool eventFilter(QObject*, QEvent*) override;
- void resizeEvent(QResizeEvent*) override;
 
 private:
  struct Row;
@@ -99,6 +98,7 @@ private:
  void triggerRestore(const QString& action, std::function<void(Error)> done = {}, const QString& forcedTarget = {});
  void refreshAll();
  void updateWidthsAndStacking();
+ void applyStacking(Row* row);
  void announce(const QString& message);
  void updateThemeColors();
  RowPresentation computeRow(const QString& action) const;
