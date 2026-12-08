@@ -104,6 +104,20 @@ HistoryStore::HistoryStore(QString path):root_(QFileInfo(path).absolutePath()) {
  connection_=QUuid::createUuid().toString();db_=QSqlDatabase::addDatabase("QSQLITE",connection_);db_.setDatabaseName(path);db_.setConnectOptions("QSQLITE_BUSY_TIMEOUT=10000");
  if(!db_.open()) {error_=sqlError();return;} QFile::setPermissions(path,QFile::ReadOwner|QFile::WriteOwner);error_=initialize();
 }
+Error HistoryStore::forgetUnsafeKeys() {
+ if(error_)return error_;
+ QSqlQuery q(db_);
+ if(!q.exec("SELECT DISTINCT operations.id FROM operations,json_each(operations.data,'$.items') AS item WHERE json_extract(item.value,'$.encrypt.status')='encrypted' AND coalesce(json_extract(item.value,'$.encrypt.key'),'')<>'' "
+            "AND (lower(coalesce(json_extract(item.value,'$.receipt.directUrl'),'')) NOT LIKE 'https://%' AND coalesce(json_extract(item.value,'$.receipt.directUrl'),'')<>'' "
+            "OR lower(coalesce(json_extract(item.value,'$.encrypt.data.receipt.directUrl'),'')) NOT LIKE 'https://%' AND coalesce(json_extract(item.value,'$.encrypt.data.receipt.directUrl'),'')<>'')"))return sqlError();
+ QStringList ids;while(q.next())ids.append(q.value(0).toString());q.finish();
+ for(const auto& id:ids){
+  Error e;auto op=operation(id,&e);if(e)continue;
+  bool changed=false;for(auto& item:op.items)if(item.encrypted()&&!item.encrypt.value("key").toString().isEmpty()&&item.unsafePageAddress()){item.forgetKey();changed=true;}
+  if(changed)if(auto saved=saveOperation(op);saved)return saved;
+ }
+ return {};
+}
 HistoryStore::~HistoryStore() {db_.close();db_=QSqlDatabase{};QSqlDatabase::removeDatabase(connection_);}
 Error HistoryStore::initialize() {
  // #2436: a forgotten encrypted-link key (Forget key, or a link that wasn't safe to give out) leaves no copy in the
@@ -186,8 +200,11 @@ Error HistoryStore::saveOperation(const Operation& op,const ProviderRegistry* pr
 Error HistoryStore::checkpointOperation(const Operation& op,const QSet<QString>& changedItems,const ProviderRegistry* providers) {
  return persistOperation(op,providers,&changedItems);
 }
-Error HistoryStore::persistOperation(const Operation& given,const ProviderRegistry* providers,const QSet<QString>* changedItems) {
+Error HistoryStore::persistOperation(const Operation& incoming,const ProviderRegistry* providers,const QSet<QString>* changedItems) {
  if(error_) return error_;
+ // #2436: no record pairs an encrypted link's key with an address that isn't safe to give out (its page's or its data
+ // file's): such a key is forgotten before anything is written, whichever writer this is.
+ Operation given=incoming;for(auto& item:given.items)if(item.encrypted()&&!item.encrypt.value("key").toString().isEmpty()&&item.unsafePageAddress())item.forgetKey();
  bool encryptedKeys=false;for(const auto& item:given.items)encryptedKeys|=item.encrypted()&&!item.encrypt.value("key").toString().isEmpty();
  // #2079: reading before writing takes the write lock first, as saveDeletion does.
  if(encryptedKeys?!beginWrite():!db_.transaction()) return sqlError();

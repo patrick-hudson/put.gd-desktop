@@ -267,7 +267,7 @@ void OperationService::recoverJournal() {
   // Earlier destination tests' journals lose their signed links before any test is admitted (#1680).
   scrubDestinationTestJournals(root_+"/destination-tests");
   destinationTestsReady_=true;
-  HistoryStore store(path);e=store.error();if(e)return QJsonObject{};e=store.indexPublications(providers_);if(e)return QJsonObject{};ArtifactStore artifacts(artifactsRoot);artifacts.discardIncomplete();const auto recovered=store.recover(&e);
+  HistoryStore store(path);e=store.error();if(e)return QJsonObject{};e=store.indexPublications(providers_);if(e)return QJsonObject{};e=store.forgetUnsafeKeys();if(e)return QJsonObject{};ArtifactStore artifacts(artifactsRoot);artifacts.discardIncomplete();const auto recovered=store.recover(&e);
   // A recovery that failed partway is retried whole: a later write below must not clear its error (#1576).
   if(e)return QJsonObject{};
   for(auto op:recovered)if(op.items.isEmpty()) {auto batch=artifacts.recover(op.id);if(batch.error) {op.error=batch.error;e=store.saveOperation(op);if(e)break;}else if(!batch.artifacts.isEmpty()) {for(const auto& artifact:std::as_const(batch.artifacts)) {OperationItem item;item.artifact=artifact;item.publicationId=uuid();op.items.append(item);}op.error={"operation_interrupted","Upload was interrupted before it finished. Select Retry upload in History.",{}};e=store.saveOperation(op);if(e)break;}}
@@ -2586,13 +2586,20 @@ Operation OperationService::run(Job job) {
    data["receipt"]=part.receipt.toJson();data["uploadJournal"]=part.uploadJournal;data["error"]=part.error.toJson();encrypt["data"]=data;item.encrypt=encrypt;return commit(item,index);
   };
   const auto settle=[&](const QString& status,const Error& error){item.uploadStatus=status;item.phase=status;item.error=error;keep();return false;};
+  // #2436: a data file whose link isn't safe means its page's wouldn't be either: the key is forgotten at once (no record
+  // pairs it with that address) and the page isn't sent; the item says why.
+  const auto dataLinkSafe=[&]()->bool{
+   if(part.receipt.directUrl.isEmpty()||OperationItem::safePageLink(part.receipt.directUrl))return true;
+   encrypt["key"]=QString();encrypt["keyForgotten"]=true;
+   return settle("failed",{"page_link_insecure",QStringLiteral("The destination answered with a plain http link, so put.gd didn't give out this encrypted link: on plain http anyone on the network path could replace the page. Its key was forgotten, so what was uploaded can't be opened; Delete removes it. Check the destination's link address, then select Test upload and link in %1.").arg(destinationPage(op.settings.profiles.value(op.destination.profileId).value("label").toString().trimmed())),{}});
+  };
   const auto own=[&](const StatResult& stat){return stat.status=="own"&&!stat.receipt.validate()&&stat.receipt.publicationId==part.publicationId&&stat.receipt.destination.toJson()==op.destination.toJson();};
   if(part.uploadStatus=="uploaded")return true;
   ArtifactStore artifacts(root_+"/artifacts");
   if(part.uploadStatus=="unknown") {
    item.phase="reconciling";show(item,index);
    auto stat=storageRequest<StatResult>([&](auto cb){auto request=part.uploadRequest(op.destination,op.requestTimeoutMs);request.cancellation=cancel;provider->reconcile(request,cb);});
-   if(own(stat)){part.receipt=stat.receipt;part.uploadStatus="uploaded";part.uploadJournal={};part.error={};return keep();}
+   if(own(stat)){part.receipt=stat.receipt;part.uploadStatus="uploaded";part.uploadJournal={};part.error={};return dataLinkSafe()&&keep();}
    if(stat.status!="missing")return settle("unknown",stat.error?stat.error:Error{"publication_unknown","Couldn't confirm whether the encrypted link's data file was uploaded. Check the destination before selecting Retry upload.",{}});
    part.uploadStatus="stored";
   }
@@ -2627,13 +2634,13 @@ Operation OperationService::run(Job job) {
   if(uploaded.status=="uploaded") {
    const bool matches=!uploaded.receipt.validate()&&uploaded.receipt.publicationId==part.publicationId&&uploaded.receipt.destination.toJson()==op.destination.toJson();
    if(!matches){part.uploadStatus="unknown";return settle("unknown",{"receipt_invalid","The destination's reply didn't match this upload. Check the destination before retrying.",{}});}
-   part.receipt=uploaded.receipt;part.uploadStatus="uploaded";part.uploadJournal={};part.error={};return keep();
+   part.receipt=uploaded.receipt;part.uploadStatus="uploaded";part.uploadJournal={};part.error={};return dataLinkSafe()&&keep();
   }
   if(uploaded.status=="unknown"){part.uploadStatus="unknown";part.error=uploaded.error;return settle("unknown",uploaded.error);}
   if(uploaded.status=="collision") {
    // Ours from an earlier attempt whose reply was lost, or someone else's.
    auto stat=storageRequest<StatResult>([&](auto cb){auto request=part.uploadRequest(op.destination,op.requestTimeoutMs);request.cancellation=cancel;provider->reconcile(request,cb);});
-   if(own(stat)){part.receipt=stat.receipt;part.uploadStatus="uploaded";part.uploadJournal={};part.error={};return keep();}
+   if(own(stat)){part.receipt=stat.receipt;part.uploadStatus="uploaded";part.uploadJournal={};part.error={};return dataLinkSafe()&&keep();}
    if(stat.status!="foreign"){part.uploadStatus="unknown";return settle("unknown",stat.error?stat.error:Error{"publication_unknown","Couldn't confirm whether the encrypted link's data file was uploaded. Check the destination before selecting Retry upload.",{}});}
    return settle("failed",{"encrypt_name_taken","The encrypted link's random data file name is already taken at the destination, so the upload didn't finish.",{}});
   }

@@ -42,6 +42,12 @@ bool OperationItem::safePageLink(const QString& url) {
  const auto scheme=link.scheme().toLower();
  return scheme==QLatin1String("https")||(scheme==QLatin1String("http")&&QStringList{"localhost","127.0.0.1","::1"}.contains(link.host().toLower()));
 }
+bool OperationItem::unsafePageAddress() const {
+ if(!(encrypted()||isPage()))return false;
+ const auto unsafe=[](const QString& url){return !url.isEmpty()&&!safePageLink(url);};
+ return unsafe(receipt.directUrl)||unsafe(encrypt.value("data").toObject().value("receipt").toObject().value("directUrl").toString());
+}
+void OperationItem::forgetKey() {if(encrypt.isEmpty())return;encrypt["key"]=QString();encrypt["keyForgotten"]=true;}
 bool OperationItem::linkAvailable() const {return uploadStatus=="uploaded"&&!receipt.directUrl.isEmpty()&&(!encrypted()||!encrypt.value("key").toString().isEmpty())&&(!(encrypted()||isPage())||safePageLink(receipt.directUrl))&&!QStringList{"pending","unknown","revoked","private","failed","changed"}.contains(shareStatus)&&!QStringList{"removed","already_missing","changed","hidden_version_retained"}.contains(remoteStatus);}
 bool OperationItem::shareableRemote(const QString& remote) {return remote.isEmpty()||remote=="present"||remote=="not_requested";}
 bool OperationItem::linkFinishable() const {return uploadStatus=="uploaded"&&shareIntent=="create"&&(shareStatus=="unknown"||shareStatus=="private")&&receipt.directUrl.isEmpty()&&shareableRemote(remoteStatus);}

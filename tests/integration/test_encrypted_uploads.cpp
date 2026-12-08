@@ -23,6 +23,8 @@
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QUuid>
+#include <QSqlQuery>
+#include <QSqlDatabase>
 using namespace putgd;using namespace putgd::test;
 namespace {
 // A destination that keeps what it was sent, by name, and serves it under one public folder:
@@ -780,6 +782,8 @@ private slots:
   {auto doc=journal.operation(op.id).toJson();auto items=doc["items"].toArray();auto entry=items[0].toObject();auto receipt=entry["receipt"].toObject();
    receipt["directUrl"]=QStringLiteral("http://files.example.invalid/f/")+entry["candidate"].toString();entry["receipt"]=receipt;items[0]=entry;doc["items"]=items;
    QVERIFY(!journal.saveOperation(Operation::fromJson(doc)));}
+  // Whoever writes it, no record pairs a key with an address that isn't safe: the store forgot it on that write.
+  QVERIFY(journal.operation(op.id).items.first().encrypt["key"].toString().isEmpty());
   shown=detail();
   QVERIFY(shown["link"].toString().isEmpty());QVERIFY(!shown["linkAvailable"].toBool());
   QVERIFY2(!QJsonDocument(shown).toJson(QJsonDocument::Compact).contains(key.toUtf8()),"no key in History's reply");
@@ -787,6 +791,31 @@ private slots:
   QJsonObject prepared;Error prepareError;bool done=false;history.prepareDelete({item.artifact.id},[&](Error e,QJsonObject d){prepareError=e;prepared=d;done=true;});PUTGD_TRY_VERIFY(done);
   QVERIFY2(!prepareError,qPrintable(prepareError.code+": "+prepareError.message));QCOMPARE(prepared["targets"].toArray().size(),qsizetype(1));
   QVERIFY(!QJsonDocument(prepared).toJson(QJsonDocument::Compact).contains(key.toUtf8()));
+ }
+ // A record an older put.gd left pairing a key with a plain http address (written here behind the store's back) has
+ // its key forgotten when the resident starts.
+ void unsafeKeysLeftByAnOlderWriterAreForgottenAtStartup(){
+  Fixture f({{"mode","on"}});PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto op=f.upload("a secret","secret.txt");const auto key=op.items.first().encrypt["key"].toString();QVERIFY(!key.isEmpty());
+  f.operations.reset();
+  {auto db=QSqlDatabase::addDatabase("QSQLITE","raw-2436");db.setDatabaseName(f.dir.filePath("data/history.sqlite"));QVERIFY(db.open());
+   QSqlQuery raw(db);QVERIFY(raw.exec(QStringLiteral("UPDATE operations SET data=json_set(data,'$.items[0].receipt.directUrl','http://files.example.invalid/f/x.html') WHERE id='%1'").arg(op.id)));
+   raw.finish();db.close();}
+  QSqlDatabase::removeDatabase("raw-2436");
+  {HistoryStore before(f.dir.filePath("data/history.sqlite"));QCOMPARE(before.operation(op.id).items.first().encrypt["key"].toString(),key);}
+  f.operations=std::make_unique<OperationService>(f.dir.filePath("data"),*f.settings,f.registry,f.source);PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto after=HistoryStore(f.operations->databasePath()).operation(op.id).items.first();
+  QVERIFY(after.encrypt["key"].toString().isEmpty());QVERIFY(after.encrypt["keyForgotten"].toBool());QVERIFY(!after.linkAvailable());
+ }
+ // A split upload whose data file comes back on plain http: its key is forgotten before anything records that address,
+ // and its page isn't sent. Nothing on disk holds a key.
+ void splitUploadWithAnUnsafeDataLinkSendsNoPage(){
+  Fixture f({{"mode","on"}});f.operations->setEncryptLimitsForTesting(64,1LL<<30);f.provider->linkBase=QStringLiteral("http://files.example.invalid/f/");PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto op=f.upload(pattern(200),"clip.webm");const auto item=op.items.first();
+  QCOMPARE(item.encrypt["form"].toString(),QString("split"));QCOMPARE(f.provider->count(),1);
+  QCOMPARE(item.error.code,QString("page_link_insecure"));QVERIFY(item.encrypt["key"].toString().isEmpty());QVERIFY(!item.linkAvailable());
+  const QRegularExpression anyKey(QStringLiteral("v1\\.[A-Za-z0-9_-]{43}"));
+  for(QDirIterator it(f.dir.path(),QDir::Files|QDir::Hidden,QDirIterator::Subdirectories);it.hasNext();){QFile file(it.next());if(file.open(QIODevice::ReadOnly))QVERIFY2(!anyKey.match(QString::fromLatin1(file.readAll())).hasMatch(),qPrintable(it.filePath()));}
  }
  // A Retry that finds an earlier upload landed (reconciled as its own) applies the same rule as a fresh upload.
  void reconciledUploadOnPlainHttpGivesNoLink(){
