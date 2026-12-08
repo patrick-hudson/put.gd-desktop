@@ -5002,9 +5002,11 @@ constexpr int kStaticTail = 8;
 // more: not the pane's plain row in seven of eight of the run's pixels. (A
 // rule under a heading is a row or two; a line of text has no solid row.)
 constexpr int kStaticGroundRows = 3;
-// A cell has a look of its own, to be told from another by, when its pixels'
-// brightness (R + 2G + B) departs from the cell's mean by this much in sum.
+// A patch of a cell has changed its look when, row for row, its pixels'
+// brightness (R + 2G + B) less the patch's mean differs from before by this
+// much in sum. The patch is the cell's row and this many rows above and below.
 constexpr int kStaticLook = 48;
+constexpr int kStaticPatch = 2;
 // R + 2G + B of a pixel.
 int brightnessOf(uint32_t v) {
   return int(v & 0xFF) + 2 * int((v >> 8) & 0xFF) + int((v >> 16) & 0xFF);
@@ -5092,9 +5094,10 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
         // not cover it then). Either exactly, with an edge that came along:
         // the rows of the cell right above and below show what lay above and
         // below there too, and one of them is not this row. Or by its look
-        // (text that moved is drawn again with other antialiasing): about as
-        // bright as the cell a step away, and patterned like it, much more
-        // than like what this place showed before. Something that comes and
+        // (text that moved is drawn again with other antialiasing): a patch
+        // of the cell five rows high is about as bright as the patch a step
+        // away, and patterned like it, much more than like what this place
+        // showed before. Something that comes and
         // goes over a pane (a browser's status line fading in, a tooltip, its
         // text changing) is for a frame about as bright as what was a step
         // away, and a plain patch of it looks like the plain patch under it;
@@ -5136,25 +5139,50 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
           colArrived_[size_t(c)] = 1;
           continue;
         }
-        // By its look: each pixel's brightness less the cell's mean, in this
-        // row now, in the row a step away before, and in this row before.
-        const int w = cx1 - cx0;
-        const uint8_t* src = &staticPx_[size_t(ys) * W * 4];
+        // By its look: over a patch of the cell five rows high around this
+        // row, each pixel's brightness less the patch's mean, now, a step
+        // away before, and in the same place before. (One row of text is
+        // matched by some row of any other text; five rows are not.) Rows
+        // outside a frame or under the excluded rectangle leave nothing to go by.
+        const int w = cx1 - cx0, reach = kStaticPatch, n = (2 * reach + 1) * w;
+        bool whole = y - reach >= 0 && y + reach < H && ys - reach >= 0 && ys + reach < H;
+        for (int dy = -reach; whole && dy <= reach; ++dy) {
+          const size_t here = size_t(std::min((y + dy) / BR, blockRowCount_ - 1)) * C + size_t(c);
+          const size_t from = size_t(std::min((ys + dy) / BR, blockRowCount_ - 1)) * C + size_t(c);
+          whole = !excl_[here] && !exclWas_[here] && !exclWas_[from];
+        }
+        if (!whole) continue;
+        const auto level = [&](const uint8_t* line, int x) { return static_cast<long long>(brightnessOf(px(line + size_t(x) * 4))); };
         long long sumNow = 0, sumSrc = 0, sumWas = 0;
-        for (int x = cx0; x < cx1; ++x) {
-          sumNow += brightnessOf(px(row + size_t(x) * 4));
-          sumSrc += brightnessOf(px(src + size_t(x) * 4));
-          sumWas += brightnessOf(px(was + size_t(x) * 4));
+        for (int dy = -reach; dy <= reach; ++dy) {
+          const uint8_t* now = f.row(y + dy);
+          const uint8_t* src = &staticPx_[size_t(ys + dy) * W * 4];
+          const uint8_t* same = &staticPx_[size_t(y + dy) * W * 4];
+          for (int x = cx0; x < cx1; ++x) {
+            sumNow += level(now, x);
+            sumSrc += level(src, x);
+            sumWas += level(same, x);
+          }
         }
         // About as bright: within a quarter of the cells' tolerance (in sixteenths per pixel).
-        if (std::llabs(sumNow - sumSrc) * 16 > static_cast<long long>(opts_.cellTolerance / 4) * w) continue;
-        long long likeSrc = 0, likeWas = 0;  // times w
-        for (int x = cx0; x < cx1; ++x) {
-          const long long now = static_cast<long long>(brightnessOf(px(row + size_t(x) * 4))) * w - sumNow;
-          likeSrc += std::llabs(now - (static_cast<long long>(brightnessOf(px(src + size_t(x) * 4))) * w - sumSrc));
-          likeWas += std::llabs(now - (static_cast<long long>(brightnessOf(px(was + size_t(x) * 4))) * w - sumWas));
+        if (std::llabs(sumNow - sumSrc) * 16 > static_cast<long long>(opts_.cellTolerance / 4) * n) continue;
+        long long likeSrc = 0, likeWas = 0, own = 0;  // times n
+        for (int dy = -reach; dy <= reach; ++dy) {
+          const uint8_t* now = f.row(y + dy);
+          const uint8_t* src = &staticPx_[size_t(ys + dy) * W * 4];
+          const uint8_t* same = &staticPx_[size_t(y + dy) * W * 4];
+          for (int x = cx0; x < cx1; ++x) {
+            const long long v = level(now, x) * n - sumNow;
+            likeSrc += std::llabs(v - (level(src, x) * n - sumSrc));
+            likeWas += std::llabs(v - (level(same, x) * n - sumWas));
+            own += std::llabs(v);
+          }
         }
-        if (likeWas >= static_cast<long long>(kStaticLook) * w && 2 * likeSrc <= likeWas) colArrived_[size_t(c)] = 1;
+        // The place's pattern changed for real, towards the pattern a step
+        // away: twice as close to that as to what was here, and within a
+        // third of the patch's own contrast.
+        if (likeWas >= static_cast<long long>(kStaticLook) * (2 * reach + 1) * n && 2 * likeSrc <= likeWas && 3 * likeSrc <= own)
+          colArrived_[size_t(c)] = 1;
       }
     }
   }
