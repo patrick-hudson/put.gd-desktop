@@ -6057,30 +6057,45 @@ TrackTotals ScrollTracker::finish() {
   for (size_t i = 0; i < parts.size(); ++i) groupTop[size_t(find(int(i)))] = std::min(groupTop[size_t(find(int(i)))], parts[i].r0);
   std::vector<uint8_t> topAnchored(parts.size());
   for (size_t i = 0; i < parts.size(); ++i) topAnchored[i] = groupTop[size_t(find(int(i)))] * BR * 2 < height_;
-  // A pinned thing is in the image as a rectangle: its group's bounding
-  // box of blocks, so that the ragged edge of a side bar's list (an item's
-  // text a block longer than the mask) comes with it. Inside the screen that
-  // shows it once, the rest of the box is what that screen showed there.
+  // A pinned thing is in the image as its parts' boxes of blocks, so that the
+  // ragged edge of a side bar's list (an item's text a block longer than the
+  // mask) comes with it, and the flat rows between two of its parts one above
+  // the other, in the columns both span (a side bar's list with flat rows
+  // between its items). Inside the screen that shows it once, the rest of
+  // those boxes is what that screen showed there. Not the group's bounding
+  // box: a group shaped like an L (a topic bar joined to the top of a side
+  // bar, the side bar's foot far below) would take in all the page beside
+  // the side bar, and the first screen's bar under the page with it (#2458).
   std::vector<int> boxOf(size_t(R) * C, -1);
   {
-    std::vector<Part> box(parts.size());
-    for (size_t i = 0; i < parts.size(); ++i) {
-      Part& b = box[size_t(find(int(i)))];
-      b.r0 = std::min(b.r0, parts[i].r0);
-      b.r1 = std::max(b.r1, parts[i].r1);
-      b.c0 = std::min(b.c0, parts[i].c0);
-      b.c1 = std::max(b.c1, parts[i].c1);
-    }
     for (size_t i = 0; i < parts.size(); ++i)
       for (int r = parts[i].r0; r <= parts[i].r1; ++r)
         for (int c = parts[i].c0; c <= parts[i].c1; ++c)
           if (label[size_t(r) * C + c] == int(i)) boxOf[size_t(r) * C + c] = find(int(i));
     // Widened by a block, as the mask is: the last item's descenders.
-    for (size_t g = 0; g < box.size(); ++g)
-      if (find(int(g)) == int(g))
-        for (int r = std::max(0, box[g].r0 - 1); r <= std::min(R - 1, box[g].r1 + 1); ++r)
-          for (int c = std::max(0, box[g].c0 - 1); c <= std::min(C - 1, box[g].c1 + 1); ++c)
-            if (boxOf[size_t(r) * C + c] < 0) boxOf[size_t(r) * C + c] = int(g);
+    const auto box = [&](int r0, int r1, int c0, int c1, int g) {
+      for (int r = std::max(0, r0 - 1); r <= std::min(R - 1, r1 + 1); ++r)
+        for (int c = std::max(0, c0 - 1); c <= std::min(C - 1, c1 + 1); ++c)
+          if (boxOf[size_t(r) * C + c] < 0) boxOf[size_t(r) * C + c] = g;
+    };
+    std::vector<std::vector<size_t>> members(parts.size());
+    for (size_t i = 0; i < parts.size(); ++i) members[size_t(find(int(i)))].push_back(i);
+    for (size_t g = 0; g < members.size(); ++g) {
+      std::vector<size_t>& m = members[g];
+      std::sort(m.begin(), m.end(), [&](size_t a, size_t b) { return parts[a].r0 < parts[b].r0; });
+      // The part that reaches lowest so far, and the next one that starts under it.
+      size_t low = 0;
+      for (size_t k = 0; k < m.size(); ++k) {
+        const Part& part = parts[m[k]];
+        box(part.r0, part.r1, part.c0, part.c1, int(g));
+        if (k > 0) {
+          const Part& above = parts[m[low]];
+          const int c0 = std::max(above.c0, part.c0), c1 = std::min(above.c1, part.c1);
+          if (part.r0 > above.r1 + 1 && c0 <= c1) box(above.r1 + 1, part.r0 - 1, c0, c1, int(g));
+        }
+        if (k == 0 || part.r1 > parts[m[low]].r1) low = k;
+      }
+    }
   }
   // Where the first or the last screen shows each pinned thing (#1538): a
   // column that sticks lies lower on the first screen than where it stuck
