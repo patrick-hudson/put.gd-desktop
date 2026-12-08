@@ -223,6 +223,9 @@ private:
     Sent send(Session& session, const QString& path, qint64 bytes, bool visible, QJsonObject& out, Error& error, bool& uncertain) {
         stdio.progress("uploading", 0, bytes);
         if (!onUploadPage(session, error)) return Sent::Failed;
+        // Lab only: Imgur's check can't be asked for on demand, so acceptance runs force the headless attempt to
+        // take the visible window's path before anything is handed over. Production never sets this.
+        if (!visible && qEnvironmentVariableIntValue("PUTGD_IMGUR_FORCE_CHALLENGE") == 1) { uncertain = false; return Sent::Challenge; }
         session.reports.clear();
         uncertain = true;
         if (!session.setFile("#file-input", path, error)) return Sent::Failed;
