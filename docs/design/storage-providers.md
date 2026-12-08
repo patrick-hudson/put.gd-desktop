@@ -520,19 +520,32 @@ process per request ([imgur.md](../user/imgur.md)).
   it (`imgur::defaultBrowser`): the first valid, installed application that `[Default
   Applications]` names for `x-scheme-handler/https`, then `http`, reading `mimeapps.list` files
   in XDG order with the desktop's own `<desktop>-mimeapps.list` first. With no valid default,
-  Automatic uses the usual order. A default that is Firefox from Flathub resolves to that
-  Flatpak. It then looks on `PATH` for Chromium, Chrome, Brave, Edge, Vivaldi, then Firefox and
+  Automatic uses the usual order. A default that is a browser from Flathub that put.gd drives
+  resolves to that Flatpak. It then looks on `PATH` for Chromium, Chrome, Brave, Edge, Vivaldi, then Firefox and
   Firefox ESR. When the browser Automatic picked won't start, the worker tries the next one. Every
   browser runs with put.gd's own profile, never the user's. A distribution wrapper script that only execs a Snap (Ubuntu's
   `/usr/bin/firefox` and `/usr/bin/chromium-browser`) is resolved to that Snap
   (`imgur::snapBehindWrapper`), on `PATH` and as a chosen program path alike. A Flatpak export
-  found on `PATH` is skipped. Firefox from Flathub (`org.mozilla.firefox`) comes last: put.gd
-  asks `flatpak info` for its installation and `flatpak info --show-permissions` for network
-  access (BiDi's loopback port is reachable from the sandbox only with it), and starts it with
-  `flatpak run --user`, `--system` or `--installation=<name>`. A chosen `…/exports/bin/<id>`
-  launcher is accepted only for that Firefox. Chromium-family Flatpaks are not supported yet.
+  found on `PATH` is skipped. Flatpaks come last (`imgur::flatpakBrowsers`), in the same order:
+  `org.chromium.Chromium`, `com.google.Chrome`, `com.brave.Browser`, `com.microsoft.Edge`,
+  `com.vivaldi.Vivaldi`, then `org.mozilla.firefox`. For each, put.gd asks `flatpak info` for its
+  installation, `flatpak info --show-permissions` for network access (without it the sandbox
+  reaches neither Imgur nor Firefox's loopback BiDi port) and `flatpak info --show-location` for
+  its exported `<installation>/exports/bin/<id>` launcher, and starts it with `flatpak run
+  --user`, `--system` or `--installation=<name>`. `flatpak run` hands fds 3 and 4 through to a
+  Chromium-family Flatpak, so it uses the same DevTools pipe as a native one and opens no port.
+  A Flatpak is reported (`detectBrowsers`) and saved by its launcher, and a chosen launcher is
+  accepted only for those six.
+- **Ending a browser.** The worker asks the browser to close and waits 1.5 s for it, then sends
+  its process group SIGTERM, waits up to 2 s, and sends SIGKILL. A guardian process that the
+  worker tells when it has done this does the same if the worker dies first. A Flatpak Chromium
+  gets no SIGKILL parent-death signal: its first process is bwrap, and a hard kill there would
+  leave the sandbox its zygote got from the Flatpak portal running. When the worker dies, the
+  pipe closes and the browser closes itself. A tab the worker opens (Vivaldi starts with no page)
+  is sent to about:blank before anything else, because Vivaldi answers nothing on it until it
+  navigates.
 - **Folders.** A Snap's profile and staged files live under `~/snap/<snap>/common/putgd/`, a
-  Flatpak Firefox's under `~/.var/app/org.mozilla.firefox/putgd/`, and any other browser's
+  a Flatpak's under `~/.var/app/<id>/putgd/`, and any other browser's
   signed-in profile under `<data home>/putgd/imgur/<profile id>/<browser kind>`, each 0700. A
   `putgd` folder that is a link is refused. Sign out (`signOut`) deletes every sign-in folder for
   the destination, whichever browser made it and whether or not it is still installed, and never
