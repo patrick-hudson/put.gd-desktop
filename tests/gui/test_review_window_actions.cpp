@@ -2174,6 +2174,23 @@ private slots:
         QCOMPARE(uploads.size(), 1);
         QCOMPARE(uploads[0][2].toString(), QString("lit"));
         QVERIFY(window.findChild<QPushButton*>("reviewEncrypt")->isChecked());
+        // Where Encrypt isn't available for the recording's own destination, an agent's encrypted upload to another one
+        // that was refused can't be judged by the window: the resident's message says it, and no unencrypted
+        // alternative is offered.
+        auto unavailable = o;
+        unavailable.encrypt = QJsonObject{{"available", false}, {"on", false}, {"reason", "Small can't encrypt."}};
+        ReviewWindow plain(unavailable, config());
+        QSignalSpy plainUploads(&plain, &ReviewWindow::uploadRequested);
+        plain.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&plain));
+        plain.setEdit(edit);
+        plain.reopen(QStringLiteral("This file is too large for Roomy encrypted. You can upload it to Big instead."), false, QJsonObject{{"bytes", double(10 * mib)}, {"revision", 1}, {"config", config().toJson()}, {"encrypt", true}});
+        QVERIFY(!plain.findChild<QPushButton*>("reviewEncrypt")->isChecked());
+        state = plain.inspect()["upload"].toObject();
+        QVERIFY2(state["warning"].isNull(), qPrintable(state["warning"].toString()));
+        QVERIFY(state["action"].isNull());
+        QVERIFY2(plain.inspect()["status"].toString().contains("too large for Roomy encrypted"), qPrintable(plain.inspect()["status"].toString()));
+        QCOMPARE(plainUploads.size(), 0);
     }
     // A clip over its destination's limit is said above Upload before anything exports, with
     // its size and the limit; the switcher offers only destinations that would take it, and

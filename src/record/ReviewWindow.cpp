@@ -2525,6 +2525,14 @@ void ReviewWindow::reopen(const QString& error, bool retry, const QJsonObject& e
         // #2405: the refusal is of the upload as it was requested; an agent's Encrypt choice may differ from the toggle.
         // The toggle shows it from now on, so the warning, the other destinations and the next Upload agree.
         if (encrypt_ && exported.value("encrypt").isBool() && exported.value("encrypt").toBool() != encrypt_->isChecked()) encrypt_->setChecked(exported.value("encrypt").toBool());
+        // Where the toggle can't show it (Encrypt isn't available for this recording's own destination), the window
+        // can't judge the refused upload: the resident's refusal says it, with the destinations that would take it.
+        if (encrypt_ && exported.value("encrypt").isBool() && exported.value("encrypt").toBool() != encrypt_->isChecked()) {
+            exportedSize_ = {};
+            refreshAll();
+            if (!error.isEmpty()) showError(error, retry);
+            return;
+        }
         refreshAll();
         if (const auto* active = activeChoice(); active && uploadProblem(*active)) { uploadWarning_->announce(); return; }
     }
