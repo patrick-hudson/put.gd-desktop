@@ -399,8 +399,8 @@ never show a page, empty when it can. `capabilities` reports it per provider as 
 | **S3 / R2, expiring links** | Yes. The link expires like any presigned link; **Refresh and copy link** keeps an encrypted page's key | as above | as above |
 | **Backblaze B2, public or authorized** | Yes. Authorized links expire as today | as above; an unfinished large file is cancelled as today | Existing B2 delete of the exact version |
 | **Google Cloud Storage, public or V4 signed** | Yes, after a passed check. V4 signed links expire as today; **Refresh and copy link** keeps an encrypted page's key | as above; an unfinished resumable upload is cancelled as today | Existing GCS conditional delete of the exact generation |
-| **WebDAV** | Yes, when the server serves `.html` as `text/html` over https | as above | Existing WebDAV delete, which needs a strong ETag; without one History shows no Delete, only the reason |
-| **SFTP with a Link address** | Yes, when the web server serves `.html` as `text/html` over https | One file written in place. A failed upload whose cleanup the server didn't confirm may leave part of the page at its path; the worker marks the error `details.cleanup` `unconfirmed`, and the page counts as live (`partial`) for its items' warnings | Existing SFTP delete |
+| **WebDAV** | Yes, when the server serves `.html` as `text/html` over https (or over http on a loopback address) | as above | Existing WebDAV delete, which needs a strong ETag; without one History shows no Delete, only the reason |
+| **SFTP with a Link address** | Yes, when the web server serves `.html` as `text/html` over https (or over http on a loopback address) | One file written in place. A failed upload whose cleanup the server didn't confirm may leave part of the page at its path; the worker marks the error `details.cleanup` `unconfirmed`, and the page counts as live (`partial`) for its items' warnings | Existing SFTP delete |
 | **Custom uploader (HTTP)** | Yes, after a passed check. An uploader that sends the file as text takes pages up to its 16 MB request limit, and the composer counts that limit (`textOnlyLimitBytes`) | One request. An unknown outcome stays unknown, and a Retry may leave a second copy put.gd can't find or delete; the page records `secondCopy` and keeps counting as live | Only through a deletion URL the upload returned. The composer says before sharing when the uploader has none |
 | **Nextcloud** | **No.** "Nextcloud share links download HTML files instead of opening them, so an album can't open there." | — | — |
 | **SFTP without a Link address** | **No.** "Albums need a Link address for this destination." | — | — |
@@ -902,7 +902,7 @@ share may still go ahead, so the caller checks `page.draft get` and History befo
   on **Make an album** or the composer does the same.
 - Download all as a zip.
 - Click-recorded step guides (KDE and Budgie give no press position).
-- Pages on Nextcloud, Proton Drive and SFTP without a Link address, and pages over plain http.
+- Pages on Nextcloud, Proton Drive and SFTP without a Link address, and pages over plain http beyond a loopback address.
 - Markdown or HTML in captions. A Pages value in History's File type filter.
 
 ## Testing

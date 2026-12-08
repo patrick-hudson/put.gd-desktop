@@ -463,13 +463,13 @@ What it protects against, and what it doesn't:
 | The chat or email service you send the link through | **No.** It receives the full link, key included. Use a passphrase sent another way when you don't trust that service. |
 | Anyone the full link is forwarded to | **No**, unless a passphrase is set (see below) |
 | The recipient's browser history, synced history, and extensions that can read tabs or history | **No.** The key stays in the address bar, like any link that grants access. |
-| Someone on the network path of a plain `http` link | **No.** They could replace the page with one that reads the key. That is why **Test upload and link** refuses a destination whose links aren't https, so encrypted uploads get a plain `http` link only for an address on this computer. |
+| Someone on the network path of a plain `http` link | **No.** They could replace the page with one that reads the key. That is why **Test upload and link** refuses a destination whose test link isn't https, unless it is an address on this computer. put.gd doesn't check each later upload's link again, so a custom uploader that starts returning plain `http` links afterwards isn't caught. |
 | Someone who can *change* files in the bucket and swaps the page for one that steals the key | **No** for the page on its own. Stated as a known limit. `putgd-cli open` verifies the page before decrypting. |
 | Recipient's device or browser compromised | No |
 
 **Chat apps.** An encrypted link pasted into Slack, Discord, Teams or a messenger usually shows no picture or title. The bot that fetches previews doesn't send the part after `#`, so it gets only encrypted data. Use an ordinary upload when you want a preview. The chat service itself still receives and keeps the whole message, key included, so it could open the file. When the chat provider isn't one you trust with the file, use **On with a passphrase** and send the passphrase another way.
 
-**The link in the browser.** The key stays in the recipient's address bar, so it is also in their browser history and any history sync, and browser extensions that can read tabs or history can read it. Treat an encrypted link like any link that grants access. A page opened over plain http says "This browser decrypts only on secure pages. Ask for an https link." and decrypts nothing.
+**The link in the browser.** The key stays in the recipient's address bar, so it is also in their browser history and any history sync, and browser extensions that can read tabs or history can read it. Treat an encrypted link like any link that grants access. A page opened over plain http from another computer says "This browser decrypts only on secure pages. Ask for an https link." and decrypts nothing; browsers make an exception only for an address on this computer.
 
 There is no "burn after reading" and no view count: a plain bucket can't enforce either. An encrypted link lasts as long as the file stays at the destination. Expiring links still expire, and **Delete from destination** removes it.
 

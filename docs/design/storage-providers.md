@@ -263,9 +263,10 @@ The shared destination check in `FileUploads` (`src/app/FileUploads.h`) builds o
   every saved destination but `except` that this upload could use at all (its provider is in this
   build, its settings are valid, it uploads privately when the route does, and it can encrypt and
   passed its encrypted-page check when the upload is encrypted) and that takes every one of the
-  files as the upload sends them (`fileProblem` above). An encrypted file over the inline limit
-  also needs a destination whose links serve a page with a data file beside it
-  (`servesSplit`: `encryptSplit` and not `serverNamesObjects`). With no files it lists every
+  files as the upload sends them (`fileProblem` above). An encrypted file of known size over the
+  inline limit also needs a destination whose links serve a page with a data file beside it
+  (`servesSplit`: `encryptSplit` and not `serverNamesObjects`); a size that is only an upper
+  bound (`upTo`) isn't held to it. With no files it lists every
   usable one, for the review and the editor to check themselves.
 - `fit` gives the first refusal for a destination and those alternatives, and `withAlternatives`
   adds them to the refusal: the message names up to three ("You can upload it to Backup S3 or
@@ -309,7 +310,7 @@ New bytes go out only when the destination's rules take them, checked where they
   name chosen again after a collision too). `sendData` checks a split upload's page and data file,
   and that the destination still serves that form, before any new data bytes. So a first
   attempt, a Retry and an uncertain outcome reconciled as missing are all covered. A refusal
-  sends nothing. It leaves the item `unknown`, with the reason, when its first copy may be at
+  sends nothing, and names no other destination. It leaves the item `unknown`, with the reason, when its first copy may be at
   the destination: a resend to a destination that names its objects (`serverNamesObjects`), or a
   journaled upload. Otherwise the item fails.
 - **Albums.** A page is checked against the rules after it is built and before it is sent

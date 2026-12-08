@@ -356,7 +356,14 @@ the entry does depends on how old it is:
 ## Destination
 
 File-manager uploads always upload; they never fall back to a local-only
-save. The destination is resolved once when the request is accepted and stored
+save, with two exceptions from the sensitive text check: a check that is
+cancelled, times out or can't run with **Keep a local copy** on, and the editor
+its **Open in editor** opens (#2407). That editor's **Upload to** switcher can
+move the upload to another saved destination, and a choice that can no longer
+be used when the edit is handed off keeps it on this computer only, with
+History saying why; both change the operation's `captureDefaults` route
+([image editor](image-editor.md#destination-limits-before-upload)). Otherwise
+the destination is resolved once when the request is accepted and stored
 with the operation, so a retry or a restarted resident uses the same one:
 
 1. the capture default destination (**Settings → Save & share → Capture output**)
