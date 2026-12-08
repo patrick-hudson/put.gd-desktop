@@ -809,6 +809,15 @@ private slots:
   state=drive({{"action","set"},{"field","server"},{"value","https://files.example.com"}});
   QVERIFY(state["problem"].isNull());
   PUTGD_TRY_COMPARE(saved()["settings"].toObject()["server"].toString(),QString("https://files.example.com"));
+  // The same with something else unusable typed over the saved http:// address.
+  // (the switch shows once an http:// address is typed, as a person sees it)
+  state=drive({{"action","set"},{"field","server"},{"value","http://192.168.1.20:8080"}});
+  state=drive({{"action","set"},{"field","allowInsecureHttp"},{"value","true"}});
+  PUTGD_TRY_VERIFY(saved()["settings"].toObject()["server"]=="http://192.168.1.20:8080");
+  state=drive({{"action","set"},{"field","server"},{"value","ftp://files.example.com"}});
+  QVERIFY(!state["problem"].isNull());
+  state=drive({{"action","set"},{"field","allowInsecureHttp"},{"value","false"}});
+  PUTGD_TRY_VERIFY(saved()["settings"].toObject()["server"]==""&&!saved()["settings"].toObject()["allowInsecureHttp"].toBool());
   // No credential row, store button or Encrypted links card for a destination that can't use them.
   auto* store=window.findChild<QPushButton*>("storeCredentials");if(store)QVERIFY(!store->isVisibleTo(&window));
   auto* encryptSection=window.findChild<QWidget*>("encryptedLinksSection");if(encryptSection)QVERIFY(!encryptSection->isVisibleTo(&window));

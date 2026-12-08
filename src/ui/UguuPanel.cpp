@@ -96,9 +96,9 @@ void UguuPanel::setAllowInsecureHttp(bool allow) {
     }
     if (settings_.value("allowInsecureHttp").toBool() == allow) { sync(); return; }
     settings_["allowInsecureHttp"] = allow;
-    // Turning plain HTTP off leaves an http:// address that no longer works: say so, keep it typed.
-    if (!allow && server_->text().trimmed().startsWith(QLatin1String("http://"))) commitServer();
-    else if (allow && !problem_.isEmpty()) commitServer();
+    // The switch decides which addresses work: the typed one is judged again, and a saved
+    // http:// address that no longer works isn't kept (commitServer).
+    commitServer();
     sync();
     emit edited(QStringLiteral("allowInsecureHttp"));
 }

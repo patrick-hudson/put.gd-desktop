@@ -297,7 +297,8 @@ private:
             // say what was stored: Uguu answers some failures after it stored the file ("Failed
             // to change file permissions", HTTP 500) in the same JSON as refusals before it. Only
             // its rate limit, checked before anything is stored, is a refusal among them.
-            if (error.code != QLatin1String("uguu_rate_limited") && (r.status == 408 || r.status == 502 || r.status == 504 || (r.status >= 500 && r.reached))) {
+            const bool rateLimited = error.code == QLatin1String("uguu_rate_limited") && isUguuRefusal(r.body);
+            if (!rateLimited && (r.status == 408 || r.status == 502 || r.status == 504 || (r.status >= 500 && r.reached))) {
                 uncertain = true;
                 error.code = "uguu_outcome_unknown";
                 error.message += resend;

@@ -206,6 +206,10 @@ private slots:
         QCOMPARE(result.status, QString("unknown"));
         QCOMPARE(result.error.code, QString("uguu_outcome_unknown"));
         QVERIFY(result.error.message.contains("Failed to change file permissions"));
+        // A proxy's own "Rate limit" page is not Uguu's refusal: unknown too.
+        f.rules({{{"call", "upload"}, {"status", 502}, {"store", true}, {"body", "Rate limit exceeded at the proxy"}, {"contentType", "text/plain"}}});
+        result = f.upload(f.artifact("q.png", "png"), f.destination());
+        QCOMPARE(result.status, QString("unknown"));
         // A gateway that gave up says nothing about what was stored.
         f.rules({{{"call", "upload"}, {"status", 502}, {"body", "<html>Bad Gateway</html>"}, {"contentType", "text/html"}}});
         result = f.upload(f.artifact("c.png", "png"), f.destination());
