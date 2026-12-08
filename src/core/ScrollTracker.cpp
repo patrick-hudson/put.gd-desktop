@@ -5321,13 +5321,25 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
     // A cell that changed in the last moving pair where the step had just
     // uncovered it may be the page's, seen once (a label in an empty margin
     // that only the last frame showed): the frames' own painting has it at its
-    // page row. Where this pass would not draw it there (it is above the seam
-    // of the bottommost frame, under the seam of the topmost, or in a frame
-    // that is neither), the pane is left as the other rules drew it.
+    // page row. Where this pass would draw something else there, the pane is
+    // left as the other rules drew it. (A mark that went from the pane in
+    // that frame leaves what the pass draws anyway.)
     {
+      // What the pass draws at page row p, pixel column x.
+      const auto drawn = [&](long long p, int x) {
+        const long long yt = p - top.pos, yb = p - bot.pos;
+        const FrameCopy* from = yt < seam ? &top : yb >= seam ? &bot : nullptr;
+        const long long y = from == &top ? yt : yb;
+        if (!from || y < 0 || y >= H || hid(*from, x, int(y))) return bg[size_t(x - x0)];
+        return at(*from, x, int(y));
+      };
       bool lost = false;
-      for (const auto& [y, c] : freshCells_)
-        if (c >= c0 && c < c1) lost |= lastPos_ == bot.pos ? y < seam : lastPos_ == top.pos ? y >= seam : true;
+      for (const auto& [y, c] : freshCells_) {
+        if (c < c0 || c >= c1) continue;
+        for (int x = c * P; !lost && x < std::min(W, (c + 1) * P); ++x)
+          lost = px(&staticPx_[(size_t(y) * W + size_t(x)) * 4]) != drawn(lastPos_ + y, x);
+        if (lost) break;
+      }
       if (lost) continue;
     }
     bgRow.resize(size_t(n) * 4);
