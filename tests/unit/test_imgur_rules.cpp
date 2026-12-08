@@ -65,6 +65,39 @@ private slots:
         QVERIFY(imgur::snapBehindWrapper(file("usr/firefox", "#!/bin/sh\nif [ -x /opt/firefox/firefox ]; then exec /opt/firefox/firefox \"$@\"; fi\n    exec " + (snapRoot + "/firefox").toUtf8() + " \"$@\"\n"), snapRoot).isEmpty());
         QVERIFY(imgur::snapBehindWrapper(file("usr/firefox", "#!/bin/sh\nexec " + (snapRoot + "/firefox").toUtf8() + " \"$@\"\nexec /opt/firefox/firefox\n"), snapRoot).isEmpty());
         QVERIFY(imgur::snapBehindWrapper("/bin/sh").isEmpty());
+        // Firefox from Flathub counts only with network access, as `flatpak info` reports it with every override
+        // applied, and runs from the installation flatpak names; a Chromium-family Flatpak never counts.
+        const auto fakeFlatpak = [&](const QByteArray& installation, const QByteArray& shared) {
+            return file("usr/flatpak", "#!/bin/sh\ncase \"$*\" in\n"
+                "\"info org.mozilla.firefox\") printf 'Ref: app/org.mozilla.firefox/x86_64/stable\\nInstallation: " + installation + "\\n' ;;\n"
+                "\"info --show-permissions org.mozilla.firefox\") printf '[Context]\\nshared=" + shared + "\\nsockets=wayland;\\n' ;;\n"
+                "*) exit 1 ;;\nesac\n");
+        };
+        const auto env = QProcessEnvironment::systemEnvironment();
+        auto found = imgur::flatpakFirefox(fakeFlatpak("user", "ipc;network;"), env);
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(found.first().flatpak, QString("org.mozilla.firefox"));
+        QCOMPARE(found.first().kind, imgur::Kind::Firefox);
+        QVERIFY(found.first().sandboxed());
+        QCOMPARE(imgur::flatpakRunArguments(found.first()), (QStringList{"run", "--user", "org.mozilla.firefox"}));
+        found = imgur::flatpakFirefox(fakeFlatpak("system", "network;"), env);
+        QCOMPARE(imgur::flatpakRunArguments(found.value(0)), (QStringList{"run", "--system", "org.mozilla.firefox"}));
+        found = imgur::flatpakFirefox(fakeFlatpak("system (extra)", "network;"), env);
+        QCOMPARE(imgur::flatpakRunArguments(found.value(0)), (QStringList{"run", "--installation=extra", "org.mozilla.firefox"}));
+        QVERIFY(imgur::flatpakFirefox(fakeFlatpak("user", "ipc;"), env).isEmpty());
+        QVERIFY(imgur::flatpakFirefox(file("usr/flatpak", "#!/bin/sh\nexit 1\n"), env).isEmpty());
+        QVERIFY(imgur::flatpakFirefox({}, env).isEmpty());
+        // Sign-out finds Flatpak Firefox's sign-in in its own folder, and only Firefox's; a link there is never deleted.
+        auto home = env; home.insert("HOME", dir.filePath("home")); home.insert("XDG_DATA_HOME", dir.filePath("home/.local/share"));
+        QDir().mkpath(dir.filePath("home/.var/app/org.mozilla.firefox/putgd/imgur/dest-1"));
+        QDir().mkpath(dir.filePath("home/.var/app/org.example.Other/putgd/imgur/dest-1"));
+        QCOMPARE(imgur::signInProfiles("dest-1", home), QStringList{dir.filePath("home/.var/app/org.mozilla.firefox/putgd/imgur/dest-1")});
+        QDir().mkpath(dir.filePath("elsewhere/dest-2"));
+        QDir().mkpath(dir.filePath("home/.var/app/org.mozilla.firefox/putgd/imgur"));
+        QVERIFY(QFile::link(dir.filePath("elsewhere/dest-2"), dir.filePath("home/.var/app/org.mozilla.firefox/putgd/imgur/dest-2")));
+        QStringList linked;
+        QVERIFY(imgur::signInProfiles("dest-2", home, &linked).isEmpty());
+        QCOMPARE(linked, QStringList{dir.filePath("home/.var/app/org.mozilla.firefox/putgd/imgur/dest-2")});
         QVERIFY(imgur::allowedHost("api.imgur.com", false) && imgur::allowedHost("imgur.com", false) && imgur::allowedHost("i.imgur.com", false));
         QVERIFY(!imgur::allowedHost("imgur.com.evil.net", false) && !imgur::allowedHost("ads.example.net", false));
         // reCAPTCHA only while a person can see the window.
@@ -139,6 +172,18 @@ private slots:
             QCOMPARE(imgur::detect(env).value(0).path, chromium);
             QVERIFY(!imgur::detect(env).value(0).isDefault);
         }
+        // Firefox from Flathub as the default resolves to the Flatpak, started the way flatpak names it.
+        file("bin/flatpak", "#!/bin/sh\ncase \"$*\" in\n"
+            "\"info org.mozilla.firefox\") printf 'Installation: system\\n' ;;\n"
+            "\"info --show-permissions org.mozilla.firefox\") printf '[Context]\\nshared=network;ipc;\\n' ;;\n"
+            "*) exit 1 ;;\nesac\n");
+        file("data/applications/org.mozilla.firefox.desktop", "[Desktop Entry]\nType=Application\nName=Firefox\nExec=flatpak run --branch=stable --arch=x86_64 --command=firefox --file-forwarding org.mozilla.firefox @@u %u @@\nX-Flatpak=org.mozilla.firefox\n");
+        defaults("config/kde-mimeapps.list", "org.mozilla.firefox.desktop");
+        found = imgur::detect(env);
+        QCOMPARE(found.value(0).flatpak, QString("org.mozilla.firefox"));
+        QVERIFY(found.value(0).isDefault);
+        QCOMPARE(imgur::flatpakRunArguments(found.value(0)), (QStringList{"run", "--system", "org.mozilla.firefox"}));
+        QCOMPARE(std::count_if(found.cbegin(), found.cend(), [](const imgur::Browser& b) { return !b.flatpak.isEmpty(); }), 1);
     }
     // What Imgur takes, said before a browser starts: PNG, JPEG, GIF, APNG; 20 MiB still images and
     // 200 MiB GIFs anonymously, 50 and 400 signed in. The provider builds these capabilities.

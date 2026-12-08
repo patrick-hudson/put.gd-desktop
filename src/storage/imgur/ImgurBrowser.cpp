@@ -14,6 +14,7 @@
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QUrl>
+#include <algorithm>
 #include <cerrno>
 #include <csignal>
 #include <fcntl.h>
@@ -467,8 +468,60 @@ private:
 }
 
 // ---- Finding and starting a browser ----
+namespace {
+// Firefox from Flathub is the one Flatpak browser put.gd drives.
+const QStringList& flatpakFirefoxIds() { static const QStringList ids{QStringLiteral("org.mozilla.firefox")}; return ids; }
+// What `flatpak` itself says, so its own rules decide: which installation `flatpak run` uses, and the
+// permissions with every override applied.
+QString flatpakSays(const QString& program, const QStringList& arguments, const QProcessEnvironment& env) {
+    QProcess process;
+    // Untranslated: "Installation:" is a translated label.
+    auto plain = env;
+    plain.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
+    process.setProcessEnvironment(plain);
+    process.setStandardInputFile(QProcess::nullDevice());
+    process.start(program, arguments);
+    if (!process.waitForFinished(10000)) { process.kill(); process.waitForFinished(1000); return {}; }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) return {};
+    return QString::fromUtf8(process.readAllStandardOutput().left(65536));
+}
+}
+QList<Browser> flatpakFirefox(const QString& flatpakProgram, const QProcessEnvironment& env) {
+    QList<Browser> found;
+    if (flatpakProgram.isEmpty()) return found;
+    for (const auto& id : flatpakFirefoxIds()) {
+        QString installation;
+        for (const auto& line : flatpakSays(flatpakProgram, {QStringLiteral("info"), id}, env).split(QLatin1Char('\n')))
+            if (const auto t = line.trimmed(); t.startsWith(QLatin1String("Installation:"))) installation = t.mid(13).trimmed();
+        // A named installation reads "system (<name>)".
+        static const QRegularExpression named(QStringLiteral("^system \\((.+)\\)$"));
+        if (const auto m = named.match(installation); m.hasMatch()) installation = m.captured(1);
+        if (installation.isEmpty()) continue;
+        // BiDi listens on loopback, which the sandbox reaches only with network access.
+        bool context = false, network = false;
+        for (const auto& line : flatpakSays(flatpakProgram, {QStringLiteral("info"), QStringLiteral("--show-permissions"), id}, env).split(QLatin1Char('\n'))) {
+            const auto t = line.trimmed();
+            if (t.startsWith(QLatin1Char('['))) { context = t == QLatin1String("[Context]"); continue; }
+            if (context && t.startsWith(QLatin1String("shared=")) && t.mid(7).split(QLatin1Char(';'), Qt::SkipEmptyParts).contains(QStringLiteral("network"))) network = true;
+        }
+        if (!network) continue;
+        Browser b{QStringLiteral("firefox"), flatpakProgram, {}, Kind::Firefox};
+        b.flatpak = id;
+        b.flatpakInstallation = installation;
+        found.append(b);
+    }
+    return found;
+}
+QStringList flatpakRunArguments(const Browser& browser) {
+    if (browser.flatpak.isEmpty()) return {};
+    const auto& where = browser.flatpakInstallation;
+    const QString pin = where == QLatin1String("user") ? QStringLiteral("--user")
+                      : where == QLatin1String("system") ? QStringLiteral("--system")
+                      : QStringLiteral("--installation=") + where;
+    return {QStringLiteral("run"), pin, browser.flatpak};
+}
 QJsonObject Browser::toJson() const {
-    QJsonObject o{{"name", name}, {"path", path}, {"kind", kindName(kind)}, {"snap", snap}};
+    QJsonObject o{{"name", name}, {"path", path}, {"kind", kindName(kind)}, {"snap", snap}, {"flatpak", flatpak}, {"flatpakInstallation", flatpakInstallation}};
     if (isDefault) o["default"] = true;
     return o;
 }
@@ -575,7 +628,12 @@ std::optional<DefaultBrowser> defaultBrowser(const QProcessEnvironment& env) {
             if (program.isEmpty() || resolved.isEmpty() || !QFileInfo(resolved).isExecutable()) return std::nullopt;
         }
         DefaultBrowser found{id, entry.value(QStringLiteral("Name")), std::nullopt};
-        if (!entry.value(QStringLiteral("X-Flatpak")).isEmpty()) return found;  // a Flatpak isn't driven here
+        // A Flatpak: Firefox from Flathub with network access, as flatpak itself reports it; any other isn't driven.
+        if (const auto app = entry.value(QStringLiteral("X-Flatpak")); !app.isEmpty()) {
+            for (auto b : flatpakFirefox(host::findProgram(QStringLiteral("flatpak"), env), env))
+                if (b.flatpak == app) { b.isDefault = true; found.browser = b; }
+            return found;
+        }
         auto program = execProgram(entry.value(QStringLiteral("Exec")));
         if (!program.isEmpty() && !program.startsWith('/')) program = host::findProgram(program, env);
         if (program.isEmpty() || !QFileInfo(program).isExecutable()) return found;
@@ -602,6 +660,7 @@ QList<Browser> detect(const QProcessEnvironment& env) {
     // The desktop's default browser first, when put.gd can drive it.
     const auto keyOf = [](const Browser& b) {
         if (!b.snap.isEmpty()) return QStringLiteral("snap:") + b.snap;
+        if (!b.flatpak.isEmpty()) return QStringLiteral("flatpak:") + b.flatpak;
         const auto resolved = QFileInfo(b.path).canonicalFilePath();
         return resolved.isEmpty() ? b.path : resolved;
     };
@@ -621,6 +680,8 @@ QList<Browser> detect(const QProcessEnvironment& env) {
         seen.append(key);
         found.append({candidate.name, path, snapName(path), candidate.kind});
     }
+    for (const auto& b : flatpakFirefox(host::findProgram(QStringLiteral("flatpak"), env), env))
+        if (!seen.contains("flatpak:" + b.flatpak)) { seen.append("flatpak:" + b.flatpak); found.append(b); }
     return found;
 }
 Browser choose(const QJsonObject& settings, const QProcessEnvironment& env, Error& error) {
@@ -631,6 +692,14 @@ Browser choose(const QJsonObject& settings, const QProcessEnvironment& env, Erro
         const QString chosen = wrapped.isEmpty() ? explicitPath : wrapped;
         const QFileInfo info(chosen);
         if (!info.isFile() || !info.isExecutable()) { error = {"imgur_browser_missing", "The browser set for Imgur uploads isn't there any more. Choose another in Destinations → Imgur.", {}}; return {}; }
+        // A Flatpak's exported launcher (<installation>/exports/bin/<id>): Firefox with network access,
+        // started the way detect() starts it, so flatpak itself says which installation runs.
+        if (info.absolutePath().endsWith(QLatin1String("/exports/bin"))) {
+            for (const auto& b : flatpakFirefox(host::findProgram(QStringLiteral("flatpak"), env), env))
+                if (b.flatpak == info.fileName()) return b;
+            error = {"imgur_browser_missing", "put.gd can use Firefox installed with Flatpak, with network access, but not this Flatpak browser. Choose another in Destinations → Imgur.", {}};
+            return {};
+        }
         Browser b{info.fileName(), chosen, snapName(chosen), kindOf(chosen)};
         if (b.kind == Kind::None && wanted != "auto") b.kind = wanted == "firefox" ? Kind::Firefox : Kind::Chromium;
         if (b.kind == Kind::None) { error = {"imgur_browser_missing", "put.gd can't tell which kind of browser the program set for Imgur uploads is. Choose Chromium or Firefox in Destinations → Imgur.", {}}; return {}; }
@@ -639,14 +708,19 @@ Browser choose(const QJsonObject& settings, const QProcessEnvironment& env, Erro
     for (const auto& b : detect(env))
         if (wanted == "auto" || kindName(b.kind) == wanted) return b;
     error = {"imgur_browser_missing", wanted == "auto"
-        ? QStringLiteral("Imgur uploads need Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed from your distribution or as a Snap. Install one, or choose another destination.")
+        ? QStringLiteral("Imgur uploads need Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed from your distribution or as a Snap, or Firefox installed with Flatpak. Install one, or choose another destination.")
         : QStringLiteral("The browser chosen for Imgur uploads isn't installed. Choose another in Destinations → Imgur."), {}};
+    return {};
+}
+QString sandboxFolder(const Browser& browser, const QProcessEnvironment& env) {
+    if (!browser.snap.isEmpty()) return homeOf(env) + "/snap/" + browser.snap + "/common/putgd";
+    if (!browser.flatpak.isEmpty()) return homeOf(env) + "/.var/app/" + browser.flatpak + "/putgd";
     return {};
 }
 QString signInProfile(const Browser& browser, const QString& profileId, const QProcessEnvironment& env) {
     static const QRegularExpression safe(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"));
     if (!safe.match(profileId).hasMatch()) return {};
-    if (!browser.snap.isEmpty()) return homeOf(env) + "/snap/" + browser.snap + "/common/putgd/imgur/" + profileId;
+    if (browser.sandboxed()) return sandboxFolder(browser, env) + "/imgur/" + profileId;
     return dataHome(env) + "/putgd/imgur/" + profileId + "/" + kindName(browser.kind);
 }
 namespace {
@@ -671,12 +745,14 @@ QStringList signInProfiles(const QString& profileId, const QProcessEnvironment& 
     const QDir snaps(homeOf(env) + "/snap");
     for (const auto& snap : snaps.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
         collectSignInFolder(snaps.filePath(snap) + "/common", profileId, found, linked);
+    for (const auto& id : flatpakFirefoxIds()) collectSignInFolder(homeOf(env) + "/.var/app/" + id, profileId, found, linked);
     return found;
 }
 QString runFolder(const Browser& browser, const QProcessEnvironment& env) {
-    // The shared temp folder is never changed; only the Snap's putgd folder is put.gd's own to make private.
-    const auto base = browser.snap.isEmpty() ? QDir::tempPath() : homeOf(env) + "/snap/" + browser.snap + "/common/putgd";
-    if (!browser.snap.isEmpty() && !privateFolder(base)) return {};
+    // The shared temp folder is never changed; only a sandboxed browser's putgd folder is put.gd's own to make private.
+    const auto base = browser.sandboxed() ? sandboxFolder(browser, env) : QDir::tempPath();
+    // A putgd folder that is a link could put the profile and the image somewhere else entirely.
+    if (browser.sandboxed() && (QFileInfo(base).isSymLink() || !privateFolder(base))) return {};
     QTemporaryDir dir(base + "/imgur-run-XXXXXX");
     if (!dir.isValid()) return {};
     dir.setAutoRemove(false);
@@ -714,6 +790,8 @@ struct Launch {
         }
         // Everything the child needs is made before fork: after it, only async-signal-safe calls.
         QList<QByteArray> words{QFile::encodeName(options.browser.path)}, variables;
+        // A Flatpak runs as `flatpak run --user|--system <id> …`.
+        for (const auto& word : flatpakRunArguments(options.browser)) words.append(QFile::encodeName(word));
         for (const auto& argument : arguments) words.append(QFile::encodeName(argument));
         for (const auto& variable : options.environment.toStringList()) variables.append(variable.toLocal8Bit());
         std::vector<char*> argv, envp;
