@@ -24,6 +24,7 @@ import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/strings"))
+import build_worklists  # noqa: E402
 import check_identical  # noqa: E402
 import compare_renders  # noqa: E402
 import generate  # noqa: E402
@@ -440,6 +441,36 @@ class CompareRenders(unittest.TestCase):
                              [("dark/same", "Upload", "Upload.")])
             self.assertEqual(compare_renders.main([str(Path(tmp) / "base"), str(Path(tmp) / "base")]), 0)
             self.assertEqual(compare_renders.main([str(Path(tmp) / "base"), str(Path(tmp) / "new")]), 1)
+
+
+class Worklists(unittest.TestCase):
+    def test_reanchors_the_map_and_the_council_by_file_and_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src/ui").mkdir(parents=True)
+            (root / "src/ui/TrayMenu.cpp").write_text(
+                'void f(QLabel* a, bool n) {\n\n    a->setText("Upload finished");\n'
+                '    a->setText(QStringLiteral("%1 %2 left").arg(n).arg(n == 1 ? "file" : "files"));\n'
+                '    if (phase == "now uploading") return;\n    a->setText("Written since the map");\n}\n')
+            old = [{"file": "src/ui/TrayMenu.cpp", "line": 2, "text": "Upload finished", "category": "user", "concat": False,
+                    "plural": False, "reason": "prose"},
+                   {"file": "src/ui/TrayMenu.cpp", "line": 3, "text": "%1 %2 left", "category": "user", "concat": True,
+                    "plural": True, "reason": "council: sol"},
+                   {"file": "src/ui/TrayMenu.cpp", "line": 4, "text": "now uploading", "category": "user", "concat": False,
+                    "plural": False, "reason": "prose"},
+                   {"file": "src/ui/TrayMenu.cpp", "line": 9, "text": "Reworded since", "category": "user", "concat": False,
+                    "plural": False, "reason": "prose"}]
+            findings = [{"member": "opus", "round": "r2", "section": "selfparse", "file": "src/ui/TrayMenu.cpp",
+                         "lines": [4], "texts": ["now uploading"], "category": "selfparse", "note": "compares the phase"},
+                        {"member": "sol", "round": "r1", "section": "falsepos", "file": "src/ui/TrayMenu.cpp",
+                         "lines": [5], "texts": ["Written since the map"], "category": "dev", "note": "a test label"}]
+            areas = build_worklists.build(root, old, findings)
+            rows = {r["text"]: r for r in areas["tray"]["rows"]}
+            self.assertEqual(rows["Upload finished"]["line"], 3)
+            self.assertEqual(rows["%1 %2 left"]["flags"], ["council", "glued", "plural"])
+            self.assertIn("selfparse", rows["now uploading"]["flags"])
+            self.assertEqual([r["text"] for r in areas["tray"]["excluded"]], ["Written since the map"])
+            self.assertEqual([r["text"] for r in areas["tray"]["unanchored"]], ["Reworded since"])
 
 
 if __name__ == "__main__":

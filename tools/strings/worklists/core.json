@@ -1,0 +1,6281 @@
+{
+ "version": 1,
+ "area": "core",
+ "commit": "ac785af31b5668aebb483122b191766aaadb90a7",
+ "summary": {
+  "rows": 661,
+  "categories": {
+   "ident": 16,
+   "message": 586,
+   "user": 59
+  },
+  "flags": {
+   "council": 75,
+   "glued": 67,
+   "new": 10,
+   "plural": 2,
+   "selfparse": 35
+  },
+  "excluded": 10,
+  "unanchored": 4
+ },
+ "rows": [
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 76,
+   "occurrence": 1,
+   "text": "Invalid operation ID",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 80,
+   "occurrence": 1,
+   "text": "Couldn't remove the queued files.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 124,
+   "occurrence": 1,
+   "text": "Cannot store the video preview",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 138,
+   "occurrence": 1,
+   "text": "Couldn't read the saved upload batch details.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 140,
+   "occurrence": 1,
+   "text": "The saved upload batch details are invalid.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 142,
+   "occurrence": 1,
+   "text": "A queued file's saved details are invalid.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 153,
+   "occurrence": 1,
+   "text": "put.gd's saved copy of this file changed.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 153,
+   "occurrence": 1,
+   "text": "put.gd's saved copy of this file is missing.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 157,
+   "occurrence": 1,
+   "text": "Couldn't create put.gd's private queue folder.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 167,
+   "occurrence": 1,
+   "text": "%1 is %2. This destination accepts files up to %3.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 171,
+   "occurrence": 1,
+   "text": "These are more than %1 files (the Files in a batch limit). Upload fewer at a time, or raise the limit in Settings → Advanced → Resource limits.",
+   "category": "message",
+   "flags": [
+    "new"
+   ],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 197,
+   "occurrence": 1,
+   "text": " (folder)",
+   "category": "message",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "notes": [
+    "sol r3: `\" (folder)\"` is filed `ident` but annotates the folder name in a displayed refusal. **Message**; use a complete folder-description template."
+   ]
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 197,
+   "occurrence": 1,
+   "text": "%1 can zip to up to %2",
+   "category": "message",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "sol r3: rendered `\"%1 totals %2\"` / `\"%1 can zip to up to %2\"` are inserted into `\"%1. This destination accepts...\"`, `\"%1. The Largest file limit...\"`, etc. **Message clause composition**, with `concat=False` throughout. Use complete known-size/bo"
+   ]
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 197,
+   "occurrence": 1,
+   "text": "%1 totals %2",
+   "category": "message",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "sol r3: rendered `\"%1 totals %2\"` / `\"%1 can zip to up to %2\"` are inserted into `\"%1. This destination accepts...\"`, `\"%1. The Largest file limit...\"`, etc. **Message clause composition**, with `concat=False` throughout. Use complete known-size/bo"
+   ]
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 205,
+   "occurrence": 1,
+   "text": "%1. This destination accepts files up to %2.",
+   "category": "message",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 210,
+   "occurrence": 1,
+   "text": "%1. The Largest file limit is %2.",
+   "category": "message",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 211,
+   "occurrence": 1,
+   "text": "%1. This batch would pass the Largest batch limit of %2.",
+   "category": "message",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 212,
+   "occurrence": 2,
+   "text": "%1. This destination accepts files up to %2.",
+   "category": "message",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 213,
+   "occurrence": 2,
+   "text": "%1. The Largest file limit is %2.",
+   "category": "message",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 218,
+   "occurrence": 1,
+   "text": "%1 was moved or deleted after it was copied. Copy it again from where it is now.",
+   "category": "message",
+   "flags": [
+    "new"
+   ],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 225,
+   "occurrence": 1,
+   "text": "%1 is %2. The Largest file limit is %3.",
+   "category": "message",
+   "flags": [],
+   "call": "leaveOut"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 238,
+   "occurrence": 1,
+   "text": "Not enough free disk space. This needs %1, and %2 is available in put.gd's data folder (%3 free, with %4 kept free for the system). Free up space and try again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 254,
+   "occurrence": 1,
+   "text": "Cannot read the folder archive",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 257,
+   "occurrence": 2,
+   "text": "%1 is %2. The Largest file limit is %3.",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 258,
+   "occurrence": 1,
+   "text": "This batch is over the Largest batch limit of %1.",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 259,
+   "occurrence": 1,
+   "text": "Queued files would pass the Space for queued files limit of %1.",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 265,
+   "occurrence": 1,
+   "text": "Source is not an accessible regular file",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 266,
+   "occurrence": 1,
+   "text": "Cannot read source file",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 269,
+   "occurrence": 1,
+   "text": "Unsupported recording type",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 271,
+   "occurrence": 1,
+   "text": "The copied text is empty.",
+   "category": "message",
+   "flags": [
+    "new"
+   ],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 272,
+   "occurrence": 1,
+   "text": "The copied text is %1, over the Clipboard text limit of %2. Raise the limit in Settings → Advanced → Resource limits.",
+   "category": "message",
+   "flags": [
+    "new"
+   ],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 274,
+   "occurrence": 1,
+   "text": "The image is larger than the Largest image or Largest image size limit. Raise them in Settings → Advanced → Resource limits.",
+   "category": "message",
+   "flags": [
+    "new"
+   ],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 277,
+   "occurrence": 1,
+   "text": "Cannot encode image",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 281,
+   "occurrence": 1,
+   "text": "The file is empty.",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 283,
+   "occurrence": 1,
+   "text": "Unsupported source",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 289,
+   "occurrence": 1,
+   "text": "This file is %1. This destination accepts files up to %2.",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 290,
+   "occurrence": 1,
+   "text": " Raise it in Settings → Advanced → Resource limits.",
+   "category": "message",
+   "flags": [
+    "new"
+   ],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 290,
+   "occurrence": 1,
+   "text": "This file is %1. The Largest file limit is %2.",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 291,
+   "occurrence": 2,
+   "text": "This batch is over the Largest batch limit of %1.",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 292,
+   "occurrence": 2,
+   "text": "Queued files would pass the Space for queued files limit of %1.",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 293,
+   "occurrence": 1,
+   "text": "Couldn't save a copy of this file for upload.",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 297,
+   "occurrence": 1,
+   "text": "Couldn't read the source file.",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 298,
+   "occurrence": 1,
+   "text": "This file exceeds the upload size limits.",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 299,
+   "occurrence": 1,
+   "text": "Couldn't write the queued file.",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 301,
+   "occurrence": 2,
+   "text": "The file is empty.",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 302,
+   "occurrence": 1,
+   "text": "Couldn't finish saving the queued file.",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 308,
+   "occurrence": 1,
+   "text": "Couldn't save the upload batch details.",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 309,
+   "occurrence": 1,
+   "text": "Couldn't finish preparing the upload batch.",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 66,
+   "occurrence": 1,
+   "text": " GB",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`",
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 66,
+   "occurrence": 1,
+   "text": " MB",
+   "category": "user",
+   "flags": [
+    "council",
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`",
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`",
+    "gemini r1: `text.replace(\" KiB\", \" KB\").replace(\" MiB\", \" MB\")...` — rewrites `QLocale::formattedDataSize` English units (fails on non-English `QLocale`) — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 69,
+   "occurrence": 1,
+   "text": "<0.01 MB",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 86,
+   "occurrence": 1,
+   "text": "0 KB",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 87,
+   "occurrence": 1,
+   "text": "<0.1 KB",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 88,
+   "occurrence": 1,
+   "text": "%1 KB",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 95,
+   "occurrence": 2,
+   "text": "0 KB",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 96,
+   "occurrence": 2,
+   "text": "<0.1 KB",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 97,
+   "occurrence": 1,
+   "text": "EB",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 97,
+   "occurrence": 1,
+   "text": "GB",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`",
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 97,
+   "occurrence": 1,
+   "text": "KB",
+   "category": "user",
+   "flags": [
+    "council",
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`",
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`",
+    "gemini r1: `text.replace(\" KiB\", \" KB\").replace(\" MiB\", \" MB\")...` — rewrites `QLocale::formattedDataSize` English units (fails on non-English `QLocale`) — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 97,
+   "occurrence": 1,
+   "text": "MB",
+   "category": "user",
+   "flags": [
+    "council",
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`",
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`",
+    "gemini r1: `text.replace(\" KiB\", \" KB\").replace(\" MiB\", \" MB\")...` — rewrites `QLocale::formattedDataSize` English units (fails on non-English `QLocale`) — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 97,
+   "occurrence": 1,
+   "text": "PB",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 97,
+   "occurrence": 1,
+   "text": "TB",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`",
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 109,
+   "occurrence": 1,
+   "text": "0 MB",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 111,
+   "occurrence": 1,
+   "text": " TB",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "notes": [
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`",
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 112,
+   "occurrence": 2,
+   "text": " GB",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "notes": [
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`",
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 113,
+   "occurrence": 2,
+   "text": " MB",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued",
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`",
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`",
+    "gemini r1: `text.replace(\" KiB\", \" KB\").replace(\" MiB\", \" MB\")...` — rewrites `QLocale::formattedDataSize` English units (fails on non-English `QLocale`) — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 116,
+   "occurrence": 3,
+   "text": " GB",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "replace",
+   "notes": [
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`",
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 116,
+   "occurrence": 1,
+   "text": " KB",
+   "category": "user",
+   "flags": [
+    "council",
+    "selfparse"
+   ],
+   "call": "replace",
+   "notes": [
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`",
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`",
+    "gemini r1: `text.replace(\" KiB\", \" KB\").replace(\" MiB\", \" MB\")...` — rewrites `QLocale::formattedDataSize` English units (fails on non-English `QLocale`) — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 116,
+   "occurrence": 1,
+   "text": " KiB",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "call": "replace",
+   "notes": [
+    "gemini r1: `text.replace(\" KiB\", \" KB\").replace(\" MiB\", \" MB\")...` — rewrites `QLocale::formattedDataSize` English units (fails on non-English `QLocale`) — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 116,
+   "occurrence": 3,
+   "text": " MB",
+   "category": "user",
+   "flags": [
+    "council",
+    "selfparse"
+   ],
+   "call": "replace",
+   "notes": [
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`",
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`",
+    "gemini r1: `text.replace(\" KiB\", \" KB\").replace(\" MiB\", \" MB\")...` — rewrites `QLocale::formattedDataSize` English units (fails on non-English `QLocale`) — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 116,
+   "occurrence": 1,
+   "text": " MiB",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "call": "replace",
+   "notes": [
+    "gemini r1: `text.replace(\" KiB\", \" KB\").replace(\" MiB\", \" MB\")...` — rewrites `QLocale::formattedDataSize` English units (fails on non-English `QLocale`) — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "line": 116,
+   "occurrence": 2,
+   "text": " TB",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "replace",
+   "notes": [
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`",
+    "gemini r1: `\"KB\"`, `\"MB\"`, `\"GB\"`, `\"TB\"`, `\"PB\"`, `\"EB\"` (and `\" KB\"`, `\" MB\"`, `\" GB\"`, `\" TB\"`) — user-visible byte-size unit labels in header — `user`"
+   ]
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "line": 42,
+   "occurrence": 1,
+   "text": "Capture style is an object with enabled (true or false) and optional backdrop, padding, corners and shadow.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "line": 47,
+   "occurrence": 1,
+   "text": "Choose true or false.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "line": 49,
+   "occurrence": 1,
+   "text": "Padding is small, medium or large.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "line": 51,
+   "occurrence": 2,
+   "text": "Choose true or false.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "line": 54,
+   "occurrence": 1,
+   "text": "The backdrop is an object with kind (color, gradient, picture or none), optional color and colorEnd (#rrggbb), and picture (an absolute path) for kind picture.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "line": 60,
+   "occurrence": 1,
+   "text": "The backdrop is color, gradient, picture or none.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "line": 62,
+   "occurrence": 1,
+   "text": "A color must be #rrggbb.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "line": 68,
+   "occurrence": 1,
+   "text": "The backdrop picture is an absolute path of at most 4,096 characters.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "line": 70,
+   "occurrence": 1,
+   "text": "Choose a picture for a picture backdrop.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "line": 88,
+   "occurrence": 1,
+   "text": "Graphite",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "line": 89,
+   "occurrence": 1,
+   "text": "Amber",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "line": 90,
+   "occurrence": 1,
+   "text": "Paper",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "line": 91,
+   "occurrence": 1,
+   "text": "Clear",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/ClipboardPayload.cpp",
+   "line": 9,
+   "occurrence": 1,
+   "text": "The clipboard contains a link that isn't a local file.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ClipboardPayload.cpp",
+   "line": 9,
+   "occurrence": 1,
+   "text": "Too many files",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ClipboardPayload.cpp",
+   "line": 14,
+   "occurrence": 1,
+   "text": "Couldn't read the image from the clipboard.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ClipboardPayload.cpp",
+   "line": 15,
+   "occurrence": 1,
+   "text": "The clipboard image exceeds the image size limit.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ClipboardPayload.cpp",
+   "line": 20,
+   "occurrence": 1,
+   "text": "The clipboard text exceeds the text size limit.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ClipboardPayload.cpp",
+   "line": 22,
+   "occurrence": 2,
+   "text": "The clipboard text exceeds the text size limit.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ClipboardPayload.cpp",
+   "line": 25,
+   "occurrence": 1,
+   "text": "The clipboard is empty or holds something put.gd can't upload.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 8,
+   "occurrence": 1,
+   "text": "Nothing is saved or uploaded",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 9,
+   "occurrence": 1,
+   "text": "Choose a destination",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 21,
+   "occurrence": 1,
+   "text": "Local only",
+   "category": "message",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "sol r3: beyond the already reported `Private upload unavailable` prefix, this code compares display strings against `nothing`, `unchosen`, `\"Local only\"`, `summary.defaultName` and `output`, and includes the rendered `outcome` in a grouping key. **"
+   ]
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 21,
+   "occurrence": 2,
+   "text": "Local only",
+   "category": "message",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "sol r3: beyond the already reported `Private upload unavailable` prefix, this code compares display strings against `nothing`, `unchosen`, `\"Local only\"`, `summary.defaultName` and `output`, and includes the rendered `outcome` in a grouping key. **"
+   ]
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 30,
+   "occurrence": 1,
+   "text": "Private upload",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 30,
+   "occurrence": 1,
+   "text": "Private upload unavailable",
+   "category": "message",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r1: `name.startsWith(\"Private upload unavailable\")` — tests destination usability by English prefix — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 30,
+   "occurrence": 1,
+   "text": "Shared link",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 30,
+   "occurrence": 1,
+   "text": "Upload only",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 31,
+   "occurrence": 1,
+   "text": " + local copy",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "sol r3: output summaries compose a mode, destination, optional `\" + local copy\"`, timing, `\" · No local copy\"`, action-name lists, `\"Default: \"` / `\"All actions: \"`, and band/tray prefixes. **User fragments/list composition**, beyond the existing p"
+   ]
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 39,
+   "occurrence": 1,
+   "text": "no destination",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 58,
+   "occurrence": 1,
+   "text": " · No local copy",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "sol r3: output summaries compose a mode, destination, optional `\" + local copy\"`, timing, `\" · No local copy\"`, action-name lists, `\"Default: \"` / `\"All actions: \"`, and band/tray prefixes. **User fragments/list composition**, beyond the existing p"
+   ]
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 69,
+   "occurrence": 1,
+   "text": "Save when you choose",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 69,
+   "occurrence": 1,
+   "text": "Upload when you choose",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 70,
+   "occurrence": 1,
+   "text": "Saves locally",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 70,
+   "occurrence": 1,
+   "text": "Uploads right away",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 80,
+   "occurrence": 1,
+   "text": "All actions: ",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "sol r3: output summaries compose a mode, destination, optional `\" + local copy\"`, timing, `\" · No local copy\"`, action-name lists, `\"Default: \"` / `\"All actions: \"`, and band/tray prefixes. **User fragments/list composition**, beyond the existing p"
+   ]
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 80,
+   "occurrence": 1,
+   "text": "Default: ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "notes": [
+    "sol r3: output summaries compose a mode, destination, optional `\" + local copy\"`, timing, `\" · No local copy\"`, action-name lists, `\"Default: \"` / `\"All actions: \"`, and band/tray prefixes. **User fragments/list composition**, beyond the existing p"
+   ]
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 85,
+   "occurrence": 2,
+   "text": "Save when you choose",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 85,
+   "occurrence": 2,
+   "text": "Upload when you choose",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 88,
+   "occurrence": 1,
+   "text": "Captures save locally",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 88,
+   "occurrence": 1,
+   "text": "Mixed outputs",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 89,
+   "occurrence": 1,
+   "text": "Capture output: ",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 89,
+   "occurrence": 1,
+   "text": "Captures have no output",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 90,
+   "occurrence": 1,
+   "text": "Output: ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 94,
+   "occurrence": 1,
+   "text": "Capture delay: %1 seconds",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "sol r3: `\"Capture delay: %1 seconds\"`, `\"%1 seconds\"`, `\"Waits %1 seconds first\"` lack declared plurals (`plural=False`), so `1 seconds` is possible in these formatters. **User plurals**. The compact `%1s` formatter is a separate format."
+   ]
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 94,
+   "occurrence": 1,
+   "text": "Capture delay: none",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 95,
+   "occurrence": 1,
+   "text": "Capture delay: %1s",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 95,
+   "occurrence": 2,
+   "text": "Capture delay: none",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 96,
+   "occurrence": 1,
+   "text": "%1 seconds",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "sol r3: `\"Capture delay: %1 seconds\"`, `\"%1 seconds\"`, `\"Waits %1 seconds first\"` lack declared plurals (`plural=False`), so `1 seconds` is possible in these formatters. **User plurals**. The compact `%1s` formatter is a separate format."
+   ]
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 96,
+   "occurrence": 1,
+   "text": "None",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 97,
+   "occurrence": 1,
+   "text": "Waits %1 seconds first",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "sol r3: `\"Capture delay: %1 seconds\"`, `\"%1 seconds\"`, `\"Waits %1 seconds first\"` lack declared plurals (`plural=False`), so `1 seconds` is possible in these formatters. **User plurals**. The compact `%1s` formatter is a separate format."
+   ]
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 98,
+   "occurrence": 1,
+   "text": "Hotkeys capture at once",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 103,
+   "occurrence": 1,
+   "text": "Setting up the recording",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 104,
+   "occurrence": 1,
+   "text": "Ready to record",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 105,
+   "occurrence": 1,
+   "text": "Recording",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 106,
+   "occurrence": 1,
+   "text": "Recording paused",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 107,
+   "occurrence": 1,
+   "text": "Stopping the recording",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 108,
+   "occurrence": 1,
+   "text": "Reviewing the recording",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 109,
+   "occurrence": 1,
+   "text": "Saving a copy of the recording",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 110,
+   "occurrence": 1,
+   "text": "Encoding the recording",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "line": 111,
+   "occurrence": 2,
+   "text": "Recording",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "line": 53,
+   "occurrence": 1,
+   "text": "This file",
+   "category": "user",
+   "flags": [],
+   "call": "warning"
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "line": 58,
+   "occurrence": 1,
+   "text": "This destination",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "line": 61,
+   "occurrence": 1,
+   "text": " files",
+   "category": "message",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "notes": [
+    "gemini r1: `\".\" + ext + \" files\"` / `\".\" + ext + \" files \"` / `\"files \"` — file-limit sentence fragments in header (marked `ident`) — `message`",
+    "gemini r1: `\".\" + ext + \" files\"` / `\".\" + ext + \" files \"` / `\"files \"` — file-limit sentence fragments in header (marked `ident`) — `message`",
+    "gemini r1: `\".\" + ext + \" files\"` / `\".\" + ext + \" files \"` / `\"files \"` — file-limit sentence fragments in header (marked `ident`) — `message`",
+    "sol r1: \" files\", \"files\" — noun embedded in the `destination_object_too_large` error — **message** (currently **ident**).",
+    "sol r1: \" files\", \"files\" — noun embedded in the `destination_object_too_large` error — **message** (currently **ident**).",
+    "sol r1: \" files \", \"files \" — nouns embedded in encrypted size-limit errors — **message** (currently **ident**).",
+    "sol r1: \" files \", \"files \" — nouns embedded in encrypted size-limit errors — **message** (currently **ident**).",
+    "sol r1: `%1 %2 %3. %4 accepts %5 up to %6.` with independent \"is\"/\"may be about\" and extension + \" files\" — **message**, complete known/estimated and typed/all-files variants, with extension/value placeholders.",
+    "sol r1: first sentence + destination + extension + \" files \" inside `%1 %2 accepts %3up to %4.` — **message**, complete grammatical variants rather than trailing-space noun fragments."
+   ]
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "line": 61,
+   "occurrence": 1,
+   "text": "files",
+   "category": "message",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "notes": [
+    "gemini r1: `\".\" + ext + \" files\"` / `\".\" + ext + \" files \"` / `\"files \"` — file-limit sentence fragments in header (marked `ident`) — `message`",
+    "gemini r1: `\".\" + ext + \" files\"` / `\".\" + ext + \" files \"` / `\"files \"` — file-limit sentence fragments in header (marked `ident`) — `message`",
+    "gemini r1: `\".\" + ext + \" files\"` / `\".\" + ext + \" files \"` / `\"files \"` — file-limit sentence fragments in header (marked `ident`) — `message`",
+    "sol r1: \" files\", \"files\" — noun embedded in the `destination_object_too_large` error — **message** (currently **ident**).",
+    "sol r1: \" files\", \"files\" — noun embedded in the `destination_object_too_large` error — **message** (currently **ident**).",
+    "sol r1: \" files \", \"files \" — nouns embedded in encrypted size-limit errors — **message** (currently **ident**).",
+    "sol r1: \" files \", \"files \" — nouns embedded in encrypted size-limit errors — **message** (currently **ident**).",
+    "sol r1: `%1 %2 %3. %4 accepts %5 up to %6.` with independent \"is\"/\"may be about\" and extension + \" files\" — **message**, complete known/estimated and typed/all-files variants, with extension/value placeholders.",
+    "sol r1: first sentence + destination + extension + \" files \" inside `%1 %2 accepts %3up to %4.` — **message**, complete grammatical variants rather than trailing-space noun fragments."
+   ]
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "line": 62,
+   "occurrence": 1,
+   "text": "%1 %2 %3. %4 accepts %5 up to %6.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "line": 62,
+   "occurrence": 1,
+   "text": "is",
+   "category": "message",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "call": "arg",
+   "notes": [
+    "sol r1: \"is\" — verb inserted into that error's `%2` slot — **message** (currently **ident**).",
+    "sol r1: `%1 %2 %3. %4 accepts %5 up to %6.` with independent \"is\"/\"may be about\" and extension + \" files\" — **message**, complete known/estimated and typed/all-files variants, with extension/value placeholders."
+   ]
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "line": 62,
+   "occurrence": 1,
+   "text": "may be about",
+   "category": "message",
+   "flags": [
+    "glued"
+   ],
+   "call": "arg",
+   "notes": [
+    "sol r1: `%1 %2 %3. %4 accepts %5 up to %6.` with independent \"is\"/\"may be about\" and extension + \" files\" — **message**, complete known/estimated and typed/all-files variants, with extension/value placeholders."
+   ]
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "line": 75,
+   "occurrence": 2,
+   "text": "This destination",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "line": 77,
+   "occurrence": 1,
+   "text": "%1 doesn't accept .bin files, and encrypted, a file over 64 MB uploads its data as a .bin file beside its page.",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "line": 78,
+   "occurrence": 1,
+   "text": "%1 doesn't accept .html files, and encrypted, this file uploads as a .html page.",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "line": 81,
+   "occurrence": 1,
+   "text": " files ",
+   "category": "message",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "notes": [
+    "gemini r1: `\".\" + ext + \" files\"` / `\".\" + ext + \" files \"` / `\"files \"` — file-limit sentence fragments in header (marked `ident`) — `message`",
+    "gemini r1: `\".\" + ext + \" files\"` / `\".\" + ext + \" files \"` / `\"files \"` — file-limit sentence fragments in header (marked `ident`) — `message`",
+    "gemini r1: `\".\" + ext + \" files\"` / `\".\" + ext + \" files \"` / `\"files \"` — file-limit sentence fragments in header (marked `ident`) — `message`",
+    "sol r1: \" files\", \"files\" — noun embedded in the `destination_object_too_large` error — **message** (currently **ident**).",
+    "sol r1: \" files\", \"files\" — noun embedded in the `destination_object_too_large` error — **message** (currently **ident**).",
+    "sol r1: \" files \", \"files \" — nouns embedded in encrypted size-limit errors — **message** (currently **ident**).",
+    "sol r1: \" files \", \"files \" — nouns embedded in encrypted size-limit errors — **message** (currently **ident**).",
+    "sol r1: `%1 %2 %3. %4 accepts %5 up to %6.` with independent \"is\"/\"may be about\" and extension + \" files\" — **message**, complete known/estimated and typed/all-files variants, with extension/value placeholders.",
+    "sol r1: first sentence + destination + extension + \" files \" inside `%1 %2 accepts %3up to %4.` — **message**, complete grammatical variants rather than trailing-space noun fragments."
+   ]
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "line": 81,
+   "occurrence": 1,
+   "text": "files ",
+   "category": "message",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "notes": [
+    "gemini r1: `\".\" + ext + \" files\"` / `\".\" + ext + \" files \"` / `\"files \"` — file-limit sentence fragments in header (marked `ident`) — `message`",
+    "gemini r1: `\".\" + ext + \" files\"` / `\".\" + ext + \" files \"` / `\"files \"` — file-limit sentence fragments in header (marked `ident`) — `message`",
+    "gemini r1: `\".\" + ext + \" files\"` / `\".\" + ext + \" files \"` / `\"files \"` — file-limit sentence fragments in header (marked `ident`) — `message`",
+    "sol r1: \" files\", \"files\" — noun embedded in the `destination_object_too_large` error — **message** (currently **ident**).",
+    "sol r1: \" files\", \"files\" — noun embedded in the `destination_object_too_large` error — **message** (currently **ident**).",
+    "sol r1: \" files \", \"files \" — nouns embedded in encrypted size-limit errors — **message** (currently **ident**).",
+    "sol r1: \" files \", \"files \" — nouns embedded in encrypted size-limit errors — **message** (currently **ident**).",
+    "sol r1: `%1 %2 %3. %4 accepts %5 up to %6.` with independent \"is\"/\"may be about\" and extension + \" files\" — **message**, complete known/estimated and typed/all-files variants, with extension/value placeholders.",
+    "sol r1: first sentence + destination + extension + \" files \" inside `%1 %2 accepts %3up to %4.` — **message**, complete grammatical variants rather than trailing-space noun fragments."
+   ]
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "line": 83,
+   "occurrence": 1,
+   "text": "Encrypted, this file's data uploads beside its page as a %1 file.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "line": 83,
+   "occurrence": 1,
+   "text": "Encrypted, this file's data uploads beside its page as a file of up to %1.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "line": 84,
+   "occurrence": 1,
+   "text": "Encrypted, this file uploads as a %1 page, with its data in a file beside it.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "line": 85,
+   "occurrence": 1,
+   "text": "Encrypted, this file uploads as a %1 page.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "line": 85,
+   "occurrence": 1,
+   "text": "Encrypted, this file uploads as a page of up to %1.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "line": 86,
+   "occurrence": 1,
+   "text": "%1 %2 accepts %3up to %4.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 42,
+   "occurrence": 1,
+   "text": "Too many editor commands are waiting",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 43,
+   "occurrence": 1,
+   "text": "The capture is still being checked for sensitive text",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 44,
+   "occurrence": 1,
+   "text": "The editor window is still opening",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 45,
+   "occurrence": 1,
+   "text": "The edit was already submitted or discarded",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 52,
+   "occurrence": 1,
+   "text": "This capture isn't waiting for that sensitive text decision.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 95,
+   "occurrence": 1,
+   "text": "Edit discarded. The upload didn't start.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 96,
+   "occurrence": 1,
+   "text": "This image is too large to edit. Use a smaller copy.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 97,
+   "occurrence": 1,
+   "text": "The image could not be opened for editing",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 98,
+   "occurrence": 1,
+   "text": "The edited image could not be prepared",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 99,
+   "occurrence": 1,
+   "text": "The image editor did not respond in time",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 100,
+   "occurrence": 1,
+   "text": "The image editor could not start",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 101,
+   "occurrence": 1,
+   "text": "Couldn't save the image for editing. Check free disk space and try again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 102,
+   "occurrence": 1,
+   "text": "put.gd couldn't check the capture for sensitive text in time, so it wasn't uploaded",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 103,
+   "occurrence": 1,
+   "text": "The image editor is not available on this platform",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 104,
+   "occurrence": 1,
+   "text": "The editor returned an image that is not a sanitized PNG",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 106,
+   "occurrence": 1,
+   "text": "The image editor closed with an error after handing off the image. The upload didn't start.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 107,
+   "occurrence": 1,
+   "text": "The image editor stopped before handing off an image",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 195,
+   "occurrence": 1,
+   "text": "Upload",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 247,
+   "occurrence": 2,
+   "text": "The editor returned an image that is not a sanitized PNG",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 250,
+   "occurrence": 1,
+   "text": "The editor's private staging is not available",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 253,
+   "occurrence": 1,
+   "text": "The edited image for the clipboard is missing",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 254,
+   "occurrence": 2,
+   "text": "The edited image for the clipboard is missing",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 255,
+   "occurrence": 1,
+   "text": "The edited image for the clipboard is not private",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 270,
+   "occurrence": 1,
+   "text": "putgd-ui --edit-image",
+   "category": "message",
+   "flags": [],
+   "call": "helperOutput"
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 340,
+   "occurrence": 1,
+   "text": "The previous report is still being saved",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 359,
+   "occurrence": 1,
+   "text": "The editor's report could not be read",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 362,
+   "occurrence": 1,
+   "text": "The original image is no longer available",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 365,
+   "occurrence": 2,
+   "text": "The original image is no longer available",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 368,
+   "occurrence": 1,
+   "text": "Reports can't be saved here",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 379,
+   "occurrence": 1,
+   "text": "The previous copy is still being delivered to the clipboard",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 385,
+   "occurrence": 1,
+   "text": "The clipboard is not available",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 407,
+   "occurrence": 1,
+   "text": "Earlier copies are still being delivered to the clipboard",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 407,
+   "occurrence": 2,
+   "text": "The clipboard is not available",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 495,
+   "occurrence": 1,
+   "text": "Another decision for this capture is still being answered",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 506,
+   "occurrence": 1,
+   "text": "The editor did not answer this command in time",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "line": 509,
+   "occurrence": 1,
+   "text": "The editor closed before answering",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "line": 21,
+   "occurrence": 1,
+   "text": "Encryption was cancelled, so the upload didn't start.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "line": 60,
+   "occurrence": 1,
+   "text": "Couldn't start putgd-cli to encrypt the file.",
+   "category": "message",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "line": 65,
+   "occurrence": 1,
+   "text": "Encryption took too long, so the upload didn't start.",
+   "category": "message",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "line": 74,
+   "occurrence": 1,
+   "text": "Couldn't encrypt the file because putgd-cli stopped unexpectedly.",
+   "category": "message",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "line": 94,
+   "occurrence": 1,
+   "text": "Couldn't encrypt the file because putgd-cli is missing from this installation.",
+   "category": "message",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "line": 100,
+   "occurrence": 1,
+   "text": "Couldn't create the encrypted file's working copy.",
+   "category": "message",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "line": 111,
+   "occurrence": 1,
+   "text": "The encrypted file didn't match what putgd-cli reported, so the upload didn't start.",
+   "category": "message",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "line": 114,
+   "occurrence": 1,
+   "text": "putgd-cli returned no usable key.",
+   "category": "message",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "line": 120,
+   "occurrence": 1,
+   "text": "Couldn't build the page because putgd-cli is missing from this installation.",
+   "category": "message",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "line": 121,
+   "occurrence": 1,
+   "text": "A plain page has no passphrase.",
+   "category": "message",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "line": 126,
+   "occurrence": 1,
+   "text": "Couldn't create the page's working copy.",
+   "category": "message",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "line": 133,
+   "occurrence": 1,
+   "text": "put.gd album",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "line": 137,
+   "occurrence": 1,
+   "text": "The page didn't match what putgd-cli reported, so the upload didn't start.",
+   "category": "message",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "line": 141,
+   "occurrence": 2,
+   "text": "putgd-cli returned no usable key.",
+   "category": "message",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "line": 28,
+   "occurrence": 1,
+   "text": "Cannot read %1: %2",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "line": 29,
+   "occurrence": 1,
+   "text": "%1 changed while put.gd was zipping it. Try again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "line": 42,
+   "occurrence": 1,
+   "text": "%1 has a backslash in its name, which a zip archive can't hold portably",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "line": 45,
+   "occurrence": 1,
+   "text": "Cannot zip %1",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "line": 50,
+   "occurrence": 1,
+   "text": "%1 is not a folder",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "line": 51,
+   "occurrence": 1,
+   "text": "%1 has a name that is not valid UTF-8",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "line": 68,
+   "occurrence": 2,
+   "text": "%1 has a name that is not valid UTF-8",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "line": 71,
+   "occurrence": 1,
+   "text": "%1 has a path too long for a zip archive",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "line": 110,
+   "occurrence": 1,
+   "text": "Cannot start compression",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "line": 134,
+   "occurrence": 1,
+   "text": "Cannot create the archive for %1",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "line": 136,
+   "occurrence": 2,
+   "text": "Cannot create the archive for %1",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "line": 137,
+   "occurrence": 2,
+   "text": "Cannot start compression",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "line": 142,
+   "occurrence": 1,
+   "text": "Cannot write the archive for %1",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "line": 152,
+   "occurrence": 1,
+   "text": "Cancelled",
+   "category": "message",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "line": 167,
+   "occurrence": 1,
+   "text": "Compression failed",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "line": 187,
+   "occurrence": 2,
+   "text": "Cancelled",
+   "category": "message",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "line": 199,
+   "occurrence": 2,
+   "text": "Compression failed",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "line": 225,
+   "occurrence": 3,
+   "text": "Cancelled",
+   "category": "message",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 15,
+   "occurrence": 1,
+   "text": "Couldn't read or save History. Free up disk space and try again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 100,
+   "occurrence": 1,
+   "text": "(id TEXT PRIMARY KEY, operation_id TEXT NOT NULL,item_id TEXT NOT NULL,created TEXT NOT NULL,name TEXT NOT NULL,mime TEXT NOT NULL,category TEXT NOT NULL,profile_id TEXT NOT NULL,upload_status TEXT NOT NULL,local_status TEXT NOT NULL,remote_status TEXT NOT NULL,data BLOB NOT NULL,UNIQUE(operation_id,item_id))",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 128,
+   "occurrence": 1,
+   "text": "The destination's saved link uses plain http, so put.gd forgot this encrypted link's key: on plain http anyone on the network path could replace the page. What was uploaded can't be opened; Delete removes it.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 139,
+   "occurrence": 1,
+   "text": "This History database was created by a newer version of put.gd.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 173,
+   "occurrence": 1,
+   "text": "Couldn't update the History database to the new format. Your earlier records were kept.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 295,
+   "occurrence": 1,
+   "text": "The saved link changed. Select it again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 297,
+   "occurrence": 1,
+   "text": "The destination answered with a plain http link, so put.gd kept the saved link: on plain http anyone on the network path could replace the page.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 300,
+   "occurrence": 1,
+   "text": "The refreshed link didn't match the uploaded file.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 326,
+   "occurrence": 1,
+   "text": "Operation not found",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 338,
+   "occurrence": 1,
+   "text": "Interrupted while preparing input. Start the action again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 340,
+   "occurrence": 1,
+   "text": "Editing was interrupted. The upload didn't start.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 342,
+   "occurrence": 1,
+   "text": "Recording was interrupted. The upload didn't start.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 344,
+   "occurrence": 1,
+   "text": "Text recognition was interrupted. Nothing was copied.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 375,
+   "occurrence": 1,
+   "text": " WHERE 1=1",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 380,
+   "occurrence": 1,
+   "text": " AND category IN ('text','other')",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 384,
+   "occurrence": 1,
+   "text": " AND upload_status IN ('failed','unknown')",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 386,
+   "occurrence": 1,
+   "text": " AND upload_status='uploaded' AND remote_status IN ('present','not_requested')",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 387,
+   "occurrence": 1,
+   "text": " AND remote_status IN ('removed','already_missing')",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 388,
+   "occurrence": 1,
+   "text": " AND remote_status NOT IN ('present','not_requested','removed','already_missing')",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 390,
+   "occurrence": 1,
+   "text": " AND created<=?",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 390,
+   "occurrence": 1,
+   "text": " AND created>=?",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 391,
+   "occurrence": 1,
+   "text": " AND (created<? OR (created=? AND id>?))",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 394,
+   "occurrence": 1,
+   "text": " AND (name LIKE ? ESCAPE '\\' OR (mime='application/vnd.putgd.page' AND name LIKE 'Page · %' AND COALESCE(trim(json_extract(data,'$.page.manifest.title')),'')='' AND 'Album · '||substr(name,8) LIKE ? ESCAPE '\\'))",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 399,
+   "occurrence": 1,
+   "text": "History page must be between 1 and 200 records",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 408,
+   "occurrence": 1,
+   "text": "History counts take at most 64 days",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 429,
+   "occurrence": 1,
+   "text": "History record not found",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 432,
+   "occurrence": 1,
+   "text": "Invalid recent activity limit",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 465,
+   "occurrence": 1,
+   "text": " WHERE upload_status='uploaded' AND created<? AND id NOT IN (SELECT history_id FROM deletion_targets WHERE active=1) AND id NOT IN (SELECT id FROM item_state WHERE json_extract(data,'$.shareStatus') IN ('pending','unknown'))",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 474,
+   "occurrence": 1,
+   "text": " WHERE id NOT IN (SELECT history_id FROM deletion_targets WHERE active=1) AND id NOT IN (SELECT id FROM item_state WHERE json_extract(data,'$.shareStatus') IN ('pending','unknown'))",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 514,
+   "occurrence": 1,
+   "text": " AND id NOT IN (SELECT history_id FROM deletion_targets WHERE active=1) AND id NOT IN (SELECT id FROM item_state WHERE json_extract(data,'$.shareStatus') IN ('pending','unknown'))",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 531,
+   "occurrence": 1,
+   "text": "Deletion not found",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 542,
+   "occurrence": 2,
+   "text": "History record not found",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 603,
+   "occurrence": 1,
+   "text": "An earlier deletion of this file saved its progress. Select Retry deletion in History instead.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 615,
+   "occurrence": 1,
+   "text": "A newer deletion of this file took over. Check its entry in History.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 641,
+   "occurrence": 1,
+   "text": "Share link request not found.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 648,
+   "occurrence": 1,
+   "text": "Incomplete share link record.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 653,
+   "occurrence": 3,
+   "text": "History record not found",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 655,
+   "occurrence": 1,
+   "text": "Uploaded file record not found.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 682,
+   "occurrence": 1,
+   "text": "This item is no longer in History.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 685,
+   "occurrence": 1,
+   "text": "This item isn't an encrypted link.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 735,
+   "occurrence": 1,
+   "text": "Incomplete error log entry",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 776,
+   "occurrence": 1,
+   "text": "json_extract(e.data,'%1') LIKE ? ESCAPE '\\'",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "line": 807,
+   "occurrence": 1,
+   "text": "That error log entry no longer exists",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ImageFormat.h",
+   "line": 13,
+   "occurrence": 1,
+   "text": "\\x89PNG\\r\n\\x1a\n",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ImageJob.cpp",
+   "line": 31,
+   "occurrence": 1,
+   "text": "Image processing cancelled",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ImageJob.cpp",
+   "line": 32,
+   "occurrence": 1,
+   "text": "The image exceeds the image size limit.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ImageJob.cpp",
+   "line": 33,
+   "occurrence": 1,
+   "text": "Image could not be decoded",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ImageJob.cpp",
+   "line": 34,
+   "occurrence": 1,
+   "text": "Image processing timed out",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ImageJob.cpp",
+   "line": 35,
+   "occurrence": 1,
+   "text": "Couldn't process this image.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/ImageTypes.h",
+   "line": 37,
+   "occurrence": 1,
+   "text": "Choose where other uploads go in Destinations → %1, then upload again.",
+   "category": "message",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/core/LinkFormat.cpp",
+   "line": 78,
+   "occurrence": 1,
+   "text": "<a href=\"%1\">%2</a>",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/LinkFormat.cpp",
+   "line": 78,
+   "occurrence": 1,
+   "text": "<img src=\"%1\" alt=\"%2\">",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/LinkFormat.cpp",
+   "line": 82,
+   "occurrence": 1,
+   "text": "Encrypted file",
+   "category": "message",
+   "flags": [],
+   "call": "text"
+  },
+  {
+   "file": "src/core/LinkFormat.cpp",
+   "line": 89,
+   "occurrence": 2,
+   "text": "Encrypted file",
+   "category": "message",
+   "flags": [],
+   "call": "text"
+  },
+  {
+   "file": "src/core/LocalArchive.cpp",
+   "line": 14,
+   "occurrence": 1,
+   "text": "Couldn't save a local copy. Check the folder, then select Retry local save.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Log.cpp",
+   "line": 56,
+   "occurrence": 1,
+   "text": "\\1 <redacted>",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Log.cpp",
+   "line": 263,
+   "occurrence": 1,
+   "text": "Logs cleared",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Log.cpp",
+   "line": 331,
+   "occurrence": 1,
+   "text": "putgd.*.debug=true\ndefault.debug=true",
+   "category": "message",
+   "flags": [],
+   "call": "setFilterRules"
+  },
+  {
+   "file": "src/core/Log.cpp",
+   "line": 354,
+   "occurrence": 1,
+   "text": "Logging is not running in this process",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Log.cpp",
+   "line": 356,
+   "occurrence": 1,
+   "text": "Couldn't finish clearing the logs. Try again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Log.cpp",
+   "line": 406,
+   "occurrence": 1,
+   "text": "putgd-crash\tend",
+   "category": "message",
+   "flags": [],
+   "call": "startsWith"
+  },
+  {
+   "file": "src/core/Log.cpp",
+   "line": 444,
+   "occurrence": 1,
+   "text": "Helper exited",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Log.cpp",
+   "line": 447,
+   "occurrence": 1,
+   "text": "Helper killed by put.gd",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Log.cpp",
+   "line": 448,
+   "occurrence": 1,
+   "text": "Helper stopped by put.gd",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Log.cpp",
+   "line": 453,
+   "occurrence": 1,
+   "text": "Helper killed from outside put.gd",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Log.cpp",
+   "line": 455,
+   "occurrence": 1,
+   "text": "Helper crashed",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 427,
+   "occurrence": 1,
+   "text": "The PaddleOCR model folder path is not valid.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 432,
+   "occurrence": 1,
+   "text": "Couldn't open the filesystem root.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 440,
+   "occurrence": 1,
+   "text": "Couldn't create the PaddleOCR model folder.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 447,
+   "occurrence": 1,
+   "text": "The PaddleOCR model folder path contains a symbolic link or non-directory.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 449,
+   "occurrence": 1,
+   "text": "Couldn't open the PaddleOCR model folder.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 457,
+   "occurrence": 1,
+   "text": "The PaddleOCR model parent folder failed safety and ownership checks.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 463,
+   "occurrence": 1,
+   "text": "The PaddleOCR model folder failed safety and ownership checks.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 550,
+   "occurrence": 1,
+   "text": "the PaddleOCR model folder",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 669,
+   "occurrence": 1,
+   "text": "PaddleOCR model management is only available on Linux.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 673,
+   "occurrence": 1,
+   "text": "Model lock must be held before acquiring the reader fence.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 682,
+   "occurrence": 1,
+   "text": "Refused to follow a symbolic link at the model reader lock file.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 684,
+   "occurrence": 1,
+   "text": "Couldn't open the PaddleOCR model reader lock file.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 690,
+   "occurrence": 1,
+   "text": "The PaddleOCR model reader lock file failed ownership checks.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 697,
+   "occurrence": 1,
+   "text": "Model operation cancelled.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 703,
+   "occurrence": 1,
+   "text": "Couldn't acquire the PaddleOCR model reader fence.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 711,
+   "occurrence": 1,
+   "text": "PaddleOCR text recognition is currently reading the model pack; try again in a moment.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 720,
+   "occurrence": 1,
+   "text": "The PaddleOCR model reader lock changed while acquiring it.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 735,
+   "occurrence": 2,
+   "text": "PaddleOCR model management is only available on Linux.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 741,
+   "occurrence": 2,
+   "text": "The PaddleOCR model folder path is not valid.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 760,
+   "occurrence": 1,
+   "text": "The PaddleOCR model parent folder failed safety checks.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 770,
+   "occurrence": 1,
+   "text": "Refused to follow a symbolic link at the model lock file.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 772,
+   "occurrence": 1,
+   "text": "Couldn't open the PaddleOCR model lock file.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 778,
+   "occurrence": 1,
+   "text": "The PaddleOCR model lock file failed ownership checks.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 783,
+   "occurrence": 1,
+   "text": "Another PaddleOCR model operation is already running.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 785,
+   "occurrence": 1,
+   "text": "Couldn't lock the PaddleOCR model folder.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 792,
+   "occurrence": 1,
+   "text": "The PaddleOCR model lock changed while acquiring it.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 820,
+   "occurrence": 3,
+   "text": "PaddleOCR model management is only available on Linux.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 1199,
+   "occurrence": 1,
+   "text": "PaddleOCR model removal is only available on Linux.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 1218,
+   "occurrence": 1,
+   "text": "Couldn't inspect the PaddleOCR model folder.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 1222,
+   "occurrence": 1,
+   "text": "Refused to delete a symbolic link or non-directory at the model path.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 1226,
+   "occurrence": 1,
+   "text": "Refused to delete a model folder with unsafe ownership or permissions.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 1236,
+   "occurrence": 1,
+   "text": "Refused to delete the PaddleOCR model folder because it contains unexpected files (%1).",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 1239,
+   "occurrence": 1,
+   "text": "Couldn't delete all files in the PaddleOCR model folder.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "line": 1292,
+   "occurrence": 1,
+   "text": "Install libonnxruntime1.21 (Debian), libonnxruntime1.23 (Ubuntu), onnxruntime (Fedora, Arch), or use the put.gd AppImage.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PaddleModelManifest.h",
+   "line": 20,
+   "occurrence": 1,
+   "text": "PP-OCRv6 Tiny",
+   "category": "message",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "sol r2: \"PP-OCRv6 Tiny\" — model-pack proper name — **name**, currently `message`; preserve verbatim or mark `translate=false`."
+   ]
+  },
+  {
+   "file": "src/core/PosterJob.cpp",
+   "line": 39,
+   "occurrence": 1,
+   "text": "Video preview cancelled",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PosterJob.cpp",
+   "line": 40,
+   "occurrence": 1,
+   "text": "The video exceeds the preview limits",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PosterJob.cpp",
+   "line": 41,
+   "occurrence": 1,
+   "text": "Video preview timed out",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PosterJob.cpp",
+   "line": 42,
+   "occurrence": 1,
+   "text": "Video previews need the putgd-record helper. Reinstall put.gd.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/PosterJob.cpp",
+   "line": 43,
+   "occurrence": 1,
+   "text": "The video preview could not be made",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/QrImage.cpp",
+   "line": 23,
+   "occurrence": 1,
+   "text": "This file is private, so it has no link for a QR code",
+   "category": "message",
+   "flags": [],
+   "call": "refused"
+  },
+  {
+   "file": "src/core/QrImage.cpp",
+   "line": 24,
+   "occurrence": 1,
+   "text": "This link was revoked",
+   "category": "message",
+   "flags": [],
+   "call": "refused"
+  },
+  {
+   "file": "src/core/QrImage.cpp",
+   "line": 25,
+   "occurrence": 1,
+   "text": "The uploaded file was removed",
+   "category": "message",
+   "flags": [],
+   "call": "refused"
+  },
+  {
+   "file": "src/core/QrImage.cpp",
+   "line": 26,
+   "occurrence": 1,
+   "text": "This link has expired and cannot be refreshed",
+   "category": "message",
+   "flags": [],
+   "call": "refused"
+  },
+  {
+   "file": "src/core/QrImage.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "This file has no link to show as a QR code",
+   "category": "message",
+   "flags": [],
+   "call": "refused"
+  },
+  {
+   "file": "src/core/QrImage.cpp",
+   "line": 31,
+   "occurrence": 1,
+   "text": "There is no link to put in a QR code",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/QrImage.cpp",
+   "line": 32,
+   "occurrence": 1,
+   "text": "This link is too long for a QR code",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/QrImage.cpp",
+   "line": 40,
+   "occurrence": 2,
+   "text": "This link is too long for a QR code",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 157,
+   "occurrence": 1,
+   "text": "Unknown recording command",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 159,
+   "occurrence": 1,
+   "text": "Audio sources can only be changed before recording starts. This recording is %1.",
+   "category": "message",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 160,
+   "occurrence": 1,
+   "text": "Cannot %1 a recording that is %2",
+   "category": "message",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "sol r3: `stateName(state)`, `phaseName(phase)` and raw command identifiers are inserted into `\"This recording is %1\"`, `\"Cannot %1 a recording that is %2\"`, and `\"The recording helper cannot %1 while %2\"`. **Message data missing from the catalog**:"
+   ]
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 217,
+   "occurrence": 1,
+   "text": "Unknown recording helper command",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 218,
+   "occurrence": 1,
+   "text": "The recording helper cannot %1 while %2",
+   "category": "message",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "sol r3: `stateName(state)`, `phaseName(phase)` and raw command identifiers are inserted into `\"This recording is %1\"`, `\"Cannot %1 a recording that is %2\"`, and `\"The recording helper cannot %1 while %2\"`. **Message data missing from the catalog**:"
+   ]
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 222,
+   "occurrence": 1,
+   "text": "A recording target must be an object",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 224,
+   "occurrence": 1,
+   "text": "Unknown recording target field",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 227,
+   "occurrence": 1,
+   "text": "Target kind must be monitor, desktop, region or window",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 229,
+   "occurrence": 1,
+   "text": "Target identity must be a nonempty string",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 235,
+   "occurrence": 1,
+   "text": "A region rect is [x, y, width, height] with positive size",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 236,
+   "occurrence": 1,
+   "text": "Only region targets take a rect",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 239,
+   "occurrence": 1,
+   "text": "Desktop and region targets take no identity",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 244,
+   "occurrence": 1,
+   "text": "Unknown recording configuration field",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 247,
+   "occurrence": 1,
+   "text": "Format must be mp4, webm, gif or webp",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 251,
+   "occurrence": 1,
+   "text": "Codec is not valid for this format",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 255,
+   "occurrence": 1,
+   "text": "fps must be an integer from 1 to 60",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 257,
+   "occurrence": 1,
+   "text": "adaptiveFps must be a boolean",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 260,
+   "occurrence": 1,
+   "text": "audio takes system and microphone booleans and an optional microphoneDevice",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 262,
+   "occurrence": 1,
+   "text": "audio.system must be a boolean",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 263,
+   "occurrence": 1,
+   "text": "audio.microphone must be a boolean",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 264,
+   "occurrence": 1,
+   "text": "audio.microphoneDevice is the name of an input device, at most 256 characters",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 268,
+   "occurrence": 1,
+   "text": "GIF and WebP are silent formats, so audio can't be included.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 269,
+   "occurrence": 2,
+   "text": "GIF and WebP are silent formats, so audio can't be included.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 271,
+   "occurrence": 1,
+   "text": "clickHighlights must be a boolean",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 275,
+   "occurrence": 1,
+   "text": "maxEdge must be an integer from 16 to 8192",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 292,
+   "occurrence": 1,
+   "text": "A mask must be an object",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 294,
+   "occurrence": 1,
+   "text": "Unknown mask field",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 297,
+   "occurrence": 1,
+   "text": "Mask kind must be blur or solid",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 298,
+   "occurrence": 1,
+   "text": "A mask needs rect [x, y, width, height] with positive size",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 301,
+   "occurrence": 1,
+   "text": "A mask must be at least 2 by 2 pixels",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 303,
+   "occurrence": 1,
+   "text": "Mask rect must lie inside the output canvas",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 305,
+   "occurrence": 1,
+   "text": "Mask start/end must be microseconds within the clip with end after start",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 307,
+   "occurrence": 1,
+   "text": "Mask strength must be 2 to 64",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 318,
+   "occurrence": 1,
+   "text": "Cut start/end must be microseconds with end after start",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 321,
+   "occurrence": 1,
+   "text": "A cut must overlap the clip",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 363,
+   "occurrence": 1,
+   "text": "Send 1 to 100 edit commands",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 368,
+   "occurrence": 1,
+   "text": "undo and redo are sent alone and take no fields",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 369,
+   "occurrence": 1,
+   "text": "There is no edit history to step",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 372,
+   "occurrence": 1,
+   "text": "There is nothing to redo",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 372,
+   "occurrence": 1,
+   "text": "There is nothing to undo",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 391,
+   "occurrence": 1,
+   "text": "Each command must be an object",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 395,
+   "occurrence": 1,
+   "text": "setTrim takes start and end",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 397,
+   "occurrence": 1,
+   "text": "Trim start must be microseconds within the clip",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 398,
+   "occurrence": 1,
+   "text": "Trim end must be microseconds within the clip or null",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 401,
+   "occurrence": 1,
+   "text": "The trimmed clip must contain at least one frame",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 406,
+   "occurrence": 1,
+   "text": "resetTrim takes no fields",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 410,
+   "occurrence": 1,
+   "text": "addMask takes a mask",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 411,
+   "occurrence": 1,
+   "text": "You can add at most 64 covers",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 418,
+   "occurrence": 1,
+   "text": "Mask commands need a maskId",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 421,
+   "occurrence": 1,
+   "text": "No mask has this id",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 426,
+   "occurrence": 1,
+   "text": "addCut takes start and end",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 432,
+   "occurrence": 1,
+   "text": "You can add at most 64 cuts",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 435,
+   "occurrence": 1,
+   "text": "Cut commands need a cutId",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 439,
+   "occurrence": 1,
+   "text": "No cut has this id",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 450,
+   "occurrence": 1,
+   "text": "Edit op must be setTrim, resetTrim, addMask, updateMask, removeMask, addCut, updateCut, removeCut, undo or redo",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 454,
+   "occurrence": 1,
+   "text": "The cuts would leave less than one frame in the clip",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 476,
+   "occurrence": 1,
+   "text": "The trimmed clip has no frames.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 479,
+   "occurrence": 1,
+   "text": "%1 exports are limited to %2 s. Trim or cut the clip to %2 s or less.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "line": 483,
+   "occurrence": 1,
+   "text": "%1 exports are limited to %2 px. Set maxEdge to %2 or less.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/RecordingModel.h",
+   "line": 109,
+   "occurrence": 1,
+   "text": "put.gd recording controls",
+   "category": "message",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/core/SanitizedPng.cpp",
+   "line": 16,
+   "occurrence": 1,
+   "text": "The editor returned an image that is not a sanitized PNG",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 11,
+   "occurrence": 1,
+   "text": " card numbers",
+   "category": "message",
+   "flags": [
+    "glued",
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 11,
+   "occurrence": 1,
+   "text": "a ",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "call": "a",
+   "notes": [
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "opus r2: `describeSensitive()` builds \"a card number\"/\"3 card numbers\", picks the \"a\"/\"an\" article, and joins with \", \" and \" and \" — **fragment + plural + list**. It is the core of the redaction notices."
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 11,
+   "occurrence": 1,
+   "text": "card",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "call": "if"
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 11,
+   "occurrence": 1,
+   "text": "card number",
+   "category": "message",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`"
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 12,
+   "occurrence": 1,
+   "text": " keys or tokens",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 12,
+   "occurrence": 2,
+   "text": "a ",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "call": "a",
+   "notes": [
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "opus r2: `describeSensitive()` builds \"a card number\"/\"3 card numbers\", picks the \"a\"/\"an\" article, and joins with \", \" and \" and \" — **fragment + plural + list**. It is the core of the redaction notices."
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 12,
+   "occurrence": 1,
+   "text": "key or token",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 13,
+   "occurrence": 1,
+   "text": " email addresses",
+   "category": "message",
+   "flags": [
+    "glued",
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 13,
+   "occurrence": 1,
+   "text": "an ",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "call": "a",
+   "notes": [
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "opus r2: `describeSensitive()` builds \"a card number\"/\"3 card numbers\", picks the \"a\"/\"an\" article, and joins with \", \" and \" and \" — **fragment + plural + list**. It is the core of the redaction notices."
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 13,
+   "occurrence": 1,
+   "text": "email",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "call": "if"
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 13,
+   "occurrence": 1,
+   "text": "email address",
+   "category": "message",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`"
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 14,
+   "occurrence": 1,
+   "text": " phone numbers",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 14,
+   "occurrence": 3,
+   "text": "a ",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "call": "a",
+   "notes": [
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "opus r2: `describeSensitive()` builds \"a card number\"/\"3 card numbers\", picks the \"a\"/\"an\" article, and joins with \", \" and \" and \" — **fragment + plural + list**. It is the core of the redaction notices."
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 14,
+   "occurrence": 1,
+   "text": "phone number",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 15,
+   "occurrence": 1,
+   "text": " IP addresses",
+   "category": "message",
+   "flags": [
+    "glued",
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 15,
+   "occurrence": 1,
+   "text": "IP address",
+   "category": "message",
+   "flags": [
+    "glued",
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 15,
+   "occurrence": 2,
+   "text": "an ",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "call": "a",
+   "notes": [
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "opus r2: `describeSensitive()` builds \"a card number\"/\"3 card numbers\", picks the \"a\"/\"an\" article, and joins with \", \" and \" and \" — **fragment + plural + list**. It is the core of the redaction notices."
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 16,
+   "occurrence": 1,
+   "text": "name",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "call": "if"
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 16,
+   "occurrence": 1,
+   "text": "your username or name",
+   "category": "message",
+   "flags": [
+    "glued",
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 17,
+   "occurrence": 1,
+   "text": " entries from your redaction list",
+   "category": "message",
+   "flags": [
+    "glued",
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 17,
+   "occurrence": 3,
+   "text": "an ",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "call": "a",
+   "notes": [
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "opus r2: `describeSensitive()` builds \"a card number\"/\"3 card numbers\", picks the \"a\"/\"an\" article, and joins with \", \" and \" and \" — **fragment + plural + list**. It is the core of the redaction notices."
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 17,
+   "occurrence": 1,
+   "text": "entry from your redaction list",
+   "category": "message",
+   "flags": [
+    "glued",
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 18,
+   "occurrence": 1,
+   "text": " 2FA QR codes",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 18,
+   "occurrence": 1,
+   "text": "2FA QR code",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 18,
+   "occurrence": 4,
+   "text": "a ",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "call": "a",
+   "notes": [
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "opus r2: `describeSensitive()` builds \"a card number\"/\"3 card numbers\", picks the \"a\"/\"an\" article, and joins with \", \" and \" and \" — **fragment + plural + list**. It is the core of the redaction notices."
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 19,
+   "occurrence": 1,
+   "text": " Wi-Fi QR codes",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 19,
+   "occurrence": 1,
+   "text": "Wi-Fi QR code",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 19,
+   "occurrence": 5,
+   "text": "a ",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "call": "a",
+   "notes": [
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "opus r2: `describeSensitive()` builds \"a card number\"/\"3 card numbers\", picks the \"a\"/\"an\" article, and joins with \", \" and \" and \" — **fragment + plural + list**. It is the core of the redaction notices."
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 20,
+   "occurrence": 1,
+   "text": " QR codes with keys",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 20,
+   "occurrence": 1,
+   "text": "QR code with a key",
+   "category": "message",
+   "flags": [
+    "glued",
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 20,
+   "occurrence": 6,
+   "text": "a ",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "call": "a",
+   "notes": [
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "opus r2: `describeSensitive()` builds \"a card number\"/\"3 card numbers\", picks the \"a\"/\"an\" article, and joins with \", \" and \" and \" — **fragment + plural + list**. It is the core of the redaction notices."
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 23,
+   "occurrence": 1,
+   "text": " and ",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "opus r2: `describeSensitive()` builds \"a card number\"/\"3 card numbers\", picks the \"a\"/\"an\" article, and joins with \", \" and \" and \" — **fragment + plural + list**. It is the core of the redaction notices."
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 23,
+   "occurrence": 1,
+   "text": ", ",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "call": "join",
+   "notes": [
+    "gemini r1: `\"a \"`/`\"an \"` + `\"card number\"`/`\"email address\"`/… and `parts.join(\", \") + \" and \" + last` — English article + list-sentence builder (`\"a \"`, `\"an \"`, `\" and \"` marked `ident`) — `user`",
+    "opus r2: `describeSensitive()` builds \"a card number\"/\"3 card numbers\", picks the \"a\"/\"an\" article, and joins with \", \" and \" and \" — **fragment + plural + list**. It is the core of the redaction notices."
+   ]
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "line": 40,
+   "occurrence": 1,
+   "text": "Covered %1.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 86,
+   "occurrence": 1,
+   "text": "Screen capture",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 90,
+   "occurrence": 1,
+   "text": "Copy to clipboard",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 91,
+   "occurrence": 1,
+   "text": "Upload",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 92,
+   "occurrence": 1,
+   "text": "Albums",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 98,
+   "occurrence": 1,
+   "text": "Capture region",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 98,
+   "occurrence": 2,
+   "text": "Capture region",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 99,
+   "occurrence": 1,
+   "text": "Repeat last region",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 100,
+   "occurrence": 1,
+   "text": "Capture window",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 100,
+   "occurrence": 1,
+   "text": "Window",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 101,
+   "occurrence": 1,
+   "text": "Capture monitor",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 101,
+   "occurrence": 1,
+   "text": "Monitor",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 102,
+   "occurrence": 1,
+   "text": "Capture desktop",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 102,
+   "occurrence": 1,
+   "text": "Desktop",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 103,
+   "occurrence": 1,
+   "text": "Capture scrolling region",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 103,
+   "occurrence": 1,
+   "text": "Scrolling region",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 104,
+   "occurrence": 1,
+   "text": "Capture region & edit",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 104,
+   "occurrence": 2,
+   "text": "Capture region & edit",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 105,
+   "occurrence": 1,
+   "text": "Capture scrolling region & edit",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 106,
+   "occurrence": 1,
+   "text": "Record screen",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 106,
+   "occurrence": 2,
+   "text": "Record screen",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 107,
+   "occurrence": 1,
+   "text": "Copy text",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 107,
+   "occurrence": 1,
+   "text": "Copy text from region",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 108,
+   "occurrence": 1,
+   "text": "Copy image from region",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 109,
+   "occurrence": 1,
+   "text": "Upload clipboard",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 109,
+   "occurrence": 2,
+   "text": "Upload clipboard",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 111,
+   "occurrence": 1,
+   "text": "Upload files…",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 112,
+   "occurrence": 1,
+   "text": "Make an album",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 112,
+   "occurrence": 2,
+   "text": "Make an album",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 113,
+   "occurrence": 1,
+   "text": "Make an album from images…",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 119,
+   "occurrence": 1,
+   "text": "Capture region (encrypted)",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 120,
+   "occurrence": 2,
+   "text": "Upload files…",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 121,
+   "occurrence": 1,
+   "text": "Upload encrypted files…",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 122,
+   "occurrence": 2,
+   "text": "Make an album from images…",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 148,
+   "occurrence": 1,
+   "text": "Hotkeys must contain one valid key combination.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 157,
+   "occurrence": 1,
+   "text": "That key can't be a hotkey.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 162,
+   "occurrence": 1,
+   "text": "that key",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 163,
+   "occurrence": 1,
+   "text": "Add Ctrl, Alt or Meta to %1.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 174,
+   "occurrence": 1,
+   "text": "A pattern is longer than %1 characters",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 330,
+   "occurrence": 1,
+   "text": "put.gd development destination",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 340,
+   "occurrence": 1,
+   "text": "Configuration has missing or unsupported fields.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 341,
+   "occurrence": 1,
+   "text": "Unsupported configuration version.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Profiles must be an array of at most 32 destinations.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 346,
+   "occurrence": 1,
+   "text": "Each profile must be an object.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 354,
+   "occurrence": 1,
+   "text": "Profile fields or identifiers are invalid.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 356,
+   "occurrence": 1,
+   "text": "Profile identifiers must be unique.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 362,
+   "occurrence": 1,
+   "text": "Choose Save to keychain or Use for this session.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 371,
+   "occurrence": 1,
+   "text": "Choose Off, On or On with a passphrase for Encrypted links.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 376,
+   "occurrence": 1,
+   "text": "This destination type can't encrypt links. Set Encrypted links to Off.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 378,
+   "occurrence": 1,
+   "text": "The Encrypted links passphrase needs its own keychain reference, not the destination's.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 380,
+   "occurrence": 1,
+   "text": "Provider validation is unavailable.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 401,
+   "occurrence": 1,
+   "text": "The Encrypted links passphrase needs its own keychain reference, not another destination's.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 412,
+   "occurrence": 1,
+   "text": "Other uploads go to must name another saved destination.",
+   "category": "message",
+   "flags": [
+    "new"
+   ],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 415,
+   "occurrence": 1,
+   "text": "Other uploads go to must name a destination that doesn't send its own uploads elsewhere.",
+   "category": "message",
+   "flags": [
+    "new"
+   ],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 422,
+   "occurrence": 1,
+   "text": "Choose a valid default output and destination.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 433,
+   "occurrence": 1,
+   "text": "Define exactly region, window, desktop, clipboard, and optional edit, monitor, record, repeat, text, copyimage, scrolledit, regionencrypted, uploadfiles, uploadencrypted, album and albumimages actions.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 447,
+   "occurrence": 1,
+   "text": "Repeat last region only takes a hotkey. It uses the Capture region output.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 450,
+   "occurrence": 1,
+   "text": "Copy text only takes a hotkey and has no upload or local output.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 452,
+   "occurrence": 1,
+   "text": "Copy image only takes a hotkey and has no upload or local output.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 455,
+   "occurrence": 1,
+   "text": "Capture scrolling region & edit only takes a hotkey. It uses the Capture region & edit output.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 457,
+   "occurrence": 1,
+   "text": " only takes a hotkey.",
+   "category": "message",
+   "flags": [
+    "glued"
+   ],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 461,
+   "occurrence": 1,
+   "text": "Action fields or profile references are invalid.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 465,
+   "occurrence": 2,
+   "text": "Action fields or profile references are invalid.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 467,
+   "occurrence": 1,
+   "text": "Inherited actions need capture defaults and no separate output values.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 469,
+   "occurrence": 1,
+   "text": "Choose default, share or private publication.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 474,
+   "occurrence": 2,
+   "text": "Hotkeys must contain one valid key combination.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 487,
+   "occurrence": 1,
+   "text": "Archive settings require an absolute default folder and four category overrides.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 490,
+   "occurrence": 1,
+   "text": "Folder overrides must be null or absolute paths.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 497,
+   "occurrence": 1,
+   "text": "Upload naming or collision policy is invalid.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 499,
+   "occurrence": 1,
+   "text": "Upload naming contains an unsupported field.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 501,
+   "occurrence": 1,
+   "text": "Choose uuid or string random names.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 503,
+   "occurrence": 1,
+   "text": "Random names are 4 to 64 characters long.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 506,
+   "occurrence": 1,
+   "text": "Random name character choices are true or false.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 509,
+   "occurrence": 1,
+   "text": "Filename templates must be nonempty strings.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 520,
+   "occurrence": 1,
+   "text": "Resource limit fields are incomplete.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 522,
+   "occurrence": 1,
+   "text": "The pending image budget must be a positive bounded integer.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 524,
+   "occurrence": 1,
+   "text": "Animated export duration must be 1 to 86400 seconds.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 526,
+   "occurrence": 1,
+   "text": "Animated export size must be 16 to 16384 pixels.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 534,
+   "occurrence": 1,
+   "text": "File, batch and queued-file limits must be a positive size up to 1 TiB, \"auto\" or null for no limit.",
+   "category": "message",
+   "flags": [],
+   "call": "labels"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 537,
+   "occurrence": 1,
+   "text": "Resource limits must be positive bounded integers.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 547,
+   "occurrence": 1,
+   "text": "Retention limits are invalid. To turn off automatic expiry, change Keep history for to Forever (null in the configuration file).",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 549,
+   "occurrence": 1,
+   "text": "Log retention is 1 to 365 days.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 551,
+   "occurrence": 1,
+   "text": "Log storage is 1 MiB to 1 GiB.",
+   "category": "message",
+   "flags": [],
+   "call": "labels"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 558,
+   "occurrence": 1,
+   "text": "Notifications and launch at login must be booleans.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 560,
+   "occurrence": 1,
+   "text": "Unlocking saved credentials at startup must be true or false.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 567,
+   "occurrence": 1,
+   "text": "Recent editor colors are up to 6 lowercase #rrggbb values.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 575,
+   "occurrence": 1,
+   "text": "Diagnostics preferences hold debugLogging (true or false) and an optional absolute packageFolder.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 584,
+   "occurrence": 1,
+   "text": "Updates hold an optional check (true or false) and channel (build, stable or nightly).",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 598,
+   "occurrence": 1,
+   "text": "Appearance takes theme (system, dark or light). Accent must be null and overrides must be {\"dark\": {}, \"light\": {}} until custom colors are supported.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 601,
+   "occurrence": 1,
+   "text": "Choose each_link or list for upload clipboard behavior.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 603,
+   "occurrence": 1,
+   "text": "Choose link, markdown or html for the copied link format.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 604,
+   "occurrence": 1,
+   "text": "Choose 2000 to 60000 pixels.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 605,
+   "occurrence": 1,
+   "text": "Choose true or false.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 606,
+   "occurrence": 2,
+   "text": "Choose true or false.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 608,
+   "occurrence": 1,
+   "text": "Choose live or screenshot_first for region selection.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 610,
+   "occurrence": 1,
+   "text": "Choose 0, 3, 5 or 10 seconds for the capture delay.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 612,
+   "occurrence": 1,
+   "text": "Delaying hotkey captures is true or false.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 614,
+   "occurrence": 1,
+   "text": "Choose 30 or 60 frames per second for recordings.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 616,
+   "occurrence": 1,
+   "text": "The recording microphone toggle is true or false.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 618,
+   "occurrence": 1,
+   "text": "The recording microphone must be an input device name of at most 256 characters. Leave it empty for System default.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 620,
+   "occurrence": 1,
+   "text": "Click highlights in recordings are true or false.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 622,
+   "occurrence": 1,
+   "text": "Unhinged mode is true or false.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 624,
+   "occurrence": 1,
+   "text": "Choose zip or files for folders uploaded from a file manager.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 626,
+   "occurrence": 1,
+   "text": "The file manager menu setting must be true or false.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 628,
+   "occurrence": 1,
+   "text": "Choose tesseract or paddle for the text recognition engine.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 636,
+   "occurrence": 1,
+   "text": "Text recognition languages are one to three different Tesseract language identifiers, such as eng or chi_sim.",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 641,
+   "occurrence": 1,
+   "text": "Quick redact words are an array of at most 200 entries, each one word or phrase of 1 to 100 characters on one line.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 648,
+   "occurrence": 1,
+   "text": "Word %1: %2",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 653,
+   "occurrence": 1,
+   "text": "Quick redact patterns are an array of at most 50 regular expressions of up to 500 characters each.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 660,
+   "occurrence": 1,
+   "text": "Pattern %1: %2",
+   "category": "message",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 670,
+   "occurrence": 1,
+   "text": "The sensitive text check must be an object with enabled (true or false) and kinds, with each of email, phone, ip, card, key, name and list set to off, warn or redact. An older categories list (one to seven of those names) may stay beside it.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 896,
+   "occurrence": 1,
+   "text": "The order must be a list of destination IDs.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "line": 904,
+   "occurrence": 1,
+   "text": "The order must list every destination ID exactly once.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "line": 25,
+   "occurrence": 1,
+   "text": "Cannot read the configuration file.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "line": 26,
+   "occurrence": 1,
+   "text": "Configuration exceeds the 1 MiB limit.",
+   "category": "message",
+   "flags": [],
+   "call": "labels"
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "line": 28,
+   "occurrence": 2,
+   "text": "Cannot read the configuration file.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "line": 29,
+   "occurrence": 2,
+   "text": "Configuration exceeds the 1 MiB limit.",
+   "category": "message",
+   "flags": [],
+   "call": "labels"
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "line": 47,
+   "occurrence": 1,
+   "text": "Choose or restore a configuration in setup.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "line": 53,
+   "occurrence": 1,
+   "text": "Configuration must be a valid JSON object.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "line": 100,
+   "occurrence": 3,
+   "text": "Configuration exceeds the 1 MiB limit.",
+   "category": "message",
+   "flags": [],
+   "call": "labels"
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "line": 104,
+   "occurrence": 1,
+   "text": "Couldn't create put.gd's configuration folder.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "line": 110,
+   "occurrence": 1,
+   "text": "Another process is saving settings. Try again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "line": 111,
+   "occurrence": 1,
+   "text": "Couldn't lock the configuration file for saving. Check folder permissions.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "line": 118,
+   "occurrence": 1,
+   "text": "Settings changed elsewhere. Reload them before saving.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "line": 124,
+   "occurrence": 1,
+   "text": "Couldn't save settings. Your earlier settings were kept.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SourceAdapter.h",
+   "line": 48,
+   "occurrence": 1,
+   "text": "Delayed capture is not available on this desktop",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SourceAdapter.h",
+   "line": 62,
+   "occurrence": 1,
+   "text": "The screen was locked when the capture delay ended, so nothing was captured.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SourceAdapter.h",
+   "line": 64,
+   "occurrence": 1,
+   "text": "There is no region to repeat yet. Capture a region first.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SourceAdapter.h",
+   "line": 65,
+   "occurrence": 1,
+   "text": "The monitor layout changed since the last region capture. Capture a region again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SourceAdapter.h",
+   "line": 75,
+   "occurrence": 1,
+   "text": "The compositor refuses screen capture to put.gd",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/StorageProvider.cpp",
+   "line": 69,
+   "occurrence": 1,
+   "text": "This destination",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/StorageProvider.cpp",
+   "line": 70,
+   "occurrence": 1,
+   "text": "files without an extension",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/StorageProvider.cpp",
+   "line": 72,
+   "occurrence": 1,
+   "text": " doesn't accept ",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/StorageProvider.cpp",
+   "line": 77,
+   "occurrence": 1,
+   "text": "This file is %1. %2 accepts %3up to %4.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/StorageProvider.cpp",
+   "line": 84,
+   "occurrence": 1,
+   "text": "This destination provider isn't available in this build of put.gd.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/StorageProvider.cpp",
+   "line": 85,
+   "occurrence": 2,
+   "text": "This destination provider isn't available in this build of put.gd.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/StorageProvider.cpp",
+   "line": 86,
+   "occurrence": 3,
+   "text": "This destination provider isn't available in this build of put.gd.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/StorageProvider.h",
+   "line": 53,
+   "occurrence": 1,
+   "text": "This destination type doesn't support encrypted links.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/StorageProvider.h",
+   "line": 57,
+   "occurrence": 1,
+   "text": "This destination type can't show put.gd albums.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/StorageProvider.h",
+   "line": 140,
+   "occurrence": 1,
+   "text": "No saved link credentials are available",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/StorageProvider.h",
+   "line": 146,
+   "occurrence": 1,
+   "text": "This provider cannot refresh an expiring link",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/StorageProvider.h",
+   "line": 176,
+   "occurrence": 1,
+   "text": "This provider cannot create or revoke share links",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/StorageReceipt.cpp",
+   "line": 12,
+   "occurrence": 1,
+   "text": "The destination returned an incomplete upload receipt.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 15,
+   "occurrence": 1,
+   "text": "Update Manager",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 17,
+   "occurrence": 1,
+   "text": "GNOME Software",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 56,
+   "occurrence": 1,
+   "text": "sudo pacman-key --lsign-key ",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 57,
+   "occurrence": 1,
+   "text": "sudo apt update",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 61,
+   "occurrence": 1,
+   "text": "sudo pacman -Syuu putgd",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 62,
+   "occurrence": 1,
+   "text": "sudo apt install --allow-downgrades putgd/",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 62,
+   "occurrence": 1,
+   "text": "sudo dnf distro-sync --refresh putgd",
+   "category": "message",
+   "flags": [],
+   "call": "channel:QString"
+  },
+  {
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 117,
+   "occurrence": 1,
+   "text": "sudo apt update && sudo apt upgrade",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 117,
+   "occurrence": 1,
+   "text": "sudo dnf upgrade --refresh",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 117,
+   "occurrence": 1,
+   "text": "sudo pacman -Syu",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJob.cpp",
+   "line": 202,
+   "occurrence": 1,
+   "text": "An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJob.cpp",
+   "line": 204,
+   "occurrence": 1,
+   "text": "The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJob.cpp",
+   "line": 206,
+   "occurrence": 1,
+   "text": "The PaddleOCR model folder failed safety checks. Check %1, or switch to Tesseract.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJob.cpp",
+   "line": 207,
+   "occurrence": 1,
+   "text": "PaddleOCR model is not downloaded. Download it in Settings → Text & redaction, or switch to Tesseract.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJob.cpp",
+   "line": 209,
+   "occurrence": 1,
+   "text": "), or switch to Tesseract.",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/TextJob.cpp",
+   "line": 209,
+   "occurrence": 1,
+   "text": "PaddleOCR could not start. Check that ONNX Runtime is installed (",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/TextJob.cpp",
+   "line": 213,
+   "occurrence": 1,
+   "text": "PaddleOCR's model pack does not support this language. Switch to Tesseract for other languages.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 145,
+   "occurrence": 1,
+   "text": "An entry has a line break",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 147,
+   "occurrence": 1,
+   "text": "An entry is empty",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 148,
+   "occurrence": 1,
+   "text": "An entry is longer than %1 characters",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 152,
+   "occurrence": 1,
+   "text": "An entry needs a letter or digit",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 156,
+   "occurrence": 1,
+   "text": "A pattern has a line break",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 158,
+   "occurrence": 1,
+   "text": "A pattern is empty",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 159,
+   "occurrence": 1,
+   "text": "A pattern is longer than %1 characters",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 164,
+   "occurrence": 1,
+   "text": "This pattern does not compile: %1 at offset %2",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 165,
+   "occurrence": 1,
+   "text": "This pattern matches empty text",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 171,
+   "occurrence": 1,
+   "text": "Text recognition cancelled",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 172,
+   "occurrence": 1,
+   "text": "The image is too large for text recognition",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 173,
+   "occurrence": 1,
+   "text": "Text recognition could not read the image or write its result",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 174,
+   "occurrence": 1,
+   "text": "Text recognition data for this language is not installed",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 175,
+   "occurrence": 1,
+   "text": "Text recognition needs the Tesseract English data. Install tesseract-ocr-eng (Debian, Ubuntu, Mint), tesseract-langpack-eng (Fedora) or tesseract-data-eng (Arch)",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 176,
+   "occurrence": 1,
+   "text": "Text recognition isn't available because this system can't confine the recognition helper.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 177,
+   "occurrence": 1,
+   "text": "Text recognition timed out",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 178,
+   "occurrence": 1,
+   "text": "The text recognition helper does not match this build of put.gd",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 180,
+   "occurrence": 1,
+   "text": "Text recognition needs the putgd-ocr helper. Reinstall put.gd",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 181,
+   "occurrence": 1,
+   "text": "Text recognition failed",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 232,
+   "occurrence": 1,
+   "text": "code",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "sol r3: `\"character\"`, `\"code\"`, and the suffix `\"s\"` are filed `ident`; `plural()` manufactures `%1 %2%3`, then inserts those noun phrases into `\"Copied %1\"` / `\"Copied %1 and %2\"`. **User text + manual plurals + fragments**; use declared count en"
+   ]
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 240,
+   "occurrence": 2,
+   "text": "code",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "sol r3: `\"character\"`, `\"code\"`, and the suffix `\"s\"` are filed `ident`; `plural()` manufactures `%1 %2%3`, then inserts those noun phrases into `\"Copied %1\"` / `\"Copied %1 and %2\"`. **User text + manual plurals + fragments**; use declared count en"
+   ]
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 340,
+   "occurrence": 1,
+   "text": "s",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "arg",
+   "notes": [
+    "sol r3: `\"character\"`, `\"code\"`, and the suffix `\"s\"` are filed `ident`; `plural()` manufactures `%1 %2%3`, then inserts those noun phrases into `\"Copied %1\"` / `\"Copied %1 and %2\"`. **User text + manual plurals + fragments**; use declared count en"
+   ]
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 342,
+   "occurrence": 1,
+   "text": "No text found",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Text not copied because your clipboard changed",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "suppressed",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "if"
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 344,
+   "occurrence": 1,
+   "text": "Couldn't copy the text",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 345,
+   "occurrence": 1,
+   "text": "Copied %1 and %2",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "sol r3: `\"character\"`, `\"code\"`, and the suffix `\"s\"` are filed `ident`; `plural()` manufactures `%1 %2%3`, then inserts those noun phrases into `\"Copied %1\"` / `\"Copied %1 and %2\"`. **User text + manual plurals + fragments**; use declared count en"
+   ]
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 345,
+   "occurrence": 1,
+   "text": "character",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "plural",
+   "notes": [
+    "sol r3: `\"character\"`, `\"code\"`, and the suffix `\"s\"` are filed `ident`; `plural()` manufactures `%1 %2%3`, then inserts those noun phrases into `\"Copied %1\"` / `\"Copied %1 and %2\"`. **User text + manual plurals + fragments**; use declared count en"
+   ]
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 345,
+   "occurrence": 3,
+   "text": "code",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "plural",
+   "notes": [
+    "sol r3: `\"character\"`, `\"code\"`, and the suffix `\"s\"` are filed `ident`; `plural()` manufactures `%1 %2%3`, then inserts those noun phrases into `\"Copied %1\"` / `\"Copied %1 and %2\"`. **User text + manual plurals + fragments**; use declared count en"
+   ]
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 346,
+   "occurrence": 1,
+   "text": "Copied %1",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "sol r3: `\"character\"`, `\"code\"`, and the suffix `\"s\"` are filed `ident`; `plural()` manufactures `%1 %2%3`, then inserts those noun phrases into `\"Copied %1\"` / `\"Copied %1 and %2\"`. **User text + manual plurals + fragments**; use declared count en"
+   ]
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 346,
+   "occurrence": 2,
+   "text": "character",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "plural",
+   "notes": [
+    "sol r3: `\"character\"`, `\"code\"`, and the suffix `\"s\"` are filed `ident`; `plural()` manufactures `%1 %2%3`, then inserts those noun phrases into `\"Copied %1\"` / `\"Copied %1 and %2\"`. **User text + manual plurals + fragments**; use declared count en"
+   ]
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 346,
+   "occurrence": 4,
+   "text": "code",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "plural",
+   "notes": [
+    "sol r3: `\"character\"`, `\"code\"`, and the suffix `\"s\"` are filed `ident`; `plural()` manufactures `%1 %2%3`, then inserts those noun phrases into `\"Copied %1\"` / `\"Copied %1 and %2\"`. **User text + manual plurals + fragments**; use declared count en"
+   ]
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 347,
+   "occurrence": 1,
+   "text": " (%1 and %2 data are missing)",
+   "category": "user",
+   "flags": [
+    "council",
+    "plural"
+   ]
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 347,
+   "occurrence": 1,
+   "text": " (%1 data is missing)",
+   "category": "user",
+   "flags": [
+    "council",
+    "plural"
+   ]
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 347,
+   "occurrence": 1,
+   "text": ", ",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "join",
+   "notes": [
+    "sol r3: missing-language data is built with `missing.mid(...).join(\", \")` and a final `and`, then appended as a parenthesis to a previously rendered notification; truncation adds another sentence. **User list/composition**; the missing-data rows ha"
+   ]
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 348,
+   "occurrence": 1,
+   "text": "\nThe text was cut at a size or time limit.",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/TextJobProtocol.h",
+   "line": 189,
+   "occurrence": 1,
+   "text": "Text recognition is still running",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Update.cpp",
+   "line": 44,
+   "occurrence": 1,
+   "text": " must be an https URL, or http on a loopback address",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/core/Update.cpp",
+   "line": 51,
+   "occurrence": 1,
+   "text": "Invalid release file",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Update.cpp",
+   "line": 56,
+   "occurrence": 1,
+   "text": "The update channel is stable or nightly",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/Update.cpp",
+   "line": 63,
+   "occurrence": 1,
+   "text": "The update feed is not a JSON object",
+   "category": "message",
+   "flags": [],
+   "call": "invalidFeed"
+  },
+  {
+   "file": "src/core/Update.cpp",
+   "line": 65,
+   "occurrence": 1,
+   "text": "The update feed uses an unknown schema",
+   "category": "message",
+   "flags": [],
+   "call": "invalidFeed"
+  },
+  {
+   "file": "src/core/Update.cpp",
+   "line": 66,
+   "occurrence": 1,
+   "text": "The update feed is for another channel",
+   "category": "message",
+   "flags": [],
+   "call": "invalidFeed"
+  },
+  {
+   "file": "src/core/Update.cpp",
+   "line": 71,
+   "occurrence": 1,
+   "text": "The update feed's release is neither an object nor null",
+   "category": "message",
+   "flags": [],
+   "call": "invalidFeed"
+  },
+  {
+   "file": "src/core/Update.cpp",
+   "line": 75,
+   "occurrence": 1,
+   "text": "The update feed names an invalid version for its channel",
+   "category": "message",
+   "flags": [],
+   "call": "invalidFeed"
+  },
+  {
+   "file": "src/core/Update.cpp",
+   "line": 77,
+   "occurrence": 1,
+   "text": "The update feed's tag does not match its version",
+   "category": "message",
+   "flags": [],
+   "call": "invalidFeed"
+  },
+  {
+   "file": "src/core/UploadNaming.cpp",
+   "line": 16,
+   "occurrence": 1,
+   "text": "A filename can't be empty or contain path separators or control characters.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/UploadNaming.cpp",
+   "line": 76,
+   "occurrence": 1,
+   "text": "A filename template contains an unmatched closing brace",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/core/UploadNaming.cpp",
+   "line": 80,
+   "occurrence": 1,
+   "text": "A filename template contains an unknown or unclosed token",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/ocr/OrtLoader.cpp",
+   "line": 214,
+   "occurrence": 1,
+   "text": "dlopen failed",
+   "category": "message",
+   "flags": [],
+   "call": "arg"
+  },
+  {
+   "file": "src/ocr/OrtLoader.cpp",
+   "line": 223,
+   "occurrence": 1,
+   "text": "%1: missing OrtGetApiBase",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/ocr/OrtLoader.cpp",
+   "line": 231,
+   "occurrence": 1,
+   "text": "%1: invalid OrtApiBase",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/ocr/OrtLoader.cpp",
+   "line": 241,
+   "occurrence": 1,
+   "text": "%1: ONNX Runtime %2 does not support C API v%3",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 53,
+   "occurrence": 1,
+   "text": "Couldn't find the saved credentials in the system keychain. Unlock it; if they're still missing, enter them again in Destinations, or use credentials for this session.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 56,
+   "occurrence": 1,
+   "text": "Couldn't access the system keychain. Unlock it, or use credentials for this session.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 63,
+   "occurrence": 1,
+   "text": "A stored value is too long",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 66,
+   "occurrence": 1,
+   "text": "Named values are stored without an access key",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 68,
+   "occurrence": 1,
+   "text": "This destination's secret values can't be over 128 KB together, including names.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 73,
+   "occurrence": 1,
+   "text": "Provide an access key and secret key",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 149,
+   "occurrence": 1,
+   "text": "No keychain credentials are saved for this destination. Save them to the keychain, or use credentials for this session.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 164,
+   "occurrence": 1,
+   "text": "These credentials were removed while put.gd was reading them",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 188,
+   "occurrence": 2,
+   "text": "These credentials were removed while put.gd was reading them",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 208,
+   "occurrence": 1,
+   "text": "Choose Save to keychain or Use for this session first.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 223,
+   "occurrence": 1,
+   "text": "These credentials were removed while put.gd was saving them",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 243,
+   "occurrence": 2,
+   "text": "These credentials were removed while put.gd was saving them",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 264,
+   "occurrence": 2,
+   "text": "Choose Save to keychain or Use for this session first.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 272,
+   "occurrence": 1,
+   "text": "Credentials changed before the refreshed session could be saved.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 284,
+   "occurrence": 3,
+   "text": "Choose Save to keychain or Use for this session first.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 294,
+   "occurrence": 2,
+   "text": "Credentials changed before the refreshed session could be saved.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 306,
+   "occurrence": 3,
+   "text": "Credentials changed before the refreshed session could be saved.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 328,
+   "occurrence": 1,
+   "text": "The system keychain was updated, but cached credentials changed before the update could be committed.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 360,
+   "occurrence": 3,
+   "text": "These credentials were removed while put.gd was saving them",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 368,
+   "occurrence": 4,
+   "text": "Credentials changed before the refreshed session could be saved.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "line": 383,
+   "occurrence": 1,
+   "text": "No stored credentials are selected.",
+   "category": "message",
+   "flags": []
+  }
+ ],
+ "excluded": [
+  {
+   "file": "src/core/StorageProvider.cpp",
+   "line": 77,
+   "occurrence": 1,
+   "text": "files ",
+   "category": "ident",
+   "flags": [
+    "glued"
+   ],
+   "call": "arg",
+   "notes": [
+    "gemini r1: `\".\" + extension + \" files\"` / `\"files \"` — refusal sentence fragments (marked `ident`) — `message`",
+    "gemini r1: `\".\" + extension + \" files\"` / `\"files \"` — refusal sentence fragments (marked `ident`) — `message`"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 16,
+   "occurrence": 1,
+   "text": "Discover",
+   "category": "name",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/ocr/CodeReader.cpp",
+   "line": 16,
+   "occurrence": 1,
+   "text": "QR Code Model 1",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "if",
+   "notes": [
+    "gemini r3: `\"QR Code\"`, `\"QR Code Model 1\"`, `\"QR Code Model 2\"`, `\"Micro QR Code\"`, `\"Data Matrix\"`, `\"Aztec\"`, `\"Aztec Code\"`, `\"Aztec Rune\"` — ZXing `ToString()` input-matching tokens (returning `\"qr_code\"`, `\"micro_qr\"`, `\"data_matrix\"`, `\"aztec\"`"
+   ],
+   "scanner": "message"
+  },
+  {
+   "file": "src/ocr/CodeReader.cpp",
+   "line": 16,
+   "occurrence": 1,
+   "text": "QR Code Model 2",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "if",
+   "notes": [
+    "gemini r3: `\"QR Code\"`, `\"QR Code Model 1\"`, `\"QR Code Model 2\"`, `\"Micro QR Code\"`, `\"Data Matrix\"`, `\"Aztec\"`, `\"Aztec Code\"`, `\"Aztec Rune\"` — ZXing `ToString()` input-matching tokens (returning `\"qr_code\"`, `\"micro_qr\"`, `\"data_matrix\"`, `\"aztec\"`"
+   ],
+   "scanner": "message"
+  },
+  {
+   "file": "src/ocr/CodeReader.cpp",
+   "line": 19,
+   "occurrence": 1,
+   "text": "Aztec Code",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "if",
+   "notes": [
+    "gemini r3: `\"QR Code\"`, `\"QR Code Model 1\"`, `\"QR Code Model 2\"`, `\"Micro QR Code\"`, `\"Data Matrix\"`, `\"Aztec\"`, `\"Aztec Code\"`, `\"Aztec Rune\"` — ZXing `ToString()` input-matching tokens (returning `\"qr_code\"`, `\"micro_qr\"`, `\"data_matrix\"`, `\"aztec\"`"
+   ],
+   "scanner": "message"
+  },
+  {
+   "file": "src/ocr/CodeReader.cpp",
+   "line": 19,
+   "occurrence": 1,
+   "text": "Aztec Rune",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "if",
+   "notes": [
+    "gemini r3: `\"QR Code\"`, `\"QR Code Model 1\"`, `\"QR Code Model 2\"`, `\"Micro QR Code\"`, `\"Data Matrix\"`, `\"Aztec\"`, `\"Aztec Code\"`, `\"Aztec Rune\"` — ZXing `ToString()` input-matching tokens (returning `\"qr_code\"`, `\"micro_qr\"`, `\"data_matrix\"`, `\"aztec\"`"
+   ],
+   "scanner": "message"
+  },
+  {
+   "file": "src/ocr/Confinement.cpp",
+   "line": 35,
+   "occurrence": 1,
+   "text": "putgd-ocr's seccomp filter is written for x86_64, the only packaged architecture",
+   "category": "dev",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r3: `\"putgd-ocr's seccomp filter is written for x86_64, the only packaged architecture\"` — compile-time `#error` directive, filed `message` — `dev`"
+   ],
+   "scanner": "message"
+  },
+  {
+   "file": "src/ocr/EmojiData.cpp",
+   "line": 9,
+   "occurrence": 1,
+   "text": "PUTGD_EMOJI_TEMPLATES names the template file",
+   "category": "dev",
+   "flags": [],
+   "scanner": "message"
+  },
+  {
+   "file": "src/ocr/EmojiData.cpp",
+   "line": 14,
+   "occurrence": 1,
+   "text": ".section .rodata.putgd_emoji,\"a\",@progbits\n.balign 4096\n.globl putgd_emoji_templates\n.hidden putgd_emoji_templates\nputgd_emoji_templates:\n.incbin \"",
+   "category": "dev",
+   "flags": [],
+   "call": "__asm__",
+   "scanner": "message"
+  },
+  {
+   "file": "src/ocr/EmojiData.cpp",
+   "line": 18,
+   "occurrence": 1,
+   "text": "\"\n.globl putgd_emoji_templates_end\n.hidden putgd_emoji_templates_end\nputgd_emoji_templates_end:\n.balign 4096\n.previous\n",
+   "category": "dev",
+   "flags": [],
+   "call": "__asm__",
+   "scanner": "message"
+  }
+ ],
+ "unanchored": [
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "oldLine": 171,
+   "text": "Too many files in this batch.",
+   "category": "message",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "oldLine": 239,
+   "text": "The text is empty or exceeds the clipboard text limit.",
+   "category": "message",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "oldLine": 241,
+   "text": "The image exceeds the image size limit.",
+   "category": "message",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/core/ImageFormat.h",
+   "oldLine": 13,
+   "text": "\\\\x89PNG\\\\r\\\\n\\\\x1a\\\\n",
+   "category": "message",
+   "kind": "council"
+  }
+ ]
+}

@@ -1,0 +1,6353 @@
+{
+ "version": 1,
+ "area": "editor",
+ "commit": "ac785af31b5668aebb483122b191766aaadb90a7",
+ "summary": {
+  "rows": 686,
+  "categories": {
+   "message": 4,
+   "user": 682
+  },
+  "flags": {
+   "council": 99,
+   "glued": 43,
+   "plural": 3,
+   "selfparse": 5
+  },
+  "excluded": 5,
+  "unanchored": 5
+ },
+ "rows": [
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 110,
+   "occurrence": 1,
+   "text": "Arrow",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 110,
+   "occurrence": 1,
+   "text": "Blur",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 110,
+   "occurrence": 1,
+   "text": "Redaction",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 111,
+   "occurrence": 1,
+   "text": "Highlight",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 111,
+   "occurrence": 1,
+   "text": "Rectangle",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 111,
+   "occurrence": 1,
+   "text": "Text label",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 112,
+   "occurrence": 1,
+   "text": "Ellipse",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 112,
+   "occurrence": 1,
+   "text": "Line",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 112,
+   "occurrence": 1,
+   "text": "Pen stroke",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 112,
+   "occurrence": 1,
+   "text": "Step",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 113,
+   "occurrence": 1,
+   "text": "Mark",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 126,
+   "occurrence": 1,
+   "text": "Image being edited",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 132,
+   "occurrence": 1,
+   "text": "Select affected text",
+   "category": "user",
+   "flags": [],
+   "call": "setAction"
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 790,
+   "occurrence": 1,
+   "text": " Alt+arrow keys pan the image; Alt+Shift+arrow keys pan farther.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 791,
+   "occurrence": 1,
+   "text": "x %1, y %2, %3 × %4 px",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 794,
+   "occurrence": 1,
+   "text": " Affected text selected: \"%1\". The crop is still pending.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 795,
+   "occurrence": 1,
+   "text": "Crop area %1. Arrow keys move it, Shift+arrow keys resize it, Enter applies, Escape cancels.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 800,
+   "occurrence": 1,
+   "text": "from %1, %2 to %3, %4",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 801,
+   "occurrence": 1,
+   "text": "\"%1\" at x %2, y %3, %4 px",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 802,
+   "occurrence": 1,
+   "text": "number %1 centred at x %2, y %3, %4 px across",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 803,
+   "occurrence": 1,
+   "text": "%1 %2 of %3 selected, %4. Arrow keys move it, Shift+arrow keys resize it, Delete removes it, [ and ] cycle marks, Tab leaves the canvas for properties, Escape deselects.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 805,
+   "occurrence": 1,
+   "text": "%1 marks, none selected.",
+   "category": "user",
+   "flags": [
+    "plural"
+   ]
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 805,
+   "occurrence": 1,
+   "text": "1 mark, none selected.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 805,
+   "occurrence": 1,
+   "text": "No marks.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 806,
+   "occurrence": 1,
+   "text": " Insert places a %1 in the middle.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 807,
+   "occurrence": 1,
+   "text": " The next step is number %1.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 808,
+   "occurrence": 1,
+   "text": " [ and ] cycle marks; Escape deselects. Tab leaves the canvas.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 867,
+   "occurrence": 1,
+   "text": "Some text will be cut off by this crop",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 867,
+   "occurrence": 1,
+   "text": "Some text will be cut off in the saved image",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 872,
+   "occurrence": 1,
+   "text": "Text will be cut off",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 873,
+   "occurrence": 1,
+   "text": ". Select affected text to move or edit it.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 890,
+   "occurrence": 1,
+   "text": " Some annotation text will be clipped in the saved image.",
+   "category": "user",
+   "flags": [],
+   "call": "arg"
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 890,
+   "occurrence": 1,
+   "text": "Image anchor: x %1, y %2 px.%3",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 898,
+   "occurrence": 1,
+   "text": "Annotation text",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 898,
+   "occurrence": 1,
+   "text": "Type, then press Enter",
+   "category": "user",
+   "flags": [],
+   "call": "setPlaceholderText"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 44,
+   "occurrence": 1,
+   "text": "Shape has unsupported fields",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 46,
+   "occurrence": 1,
+   "text": "Shape kind must be redact, blur, arrow, line, rectangle, ellipse, pen, step, text or highlight",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 51,
+   "occurrence": 1,
+   "text": "An existing shape cannot change kind",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 56,
+   "occurrence": 1,
+   "text": "A redaction is always opaque black and a blur has no color",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 57,
+   "occurrence": 1,
+   "text": "Color must be #RRGGBB",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 60,
+   "occurrence": 1,
+   "text": "Width must be an integer from 1 to 64",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 61,
+   "occurrence": 1,
+   "text": "Blur strength must be an integer from 2 to 64",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 63,
+   "occurrence": 1,
+   "text": "style applies to blurs and must be blur or pixelate",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 66,
+   "occurrence": 1,
+   "text": "Text size must be an integer from 8 to 200 pixels",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 68,
+   "occurrence": 1,
+   "text": "Only text shapes have a font",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 71,
+   "occurrence": 1,
+   "text": "font must be a family name of at most 100 printable characters; empty means the default",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 75,
+   "occurrence": 1,
+   "text": "Only text shapes have text",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 77,
+   "occurrence": 1,
+   "text": "Text must be one nonempty line of at most 500 characters",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 80,
+   "occurrence": 1,
+   "text": "Only steps have a number and a size",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 81,
+   "occurrence": 1,
+   "text": "number must be an integer from 1 to 999",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 82,
+   "occurrence": 1,
+   "text": "Only pen strokes have points",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 84,
+   "occurrence": 1,
+   "text": "snap applies to highlights and must be none, text, word or line",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 86,
+   "occurrence": 1,
+   "text": "Arrows",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 86,
+   "occurrence": 1,
+   "text": "Lines",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 87,
+   "occurrence": 1,
+   "text": " use from and to points",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 88,
+   "occurrence": 1,
+   "text": "from must be [x, y]",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 89,
+   "occurrence": 1,
+   "text": "to must be [x, y]",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 90,
+   "occurrence": 1,
+   "text": " need from and to points",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 91,
+   "occurrence": 1,
+   "text": "Arrow points must differ",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 91,
+   "occurrence": 1,
+   "text": "Line points must differ",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 93,
+   "occurrence": 1,
+   "text": "Text uses an at point; its box follows the text",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 94,
+   "occurrence": 1,
+   "text": "at must be [x, y]",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 95,
+   "occurrence": 1,
+   "text": "Text needs at and text",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 98,
+   "occurrence": 1,
+   "text": "A step uses an at point (its centre) and an optional size",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 99,
+   "occurrence": 1,
+   "text": "size must be an integer from 16 to 256 pixels",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 100,
+   "occurrence": 2,
+   "text": "at must be [x, y]",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 101,
+   "occurrence": 1,
+   "text": "A step needs at [x, y]",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 105,
+   "occurrence": 1,
+   "text": "A pen stroke uses points",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 108,
+   "occurrence": 1,
+   "text": "points must be 1 to 2000 [x, y] points",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 110,
+   "occurrence": 2,
+   "text": "points must be 1 to 2000 [x, y] points",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 112,
+   "occurrence": 1,
+   "text": "A pen stroke needs points",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 115,
+   "occurrence": 1,
+   "text": "Box shapes use rect",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 116,
+   "occurrence": 1,
+   "text": "snap word or line takes an at point, not rect",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 117,
+   "occurrence": 1,
+   "text": "rect must be [x, y, width, height] with positive size",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 118,
+   "occurrence": 1,
+   "text": "Box shapes need rect",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 120,
+   "occurrence": 1,
+   "text": "snap word or line needs at [x, y]",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 121,
+   "occurrence": 1,
+   "text": "at lies outside the image",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 123,
+   "occurrence": 1,
+   "text": "No text at that point",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 128,
+   "occurrence": 1,
+   "text": "Shape lies outside the image",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 138,
+   "occurrence": 1,
+   "text": "style needs at least one of enabled, preset, backdrop, padding, corners and shadow",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 141,
+   "occurrence": 1,
+   "text": "preset must be ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 150,
+   "occurrence": 1,
+   "text": "backdrop must be an object",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 193,
+   "occurrence": 1,
+   "text": "Supply 1 to 100 commands",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 198,
+   "occurrence": 1,
+   "text": "Command %1: %2",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 199,
+   "occurrence": 1,
+   "text": "Each command must be an object",
+   "category": "user",
+   "flags": [],
+   "call": "stop"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 202,
+   "occurrence": 1,
+   "text": "add needs only a shape object",
+   "category": "user",
+   "flags": [],
+   "call": "stop"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 206,
+   "occurrence": 1,
+   "text": "update needs shapeId and a shape object",
+   "category": "user",
+   "flags": [],
+   "call": "stop"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 207,
+   "occurrence": 1,
+   "text": "No shape has this id",
+   "category": "user",
+   "flags": [],
+   "call": "stop"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 211,
+   "occurrence": 1,
+   "text": "remove needs shapeId",
+   "category": "message",
+   "flags": [
+    "council"
+   ],
+   "call": "stop",
+   "notes": [
+    "gemini r1: `\"remove needs shapeId\"` — editor command error message (classified `ident` as `identifier list`) — `message`"
+   ]
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 212,
+   "occurrence": 2,
+   "text": "No shape has this id",
+   "category": "user",
+   "flags": [],
+   "call": "stop"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 214,
+   "occurrence": 1,
+   "text": "crop needs rect [x, y, width, height]",
+   "category": "user",
+   "flags": [],
+   "call": "stop"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 215,
+   "occurrence": 1,
+   "text": "Crop lies outside the image",
+   "category": "user",
+   "flags": [],
+   "call": "stop"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 217,
+   "occurrence": 1,
+   "text": "resetCrop has no fields",
+   "category": "user",
+   "flags": [],
+   "call": "stop"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 219,
+   "occurrence": 1,
+   "text": " has no fields",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "stop"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 220,
+   "occurrence": 1,
+   "text": "Nothing to ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "stop"
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 224,
+   "occurrence": 1,
+   "text": "op must be add, update, remove, crop, resetCrop, undo, redo or style",
+   "category": "user",
+   "flags": [],
+   "call": "stop"
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 1764,
+   "occurrence": 1,
+   "text": "kata sandi",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 1764,
+   "occurrence": 1,
+   "text": "mot de passe",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 1764,
+   "occurrence": 1,
+   "text": "mật khẩu",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 1768,
+   "occurrence": 1,
+   "text": "2fa secret",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 1768,
+   "occurrence": 1,
+   "text": "backup code",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 1768,
+   "occurrence": 1,
+   "text": "backup codes",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 1768,
+   "occurrence": 1,
+   "text": "backup key",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 1768,
+   "occurrence": 1,
+   "text": "emergency code",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 1768,
+   "occurrence": 1,
+   "text": "emergency codes",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 1768,
+   "occurrence": 1,
+   "text": "mfa secret",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 1768,
+   "occurrence": 1,
+   "text": "recovery code",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 1768,
+   "occurrence": 1,
+   "text": "recovery codes",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 1768,
+   "occurrence": 1,
+   "text": "recovery key",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 1768,
+   "occurrence": 1,
+   "text": "setup key",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 1768,
+   "occurrence": 1,
+   "text": "totp secret",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 1795,
+   "occurrence": 1,
+   "text": "passphrase|psk|pre-?shared|\\bwpa|wi-?fi|wlan|wireless|network key|security key",
+   "category": "user",
+   "flags": [],
+   "call": "wifi"
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 2928,
+   "occurrence": 1,
+   "text": "AWS access key IDs",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 2928,
+   "occurrence": 1,
+   "text": "GitHub tokens (ghp_, gho_, ghu_, ghs_, ghr_, github_pat_)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 2928,
+   "occurrence": 1,
+   "text": "GitLab tokens (glpat- and the other gl prefixes)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 2928,
+   "occurrence": 1,
+   "text": "JSON web tokens",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 2928,
+   "occurrence": 1,
+   "text": "OpenAI, Anthropic, Google, Hugging Face, npm, PyPI, SendGrid, DigitalOcean, Shopify, Twilio, Mailgun, Square, Docker Hub, Grafana, Vault, Postman, New Relic, Linear, Atlassian and Sentry tokens",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 2928,
+   "occurrence": 1,
+   "text": "PEM private-key blocks",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 2928,
+   "occurrence": 1,
+   "text": "Passwords in connection strings (postgres://user:password@…)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 2928,
+   "occurrence": 1,
+   "text": "Slack tokens (xox…, xapp-)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 2928,
+   "occurrence": 1,
+   "text": "Slack, Discord, Teams, Zapier, Google Chat and Azure webhook URLs, and Telegram bot tokens",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 2928,
+   "occurrence": 1,
+   "text": "Stripe secret keys (sk_, rk_, whsec_)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 2928,
+   "occurrence": 1,
+   "text": "Unbroken hex or base64 runs of 32 characters or more, except digests beside a hash word",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 2928,
+   "occurrence": 1,
+   "text": "Values of secret-named settings (PASSWORD=, API_KEY:, \"client_secret\": …)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 2929,
+   "occurrence": 1,
+   "text": "Discord bot tokens, age secret keys, Tailscale keys and kubeadm tokens",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 2929,
+   "occurrence": 1,
+   "text": "Passwords in command-line flags (--password=, mysql -p…, curl -u user:password) and in cookies",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 2930,
+   "occurrence": 1,
+   "text": "2FA setup keys, recovery codes and numbered seed phrases",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 2930,
+   "occurrence": 1,
+   "text": "Values beside or below a password, key or Wi-Fi label, in several languages",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 2931,
+   "occurrence": 1,
+   "text": "QR codes holding a 2FA secret, a Wi-Fi password or a key",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 3249,
+   "occurrence": 1,
+   "text": "[2FA QR code withheld]",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 3249,
+   "occurrence": 1,
+   "text": "[QR code with a key withheld]",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 3249,
+   "occurrence": 1,
+   "text": "[Wi-Fi QR code withheld]",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/BlurRadius.h",
+   "line": 21,
+   "occurrence": 1,
+   "text": "Blur radius",
+   "category": "user",
+   "flags": [],
+   "call": "QLabel"
+  },
+  {
+   "file": "src/ui/BlurRadius.h",
+   "line": 30,
+   "occurrence": 2,
+   "text": "Blur radius",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/BlurRadius.h",
+   "line": 31,
+   "occurrence": 1,
+   "text": "Blur radius in image pixels, %1 to %2",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/BlurRadius.h",
+   "line": 41,
+   "occurrence": 1,
+   "text": "px",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "QLabel",
+   "notes": [
+    "gemini r1: `\"px\"` — `QLabel(\"px\", field)` unit label in header — `user`",
+    "gemini r1: `\"px\"` — `QLabel(\"px\", field)` unit label in header — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/BlurRadius.h",
+   "line": 52,
+   "occurrence": 3,
+   "text": "Blur radius",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorText.cpp",
+   "line": 65,
+   "occurrence": 1,
+   "text": "A Redact mark or the crop changed before recognition finished",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorText.cpp",
+   "line": 128,
+   "occurrence": 1,
+   "text": "Recognition was cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 63,
+   "occurrence": 1,
+   "text": "Card numbers",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 63,
+   "occurrence": 1,
+   "text": "Email addresses",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 63,
+   "occurrence": 1,
+   "text": "IP addresses",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 63,
+   "occurrence": 1,
+   "text": "Keys and tokens",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 63,
+   "occurrence": 1,
+   "text": "My redaction list",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 63,
+   "occurrence": 1,
+   "text": "My username and name",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 63,
+   "occurrence": 1,
+   "text": "Phone numbers",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 118,
+   "occurrence": 1,
+   "text": "Edit image — put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "setWindowTitle"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 124,
+   "occurrence": 1,
+   "text": "Edit image",
+   "category": "user",
+   "flags": [],
+   "call": "setDocument"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 124,
+   "occurrence": 1,
+   "text": "Not uploaded",
+   "category": "user",
+   "flags": [],
+   "call": "setDocument"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 137,
+   "occurrence": 1,
+   "text": "Crop",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 137,
+   "occurrence": 1,
+   "text": "Select and move",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 139,
+   "occurrence": 1,
+   "text": "Style",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 139,
+   "occurrence": 1,
+   "text": "padding, a backdrop, rounded corners and a shadow",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 140,
+   "occurrence": 1,
+   "text": "Arrow",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 140,
+   "occurrence": 1,
+   "text": "Ellipse",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 140,
+   "occurrence": 1,
+   "text": "Line",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 140,
+   "occurrence": 1,
+   "text": "Rectangle",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 141,
+   "occurrence": 1,
+   "text": "Highlight",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 141,
+   "occurrence": 1,
+   "text": "Pen",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 141,
+   "occurrence": 1,
+   "text": "Step number",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 141,
+   "occurrence": 1,
+   "text": "Text",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 142,
+   "occurrence": 1,
+   "text": "Blur",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 142,
+   "occurrence": 1,
+   "text": "Redact",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 142,
+   "occurrence": 1,
+   "text": "X",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "opus r1: : the key names `Shift+arrows`, `Ctrl+arrows`, `Ctrl+Shift+arrows`, `Alt+arrows`, `Alt+Shift+arrows` and `[ / ]` in the editor's shortcut help are filed as `ident`. They contain words, so they should be `user`. `:799,801` `\"X\"` and `\"Y\"` ar"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 142,
+   "occurrence": 1,
+   "text": "a visual effect only",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 142,
+   "occurrence": 1,
+   "text": "covers with an opaque redaction",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 144,
+   "occurrence": 1,
+   "text": "Copy text",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 144,
+   "occurrence": 1,
+   "text": "reads the text in the image",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 149,
+   "occurrence": 1,
+   "text": "Select",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 157,
+   "occurrence": 1,
+   "text": "Redo (Ctrl+Shift+Z)",
+   "category": "user",
+   "flags": [],
+   "call": "toolButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 157,
+   "occurrence": 1,
+   "text": "Undo (Ctrl+Z)",
+   "category": "user",
+   "flags": [],
+   "call": "toolButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 157,
+   "occurrence": 1,
+   "text": "redo",
+   "category": "user",
+   "flags": [],
+   "call": "toolButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 157,
+   "occurrence": 1,
+   "text": "undo",
+   "category": "user",
+   "flags": [],
+   "call": "toolButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 160,
+   "occurrence": 1,
+   "text": "Zoom",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 162,
+   "occurrence": 1,
+   "text": "Fit",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 164,
+   "occurrence": 1,
+   "text": "Zoom in",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 164,
+   "occurrence": 1,
+   "text": "Zoom out",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 195,
+   "occurrence": 2,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 197,
+   "occurrence": 3,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 204,
+   "occurrence": 1,
+   "text": "Color",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "fieldLabel"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 207,
+   "occurrence": 1,
+   "text": "Black",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 207,
+   "occurrence": 1,
+   "text": "Blue",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 207,
+   "occurrence": 1,
+   "text": "Green",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 207,
+   "occurrence": 1,
+   "text": "Orange",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 207,
+   "occurrence": 1,
+   "text": "Red",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 207,
+   "occurrence": 1,
+   "text": "White",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 207,
+   "occurrence": 1,
+   "text": "Yellow",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 209,
+   "occurrence": 1,
+   "text": "Color ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 214,
+   "occurrence": 1,
+   "text": "Custom color",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 214,
+   "occurrence": 2,
+   "text": "Custom color",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 217,
+   "occurrence": 1,
+   "text": "Recent custom colors",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 219,
+   "occurrence": 1,
+   "text": "Line width",
+   "category": "user",
+   "flags": [],
+   "call": "fieldLabel"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 220,
+   "occurrence": 2,
+   "text": "Line width",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 220,
+   "occurrence": 1,
+   "text": "Medium · 4 px",
+   "category": "user",
+   "flags": [],
+   "call": "addItem"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 220,
+   "occurrence": 1,
+   "text": "Thick · 8 px",
+   "category": "user",
+   "flags": [],
+   "call": "addItem"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 220,
+   "occurrence": 1,
+   "text": "Thin · 2 px",
+   "category": "user",
+   "flags": [],
+   "call": "addItem"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 225,
+   "occurrence": 2,
+   "text": "Style",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "fieldLabel"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 227,
+   "occurrence": 1,
+   "text": "Blur style",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 228,
+   "occurrence": 2,
+   "text": "Blur",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 228,
+   "occurrence": 1,
+   "text": "Blur style: blur",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 229,
+   "occurrence": 1,
+   "text": "Blur style: pixelate",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 229,
+   "occurrence": 1,
+   "text": "Pixelate",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 238,
+   "occurrence": 1,
+   "text": "Next number",
+   "category": "user",
+   "flags": [],
+   "call": "fieldLabel"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 239,
+   "occurrence": 1,
+   "text": "Next step number",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 247,
+   "occurrence": 1,
+   "text": "Font",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "fieldLabel"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 248,
+   "occurrence": 2,
+   "text": "Font",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 249,
+   "occurrence": 1,
+   "text": "Size in image pixels",
+   "category": "user",
+   "flags": [],
+   "call": "fieldLabel"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 251,
+   "occurrence": 1,
+   "text": " px",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "setSuffix",
+   "notes": [
+    "gemini r1: `\" px\"` — `QSpinBox::setSuffix` — `user`",
+    "gemini r1: `\" px\"` — `QSpinBox::setSuffix` — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 252,
+   "occurrence": 1,
+   "text": "Text size in image pixels",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 260,
+   "occurrence": 1,
+   "text": "Copy selected text (Ctrl+C)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 260,
+   "occurrence": 1,
+   "text": "Copy selection",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 261,
+   "occurrence": 1,
+   "text": "Copy all recognized text and QR code content",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 261,
+   "occurrence": 1,
+   "text": "Copy all text",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 266,
+   "occurrence": 1,
+   "text": "The text was cut at a size or time limit.",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 266,
+   "occurrence": 4,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 267,
+   "occurrence": 1,
+   "text": "Reads the original image. Marks you added are not included, and Blur does not hide text from it.",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 267,
+   "occurrence": 5,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 268,
+   "occurrence": 1,
+   "text": "Codes",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "fieldLabel"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 274,
+   "occurrence": 1,
+   "text": "Quick redact",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 275,
+   "occurrence": 1,
+   "text": "Add suggested Redact marks by type",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 275,
+   "occurrence": 2,
+   "text": "Quick redact",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 278,
+   "occurrence": 1,
+   "text": "All of these",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 280,
+   "occurrence": 1,
+   "text": "Clear Quick redact suggestions, keeping marks you drew",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 280,
+   "occurrence": 1,
+   "text": "Remove suggestions",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 284,
+   "occurrence": 1,
+   "text": "Not sensitive",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 285,
+   "occurrence": 1,
+   "text": "Save a report for diagnostics that the check found something that isn't sensitive",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 289,
+   "occurrence": 1,
+   "text": "Check the image before uploading. Detection can miss text.",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 289,
+   "occurrence": 6,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 291,
+   "occurrence": 7,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 301,
+   "occurrence": 1,
+   "text": "Add a backdrop, padding, rounded corners, and a shadow",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 301,
+   "occurrence": 1,
+   "text": "Style this image",
+   "category": "user",
+   "flags": [],
+   "call": "QCheckBox"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 302,
+   "occurrence": 1,
+   "text": "Look",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "fieldLabel"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 303,
+   "occurrence": 1,
+   "text": "Style look",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 306,
+   "occurrence": 1,
+   "text": "Padding",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "fieldLabel"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 307,
+   "occurrence": 1,
+   "text": "Style padding",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 308,
+   "occurrence": 1,
+   "text": "Large",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 308,
+   "occurrence": 1,
+   "text": "Medium",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 308,
+   "occurrence": 1,
+   "text": "Small",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 309,
+   "occurrence": 1,
+   "text": "Padding: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 311,
+   "occurrence": 8,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 321,
+   "occurrence": 1,
+   "text": "Apply crop",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 321,
+   "occurrence": 1,
+   "text": "Apply crop (Enter)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 322,
+   "occurrence": 1,
+   "text": "Cancel crop",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 322,
+   "occurrence": 1,
+   "text": "Cancel crop (Esc)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 326,
+   "occurrence": 1,
+   "text": "Position and size",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 327,
+   "occurrence": 1,
+   "text": "Crop area",
+   "category": "user",
+   "flags": [],
+   "call": "fieldLabel"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 333,
+   "occurrence": 2,
+   "text": " px",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "setSuffix",
+   "notes": [
+    "gemini r1: `\" px\"` — `QSpinBox::setSuffix` — `user`",
+    "gemini r1: `\" px\"` — `QSpinBox::setSuffix` — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 340,
+   "occurrence": 1,
+   "text": "Remove mark",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 340,
+   "occurrence": 1,
+   "text": "Remove selected mark (Delete)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 341,
+   "occurrence": 1,
+   "text": "Keyboard help",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 341,
+   "occurrence": 2,
+   "text": "Keyboard help",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Arrows",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Copy image",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Cycle marks",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Delete",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Deselect",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Escape",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Focus properties",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Insert",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Move",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Move 10 px",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Pan canvas",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Pan canvas farther",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Place mark",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Redo",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 2,
+   "text": "Remove mark",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Resize",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Resize 10 px",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Square, circle, 45° line",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Tab",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "Undo",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 346,
+   "occurrence": 3,
+   "text": "Keyboard help",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 363,
+   "occurrence": 1,
+   "text": "Keep editing",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 364,
+   "occurrence": 1,
+   "text": "Save a copy…",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 364,
+   "occurrence": 1,
+   "text": "Save edited image to a file (Ctrl+S)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 373,
+   "occurrence": 1,
+   "text": "Upload to",
+   "category": "user",
+   "flags": [
+    "selfparse"
+   ],
+   "call": "setAccessibleName",
+   "notes": [
+    "gemini r1: `summary.startsWith(\"Private upload to \")`, `startsWith(\"Upload to \")`, `endsWith(\" · Shared link\")`, `mode == \"Private upload\"`, `mode == \"Upload only\"` — parses destination summary prose — `selfparse`",
+    "opus r1: `summary.startsWith(\"Private upload to \")`, `\"Upload to \"`, `.mid(18)`/`.mid(10)`, `endsWith(\" · Shared link\")`, `chop(14)`. This parses the destination summary with hard-coded lengths."
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 390,
+   "occurrence": 1,
+   "text": "Save failure details",
+   "category": "user",
+   "flags": [],
+   "call": "setRevealActionName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 390,
+   "occurrence": 1,
+   "text": "Save to",
+   "category": "user",
+   "flags": [],
+   "call": "setRevealTitle"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 392,
+   "occurrence": 1,
+   "text": "Details",
+   "category": "user",
+   "flags": [],
+   "call": "toolButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 392,
+   "occurrence": 9,
+   "text": "quiet",
+   "category": "user",
+   "flags": [],
+   "call": "toolButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 393,
+   "occurrence": 1,
+   "text": "Copy full path",
+   "category": "user",
+   "flags": [],
+   "call": "QAction"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 394,
+   "occurrence": 1,
+   "text": "Show in folder",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 395,
+   "occurrence": 1,
+   "text": "Copy full file path",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 395,
+   "occurrence": 1,
+   "text": "Copy path",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 396,
+   "occurrence": 1,
+   "text": "Saved copy actions",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 396,
+   "occurrence": 2,
+   "text": "Saved copy actions",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 396,
+   "occurrence": 12,
+   "text": "quiet",
+   "category": "user",
+   "flags": [],
+   "call": "toolButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 398,
+   "occurrence": 2,
+   "text": "Show in folder",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 399,
+   "occurrence": 2,
+   "text": "Copy path",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 400,
+   "occurrence": 1,
+   "text": "Choose another location…",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 401,
+   "occurrence": 1,
+   "text": "Dismiss save feedback",
+   "category": "user",
+   "flags": [],
+   "call": "setDismissible"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 404,
+   "occurrence": 1,
+   "text": "Couldn't open the folder. Select Copy path instead.",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 409,
+   "occurrence": 1,
+   "text": "Copy edited image to clipboard (Ctrl+Shift+C)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 409,
+   "occurrence": 2,
+   "text": "Copy image",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 410,
+   "occurrence": 2,
+   "text": "Save a copy…",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 410,
+   "occurrence": 2,
+   "text": "Save edited image to a file (Ctrl+S)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 411,
+   "occurrence": 1,
+   "text": "Cancel",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 413,
+   "occurrence": 1,
+   "text": "Encrypt",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 419,
+   "occurrence": 1,
+   "text": "Upload",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 419,
+   "occurrence": 1,
+   "text": "Upload edited image (Ctrl+Enter)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 478,
+   "occurrence": 1,
+   "text": "png",
+   "category": "user",
+   "flags": [],
+   "call": "setDefaultSuffix"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 496,
+   "occurrence": 1,
+   "text": "Saved look",
+   "category": "user",
+   "flags": [],
+   "call": "addItem"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 496,
+   "occurrence": 6,
+   "text": "saved",
+   "category": "user",
+   "flags": [],
+   "call": "addItem"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 517,
+   "occurrence": 1,
+   "text": "Off: the image is saved and uploaded as it is.",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 518,
+   "occurrence": 1,
+   "text": "Too large to style: the image is saved and uploaded as it is.",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 520,
+   "occurrence": 1,
+   "text": "%1 × %2 px becomes %3 × %4 px.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 521,
+   "occurrence": 1,
+   "text": " The backdrop picture can't be read, so Graphite is used.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 532,
+   "occurrence": 2,
+   "text": "Color ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 546,
+   "occurrence": 1,
+   "text": "Custom color — put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "chooseColor"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 564,
+   "occurrence": 1,
+   "text": "Recent custom color ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 573,
+   "occurrence": 1,
+   "text": "Private upload",
+   "category": "user",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r1: `summary.startsWith(\"Private upload to \")`, `startsWith(\"Upload to \")`, `endsWith(\" · Shared link\")`, `mode == \"Private upload\"`, `mode == \"Upload only\"` — parses destination summary prose — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 573,
+   "occurrence": 1,
+   "text": "Shared link",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 573,
+   "occurrence": 1,
+   "text": "Upload only",
+   "category": "user",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r1: `summary.startsWith(\"Private upload to \")`, `startsWith(\"Upload to \")`, `endsWith(\" · Shared link\")`, `mode == \"Private upload\"`, `mode == \"Upload only\"` — parses destination summary prose — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 576,
+   "occurrence": 1,
+   "text": " as a private upload",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 576,
+   "occurrence": 1,
+   "text": " with a shared link",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 576,
+   "occurrence": 1,
+   "text": " without a link",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 576,
+   "occurrence": 1,
+   "text": "Upload edited image to ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 608,
+   "occurrence": 5,
+   "text": "failed",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 732,
+   "occurrence": 1,
+   "text": "Block size",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 732,
+   "occurrence": 1,
+   "text": "Blur radius",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 734,
+   "occurrence": 1,
+   "text": "%1 in image pixels, %2 to %3",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 735,
+   "occurrence": 1,
+   "text": "Pixelated text can sometimes be recovered.",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 740,
+   "occurrence": 2,
+   "text": "Next number",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 740,
+   "occurrence": 2,
+   "text": "Next step number",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 740,
+   "occurrence": 1,
+   "text": "Number",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 740,
+   "occurrence": 2,
+   "text": "Step number",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 749,
+   "occurrence": 1,
+   "text": "The covered pixels are removed from saved and uploaded images.",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 751,
+   "occurrence": 1,
+   "text": "Suggested: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 754,
+   "occurrence": 2,
+   "text": "Arrow",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 754,
+   "occurrence": 3,
+   "text": "Blur",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 754,
+   "occurrence": 2,
+   "text": "Copy text",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 754,
+   "occurrence": 2,
+   "text": "Crop",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 754,
+   "occurrence": 2,
+   "text": "Ellipse",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 754,
+   "occurrence": 2,
+   "text": "Highlight",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 754,
+   "occurrence": 2,
+   "text": "Line",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 754,
+   "occurrence": 2,
+   "text": "Pen",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 754,
+   "occurrence": 2,
+   "text": "Rectangle",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 754,
+   "occurrence": 2,
+   "text": "Redact",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 754,
+   "occurrence": 2,
+   "text": "Select",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 754,
+   "occurrence": 3,
+   "text": "Step number",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 754,
+   "occurrence": 3,
+   "text": "Style",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 754,
+   "occurrence": 2,
+   "text": "Text",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 755,
+   "occurrence": 1,
+   "text": "Click a mark to select it.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 755,
+   "occurrence": 1,
+   "text": "Click the image to place a label. Enter finishes the text.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 755,
+   "occurrence": 1,
+   "text": "Drag across text to highlight it; the box snaps to the lines. Click a word, double-click a line, Shift-click to add a word. Hold Alt for a free box.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 755,
+   "occurrence": 1,
+   "text": "Drag from the tail to the point of the arrow.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 755,
+   "occurrence": 1,
+   "text": "Drag over an area to blur it.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 755,
+   "occurrence": 1,
+   "text": "Drag over private information to cover it with a redaction, an opaque black box.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 755,
+   "occurrence": 1,
+   "text": "Drag to choose the area to keep, or set it below, then apply the crop.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 755,
+   "occurrence": 1,
+   "text": "Drag to frame a detail with an outline.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 756,
+   "occurrence": 1,
+   "text": "Click to drop the next numbered step. Numbers count up; set the next one below.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 756,
+   "occurrence": 1,
+   "text": "Drag to circle a detail with an outline. Hold Shift for a circle.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 756,
+   "occurrence": 1,
+   "text": "Drag to draw a straight line. Hold Shift to keep it at 45°.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 756,
+   "occurrence": 1,
+   "text": "Drag to draw freehand.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 757,
+   "occurrence": 1,
+   "text": "Drag across words to select them. Shift+click extends, double-click takes the line, Ctrl+A takes everything, Ctrl+C copies.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 758,
+   "occurrence": 1,
+   "text": "Puts the image on a backdrop with padding, rounded corners and a shadow when you save or upload it. The image itself isn't changed.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 760,
+   "occurrence": 2,
+   "text": "Pixelate",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 762,
+   "occurrence": 3,
+   "text": "Arrow",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 762,
+   "occurrence": 4,
+   "text": "Blur",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 762,
+   "occurrence": 3,
+   "text": "Highlight",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 762,
+   "occurrence": 3,
+   "text": "Rectangle",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 762,
+   "occurrence": 1,
+   "text": "Redaction",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 762,
+   "occurrence": 3,
+   "text": "Text",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 763,
+   "occurrence": 3,
+   "text": "Ellipse",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 763,
+   "occurrence": 3,
+   "text": "Line",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 763,
+   "occurrence": 1,
+   "text": "Mark",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "value",
+   "notes": [
+    "gemini r1: `\"Mark\"` — fallback shape title in `QHash::value(..., \"Mark\")` (misclassified `ident` via `IDENT_SINKS` `value`) — `user`",
+    "gemini r1: `\"Mark\"` — fallback shape title in `QHash::value(..., \"Mark\")` (misclassified `ident` via `IDENT_SINKS` `value`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 763,
+   "occurrence": 1,
+   "text": "Pen stroke",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 763,
+   "occurrence": 1,
+   "text": "Pixelation",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 763,
+   "occurrence": 1,
+   "text": "Step",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 764,
+   "occurrence": 1,
+   "text": "Drag over an area to pixelate it.",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 764,
+   "occurrence": 1,
+   "text": "Drag to move it.",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 767,
+   "occurrence": 1,
+   "text": "Document %1 × %2 px · Styled %3 × %4 px · %5",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 767,
+   "occurrence": 1,
+   "text": "Edited",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "call": "arg"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 767,
+   "occurrence": 1,
+   "text": "Unchanged",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "call": "arg"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 768,
+   "occurrence": 1,
+   "text": "Document %1 × %2 px · %3",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 768,
+   "occurrence": 2,
+   "text": "Edited",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "call": "arg"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 768,
+   "occurrence": 2,
+   "text": "Unchanged",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "call": "arg"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 771,
+   "occurrence": 1,
+   "text": "Place arrow",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 771,
+   "occurrence": 1,
+   "text": "Place blur",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 771,
+   "occurrence": 1,
+   "text": "Place redaction",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 772,
+   "occurrence": 1,
+   "text": "Place highlight",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 772,
+   "occurrence": 1,
+   "text": "Place rectangle",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 772,
+   "occurrence": 1,
+   "text": "Place text label",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 773,
+   "occurrence": 1,
+   "text": "Place ellipse",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 773,
+   "occurrence": 1,
+   "text": "Place line",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 773,
+   "occurrence": 1,
+   "text": "Place pen stroke",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 773,
+   "occurrence": 1,
+   "text": "Place step",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 775,
+   "occurrence": 1,
+   "text": "Place pixelation",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 776,
+   "occurrence": 1,
+   "text": "%1 in the center of the image (Insert)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 784,
+   "occurrence": 2,
+   "text": "Cancel",
+   "category": "user",
+   "flags": [
+    "council",
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 784,
+   "occurrence": 1,
+   "text": "Discard…",
+   "category": "user",
+   "flags": [
+    "council",
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 785,
+   "occurrence": 3,
+   "text": "Cancel",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 785,
+   "occurrence": 1,
+   "text": "Close editor",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 785,
+   "occurrence": 1,
+   "text": "Discard edits and close",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 785,
+   "occurrence": 2,
+   "text": "Discard…",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 788,
+   "occurrence": 1,
+   "text": "Fit · %1%",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 788,
+   "occurrence": 2,
+   "text": "Zoom",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 790,
+   "occurrence": 1,
+   "text": "Custom zoom",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "arg"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 790,
+   "occurrence": 1,
+   "text": "Fit to window",
+   "category": "user",
+   "flags": [],
+   "call": "arg"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 790,
+   "occurrence": 1,
+   "text": "Zoom (Ctrl+plus, Ctrl+minus), fit (Ctrl+0), or 100% (Ctrl+1)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 800,
+   "occurrence": 1,
+   "text": "Head X",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 800,
+   "occurrence": 1,
+   "text": "Head Y",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 800,
+   "occurrence": 1,
+   "text": "Height",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 800,
+   "occurrence": 1,
+   "text": "Tail X",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 800,
+   "occurrence": 1,
+   "text": "Tail Y",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 800,
+   "occurrence": 1,
+   "text": "Width",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 800,
+   "occurrence": 2,
+   "text": "X",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "opus r1: : the key names `Shift+arrows`, `Ctrl+arrows`, `Ctrl+Shift+arrows`, `Alt+arrows`, `Alt+Shift+arrows` and `[ / ]` in the editor's shortcut help are filed as `ident`. They contain words, so they should be `user`. `:799,801` `\"X\"` and `\"Y\"` ar"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 800,
+   "occurrence": 1,
+   "text": "Y",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "opus r1: : the key names `Shift+arrows`, `Ctrl+arrows`, `Ctrl+Shift+arrows`, `Alt+arrows`, `Alt+Shift+arrows` and `[ / ]` in the editor's shortcut help are filed as `ident`. They contain words, so they should be `user`. `:799,801` `\"X\"` and `\"Y\"` ar"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 801,
+   "occurrence": 1,
+   "text": "Arrow head X",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 801,
+   "occurrence": 1,
+   "text": "Arrow head Y",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 801,
+   "occurrence": 1,
+   "text": "Arrow tail X",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 801,
+   "occurrence": 1,
+   "text": "Arrow tail Y",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 801,
+   "occurrence": 2,
+   "text": "Height",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 801,
+   "occurrence": 2,
+   "text": "Width",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 801,
+   "occurrence": 1,
+   "text": "X position",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 801,
+   "occurrence": 1,
+   "text": "Y position",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 802,
+   "occurrence": 1,
+   "text": "Diameter",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 802,
+   "occurrence": 2,
+   "text": "Diameter",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 802,
+   "occurrence": 1,
+   "text": "End X",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 802,
+   "occurrence": 1,
+   "text": "End Y",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 802,
+   "occurrence": 1,
+   "text": "Line end X",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 802,
+   "occurrence": 1,
+   "text": "Line end Y",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 802,
+   "occurrence": 1,
+   "text": "Line start X",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 802,
+   "occurrence": 1,
+   "text": "Line start Y",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 802,
+   "occurrence": 1,
+   "text": "Size",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 802,
+   "occurrence": 2,
+   "text": "Size",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 802,
+   "occurrence": 1,
+   "text": "Start X",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 802,
+   "occurrence": 1,
+   "text": "Start Y",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 802,
+   "occurrence": 3,
+   "text": "X",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "opus r1: : the key names `Shift+arrows`, `Ctrl+arrows`, `Ctrl+Shift+arrows`, `Alt+arrows`, `Alt+Shift+arrows` and `[ / ]` in the editor's shortcut help are filed as `ident`. They contain words, so they should be `user`. `:799,801` `\"X\"` and `\"Y\"` ar"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 802,
+   "occurrence": 2,
+   "text": "X position",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 802,
+   "occurrence": 2,
+   "text": "Y",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "opus r1: : the key names `Shift+arrows`, `Ctrl+arrows`, `Ctrl+Shift+arrows`, `Alt+arrows`, `Alt+Shift+arrows` and `[ / ]` in the editor's shortcut help are filed as `ident`. They contain words, so they should be `user`. `:799,801` `\"X\"` and `\"Y\"` ar"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 802,
+   "occurrence": 2,
+   "text": "Y position",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 808,
+   "occurrence": 1,
+   "text": " in image pixels",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 845,
+   "occurrence": 1,
+   "text": "PNG image",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"PNG image\"` — save-dialog file filter name inside `chooser_->open(...)` (misclassified `ident` via `IDENT_SINKS` `open`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 845,
+   "occurrence": 1,
+   "text": "Save a copy — put.gd",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 854,
+   "occurrence": 2,
+   "text": "png",
+   "category": "user",
+   "flags": [],
+   "call": "setDefaultSuffix"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 864,
+   "occurrence": 1,
+   "text": "Saving a copy…",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 879,
+   "occurrence": 1,
+   "text": "the edited image could not be encoded",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 904,
+   "occurrence": 1,
+   "text": "Copying…",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 919,
+   "occurrence": 1,
+   "text": "Image copied",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 919,
+   "occurrence": 2,
+   "text": "Image copied",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 922,
+   "occurrence": 3,
+   "text": "Copy image",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 922,
+   "occurrence": 4,
+   "text": "Copy image",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 927,
+   "occurrence": 5,
+   "text": "Copy image",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 927,
+   "occurrence": 6,
+   "text": "Copy image",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 928,
+   "occurrence": 1,
+   "text": "Couldn't copy the image: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setFailure"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 944,
+   "occurrence": 1,
+   "text": "Earlier copy saved: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 944,
+   "occurrence": 1,
+   "text": "Saved ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 945,
+   "occurrence": 3,
+   "text": "path",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 946,
+   "occurrence": 1,
+   "text": "Saved a copy",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 946,
+   "occurrence": 1,
+   "text": "Saved an earlier copy",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 948,
+   "occurrence": 2,
+   "text": "Edit image",
+   "category": "user",
+   "flags": [],
+   "call": "setDocument"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 948,
+   "occurrence": 2,
+   "text": "Not uploaded",
+   "category": "user",
+   "flags": [],
+   "call": "setDocument"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 962,
+   "occurrence": 1,
+   "text": "the copy",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 963,
+   "occurrence": 1,
+   "text": "Couldn't save: %1",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 965,
+   "occurrence": 1,
+   "text": "Save a copy failed",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 966,
+   "occurrence": 1,
+   "text": "Couldn't save %1: %2.",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 968,
+   "occurrence": 3,
+   "text": "Edit image",
+   "category": "user",
+   "flags": [],
+   "call": "setDocument"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 968,
+   "occurrence": 3,
+   "text": "Not uploaded",
+   "category": "user",
+   "flags": [],
+   "call": "setDocument"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 974,
+   "occurrence": 1,
+   "text": "Path copied",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 975,
+   "occurrence": 3,
+   "text": "Copy path",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 986,
+   "occurrence": 1,
+   "text": "\n\nCouldn't open the folder. Select Copy path instead.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setRevealText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 986,
+   "occurrence": 1,
+   "text": "Couldn't open folder",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 986,
+   "occurrence": 7,
+   "text": "path",
+   "category": "user",
+   "flags": [],
+   "call": "setRevealText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1026,
+   "occurrence": 1,
+   "text": "Upload failed",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1040,
+   "occurrence": 1,
+   "text": "Encrypt this upload. Only someone with the full link can open it",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1045,
+   "occurrence": 1,
+   "text": "Off",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1045,
+   "occurrence": 1,
+   "text": "On",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1054,
+   "occurrence": 1,
+   "text": "This edit has no upload destination.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1058,
+   "occurrence": 1,
+   "text": "Encrypt can't be changed right now.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1083,
+   "occurrence": 1,
+   "text": "image.png",
+   "category": "user",
+   "flags": [],
+   "call": "warning"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1089,
+   "occurrence": 1,
+   "text": "This image",
+   "category": "user",
+   "flags": [],
+   "call": "ruleProblem"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1119,
+   "occurrence": 1,
+   "text": " Crop it, then select Upload again.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1122,
+   "occurrence": 1,
+   "text": "Upload to %1 instead",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1128,
+   "occurrence": 1,
+   "text": "This edit has no other destination to choose.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1133,
+   "occurrence": 1,
+   "text": "No saved destination with this ID can take this image.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1134,
+   "occurrence": 1,
+   "text": "%1 can't take encrypted uploads. Turn off Encrypt or choose another destination.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1135,
+   "occurrence": 1,
+   "text": "Encrypted, this image uploads as a page with a data file beside it, which %1's links can't serve. Turn off Encrypt or choose another destination.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1136,
+   "occurrence": 2,
+   "text": "This image",
+   "category": "user",
+   "flags": [],
+   "call": "ruleProblem"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1155,
+   "occurrence": 1,
+   "text": "Upload to %1",
+   "category": "user",
+   "flags": [],
+   "call": "addItem"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1169,
+   "occurrence": 3,
+   "text": "This image",
+   "category": "user",
+   "flags": [],
+   "call": "ruleProblem"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1208,
+   "occurrence": 1,
+   "text": "action must be a string",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1210,
+   "occurrence": 1,
+   "text": "inspect has no other parameters",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1211,
+   "occurrence": 1,
+   "text": "The edit was already submitted or discarded",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1214,
+   "occurrence": 1,
+   "text": "A mark is being dragged. Try again when the drag ends.",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1218,
+   "occurrence": 1,
+   "text": " has no other parameters",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1221,
+   "occurrence": 1,
+   "text": "No discard confirmation is open",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1221,
+   "occurrence": 1,
+   "text": "Nothing is waiting for Keep editing",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1223,
+   "occurrence": 1,
+   "text": "The discard confirmation is open; answer it first (keepEditing or confirmDiscard)",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1226,
+   "occurrence": 1,
+   "text": "keyboardHelp has no other parameters",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1229,
+   "occurrence": 1,
+   "text": "geometryDetails has no other parameters",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1232,
+   "occurrence": 1,
+   "text": "tool must be select, redact, blur, crop, arrow, line, rectangle, ellipse, pen, highlight, text, step, copyText or style",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1235,
+   "occurrence": 1,
+   "text": "select needs shapeId, or null to clear the selection",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1236,
+   "occurrence": 1,
+   "text": "shapeId must be a shape id or null",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1237,
+   "occurrence": 1,
+   "text": "No shape has this id",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1241,
+   "occurrence": 1,
+   "text": "removeMark has no other parameters",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1242,
+   "occurrence": 1,
+   "text": "Select a mark first",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1245,
+   "occurrence": 1,
+   "text": "removeSuggestions has no other parameters",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1246,
+   "occurrence": 1,
+   "text": "There are no suggested marks to remove",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1248,
+   "occurrence": 1,
+   "text": "selectAffectedText has no other parameters",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1249,
+   "occurrence": 1,
+   "text": "No annotation text will be clipped",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1251,
+   "occurrence": 2,
+   "text": " has no other parameters",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1252,
+   "occurrence": 1,
+   "text": "There is no mark to select",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1254,
+   "occurrence": 1,
+   "text": "place has no other parameters",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1257,
+   "occurrence": 1,
+   "text": "Choose redact, blur, arrow, line, rectangle, ellipse, pen, highlight or step first; add text with editor.apply",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1261,
+   "occurrence": 1,
+   "text": "blurStyle needs style blur or pixelate",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1265,
+   "occurrence": 1,
+   "text": "stepNumber needs number from 1 to 999",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1266,
+   "occurrence": 1,
+   "text": "Choose the Step tool or select a step first",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1270,
+   "occurrence": 1,
+   "text": "geometry needs rect [x, y, width, height]",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1271,
+   "occurrence": 1,
+   "text": "rect values must be integers",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1272,
+   "occurrence": 1,
+   "text": "Select a mark or choose Crop first",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1273,
+   "occurrence": 1,
+   "text": "That geometry is empty, unchanged or outside the image",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1275,
+   "occurrence": 3,
+   "text": " has no other parameters",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1276,
+   "occurrence": 1,
+   "text": "Choose the Crop tool first",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1280,
+   "occurrence": 1,
+   "text": "zoom needs percent from 2 to 3200",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1283,
+   "occurrence": 4,
+   "text": " has no other parameters",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1286,
+   "occurrence": 1,
+   "text": "propertiesWidth needs pixels from 200 to 10000; the panel is capped at one third of the window",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1290,
+   "occurrence": 1,
+   "text": "pan needs delta [dx, dy] in canvas pixels",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1293,
+   "occurrence": 1,
+   "text": "saveDetails has no other parameters",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1294,
+   "occurrence": 1,
+   "text": "No save failure details are showing",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1297,
+   "occurrence": 1,
+   "text": "dismissSavedCopy has no other parameters",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1300,
+   "occurrence": 5,
+   "text": " has no other parameters",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1301,
+   "occurrence": 1,
+   "text": "Save a copy first",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1304,
+   "occurrence": 1,
+   "text": "discard has no other parameters",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1306,
+   "occurrence": 1,
+   "text": "action must be inspect, tool, select, removeMark, removeSuggestions, selectNext, selectPrevious, selectAffectedText, place, geometry, applyCrop, cancelCrop, zoom, fit, actualSize, pan, propertiesWidth, blurStyle, stepNumber, keyboardHelp, geometryDetails, showSavedCopy, copySavedPath, saveDetails, dismissSavedCopy, discard, keepEditing or confirmDiscard",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1314,
+   "occurrence": 1,
+   "text": "Discard edits and close?\nYour unsaved edits will be lost.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1314,
+   "occurrence": 1,
+   "text": "Discard edits and close?\nYour unsaved edits will be lost. Copies you saved stay.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1315,
+   "occurrence": 1,
+   "text": "Discard edits",
+   "category": "user",
+   "flags": [],
+   "call": "confirm"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1315,
+   "occurrence": 1,
+   "text": "Discard edits — put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "confirm"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1315,
+   "occurrence": 2,
+   "text": "Keep editing",
+   "category": "user",
+   "flags": [],
+   "call": "confirm"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1338,
+   "occurrence": 1,
+   "text": "Aztec code",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1338,
+   "occurrence": 1,
+   "text": "Micro QR code",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1338,
+   "occurrence": 1,
+   "text": "QR code",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1346,
+   "occurrence": 1,
+   "text": "Recognizing…",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1348,
+   "occurrence": 1,
+   "text": "No text found",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1366,
+   "occurrence": 1,
+   "text": " · binary, %1 bytes",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1368,
+   "occurrence": 7,
+   "text": "body",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1372,
+   "occurrence": 1,
+   "text": "Copy",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1374,
+   "occurrence": 1,
+   "text": "Open link",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1380,
+   "occurrence": 1,
+   "text": "Copied %1",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1380,
+   "occurrence": 1,
+   "text": "Couldn't copy the text: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1380,
+   "occurrence": 1,
+   "text": "Text not copied because your clipboard changed",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1380,
+   "occurrence": 3,
+   "text": "copied",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1380,
+   "occurrence": 2,
+   "text": "suppressed",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1386,
+   "occurrence": 1,
+   "text": "There is no recognized text to copy",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1388,
+   "occurrence": 1,
+   "text": "No text was found",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1388,
+   "occurrence": 1,
+   "text": "Select words to copy",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1389,
+   "occurrence": 1,
+   "text": "The clipboard is not available",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1395,
+   "occurrence": 1,
+   "text": "There is no code with that index",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1396,
+   "occurrence": 1,
+   "text": "A binary code is neither copied nor shown",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1397,
+   "occurrence": 1,
+   "text": "A code that holds a secret is not copied for an agent",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1398,
+   "occurrence": 2,
+   "text": "The clipboard is not available",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1400,
+   "occurrence": 1,
+   "text": "the code",
+   "category": "user",
+   "flags": [],
+   "call": "textOutcome"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1404,
+   "occurrence": 2,
+   "text": "There is no code with that index",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1406,
+   "occurrence": 1,
+   "text": "Only an http or https link opens",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1409,
+   "occurrence": 1,
+   "text": "Couldn't open the link.",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1410,
+   "occurrence": 1,
+   "text": "Couldn't open the link on this desktop.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1417,
+   "occurrence": 1,
+   "text": "redactText takes categories: 1 to %1 of %2 and %3",
+   "category": "message",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"redactText takes categories: 1 to %1 of %2 and %3\"`, `\"redactText %1 are 1 to %2 %3\"`, `\"redactText %1 entry %2: %3\"` — editor validation error messages (`identifier list`) — `message`"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1418,
+   "occurrence": 1,
+   "text": ", with optional terms and patterns",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "bad"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1425,
+   "occurrence": 1,
+   "text": "redactText %1 are 1 to %2 %3",
+   "category": "message",
+   "flags": [
+    "council"
+   ],
+   "call": "bad",
+   "notes": [
+    "gemini r1: `\"redactText takes categories: 1 to %1 of %2 and %3\"`, `\"redactText %1 are 1 to %2 %3\"`, `\"redactText %1 entry %2: %3\"` — editor validation error messages (`identifier list`) — `message`"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1429,
+   "occurrence": 1,
+   "text": "redactText %1 must be strings (entry %2)",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1430,
+   "occurrence": 1,
+   "text": "redactText %1 entry %2: %3",
+   "category": "message",
+   "flags": [
+    "council"
+   ],
+   "call": "bad",
+   "notes": [
+    "gemini r1: `\"redactText takes categories: 1 to %1 of %2 and %3\"`, `\"redactText %1 are 1 to %2 %3\"`, `\"redactText %1 entry %2: %3\"` — editor validation error messages (`identifier list`) — `message`"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1435,
+   "occurrence": 1,
+   "text": "regular expressions of up to 500 characters",
+   "category": "user",
+   "flags": [],
+   "call": "strings"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1435,
+   "occurrence": 1,
+   "text": "words or phrases of up to 100 characters on one line",
+   "category": "user",
+   "flags": [],
+   "call": "strings"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1436,
+   "occurrence": 1,
+   "text": "redactText terms and patterns need the list category",
+   "category": "user",
+   "flags": [],
+   "call": "bad"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1440,
+   "occurrence": 2,
+   "text": "A mark is being dragged. Try again when the drag ends.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1450,
+   "occurrence": 1,
+   "text": "Add words or patterns in Settings → Text & redaction → My redaction list",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1450,
+   "occurrence": 1,
+   "text": "Use words and patterns from Settings → Text & redaction → My redaction list",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1473,
+   "occurrence": 1,
+   "text": "Removed %1 suggested %2",
+   "category": "user",
+   "flags": [
+    "plural"
+   ],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1477,
+   "occurrence": 1,
+   "text": "Quick redact is already waiting for recognition",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1478,
+   "occurrence": 3,
+   "text": "A mark is being dragged. Try again when the drag ends.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1481,
+   "occurrence": 2,
+   "text": "The edit was already submitted or discarded",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1482,
+   "occurrence": 1,
+   "text": "Your redaction list is empty. Add words in Settings → Text & redaction → My redaction list.",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1486,
+   "occurrence": 2,
+   "text": "Recognizing…",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1491,
+   "occurrence": 1,
+   "text": "Quick redact added no marks because the edit was submitted or discarded.",
+   "category": "user",
+   "flags": [],
+   "call": "stopWith"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1491,
+   "occurrence": 3,
+   "text": "The edit was already submitted or discarded",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1492,
+   "occurrence": 1,
+   "text": "A redaction or the crop changed, so nothing was added. Try again.",
+   "category": "user",
+   "flags": [],
+   "call": "stopWith"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1515,
+   "occurrence": 1,
+   "text": "A mark was still being dragged while Quick redact waited",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1515,
+   "occurrence": 1,
+   "text": "A mark was still being dragged, so nothing was added. Try again.",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1516,
+   "occurrence": 2,
+   "text": "Quick redact added no marks because the edit was submitted or discarded.",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1516,
+   "occurrence": 4,
+   "text": "The edit was already submitted or discarded",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1517,
+   "occurrence": 1,
+   "text": "A Redact mark or the crop changed while Quick redact was matching",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1517,
+   "occurrence": 2,
+   "text": "A redaction or the crop changed, so nothing was added. Try again.",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1552,
+   "occurrence": 1,
+   "text": "Added %1 suggested %2",
+   "category": "user",
+   "flags": [
+    "plural"
+   ]
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1552,
+   "occurrence": 1,
+   "text": "No matches found. Check the image manually.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1553,
+   "occurrence": 1,
+   "text": "Pattern %1 didn't finish and was skipped.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1555,
+   "occurrence": 1,
+   "text": "Skipped 'My username and name'. Account lookup timed out.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/EditorWindow.h",
+   "line": 348,
+   "occurrence": 1,
+   "text": "This file",
+   "category": "user",
+   "flags": [],
+   "call": "ruleProblem"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 195,
+   "occurrence": 1,
+   "text": "Preparing the edited image…",
+   "category": "user",
+   "flags": [],
+   "call": "setBusy"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 203,
+   "occurrence": 1,
+   "text": "Couldn't encode the edited image as PNG. The upload didn't start. Select Upload again, or select Save a copy… instead.",
+   "category": "user",
+   "flags": [],
+   "call": "recover"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 205,
+   "occurrence": 1,
+   "text": "Edited image is %1, over the %2 limit. The upload didn't start. Crop it and select Upload again, or select Save a copy… instead.",
+   "category": "user",
+   "flags": [],
+   "call": "recover"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 220,
+   "occurrence": 1,
+   "text": "Handing off for upload…",
+   "category": "user",
+   "flags": [],
+   "call": "setBusy"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 234,
+   "occurrence": 1,
+   "text": "Couldn't copy the image: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "reply"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 241,
+   "occurrence": 1,
+   "text": "the edited image could not be encoded as PNG",
+   "category": "user",
+   "flags": [],
+   "call": "copyFailed"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 242,
+   "occurrence": 1,
+   "text": "the edited image is %1, over the %2 clipboard limit",
+   "category": "user",
+   "flags": [],
+   "call": "copyFailed"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 243,
+   "occurrence": 1,
+   "text": "the image could not be prepared for the clipboard",
+   "category": "user",
+   "flags": [],
+   "call": "copyFailed"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 253,
+   "occurrence": 1,
+   "text": "the clipboard did not answer in time",
+   "category": "user",
+   "flags": [],
+   "call": "copyFailed"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 263,
+   "occurrence": 1,
+   "text": "put.gd's temporary copy of the capture changed.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 264,
+   "occurrence": 1,
+   "text": "Choose a folder outside put.gd's temporary folder.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 265,
+   "occurrence": 1,
+   "text": "The capture couldn't be read.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 271,
+   "occurrence": 2,
+   "text": "The capture couldn't be read.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 272,
+   "occurrence": 2,
+   "text": "put.gd's temporary copy of the capture changed.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 285,
+   "occurrence": 1,
+   "text": "Couldn't save the report",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 293,
+   "occurrence": 1,
+   "text": "The capture was already decided",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 294,
+   "occurrence": 1,
+   "text": "Not sensitive is offered only while a capture the sensitive text check flagged waits for a decision, or in the editor that check opened",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 295,
+   "occurrence": 1,
+   "text": "A report for this capture was already saved",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 296,
+   "occurrence": 1,
+   "text": "The report is still being saved",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 297,
+   "occurrence": 2,
+   "text": "The report is still being saved",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 300,
+   "occurrence": 1,
+   "text": "Saving a report for diagnostics…",
+   "category": "user",
+   "flags": [],
+   "call": "showFalseAlarm"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 313,
+   "occurrence": 1,
+   "text": "The editor's private staging isn't available.",
+   "category": "user",
+   "flags": [],
+   "call": "falseAlarmFailed"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 322,
+   "occurrence": 1,
+   "text": "The covered image couldn't be encoded.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 327,
+   "occurrence": 1,
+   "text": "Check free disk space and try again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 335,
+   "occurrence": 1,
+   "text": "The capture was already decided.",
+   "category": "user",
+   "flags": [],
+   "call": "falseAlarmFailed"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 339,
+   "occurrence": 2,
+   "text": "The capture was already decided.",
+   "category": "user",
+   "flags": [],
+   "call": "falseAlarmFailed"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 340,
+   "occurrence": 1,
+   "text": "The capture moved on before the report was ready. Try again.",
+   "category": "user",
+   "flags": [],
+   "call": "falseAlarmFailed"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 351,
+   "occurrence": 1,
+   "text": "It wasn't saved in time. Try again.",
+   "category": "user",
+   "flags": [],
+   "call": "falseAlarmFailed"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 358,
+   "occurrence": 1,
+   "text": "decide needs choice redact_upload, edit, upload or cancel",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 359,
+   "occurrence": 2,
+   "text": "The capture was already decided",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 360,
+   "occurrence": 1,
+   "text": "Redact and upload is not offered for this capture: nothing was found to cover",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 361,
+   "occurrence": 1,
+   "text": "Open in editor is not offered for this capture",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 362,
+   "occurrence": 3,
+   "text": "The capture was already decided",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 367,
+   "occurrence": 1,
+   "text": "reportFalseAlarm has no parameters",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 373,
+   "occurrence": 1,
+   "text": "raise takes only an optional activationToken",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 382,
+   "occurrence": 1,
+   "text": "The capture is waiting for a decision: use operation.decide",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 386,
+   "occurrence": 1,
+   "text": "inspect has no parameters",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 389,
+   "occurrence": 2,
+   "text": "raise takes only an optional activationToken",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 392,
+   "occurrence": 1,
+   "text": "The capture was already uploaded or discarded",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 393,
+   "occurrence": 1,
+   "text": "A copy is still being saved",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 396,
+   "occurrence": 1,
+   "text": "saveCopy needs an absolute .png path and optional overwrite boolean",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 398,
+   "occurrence": 1,
+   "text": "The file exists; pass overwrite to replace it",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 399,
+   "occurrence": 1,
+   "text": "Save a copy is already open",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 401,
+   "occurrence": 1,
+   "text": "Couldn't save the copy: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 406,
+   "occurrence": 1,
+   "text": "fileDialog needs action open, inspect or cancel",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 407,
+   "occurrence": 2,
+   "text": "Save a copy is already open",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 412,
+   "occurrence": 1,
+   "text": " has no parameters",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 417,
+   "occurrence": 1,
+   "text": "The capture is too large to edit: inspect it, then submit to upload it without editing, saveCopy, or cancel",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 421,
+   "occurrence": 4,
+   "text": "The capture was already decided",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 423,
+   "occurrence": 2,
+   "text": "A copy is still being saved",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 424,
+   "occurrence": 1,
+   "text": "The image is still being copied",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 426,
+   "occurrence": 2,
+   "text": "inspect has no parameters",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 436,
+   "occurrence": 1,
+   "text": "The edit was already submitted or discarded",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 442,
+   "occurrence": 3,
+   "text": "raise takes only an optional activationToken",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 450,
+   "occurrence": 1,
+   "text": "The desktop did not bring the editor forward; it may show a \"ready\" notice or highlight its taskbar entry. Click that to show the editor.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 456,
+   "occurrence": 1,
+   "text": "recognize has no parameters",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 457,
+   "occurrence": 2,
+   "text": "The edit was already submitted or discarded",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 461,
+   "occurrence": 3,
+   "text": "The edit was already submitted or discarded",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 462,
+   "occurrence": 1,
+   "text": "That recognition result is no longer current; inspect the editor again",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 466,
+   "occurrence": 1,
+   "text": "from and to must be word indexes of this result",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 478,
+   "occurrence": 4,
+   "text": "The edit was already submitted or discarded",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 479,
+   "occurrence": 1,
+   "text": "apply needs only a commands array",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 485,
+   "occurrence": 1,
+   "text": "redactText must be the only command in its batch",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 497,
+   "occurrence": 1,
+   "text": "preview accepts only maxEdge",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 498,
+   "occurrence": 1,
+   "text": "maxEdge must be an integer from 64 to 1600",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 500,
+   "occurrence": 1,
+   "text": "The preview could not be rendered",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 502,
+   "occurrence": 1,
+   "text": "The preview could not be encoded",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 503,
+   "occurrence": 1,
+   "text": "Request a smaller maxEdge",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 507,
+   "occurrence": 5,
+   "text": "The edit was already submitted or discarded",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 509,
+   "occurrence": 2,
+   "text": "saveCopy needs an absolute .png path and optional overwrite boolean",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 511,
+   "occurrence": 1,
+   "text": "Choose a path outside private editor staging",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 512,
+   "occurrence": 2,
+   "text": "The file exists; pass overwrite to replace it",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 515,
+   "occurrence": 2,
+   "text": "Couldn't save the copy: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "done"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 518,
+   "occurrence": 3,
+   "text": "A copy is still being saved",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 523,
+   "occurrence": 1,
+   "text": "copy has no parameters",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 524,
+   "occurrence": 6,
+   "text": "The edit was already submitted or discarded",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 526,
+   "occurrence": 1,
+   "text": "The image is still being copied or saved",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 533,
+   "occurrence": 2,
+   "text": "fileDialog needs action open, inspect or cancel",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 534,
+   "occurrence": 3,
+   "text": "Save a copy is already open",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 534,
+   "occurrence": 7,
+   "text": "The edit was already submitted or discarded",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 540,
+   "occurrence": 8,
+   "text": "The edit was already submitted or discarded",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 540,
+   "occurrence": 1,
+   "text": "destination takes profileId: a saved destination's ID, or \"\" for the capture's own",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 542,
+   "occurrence": 9,
+   "text": "The edit was already submitted or discarded",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 542,
+   "occurrence": 1,
+   "text": "encrypt takes on: true or false",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 546,
+   "occurrence": 2,
+   "text": "reportFalseAlarm has no parameters",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 549,
+   "occurrence": 10,
+   "text": "The edit was already submitted or discarded",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 549,
+   "occurrence": 1,
+   "text": "submit has no parameters",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 550,
+   "occurrence": 1,
+   "text": "Discarding…",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "setBusy"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 550,
+   "occurrence": 11,
+   "text": "The edit was already submitted or discarded",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 550,
+   "occurrence": 1,
+   "text": "cancel has no parameters",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 551,
+   "occurrence": 1,
+   "text": "Unknown editor command",
+   "category": "user",
+   "flags": [],
+   "call": "denied"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 612,
+   "occurrence": 1,
+   "text": "Report saved for diagnostics.",
+   "category": "user",
+   "flags": [],
+   "call": "showFalseAlarm"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 613,
+   "occurrence": 2,
+   "text": "Saving a report for diagnostics…",
+   "category": "user",
+   "flags": [],
+   "call": "showFalseAlarm"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 722,
+   "occurrence": 2,
+   "text": "Report saved for diagnostics.",
+   "category": "user",
+   "flags": [],
+   "call": "showFalseAlarm"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 727,
+   "occurrence": 3,
+   "text": "Report saved for diagnostics.",
+   "category": "user",
+   "flags": [],
+   "call": "showFalseAlarm"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 780,
+   "occurrence": 2,
+   "text": "Discarding…",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "setBusy"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 786,
+   "occurrence": 12,
+   "text": "The edit was already submitted or discarded",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 788,
+   "occurrence": 1,
+   "text": "The clipboard request couldn't be sent.",
+   "category": "user",
+   "flags": []
+  }
+ ],
+ "excluded": [
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 3766,
+   "occurrence": 1,
+   "text": "OK",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1473,
+   "occurrence": 1,
+   "text": "redaction",
+   "category": "ident",
+   "flags": [],
+   "call": "arg",
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1473,
+   "occurrence": 1,
+   "text": "redactions",
+   "category": "ident",
+   "flags": [],
+   "call": "arg",
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1552,
+   "occurrence": 2,
+   "text": "redaction",
+   "category": "ident",
+   "flags": [],
+   "call": "arg",
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1552,
+   "occurrence": 2,
+   "text": "redactions",
+   "category": "ident",
+   "flags": [],
+   "call": "arg",
+   "scanner": "user"
+  }
+ ],
+ "unanchored": [
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "oldLine": 571,
+   "text": "Private upload to ",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "oldLine": 572,
+   "text": " · Shared link",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "oldLine": 572,
+   "text": "Upload to ",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "oldLine": 749,
+   "text": "Private upload to ",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "oldLine": 749,
+   "text": "Upload to ",
+   "category": "user",
+   "kind": "cpp"
+  }
+ ]
+}
