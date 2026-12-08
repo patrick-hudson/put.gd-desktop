@@ -168,22 +168,24 @@ QComboBox* choices(QWidget* parent,const QString& name,const QStringList& values
 // split, one row too tall and the next clipped, at a size that already fitted them (#2403). After
 // arranging, a card checks its full-width rows got the heights they ask for and, if not, drops the
 // cache and arranges them again. A split that a fresh arrangement gives is kept, so a card whose
-// rows rightly differ is arranged once more, not on every pass.
+// rows rightly differ is arranged once more, not on every pass, until a row asks for another height.
 class PreferenceForm final:public QFormLayout {
 public:
  void setGeometry(const QRect& rect)override{
   QFormLayout::setGeometry(rect);
-  if(!stale(rect)||(rect==freshRect_&&heights()==freshHeights_))return;
-  invalidate();QFormLayout::setGeometry(rect);freshRect_=rect;freshHeights_=heights();
+  if(!stale(rect)||(rect==freshRect_&&split()==freshSplit_))return;
+  invalidate();QFormLayout::setGeometry(rect);freshRect_=rect;freshSplit_=split();
  }
 private:
- QRect freshRect_;QList<int> freshHeights_;
- QList<int> heights()const{QList<int> list;for(int row=0;row<rowCount();++row)if(auto* item=itemAt(row,QFormLayout::SpanningRole);item&&item->widget())list.append(item->widget()->height());return list;}
+ QRect freshRect_;QList<int> freshSplit_;
+ // Each shown full-width row's wanted and given height.
+ QList<int> split()const{QList<int> list;for(int row=0;row<rowCount();++row){auto* item=itemAt(row,QFormLayout::SpanningRole);auto* widget=item?item->widget():nullptr;if(!widget||widget->isHidden())continue;list<<wanted(item)<<widget->height();}return list;}
+ static int wanted(QLayoutItem* item){auto* widget=item->widget();return qBound(widget->minimumHeight(),item->hasHeightForWidth()?item->heightForWidth(widget->width()):item->sizeHint().height(),widget->maximumHeight());}
  bool stale(const QRect& rect)const{
-  int wanted=0,shown=0;bool off=false;
+  int total=0,shown=0;bool off=false;
   for(int row=0;row<rowCount();++row){auto* item=itemAt(row,QFormLayout::SpanningRole);auto* widget=item?item->widget():nullptr;if(!widget||widget->isHidden())continue;
-   const int height=qBound(widget->minimumHeight(),item->hasHeightForWidth()?item->heightForWidth(widget->width()):item->sizeHint().height(),widget->maximumHeight());wanted+=height;++shown;off|=widget->height()!=height;}
-  return off&&wanted+qMax(0,shown-1)*qMax(0,verticalSpacing())<=rect.height();
+   const int height=wanted(item);total+=height;++shown;off|=widget->height()!=height;}
+  return off&&total+qMax(0,shown-1)*qMax(0,verticalSpacing())<=rect.height();
  }
 };
 // QFormLayout can compress a wrapped field below its layout's minimum height.

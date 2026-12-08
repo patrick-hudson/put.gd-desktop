@@ -1383,14 +1383,15 @@ int main(int argc,char** argv){
    destinationScroll->verticalScrollBar()->setValue(0);if(!save("settings-gdrive"))return 2;
   }
   // #2403: a two-choice row is its title and its explanation's own lines at the row's width, and
-  // its card gives it exactly that height.
-  const auto choicesCompact=[&](std::initializer_list<const char*> names){
+  // its card gives it exactly that height. Queued layout passes may still run, so it waits.
+  const auto choicesFit=[&](std::initializer_list<const char*> names,bool report){
    for(const char* name:names){auto* radio=window.findChild<QRadioButton*>(name);if(!radio)return false;
-    auto* row=radio->parentWidget();if(qAbs(row->height()-row->minimumHeight())>2){qCritical("%s: the row is %d px tall but needs %d px",name,row->height(),row->minimumHeight());return false;}
+    auto* row=radio->parentWidget();if(qAbs(row->height()-row->minimumHeight())>2){if(report)qCritical("%s: the row is %d px tall but needs %d px",name,row->height(),row->minimumHeight());return false;}
     for(auto* label:row->findChildren<QLabel*>()){if(!label->wordWrap()||!label->isVisibleTo(&window))continue;
      const auto margins=label->contentsMargins();const int text=label->fontMetrics().boundingRect(QRect(0,0,qMax(1,label->contentsRect().width()),QWIDGETSIZE_MAX),Qt::TextWordWrap,label->text()).height()+margins.top()+margins.bottom();
-     if(label->height()>text+2){qCritical("%s: \"%s\" is %d px tall for %d px of text",name,qPrintable(label->text().left(40)),label->height(),text);return false;}}}
+     if(label->height()>text+2){if(report)qCritical("%s: \"%s\" is %d px tall for %d px of text",name,qPrintable(label->text().left(40)),label->height(),text);return false;}}}
    return true;};
+  const auto choicesCompact=[&](std::initializer_list<const char*> names){return waitUntil([&]{return choicesFit(names,false);})||choicesFit(names,true);};
   // #2359: the Dropbox form under Cloud drives.
   {
    provider->setCurrentIndex(provider->findData("dropbox"));
