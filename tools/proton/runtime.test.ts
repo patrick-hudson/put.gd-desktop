@@ -13,6 +13,7 @@ import { LINK_AHEAD_MS, LinkAhead, LinkOpenPGP, SLOW_ANSWER_MS, SharedAccountRea
 import { initSharingModule } from '@protontech/drive-sdk/internal/sharing';
 import { Addresses } from 'proton-drive-sdk-account';
 import { Credentials } from './upstream/cli/src/credentials/credentials';
+import { HTTPClient } from './upstream/cli/src/api/httpClient';
 import { AccountApiError, ApiClient } from 'proton-drive-sdk-account';
 
 type Context = Parameters<typeof inspectAccount>[0];
@@ -30,9 +31,15 @@ test('account response hooks synchronize crypto server time using official heade
             [{ 'x-pm-date': 'Sun, 11 Oct 2026 06:00:00 GMT', date: 'Mon, 12 Oct 2026 06:00:00 GMT' }, '2026-10-11T06:00:00.000Z'],
             [{ date: 'invalid' }, '2026-10-11T06:00:00.000Z'],
         ]) {
-            for (const hook of hooks) await hook(new Request('https://synthetic.invalid'), {}, new Response(null, { headers }), {});
+            for (const hook of hooks) await hook({ request: new Request('https://synthetic.invalid'), options: {}, response: new Response(null, { headers }), state: {} });
             assert.equal(serverTime().toISOString(), expected);
         }
+        let refused = false;
+        const refusing = accountResponseHooks(() => { refused = true; throw new Error('requirement_refused'); });
+        assert.throws(() => {
+            for (const hook of refusing) hook({ request: new Request('https://synthetic.invalid'), options: {}, response: new Response(null, { headers: { 'x-pm-drive-platform-requirements': 'required=99.0.0' } }), state: {} });
+        }, /requirement_refused/);
+        assert.equal(refused, true);
         console.log('server-time-hooks-passed');`;
     const child = Bun.spawn([process.execPath, '--eval', script], {
         cwd: import.meta.dir, stdout: 'pipe', stderr: 'pipe',
@@ -448,6 +455,75 @@ test('official account refresh handles expired access, revoked refresh and refre
             expect(saved).toBe(refreshStatus === 200 ? 1 : 0);
             expect(signedOut).toBe(refreshStatus === 401 ? 1 : 0);
             if (refreshStatus === 429) expect(token).toBe('synthetic-expired');
+        }
+        // ky 2.x strips throwHttpErrors and timeout from hook options; refresh replay must preserve
+        // both so a post-refresh non-200 response returns to the Drive SDK without throwing or
+        // triggering extra ky retries, while callers expecting HTTPError still receive it.
+        for (const afterStatus of [422, 500]) {
+            let token = 'synthetic-expired';
+            const calls: string[] = [];
+            const credentials = { uid: 'synthetic-uid', get accessToken() { return token; }, refreshToken: 'synthetic-refresh',
+                on: () => {}, signOut: async () => { token = ''; },
+                setSessionInfo: async (value: { accessToken: string }) => { token = value.accessToken; } };
+            globalThis.fetch = (async (input: RequestInfo | URL) => {
+                const request = input as Request;
+                const refresh = new URL(request.url).pathname.includes('/auth/v4/refresh');
+                calls.push(refresh ? 'refresh' : 'resource');
+                if (refresh) return Response.json({ UID: 'synthetic-uid', AccessToken: 'synthetic-new', RefreshToken: 'synthetic-new-refresh' }, { status: 200 });
+                return Response.json({ Code: 200003 }, { status: request.headers.get('Authorization') === 'Bearer synthetic-new' ? afterStatus : 401 });
+            }) as typeof fetch;
+            const logger = { debug() {}, info() {}, warn() {}, error() {} };
+            const client = new ApiClient({ baseUrl: 'https://synthetic.invalid', appVersion: 'external-drive-put_gd@0.1.1-alpha', credentials: credentials as any, logger });
+            const http = new HTTPClient(client);
+            const response = await http.fetchJson({ url: 'https://synthetic.invalid/drive/v2/test', method: 'GET', headers: new Headers(), timeoutMs: 5000 });
+            expect(response.status).toBe(afterStatus);
+            expect(calls).toEqual(['resource', 'refresh', 'resource']);
+        }
+        // AccountApi-style callers (default throwHttpErrors: true) still throw HTTPError after refresh.
+        {
+            let token = 'synthetic-expired';
+            const credentials = { uid: 'synthetic-uid', get accessToken() { return token; }, refreshToken: 'synthetic-refresh',
+                on: () => {}, signOut: async () => { token = ''; },
+                setSessionInfo: async (value: { accessToken: string }) => { token = value.accessToken; } };
+            globalThis.fetch = (async (input: RequestInfo | URL) => {
+                const request = input as Request;
+                if (new URL(request.url).pathname.includes('/auth/v4/refresh'))
+                    return Response.json({ UID: 'synthetic-uid', AccessToken: 'synthetic-new', RefreshToken: 'synthetic-new-refresh' }, { status: 200 });
+                return Response.json({ Code: 2011 }, { status: request.headers.get('Authorization') === 'Bearer synthetic-new' ? 403 : 401 });
+            }) as typeof fetch;
+            const logger = { debug() {}, info() {}, warn() {}, error() {} };
+            const client = new ApiClient({ baseUrl: 'https://synthetic.invalid', appVersion: 'external-drive-put_gd@0.1.1-alpha', credentials: credentials as any, logger });
+            let caught: any;
+            try { await client.authenticatedRequest.get('https://synthetic.invalid/core/v4/users', { retry: 0 }); }
+            catch (error) { caught = error; }
+            expect(caught?.response?.status).toBe(403);
+            expect(caught?.data?.Code).toBe(2011);
+        }
+        // Post-refresh replay also preserves the caller's custom HTTPClient timeout.
+        {
+            let token = 'synthetic-expired';
+            const credentials = { uid: 'synthetic-uid', get accessToken() { return token; }, refreshToken: 'synthetic-refresh',
+                on: () => {}, signOut: async () => { token = ''; },
+                setSessionInfo: async (value: { accessToken: string }) => { token = value.accessToken; } };
+            globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+                const request = input as Request;
+                if (new URL(request.url).pathname.includes('/auth/v4/refresh'))
+                    return Response.json({ UID: 'synthetic-uid', AccessToken: 'synthetic-new', RefreshToken: 'synthetic-new-refresh' }, { status: 200 });
+                if (request.headers.get('Authorization') !== 'Bearer synthetic-new') return Response.json({}, { status: 401 });
+                return await new Promise<Response>((resolve, reject) => {
+                    const signal = request.signal ?? init?.signal;
+                    const timer = setTimeout(() => resolve(Response.json({}, { status: 200 })), 250);
+                    const abort = () => { clearTimeout(timer); reject(signal?.reason ?? new DOMException('Aborted', 'AbortError')); };
+                    if (signal?.aborted) abort(); else signal?.addEventListener('abort', abort, { once: true });
+                });
+            }) as typeof fetch;
+            const logger = { debug() {}, info() {}, warn() {}, error() {} };
+            const client = new ApiClient({ baseUrl: 'https://synthetic.invalid', appVersion: 'external-drive-put_gd@0.1.1-alpha', credentials: credentials as any, logger });
+            const http = new HTTPClient(client);
+            let caught: any;
+            try { await http.fetchJson({ url: 'https://synthetic.invalid/drive/v2/slow', method: 'GET', headers: new Headers(), timeoutMs: 40 }); }
+            catch (error) { caught = error; }
+            expect(caught?.name).toBe('TimeoutError');
         }
     } finally { globalThis.fetch = originalFetch; }
 });

@@ -16,7 +16,7 @@ SOURCE_PATHS = ['cli/src/credentials/credentials.ts', 'cli/src/credentials/const
                 'cli/src/credentials/interface.ts', 'cli/src/config.ts', 'cli/src/clientUid.ts',
                 'cli/src/api/httpClient.ts', 'cli/src/api/driveAccountAdapter.ts', 'cli/src/api/apiRequirements.ts',
                 'cli/src/api/serverTimeHook.ts',
-                'incubating/account/js/src', 'config/js/patches/@protontech%2Fcrypto@2.0.0.patch', 'LICENSE.md']
+                'incubating/account/js/src', 'config/js/patches/@protontech%2Fcrypto@2.2.0.patch', 'LICENSE.md']
 
 def run(args, cwd, capture=False):
     return subprocess.run(args, cwd=cwd, check=True, text=True,
@@ -158,6 +158,24 @@ def main():
                "export const CREDENTIALS_SERVICE = 'ch.proton.drive/putgd';")
     patch_once(upstream / 'cli/src/credentials/constants.ts', "export const CREDENTIALS_NAME = 'auth-session';",
                "export let CREDENTIALS_NAME = '';\nexport function configureCredentialsReference(reference: string) { CREDENTIALS_NAME = reference; }")
+    # ky 2.x strips throwHttpErrors and timeout from the normalized options passed to afterResponse
+    # hooks. Preserve timeout through context on HTTPClient calls and pass throwHttpErrors: false on
+    # the post-refresh replay so the outer ky call enforces the caller's original throwHttpErrors.
+    patch_once(upstream / 'cli/src/api/httpClient.ts',
+               '            headers: options.headers,\n            timeout: options.timeoutMs,\n            signal: options.signal,\n            throwHttpErrors: false,\n        });\n    }\n\n    async fetchBlob',
+               '            headers: options.headers,\n            timeout: options.timeoutMs,\n            context: { putgdTimeout: options.timeoutMs },\n            signal: options.signal,\n            throwHttpErrors: false,\n        });\n    }\n\n    async fetchBlob')
+    patch_once(upstream / 'cli/src/api/httpClient.ts',
+               '            body: options.body,\n            headers: options.headers,\n            timeout: options.timeoutMs,\n            signal: options.signal,\n            throwHttpErrors: false,\n        });\n    }\n}',
+               '            body: options.body,\n            headers: options.headers,\n            timeout: options.timeoutMs,\n            context: { putgdTimeout: options.timeoutMs },\n            signal: options.signal,\n            throwHttpErrors: false,\n        });\n    }\n}')
+    patch_once(upstream / 'incubating/account/js/src/apiClient.ts',
+               '            return this.authenticatedClient(request, { ...options, headers });',
+               '            const replayTimeout = (options.context as { putgdTimeout?: number | false } | undefined)?.putgdTimeout;\n'
+               '            return this.authenticatedClient(request, {\n'
+               '                ...options,\n'
+               '                headers,\n'
+               '                throwHttpErrors: false,\n'
+               '                ...(replayTimeout !== undefined ? { timeout: replayTimeout } : {}),\n'
+               '            });')
     shutil.copyfile(source / 'LICENSE.md', work / 'node_modules/@protontech/drive-sdk/LICENSE')
     crypto_override = apply_crypto_source(work, crypto_source, lock)
     patch_once(work / 'node_modules/@protontech/crypto/src/pmcrypto/openpgp.ts',
@@ -166,6 +184,21 @@ def main():
                'export * from "openpgp/lightweight";', 'export * from "openpgp";')
     patch_once(work / 'node_modules/@protontech/crypto/src/pmcrypto/pmcrypto.d.ts',
                '} from "openpgp/lightweight";', '} from "openpgp";')
+    patch_once(work / 'node_modules/@protontech/crypto/src/pmcrypto/utils.ts',
+               '    const transformedStream: WebStream<Uint8Array<ArrayBuffer>> =\n        new ReadableStream<Uint8Array<ArrayBuffer>>({',
+               '    const transformedStream = new ReadableStream<Uint8Array<ArrayBuffer>>({')
+    patch_once(work / 'node_modules/@protontech/crypto/src/pmcrypto/utils.ts',
+               '            cancel() {\n                return reader.cancel();\n            },\n        });',
+               '            cancel() {\n                return reader.cancel();\n            },\n        }) as WebStream<Uint8Array<ArrayBuffer>>;')
+    patch_once(work / 'node_modules/@protontech/crypto/src/pmcrypto/utils.ts',
+               '    const transformedStream: WebStream<string> = new ReadableStream<string>({',
+               '    const transformedStream = new ReadableStream<string>({')
+    patch_once(work / 'node_modules/@protontech/crypto/src/pmcrypto/utils.ts',
+               '        cancel() {\n            return reader.cancel();\n        },\n    });',
+               '        cancel() {\n            return reader.cancel();\n        },\n    }) as WebStream<string>;')
+    patch_once(work / 'node_modules/@protontech/crypto/src/proxy/endpoint/api.ts',
+               '                            controller.enqueue(await unsafeSHA1(binaryDataStream));\n                            controller.close();\n                        }\n                    })',
+               '                            controller.enqueue(await unsafeSHA1(binaryDataStream));\n                            controller.close();\n                        }\n                    }) as WebStream<Uint8Array<ArrayBuffer>>')
     crypto_folder = work / 'node_modules/@protontech/crypto'
     crypto_inputs = list((crypto_folder / 'src').rglob('*')) + [crypto_folder / name for name in ['package.json', 'LICENSE', 'SOURCE-README.md']]
     crypto_override['sha256'] = {path.relative_to(crypto_folder).as_posix(): sha256(path) for path in sorted(crypto_inputs) if path.is_file()}

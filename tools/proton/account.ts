@@ -9,6 +9,7 @@ import { computeKeyPassword, generateKeySalt, getRandomSrpVerifier, getSrp } fro
 import { FeatureFlags, ProtonDriveClient, OpenPGPCryptoWithCryptoProxy, type ProtonDriveCryptoCache } from '@protontech/drive-sdk';
 import { Telemetry } from '@protontech/drive-sdk/telemetry';
 import { ApiClient, initAccount, type AccountApi } from 'proton-drive-sdk-account';
+import type { AfterResponseHook } from 'ky';
 import { Credentials } from './upstream/cli/src/credentials/credentials';
 import { SecretsSessionStore } from './upstream/cli/src/credentials/secretCredentialsStore';
 import { parseStoredSnapshot } from './upstream/cli/src/credentials/parseCredentials';
@@ -21,7 +22,7 @@ import { createServerTimeAfterResponseHook } from './upstream/cli/src/api/server
 import { ProtocolError, publicationClientUid, type JsonObject } from './protocol';
 import { RequestCache } from './crypto-cache';
 export const APP_VERSION = 'external-drive-put_gd@0.1.1-alpha';
-export const SDK_VERSION = 'js@0.23.0';
+export const SDK_VERSION = 'js@0.25.0';
 export const SECRET_SERVICE = 'ch.proton.drive/putgd';
 export async function privateDataDirectory(): Promise<string> {
     const input = process.env.PUTGD_PROTON_DATA_DIR;
@@ -55,8 +56,8 @@ export async function saveToKeychain(save: () => Promise<void>): Promise<void> {
     try { await keychain(save); }
     catch { throw new ProtocolError('keychain_unavailable'); }
 }
-export function accountResponseHooks(onUnsupported: () => never) {
-    return [createServerTimeAfterResponseHook(), (_request: Request, _options: unknown, response: Response) => {
+export function accountResponseHooks(onUnsupported: () => never): AfterResponseHook[] {
+    return [createServerTimeAfterResponseHook(), ({ response }) => {
         processDriveRequirementHeaders(response.headers, { clientSdkVersion: SDK_VERSION,
             supportedRequirementMasksByScope: SUPPORTED_REQUIREMENT_MASK_BY_SCOPE,
             onUnsupportedFeature: onUnsupported, onRequiredUpdate: onUnsupported,
