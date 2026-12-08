@@ -97,7 +97,12 @@ ActionSettings routeOf(const Operation& op) {
  if(op.action==OperationService::diagnosticsAction)return {"upload",op.destination.profileId,{},"share"};
  // #2179: a page goes to the destination it was shared to, always with a link.
  if(op.action==OperationService::pageAction)return {"upload",op.destination.profileId,{},"share"};
- if(op.action==OperationService::fileManagerAction)return {"upload",op.destination.profileId,{},op.settings.document["captureDefaults"].toObject()["publicationMode"].toString("default")};
+ if(op.action==OperationService::fileManagerAction){
+  const auto defaults=op.settings.document["captureDefaults"].toObject();
+  // #2407: an edit the editor's destination choice kept on this computer stays local, on Retry and after a restart too.
+  if(defaults["destination"].toString()=="local")return {"local",{},{},"default"};
+  return {"upload",op.destination.profileId,{},defaults["publicationMode"].toString("default")};
+ }
  return op.settings.actions.value(op.action);
 }
 QJsonObject uploadReviewOptions(const Operation& op,const ProviderRegistry& providers) {
@@ -1293,14 +1298,18 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
 bool OperationService::applyEditorDestination(Operation& op) {
  const auto chosen=destinationChoices_.take(op.id);
  if(chosen.isEmpty())return false;
+ // The editor's last Encrypt choice is this upload's, so the destination is judged with it (enqueue() applies it again).
+ {std::lock_guard lock(encryptHooksMutex_);if(const auto choice=encryptChoices_.constFind(op.id);choice!=encryptChoices_.cend())op.encrypt["requested"]=*choice;}
  const auto e=rebindDestination(op,chosen);
  if(!e)return false;
  // Kept in the operation itself, saved with the handoff: a restart before it is stored
  // recovers a local-only capture, never one routed to the destination the user moved away from.
  {auto document=op.settings.document;auto actions=document.value("actions").toObject();
   const auto local=[&](const QString& name){auto action=actions.value(name).toObject();action["destination"]="local";action["profileId"]=QJsonValue::Null;actions[name]=action;};
-  local(op.action);if(op.action==Settings::scrollEditActionName())local(QStringLiteral("edit"));
-  document["actions"]=actions;op.settings=Settings::fromValidated(document);}
+  // A file-manager upload is routed by its captureDefaults (routeOf).
+  if(op.action==fileManagerAction){auto defaults=document.value("captureDefaults").toObject();defaults["destination"]="local";defaults["profileId"]=QJsonValue::Null;document["captureDefaults"]=defaults;}
+  else {local(op.action);if(op.action==Settings::scrollEditActionName())local(QStringLiteral("edit"));document["actions"]=actions;}
+  op.settings=Settings::fromValidated(document);}
  const auto note=QStringLiteral("Not uploaded: the destination chosen in the editor couldn't take it (%1). It was kept on this computer.").arg(e.message);
  op.note=op.note.isEmpty()?note:op.note+" "+note;
  logging::info(logOperation(),"Editor destination choice not used",{{"operationId",op.id},{"profileId",chosen},{"code",e.code}});
@@ -1831,12 +1840,17 @@ Error OperationService::rebindDestination(Operation& op,const QString& profileId
  auto document=op.settings.document;
  auto actions=document.value("actions").toObject();
  const auto routed=[&](const QString& name){auto action=actions.value(name).toObject();action["destination"]="upload";action["profileId"]=profileId;action["publicationMode"]=route.publicationMode;actions[name]=action;};
- routed(op.action);
- // #2183: Capture scrolling region & edit follows the edit route.
- if(op.action==Settings::scrollEditActionName())routed(QStringLiteral("edit"));
- document["actions"]=actions;
+ // #2407: a file-manager upload's route is its captureDefaults (FileUploads::routedDocument), not an action.
+ const bool fileManager=op.action==fileManagerAction;
+ if(fileManager){auto defaults=document.value("captureDefaults").toObject();defaults["destination"]="upload";defaults["profileId"]=profileId;defaults["publicationMode"]=route.publicationMode;document["captureDefaults"]=defaults;}
+ else {
+  routed(op.action);
+  // #2183: Capture scrolling region & edit follows the edit route.
+  if(op.action==Settings::scrollEditActionName())routed(QStringLiteral("edit"));
+  document["actions"]=actions;
+ }
  auto settings=Settings::fromValidated(document);
- const auto moved=settings.actions.value(op.action);
+ const auto moved=fileManager?ActionSettings{settings.document.value("captureDefaults").toObject().value("destination").toString(),settings.document.value("captureDefaults").toObject().value("profileId").toString(),{},route.publicationMode}:settings.actions.value(op.action);
  if(moved.destination!="upload"||moved.profileId!=profileId)return {"destination_unavailable","This capture's route can't change, so it can't go to another destination.",{{"profileId",profileId}}};
  const auto from=op.destination.profileId;
  if(!op.encrypt.contains("requested"))op.encrypt["requested"]=encrypt;
