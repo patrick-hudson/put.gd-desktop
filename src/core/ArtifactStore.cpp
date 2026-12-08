@@ -229,7 +229,10 @@ Acquisition ArtifactStore::acquire(const QString& op,const ClipboardPayload& p,c
   } else if(p.kind=="text") { encoded=p.bytes; a.mime="text/plain"; a.name="text.txt"; if(encoded.isEmpty()||encoded.size()>limits.clipboardTextBytes) {fail("input_excessive","The text is empty or exceeds the clipboard text limit.",i); return result;} }
   else if(p.kind=="image") {
    if(p.image.isNull()||qint64(p.image.width())*p.image.height()>limits.imagePixels||p.image.sizeInBytes()>limits.imageBytes) {fail("input_excessive","The image exceeds the image size limit.",i); return result;}
-   QBuffer buffer(&encoded); buffer.open(QIODevice::WriteOnly); if(!p.image.save(&buffer,"PNG")) {fail("encoding_failed","Cannot encode image",i); return result;} a.mime="image/png"; a.name="image.png";
+   // A capture that arrived as a verified PNG of exactly these pixels is stored as it is, not encoded again.
+   if(!p.encodedPng.isEmpty())encoded=p.encodedPng;
+   else {QBuffer buffer(&encoded); buffer.open(QIODevice::WriteOnly); if(!p.image.save(&buffer,"PNG",capturePngQuality)) {fail("encoding_failed","Cannot encode image",i); return result;}}
+   a.mime="image/png"; a.name="image.png";
   } else if(p.kind=="png") {
    // Finalized editor bytes are stored exactly as validated; never re-encoded.
    if(p.bytes.isEmpty()) {fail("source_empty","The file is empty.",i); return result;}

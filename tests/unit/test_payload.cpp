@@ -1,5 +1,7 @@
 #include "core/ClipboardPayload.h"
 #include "core/ArtifactStore.h"
+#include <QBuffer>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QTemporaryDir>
 #include <QMimeData>
@@ -24,6 +26,16 @@ private slots:
  void contentRoutingAndBoundedPrivatePreviews() {
   QTemporaryDir d;ArtifactStore store(d.filePath("spool"));ClipboardPayload image;image.kind="image";image.image=QImage(512,512,QImage::Format_RGB32);image.image.fill(Qt::red);auto acquired=store.acquire("image",image,ResourceLimits{});QVERIFY(!acquired.error);auto artifact=acquired.artifacts[0];QCOMPARE(artifact.category,QString("images"));const auto preview=store.preview(artifact,4096,1000000);QVERIFY(!preview.isEmpty());QImage thumbnail(preview);QVERIFY(thumbnail.width()<=256);QVERIFY(thumbnail.height()<=256);QVERIFY(store.preview(artifact,0,1000000).isEmpty());QVERIFY(store.preview(artifact,1,1000000).isEmpty());
   QFile movie(d.filePath("movie.bin"));QVERIFY(movie.open(QIODevice::WriteOnly));movie.write(QByteArray::fromHex("000000186674797069736f6d0000020069736f6d69736f32"));movie.close();ClipboardPayload files;files.kind="files";files.files={movie.fileName()};auto video=store.acquire("video",files,ResourceLimits{});QVERIFY(!video.error);QVERIFY(video.artifacts[0].mime.startsWith("video/"));QCOMPARE(video.artifacts[0].category,QString("videos"));store.clearPreviews();QVERIFY(!QFile::exists(preview));QVERIFY(!store.verify(artifact));
+ }
+ void imageWithItsVerifiedPngIsStoredAsThosePngBytes() {
+  // The X11 capture helper's PNG arrives with its decoded pixels; the store keeps those bytes instead of encoding again.
+  QTemporaryDir d;ArtifactStore store(d.filePath("spool"));ClipboardPayload image;image.kind="image";image.mime="image/png";
+  image.image=QImage(64,32,QImage::Format_RGB32);image.image.fill(Qt::darkCyan);
+  QBuffer buffer(&image.encodedPng);buffer.open(QIODevice::WriteOnly);QVERIFY(image.image.save(&buffer,"PNG",0));buffer.close();
+  auto acquired=store.acquire("helper",image,ResourceLimits{});QVERIFY2(!acquired.error,qPrintable(acquired.error.code));QCOMPARE(acquired.artifacts.size(),1);
+  QFile stored(acquired.artifacts[0].path);QVERIFY(stored.open(QIODevice::ReadOnly));QCOMPARE(stored.readAll(),image.encodedPng);
+  QCOMPARE(acquired.artifacts[0].sha256,QString::fromLatin1(QCryptographicHash::hash(image.encodedPng,QCryptographicHash::Sha256).toHex()));
+  QCOMPARE(acquired.artifacts[0].mime,QString("image/png"));
  }
  void pngPreviewKeepsBoundsAndPixels() {
   QTemporaryDir d;ArtifactStore store(d.filePath("spool"));ClipboardPayload image;image.kind="image";

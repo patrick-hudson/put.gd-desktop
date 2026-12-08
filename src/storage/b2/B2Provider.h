@@ -1,4 +1,7 @@
 #pragma once
+#include <QElapsedTimer>
+#include <QHash>
+#include <mutex>
 #include "B2Common.h"
 #include "core/StorageProvider.h"
 #include "secrets/CredentialStore.h"
@@ -43,5 +46,10 @@ private:
     b2::UploadPolicy policy_;
     std::atomic_int active_{0};
     std::atomic_bool stopping_{false};
+    // The last B2 authorization (token, API address, bucket ID) per key and bucket, in memory
+    // only: the next worker skips b2_authorize_account and b2_list_buckets. Dropped on any failure.
+    struct Session { QJsonObject value; QElapsedTimer age; };
+    std::mutex sessionsMutex_;
+    QHash<QString, Session> sessions_;
 };
 }

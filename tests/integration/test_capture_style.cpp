@@ -4,6 +4,7 @@
 #include "fixtures/U2Fixtures.h"
 #include "core/AllocatorPolicy.h"
 #include "core/CaptureStyle.h"
+#include "core/ImageFormat.h"
 #include "fixtures/Waits.h"
 #include <QBuffer>
 #include <QCoreApplication>
@@ -19,7 +20,8 @@ QImage noise(QSize size,quint32 seed){
  for(int y=0;y<size.height();++y){auto* line=reinterpret_cast<QRgb*>(image.scanLine(y));for(int x=0;x<size.width();++x)line[x]=random.generate()|0xff000000U;}
  return image;
 }
-QByteArray encoded(const QImage& image){QByteArray png;QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);image.save(&buffer,"PNG");return png;}
+// The capture as the artifact store encodes it.
+QByteArray encoded(const QImage& image){QByteArray png;QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);image.save(&buffer,"PNG",putgd::capturePngQuality);return png;}
 struct Call {Error error;QJsonObject result;bool done=false;};
 Call call(std::function<void(JsonReply)> start){
  Call outcome;start([&](Error e,QJsonObject r){outcome={e,r,true};});
