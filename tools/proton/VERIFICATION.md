@@ -269,6 +269,73 @@ checked condition. Their per-case check that the helper has gone within 15
 seconds of an upload no longer holds and must change before the next P6;
 native_relink/README.md says how.
 
+**Realistic sizes (2026-12-08, d69, after the live run above).** Same host and
+method as the live resident run, with larger files and the text check off.
+BASE is 9a327ea79 (this branch's base), CPP is 6b4affa25 (this branch before
+this record, the slow rule included), both with helper 148d4c62, and ALL is CPP
+with the helper sources of 054d7fcf3 (helper `f785a6e6…`, not on this branch;
+every ALL number below is from that changed helper). Eight rounds; per round
+and variant one new resident uploads 3,000,000 bytes, a different 3,000,000-byte
+file 10 seconds after that link and 5,000,000 bytes (two blocks) 10 seconds
+after that, and a second new resident captures a synthetic noisy desktop
+(4,665,128 to 4,708,829 bytes) with a 3-second delay. 96 of 96 ended with a
+link, and all 96 links were revoked; no request failed and no sample was
+dropped.
+
+Median invoke to link in ms, n=8 per cell:
+
+| Cell | BASE | CPP | ALL |
+| --- | ---: | ---: | ---: |
+| 3,000,000 bytes, new resident | 6206.1 | 6329.0 | 6515.1 |
+| 3,000,000 bytes, 10 s later | 6370.8 | 7432.6 | 5815.7 |
+| 5,000,000 bytes, 10 s later | 8570.6 | 9231.1 | 8433.3 |
+| Desktop capture, about 4.7 MB | 10451.2 | 10526.5 | 9835.1 |
+
+Paired by round, the median differences in ms (negative is faster) were, cell
+by cell in that order, CPP−BASE -12.4, +1182.5, +1395.0 and +5.3, and ALL−CPP
+-52.4, -1249.0, -911.0 and -376.8. So with the application changes alone the
+two repeat uploads were 1182.5 and 1395.0 ms slower end to end, while the part
+outside the upload stage (invoke to link minus the upload request) was 954.1
+and 1165.6 ms faster (CPP−BASE paired medians of that remainder: +311.5,
+-954.1, -1165.6 and +99.1; ALL−CPP: -230.8, -363.4, -192.0 and -261.5). Single
+runs ranged from 4464.1 to 33521.1 ms invoke to link, and the upload request
+alone from 2981.7 to 31370.0 ms in the file cells. The upload stage was 42.3 to
+77.1% of invoke to link (cell medians). **No end-to-end gain is shown at 3 to
+5 MB:** the upload stage is that large a share of the total, and its noise is
+larger than the saving. CPP kept its helper for 8 of 8 3,000,000-byte repeats
+and 7 of 8 5,000,000-byte repeats; in round 4 the 3,000,000-byte repeat's link
+request took 3846.5 ms, the helper ended before the next invoke as the slow
+rule says, and the 5,000,000-byte upload started a new one.
+
+**A kept helper's upload against a new helper's (2026-12-08, d69).** Helper
+148d4c62, the one on this branch, driven directly without a resident. Each
+round uploads 3,000,000 bytes (X) and then, after a pause from X's link answer,
+a second file (Y) either through a new helper (F) or through X's kept helper
+(K), alternating the order. Upload stage of Y, paired median K−F with a
+descriptive 95% bootstrap interval:
+
+| Y | Pause | Rounds | K−F median | Interval | K slower |
+| --- | ---: | ---: | ---: | --- | ---: |
+| 3,000,000 bytes | 10 s | 16 | +483.2 ms | -2901.3 to +5213.6 ms | 10 of 16 |
+| 5,000,000 bytes | 10 s | 16 | -24.6 ms | -6727.9 to +3426.3 ms | 8 of 16 |
+| 5,000,000 bytes | 60 s | 8 | +521.0 ms | -13354.4 to +9423.9 ms | 4 of 8 |
+
+No stale connection was seen: at 10 seconds every K upload used the storage
+connection opened for X, and no storage request failed or was repeated in
+either arm (all 208 storage POSTs and 32 storage GETs got response headers). At
+60 seconds the idle storage connection had been closed 29,999.96 to 30,001.49
+ms after X's last storage response in 8 of 8 K rounds, so both arms opened new
+connections for Y, and the difference was about the same size; reusing the
+connection does not explain it. The storage block request is bimodal in both
+arms: at 3,000,000 bytes it took about 2 s (1908 to 2789 ms) or 7 to 16 s
+(7010 to 16111 ms), the slow way in 4 of 16 F rounds and 5 of 16 K rounds.
+Sampled per-connection retransmissions reached 454 (F) and 525 (K) at 3,000,000
+bytes and 732 (F) and 646 (K) at 60 seconds, fast uploads included. The run
+cannot prove zero difference: its intervals cannot exclude the earlier apparent
+penalties of about 0.7 and 2.1 seconds. 160 of 160 uploads were shared and
+revoked, and 120 of 120 helpers ended by themselves with status 0. The slow
+transfer mode is tracked as #2456; this branch neither causes nor changes it.
+
 # Helper 148d4c62: native relink and P6 (#592, #2378)
 
 #2378 updated `@protontech/drive-sdk` to 0.25.0 and `ky` to 2.2.0, changing the
