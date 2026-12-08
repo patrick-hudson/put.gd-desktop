@@ -534,7 +534,8 @@ private:
             // Only images and text are left to name: an uploader that takes files takes everything.
             const auto accepts = s["accepts"].toArray();
             const bool images = accepts.contains("image"), text = accepts.contains("text");
-            const bool textFirst = images && text && accepts.indexOf(QJsonValue("text")) < accepts.indexOf(QJsonValue("image"));
+            bool textFirst = false;
+            for (const auto& value : accepts) if (value == QJsonValue("text") || value == QJsonValue("image")) { textFirst = value == QJsonValue("text"); break; }
             const auto message = images && text ? (textFirst ? putgd::strings::storage::http_worker_main::accepts_text_and_images()
                                                              : putgd::strings::storage::http_worker_main::accepts_images_and_text())
                                : images ? putgd::strings::storage::http_worker_main::accepts_images()
