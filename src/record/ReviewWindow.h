@@ -581,7 +581,6 @@ private:
     QAction* includeAudio_ = nullptr;
     QLabel* destinationFull_ = nullptr;
     QPushButton* encrypt_ = nullptr; bool encryptAvailable_ = false, encryptUnsupported_ = false; QString encryptReason_;
-    bool encryptMismatch_ = false;
     QPushButton *errorDetails_ = nullptr, *upload_ = nullptr, *save_ = nullptr, *cancel_ = nullptr;
     QList<UploadChoice> uploadChoices_;  // the recording's own destination first
     QString chosenProfile_;              // the switcher's choice; empty: the recording's own

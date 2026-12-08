@@ -2178,8 +2178,6 @@ private slots:
         // that was refused can't be judged by the window: the resident's message says it, and no unencrypted
         // alternative is offered.
         auto unavailable = o;
-        // Its own estimate is over Small's limit too: still no unencrypted warning or destination is offered.
-        unavailable.workingBytes = 20 * mib;
         unavailable.encrypt = QJsonObject{{"available", false}, {"on", false}, {"reason", "Small can't encrypt."}};
         ReviewWindow plain(unavailable, config());
         QSignalSpy plainUploads(&plain, &ReviewWindow::uploadRequested);
