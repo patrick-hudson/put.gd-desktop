@@ -78,6 +78,12 @@ class FileUploadsContract final:public QObject {
   putgd::test::waitFor([&]{operation=wait([&](JsonReply reply){operations_->inspect(id,std::move(reply));});return !Operation::activeState(operation["state"].toString());},30000);
   return operation;
  }
+ // Finished and no longer holding its slot: what operation.retry needs (a settling one answers operation_settling).
+ QJsonObject settled(const QString& id){
+  QJsonObject operation;
+  putgd::test::waitFor([&]{operation=wait([&](JsonReply reply){operations_->inspect(id,std::move(reply));});return !Operation::activeState(operation["state"].toString())&&!operation["settling"].toBool();},30000);
+  return operation;
+ }
 private slots:
  // Sizes are KB, MB and GB with 1024 math, never a raw byte count or Qt's "kB" (#2028).
  // #2405: an encrypted upload is checked by what it sends. An unknown size (a recording before its export) checks
@@ -453,7 +459,7 @@ private slots:
    accepted=wait([&](JsonReply reply){operations_->uploadFiles({txt,png},{},"system",std::move(reply));},&error);
    QVERIFY2(!error,qPrintable(error.message));
    const auto parts=accepted["operations"].toArray();QCOMPARE(parts.size(),2);
-   const auto failedPart=finished(parts[1].toString());QVERIFY2(QStringList({"failed","partial"}).contains(failedPart.value("state").toString()),qPrintable(failedPart.value("state").toString()));
+   const auto failedPart=settled(parts[1].toString());QVERIFY2(QStringList({"failed","partial"}).contains(failedPart.value("state").toString()),qPrintable(failedPart.value("state").toString()));
    QCOMPARE(failedPart.value("request").toObject().value("parts").toArray(),parts);
    provider_->failUpload=false;
    wait([&](JsonReply reply){operations_->retry(parts[1].toString(),std::move(reply));},&error);
