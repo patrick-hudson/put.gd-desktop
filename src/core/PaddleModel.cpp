@@ -547,10 +547,10 @@ QString defaultDirectory() {
 }
 
 QString displayDirectory(const QString& directory) {
- const QString home = QDir::cleanPath(QDir::homePath());
- const QString path = QDir::cleanPath(directory);
- if (home.size() > 1 && path.startsWith(home + QLatin1Char('/'))) return QStringLiteral("~") + path.mid(home.size());
- return path;
+ if (QDir::cleanPath(directory) != defaultDirectory()) return QStringLiteral("the PaddleOCR model folder");
+ const QString xdg = qEnvironmentVariable("XDG_DATA_HOME").trimmed();
+ return !xdg.isEmpty() && QDir::isAbsolutePath(xdg) ? QStringLiteral("$XDG_DATA_HOME/putgd/models/paddleocr")
+                                                    : QStringLiteral("~/.local/share/putgd/models/paddleocr");
 }
 
 bool isOwnedAndPrivate(unsigned int uid, unsigned int gid, unsigned int mode) {

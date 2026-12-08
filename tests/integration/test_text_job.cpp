@@ -99,6 +99,8 @@ private slots:
   QCOMPARE(err.details[QStringLiteral("engine")].toString(),QStringLiteral("paddle"));
   QCOMPARE(err.details[QStringLiteral("reason")].toString(),reason);
   QVERIFY2(err.message.contains(message),qPrintable(err.message));
+  // Recognition errors carry no user-specific resolved path (docs/user/errors.md).
+  QVERIFY2(!err.message.contains(root.path()),qPrintable(err.message));
  }
  // Sol R7 #2: PaddleOCR failure diagnostics must respect the job's own
  // cancellation flag and remaining deadline even when an exclusive reader fence
