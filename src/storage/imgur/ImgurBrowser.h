@@ -28,13 +28,18 @@ namespace putgd::imgur {
 struct Browser {
     QString name, path, snap;
     Kind kind = Kind::None;
+    // A Flatpak: path is the flatpak program, flatpak the application ID (org.mozilla.firefox), and
+    // flatpakInstallation the installation `flatpak info` named ("user", "system" or another's name).
+    QString flatpak, flatpakInstallation;
     // The desktop's default web browser, which Automatic tries first.
     bool isDefault = false;
+    bool sandboxed() const { return !snap.isEmpty() || !flatpak.isEmpty(); }
     QJsonObject toJson() const;
 };
 // The desktop's default web browser: the x-scheme-handler/https (then http) handler that mimeapps.list
 // names, in the XDG lookup order (the desktop's own list first), and its .desktop entry. `browser` is set
-// only when put.gd can drive it: a Chromium-family browser or Firefox from the distribution or a Snap.
+// only when put.gd can drive it: a Chromium-family browser or Firefox from the distribution or a Snap, or
+// Firefox installed with Flatpak with network access.
 struct DefaultBrowser {
     QString desktopId, name;
     std::optional<Browser> browser;
@@ -42,18 +47,26 @@ struct DefaultBrowser {
 };
 std::optional<DefaultBrowser> defaultBrowser(const QProcessEnvironment&);
 // Every supported browser: the desktop's default first when put.gd can drive it, then those on PATH,
-// preferred first; a Flatpak browser isn't one (its sandbox
-// doesn't pass the automation channel through).
+// preferred first, then Firefox from Flathub. A Flatpak counts only as Firefox with network access: its
+// WebDriver BiDi socket is on loopback, which the sandbox shares only then. A Chromium-family Flatpak
+// isn't supported yet.
 QList<Browser> detect(const QProcessEnvironment&);
+// Firefox installed with Flatpak, as `flatpak` itself reports it: the installation `flatpak run` uses
+// and its permissions with every override applied. Listed only with network access.
+QList<Browser> flatpakFirefox(const QString& flatpakProgram, const QProcessEnvironment&);
+// The words before the browser's own arguments for a Flatpak: run, the installation, the ID.
+QStringList flatpakRunArguments(const Browser&);
 // The one a destination's settings choose: browserPath, else the first of the chosen kind.
 Browser choose(const QJsonObject& settings, const QProcessEnvironment&, Error&);
 
 // Where a browser keeps a destination's sign-in (0700), and where a run's own files go. A Snap
 // browser can read neither a hidden folder in home nor /tmp, so both live under
-// ~/snap/<snap>/common/putgd/ for one.
+// ~/snap/<snap>/common/putgd/ for one; a Flatpak's under ~/.var/app/<id>/putgd/, its own folder.
+// A Snap's ~/snap/<snap>/common/putgd or a Flatpak's ~/.var/app/<id>/putgd; empty for any other browser.
+QString sandboxFolder(const Browser&, const QProcessEnvironment&);
 QString signInProfile(const Browser&, const QString& profileId, const QProcessEnvironment&);
 // Every existing folder that can hold a destination's sign-in: put.gd's own for each browser kind, and each
-// Snap's under ~/snap; never one reached through a link. Sign-out deletes them all.
+// Snap's under ~/snap and each Flatpak's under ~/.var/app. Sign-out deletes them all.
 // A folder reached through a link (a profile someone moved to another disk) is never deleted; it is listed
 // in `linked`, when given.
 QStringList signInProfiles(const QString& profileId, const QProcessEnvironment&, QStringList* linked = nullptr);

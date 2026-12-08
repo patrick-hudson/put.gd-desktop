@@ -184,13 +184,13 @@ private:
         error = {"imgur_layout_changed", "Imgur's upload page didn't offer its file input. Imgur may have changed it; put.gd needs an update before it can upload there.", {}};
         return false;
     }
-    // The path the browser reads the file from: a Snap browser sees neither /tmp nor hidden folders,
-    // so it gets a copy in its own folder.
+    // The path the browser reads the file from: a Snap or Flatpak browser sees neither /tmp nor the
+    // rest of home, so it gets a copy in its own folder.
     QString stage(const QString& path, const QString& name, Error& error) {
         // Always an absolute path: a browser resolves a relative one against its own working folder.
-        if (browser_.snap.isEmpty()) return QFileInfo(path).absoluteFilePath();
+        if (!browser_.sandboxed()) return QFileInfo(path).absoluteFilePath();
         const auto staged = run_ + "/" + (name.isEmpty() ? QFileInfo(path).fileName() : QFileInfo(name).fileName());
-        if (!QFile::copy(path, staged)) { error = {"imgur_browser_profile_denied", "put.gd couldn't hand the file to the Snap browser.", {}}; return {}; }
+        if (!QFile::copy(path, staged)) { error = {"imgur_browser_profile_denied", "put.gd couldn't hand the file to the browser's sandbox.", {}}; return {}; }
         return staged;
     }
 
