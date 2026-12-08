@@ -192,6 +192,9 @@ public:
  // alternatives always come from op.settings, the ones the review or editor offered; the Settings
  // argument is kept for callers and no longer read.
  Error uploadRefusal(const Operation&,const Settings& current,const QString& profileId,const QList<FileUploads::File>& files,bool encrypt) const;
+ // Applies the editor's Upload to choice (destinationChoices_) to an edit being handed off; true when the
+ // choice could no longer be used and the edit is only kept on this computer (History says why).
+ bool applyEditorDestination(Operation&);
  // Moves an operation that hasn't been admitted yet (a recording in review, an edit not yet
  // queued) to the saved destination `profileId`: its destination, its route in its own settings
  // and so its History record. Refused, with the operation unchanged, when that destination isn't

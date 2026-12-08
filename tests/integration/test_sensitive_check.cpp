@@ -355,6 +355,27 @@ private slots:
   QFile artifact(item.artifact.path);QVERIFY(artifact.open(QIODevice::ReadOnly));const auto bytes=artifact.readAll();QVERIFY(!inspectSanitizedPng(bytes));
   QCOMPARE(QImage::fromData(bytes,"PNG").convertToFormat(QImage::Format_RGB32).pixel(covered.center()),qRgb(0,0,0));
  }
+ // #2407: the editor Open in editor opens offers the Upload to switcher, as Edit & upload does, and its choice is
+ // where the edit goes.
+ void openInEditorOffersOtherDestinations(){
+  Fixture f(page(card));auto spare=std::make_shared<OpaqueProvider>();f.registry.add("spare",spare);
+  {auto doc=f.settings->document();auto profiles=doc["profiles"].toArray();
+   profiles.append(QJsonObject{{"id","spare"},{"label","Spare"},{"provider","spare"},{"settings",QJsonObject{{"workspace","fixture-workspace"}}},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}});
+   doc["profiles"]=profiles;QVERIFY(f.settings->save(doc,f.settings->revision()));}
+  PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto id=f.start();QVERIFY(f.reaches(id,"sensitive_text_found"));
+  QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"edit",r);}).error);
+  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["phase"].toString(),QString("editing"),20000);
+  Call state;PUTGD_TRY_VERIFY((state=call([&](JsonReply r){f.operations->editorCommand(id,"inspect",{},r);}),!state.error));
+  const auto upload=state.result["upload"].toObject();
+  QVERIFY2(QJsonDocument(upload).toJson(QJsonDocument::Compact).contains("\"profileId\":\"spare\""),qPrintable(QJsonDocument(state.result).toJson()));
+  const auto moved=call([&](JsonReply r){f.operations->editorCommand(id,"destination",{{"profileId","spare"}},r);});
+  QVERIFY2(!moved.error,qPrintable(moved.error.code+": "+moved.error.message));
+  QVERIFY(!call([&](JsonReply r){f.operations->editorCommand(id,"submit",{},r);}).error);
+  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("completed"),20000);
+  QCOMPARE(spare->uploads.load(),1);QCOMPARE(f.provider->uploads.load(),0);
+  QCOMPARE(HistoryStore(f.operations->databasePath()).operation(id).destination.profileId,QString("spare"));
+ }
  // #1893 with #1898: Redact and upload with Capture style on covers first, then styles: the covers sit on the digits inside
  // the frame. Open in editor starts styled, and its export is not styled a second time.
  void redactAndUploadWithCaptureStyleCoversInsideTheFrame(){
