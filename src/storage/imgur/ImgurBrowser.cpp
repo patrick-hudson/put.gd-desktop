@@ -870,10 +870,11 @@ struct Launch {
                 while ((got = ::read(watch[0], &byte, 1)) < 0 && errno == EINTR) {}
                 if (got == 1) ::_exit(0);
                 // The worker is gone. SIGTERM first, so a browser shuts down its own way (a Flatpak Chromium's portal sandboxes
-                // go with it), then SIGKILL for whatever is left after 2 s.
+                // go with it), then SIGKILL for whatever is left after 2 s. The group's number can't be reused while any
+                // process is in it, so SIGKILL goes only to a group that still exists, never to one whose number is free.
                 ::kill(-pid, SIGTERM);
                 for (int i = 0; i < 40 && ::kill(-pid, 0) == 0; ++i) { const timespec pause{0, 50 * 1000 * 1000}; ::nanosleep(&pause, nullptr); }
-                ::kill(-pid, SIGKILL);
+                if (::kill(-pid, 0) == 0) ::kill(-pid, SIGKILL);
                 ::_exit(0);
             }
             ::close(watch[0]);
