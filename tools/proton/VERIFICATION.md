@@ -1309,17 +1309,103 @@ application closes the helper's input and the process exits before the new token
 is saved, losing the account; because its answer was accepted for a share arriving
 up to 30 s later, so a change could be authorized by an old observation; and
 because a stalled started-ahead read could use up the share's whole deadline with
-no fallback.
+no fallback. It stays set aside; do not build it again without answering these.
 
-Starting the ownership read after a new link beside the link's own request would
-have saved about 190 ms per link. It was set aside because that read can confirm
-revision A, another client can replace the file before the link's request (or its
-retry) completes, and the helper would then report the link as `shared` for a
-revision it never checked after the change. The read after the link's request
-completes stays. Do not build either again without answering these.
+The second, the ownership read after a new link sent beside the link's own request,
+was later taken by the owner's decision with its trade accepted; see the next
+section.
 
 The rebuilt helper is
 `bedc910c9fde2829da29763a0b3d1f117fc4939bb088766d1c5e6a5fd75f99dd`, provisioned
 on m74 before and after `SOURCES.json` was edited. `SOURCES.json` binds it and its
 overlay sources; its native relink proof and desktop/resource acceptance are open
 gates.
+
+## The post-link read beside the link's request (2026-12-08)
+
+Patrick, the project owner, decided on 2026-12-08 to take this change (H2 of the
+speed campaign) and to keep the read at upload completion (H1) set aside for the
+reasons above. For a new link on a file this helper has just uploaded, the ownership
+read that followed the link's answer is now sent while the link's own request
+(`POST /drive/shares/:id/urls`) is in flight. The trade he accepted: a change someone
+else makes to that file after that read and before the link's answer is not seen
+before the link is returned. The window is as long as the link's request takes; a
+slow request, or one sent again after a token refresh, makes it longer.
+
+It was rebuilt from 0dc745874 without anything of H1, with three tightenings:
+
+1. **Sent after the link's request, not before.** 0dc745874 started the read as the
+   request reached the HTTP client. The read now starts `AFTER_DISPATCH_MS` (25 ms)
+   later, the mechanism that already wraps the share's session key beside the
+   share's request. In the pinned account client nothing waits between that point
+   and the request's HTTP/2 stream (no hook runs before a request; a refresh runs
+   only after a 401 answer), and the connection was settled before the share, so
+   the stream is open and ahead of the read's on the same connection. A stream-level
+   hook exists only on the kept connection, not on the ordinary client, so it would
+   still need this timer behind it. The hook fires once, is cleared on every exit
+   from `share`, and a call not yet made when the link answers is dropped.
+2. **Only a whole `own` answer stands.** The read beside the link replaces the read
+   after it only when it ended without an error and found the file this
+   publication's own. Any other answer (early, unknown, failed, missing, another
+   revision, renamed, moved, trashed) is read again after the link with the existing
+   re-read pauses, so every `changed` or `unknown` verdict comes from a read made
+   after the link's answer.
+3. **Only where it applies.** Only `create` on a file this process has just uploaded
+   (the existing `justUploaded` test) reads beside the link. Inspect, revoke, a link
+   made for a file not uploaded just now, and a link the SDK updates without a new
+   link request read after their change. The share waits for the read beside the
+   link on every path, so the entity cache's `fresh` window never outlives it.
+
+In the pinned SDK (0.25.0, `internal/sharing/sharingManagement.ts`), the link's
+request is the last step of `shareNode` (`shareViaLink` → `createURLAccess`). Once it
+is sent, `shareNode` only waits for its answer and builds the result: it makes no
+entity-cache lookup and no further request in that window, so the read beside it,
+during which the entity cache answers nothing, cannot cost the SDK an extra request
+or a failure.
+
+`runtime.test.ts` adds 8 tests: the client hears the link's request once, 25 ms after
+it arrives, and nothing else, and a stopped hook drops a call not yet made; through
+that hook the read is sent at least 20 ms after the link's request and before its
+answer; a whole `own` beside the link stands and the share makes exactly the
+requests of the read after the link (two batched file reads); another revision,
+name, folder or trash beside the link is read again after it and the result equals
+the path before this change; early, missing and failed reads are read again after
+the link with their pauses, and one still early ends `unknown` as before; inspect,
+revoke and a link for an older file read after their change; the read never
+outlives its share, also when the link fails while it is in flight, and a later
+link request starts none; and, named for the trade, a change after the read beside
+the link and before the link's answer is not seen. Each failed on d136896a3's
+`runtime.ts` and `account.ts` and passes on this change. 96 helper tests pass (88
+before), three times in a row on d69 and in provisioning; `tsc --noEmit` is clean.
+
+The campaign's benchmark (2026-12-08 05:55-06:01 UTC, d69, traced source runs,
+12 same-round pairs per size) measured 0dc745874 against the same tree without it,
+both carrying H1: the share stage was 244 ms shorter at 64 KiB and 221 ms at 360 KB
+(paired medians; every one of the 24 pairs faster). Caveat: that variant started the
+read at the request with no delay, carried H1, and ran from source, not compiled.
+
+Live check on d69 with the lab session (06:55-06:57 UTC), d136896a3's sources and this
+change alternating from source under a metadata-only trace (method, path shape,
+milliseconds), a new `--session` helper per publish (warm, checkName, upload with
+`linkFollows`, 50 ms pause, share create, share revoke), 6 publishes per size and
+variant. All 24 ended absent, uploaded, shared and revoked. Milliseconds, mean /
+median (range):
+
+| | d136896a3 (n=12) | this change (n=12) |
+| --- | --- | --- |
+| share create, request to answer | 939.5 / 936.8 (891.5-997.1) | 766.3 / 748.0 (704.4-834.0) |
+| post-link read start after the link POST's start | 231.0 / 228.0 (192-275) | 26.1 / 26.0 (25-28) |
+| post-link read start after the link's answer | 1.2 / 1.0 (1-2) | -231.8 / -217.5 (-313 to -170) |
+| ownership reads per link | 2 in all 12 | 2 in all 12 |
+| requests during share create | 4 in all 12 | 4 in all 12 |
+
+The read never started before the link's POST. Paired by round, the share stage was
+189 ms shorter at 64 KiB (median 200, range 67-290) and 157 ms at 360 KB (median 169,
+range 93-210); the 25 ms wait accounts for part of the gap to the benchmark's
+figures. This is a sanity check, not a benchmark.
+
+The rebuilt helper is
+`fd5f45676a853f303d278b2726056adbca45e7ab07269f19c54e63b7a57a0228`, provisioned on
+d69 before and after `SOURCES.json` was edited. `SOURCES.json` binds it and its
+overlay sources (`runtime.ts`, `runtime.test.ts`, `account.ts`); its native relink
+proof and desktop/resource acceptance are open gates.
