@@ -966,6 +966,14 @@ private slots:
   // Each choice is one compact row (title and one line of explanation), as Proton's are.
   auto* anonymousRow=window.findChild<QRadioButton*>("catboxAnonymous")->parentWidget();
   PUTGD_TRY_VERIFY2(anonymousRow->height()<100,qPrintable(QString::number(anonymousRow->height())));
+  // An explanation that wrapped while the window was narrow goes back to its lines when the
+  // window widens again, instead of keeping the narrow height (#2403).
+  auto* userhashRow=window.findChild<QRadioButton*>("catboxUseUserhash")->parentWidget();
+  const QSize wide=window.size();const int wideHeight=userhashRow->height();
+  window.resize(window.minimumWidth(),wide.height());
+  PUTGD_TRY_VERIFY2(userhashRow->height()>wideHeight,qPrintable(QString("narrow %1, wide %2").arg(userhashRow->height()).arg(wideHeight)));
+  window.resize(wide);
+  PUTGD_TRY_COMPARE(userhashRow->height(),wideHeight);
   auto* uploads=window.findChild<QWidget*>("catboxUploadsSection");QVERIFY(uploads);
   QVERIFY(uploads->isAncestorOf(window.findChild<QWidget*>("destinationTestSection")));
   auto* encryptSection=window.findChild<QWidget*>("encryptedLinksSection");

@@ -163,6 +163,29 @@ QString storageClassLabel(const QString& value){
  static const QHash<QString,QString> labels{{"STANDARD","Standard storage"},{"REDUCED_REDUNDANCY","Reduced redundancy storage"},{"STANDARD_IA","Standard infrequent access"},{"ONEZONE_IA","One Zone infrequent access"},{"INTELLIGENT_TIERING","Intelligent-Tiering storage"},{"GLACIER","Glacier Flexible Retrieval"},{"DEEP_ARCHIVE","Glacier Deep Archive"},{"GLACIER_IR","Glacier Instant Retrieval"},{"EXPRESS_ONEZONE","S3 Express One Zone"},{"OUTPOSTS","S3 Outposts storage"},{"SNOW","S3 Snow storage"},{"FSX_OPENZFS","FSx OpenZFS storage"}};return labels.value(value,value);
 }
 QComboBox* choices(QWidget* parent,const QString& name,const QStringList& values){auto* c=Ui::choiceBox(parent);c->setObjectName(name);c->setAccessibleName(name);c->addItems(values);return c;}
+// QFormLayout keeps the row split it cached across changes it isn't told about: after a row moved
+// out of a card or a wrapped row settled at a new width, the card laid its rows out from the old
+// split, one row too tall and the next clipped, at a size that already fitted them (#2403). After
+// arranging, a card checks its full-width rows got the heights they ask for and, if not, drops the
+// cache and arranges them again. A split that a fresh arrangement gives is kept, so a card whose
+// rows rightly differ is arranged once more, not on every pass.
+class PreferenceForm final:public QFormLayout {
+public:
+ void setGeometry(const QRect& rect)override{
+  QFormLayout::setGeometry(rect);
+  if(!stale(rect)||(rect==freshRect_&&heights()==freshHeights_))return;
+  invalidate();QFormLayout::setGeometry(rect);freshRect_=rect;freshHeights_=heights();
+ }
+private:
+ QRect freshRect_;QList<int> freshHeights_;
+ QList<int> heights()const{QList<int> list;for(int row=0;row<rowCount();++row)if(auto* item=itemAt(row,QFormLayout::SpanningRole);item&&item->widget())list.append(item->widget()->height());return list;}
+ bool stale(const QRect& rect)const{
+  int wanted=0,shown=0;bool off=false;
+  for(int row=0;row<rowCount();++row){auto* item=itemAt(row,QFormLayout::SpanningRole);auto* widget=item?item->widget():nullptr;if(!widget||widget->isHidden())continue;
+   const int height=qBound(widget->minimumHeight(),item->hasHeightForWidth()?item->heightForWidth(widget->width()):item->sizeHint().height(),widget->maximumHeight());wanted+=height;++shown;off|=widget->height()!=height;}
+  return off&&wanted+qMax(0,shown-1)*qMax(0,verticalSpacing())<=rect.height();
+ }
+};
 // QFormLayout can compress a wrapped field below its layout's minimum height.
 class FormRow final:public QWidget {
 protected:
@@ -183,11 +206,13 @@ private:
  int position(const QPointF& point)const{auto document=makeDocument(width());document->size();return qBound(0,document->documentLayout()->hitTest(point,Qt::FuzzyHit),int(text().size()));}
  std::unique_ptr<QTextDocument> makeDocument(int width)const{auto document=std::make_unique<QTextDocument>();document->setDocumentMargin(0);document->setDefaultFont(font());QTextOption option;option.setWrapMode(QTextOption::WrapAnywhere);option.setAlignment(alignment());document->setDefaultTextOption(option);document->setPlainText(text());document->setTextWidth(qMax(1,width));return document;}
 };
-// Captions request their painted height after the row assigns the wrap width.
+// Captions request their painted height after the row assigns the wrap width. The text is measured
+// directly: QLabel::heightForWidth never answers less than the label's own minimum height, so a
+// height set while the row was narrow, or for a longer text, would never shrink again (#2403).
 class PreferenceCaption final:public QLabel {
 public:
  explicit PreferenceCaption(const QString& text):QLabel(text){setProperty("uiStatus",true);setWordWrap(true);Ui::role(this,"secondary");}
- void refreshHeight(){const int needed=qMax(fontMetrics().height(),heightForWidth(width()));if(minimumHeight()!=needed)setMinimumHeight(needed);}
+ void refreshHeight(){const auto margins=contentsMargins();const int room=qMax(1,width()-margins.left()-margins.right()-2*margin());const int text=fontMetrics().boundingRect(QRect(0,0,room,QWIDGETSIZE_MAX),Qt::TextWordWrap,this->text()).height()+margins.top()+margins.bottom()+2*margin();const int needed=qMax(fontMetrics().height(),text);if(minimumHeight()!=needed)setMinimumHeight(needed);}
 protected:
  void resizeEvent(QResizeEvent* event)override{QLabel::resizeEvent(event);refreshHeight();}
 };
@@ -893,7 +918,7 @@ QLabel* caption(const QString& text){auto* label=Ui::label(text,"secondary");lab
 QFormLayout* card(QVBoxLayout* page,const QString& heading,const QString& description,bool headingInside){
  auto* card=new Ui::Surface("surface");card->setProperty("preferenceCard",true);auto* box=new QVBoxLayout(card);box->setSizeConstraint(QLayout::SetMinimumSize);box->setContentsMargins(0,0,0,0);box->setSpacing(0);auto* section=new FormRow;section->setProperty("preferenceSection",true);section->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Minimum);auto* column=new QVBoxLayout(section);column->setSizeConstraint(QLayout::SetMinimumSize);column->setContentsMargins(0,0,0,0);column->setSpacing(space(Space::s));addPreferenceWidget(column,Ui::label(heading,"sectionTitle"));if(!description.isEmpty())column->addWidget(caption(description));
  if(headingInside){column->setContentsMargins(space(Space::l),space(Space::l),space(Space::l),space(Space::s));box->addWidget(section);addPreferenceWidget(page,card);}else{addPreferenceWidget(column,card);page->addWidget(section);card->setProperty("preferenceSectionContainer",QVariant::fromValue(static_cast<QObject*>(section)));}
- auto* form=new QFormLayout;Ui::styleForm(form);form->setContentsMargins(0,0,0,0);box->addLayout(form);return form;
+ auto* form=new PreferenceForm;Ui::styleForm(form);form->setContentsMargins(0,0,0,0);box->addLayout(form);return form;
 }
 QWidget* sectionFor(QFormLayout* form){auto* card=form->parentWidget();auto* section=card->property("preferenceSectionContainer").value<QObject*>();return section?static_cast<QWidget*>(section):card;}
 QWidget* rowFor(QWidget* field){auto* row=field->property("preferenceRowContainer").value<QObject*>();return row?static_cast<QWidget*>(row):field;}
