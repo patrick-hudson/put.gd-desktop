@@ -8,6 +8,7 @@
 #include <QLineEdit>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
+#include "putgd/strings/settings.h"
 
 namespace putgd {
 using Ui::Space;
@@ -35,16 +36,16 @@ void UguuPanel::build(const RowBuilder& row) {
     disclosure_->textLabel()->setObjectName(QStringLiteral("uguuDisclosureText"));
     page->addWidget(disclosure_);
 
-    serverForm_ = PreferenceRows::card(page, QStringLiteral("Server"),
-        QStringLiteral("Your Uguu install sets the largest file it takes, how long it keeps files and which types it refuses."));
+    serverForm_ = PreferenceRows::card(page, putgd::strings::settings::uguu_panel::server(),
+        putgd::strings::settings::uguu_panel::your_uguu_install_sets_the());
     serverForm_->parentWidget()->setObjectName(QStringLiteral("uguuServerSection"));
     server_ = new QLineEdit(this);
     server_->setObjectName(QStringLiteral("uguuServer"));
     server_->setPlaceholderText(QStringLiteral("https://files.example.com"));
-    server_->setAccessibleName(QStringLiteral("Uguu server address"));
+    server_->setAccessibleName(putgd::strings::settings::uguu_panel::uguu_server_address());
     Ui::setMono(server_);
-    auto* serverRow = row(serverForm_, QStringLiteral("Server address"), server_,
-        QStringLiteral("The address you open your Uguu site at. Uploads go to its upload.php address."));
+    auto* serverRow = row(serverForm_, putgd::strings::settings::uguu_panel::server_address(), server_,
+        putgd::strings::settings::uguu_panel::the_address_you_open_your());
     feedback_ = new QLabel(serverRow);
     feedback_->setObjectName(QStringLiteral("uguuServerProblem"));
     feedback_->setWordWrap(true);
@@ -54,10 +55,10 @@ void UguuPanel::build(const RowBuilder& row) {
     connect(server_, &QLineEdit::editingFinished, this, [this] { if (!loading_) commitServer(); });
     connect(server_, &QLineEdit::textChanged, this, [this] { if (!loading_) sync(); });
 
-    insecure_ = new QCheckBox(QStringLiteral("Allow plain HTTP for this destination"), this);
+    insecure_ = new QCheckBox(putgd::strings::settings::uguu_panel::allow_plain_http_destination(), this);
     insecure_->setObjectName(QStringLiteral("uguuAllowHttp"));
-    insecureRow_ = row(serverForm_, QStringLiteral("Plain HTTP"), insecure_,
-        QStringLiteral("Plain HTTP sends files unencrypted. Use it only on a network you trust."));
+    insecureRow_ = row(serverForm_, putgd::strings::settings::uguu_panel::plain_http(), insecure_,
+        putgd::strings::settings::uguu_panel::plain_http_sends_files_unencrypted());
     connect(insecure_, &QCheckBox::clicked, this, [this](bool checked) { if (!loading_) setAllowInsecureHttp(checked); });
     setSettings(uguu::defaults());
 }
@@ -110,7 +111,7 @@ void UguuPanel::commitServer() {
     const auto typed = server_->text().trimmed();
     const auto clean = typed.isEmpty() ? QString() : uguu::serverAddress(typed);
     QString problem;
-    if (!typed.isEmpty() && clean.isEmpty()) problem = QStringLiteral("Enter an address such as https://files.example.com.");
+    if (!typed.isEmpty() && clean.isEmpty()) problem = putgd::strings::settings::uguu_panel::enter_an_address_such_as();
     if (problem.isEmpty()) {
         auto candidate = settings_;
         candidate["server"] = clean;
@@ -138,12 +139,11 @@ void UguuPanel::commitServer() {
 }
 
 QString UguuPanel::disclosure() const {
-    return QStringLiteral("Uploads go to your own Uguu server, and anyone with a link can open the file. Uguu has no way for put.gd to delete a file: "
-                          "your server removes files when they expire, if it's set to, or you delete them on the server.");
+    return putgd::strings::settings::uguu_panel::uploads_go_to_your_own();
 }
-QString UguuPanel::testLabel() const { return QStringLiteral("Test connection"); }
-QString UguuPanel::testScope() const { return QStringLiteral("Checks that the address answers as an Uguu server. Nothing is uploaded."); }
-QString UguuPanel::testToolTip() const { return QStringLiteral("Check that the address is an Uguu server, without uploading a file"); }
+QString UguuPanel::testLabel() const { return putgd::strings::settings::uguu_panel::test_connection(); }
+QString UguuPanel::testScope() const { return putgd::strings::settings::uguu_panel::checks_that_the_address_answers(); }
+QString UguuPanel::testToolTip() const { return putgd::strings::settings::uguu_panel::check_that_the_address_is(); }
 
 void UguuPanel::sync() {
     if (!built_) return;

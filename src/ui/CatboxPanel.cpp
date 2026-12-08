@@ -15,6 +15,7 @@
 #include <QStyle>
 #include <QStyleOptionButton>
 #include <QVBoxLayout>
+#include "putgd/strings/settings.h"
 
 namespace putgd {
 using Ui::Space;
@@ -67,28 +68,28 @@ void CatboxPanel::build(const RowBuilder& row, const RowBuilder& credentialRow) 
     page->addWidget(disclosure_);
 
     // Catbox: anonymous, or tied to the user's account by its userhash.
-    uploadsForm_ = PreferenceRows::card(page, QStringLiteral("Uploads"));
+    uploadsForm_ = PreferenceRows::card(page, putgd::strings::settings::catbox_panel::uploads());
     uploadsForm_->parentWidget()->setObjectName(QStringLiteral("catboxUploadsSection"));
-    anonymous_ = new ChoiceRadio(QStringLiteral("Anonymous"), this);
+    anonymous_ = new ChoiceRadio(putgd::strings::settings::catbox_panel::anonymous(), this);
     anonymous_->setObjectName(QStringLiteral("catboxAnonymous"));
-    userhash_ = new ChoiceRadio(QStringLiteral("With your Catbox userhash"), this);
+    userhash_ = new ChoiceRadio(putgd::strings::settings::catbox_panel::with_your_catbox_userhash(), this);
     userhash_->setObjectName(QStringLiteral("catboxUseUserhash"));
     uploadsForm_->addRow(PreferenceRows::radio(anonymous_,
-        QStringLiteral("No account. Catbox keeps files until 2 years without views, and put.gd can't delete them."), {}));
+        putgd::strings::settings::catbox_panel::no_account_catbox_keeps_files(), {}));
     uploadsForm_->addRow(PreferenceRows::radio(userhash_,
-        QStringLiteral("Files are tied to your Catbox account and kept permanently. Delete them from History. Enter your userhash under Credentials."), {}));
+        putgd::strings::settings::catbox_panel::files_are_tied_to_your(), {}));
     connect(anonymous_, &QRadioButton::clicked, this, [this] { if (!loading_) setUploadMode(false); });
     connect(userhash_, &QRadioButton::clicked, this, [this] { if (!loading_) setUploadMode(true); });
 
     // Litterbox: how long each file stays.
-    expiryForm_ = PreferenceRows::card(page, QStringLiteral("Expiry"));
+    expiryForm_ = PreferenceRows::card(page, putgd::strings::settings::catbox_panel::expiry());
     expiryForm_->parentWidget()->setObjectName(QStringLiteral("litterboxExpirySection"));
     expiry_ = Ui::choiceBox(this);
     expiry_->setObjectName(QStringLiteral("litterboxExpiry"));
     for (const auto& value : catbox::expiries()) expiry_->addItem(catbox::expiryLabel(value), value);
-    expiry_->setAccessibleName(QStringLiteral("Delete after"));
-    row(expiryForm_, QStringLiteral("Delete after"), expiry_,
-        QStringLiteral("Litterbox deletes each upload this long after it arrives. Files can't be deleted sooner, and links stop working then."));
+    expiry_->setAccessibleName(putgd::strings::settings::catbox_panel::after());
+    row(expiryForm_, putgd::strings::settings::catbox_panel::after(), expiry_,
+        putgd::strings::settings::catbox_panel::litterbox_deletes_each_upload_after());
     connect(expiry_, &QComboBox::activated, this, [this] {
         if (loading_) return;
         settings_["expiry"] = expiry_->currentData().toString();
@@ -105,16 +106,16 @@ void CatboxPanel::build(const RowBuilder& row, const RowBuilder& credentialRow) 
     userhashInput_ = new QLineEdit(box);
     userhashInput_->setObjectName(QStringLiteral("catboxUserhash"));
     userhashInput_->setEchoMode(QLineEdit::Password);
-    userhashInput_->setPlaceholderText(QStringLiteral("Paste your userhash"));
-    userhashInput_->setAccessibleName(QStringLiteral("Catbox userhash"));
+    userhashInput_->setPlaceholderText(putgd::strings::settings::catbox_panel::paste_your_userhash());
+    userhashInput_->setAccessibleName(putgd::strings::settings::catbox_panel::catbox_userhash());
     line->addWidget(userhashInput_, 1);
-    clearUserhash_ = new QPushButton(QStringLiteral("Clear"), box);
+    clearUserhash_ = new QPushButton(putgd::strings::settings::catbox_panel::clear(), box);
     clearUserhash_->setObjectName(QStringLiteral("catboxClearUserhash"));
-    clearUserhash_->setAccessibleName(QStringLiteral("Clear stored userhash"));
+    clearUserhash_->setAccessibleName(putgd::strings::settings::catbox_panel::clear_stored_userhash());
     clearUserhash_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     line->addWidget(clearUserhash_);
-    auto* credential = credentialRow(nullptr, QStringLiteral("Userhash"), box,
-        QStringLiteral("From your Catbox account page. Kept in your keychain or for this session only, never in settings."));
+    auto* credential = credentialRow(nullptr, putgd::strings::settings::catbox_panel::userhash(), box,
+        putgd::strings::settings::catbox_panel::from_your_catbox_account_page());
     credentialRows_.append(credential);
     feedback_ = new QLabel(credential);
     feedback_->setObjectName(QStringLiteral("catboxUserhashFeedback"));
@@ -196,7 +197,7 @@ void CatboxPanel::clearTypedSecrets() {
 void CatboxPanel::validateInput() {
     const auto text = userhashInput_ ? userhashInput_->text().trimmed() : QString();
     problem_ = text.isEmpty() || catbox::validUserhash(text) ? QString()
-             : QStringLiteral("That doesn't look like a userhash: it has only letters and digits. Copy it again from your Catbox account page.");
+             : putgd::strings::settings::catbox_panel::that_doesnt_look_like_a();
     if (feedback_) {
         feedback_->setText(problem_);
         feedback_->setVisible(!problem_.isEmpty());
@@ -205,18 +206,18 @@ void CatboxPanel::validateInput() {
 
 QString CatboxPanel::disclosure() const {
     if (provider_ == catbox::litterboxId)
-        return QStringLiteral("Temporary anonymous public host you don't control — anyone with the link can view uploads until they automatically expire (1h–72h). Files can't be deleted early.");
-    return QStringLiteral("Public third-party host you don't control — anyone with the link can view uploads. Anonymous uploads expire after 2 years of inactivity and can't be deleted; add your Catbox userhash for permanent uploads with History deletion.");
+        return putgd::strings::settings::catbox_panel::temporary_anonymous_host_you_dont();
+    return putgd::strings::settings::catbox_panel::third_party_host_you_dont();
 }
-QString CatboxPanel::testLabel() const { return QStringLiteral("Test connection"); }
+QString CatboxPanel::testLabel() const { return putgd::strings::settings::catbox_panel::test_connection(); }
 QString CatboxPanel::testScope() const {
-    if (provider_ == catbox::litterboxId) return QStringLiteral("Checks that Litterbox answers. Nothing is uploaded.");
-    return usesUserhash() ? QStringLiteral("Checks that Catbox answers and that a userhash is stored. Nothing is uploaded, so Catbox can't confirm the userhash itself.")
-                          : QStringLiteral("Checks that Catbox answers. Nothing is uploaded.");
+    if (provider_ == catbox::litterboxId) return putgd::strings::settings::catbox_panel::checks_that_litterbox_answers_nothing();
+    return usesUserhash() ? putgd::strings::settings::catbox_panel::checks_that_catbox_answers_that()
+                          : putgd::strings::settings::catbox_panel::checks_that_catbox_answers_nothing();
 }
 QString CatboxPanel::testToolTip() const {
-    return provider_ == catbox::litterboxId ? QStringLiteral("Check that Litterbox answers, without uploading a file")
-                                            : QStringLiteral("Check that Catbox answers and your userhash is stored, without uploading a file");
+    return provider_ == catbox::litterboxId ? putgd::strings::settings::catbox_panel::check_that_litterbox_answers_without()
+                                            : putgd::strings::settings::catbox_panel::check_that_catbox_answers_your();
 }
 
 void CatboxPanel::sync() {
@@ -236,7 +237,7 @@ void CatboxPanel::sync() {
         expiry_->setCurrentIndex(qMax(0, expiry_->findData(settings_.value("expiry").toString(QStringLiteral("24h")))));
     }
     clearUserhash_->setVisible(stored_);
-    userhashInput_->setPlaceholderText(stored_ ? QStringLiteral("Paste a new userhash to replace the stored one") : QStringLiteral("Paste your userhash"));
+    userhashInput_->setPlaceholderText(stored_ ? putgd::strings::settings::catbox_panel::paste_a_userhash_to_replace() : putgd::strings::settings::catbox_panel::paste_your_userhash());
 }
 
 QJsonObject CatboxPanel::state() const {

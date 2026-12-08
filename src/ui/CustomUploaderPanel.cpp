@@ -20,12 +20,13 @@
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
+#include "putgd/strings/settings.h"
 namespace putgd {
 using Ui::space;
 using Ui::Space;
 namespace {
 QString titled(const QString& word) { return word.left(1).toUpper() + word.mid(1); }
-const QString storedPlaceholder = QString::fromUtf8("•••••••• stored");
+const QString storedPlaceholder = putgd::strings::settings::custom_uploader_panel::stored();
 // Leaving a multi-line field is its finished edit.
 class FocusOut final : public QObject {
 public:
@@ -60,16 +61,16 @@ void UploaderRows::addRow(const QString& name, const QString& value, bool secret
     line->setContentsMargins(0, 0, 0, 0);
     line->setSpacing(space(Space::s));
     row.name = new QLineEdit(name, row.box);
-    row.name->setPlaceholderText("Name");
+    row.name->setPlaceholderText(putgd::strings::settings::custom_uploader_panel::name());
     row.name->setMaxLength(http::maximumNameChars);
     row.value = new QLineEdit(value, row.box);
     row.value->setMaxLength(http::maximumValueChars);
     for (auto* field : {row.name, row.value}) field->setMinimumHeight(Ui::scaled(Ui::Metric::control));
     Ui::setMono(row.name);
-    row.secret = new QCheckBox("Secret", row.box);
+    row.secret = new QCheckBox(putgd::strings::settings::custom_uploader_panel::secret_2(), row.box);
     row.secret->setChecked(secret || alwaysSecret_);
     row.secret->setVisible(!alwaysSecret_);
-    row.secret->setToolTip("Keep value in the credential store instead of the configuration file. Type a new value to replace a stored one.");
+    row.secret->setToolTip(putgd::strings::settings::custom_uploader_panel::keep_value_in_the_credential());
     auto* reveal = row.value->addAction(Ui::icon("eye"), QLineEdit::TrailingPosition);
     reveal->setCheckable(true);
     reveal->setObjectName("reveal");
@@ -118,10 +119,10 @@ void UploaderRows::refreshRow(const Row& row) {
     if (reveal) reveal->setVisible(secret);
     row.value->setEchoMode(secret && !(reveal && reveal->isChecked()) ? QLineEdit::Password : QLineEdit::Normal);
     const auto key = http::secretKey(list_, row.name->text().trimmed());
-    row.value->setPlaceholderText(!secret ? QStringLiteral("Value") : stored_.contains(key) ? storedPlaceholder : storedKnown_ ? QStringLiteral("Not stored yet") : QStringLiteral("Secret value"));
+    row.value->setPlaceholderText(!secret ? putgd::strings::settings::custom_uploader_panel::value() : stored_.contains(key) ? storedPlaceholder : storedKnown_ ? putgd::strings::settings::custom_uploader_panel::stored_yet() : putgd::strings::settings::custom_uploader_panel::secret_value());
 }
 void UploaderRows::renumber() {
-    const auto noun = list_ == "secrets" ? QStringLiteral("Secret") : titled(noun_);
+    const auto noun = list_ == "secrets" ? putgd::strings::settings::custom_uploader_panel::secret_2() : titled(noun_);
     for (qsizetype i = 0; i < rows_.size(); ++i) {
         const auto& row = rows_[i];
         const auto index = QString::number(i);
@@ -131,7 +132,7 @@ void UploaderRows::renumber() {
         row.secret->setObjectName("uploader" + noun + "Secret" + index);
         row.name->setAccessibleName(noun + " name");
         row.value->setAccessibleName(name.isEmpty() ? noun + " value" : "Value of " + noun_ + " " + name);
-        row.secret->setAccessibleName(name.isEmpty() ? QStringLiteral("Secret") : "Keep " + noun_ + " " + name + " secret");
+        row.secret->setAccessibleName(name.isEmpty() ? putgd::strings::settings::custom_uploader_panel::secret_2() : "Keep " + noun_ + " " + name + " secret");
         if (auto* remove = row.box->findChild<QToolButton*>()) {
             remove->setObjectName("uploader" + noun + "Remove" + index);
             remove->setAccessibleName(name.isEmpty() ? "Remove " + noun_ : "Remove " + noun_ + " " + name);
@@ -213,12 +214,12 @@ void CustomUploaderPanel::build(const RowBuilder& row) {
     auto* page = new QVBoxLayout(this);
     page->setContentsMargins(0, 0, 0, 0);
     page->setSpacing(space(Space::xxl));
-    requestForm_ = PreferenceRows::card(page, "Request", "The request put.gd sends for each upload. Fill it in, or import a ShareX custom uploader file (.sxcu).");
+    requestForm_ = PreferenceRows::card(page, putgd::strings::settings::custom_uploader_panel::request(), putgd::strings::settings::custom_uploader_panel::the_request_put_gd_sends());
     requestForm_->parentWidget()->setObjectName("uploaderRequestSection");
-    import_ = new QPushButton(QString::fromUtf8("Import .sxcu…"), this);
+    import_ = new QPushButton(putgd::strings::settings::custom_uploader_panel::import_sxcu(), this);
     import_->setObjectName("importSxcu");
     import_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
-    PreferenceRows::action(requestForm_, "ShareX custom uploader", "Fills this form from a .sxcu file or pasted text. Its token stays in this window until you store it.", import_);
+    PreferenceRows::action(requestForm_, putgd::strings::settings::custom_uploader_panel::sharex_custom_uploader(), putgd::strings::settings::custom_uploader_panel::fills_form_from_a_sxcu(), import_);
     notice_ = new QLabel(this);
     notice_->setObjectName("uploaderNotice");
     notice_->setWordWrap(true);
@@ -239,29 +240,29 @@ void CustomUploaderPanel::build(const RowBuilder& row) {
     method_ = Ui::choiceBox(this);
     method_->setObjectName("uploaderMethod");
     for (const auto* verb : {"POST", "PUT", "PATCH", "GET"}) method_->addItem(verb, verb);
-    row(requestForm_, "Method", method_, {});
+    row(requestForm_, putgd::strings::settings::custom_uploader_panel::method(), method_, {});
     url_ = line("uploaderUrl", "https://example.com/api/upload");
     Ui::setMono(url_);
-    row(requestForm_, "Request URL", url_, "Where uploads are sent. {filename} may fill part of the path.");
-    insecure_ = new QCheckBox("Allow plain HTTP for this destination", this);
+    row(requestForm_, putgd::strings::settings::custom_uploader_panel::request_url(), url_, "Where uploads are sent. {filename} may fill part of the path.");
+    insecure_ = new QCheckBox(putgd::strings::settings::custom_uploader_panel::allow_plain_http_destination(), this);
     insecure_->setObjectName("uploaderAllowHttp");
-    insecureRow_ = row(requestForm_, "Plain HTTP", insecure_, "Plain HTTP sends files and their credentials unencrypted. Use it only on a network you trust.");
+    insecureRow_ = row(requestForm_, putgd::strings::settings::custom_uploader_panel::plain_http(), insecure_, putgd::strings::settings::custom_uploader_panel::plain_http_sends_files_their());
     body_ = Ui::choiceBox(this);
     body_->setObjectName("uploaderBody");
-    for (const auto& [label, value] : QList<QPair<QString, QString>>{{"Form data (multipart)", "multipart"}, {"Binary (the file itself)", "binary"}, {"Form URL encoded", "form"}, {"JSON", "json"}, {"XML", "xml"}, {"No body", "none"}})
+    for (const auto& [label, value] : QList<QPair<QString, QString>>{{putgd::strings::settings::custom_uploader_panel::form_data_multipart(), "multipart"}, {putgd::strings::settings::custom_uploader_panel::binary_the_file_itself(), "binary"}, {putgd::strings::settings::custom_uploader_panel::form_url_encoded(), "form"}, {"JSON", "json"}, {"XML", "xml"}, {putgd::strings::settings::custom_uploader_panel::no_body(), "none"}})
         body_->addItem(label, value);
-    row(requestForm_, "Body", body_, {});
+    row(requestForm_, putgd::strings::settings::custom_uploader_panel::body(), body_, {});
     fileForm_ = line("uploaderFileFormName", "file");
     Ui::setMono(fileForm_);
-    fileFormRow_ = row(requestForm_, "File form name", fileForm_, "The form field that carries the file. Leave empty to send form fields only.");
+    fileFormRow_ = row(requestForm_, putgd::strings::settings::custom_uploader_panel::file_form_name(), fileForm_, putgd::strings::settings::custom_uploader_panel::the_form_field_that_carries());
     headers_ = new UploaderRows("headers", "header", this);
-    row(requestForm_, "Headers", headers_, "Values are kept in the credential store instead of the configuration file unless you turn off Secret.");
+    row(requestForm_, putgd::strings::settings::custom_uploader_panel::headers(), headers_, putgd::strings::settings::custom_uploader_panel::values_are_kept_in_the());
     parameters_ = new UploaderRows("parameters", "parameter", this);
-    row(requestForm_, "URL parameters", parameters_, {});
+    row(requestForm_, putgd::strings::settings::custom_uploader_panel::url_parameters(), parameters_, {});
     arguments_ = new UploaderRows("arguments", "field", this);
-    argumentsRow_ = row(requestForm_, "Form fields", arguments_, "Use {filename} for the file name and {input} for uploaded text.");
-    secrets_ = new UploaderRows("secrets", "secret value", this, true);
-    row(requestForm_, "Other secret values", secrets_, "Stored values you can insert in the request or deletion URL as {secret:secrets/name}.");
+    argumentsRow_ = row(requestForm_, putgd::strings::settings::custom_uploader_panel::form_fields(), arguments_, "Use {filename} for the file name and {input} for uploaded text.");
+    secrets_ = new UploaderRows("secrets", putgd::strings::settings::custom_uploader_panel::secret_value_2(), this, true);
+    row(requestForm_, putgd::strings::settings::custom_uploader_panel::other_secret_values(), secrets_, "Stored values you can insert in the request or deletion URL as {secret:secrets/name}.");
     auto* dataBox = new QWidget(this);
     dataBox->setObjectName("uploaderDataBox");
     auto* dataColumn = new QVBoxLayout(dataBox);
@@ -269,16 +270,16 @@ void CustomUploaderPanel::build(const RowBuilder& row) {
     dataColumn->setSpacing(space(Space::s));
     data_ = new QPlainTextEdit(dataBox);
     data_->setObjectName("uploaderData");
-    data_->setAccessibleName("Body text");
+    data_->setAccessibleName(putgd::strings::settings::custom_uploader_panel::body_text());
     data_->setTabChangesFocus(true);
     data_->setFixedHeight(Ui::scaled(96));
     Ui::setMono(data_);
-    dataSecret_ = new QCheckBox("Secret", dataBox);
+    dataSecret_ = new QCheckBox(putgd::strings::settings::custom_uploader_panel::secret_2(), dataBox);
     dataSecret_->setObjectName("uploaderDataSecret");
-    dataSecret_->setAccessibleName("Keep the body text secret");
+    dataSecret_->setAccessibleName(putgd::strings::settings::custom_uploader_panel::keep_the_body_text_secret());
     dataColumn->addWidget(data_);
     dataColumn->addWidget(dataSecret_);
-    dataRow_ = row(requestForm_, "Body text", dataBox, "The JSON or XML sent as the body. {input} is the text being uploaded and {filename} its name.");
+    dataRow_ = row(requestForm_, putgd::strings::settings::custom_uploader_panel::body_text(), dataBox, "The JSON or XML sent as the body. {input} is the text being uploaded and {filename} its name.");
     new FocusOut(data_, [this] { if (!loading_ && !dataSecret_->isChecked()) finished(); });
     connect(data_, &QPlainTextEdit::textChanged, this, [this] { if (!loading_ && dataSecret_->isChecked()) emit secretsEdited(); });
 
@@ -287,15 +288,15 @@ void CustomUploaderPanel::build(const RowBuilder& row) {
     auto* acceptsLine = new QHBoxLayout(accepts);
     acceptsLine->setContentsMargins(0, 0, 0, 0);
     acceptsLine->setSpacing(space(Space::l));
-    images_ = new QCheckBox("Images", accepts);
-    text_ = new QCheckBox("Text", accepts);
-    files_ = new QCheckBox("Files", accepts);
+    images_ = new QCheckBox(putgd::strings::settings::custom_uploader_panel::images(), accepts);
+    text_ = new QCheckBox(putgd::strings::settings::custom_uploader_panel::text_label(), accepts);
+    files_ = new QCheckBox(putgd::strings::settings::custom_uploader_panel::files(), accepts);
     images_->setObjectName("uploaderAcceptsImages");
     text_->setObjectName("uploaderAcceptsText");
     files_->setObjectName("uploaderAcceptsFiles");
     for (auto* check : {images_, text_, files_}) { acceptsLine->addWidget(check); connect(check, &QCheckBox::clicked, this, [this] { finished(); }); }
     acceptsLine->addStretch(1);
-    row(requestForm_, "Uploads", accepts, "What this destination takes. Files covers everything, recordings included.");
+    row(requestForm_, putgd::strings::settings::custom_uploader_panel::uploads(), accepts, putgd::strings::settings::custom_uploader_panel::what_destination_takes_files_covers());
     const auto seconds = [this](const char* name, int maximum) {
         auto* spin = Ui::wheelSafe<QSpinBox>(this);
         spin->setObjectName(name);
@@ -306,21 +307,21 @@ void CustomUploaderPanel::build(const RowBuilder& row) {
     };
     connectTimeout_ = seconds("uploaderConnectTimeout", 120);
     requestTimeout_ = seconds("uploaderRequestTimeout", 3600);
-    row(requestForm_, "Connect timeout", connectTimeout_, {});
-    row(requestForm_, "Request timeout", requestTimeout_, "How long one upload can take, including the server's reply (default: 600 seconds).");
+    row(requestForm_, putgd::strings::settings::custom_uploader_panel::connect_timeout(), connectTimeout_, {});
+    row(requestForm_, putgd::strings::settings::custom_uploader_panel::request_timeout(), requestTimeout_, putgd::strings::settings::custom_uploader_panel::how_one_upload_can_take());
 
-    responseForm_ = PreferenceRows::card(page, "Response",
+    responseForm_ = PreferenceRows::card(page, putgd::strings::settings::custom_uploader_panel::response(),
         "Where the server's reply holds the link. Placeholders: {json:path}, {xml:xpath}, {regex:pattern|group}, {header:name}, {response}, and {responseurl}. "
         "If a reply is lost, Retry upload sends the file again and may create a duplicate.");
     responseForm_->parentWidget()->setObjectName("uploaderResponseSection");
     responseUrl_ = line("uploaderResponseUrl", "{json:files[0].url}");
-    row(responseForm_, "URL", responseUrl_, "The link to the upload. Leave empty when the whole reply is the link.");
+    row(responseForm_, "URL", responseUrl_, putgd::strings::settings::custom_uploader_panel::the_link_to_the_upload());
     thumbnailUrl_ = line("uploaderThumbnailUrl");
-    row(responseForm_, "Thumbnail URL", thumbnailUrl_, "Optional.");
+    row(responseForm_, "Thumbnail URL", thumbnailUrl_, putgd::strings::settings::custom_uploader_panel::optional());
     deletionUrl_ = line("uploaderDeletionUrl");
-    row(responseForm_, "Deletion URL", deletionUrl_, "Optional. Without one, an upload to this destination can't be deleted from History.");
+    row(responseForm_, putgd::strings::settings::custom_uploader_panel::deletion_url(), deletionUrl_, putgd::strings::settings::custom_uploader_panel::optional_without_one_an_upload());
     errorMessage_ = line("uploaderErrorMessage");
-    row(responseForm_, "Error message", errorMessage_, "Optional. Shown when the server refuses an upload.");
+    row(responseForm_, putgd::strings::settings::custom_uploader_panel::error_message(), errorMessage_, putgd::strings::settings::custom_uploader_panel::optional_shown_when_the_server());
     for (auto* field : {responseUrl_, thumbnailUrl_, deletionUrl_, errorMessage_}) Ui::setMono(field);
 
     connect(method_, &QComboBox::activated, this, [this] {
@@ -359,8 +360,8 @@ void CustomUploaderPanel::syncVisibility() {
     requestForm_->setRowVisible(insecureRow_, insecure_->isChecked() || (url.scheme() == "http" && !http::loopbackHost(url.host())));
     // A body kept secret cannot be masked like a one-line field; say so to whatever reads this form.
     data_->setProperty("putgdSensitive", dataSecret_->isChecked());
-    data_->setPlaceholderText(!dataSecret_->isChecked() ? QString() : !dataTyped_.isEmpty() ? QString::fromUtf8("•••••••• imported, not stored yet")
-                                                        : dataStored_ ? storedPlaceholder : QStringLiteral("Type the body text, then store credentials"));
+    data_->setPlaceholderText(!dataSecret_->isChecked() ? QString() : !dataTyped_.isEmpty() ? putgd::strings::settings::custom_uploader_panel::imported_stored_yet()
+                                                        : dataStored_ ? storedPlaceholder : putgd::strings::settings::custom_uploader_panel::type_the_body_text_then());
 }
 void CustomUploaderPanel::setSettings(const QJsonObject& s) {
     if (!built_) return;
@@ -485,12 +486,12 @@ Error CustomUploaderPanel::importBytes(const QByteArray& bytes) {
     QStringList held;
     for (auto it = result.secrets.cbegin(); it != result.secrets.cend(); ++it) held.append(http::secretLabel(it.key()));
     // The notice never repeats the file's Name: it says what happened, not what was read.
-    QString text = QStringLiteral("Imported uploader.");
+    QString text = putgd::strings::settings::custom_uploader_panel::imported_uploader();
     if (!held.isEmpty())
         text += QString(" %1 secret value%2 held in this window until you store %3: %4.").arg(held.size()).arg(held.size() == 1 ? " is" : "s are", held.size() == 1 ? "it" : "them", held.join(", "));
     for (qsizetype i = 0; i < result.notes.size(); ++i)
         text += " " + (plainHttpAllowed && i == result.plainHttpNote
-            ? QStringLiteral("This destination sends files and credentials over plain HTTP, as allowed for it.") : result.notes[i]);
+            ? putgd::strings::settings::custom_uploader_panel::destination_sends_files_credentials_over() : result.notes[i]);
     setNotice(text, true);
     emit edited();
     emit secretsEdited();
@@ -501,7 +502,7 @@ Error CustomUploaderPanel::importFile(const QString& path) {
     const QFileInfo info(path);
     QFile file(path);
     if (!info.isFile() || info.size() > http::maximumSxcuBytes || !file.open(QIODevice::ReadOnly))
-        return {"sxcu_unreadable", "Couldn't read the .sxcu file, or it's too large.", {}};
+        return {"sxcu_unreadable", putgd::strings::settings::custom_uploader_panel::couldnt_read_the_sxcu_file(), {}};
     auto bytes = file.read(http::maximumSxcuBytes + 1);
     const auto error = importBytes(bytes);
     bytes.fill('\0');
@@ -512,22 +513,22 @@ void CustomUploaderPanel::openImport() {
     auto* dialog = new QDialog(this);
     dialog->setObjectName("importSxcuDialog");
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setWindowTitle("Import a ShareX custom uploader — put.gd");
+    dialog->setWindowTitle(putgd::strings::settings::custom_uploader_panel::import_a_sharex_custom_uploader());
     dialog->setModal(true);
     Ui::frameDialog(dialog);
     dialog->setMinimumWidth(Ui::scaled(520));
     auto* root = new QVBoxLayout(dialog);
     root->setContentsMargins(space(Space::xl), space(Space::xl), space(Space::xl), space(Space::l));
     root->setSpacing(space(Space::m));
-    auto* heading = Ui::label("Import a ShareX custom uploader", "sectionTitle", dialog);
+    auto* heading = Ui::label(putgd::strings::settings::custom_uploader_panel::import_a_sharex_custom_uploader_2(), "sectionTitle", dialog);
     root->addWidget(heading);
-    auto* intro = Ui::label("Choose the .sxcu file your service gave you, or paste its contents. Tokens in it stay in this window until you store them; they are never written to the configuration file.", "muted", dialog);
+    auto* intro = Ui::label(putgd::strings::settings::custom_uploader_panel::choose_the_sxcu_file_your(), "muted", dialog);
     intro->setWordWrap(true);
     root->addWidget(intro);
     auto* text = new QPlainTextEdit(dialog);
     text->setObjectName("sxcuText");
-    text->setAccessibleName("Contents of the .sxcu file");
-    text->setPlaceholderText("Paste the contents of a .sxcu file here");
+    text->setAccessibleName(putgd::strings::settings::custom_uploader_panel::contents_of_the_sxcu_file());
+    text->setPlaceholderText(putgd::strings::settings::custom_uploader_panel::paste_the_contents_of_a());
     text->setTabChangesFocus(true);
     text->setMinimumHeight(Ui::scaled(160));
     Ui::setMono(text);
@@ -541,11 +542,11 @@ void CustomUploaderPanel::openImport() {
     root->addWidget(problem);
     auto* buttons = new QHBoxLayout;
     buttons->setSpacing(space(Space::s));
-    auto* choose = new QPushButton(QString::fromUtf8("Choose file…"), dialog);
+    auto* choose = new QPushButton(putgd::strings::settings::custom_uploader_panel::choose_file(), dialog);
     choose->setObjectName("chooseSxcuFile");
-    auto* cancel = new QPushButton("Cancel", dialog);
+    auto* cancel = new QPushButton(putgd::strings::settings::custom_uploader_panel::cancel(), dialog);
     cancel->setObjectName("cancelSxcuImport");
-    auto* accept = new QPushButton("Import", dialog);
+    auto* accept = new QPushButton(putgd::strings::settings::custom_uploader_panel::import(), dialog);
     accept->setObjectName("acceptSxcuImport");
     Ui::role(accept, "primary");
     accept->setDefault(true);
@@ -565,7 +566,7 @@ void CustomUploaderPanel::openImport() {
     });
     auto* chooser = new FileDialog(dialog);
     connect(choose, &QPushButton::clicked, dialog, [this, dialog, chooser, fail] {
-        chooser->open({FileDialog::Mode::Open, "Choose a ShareX custom uploader file — put.gd", {}, {}, {{"ShareX custom uploader", {"*.sxcu", "*.json"}}, {"All files", {"*"}}}},
+        chooser->open({FileDialog::Mode::Open, putgd::strings::settings::custom_uploader_panel::choose_a_sharex_custom_uploader(), {}, {}, {{putgd::strings::settings::custom_uploader_panel::sharex_custom_uploader(), {"*.sxcu", "*.json"}}, {putgd::strings::settings::custom_uploader_panel::all_files(), {"*"}}}},
                       [this, dialog, fail](const FileDialog::Result& result) {
                           if (result.failed()) { fail({"file_dialog_failed", result.error, {}}); return; }
                           if (!result.chosen()) return;

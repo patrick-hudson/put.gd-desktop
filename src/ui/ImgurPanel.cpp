@@ -18,6 +18,7 @@
 #include <QStyle>
 #include <QStyleOptionButton>
 #include <QVBoxLayout>
+#include "putgd/strings/settings.h"
 
 namespace putgd {
 using Ui::Space;
@@ -69,9 +70,9 @@ QString ImgurPanel::browserLabel(const QJsonObject& browser) {
     if (name.startsWith(QLatin1String("google-chrome"))) label = QStringLiteral("Google Chrome");
     else if (name.startsWith(QLatin1String("chromium"))) label = QStringLiteral("Chromium");
     else if (name.startsWith(QLatin1String("brave"))) label = QStringLiteral("Brave");
-    else if (name.startsWith(QLatin1String("microsoft-edge"))) label = QStringLiteral("Microsoft Edge");
+    else if (name.startsWith(QLatin1String("microsoft-edge"))) label = putgd::strings::settings::imgur_panel::microsoft_edge();
     else if (name.startsWith(QLatin1String("vivaldi"))) label = QStringLiteral("Vivaldi");
-    else if (name == QLatin1String("firefox-esr")) label = QStringLiteral("Firefox ESR");
+    else if (name == QLatin1String("firefox-esr")) label = putgd::strings::settings::imgur_panel::firefox_esr();
     else if (name.startsWith(QLatin1String("firefox"))) label = QStringLiteral("Firefox");
     else label = name.isEmpty() ? QFileInfo(browser.value("path").toString()).fileName() : name;
     if (!browser.value("snap").toString().isEmpty()) label += QStringLiteral(" (Snap)");
@@ -98,14 +99,14 @@ void ImgurPanel::build(const RowBuilder& row) {
     scope_->setText(scope());
     page->addWidget(scope_);
 
-    accountForm_ = PreferenceRows::card(page, QStringLiteral("Account"));
+    accountForm_ = PreferenceRows::card(page, putgd::strings::settings::imgur_panel::account());
     accountForm_->parentWidget()->setObjectName(QStringLiteral("imgurAccountSection"));
     anonymous_ = new ChoiceRadio(QStringLiteral("Anonymous"), this);
     anonymous_->setObjectName(QStringLiteral("imgurAnonymous"));
-    signedIn_ = new ChoiceRadio(QStringLiteral("Signed in"), this);
+    signedIn_ = new ChoiceRadio(putgd::strings::settings::imgur_panel::in(), this);
     signedIn_->setObjectName(QStringLiteral("imgurSignedIn"));
-    accountForm_->addRow(PreferenceRows::radio(anonymous_, QStringLiteral("No Imgur account. put.gd can delete each upload from History."), {}));
-    accountForm_->addRow(PreferenceRows::radio(signedIn_, QStringLiteral("Uploads go to your Imgur account, signed in once in a browser profile put.gd keeps for this destination."), {}));
+    accountForm_->addRow(PreferenceRows::radio(anonymous_, putgd::strings::settings::imgur_panel::no_imgur_account_put_gd(), {}));
+    accountForm_->addRow(PreferenceRows::radio(signedIn_, putgd::strings::settings::imgur_panel::uploads_go_to_your_imgur(), {}));
     connect(anonymous_, &QRadioButton::clicked, this, [this] { if (!loading_) setAccount(false); });
     connect(signedIn_, &QRadioButton::clicked, this, [this] { if (!loading_) setAccount(true); });
     // Under the card, the line for the choice made: anonymous images may go, or where the sign-in
@@ -135,16 +136,16 @@ void ImgurPanel::build(const RowBuilder& row) {
     buttons->setSpacing(space(Space::s));
     signInState_ = line(QStringLiteral("imgurSignInState"), "secondary", signInField);
     signInState_->setProperty("uiStatus", true);
-    signInState_->setAccessibleName(QStringLiteral("Imgur sign-in"));
+    signInState_->setAccessibleName(putgd::strings::settings::imgur_panel::imgur_sign_in());
     signInColumn->addWidget(signInState_);
-    signInButton_ = new QPushButton(QStringLiteral("Sign in"), signInField);
+    signInButton_ = new QPushButton(putgd::strings::settings::imgur_panel::sign_in(), signInField);
     signInButton_->setObjectName(QStringLiteral("imgurSignInButton"));
-    signInButton_->setAccessibleName(QStringLiteral("Sign in to Imgur"));
+    signInButton_->setAccessibleName(putgd::strings::settings::imgur_panel::sign_in_to_imgur());
     signInButton_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     buttons->addWidget(signInButton_);
-    signOutButton_ = new QPushButton(QStringLiteral("Sign out"), signInField);
+    signOutButton_ = new QPushButton(putgd::strings::settings::imgur_panel::sign_out(), signInField);
     signOutButton_->setObjectName(QStringLiteral("imgurSignOutButton"));
-    signOutButton_->setAccessibleName(QStringLiteral("Sign out of Imgur"));
+    signOutButton_->setAccessibleName(putgd::strings::settings::imgur_panel::sign_out_of_imgur());
     signOutButton_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     buttons->addWidget(signOutButton_);
     buttons->addStretch(1);
@@ -157,13 +158,13 @@ void ImgurPanel::build(const RowBuilder& row) {
     connect(signOutButton_, &QPushButton::clicked, this, [this] { if (busy_ == Busy::None) emit signOutRequested(); });
 
     // Which browser put.gd drives. Automatic takes the first one found; Check browser fills the list.
-    browserForm_ = PreferenceRows::card(page, QStringLiteral("Upload with"));
+    browserForm_ = PreferenceRows::card(page, putgd::strings::settings::imgur_panel::upload_with());
     browserForm_->parentWidget()->setObjectName(QStringLiteral("imgurBrowserSection"));
     browser_ = Ui::choiceBox(this);
     browser_->setObjectName(QStringLiteral("imgurBrowser"));
-    browser_->setAccessibleName(QStringLiteral("Browser"));
+    browser_->setAccessibleName(putgd::strings::settings::imgur_panel::browser());
     row(browserForm_, QStringLiteral("Browser"), browser_,
-        QStringLiteral("Automatic uses your default browser when put.gd can drive it, otherwise the first of Chromium, Chrome, Brave, Edge, Vivaldi or Firefox it finds."));
+        putgd::strings::settings::imgur_panel::automatic_uses_your_browser_when());
     connect(browser_, &QComboBox::activated, this, [this] {
         if (loading_) return;
         const auto choice = browser_->currentData().toJsonObject();
@@ -176,16 +177,16 @@ void ImgurPanel::build(const RowBuilder& row) {
     programLine->setSpacing(space(Space::s));
     program_ = new QLineEdit(programBox);
     program_->setObjectName(QStringLiteral("imgurBrowserPath"));
-    program_->setPlaceholderText(QStringLiteral("Optional"));
-    program_->setAccessibleName(QStringLiteral("Browser program"));
+    program_->setPlaceholderText(putgd::strings::settings::imgur_panel::optional());
+    program_->setAccessibleName(putgd::strings::settings::imgur_panel::browser_program());
     Ui::setMono(program_);
     programLine->addWidget(program_, 1);
-    chooseProgram_ = new QPushButton(QStringLiteral("Browse…"), programBox);
+    chooseProgram_ = new QPushButton(putgd::strings::settings::imgur_panel::browse(), programBox);
     chooseProgram_->setObjectName(QStringLiteral("imgurChooseBrowserPath"));
-    chooseProgram_->setAccessibleName(QStringLiteral("Choose the browser program"));
+    chooseProgram_->setAccessibleName(putgd::strings::settings::imgur_panel::choose_the_browser_program());
     programLine->addWidget(chooseProgram_);
-    auto* programRow = row(browserForm_, QStringLiteral("Browser program"), programBox,
-        QStringLiteral("A browser that isn't on your PATH, such as one you unpacked yourself. Leave it empty to use the one found."));
+    auto* programRow = row(browserForm_, putgd::strings::settings::imgur_panel::browser_program(), programBox,
+        putgd::strings::settings::imgur_panel::a_browser_that_isnt_on());
     leftNotes(programRow);
     programProblem_ = line(QStringLiteral("imgurBrowserPathProblem"), "error", programRow);
     programProblem_->hide();
@@ -202,22 +203,22 @@ void ImgurPanel::build(const RowBuilder& row) {
     page->addLayout(slot_);
 
     // How uploads reach Imgur, said plainly where the test is, and the two checks.
-    pageForm_ = PreferenceRows::card(page, QStringLiteral("How uploads reach Imgur"), apiNote());
+    pageForm_ = PreferenceRows::card(page, putgd::strings::settings::imgur_panel::how_uploads_reach_imgur(), apiNote());
     pageForm_->parentWidget()->setObjectName(QStringLiteral("imgurPageSection"));
     auto* checkBox = new QWidget(this);
     auto* checkColumn = new QVBoxLayout(checkBox);
     checkColumn->setContentsMargins(0, 0, 0, 0);
     checkColumn->setSpacing(space(Space::s));
-    check_ = new QPushButton(QStringLiteral("Check browser"), checkBox);
+    check_ = new QPushButton(putgd::strings::settings::imgur_panel::check_browser(), checkBox);
     check_->setObjectName(QStringLiteral("imgurCheckBrowser"));
-    check_->setAccessibleName(QStringLiteral("Check browser"));
+    check_->setAccessibleName(putgd::strings::settings::imgur_panel::check_browser());
     check_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     checkColumn->addWidget(check_, 0, Qt::AlignLeft);
     checkResult_ = line(QStringLiteral("imgurCheckResult"), "secondary", checkBox);
     checkResult_->hide();
     checkColumn->addWidget(checkResult_);
-    leftNotes(row(pageForm_, QStringLiteral("Browser check"), checkBox,
-        QStringLiteral("Opens Imgur's upload page in the browser, out of sight, and says whether it's ready and signed in. Nothing is uploaded.")));
+    leftNotes(row(pageForm_, putgd::strings::settings::imgur_panel::browser_check(), checkBox,
+        putgd::strings::settings::imgur_panel::opens_imgurs_upload_page_in()));
     connect(check_, &QPushButton::clicked, this, [this] { if (busy_ == Busy::None) emit checkRequested(); });
     page->addStretch(1);
     setSettings(imgur::defaults());
@@ -309,10 +310,10 @@ void ImgurPanel::takeProgram() {
     if (!typed.isEmpty()) {
         const QFileInfo info(typed);
         const auto kind = imgur::kindOf(typed);
-        if (!QDir::isAbsolutePath(typed)) problem = QStringLiteral("Enter the full path to the browser's program, such as /opt/firefox/firefox.");
-        else if (!info.isFile() || !info.isExecutable()) problem = QStringLiteral("There's no program at that path. Choose the browser's program file.");
+        if (!QDir::isAbsolutePath(typed)) problem = putgd::strings::settings::imgur_panel::enter_the_full_path_to();
+        else if (!info.isFile() || !info.isExecutable()) problem = putgd::strings::settings::imgur_panel::theres_no_program_at_that();
         else if (kind == imgur::Kind::None && settings_.value("browser").toString() == QLatin1String("auto"))
-            problem = QStringLiteral("put.gd can't tell which kind of browser this is. Choose a Chromium-family browser or Firefox.");
+            problem = putgd::strings::settings::imgur_panel::put_gd_cant_tell_which();
         if (kind != imgur::Kind::None) candidate["browser"] = imgur::kindName(kind);
     } else if (settings_.value("browserPath").toString().isEmpty()) {
         problem_.clear();
@@ -341,7 +342,7 @@ void ImgurPanel::chooseProgram() {
     if (!programChooser_ || programChooser_->isOpen()) return;
     const auto current = program_->text().trimmed();
     const auto folder = !current.isEmpty() && QFileInfo(QFileInfo(current).absolutePath()).isDir() ? QFileInfo(current).absolutePath() : QStringLiteral("/usr/bin");
-    programChooser_->open({FileDialog::Mode::Open, QStringLiteral("Choose the browser program — put.gd"), folder, {}, {}}, [this](const FileDialog::Result& result) {
+    programChooser_->open({FileDialog::Mode::Open, putgd::strings::settings::imgur_panel::choose_the_browser_program_put(), folder, {}, {}}, [this](const FileDialog::Result& result) {
         if (result.failed()) { problem_ = result.error; sync(); }
         if (!result.chosen()) return;
         setBrowserPath(result.path);
@@ -359,7 +360,7 @@ void ImgurPanel::fillBrowsers() {
     if (!browser_) return;
     const QSignalBlocker block(browser_);
     browser_->clear();
-    browser_->addItem(QStringLiteral("Automatic"), QJsonObject{{"kind", "auto"}, {"path", ""}});
+    browser_->addItem(putgd::strings::settings::imgur_panel::automatic(), QJsonObject{{"kind", "auto"}, {"path", ""}});
     const auto kind = settings_.value("browser").toString(QStringLiteral("auto"));
     const auto path = settings_.value("browserPath").toString();
     int current = kind == QLatin1String("auto") ? 0 : -1;
@@ -371,7 +372,7 @@ void ImgurPanel::fillBrowsers() {
     }
     if (current < 0) {
         const auto label = !path.isEmpty() ? browserLabel({{"name", QFileInfo(path).fileName()}, {"path", path}})
-                         : kind == QLatin1String("firefox") ? QStringLiteral("Firefox") : QStringLiteral("A Chromium-family browser");
+                         : kind == QLatin1String("firefox") ? QStringLiteral("Firefox") : putgd::strings::settings::imgur_panel::a_chromium_family_browser();
         browser_->addItem(label, QJsonObject{{"kind", kind}, {"path", path}});
         current = browser_->count() - 1;
     }
@@ -398,45 +399,45 @@ QString ImgurPanel::browserChoiceText(const QJsonObject& result) {
     const auto chosen = result.value("browser").toObject();
     const auto label = browserLabel(chosen);
     const auto fallback = result.value("defaultBrowser").toObject();
-    if (chosen.value("default").toBool()) return QStringLiteral("Uses %1, your default browser.").arg(label);
+    if (chosen.value("default").toBool()) return putgd::strings::settings::imgur_panel::uses_label_your_browser(label);
     const auto name = fallback.value("name").toString().trimmed();
     if (!name.isEmpty() && !fallback.value("usable").toBool())
-        return QStringLiteral("Uses %1. Your default browser, %2, isn't one put.gd can drive.").arg(label, name);
-    if (name.isEmpty()) return QStringLiteral("Uses %1, the first supported browser found.").arg(label);
+        return putgd::strings::settings::imgur_panel::uses_label_your_browser_name(label, name);
+    if (name.isEmpty()) return putgd::strings::settings::imgur_panel::uses_label_the_first_supported(label);
     // A default put.gd can drive, but this destination is set to another browser.
-    return QStringLiteral("Uses %1.").arg(label);
+    return putgd::strings::settings::imgur_panel::uses_label(label);
 }
 QString ImgurPanel::scope() const {
     // The types in the words "Other uploads" uses (png and apng read "PNG"), so the two never drift.
-    return QStringLiteral("Takes %1 images: up to 20 MB (GIFs 200 MB) anonymously, 50 MB (GIFs 400 MB) signed in.").arg(destinationrules::typePhrase(imgur::acceptedTypes()));
+    return putgd::strings::settings::imgur_panel::takes_accepted_types_images_up(destinationrules::typePhrase(imgur::acceptedTypes()));
 }
-QString ImgurPanel::removalNote() const { return QStringLiteral("Imgur may remove anonymous images. Sign in to keep them."); }
+QString ImgurPanel::removalNote() const { return putgd::strings::settings::imgur_panel::imgur_may_remove_anonymous_images(); }
 QString ImgurPanel::humanCheckNote() const {
-    return QStringLiteral("If Imgur asks to check that a person is uploading, put.gd opens its window for it, and the upload goes on once you're done.");
+    return putgd::strings::settings::imgur_panel::imgur_asks_to_check_that();
 }
 QString ImgurPanel::apiNote() const {
-    return QStringLiteral("put.gd uploads through imgur.com's own upload page in your browser, not an official Imgur API. Imgur may change that page or object to it, and uploads can stop working until put.gd is updated.");
+    return putgd::strings::settings::imgur_panel::put_gd_uploads_through_imgur();
 }
 QString ImgurPanel::signInNote() const {
-    return QStringLiteral("Sign in opens a browser window at imgur.com. Firefox shows a striped address bar with a robot icon while put.gd drives it.");
+    return putgd::strings::settings::imgur_panel::sign_in_opens_a_browser();
 }
 QString ImgurPanel::signInText() const {
     switch (busy_) {
-    case Busy::SigningIn: return QStringLiteral("Waiting for you to sign in in the browser window…");
-    case Busy::SigningOut: return QStringLiteral("Signing out…");
+    case Busy::SigningIn: return putgd::strings::settings::imgur_panel::waiting_you_to_sign_in();
+    case Busy::SigningOut: return putgd::strings::settings::imgur_panel::signing_out();
     case Busy::Checking: return QStringLiteral("Checking…");
     case Busy::None: break;
     }
-    return signIn_ == SignIn::SignedIn ? QStringLiteral("Signed in")
-         : signIn_ == SignIn::SignedOut ? QStringLiteral("Not signed in")
-         : QStringLiteral("Not checked yet. Select Check browser to see.");
+    return signIn_ == SignIn::SignedIn ? putgd::strings::settings::imgur_panel::in()
+         : signIn_ == SignIn::SignedOut ? putgd::strings::settings::imgur_panel::in_2()
+         : putgd::strings::settings::imgur_panel::checked_yet_select_check_browser();
 }
-QString ImgurPanel::testLabel() const { return QStringLiteral("Test upload and link"); }
+QString ImgurPanel::testLabel() const { return putgd::strings::settings::imgur_panel::test_upload_link(); }
 QString ImgurPanel::testScope() const {
-    return QStringLiteral("Uploads a small test image, fetches it back by its link, then deletes it and its album.");
+    return putgd::strings::settings::imgur_panel::uploads_a_small_test_image();
 }
 QString ImgurPanel::testToolTip() const {
-    return QStringLiteral("Upload a small test image to Imgur, fetch it back by its link, and delete it and its album");
+    return putgd::strings::settings::imgur_panel::upload_a_small_test_image();
 }
 
 void ImgurPanel::sync() {

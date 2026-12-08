@@ -10,6 +10,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QStandardPaths>
+#include "putgd/strings/settings.h"
 
 namespace putgd {
 using Ui::Space;
@@ -37,18 +38,18 @@ void GcsPanel::build(const RowBuilder& credentialRow) {
     jsonInput_ = new QLineEdit(box);
     jsonInput_->setObjectName(QStringLiteral("gcsServiceAccountJson"));
     jsonInput_->setEchoMode(QLineEdit::Password);
-    jsonInput_->setPlaceholderText(QStringLiteral("Paste service account JSON or import a .json key file"));
-    jsonInput_->setAccessibleName(QStringLiteral("Service account JSON"));
+    jsonInput_->setPlaceholderText(putgd::strings::settings::gcs_panel::paste_service_account_json_import());
+    jsonInput_->setAccessibleName(putgd::strings::settings::gcs_panel::service_account_json());
     layout->addWidget(jsonInput_, 1);
 
-    importButton_ = new QPushButton(QStringLiteral("Import key file…"), box);
+    importButton_ = new QPushButton(putgd::strings::settings::gcs_panel::import_key_file(), box);
     importButton_->setObjectName(QStringLiteral("gcsImportKey"));
-    importButton_->setAccessibleName(QStringLiteral("Import Google Cloud Service Account JSON key file"));
+    importButton_->setAccessibleName(putgd::strings::settings::gcs_panel::import_google_cloud_service_account());
     importButton_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     layout->addWidget(importButton_);
 
-    auto* row = credentialRow(nullptr, QStringLiteral("Service account key"), box,
-                              QStringLiteral("Google Cloud Service Account JSON key. Kept in your keychain or session memory only; never saved in settings."));
+    auto* row = credentialRow(nullptr, putgd::strings::settings::gcs_panel::service_account_key(), box,
+                              putgd::strings::settings::gcs_panel::google_cloud_service_account_json());
     credentialRows_.append(row);
 
     feedback_ = new QLabel(row);
@@ -79,8 +80,8 @@ bool GcsPanel::chooseKeyFile() {
     auto folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     if (folder.isEmpty() || !QFileInfo(folder).isDir()) folder = QDir::homePath();
     return keyChooser_->open(
-        {FileDialog::Mode::Open, QStringLiteral("Import Service Account JSON — put.gd"), folder, {},
-         {{QStringLiteral("JSON files"), {QStringLiteral("*.json")}}}},
+        {FileDialog::Mode::Open, putgd::strings::settings::gcs_panel::import_service_account_json_put(), folder, {},
+         {{putgd::strings::settings::gcs_panel::json_files(), {QStringLiteral("*.json")}}}},
         [this](const FileDialog::Result& result) {
             if (result.failed()) {
                 problem_ = result.error;
@@ -101,7 +102,7 @@ bool GcsPanel::chooseKeyFile() {
 bool GcsPanel::importKeyFile(const QString& path) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
-        problem_ = QStringLiteral("Couldn't read the selected key file.");
+        problem_ = putgd::strings::settings::gcs_panel::couldnt_read_the_selected_key();
         valid_ = false;
         if (feedback_) {
             Ui::role(feedback_, "error");
@@ -114,7 +115,7 @@ bool GcsPanel::importKeyFile(const QString& path) {
     const QByteArray raw = file.read(gcs::maximumServiceAccountJsonBytes + 1);
     file.close();
     if (raw.size() > gcs::maximumServiceAccountJsonBytes) {
-        problem_ = QStringLiteral("The selected key file is too large (maximum 32 KB).");
+        problem_ = putgd::strings::settings::gcs_panel::the_selected_key_file_is();
         valid_ = false;
         if (feedback_) {
             Ui::role(feedback_, "error");
@@ -151,7 +152,7 @@ bool GcsPanel::importKeyFile(const QString& path) {
     problem_.clear();
     if (feedback_) {
         Ui::role(feedback_, "success");
-        feedback_->setText(QStringLiteral("Service account key file loaded — select Save to keychain or Use for this session."));
+        feedback_->setText(putgd::strings::settings::gcs_panel::service_account_key_file_loaded());
         feedback_->show();
     }
     emit secretsEdited();
@@ -169,8 +170,8 @@ void GcsPanel::setStored(bool stored, bool known) {
     storedKnown_ = known;
     if (jsonInput_) {
         jsonInput_->setPlaceholderText(stored
-            ? QStringLiteral("Paste or import a new JSON key to replace it")
-            : QStringLiteral("Paste service account JSON or import a .json key file"));
+            ? putgd::strings::settings::gcs_panel::paste_import_a_json_key()
+            : putgd::strings::settings::gcs_panel::paste_service_account_json_import());
     }
 }
 
@@ -194,8 +195,8 @@ void GcsPanel::validateInput() {
         if (feedback_) {
             Ui::role(feedback_, "success");
             feedback_->setText(fromFile_
-                ? QStringLiteral("Service account key file loaded — select Save to keychain or Use for this session.")
-                : QStringLiteral("Service account JSON ready — select Save to keychain or Use for this session."));
+                ? putgd::strings::settings::gcs_panel::service_account_key_file_loaded()
+                : putgd::strings::settings::gcs_panel::service_account_json_ready_select());
             feedback_->show();
         }
     } else {

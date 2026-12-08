@@ -9,6 +9,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QVBoxLayout>
+#include "putgd/strings/settings.h"
 namespace putgd {
 using Ui::space;
 using Ui::Space;
@@ -32,18 +33,18 @@ void DavDestinationPanel::build(const RowBuilder& row) {
         return field;
     };
     const auto insecure = [this](const char* name) {
-        auto* box = new QCheckBox("Allow plain HTTP for this destination", this);
+        auto* box = new QCheckBox(putgd::strings::settings::dav_destination_panel::allow_plain_http_destination(), this);
         box->setObjectName(name);
         connect(box, &QCheckBox::clicked, this, [this] { finished("allowInsecureHttp"); });
         return box;
     };
-    const QString plainHint = QStringLiteral("Plain HTTP sends files and the password unencrypted. Use it only on a network you trust.");
+    const QString plainHint = putgd::strings::settings::dav_destination_panel::plain_http_sends_files_the();
 
     // Nextcloud: the server and the account.
-    nextcloudForm_ = PreferenceRows::card(page, "Nextcloud", "Each upload gets a public share link. Anyone with the link can view the file.");
+    nextcloudForm_ = PreferenceRows::card(page, "Nextcloud", putgd::strings::settings::dav_destination_panel::each_upload_gets_a_share());
     nextcloudForm_->parentWidget()->setObjectName("nextcloudServerSection");
     server_ = line("nextcloudServer", "https://cloud.example.com");
-    row(nextcloudForm_, "Server", server_, "The address you open Nextcloud at. A pasted Files or share link works too.");
+    row(nextcloudForm_, putgd::strings::settings::dav_destination_panel::server(), server_, putgd::strings::settings::dav_destination_panel::the_address_you_open_nextcloud());
     addProblem(nextcloudForm_, "server");
     connect(server_, &QLineEdit::editingFinished, this, [this] {
         // A pasted Files or share link becomes the install's base address.
@@ -53,51 +54,51 @@ void DavDestinationPanel::build(const RowBuilder& row) {
     });
     connect(server_, &QLineEdit::textChanged, this, [this] { sync(); });
     nextcloudInsecure_ = insecure("nextcloudAllowHttp");
-    nextcloudInsecureRow_ = row(nextcloudForm_, "Plain HTTP", nextcloudInsecure_, plainHint);
+    nextcloudInsecureRow_ = row(nextcloudForm_, putgd::strings::settings::dav_destination_panel::plain_http(), nextcloudInsecure_, plainHint);
 
     auto* accountBox = new QWidget(this);
     accountBox->setObjectName("nextcloudAccount");
     auto* accountColumn = new QVBoxLayout(accountBox);
     accountColumn->setContentsMargins(0, 0, 0, 0);
     accountColumn->setSpacing(space(Space::s));
-    account_ = new QLabel("Signed out", accountBox);
+    account_ = new QLabel(putgd::strings::settings::dav_destination_panel::out(), accountBox);
     account_->setObjectName("nextcloudAccountStatus");
     account_->setWordWrap(true);
-    account_->setAccessibleName("Nextcloud account");
+    account_->setAccessibleName(putgd::strings::settings::dav_destination_panel::nextcloud_account());
     account_->setProperty("uiStatus", true);
     Ui::role(account_, "secondary");
     accountColumn->addWidget(account_);
     auto* buttons = new QHBoxLayout;
     buttons->setSpacing(space(Space::s));
-    signInButton_ = new QPushButton(QString::fromUtf8("Sign in…"), accountBox);
+    signInButton_ = new QPushButton(putgd::strings::settings::dav_destination_panel::sign_in(), accountBox);
     signInButton_->setObjectName("nextcloudSignIn");
     Ui::role(signInButton_, "primary");
-    cancel_ = new QPushButton("Cancel sign-in", accountBox);
+    cancel_ = new QPushButton(putgd::strings::settings::dav_destination_panel::cancel_sign_in(), accountBox);
     cancel_->setObjectName("nextcloudCancelSignIn");
-    retry_ = new QPushButton("Try opening browser again", accountBox);
+    retry_ = new QPushButton(putgd::strings::settings::dav_destination_panel::opening_browser_again(), accountBox);
     retry_->setObjectName("nextcloudRetryBrowser");
-    signOut_ = new QPushButton("Sign out", accountBox);
+    signOut_ = new QPushButton(putgd::strings::settings::dav_destination_panel::sign_out(), accountBox);
     signOut_->setObjectName("nextcloudSignOut");
     for (auto* button : {signInButton_, cancel_, retry_, signOut_}) { button->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed); buttons->addWidget(button); }
     buttons->addStretch(1);
     accountColumn->addLayout(buttons);
-    appPasswordButton_ = new QPushButton("Use an app password instead", accountBox);
+    appPasswordButton_ = new QPushButton(putgd::strings::settings::dav_destination_panel::use_an_app_password_instead(), accountBox);
     appPasswordButton_->setObjectName("nextcloudUseAppPassword");
     appPasswordButton_->setFlat(true);
     appPasswordButton_->setCheckable(true);
     appPasswordButton_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     accountColumn->addWidget(appPasswordButton_, 0, Qt::AlignLeft);
-    row(nextcloudForm_, "Account", accountBox, "Sign in opens Nextcloud in your browser, where you allow put.gd. It gets an app password of its own, kept in the desktop keychain or for this session.");
+    row(nextcloudForm_, putgd::strings::settings::dav_destination_panel::account(), accountBox, putgd::strings::settings::dav_destination_panel::sign_in_opens_nextcloud_in());
     connect(signInButton_, &QPushButton::clicked, this, &DavDestinationPanel::signInRequested);
     connect(cancel_, &QPushButton::clicked, this, &DavDestinationPanel::cancelSignInRequested);
     connect(retry_, &QPushButton::clicked, this, &DavDestinationPanel::browserRequested);
     connect(signOut_, &QPushButton::clicked, this, &DavDestinationPanel::signOutRequested);
     connect(appPasswordButton_, &QPushButton::toggled, this, [this](bool shown) { appPassword_ = shown; sync(); emit appPasswordToggled(shown); });
 
-    folderForm_ = PreferenceRows::card(page, "Where files go");
+    folderForm_ = PreferenceRows::card(page, putgd::strings::settings::dav_destination_panel::where_files_go());
     folderForm_->parentWidget()->setObjectName("nextcloudFolderSection");
     folder_ = line("nextcloudFolder", "put.gd");
-    row(folderForm_, "Folder", folder_, "A folder in your Nextcloud files, such as put.gd or Screenshots/put.gd. put.gd creates it on the first upload.");
+    row(folderForm_, putgd::strings::settings::dav_destination_panel::folder(), folder_, putgd::strings::settings::dav_destination_panel::a_folder_in_your_nextcloud());
     addProblem(folderForm_, "folder");
     connect(folder_, &QLineEdit::editingFinished, this, [this] {
         const auto clean = dav::cleanFolder(folder_->text());
@@ -106,10 +107,10 @@ void DavDestinationPanel::build(const RowBuilder& row) {
     });
 
     // Plain WebDAV: the folder address and where its files are served.
-    webdavForm_ = PreferenceRows::card(page, "WebDAV", "Enter the server's user and password under Credentials.");
+    webdavForm_ = PreferenceRows::card(page, "WebDAV", putgd::strings::settings::dav_destination_panel::enter_the_servers_user_password());
     webdavForm_->parentWidget()->setObjectName("webdavServerSection");
     address_ = line("webdavAddress", "https://dav.example.com/uploads/");
-    row(webdavForm_, "Folder address", address_, "The WebDAV address of the folder uploads go to.");
+    row(webdavForm_, putgd::strings::settings::dav_destination_panel::folder_address(), address_, putgd::strings::settings::dav_destination_panel::the_webdav_address_of_the());
     addProblem(webdavForm_, "address");
     connect(address_, &QLineEdit::editingFinished, this, [this] {
         const auto clean = dav::collectionAddress(address_->text());
@@ -118,7 +119,7 @@ void DavDestinationPanel::build(const RowBuilder& row) {
     });
     connect(address_, &QLineEdit::textChanged, this, [this] { sync(); });
     linkBase_ = line("webdavLinkBase", "https://files.example.com/uploads/");
-    row(webdavForm_, "Link address", linkBase_, "Optional. Public URL where uploaded files are served, with the file name appended. Leave empty to copy the folder address instead.");
+    row(webdavForm_, putgd::strings::settings::dav_destination_panel::link_address(), linkBase_, putgd::strings::settings::dav_destination_panel::optional_url_where_uploaded_files());
     addProblem(webdavForm_, "linkBase");
     connect(linkBase_, &QLineEdit::textChanged, this, [this] { sync(); });
     connect(linkBase_, &QLineEdit::editingFinished, this, [this] {
@@ -127,11 +128,11 @@ void DavDestinationPanel::build(const RowBuilder& row) {
         finished("linkBase");
     });
     webdavInsecure_ = insecure("webdavAllowHttp");
-    webdavInsecureRow_ = row(webdavForm_, "Plain HTTP", webdavInsecure_, plainHint);
-    createFolder_ = new QPushButton("Create folder", this);
+    webdavInsecureRow_ = row(webdavForm_, putgd::strings::settings::dav_destination_panel::plain_http(), webdavInsecure_, plainHint);
+    createFolder_ = new QPushButton(putgd::strings::settings::dav_destination_panel::create_folder(), this);
     createFolder_->setObjectName("webdavCreateFolder");
     createFolder_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
-    createFolderRow_ = PreferenceRows::action(webdavForm_, "Missing folder", "The test found no folder at this address. Create it on the server.", createFolder_);
+    createFolderRow_ = PreferenceRows::action(webdavForm_, putgd::strings::settings::dav_destination_panel::missing_folder(), putgd::strings::settings::dav_destination_panel::the_test_found_no_folder(), createFolder_);
     connect(createFolder_, &QPushButton::clicked, this, &DavDestinationPanel::createFolderRequested);
 
     notice_ = new QLabel(this);
@@ -241,21 +242,21 @@ void DavDestinationPanel::sync() {
     const bool signedIn = !accountName_.isEmpty();
     QString text;
     switch (signIn_) {
-    case SignIn::Starting: text = QString::fromUtf8("Opening Nextcloud sign-in…"); break;
-    case SignIn::Waiting: text = QStringLiteral("Finish signing in to Nextcloud in your browser, then select Grant access."); break;
-    case SignIn::BrowserFailed: text = QStringLiteral("Couldn't open the default browser for Nextcloud sign-in."); break;
-    case SignIn::Idle: text = signedIn ? "Signed in as " + accountName_ : QStringLiteral("Signed out"); break;
+    case SignIn::Starting: text = putgd::strings::settings::dav_destination_panel::opening_nextcloud_sign_in(); break;
+    case SignIn::Waiting: text = putgd::strings::settings::dav_destination_panel::finish_signing_in_to_nextcloud(); break;
+    case SignIn::BrowserFailed: text = putgd::strings::settings::dav_destination_panel::couldnt_open_the_browser_nextcloud(); break;
+    case SignIn::Idle: text = signedIn ? "Signed in as " + accountName_ : putgd::strings::settings::dav_destination_panel::out(); break;
     }
     account_->setText(text);
-    signInButton_->setText(signedIn ? QString::fromUtf8("Sign in again…") : QString::fromUtf8("Sign in…"));
+    signInButton_->setText(signedIn ? putgd::strings::settings::dav_destination_panel::sign_in_again() : putgd::strings::settings::dav_destination_panel::sign_in());
     signInButton_->setVisible(!signingIn);
     signInButton_->setEnabled(!busy_ && !server_->text().trimmed().isEmpty());
     cancel_->setVisible(signingIn);
     cancel_->setEnabled(true);
     retry_->setVisible(signIn_ == SignIn::BrowserFailed || (signIn_ == SignIn::Waiting && signInUrl_.isValid()));
     retry_->setEnabled(signInUrl_.isValid());
-    if (signIn_ == SignIn::Waiting) retry_->setText(QStringLiteral("Open browser again"));
-    else retry_->setText(QStringLiteral("Try opening browser again"));
+    if (signIn_ == SignIn::Waiting) retry_->setText(putgd::strings::settings::dav_destination_panel::open_browser_again());
+    else retry_->setText(putgd::strings::settings::dav_destination_panel::opening_browser_again());
     signOut_->setVisible(signedIn && !signingIn);
     signOut_->setEnabled(!busy_);
     appPasswordButton_->setVisible(!signingIn);
