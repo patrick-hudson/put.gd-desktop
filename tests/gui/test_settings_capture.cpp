@@ -218,6 +218,47 @@ private slots:
   QVERIFY(windowRecord->hasFocus());
   record->click();ready({});editor.hide();QCOMPARE(transitions.size(),16);QCOMPARE(transitions.last(),false);
  }
+ // The Hotkeys page is built hidden, when every row still has Qt's unplaced 100 px width. Its first
+ // view put each caption above its key until some later refresh re-measured the rows; the rows are
+ // side by side from the first frame they paint, with no snapshot or status refresh in between.
+ void hotkeyRowsAreInlineOnTheFirstViewOfTheirPage(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);QSignalSpy status(&fixture.session,&UiSession::statusChanged);MainWindow window(fixture.session);window.resize(1440,880);window.navigate("settings");window.show();
+  QVERIFY(QTest::qWaitForWindowExposed(&window));auto* settings=window.settings();QCOMPARE(settings->currentPage(),QString("General"));
+  // The opening snapshot lands while General is shown, as it does long before anyone opens Hotkeys;
+  // after it nothing refreshes the editor, so only the page's own layout can place its rows.
+  PUTGD_TRY_VERIFY(status.count()>0);QTest::qWait(200);const auto refreshes=status.count();
+  auto* editor=settings->shortcutEditor();QVERIFY(editor);QVERIFY(!editor->isVisible());
+  QList<QWidget*> rows;for(auto* row:editor->findChildren<QWidget*>())if(row->property("preferenceRow").toBool()&&row->objectName().startsWith("shortcutRow"))rows<<row;
+  QVERIFY(rows.size()>=6);
+  // The stacking each row has when it first paints.
+  struct FirstPaint:QObject{QHash<QObject*,bool> stacked;bool eventFilter(QObject* o,QEvent* e)override{if(e->type()==QEvent::Paint&&!stacked.contains(o))stacked.insert(o,o->property("stacked").toBool());return false;}} firstPaint;
+  for(auto* row:std::as_const(rows))row->installEventFilter(&firstPaint);
+  auto* rail=window.findChild<QListWidget*>("settingsNavigation");QVERIFY(rail);int hotkeys=-1;for(int i=0;i<rail->count();++i)if(rail->item(i)->text()=="Hotkeys")hotkeys=i;QVERIFY(hotkeys>=0);
+  rail->setCurrentRow(hotkeys);
+  PUTGD_TRY_VERIFY(editor->isVisible()&&firstPaint.stacked.size()>=3);
+  QTest::qWait(100);
+  for(auto it=firstPaint.stacked.cbegin();it!=firstPaint.stacked.cend();++it)QVERIFY2(!it.value(),qPrintable(it.key()->objectName()+" painted stacked first"));
+  for(auto* row:std::as_const(rows)){
+   QVERIFY2(row->width()>400,qPrintable(row->objectName()+" is "+QString::number(row->width())+" px"));
+   QVERIFY2(!row->property("stacked").toBool(),qPrintable(row->objectName()+" is stacked"));
+   auto* line=qobject_cast<QBoxLayout*>(row->layout()->itemAt(0)->layout());QVERIFY(line);QCOMPARE(line->direction(),QBoxLayout::LeftToRight);
+  }
+  QCOMPARE(editor->inspectState()["columns"].toInt(),2);
+  QCOMPARE(status.count(),refreshes);
+ }
+ // A row too narrow for its caption beside its key stacks them, and goes back side by side once wide again.
+ void hotkeyRowsStackWhenNarrowAndUnstackWhenWide(){
+  ShortcutEditor editor;editor.resize(900,800);editor.show();QVERIFY(QTest::qWaitForWindowExposed(&editor));
+  auto* row=editor.findChild<QWidget*>("shortcutRowRegion");QVERIFY(row);auto* line=qobject_cast<QBoxLayout*>(row->layout()->itemAt(0)->layout());QVERIFY(line);
+  PUTGD_TRY_VERIFY(row->width()>400);QVERIFY(!row->property("stacked").toBool());QCOMPARE(line->direction(),QBoxLayout::LeftToRight);
+  editor.resize(300,800);
+  PUTGD_TRY_VERIFY(row->width()<330&&row->property("stacked").toBool());QCOMPARE(line->direction(),QBoxLayout::TopToBottom);
+  // Stacked rows are taller, and the card grows to hold them: no row overlaps the next.
+  PUTGD_TRY_VERIFY(row->height()>=row->minimumHeight()&&row->height()>2*Ui::scaled(Ui::Metric::control));
+  editor.resize(900,800);
+  PUTGD_TRY_VERIFY(row->width()>400&&!row->property("stacked").toBool());QCOMPARE(line->direction(),QBoxLayout::LeftToRight);
+ }
  // Redesigned Hotkeys: 150 ms prepare flash guard, §6 command-readiness hidden on idle Not set rows,
  // and ui.hotkeys inspect/set/clear/check/restore agent path.
  void hotkeysPrepareGuardReadinessAndAgentCommands(){

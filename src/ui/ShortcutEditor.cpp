@@ -30,6 +30,13 @@ using Ui::space;
 namespace {
 QString title(const QString& action) { return action.left(1).toUpper() + action.mid(1); }
 
+// The width a layout gave this widget, or fallback before any layout placed it. A widget built
+// on a hidden page keeps Qt's unplaced 100 px default until that page is first shown; measuring
+// that as a real width stacked every hotkey row on the page's first view.
+int placedWidth(const QWidget* widget, int fallback) {
+ return widget->testAttribute(Qt::WA_Resized) && widget->width() > 0 ? widget->width() : fallback;
+}
+
 QString endSentence(QString text) {
  text = text.trimmed();
  if (!text.isEmpty() && !text.endsWith('.') && !text.endsWith('!') && !text.endsWith('?')) text += '.';
@@ -199,7 +206,7 @@ public:
  QSize sizeHint() const override {
   const int minH = Ui::scaled(Ui::Metric::control);
   if (wrapping_) {
-   const int w = width() > 0 ? width() : Ui::scaled(220);
+   const int w = placedWidth(this, Ui::scaled(220));
    return {w, heightForWidth(w)};
   }
   return {qMax(Ui::scaled(152), idealInlineWidth(text())), minH};
@@ -328,6 +335,10 @@ class HotkeyRow final : public QWidget {
 public:
  explicit HotkeyRow(QWidget* parent = nullptr) : QWidget(parent) {}
 
+ // Called when a layout gives the row a new width, before its height is measured for it, so the
+ // row chooses side by side or stacked for the width it is about to paint at.
+ std::function<void()> widthChanged;
+
  bool hasHeightForWidth() const override { return layout() != nullptr; }
 
  int heightForWidth(int w) const override {
@@ -339,8 +350,9 @@ public:
 protected:
  bool event(QEvent* e) override {
   const bool handled = QWidget::event(e);
+  if (e->type() == QEvent::Resize && widthChanged && static_cast<QResizeEvent*>(e)->oldSize().width() != width()) widthChanged();
   if (layout() && (e->type() == QEvent::Resize || e->type() == QEvent::LayoutRequest || e->type() == QEvent::Show)) {
-   const int h = heightForWidth(width() > 0 ? width() : sizeHint().width());
+   const int h = heightForWidth(placedWidth(this, sizeHint().width()));
    if (minimumHeight() != h) setMinimumHeight(h);
   }
   return handled;
@@ -397,7 +409,7 @@ public:
   const bool showGlyph = (tone == QLatin1String("danger") || tone == QLatin1String("warning")) && !text.isEmpty();
   glyph_->setVisible(showGlyph);
   applyColors();
-  placeRestore(width());
+  placeRestore(placedWidth(this, 0));
   setVisible(!text.isEmpty());
   syncMinimumHeight();
   updateGeometry();
@@ -443,7 +455,7 @@ public:
  }
 
  QSize sizeHint() const override {
-  const int w = width() > 0 ? width() : 400;
+  const int w = placedWidth(this, 400);
   return {w, heightForWidth(w)};
  }
 
@@ -462,7 +474,7 @@ protected:
  bool event(QEvent* e) override {
   const bool handled = QWidget::event(e);
   if (e->type() == QEvent::LayoutRequest || e->type() == QEvent::Show) {
-   placeRestore(width());
+   placeRestore(placedWidth(this, 0));
    syncMinimumHeight();
   }
   return handled;
@@ -476,7 +488,7 @@ private:
    if (minimumHeight() != 0) setMinimumHeight(0);
    return;
   }
-  const int w = width() > 0 ? width() : 400;
+  const int w = placedWidth(this, 400);
   const int h = heightForWidth(w);
   if (minimumHeight() != h) setMinimumHeight(h);
  }
@@ -549,6 +561,7 @@ struct ShortcutEditor::Row {
  QLabel* commandNote = nullptr;
  QLineEdit* bridge = nullptr;
  quint64 editGeneration = 0;
+ bool longTrigger = false;
 };
 
 ShortcutEditor::ShortcutEditor(QWidget* parent) : QWidget(parent) {
@@ -641,7 +654,11 @@ ShortcutEditor::ShortcutEditor(QWidget* parent) : QWidget(parent) {
    r->label = labelText;
    r->group = group.title;
 
-   r->wrapper = new HotkeyRow(card);
+   auto* rowWidget = new HotkeyRow(card);
+   rowWidget->widthChanged = [this, action] {
+    if (auto* row = rows_.value(action)) applyStacking(row);
+   };
+   r->wrapper = rowWidget;
    r->wrapper->setProperty("preferenceRow", true);
    r->wrapper->setObjectName("shortcutRow" + title(action));
    auto* rowBox = new QVBoxLayout(r->wrapper);
@@ -1540,22 +1557,11 @@ void ShortcutEditor::updateWidthsAndStacking() {
  }
  sharedKeyWidth_ = qMin(capW, shared);
 
- const int clearW = Ui::scaled(32);
- const int ctrlGap = space(Space::xs);
- const int lineGap = space(Space::m);
- const int captionMinInline = Ui::scaled(110);
-
  for (const auto& action : Settings::shortcutOrder()) {
   auto* r = rows_.value(action);
   if (!r) continue;
-  const int rowInnerW = r->wrapper->width() > 0 ? r->wrapper->width() - 2 * space(Space::l) : 0;
   const bool longTrigger = wideKey.value(action, false);
-  const bool narrow = rowInnerW > 0 && rowInnerW < captionMinInline + lineGap + sharedKeyWidth_ + ctrlGap + clearW;
-  const bool stack = longTrigger || narrow;
-
-  r->wrapper->setProperty("stacked", stack);
-  r->line->setDirection(stack ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
-  r->line->setSpacing(stack ? space(Space::xs) : lineGap);
+  r->longTrigger = longTrigger;
 
   if (longTrigger) {
    r->keyButton->setWrapping(true);
@@ -1567,7 +1573,31 @@ void ShortcutEditor::updateWidthsAndStacking() {
    r->keyButton->setFixedWidth(sharedKeyWidth_);
    if (auto* ctrl = qobject_cast<QHBoxLayout*>(r->controlGroup->layout())) ctrl->setStretch(0, 0);
   }
+  applyStacking(r);
  }
+}
+
+// A row puts its caption above its key when its trigger is too long to sit inline, or when the
+// width a layout gave it can't hold a short caption beside the key. A row no layout has placed
+// yet has no width to judge (Qt's unplaced default is 100 px), so it stays inline until it has
+// one: rows built on the hidden Hotkeys page then paint correctly on the page's first view, and
+// each row settles again from its own Resize (HotkeyRow::widthChanged) whenever its width changes.
+void ShortcutEditor::applyStacking(Row* r) {
+ const int clearW = Ui::scaled(32);
+ const int ctrlGap = space(Space::xs);
+ const int lineGap = space(Space::m);
+ const int captionMinInline = Ui::scaled(110);
+ const int placed = placedWidth(r->wrapper, 0);
+ const int rowInnerW = placed > 0 ? placed - 2 * space(Space::l) : 0;
+ const bool narrow = rowInnerW > 0 && rowInnerW < captionMinInline + lineGap + sharedKeyWidth_ + ctrlGap + clearW;
+ const bool stack = r->longTrigger || narrow;
+ const auto direction = stack ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+ r->wrapper->setProperty("stacked", stack);
+ if (r->line->direction() == direction) return;
+ r->line->setDirection(direction);
+ r->line->setSpacing(stack ? space(Space::xs) : lineGap);
+ // Place the caption and key for the new direction now, so the row never paints them in the old one.
+ if (r->wrapper->testAttribute(Qt::WA_Resized)) r->wrapper->layout()->activate();
 }
 
 void ShortcutEditor::announce(const QString& message) {
@@ -2161,11 +2191,6 @@ bool ShortcutEditor::eventFilter(QObject* object, QEvent* event) {
   }
  }
  return true;
-}
-
-void ShortcutEditor::resizeEvent(QResizeEvent* event) {
- QWidget::resizeEvent(event);
- if (recordingAction_.isEmpty()) updateWidthsAndStacking();
 }
 
 QJsonObject ShortcutEditor::inspectState() const {
