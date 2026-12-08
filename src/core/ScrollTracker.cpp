@@ -5002,6 +5002,13 @@ constexpr int kStaticTail = 8;
 // more: not the pane's plain row in seven of eight of the run's pixels. (A
 // rule under a heading is a row or two; a line of text has no solid row.)
 constexpr int kStaticGroundRows = 3;
+// A cell has a look of its own, to be told from another by, when its pixels'
+// brightness (R + 2G + B) departs from the cell's mean by this much in sum.
+constexpr int kStaticLook = 48;
+// R + 2G + B of a pixel.
+int brightnessOf(uint32_t v) {
+  return int(v & 0xFF) + 2 * int((v >> 8) & 0xFF) + int((v >> 16) & 0xFF);
+}
 }  // namespace
 
 // A fingerprint of every pixel of a cell (FNV-1a over their colours): the
@@ -5081,15 +5088,19 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
           ++colChanged_[size_t(c)];
         }
         // Arrived: it shows something the first frame did not show here, and
-        // exactly what the frame before showed a step away (where the
-        // rectangle did not cover it then), with an edge that came along: the
-        // rows of the cell right above and below show what lay above and below
-        // there too, and one of them is not this row. Only pixels that moved
-        // by the step say so. Something that comes and goes over a pane (a
-        // browser's status line fading in, a tooltip, its text changing) is
-        // for a frame about as bright as what was a step away, and a plain
-        // patch of it looks like the plain patch under it: neither is the
-        // page arriving.
+        // what the frame before showed a step away (where the rectangle did
+        // not cover it then). Either exactly, with an edge that came along:
+        // the rows of the cell right above and below show what lay above and
+        // below there too, and one of them is not this row. Or by its look
+        // (text that moved is drawn again with other antialiasing): about as
+        // bright as the cell a step away, and patterned like it, much more
+        // than like what this place showed before. Something that comes and
+        // goes over a pane (a browser's status line fading in, a tooltip, its
+        // text changing) is for a frame about as bright as what was a step
+        // away, and a plain patch of it looks like the plain patch under it;
+        // but it stays patterned like what was here, only fainter or
+        // stronger, and a plain patch has no pattern: neither is the page
+        // arriving.
         // Where the step uncovered the row, nothing can tell: remembered
         // until the next moving pair (drawStaticColumns).
         if (!there) {
@@ -5106,9 +5117,9 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
             if (px(now + size_t(x) * 4) != px(then + size_t(x) * 4)) return false;
           return true;
         };
-        if (!cameFrom(0)) continue;
-        bool moved = true, edge = false;
+        bool moved = cameFrom(0), edge = false;
         for (const int dy : {-1, 1}) {
+          if (!moved) break;
           if (y + dy < 0 || y + dy >= H || ys + dy < 0 || ys + dy >= H) continue;
           // A row the excluded rectangle covers, now or in the frame before, says nothing either way.
           const size_t beside = size_t(std::min((y + dy) / BR, blockRowCount_ - 1)) * C + size_t(c);
@@ -5121,7 +5132,29 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
           const uint8_t* other = f.row(y + dy);
           for (int x = cx0; !edge && x < cx1; ++x) edge = px(other + size_t(x) * 4) != px(row + size_t(x) * 4);
         }
-        if (moved && edge) colArrived_[size_t(c)] = 1;
+        if (moved && edge) {
+          colArrived_[size_t(c)] = 1;
+          continue;
+        }
+        // By its look: each pixel's brightness less the cell's mean, in this
+        // row now, in the row a step away before, and in this row before.
+        const int w = cx1 - cx0;
+        const uint8_t* src = &staticPx_[size_t(ys) * W * 4];
+        long long sumNow = 0, sumSrc = 0, sumWas = 0;
+        for (int x = cx0; x < cx1; ++x) {
+          sumNow += brightnessOf(px(row + size_t(x) * 4));
+          sumSrc += brightnessOf(px(src + size_t(x) * 4));
+          sumWas += brightnessOf(px(was + size_t(x) * 4));
+        }
+        // About as bright: within a quarter of the cells' tolerance (in sixteenths per pixel).
+        if (std::llabs(sumNow - sumSrc) * 16 > static_cast<long long>(opts_.cellTolerance / 4) * w) continue;
+        long long likeSrc = 0, likeWas = 0;  // times w
+        for (int x = cx0; x < cx1; ++x) {
+          const long long now = static_cast<long long>(brightnessOf(px(row + size_t(x) * 4))) * w - sumNow;
+          likeSrc += std::llabs(now - (static_cast<long long>(brightnessOf(px(src + size_t(x) * 4))) * w - sumSrc));
+          likeWas += std::llabs(now - (static_cast<long long>(brightnessOf(px(was + size_t(x) * 4))) * w - sumWas));
+        }
+        if (likeWas >= static_cast<long long>(kStaticLook) * w && 2 * likeSrc <= likeWas) colArrived_[size_t(c)] = 1;
       }
     }
   }
