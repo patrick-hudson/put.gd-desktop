@@ -4,7 +4,8 @@
 // deadlines (the worker serves one request and has nothing else to do meanwhile).
 //
 // Chromium-family browsers speak the DevTools protocol over --remote-debugging-pipe: fds 3 and
-// 4, NUL-delimited JSON. No port is opened, so no other local process can attach. Firefox speaks
+// 4, NUL-delimited JSON. No port is opened, so no other local process can attach; `flatpak run` hands
+// the two fds through to a Flatpak one. Firefox speaks
 // WebDriver BiDi over a WebSocket on a loopback port it picks (--remote-debugging-port=0) and
 // prints on stderr. Both get the same page hook, the same host allow-list and the same calls.
 #include "ImgurCommon.h"
@@ -28,9 +29,10 @@ namespace putgd::imgur {
 struct Browser {
     QString name, path, snap;
     Kind kind = Kind::None;
-    // A Flatpak: path is the flatpak program, flatpak the application ID (org.mozilla.firefox), and
-    // flatpakInstallation the installation `flatpak info` named ("user", "system" or another's name).
-    QString flatpak, flatpakInstallation;
+    // A Flatpak: path is the flatpak program, flatpak the application ID (org.mozilla.firefox),
+    // flatpakInstallation the installation `flatpak info` named ("user", "system" or another's name), and
+    // launcher its exported <installation>/exports/bin/<id>, the program a person chooses for it.
+    QString flatpak, flatpakInstallation, launcher;
     // The desktop's default web browser, which Automatic tries first.
     bool isDefault = false;
     bool sandboxed() const { return !snap.isEmpty() || !flatpak.isEmpty(); }
@@ -39,7 +41,7 @@ struct Browser {
 // The desktop's default web browser: the x-scheme-handler/https (then http) handler that mimeapps.list
 // names, in the XDG lookup order (the desktop's own list first), and its .desktop entry. `browser` is set
 // only when put.gd can drive it: a Chromium-family browser or Firefox from the distribution or a Snap, or
-// Firefox installed with Flatpak with network access.
+// one of flatpakBrowsers().
 struct DefaultBrowser {
     QString desktopId, name;
     std::optional<Browser> browser;
@@ -47,13 +49,13 @@ struct DefaultBrowser {
 };
 std::optional<DefaultBrowser> defaultBrowser(const QProcessEnvironment&);
 // Every supported browser: the desktop's default first when put.gd can drive it, then those on PATH,
-// preferred first, then Firefox from Flathub. A Flatpak counts only as Firefox with network access: its
-// WebDriver BiDi socket is on loopback, which the sandbox shares only then. A Chromium-family Flatpak
-// isn't supported yet.
+// preferred first, then flatpakBrowsers().
 QList<Browser> detect(const QProcessEnvironment&);
-// Firefox installed with Flatpak, as `flatpak` itself reports it: the installation `flatpak run` uses
-// and its permissions with every override applied. Listed only with network access.
-QList<Browser> flatpakFirefox(const QString& flatpakProgram, const QProcessEnvironment&);
+// Chromium, Chrome, Brave, Edge, Vivaldi and Firefox installed with Flatpak, preferred first, as `flatpak` itself
+// reports them: the installation `flatpak run` uses and the permissions with every override applied.
+// Listed only with network access, without which the sandbox can't reach Imgur (nor Firefox's loopback
+// BiDi socket).
+QList<Browser> flatpakBrowsers(const QString& flatpakProgram, const QProcessEnvironment&);
 // The words before the browser's own arguments for a Flatpak: run, the installation, the ID.
 QStringList flatpakRunArguments(const Browser&);
 // The one a destination's settings choose: browserPath, else the first of the chosen kind.

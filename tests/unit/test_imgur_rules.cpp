@@ -65,33 +65,71 @@ private slots:
         QVERIFY(imgur::snapBehindWrapper(file("usr/firefox", "#!/bin/sh\nif [ -x /opt/firefox/firefox ]; then exec /opt/firefox/firefox \"$@\"; fi\n    exec " + (snapRoot + "/firefox").toUtf8() + " \"$@\"\n"), snapRoot).isEmpty());
         QVERIFY(imgur::snapBehindWrapper(file("usr/firefox", "#!/bin/sh\nexec " + (snapRoot + "/firefox").toUtf8() + " \"$@\"\nexec /opt/firefox/firefox\n"), snapRoot).isEmpty());
         QVERIFY(imgur::snapBehindWrapper("/bin/sh").isEmpty());
-        // Firefox from Flathub counts only with network access, as `flatpak info` reports it with every override
-        // applied, and runs from the installation flatpak names; a Chromium-family Flatpak never counts.
-        const auto fakeFlatpak = [&](const QByteArray& installation, const QByteArray& shared) {
-            return file("usr/flatpak", "#!/bin/sh\ncase \"$*\" in\n"
-                "\"info org.mozilla.firefox\") printf 'Ref: app/org.mozilla.firefox/x86_64/stable\\nInstallation: " + installation + "\\n' ;;\n"
-                "\"info --show-permissions org.mozilla.firefox\") printf '[Context]\\nshared=" + shared + "\\nsockets=wayland;\\n' ;;\n"
-                "*) exit 1 ;;\nesac\n");
+        // A Flatpak browser counts only with network access, as `flatpak info` reports it with every override applied,
+        // and runs from the installation flatpak names. Chromium-family ones come first, as on PATH.
+        const auto fakeFlatpak = [&](const QByteArray& installation, const QByteArray& shared, const QList<QByteArray>& ids = {"org.mozilla.firefox"}) {
+            QByteArray script = "#!/bin/sh\ncase \"$*\" in\n";
+            for (const auto& id : ids)
+                script += "\"info " + id + "\") printf 'Ref: app/" + id + "/x86_64/stable\\nInstallation: " + installation + "\\n' ;;\n"
+                    "\"info --show-permissions " + id + "\") printf '[Context]\\nshared=" + shared + "\\nsockets=wayland;\\n' ;;\n"
+                    "\"info --show-location " + id + "\") printf '" + dir.filePath("inst").toUtf8() + "/app/" + id + "/x86_64/stable/abc123\\n' ;;\n";
+            return file("usr/flatpak", script + "*) exit 1 ;;\nesac\n");
         };
         const auto env = QProcessEnvironment::systemEnvironment();
-        auto found = imgur::flatpakFirefox(fakeFlatpak("user", "ipc;network;"), env);
+        auto found = imgur::flatpakBrowsers(fakeFlatpak("user", "ipc;network;"), env);
         QCOMPARE(found.size(), 1);
         QCOMPARE(found.first().flatpak, QString("org.mozilla.firefox"));
         QCOMPARE(found.first().kind, imgur::Kind::Firefox);
         QVERIFY(found.first().sandboxed());
         QCOMPARE(imgur::flatpakRunArguments(found.first()), (QStringList{"run", "--user", "org.mozilla.firefox"}));
-        found = imgur::flatpakFirefox(fakeFlatpak("system", "network;"), env);
+        found = imgur::flatpakBrowsers(fakeFlatpak("system", "network;"), env);
         QCOMPARE(imgur::flatpakRunArguments(found.value(0)), (QStringList{"run", "--system", "org.mozilla.firefox"}));
-        found = imgur::flatpakFirefox(fakeFlatpak("system (extra)", "network;"), env);
+        found = imgur::flatpakBrowsers(fakeFlatpak("system (extra)", "network;"), env);
         QCOMPARE(imgur::flatpakRunArguments(found.value(0)), (QStringList{"run", "--installation=extra", "org.mozilla.firefox"}));
-        QVERIFY(imgur::flatpakFirefox(fakeFlatpak("user", "ipc;"), env).isEmpty());
-        QVERIFY(imgur::flatpakFirefox(file("usr/flatpak", "#!/bin/sh\nexit 1\n"), env).isEmpty());
-        QVERIFY(imgur::flatpakFirefox({}, env).isEmpty());
-        // Sign-out finds Flatpak Firefox's sign-in in its own folder, and only Firefox's; a link there is never deleted.
+        QVERIFY(imgur::flatpakBrowsers(fakeFlatpak("user", "ipc;"), env).isEmpty());
+        QVERIFY(imgur::flatpakBrowsers(file("usr/flatpak", "#!/bin/sh\nexit 1\n"), env).isEmpty());
+        QVERIFY(imgur::flatpakBrowsers({}, env).isEmpty());
+        // Chromium-family Flatpaks, driven over the same pipe as a native Chromium, ahead of Firefox; an unknown app isn't listed.
+        // Each is shown and saved as its exported launcher, which choose() turns back into the Flatpak.
+        const QList<QByteArray> all{"org.mozilla.firefox", "org.example.Browser", "com.vivaldi.Vivaldi", "com.microsoft.Edge", "com.brave.Browser", "com.google.Chrome", "org.chromium.Chromium"};
+        const auto everything = fakeFlatpak("user", "network;", all);
+        QDir().mkpath(dir.filePath("inst/exports/bin"));
+        for (const auto& id : all) file("inst/exports/bin/" + QString::fromUtf8(id), "#!/bin/sh\n");
+        found = imgur::flatpakBrowsers(everything, env);
+        QStringList ids, names;
+        for (const auto& b : std::as_const(found)) { ids.append(b.flatpak); names.append(b.name); }
+        QCOMPARE(ids, (QStringList{"org.chromium.Chromium", "com.google.Chrome", "com.brave.Browser", "com.microsoft.Edge", "com.vivaldi.Vivaldi", "org.mozilla.firefox"}));
+        QCOMPARE(names, (QStringList{"chromium", "google-chrome", "brave-browser", "microsoft-edge", "vivaldi", "firefox"}));
+        QCOMPARE(found.value(0).kind, imgur::Kind::Chromium);
+        QCOMPARE(found.value(5).kind, imgur::Kind::Firefox);
+        QCOMPARE(imgur::flatpakRunArguments(found.value(1)), (QStringList{"run", "--user", "com.google.Chrome"}));
+        QCOMPARE(found.value(0).path, everything);
+        QCOMPARE(found.value(0).launcher, dir.filePath("inst/exports/bin/org.chromium.Chromium"));
+        QCOMPARE(found.value(0).toJson().value("path").toString(), dir.filePath("inst/exports/bin/org.chromium.Chromium"));
+        {
+            auto chooser = env;
+            QDir().mkpath(dir.filePath("chooser"));
+            QFile::remove(dir.filePath("chooser/flatpak"));
+            QVERIFY(QFile::copy(everything, dir.filePath("chooser/flatpak")));
+            chooser.insert("PATH", dir.filePath("chooser"));
+            Error error;
+            auto chosen = imgur::choose({{"browser", "chromium"}, {"browserPath", dir.filePath("inst/exports/bin/com.brave.Browser")}}, chooser, error);
+            QVERIFY(!error);
+            QCOMPARE(chosen.flatpak, QString("com.brave.Browser"));
+            QCOMPARE(chosen.kind, imgur::Kind::Chromium);
+            chosen = imgur::choose({{"browser", "chromium"}, {"browserPath", dir.filePath("inst/exports/bin/org.example.Browser")}}, chooser, error);
+            QCOMPARE(error.code, QString("imgur_browser_missing"));
+        }
+        // No launcher where flatpak says the app is: the browser still runs, shown by the flatpak program.
+        QFile::remove(dir.filePath("inst/exports/bin/org.chromium.Chromium"));
+        QVERIFY(imgur::flatpakBrowsers(everything, env).value(0).launcher.isEmpty());
+        // Sign-out finds a Flatpak browser's sign-in in its own folder, and only a supported Flatpak's; a link there is never deleted.
         auto home = env; home.insert("HOME", dir.filePath("home")); home.insert("XDG_DATA_HOME", dir.filePath("home/.local/share"));
         QDir().mkpath(dir.filePath("home/.var/app/org.mozilla.firefox/putgd/imgur/dest-1"));
+        QDir().mkpath(dir.filePath("home/.var/app/org.chromium.Chromium/putgd/imgur/dest-1"));
         QDir().mkpath(dir.filePath("home/.var/app/org.example.Other/putgd/imgur/dest-1"));
-        QCOMPARE(imgur::signInProfiles("dest-1", home), QStringList{dir.filePath("home/.var/app/org.mozilla.firefox/putgd/imgur/dest-1")});
+        QCOMPARE(imgur::signInProfiles("dest-1", home), (QStringList{dir.filePath("home/.var/app/org.chromium.Chromium/putgd/imgur/dest-1"),
+                                                                    dir.filePath("home/.var/app/org.mozilla.firefox/putgd/imgur/dest-1")}));
         QDir().mkpath(dir.filePath("elsewhere/dest-2"));
         QDir().mkpath(dir.filePath("home/.var/app/org.mozilla.firefox/putgd/imgur"));
         QVERIFY(QFile::link(dir.filePath("elsewhere/dest-2"), dir.filePath("home/.var/app/org.mozilla.firefox/putgd/imgur/dest-2")));
@@ -163,7 +201,7 @@ private slots:
         defaults("config/kde-mimeapps.list", "unset.desktop");
         QCOMPARE(imgur::detect(env).value(0).path, firefox);
         QVERIFY(imgur::detect(env).value(0).isDefault);
-        // A default put.gd can't drive (Epiphany, a Flatpak Chromium) is named and the usual order is used.
+        // A default put.gd can't drive (Epiphany, a Flatpak flatpak doesn't report) is named and the usual order is used.
         for (const QByteArray id : {"org.gnome.Epiphany.desktop", "org.chromium.Chromium.desktop"}) {
             defaults("config/kde-mimeapps.list", id);
             const auto d = imgur::defaultBrowser(env);
@@ -184,6 +222,17 @@ private slots:
         QVERIFY(found.value(0).isDefault);
         QCOMPARE(imgur::flatpakRunArguments(found.value(0)), (QStringList{"run", "--system", "org.mozilla.firefox"}));
         QCOMPARE(std::count_if(found.cbegin(), found.cend(), [](const imgur::Browser& b) { return !b.flatpak.isEmpty(); }), 1);
+        // Chromium from Flathub as the default, once flatpak reports it with network access: the Flatpak, driven like Chromium.
+        file("bin/flatpak", "#!/bin/sh\ncase \"$*\" in\n"
+            "\"info org.chromium.Chromium\") printf 'Installation: user\\n' ;;\n"
+            "\"info --show-permissions org.chromium.Chromium\") printf '[Context]\\nshared=network;ipc;\\n' ;;\n"
+            "*) exit 1 ;;\nesac\n");
+        defaults("config/kde-mimeapps.list", "org.chromium.Chromium.desktop");
+        found = imgur::detect(env);
+        QCOMPARE(found.value(0).flatpak, QString("org.chromium.Chromium"));
+        QCOMPARE(found.value(0).kind, imgur::Kind::Chromium);
+        QVERIFY(found.value(0).isDefault);
+        QCOMPARE(imgur::flatpakRunArguments(found.value(0)), (QStringList{"run", "--user", "org.chromium.Chromium"}));
     }
     // What Imgur takes, said before a browser starts: PNG, JPEG, GIF, APNG; 20 MiB still images and
     // 200 MiB GIFs anonymously, 50 and 400 signed in. The provider builds these capabilities.
