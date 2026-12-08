@@ -7,8 +7,8 @@ consumer's build far from the cause; outputs that differ between runs rebuild th
 tree and make en.cat's fingerprint useless. The non-Qt consumers must fill a placeholder
 once, as the C++ lookup does. migrate.py rewrites source files by file + text +
 occurrence, so it must stop, not guess, when an occurrence could name another literal,
-and leave every glued, plural or self-parsed site to a person. check_identical.py is
-the migration's proof that no English changed.
+and leave every glued, plural or self-parsed site to a person. check_identical.py and
+compare_renders.py are the migration's proof that no English and no pixel changed.
 """
 import hashlib
 import importlib.util
@@ -20,10 +20,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/strings"))
 import check_identical  # noqa: E402
+import compare_renders  # noqa: E402
 import generate  # noqa: E402
 import migrate  # noqa: E402
 
@@ -391,6 +393,53 @@ class Migrate(unittest.TestCase):
         report = check_identical.check(self.root, "HEAD", self.root / "src/strings/en")
         self.assertEqual(report["unsourced"], [])
         self.assertEqual([j["id"] for j in report["justified"]], ["ui.fixture.hand"])
+
+
+def png(width, height, pixels, filters=0):
+    # A truecolour PNG, every row written with one filter type, as encoders vary.
+    raw, previous = b"", bytes(width * 3)
+    for y in range(height):
+        row = bytes(c for x in range(width) for c in pixels(x, y))
+        if filters == 1:
+            encoded = bytes((row[i] - (row[i - 3] if i >= 3 else 0)) & 0xFF for i in range(len(row)))
+        elif filters == 2:
+            encoded = bytes((row[i] - previous[i]) & 0xFF for i in range(len(row)))
+        else:
+            encoded = row
+        raw += bytes([filters]) + encoded
+        previous = row
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    return (compare_renders.PNG_SIGNATURE + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+class CompareRenders(unittest.TestCase):
+    def test_lists_each_differing_image_and_string(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base, new = Path(tmp) / "base/dark", Path(tmp) / "new/dark"
+            base.mkdir(parents=True)
+            new.mkdir(parents=True)
+            plain = lambda x, y: (x * 10, y * 10, 7)
+            (base / "same.png").write_bytes(png(4, 3, plain))
+            (new / "same.png").write_bytes(png(4, 3, plain, filters=2))  # other bytes, same pixels
+            (base / "moved.png").write_bytes(png(4, 3, plain))
+            (new / "moved.png").write_bytes(png(4, 3, lambda x, y: (0, 0, 0) if (x, y) in ((1, 1), (3, 2)) else plain(x, y),
+                                                filters=1))
+            (base / "gone.png").write_bytes(png(1, 1, plain))
+            # A file in another run's temporary folder is the same text.
+            (base / "same.text.json").write_text(json.dumps({"widgets": [
+                {"path": "QLabel[0]", "text": "Upload", "toolTip": "/tmp/putgd-ui-catalog-eVayFs/copy.png"}]}))
+            (new / "same.text.json").write_text(json.dumps({"widgets": [
+                {"path": "QLabel[0]", "text": "Upload.", "toolTip": "/tmp/pgb.lAhI1r/putgd-ui-catalog-bYQGCo/copy.png"}]}))
+            report = compare_renders.compare(Path(tmp) / "base", Path(tmp) / "new")
+            self.assertEqual(report["images"], [{"image": "dark/moved.png", "pixels": 2, "size": "4x3 at 1,1-3,2"}])
+            self.assertEqual(report["onlyBaseline"], ["dark/gone.png"])
+            self.assertEqual([(t["scene"], t["before"], t["after"]) for t in report["texts"]],
+                             [("dark/same", "Upload", "Upload.")])
+            self.assertEqual(compare_renders.main([str(Path(tmp) / "base"), str(Path(tmp) / "base")]), 0)
+            self.assertEqual(compare_renders.main([str(Path(tmp) / "base"), str(Path(tmp) / "new")]), 1)
 
 
 if __name__ == "__main__":
