@@ -5302,13 +5302,38 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
     // part counts from the row where it lies in two of the pane's columns and
     // an eighth of them or more (in a pane one column wide, in that one): the
     // block-wide rim of a part beside the pane is not in it.
+    // And only a part with a ground of its own is a foot: in the pixel columns
+    // of its cells where the bottommost frame shows anything but the pane's
+    // plain row, it shows that in seven pixels of eight (a box, a picture, a
+    // widget on another colour). An entry of the pane's own list is text on
+    // the pane's ground: it stays with the list above it, whichever of the
+    // entries the rules for pinned parts happened to take as pinned at the end.
     {
       const int need = std::min(c1 - c0, std::max(2, (c1 - c0) / 8));
+      const auto ownGround = [&](int r) {
+        long long off = 0, all = 0;
+        const int ya = r * BR, yb = std::min(H, (r + 1) * BR);
+        for (int c = c0; c < c1; ++c) {
+          if (anchored[size_t(r) * C + c] != 2) continue;
+          for (int x = c * P; x < std::min(W, (c + 1) * P); ++x) {
+            int o = 0, seen = 0;
+            for (int y = ya; y < yb; ++y) {
+              if (hid(bot, x, y)) continue;
+              ++seen;
+              o += !sameColour(at(bot, x, y), bg[size_t(x - x0)]);
+            }
+            if (o == 0) continue;
+            off += o;
+            all += seen;
+          }
+        }
+        return all > 0 && 8 * off >= 7 * all;
+      };
       int firstFoot = R;
       for (int r = 0; r < R && firstFoot == R; ++r) {
         int feet = 0;
         for (int c = c0; c < c1; ++c) feet += anchored[size_t(r) * C + c] == 2;
-        if (feet >= need) firstFoot = r;
+        if (feet >= need && ownGround(r)) firstFoot = r;
       }
       if (firstFoot < R && firstFoot * BR > y0) {
         seam = firstFoot * BR;
