@@ -5,7 +5,31 @@
 #include <QPushButton>
 #include <QJsonDocument>
 #include "app/OcrModelService.h"
+#include "core/PaddleModel.h"
 #include "SettingsGuiFixture.h"
+// A resident whose PaddleOCR model service is real, with a downloader that waits (or fails) and an ONNX Runtime
+// reported present or not; every text.downloadModel the window sends is counted.
+struct PaddleSwitch {
+ static SettingsService& saved(SettingsService& service,const QString& engine){
+  auto doc=threeDestinations();if(!engine.isEmpty()){auto prefs=doc["preferences"].toObject();prefs["textRecognitionEngine"]=engine;doc["preferences"]=prefs;}
+  if(!service.save(doc,{}))qFatal("settings not saved");return service;
+ }
+ QTemporaryDir dir;SettingsService service{dir.filePath("config.json"),[](auto,auto){return Error{};}};
+ CredentialStore secrets;UiSessionFixture fixture;OcrModelService models;int requests=0;
+ PaddleSwitch(const QString& engine,bool ort,const QStringList& downloader):fixture(saved(service,engine),secrets),models(service,QStringLiteral("/bin/sh"),{},dir.filePath("models/paddleocr")){
+  models.setProgram(QStringLiteral("/bin/sh"),downloader);models.setOrtStatusForTesting(ort,ort?QStringLiteral("1.26.0"):QString(),ort?QString():QStringLiteral("ONNX Runtime not found"));
+  fixture.server.setOcrModelService(&models);
+  fixture.client.beforeDispatch=[this](const QString& method,const QJsonObject&){if(method=="text.downloadModel")++requests;};
+  fixture.server.setUiDiagnostics([this]{
+   auto diag=fixture.operations().diagnostics();auto caps=diag["capabilities"].toObject();auto text=caps["text"].toObject();
+   text["paddle"]=models.status(false);caps["text"]=text;diag["capabilities"]=caps;return diag;
+  });
+ }
+ ~PaddleSwitch(){fixture.server.setOcrModelService(nullptr);}
+ QJsonObject download(){return models.status(false)["download"].toObject();}
+ QString modelDir(){return dir.filePath("models/paddleocr");}
+ bool refreshed(){auto done=std::make_shared<bool>(false);fixture.session.refreshSnapshot([done](Error){*done=true;});return putgd::test::waitFor([done]{return *done;},5000);}
+};
 class SettingsGui:public SettingsGuiFixture {
  Q_OBJECT
 private slots:
@@ -485,6 +509,150 @@ private slots:
    QCOMPARE(conflictErr.code,QString("config_conflict"));
   }
  }
+ // Choosing PaddleOCR starts its model download at once, with the progress and Cancel the button gives. It starts
+ // only on that switch: never on opening Settings with PaddleOCR saved, nor on a refresh, nor again after a cancel or
+ // a failure; never for a damaged or unsafe folder or without ONNX Runtime, where Download model and the warning stay.
+ void switchingToPaddleStartsTheModelDownloadOnce(){
+  const QStringList waits{"-c","exec sleep 30","sh"},fails{"-c","exit 3","sh"};
+  const auto open=[](PaddleSwitch& paddle){
+   auto window=std::make_unique<MainWindow>(paddle.fixture.session);window->navigate("settings");window->show();
+   if(!window->settings()->showPage("Text"))return std::unique_ptr<MainWindow>();
+   return window;
+  };
+  {
+   PaddleSwitch paddle("",true,waits);QVERIFY(paddle.refreshed());
+   auto window=open(paddle);QVERIFY(window);
+   auto* engine=window->findChild<QComboBox*>("textRecognitionEngine");auto* action=window->findChild<QPushButton*>("paddleModelAction");
+   auto* progress=window->findChild<QProgressBar*>("paddleModelProgress");auto* warning=window->findChild<QLabel*>("paddleModelWarning");
+   QVERIFY(engine&&action&&progress&&warning);
+   PUTGD_COMPARE_STEADY(paddle.requests,0,300);
+   engine->setCurrentIndex(engine->findData("paddle"));
+   PUTGD_TRY_COMPARE(paddle.requests,1);
+   PUTGD_TRY_VERIFY(paddle.download()["running"].toBool());
+   PUTGD_TRY_VERIFY(progress->isVisible()&&action->text()==QString("Cancel")&&action->isEnabled());
+   PUTGD_TRY_COMPARE(paddle.service.document()["preferences"].toObject()["textRecognitionEngine"].toString(),QString("paddle"));
+   // Cancel ends it; refreshes and switching away and back leave it ended, with Download model there.
+   action->click();
+   PUTGD_TRY_COMPARE(paddle.download()["state"].toString(),QString("cancelled"));
+   PUTGD_TRY_VERIFY(action->text()==QString("Download model")&&action->isEnabled()&&!progress->isVisible());
+   QVERIFY(!warning->isVisible());
+   for(int i=0;i<3;++i)QVERIFY(paddle.refreshed());
+   engine->setCurrentIndex(engine->findData("tesseract"));engine->setCurrentIndex(engine->findData("paddle"));
+   QVERIFY(paddle.refreshed());
+   PUTGD_COMPARE_STEADY(paddle.requests,1,500);
+   QCOMPARE(action->text(),QString("Download model"));QVERIFY(action->isEnabled());
+   // The button still downloads after a cancel.
+   action->click();PUTGD_TRY_COMPARE(paddle.requests,2);PUTGD_TRY_VERIFY(paddle.download()["running"].toBool());
+   PUTGD_TRY_VERIFY(action->text()==QString("Cancel")&&action->isEnabled());
+   action->click();PUTGD_TRY_COMPARE(paddle.download()["state"].toString(),QString("cancelled"));
+  }
+  {
+   // A download that fails says so once; nothing tries again on its own.
+   PaddleSwitch paddle("",true,fails);QVERIFY(paddle.refreshed());
+   auto window=open(paddle);QVERIFY(window);
+   auto* engine=window->findChild<QComboBox*>("textRecognitionEngine");auto* action=window->findChild<QPushButton*>("paddleModelAction");auto* warning=window->findChild<QLabel*>("paddleModelWarning");
+   QVERIFY(engine&&action&&warning);
+   engine->setCurrentIndex(engine->findData("paddle"));
+   PUTGD_TRY_COMPARE(paddle.download()["state"].toString(),QString("failed"));
+   QVERIFY(paddle.refreshed());
+   PUTGD_TRY_VERIFY(warning->isVisible()&&warning->text().contains("Download failed"));
+   engine->setCurrentIndex(engine->findData("tesseract"));engine->setCurrentIndex(engine->findData("paddle"));
+   for(int i=0;i<3;++i)QVERIFY(paddle.refreshed());
+   PUTGD_COMPARE_STEADY(paddle.requests,1,500);
+   QCOMPARE(action->text(),QString("Download model"));QVERIFY(action->isEnabled());
+  }
+  {
+   // Switching away and back while the status after the request is still on its way asks only once, even when
+   // that download has already failed.
+   PaddleSwitch paddle("",true,fails);QVERIFY(paddle.refreshed());
+   auto window=open(paddle);QVERIFY(window);
+   auto* engine=window->findChild<QComboBox*>("textRecognitionEngine");QVERIFY(engine);
+   // A status read before the request is still on its way when the request is answered: it doesn't count.
+   paddle.fixture.client.replyDelayMs["ui.snapshot"]=1500;paddle.fixture.session.refreshSnapshot();
+   engine->setCurrentIndex(engine->findData("paddle"));
+   PUTGD_TRY_COMPARE(paddle.requests,1);
+   PUTGD_TRY_COMPARE(paddle.download()["state"].toString(),QString("failed"));
+   PUTGD_COMPARE_STEADY(paddle.requests,1,1800);
+   engine->setCurrentIndex(engine->findData("tesseract"));engine->setCurrentIndex(engine->findData("paddle"));
+   paddle.fixture.client.replyDelayMs.clear();QVERIFY(paddle.refreshed());
+   PUTGD_COMPARE_STEADY(paddle.requests,1,500);
+  }
+  {
+   // The status after the request can't be read: switching stops downloading in this window, Download model still works.
+   PaddleSwitch paddle("",true,fails);QVERIFY(paddle.refreshed());
+   auto window=open(paddle);QVERIFY(window);
+   auto* engine=window->findChild<QComboBox*>("textRecognitionEngine");auto* action=window->findChild<QPushButton*>("paddleModelAction");QVERIFY(engine&&action);
+   paddle.fixture.client.beforeDispatch=[&paddle](const QString& method,const QJsonObject&){
+    if(method=="text.downloadModel"){++paddle.requests;paddle.fixture.client.failOnce["ui.snapshot"]=Error{"ui_unavailable","synthetic snapshot failure",{}};}
+   };
+   engine->setCurrentIndex(engine->findData("paddle"));
+   PUTGD_TRY_COMPARE(paddle.requests,1);
+   PUTGD_TRY_VERIFY(!paddle.fixture.client.failOnce.contains("ui.snapshot"));
+   PUTGD_TRY_COMPARE(paddle.download()["state"].toString(),QString("failed"));
+   PUTGD_TRY_VERIFY(action->text()==QString("Download model")&&action->isEnabled());
+   engine->setCurrentIndex(engine->findData("tesseract"));engine->setCurrentIndex(engine->findData("paddle"));
+   PUTGD_COMPARE_STEADY(paddle.requests,1,500);
+   action->click();PUTGD_TRY_COMPARE(paddle.requests,2);
+  }
+  {
+   // PaddleOCR saved from outside Settings (an agent, putgd-cli or another window) is not a choice made here.
+   PaddleSwitch paddle("",true,waits);QVERIFY(paddle.refreshed());
+   auto window=open(paddle);QVERIFY(window);
+   auto* engine=window->findChild<QComboBox*>("textRecognitionEngine");QVERIFY(engine);
+   auto doc=paddle.service.document();auto prefs=doc["preferences"].toObject();prefs["textRecognitionEngine"]="paddle";doc["preferences"]=prefs;
+   QVERIFY(paddle.service.save(doc,paddle.service.revision()));QVERIFY(paddle.refreshed());
+   PUTGD_TRY_COMPARE(engine->currentData().toString(),QString("paddle"));
+   PUTGD_COMPARE_STEADY(paddle.requests,0,500);
+  }
+  {
+   // PaddleOCR already chosen: opening Settings and refreshing start nothing.
+   PaddleSwitch paddle("paddle",true,waits);QVERIFY(paddle.refreshed());
+   auto window=open(paddle);QVERIFY(window);
+   auto* engine=window->findChild<QComboBox*>("textRecognitionEngine");auto* action=window->findChild<QPushButton*>("paddleModelAction");QVERIFY(engine&&action);
+   PUTGD_TRY_COMPARE(engine->currentData().toString(),QString("paddle"));
+   for(int i=0;i<3;++i)QVERIFY(paddle.refreshed());
+   PUTGD_COMPARE_STEADY(paddle.requests,0,500);
+   PUTGD_TRY_VERIFY(action->text()==QString("Download model")&&action->isEnabled());
+  }
+  {
+   // No ONNX Runtime: the warning says so and nothing downloads.
+   PaddleSwitch paddle("",false,waits);QVERIFY(paddle.refreshed());
+   auto window=open(paddle);QVERIFY(window);
+   auto* engine=window->findChild<QComboBox*>("textRecognitionEngine");auto* warning=window->findChild<QLabel*>("paddleModelWarning");QVERIFY(engine&&warning);
+   engine->setCurrentIndex(engine->findData("paddle"));
+   PUTGD_TRY_VERIFY(warning->isVisible()&&warning->text().contains("ONNX Runtime isn't installed"));
+   PUTGD_COMPARE_STEADY(paddle.requests,0,500);
+  }
+  {
+   // An unsafe folder (a symbolic link) or damaged files: Download model and the warning stay, nothing starts.
+   for(const QString layout:{"unsafe","corrupt"}){
+    PaddleSwitch paddle("",true,waits);
+    if(layout=="unsafe"){QVERIFY(QDir().mkpath(paddle.dir.filePath("elsewhere")));QVERIFY(QDir().mkpath(paddle.dir.filePath("models")));QVERIFY(QFile::link(paddle.dir.filePath("elsewhere"),paddle.modelDir()));}
+    else{QVERIFY(QDir().mkpath(paddle.modelDir()));QFile f(QDir(paddle.modelDir()).filePath("det.onnx"));QVERIFY(f.open(QIODevice::WriteOnly));f.write("truncated");}
+    QCOMPARE(paddle.models.status(false)["model"].toObject()["state"].toString(),layout);
+    QVERIFY(paddle.refreshed());
+    auto window=open(paddle);QVERIFY(window);
+    auto* engine=window->findChild<QComboBox*>("textRecognitionEngine");auto* status=window->findChild<QLabel*>("paddleModelStatus");QVERIFY(engine&&status);
+    engine->setCurrentIndex(engine->findData("paddle"));
+    PUTGD_TRY_VERIFY(status->isVisible());
+    PUTGD_COMPARE_STEADY(paddle.requests,0,500);
+    QVERIFY2(status->text().contains(layout=="unsafe"?"safety checks":"incomplete or damaged"),qPrintable(status->text()));
+   }
+  }
+  {
+   // An older pack is replaced as a missing one is downloaded.
+   PaddleSwitch paddle("",true,waits);QVERIFY(QDir().mkpath(paddle.modelDir()));
+   for(const auto& [name,body]:QList<QPair<QString,QByteArray>>{{"det.onnx","old-v5-det"},{"rec.onnx","old-v5-rec"},{"ppocrv5_en_dict.txt","a\nb\n"},{"LICENSE","Apache-2.0\n"},{QString::fromLatin1(paddleModel::ownerSentinel),"ppocrv5-mobile-en\n"}}){
+    QFile f(QDir(paddle.modelDir()).filePath(name));QVERIFY(f.open(QIODevice::WriteOnly));QCOMPARE(f.write(body),body.size());
+   }
+   QCOMPARE(paddle.models.status(false)["model"].toObject()["error"].toString(),QString("outdated_pack"));
+   QVERIFY(paddle.refreshed());
+   auto window=open(paddle);QVERIFY(window);
+   auto* engine=window->findChild<QComboBox*>("textRecognitionEngine");QVERIFY(engine);
+   engine->setCurrentIndex(engine->findData("paddle"));
+   PUTGD_TRY_COMPARE(paddle.requests,1);PUTGD_TRY_VERIFY(paddle.download()["running"].toBool());
+  }
+ }
  // #2364: Recognition engine selection under Text & redaction keeps Tesseract as the
  // untouched default, progressively discloses the PaddleOCR Model row (missing,
  // ORT unavailable, downloading, ready), saves cleanly and warns on non-English languages.
@@ -507,6 +675,14 @@ private slots:
   QJsonObject state;PUTGD_TRY_VERIFY((state=settings->saveViewState(),!state.contains("stateError")));
   QVERIFY(!state["dirty"].toBool());
   QVERIFY(!service.document()["preferences"].toObject().contains("textRecognitionEngine"));
+
+  // The download a switch starts has its own test: here ONNX Runtime reads as missing, whatever this machine has.
+  fixture.server.setUiDiagnostics([&]{
+   auto diag=fixture.operations().diagnostics();auto caps=diag["capabilities"].toObject();auto text=caps["text"].toObject();auto paddle=text["paddle"].toObject();
+   paddle["ort"]=QJsonObject{{"available",false}};text["paddle"]=paddle;caps["text"]=text;diag["capabilities"]=caps;return diag;
+  });
+  fixture.session.refreshSnapshot();
+  PUTGD_TRY_VERIFY((fixture.session.diagnostics()["capabilities"].toObject()["text"].toObject()["paddle"].toObject()["ort"].toObject()==QJsonObject{{"available",false}}));
 
   // Switch to PaddleOCR: saves "paddle", reveals Model row, view state remains valid.
   engine->setCurrentIndex(engine->findData("paddle"));

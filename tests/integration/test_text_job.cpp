@@ -5,6 +5,7 @@
 #include "fixtures/FakeTextHelper.h"
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QThread>
@@ -60,6 +61,44 @@ private slots:
   QVERIFY2(error.code.isEmpty(),qPrintable(error.code));
   QVERIFY2(result.text.contains("image 64x300 stride 64 sum 134400\n"),qPrintable(result.text));
   QVERIFY2(result.text.contains("\ncolour stride 192 sum 403200\n"),qPrintable(result.text));
+ }
+ // A PaddleOCR helper that can't start names the model's state: missing, an older pack, damaged or unsafe,
+ // each its own details.reason, so the check before uploading says what to do about it.
+ void paddleFailureNamesTheModelState_data(){
+  QTest::addColumn<QString>("layout");QTest::addColumn<QString>("state");QTest::addColumn<QString>("reason");QTest::addColumn<QString>("message");
+  QTest::newRow("missing")<<QString("missing")<<QString("missing")<<QString("model_missing")<<QString("is not downloaded");
+  QTest::newRow("outdated")<<QString("outdated")<<QString("corrupt")<<QString("model_outdated")<<QString("older PaddleOCR model pack");
+  QTest::newRow("corrupt")<<QString("corrupt")<<QString("corrupt")<<QString("model_corrupt")<<QString("incomplete or damaged");
+  QTest::newRow("unsafe")<<QString("unsafe")<<QString("unsafe")<<QString("model_unsafe")<<QString("failed safety checks");
+ }
+ void paddleFailureNamesTheModelState(){
+  QFETCH(QString,layout);QFETCH(QString,state);QFETCH(QString,reason);QFETCH(QString,message);
+  test::FakeTextHelper helper;QVERIFY(helper.directory.isValid());
+  QVERIFY(helper.plan({{"mode","child-error"},{"code","engine_unavailable"}}));
+  QTemporaryDir root;QVERIFY(root.isValid());
+  const QString modelDir=root.filePath("models/paddleocr");
+  const auto write=[](const QString& path,const QByteArray& bytes){QFile f(path);return f.open(QIODevice::WriteOnly|QIODevice::Truncate)&&f.write(bytes)==bytes.size();};
+  if(layout=="outdated"){
+   // A PP-OCRv5 install from before the v6 pack.
+   QVERIFY(QDir().mkpath(modelDir));
+   QVERIFY(write(QDir(modelDir).filePath("det.onnx"),"old-v5-det"));QVERIFY(write(QDir(modelDir).filePath("rec.onnx"),"old-v5-rec"));
+   QVERIFY(write(QDir(modelDir).filePath("ppocrv5_en_dict.txt"),"a\nb\n"));QVERIFY(write(QDir(modelDir).filePath("LICENSE"),"Apache-2.0\n"));
+   QVERIFY(write(QDir(modelDir).filePath(QString::fromLatin1(paddleModel::ownerSentinel)),"ppocrv5-mobile-en\n"));
+  }else if(layout=="corrupt"){
+   QVERIFY(QDir().mkpath(modelDir));QVERIFY(write(QDir(modelDir).filePath("det.onnx"),"truncated"));
+  }else if(layout=="unsafe"){
+   QVERIFY(QDir().mkpath(root.filePath("elsewhere")));QVERIFY(QDir().mkpath(root.filePath("models")));
+   QVERIFY(QFile::link(root.filePath("elsewhere"),modelDir));
+  }
+  QCOMPARE(paddleModel::inspect(modelDir,false,paddleModel::defaultPack()).state,state);
+  QImage image(32,16,QImage::Format_Grayscale8);image.fill(7);
+  TextJob::Options options;options.languages={"eng"};options.engine=QStringLiteral("paddle");options.modelDirectory=modelDir;
+  TextJob job(QStringLiteral(PUTGD_TEXT_JOB_FIXTURE),5000);job.setDataDirectories(helper.dataDirectories());
+  Error err;(void)job.recognize(image,options,err);
+  QCOMPARE(err.code,QStringLiteral("engine_unavailable"));
+  QCOMPARE(err.details[QStringLiteral("engine")].toString(),QStringLiteral("paddle"));
+  QCOMPARE(err.details[QStringLiteral("reason")].toString(),reason);
+  QVERIFY2(err.message.contains(message),qPrintable(err.message));
  }
  // Sol R7 #2: PaddleOCR failure diagnostics must respect the job's own
  // cancellation flag and remaining deadline even when an exclusive reader fence

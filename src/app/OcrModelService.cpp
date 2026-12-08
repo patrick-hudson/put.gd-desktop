@@ -390,7 +390,7 @@ void OcrModelService::download(JsonReply reply) {
  const auto current = paddleModel::inspect(modelDir_, false, pack_);
  if (current.state == QLatin1String("unsafe")) {
   reply({QStringLiteral("ocr_model_unsafe"),
-         QStringLiteral("The PaddleOCR model folder failed safety checks. Check ~/.local/share/putgd/models/paddleocr."),
+         QStringLiteral("The PaddleOCR model folder failed safety checks. Check %1.").arg(paddleModel::displayDirectory(modelDir_)),
          {{QStringLiteral("reason"), current.error}}},
         {});
   return;

@@ -785,8 +785,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
      const auto counts=result["counts"].toObject();
      // #1820: a redact kind's matches are covered already; only the warn kinds are left to decide.
      for(const auto& category:checkCategories)(checkCover.contains(category)?covered:findings.found).append({category,counts[category].toInt()});
-     static const QStringList unavailable{"text_helper_missing","engine_unavailable","helper_sandbox_unavailable"};
-     if(error){findings.complete=false;findings.reason=error.code=="language_unavailable"?QStringLiteral("language_missing"):unavailable.contains(error.code)?QStringLiteral("unavailable"):QStringLiteral("recognition_failed");}
+     if(error){findings.complete=false;findings.reason=sensitiveReasonFor(error);}
      else if(*truncated){findings.complete=false;findings.reason="truncated";}
      else if(result["unfinished"].toBool()){findings.complete=false;findings.reason="matching_unfinished";}
      else if(*languageMissing){findings.complete=false;findings.reason="language_missing";}

@@ -261,7 +261,7 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
   // #1804: what the check found, kinds and counts only; then the prompt or an agent's decision.
   if(type=="checked"&&checking&&ready&&!prompting&&!editing&&!finalizing&&!checkpoint&&payload.size()==5+(payload.contains("reason")?1:0)+(payload.contains("covered")?1:0)){
    const auto found=payload["found"].toObject();
-   if(!payload["found"].isObject()||!payload["complete"].isBool()||payload["complete"].toBool()==payload.contains("reason")||(payload.contains("reason")&&!QStringList{"recognition_failed","truncated","too_large","patterns_skipped","name_unchecked","unavailable","matching_unfinished","language_missing"}.contains(payload["reason"].toString()))){protocolFailed=true;return;}
+   if(!payload["found"].isObject()||!payload["complete"].isBool()||payload["complete"].toBool()==payload.contains("reason")||(payload.contains("reason")&&!QStringList{"recognition_failed","truncated","too_large","patterns_skipped","name_unchecked","unavailable","matching_unfinished","language_missing","model_missing","model_outdated","model_corrupt","model_unsafe"}.contains(payload["reason"].toString()))){protocolFailed=true;return;}
    // #1820: found is what is left to decide (warn kinds); covered what the helper already covered (redact kinds).
    for(auto it=found.begin();it!=found.end();++it)if(!check_->categories.contains(it.key())||check_->cover.contains(it.key())||!it.value().isDouble()||it.value().toInt()<1||it.value().toDouble()!=it.value().toInt()){protocolFailed=true;return;}
    if(payload.contains("covered")&&!coveredCounts(payload["covered"],check_->cover)){protocolFailed=true;return;}

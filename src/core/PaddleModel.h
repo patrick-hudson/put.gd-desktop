@@ -111,6 +111,9 @@ const Pack& defaultPack();
 // $XDG_DATA_HOME/putgd/models/paddleocr when XDG_DATA_HOME is an absolute path,
 // otherwise $HOME/.local/share/putgd/models/paddleocr.
 QString defaultDirectory();
+// A model directory as messages name it: the home folder shortened to "~" (#2364: a custom XDG_DATA_HOME
+// is named as it is, never as ~/.local/share).
+QString displayDirectory(const QString& directory = defaultDirectory());
 
 // Check whether a stat's uid/gid/mode belongs to the effective user without
 // unsafe world-write or shared-group-write permissions (permitting standard

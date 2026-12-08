@@ -1,6 +1,7 @@
 // The editor window never uploads without an explicit action, and uploads what the user cropped to.
 #include "ui/EditorWindow.h"
 #include "ui/SensitivePrompt.h"
+#include "core/PaddleModel.h"
 #include "ui/FileDialog.h"
 #include "ui/Theme.h"
 #include "ui/BlurRadius.h"
@@ -245,6 +246,37 @@ private slots:
    // A check that couldn't finish and found nothing has nothing to cover in one step.
    auto partial=model;partial.findings.found={};partial.findings.complete=false;partial.findings.reason="truncated";SensitivePrompt prompt(partial);
    QCOMPARE(prompt.choices(),(QStringList{"edit","upload","cancel"}));QVERIFY(!prompt.choose("redact_upload"));
+  }
+ }
+ // A check PaddleOCR couldn't run says what is wrong with the model and what to do; "not available" stays for a
+ // helper, sandbox or ONNX Runtime that can't run at all.
+ void sensitivePromptNamesThePaddleModelProblem(){
+  const auto paddle=[](const QString& reason){QJsonObject details{{"engine","paddle"}};if(!reason.isEmpty())details["reason"]=reason;return Error{"engine_unavailable","PaddleOCR",details};};
+  QCOMPARE(sensitiveReasonFor(paddle("model_missing")),QString("model_missing"));
+  QCOMPARE(sensitiveReasonFor(paddle("model_outdated")),QString("model_outdated"));
+  QCOMPARE(sensitiveReasonFor(paddle("model_corrupt")),QString("model_corrupt"));
+  QCOMPARE(sensitiveReasonFor(paddle("model_unsafe")),QString("model_unsafe"));
+  QCOMPARE(sensitiveReasonFor(paddle("ort_missing")),QString("unavailable"));
+  QCOMPARE(sensitiveReasonFor(paddle({})),QString("unavailable"));
+  // A model reason only counts from PaddleOCR.
+  QCOMPARE(sensitiveReasonFor(Error{"engine_unavailable","Tesseract",{{"reason","model_missing"}}}),QString("unavailable"));
+  QCOMPARE(sensitiveReasonFor(Error{"text_helper_missing","",{}}),QString("unavailable"));
+  QCOMPARE(sensitiveReasonFor(Error{"helper_sandbox_unavailable","",{}}),QString("unavailable"));
+  QCOMPARE(sensitiveReasonFor(Error{"language_unavailable","",{{"engine","paddle"}}}),QString("language_missing"));
+  QCOMPARE(sensitiveReasonFor(Error{"text_job_timeout","",{}}),QString("recognition_failed"));
+  const QList<QPair<QString,QString>> lines{
+   {"model_missing","The PaddleOCR model isn't downloaded yet. Download it in Settings → Text & redaction, or switch to Tesseract."},
+   {"model_outdated","An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract."},
+   {"model_corrupt","The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract."},
+   {"model_unsafe",QStringLiteral("The PaddleOCR model folder failed safety checks. Check %1, or switch to Tesseract.").arg(paddleModel::displayDirectory())},
+   {"unavailable","Text recognition is not available."}};
+  for(const auto& [reason,line]:lines){
+   QCOMPARE(sensitiveReasonText(reason),line);
+   SensitivePrompt::Model model;model.findings.complete=false;model.findings.reason=reason;model.destination="Upload to Project archive · Shared link";
+   SensitivePrompt prompt(model);auto* summary=prompt.findChild<QLabel*>("sensitiveSummary");QVERIFY(summary);
+   QVERIFY2(summary->text().contains(line),qPrintable(summary->text()));
+   QVERIFY2(reason=="unavailable"||!summary->text().contains("not available"),qPrintable(summary->text()));
+   QCOMPARE(model.findings.json()["reason"].toString(),reason);
   }
  }
  // #2134: Not sensitive asks for a false-alarm report and leaves every choice where it was; its line says how it went,

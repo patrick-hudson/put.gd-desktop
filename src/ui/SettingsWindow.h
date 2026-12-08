@@ -322,6 +322,13 @@ private:
  void showTextLanguages();
  void showTextEngineStatus();
  void maybeRecheckOrtOnTextPage();
+ // Download model (the button, or a switch to PaddleOCR): the request, with Starting download… until it answers.
+ void startPaddleModelDownload();
+ // A switch the person made to PaddleOCR starts the model download when it isn't there or is an older pack, ONNX
+ // Runtime is installed and no download is running. Never on loading Settings or a snapshot refresh, never for a
+ // damaged or unsafe folder, and never again after a download this resident cancelled or that failed: Download
+ // model stays for those.
+ void maybeAutoDownloadPaddleModel();
  QFormLayout* textForm_=nullptr;
  QComboBox* textEngine_=nullptr;
  QWidget* paddleModelRow_=nullptr;
@@ -330,7 +337,7 @@ private:
  QProgressBar* paddleModelProgress_=nullptr;
  QString paddleTransientNotice_;
  bool ortRecheckInFlight_=false;
- bool paddleDownloadStarting_=false;
+ bool paddleDownloadStarting_=false,paddleAutoDownloadOff_=false;
  QString localeOverride_;
  QList<QComboBox*> textLanguages_;QLabel* textRecognitionStatus_=nullptr;QJsonObject textCapabilities_;
  // #1618: Quick redact's saved words (one per line) and regular expressions (one per line).

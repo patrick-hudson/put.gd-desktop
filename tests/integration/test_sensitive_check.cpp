@@ -810,10 +810,11 @@ private slots:
   QVERIFY(QDir(f.dir.filePath("data/covered")).entryList(QDir::NoDotAndDotDot|QDir::AllEntries).isEmpty());
  }
  // #2364: With PaddleOCR selected, a missing model or an unsupported non-English
- // language pauses the upload as an incomplete check (reason=unavailable or
+ // language pauses the upload as an incomplete check (reason=model_missing or
  // language_missing), never silently reporting clean and uploading unchecked.
  void paddleUnavailableAndNonEnglishNeverReportClean(){
-  // Missing model -> incomplete check with reason=unavailable, upload paused (0 uploads).
+  // Missing model -> incomplete check with reason=model_missing (the prompt says to download it,
+  // not that recognition is unavailable), upload paused (0 uploads).
   {
    Fixture f(page(card));PUTGD_TRY_VERIFY(f.operations->ready());
    OcrModelService models(*f.settings,QStringLiteral("/bin/false"),{},f.dir.filePath("empty-models"));
@@ -826,7 +827,7 @@ private slots:
    QVERIFY(f.reaches(id,"sensitive_text_found"));
    const auto sensitive=f.inspect(id)["sensitive"].toObject();
    QVERIFY(!sensitive["complete"].toBool());
-   QCOMPARE(sensitive["reason"].toString(),QString("unavailable"));
+   QCOMPARE(sensitive["reason"].toString(),QString("model_missing"));
    QCOMPARE(f.provider->uploads.load(),0);
    QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"cancel",r);}).error);
    PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("cancelled"),20000);

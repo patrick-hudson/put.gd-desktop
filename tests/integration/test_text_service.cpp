@@ -249,6 +249,27 @@ private slots:
   const auto next=resident.recognize(request(false,false));QVERIFY(!next.isEmpty());
   QVERIFY(resident.inspect(kept)["resultExpired"].toBool());PUTGD_TRY_VERIFY(resident.ended(next));
  }
+ // An older PaddleOCR pack on disk is reported as model_outdated, not as damaged files.
+ void paddleOlderPackIsOutdatedNotCorrupt() {
+  Resident resident;QVERIFY(resident.start());
+  const auto modelDir=resident.dir.filePath("models/paddleocr");QVERIFY(QDir().mkpath(modelDir));
+  for(const auto& [name,body]:QList<QPair<QString,QByteArray>>{{"det.onnx","old-v5-det"},{"rec.onnx","old-v5-rec"},{"ppocrv5_en_dict.txt","a\nb\n"},{"LICENSE","Apache-2.0\n"},{QString::fromLatin1(paddleModel::ownerSentinel),"ppocrv5-mobile-en\n"}}){
+   QFile f(QDir(modelDir).filePath(name));QVERIFY(f.open(QIODevice::WriteOnly));QCOMPARE(f.write(body),body.size());
+  }
+  OcrModelService models(*resident.settings,QStringLiteral("/bin/false"),{},modelDir);
+  models.setOrtStatusForTesting(true,"1.21.0");
+  resident.operations->setOcrModelService(&models);
+  auto doc=resident.settings->document();auto prefs=doc["preferences"].toObject();prefs["textRecognitionEngine"]="paddle";doc["preferences"]=prefs;
+  QVERIFY(resident.settings->save(doc,resident.settings->revision()));
+  const auto caps=resident.operations->text().capabilities();
+  QVERIFY(!caps["available"].toBool());
+  QCOMPARE(caps["paddle"].toObject()["model"].toObject()["error"].toString(),QString("outdated_pack"));
+  QCOMPARE(caps["paddle"].toObject()["error"].toObject()["details"].toObject()["reason"].toString(),QString("model_outdated"));
+  Error refused;QVERIFY(resident.recognizeFrom({{"source","clipboard"}},refused).isEmpty());
+  QCOMPARE(refused.code,QString("engine_unavailable"));QCOMPARE(refused.details["reason"].toString(),QString("model_outdated"));
+  QVERIFY2(refused.message.contains("older PaddleOCR model pack"),qPrintable(refused.message));
+  resident.operations->setOcrModelService(nullptr);
+ }
  // #2364: PaddleOCR wires through every TextService surface (region, file, clipboard,
  // history, history.copyText), never falls back silently when model or ORT is missing,
  // refuses unsupported non-English explicit languages, and exposes text.* model IPC.
