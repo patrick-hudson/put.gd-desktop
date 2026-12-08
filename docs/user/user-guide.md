@@ -463,7 +463,7 @@ What it protects against, and what it doesn't:
 | The chat or email service you send the link through | **No.** It receives the full link, key included. Use a passphrase sent another way when you don't trust that service. |
 | Anyone the full link is forwarded to | **No**, unless a passphrase is set (see below) |
 | The recipient's browser history, synced history, and extensions that can read tabs or history | **No.** The key stays in the address bar, like any link that grants access. |
-| Someone on the network path of a plain `http` link | **No.** They could replace the page with one that reads the key. That is why **Test upload and link** refuses a destination whose test link isn't https, unless it is an address on this computer. put.gd doesn't check each later upload's link again, so a custom uploader that starts returning plain `http` links afterwards isn't caught. |
+| Someone on the network path of a plain `http` link | **No.** They could replace the page with one that reads the key. That is why **Test upload and link** refuses a destination whose test link isn't https, unless it is an address on this computer. |
 | Someone who can *change* files in the bucket and swaps the page for one that steals the key | **No** for the page on its own. Stated as a known limit. `putgd-cli open` verifies the page before decrypting. |
 | Recipient's device or browser compromised | No |
 
