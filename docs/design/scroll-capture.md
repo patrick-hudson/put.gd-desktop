@@ -745,7 +745,13 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
   status line that fades in over a pane's foot) widens the span of rows that change to
   its own rows, and a bar between the page and it is then voted by brightness, as
   before: in the test's run with such a status line the input bar's colour is left in
-  about 3,900 of the page's pixels (72,000 before).
+  about 3,900 of the page's pixels (72,000 before). On a real desktop (Firefox, wheel
+  notches drawn eased) two faults remain that this rule does not reach: after a slow
+  crawl into the page's end the bar at the image's end can still come out striped or
+  in pieces ([#2391](https://github.com/patrick-hudson/put.gd-desktop/issues/2391)),
+  and the first screen's bar under the page can be drawn a second time right below
+  the first screen, over the page's text
+  ([#2458](https://github.com/patrick-hudson/put.gd-desktop/issues/2458)).
 - **Pixels of a one-pixel rule beside a column that stays.** A cell that only
   ever looked the same where it was and a step away is no longer written as proved
   where the cells above or below it do not agree at the page's step, so where a thin
