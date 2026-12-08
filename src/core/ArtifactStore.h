@@ -25,6 +25,9 @@ struct FileRule {
  FileRule(qint64 maximumBytes=0):maximumBytes(maximumBytes){}
  qint64 maximumBytes=0;
  std::function<Error(const QString& fileName,qint64 bytes)> check={};
+ // The same check for a size that is only an upper bound (a folder before it is zipped); unset: `check`.
+ std::function<Error(const QString& fileName,qint64 bytes)> checkUpTo={};
+ Error checkBound(const QString& fileName,qint64 bytes) const {return checkUpTo?checkUpTo(fileName,bytes):check(fileName,bytes);}
  bool empty() const {return !check&&maximumBytes<=0;}
 };
 class ArtifactStore {

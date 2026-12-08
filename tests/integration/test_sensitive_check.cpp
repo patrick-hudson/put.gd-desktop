@@ -387,6 +387,22 @@ private slots:
   QCOMPARE(spare->uploads.load(),1);QCOMPARE(f.provider->uploads.load(),0);
   QCOMPARE(HistoryStore(f.operations->databasePath()).operation(id).destination.profileId,QString("spare"));
  }
+ // #2405 with #2407: encrypted, the editor Open in editor opens checks the page Upload would send. A PNG that fits its
+ // destination's limit but whose encrypted page doesn't is refused in the editor, which stays open with the edit.
+ void openInEditorChecksAnEncryptedPage(){
+  Fixture f(page(card));f.provider->encryptable=true;f.provider->maximumObjectBytes=40*1024;
+  {auto doc=f.settings->document();auto profiles=doc["profiles"].toArray();auto profile=profiles[0].toObject();profile["encrypt"]=QJsonObject{{"mode","on"}};profiles[0]=profile;doc["profiles"]=profiles;QVERIFY(f.settings->save(doc,f.settings->revision()));}
+  f.operations->setEncryptHooks([](const QString&,const QJsonObject&){return QJsonObject{{"state","passed"}};},[](const QString&,const QJsonObject&){return QString();});
+  PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto id=f.start();QVERIFY(f.reaches(id,"sensitive_text_found"));
+  QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"edit",r);}).error);
+  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["phase"].toString(),QString("editing"),20000);
+  QVERIFY(!call([&](JsonReply r){f.operations->editorCommand(id,"submit",{},r);}).error);
+  QJsonObject upload;PUTGD_TRY_VERIFY((upload=call([&](JsonReply r){f.operations->editorCommand(id,"inspect",{},r);}).result["upload"].toObject(),upload["warning"].isString()));
+  QVERIFY2(upload["warning"].toString().startsWith("Encrypted, this file uploads as a page of up to "),qPrintable(upload["warning"].toString()));
+  QCOMPARE(f.inspect(id)["phase"].toString(),QString("editing"));QCOMPARE(f.provider->uploads.load(),0);
+  QVERIFY(!call([&](JsonReply r){f.operations->editorCommand(id,"cancel",{},r);}).error);
+ }
  // A single image from the file manager (its route is its captureDefaults) opens the same editor; the switcher's
  // choice goes there, and a choice that can't be used when the edit is handed off keeps it on this computer, a route
  // Retry keeps too, with nothing sent anywhere.

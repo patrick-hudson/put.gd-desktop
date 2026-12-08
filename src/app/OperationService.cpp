@@ -1,4 +1,5 @@
 #include "OperationService.h"
+#include "encrypt/EncryptPage.h"
 #include "HistoryService.h"
 #include "StorageLocations.h"
 #include "DestinationTestJournal.h"
@@ -632,19 +633,22 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
  background([this,paths,snapshot,destination,selected,artifactsRoot,policy,linkId,others](Error& e){
   // Every file is asked the destination's own rules (Catbox: no .exe, 200 MB); when some
   // don't fit, the saved destinations that take all of them are said with the refusal.
-  FileRule rule;QList<FileUploads::File> asked;
+  FileRule rule;QList<FileUploads::File> asked;QList<bool> askedUpTo;
   const auto provider=destination.providerId.isEmpty()?nullptr:providers_.find(destination.providerId);
   const auto link=linkId.isEmpty()?std::nullopt:FileUploads::candidate(snapshot,providers_,policy,linkId);
   std::optional<ProviderCapabilities> caps;
   if(provider){
    caps=provider->capabilities(destination);const auto label=FileUploads::label(snapshot,destination.profileId);
-   rule.check=[caps,label,link,&asked](const QString& name,qint64 bytes){
-    if(asked.size()<10000)asked.push_back(FileUploads::File(name,bytes));
-    auto problem=caps->fileProblem(name,bytes,label);
-    // A type the destination refuses goes to its linked destination, under that one's own rules.
-    if(problem.code=="destination_type_unsupported"&&link)return link->caps.fileProblem(name,bytes,link->label);
-    return problem;
+   // #2405: an encrypted upload is checked by what encrypting sends (its page, and a data file over 64 MB).
+   // Every file asked about is kept, folders by their bound, for the destinations that would take them all.
+   // A type the destination refuses goes to its linked destination, under that one's own rules.
+   const auto check=[caps,label,link,&asked,&askedUpTo,policy](const QString& name,qint64 bytes,bool upTo){
+    if(asked.size()<10000){asked.push_back(FileUploads::File(name,bytes));askedUpTo.push_back(upTo);}
+    if(link&&caps->fileProblem(name,bytes).code=="destination_type_unsupported")return FileUploads::fileProblem(link->caps,{name,bytes},link->label,policy,upTo);
+    return FileUploads::fileProblem(*caps,{name,bytes},label,policy,upTo);
    };
+   rule.check=[check](const QString& name,qint64 bytes){return check(name,bytes,false);};
+   rule.checkUpTo=[check](const QString& name,qint64 bytes){return check(name,bytes,true);};
   }
   *selected=FileUploads::select(paths,snapshot,fileManagerAction,rule,ArtifactStore::diskBudget(artifactsRoot));
   e=selected->error;
@@ -655,7 +659,7 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
     e.message+=QStringLiteral("\nChoose where other uploads go in Destinations → %1.").arg(FileUploads::label(snapshot,destination.profileId).left(120));
     e.details.insert("profileId",destination.profileId);e.details.insert("otherUploads",QJsonValue::Null);
    }
-   e=FileUploads::withAlternatives(e,FileUploads::eligibleDestinations(snapshot,providers_,policy,asked,destination.profileId));selected->error=e;
+   e=FileUploads::withAlternatives(e,FileUploads::eligibleDestinations(snapshot,providers_,policy,asked,destination.profileId,askedUpTo));selected->error=e;
   }
   // The accepted files the destination refuses for their type: they follow the link. A folder uploads as a .zip.
   if(!e&&link&&caps)for(int i=0;i<selected->files.size();++i){
@@ -1884,11 +1888,13 @@ void OperationService::recordEncrypt(const QString& id,bool enabled) {
 // upload.files and the artifact store, so a file a destination can't take is said, with
 // the saved destinations that would take it, before anything is sent.
 FileUploads::Policy OperationService::uploadPolicy(const Operation& op,bool encrypt) const {
- return {routeOf(op).publicationMode,encrypt,[this](const QString& profileId,const QJsonObject& profile){
+ FileUploads::Policy policy{routeOf(op).publicationMode,encrypt,[this](const QString& profileId,const QJsonObject& profile){
   std::function<QJsonObject(const QString&,const QJsonObject&)> check;
   {std::lock_guard lock(encryptHooksMutex_);check=encryptCheck_;}
   return check&&check(profileId,profile).value("state").toString()=="passed";
  }};
+ policy.encryptInlineBytes=encryptInlineLimit_;
+ return policy;
 }
 namespace {
 // Why a saved destination can't take this upload at all, whatever the file.
@@ -1903,7 +1909,7 @@ Error unusableDestination(const Settings& settings,const ProviderRegistry& provi
  return {"destination_unavailable",QStringLiteral("%1 can't take uploads right now. Check it in Settings → Destinations.").arg(label),{{"profileId",profileId}}};
 }
 }
-Error OperationService::uploadRefusal(const Operation& op,const Settings&,const QString& profileId,const QList<FileUploads::File>& files,bool encrypt) const {
+Error OperationService::uploadRefusal(const Operation& op,const Settings&,const QString& profileId,const QList<FileUploads::File>& files,bool encrypt,bool upTo) const {
  const auto route=routeOf(op);
  if(route.destination!="upload"||op.destination.profileId.isEmpty()){
   if(!profileId.isEmpty())return {"destination_unavailable","This capture isn't set to upload, so it can't go to another destination. Choose a destination in Settings → Save & share.",{{"profileId",profileId}}};
@@ -1925,9 +1931,9 @@ Error OperationService::uploadRefusal(const Operation& op,const Settings&,const 
  const auto caps=provider->capabilities(op.destination);
  const auto label=FileUploads::label(op.settings,op.destination.profileId);
  Error problem;
- for(const auto& [name,bytes]:files)if(auto e=caps.fileProblem(name,bytes,label)){problem=e;break;}
+ for(const auto& file:files)if(auto e=FileUploads::fileProblem(caps,file,label,policy,upTo)){problem=e;break;}
  if(!problem)return {};
- return FileUploads::withAlternatives(problem,FileUploads::eligibleDestinations(op.settings,providers_,policy,files,op.destination.profileId));
+ return FileUploads::withAlternatives(problem,FileUploads::eligibleDestinations(op.settings,providers_,policy,files,op.destination.profileId,QList<bool>(files.size(),upTo)));
 }
 Error OperationService::moveDestination(Operation& op,const QString& profileId,bool encrypt) const {
  const auto route=routeOf(op);
@@ -1989,6 +1995,8 @@ QJsonObject OperationService::uploadChoices(const Operation& op) const {
  out["alternatives"]=alternatives;
  // "Other uploads go to": what this destination refuses for its type goes there without a choice.
  if(const auto link=FileUploads::otherUploads(current,op.destination.profileId);!link.isEmpty())out["otherUploads"]=link;
+ // #2405: what an encrypted upload's page and data file measure, so the review and the editor can check them too.
+ out["encryptedForms"]=destinationrules::toJson(encrypt::encryptedForms(encryptInlineLimit_));
  return out;
 }
 void OperationService::recordDestination(const QString& id,const QString& profileId) {
@@ -2035,6 +2043,27 @@ bool OperationService::encryptItems(Operation& op,const ProviderCapabilities& ca
    else {item.uploadStatus="failed";item.phase="failed";item.error=result.error;}
    logging::warning(logOperation(),"Encryption failed",{{"operationId",op.id},{"itemId",item.artifact.id},{"error",logging::errorFields(result.error)}});
    if(!saveItem(item))return false;continue;
+  }
+  // #2405: what encrypting wrote is what goes out, so it meets the destination's file rules by its exact
+  // size before anything is sent. The check before encrypting already allowed for the largest page, so
+  // this refuses only an encryption that check didn't see (a Retry that encrypts now).
+  {
+   const auto label=FileUploads::label(op.settings,op.destination.profileId);
+   auto problem=FileUploads::encryptedFileProblem(capabilities,split?FileUploads::EncryptedPart::SplitPage:FileUploads::EncryptedPart::Page,result.page.bytes,label);
+   if(!problem&&split)problem=FileUploads::encryptedFileProblem(capabilities,FileUploads::EncryptedPart::Data,result.data.bytes,label);
+   if(problem){
+    // Removed only while each path still holds what encrypting wrote (its size and SHA-256), never a file put there since.
+    const auto removeWritten=[](const Artifact& written){
+     QFile file(written.path);if(written.path.isEmpty()||!file.open(QIODevice::ReadOnly)||file.size()!=written.bytes)return;
+     const auto sha=helperfiles::digest(file,file.size());file.close();
+     if(!sha.isEmpty()&&sha==written.sha256)QFile::remove(written.path);
+    };
+    removeWritten(result.page);if(split)removeWritten(result.data);
+    problem=FileUploads::withAlternatives(problem,FileUploads::eligibleDestinations(op.settings,providers_,uploadPolicy(op,true),{{item.artifact.name,item.artifact.bytes}},op.destination.profileId));
+    item.uploadStatus="failed";item.phase="failed";item.error=problem;
+    logging::info(logOperation(),"Encrypted upload over the destination's file rules, so not sent",{{"operationId",op.id},{"itemId",item.artifact.id},{"code",problem.code},{"pageBytes",double(result.page.bytes)},{"dataBytes",double(result.data.bytes)}});
+    if(!saveItem(item))return false;continue;
+   }
   }
   QJsonObject encrypt{{"status","encrypted"},{"form",split?"split":"inline"},{"key",result.key},{"passphrase",!passphrase.isEmpty()},{"page",result.page.toJson()}};
   if(split)encrypt["data"]=QJsonObject{{"artifact",result.data.toJson()},{"candidate",binName},{"uploadStatus","stored"},{"publicationId",uuid()}};
@@ -2437,13 +2466,15 @@ Operation OperationService::run(Job job) {
   Following following;
   FileRule objectLimit;{const auto output=routeOf(op);if(output.destination!="local"&&!output.profileId.isEmpty()&&!job.localOnly&&providers_.find(op.destination.providerId)){
    const bool encrypt=encryptWanted(op);
-   objectLimit.check=[this,&op,encrypt,&following](const QString& name,qint64 bytes){
-    auto refusal=uploadRefusal(op,op.settings,{},{{name,bytes}},encrypt);
+   const auto limit=[this,&op,encrypt,&following](const QString& name,qint64 bytes,bool upTo){
+    auto refusal=uploadRefusal(op,op.settings,{},{{name,bytes}},encrypt,upTo);
     if(refusal.code=="destination_type_unsupported")
-     if(const auto link=FileUploads::follow(op.settings,providers_,uploadPolicy(op,encrypt),op.destination.profileId,{name,bytes})){following.profileId=link->profileId;++following.followed;return Error{};}
+     if(const auto link=FileUploads::follow(op.settings,providers_,uploadPolicy(op,encrypt),op.destination.profileId,{name,bytes},upTo)){following.profileId=link->profileId;++following.followed;return Error{};}
     if(!refusal)++following.kept;
     return FileUploads::withOtherUploadsFix(refusal,op.settings,providers_,op.destination.profileId);
    };
+   objectLimit.check=[limit](const QString& name,qint64 bytes){return limit(name,bytes,false);};
+   objectLimit.checkUpTo=[limit](const QString& name,qint64 bytes){return limit(name,bytes,true);};
   }}
   // A fixed waiting-uploads budget is checked against bytes already stored, so such
   // imports run one at a time. Without one, free disk is the only bound and its

@@ -5,6 +5,7 @@
 #include "core/DestinationRules.h"
 #include "core/FolderZip.h"
 #include "core/UploadNaming.h"
+#include "encrypt/EncryptPage.h"
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -61,8 +62,8 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
   return true;
  };
  // What the destination takes: its own check's reason, or the plain limit's.
- const auto refusedBy=[&](const QString& path,const QString& name,qint64 bytes,const QString& plainReason){
-  if(destination.check){if(auto e=destination.check(name,bytes)){reject(path,e.code,e.message);return true;}return false;}
+ const auto refusedBy=[&](const QString& path,const QString& name,qint64 bytes,const QString& plainReason,bool upTo=false){
+  if(destination.check){if(auto e=upTo?destination.checkBound(name,bytes):destination.check(name,bytes)){reject(path,e.code,e.message);return true;}return false;}
   if(destination.maximumBytes>0&&bytes>destination.maximumBytes){reject(path,"destination_object_too_large",plainReason);return true;}
   return false;
  };
@@ -89,7 +90,7 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
     // Checked against the archive's upper bound before writing: a compressible
     // folder whose archive would fit can still be refused here, and the message says so.
     const auto bound=std::max(plan.sourceBytes,plan.finalBound);
-    if(refusedBy(path,plan.archiveName,bound,QStringLiteral("folder could zip to %1 (this destination's limit is %2)").arg(size(bound),size(objectLimit))))continue;
+    if(refusedBy(path,plan.archiveName,bound,QStringLiteral("folder could zip to %1 (this destination's limit is %2)").arg(size(bound),size(objectLimit)),true))continue;
     if(bound>limits.maxFileBytes){reject(path,"input_excessive",QStringLiteral("folder could zip to %1 (exceeds the Largest file limit of %2)").arg(size(bound),size(limits.maxFileBytes)));continue;}
     result.files.append(info.absoluteFilePath());result.origins.append(path);batch+=plan.sourceBytes;result.diskBytes+=plan.peakBytes;
     continue;
@@ -152,6 +153,10 @@ QString spoken(const QList<Candidate>& alternatives){
  return names.join(QStringLiteral(", "))+QStringLiteral(" or ")+last;
 }
 }
+Error fileProblem(const ProviderCapabilities& caps,const File& file,const QString& label,const Policy& policy,bool upTo){
+ if(!policy.encrypt)return caps.fileProblem(file.first,file.second,label);
+ return destinationrules::encryptedProblem(caps,file.second,encrypt::encryptedForms(policy.encryptInlineBytes),label,upTo);
+}
 std::optional<Candidate> candidate(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QString& profileId){
  if(!settings.profiles.contains(profileId))return std::nullopt;
  const auto profile=settings.profiles.value(profileId);
@@ -164,7 +169,7 @@ std::optional<Candidate> candidate(const Settings& settings,const ProviderRegist
  if(policy.encrypt&&(!caps.encryptUnavailable.isEmpty()||mode=="private"||!policy.encryptReady||!policy.encryptReady(profileId,profile)))return std::nullopt;
  return Candidate{profileId,label(settings,profileId),caps};
 }
-QList<Candidate> eligibleDestinations(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QList<File>& files,const QString& except){
+QList<Candidate> eligibleDestinations(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QList<File>& files,const QString& except,const QList<bool>& upTo){
  QList<Candidate> out;
  // Settings' own order, as Destinations lists them.
  for(const auto& value:settings.document.value("profiles").toArray()){
@@ -172,7 +177,12 @@ QList<Candidate> eligibleDestinations(const Settings& settings,const ProviderReg
   if(id.isEmpty()||id==except)continue;
   auto found=candidate(settings,providers,policy,id);
   if(!found)continue;
-  bool takes=true;for(const auto& [file,bytes]:files)if(found->caps.fileProblem(file,bytes)){takes=false;break;}
+  bool takes=true;for(qsizetype i=0;i<files.size();++i){
+   const auto& file=files[i];const bool bound=upTo.value(i,false);
+   if(fileProblem(found->caps,file,{},policy,bound)){takes=false;break;}
+   // Encrypted over the inline limit: a page and a data file beside it, which its links must serve.
+   if(policy.encrypt&&!bound&&file.second>policy.encryptInlineBytes&&!servesSplit(found->caps)){takes=false;break;}
+  }
   if(takes)out.append(std::move(*found));
  }
  return out;
@@ -184,7 +194,7 @@ Fit fit(const Settings& settings,const ProviderRegistry& providers,const QString
  if(!provider)return result;
  const auto caps=provider->capabilities(destination);
  const auto name=label(settings,profileId);
- for(const auto& [file,bytes]:files)if(auto e=caps.fileProblem(file,bytes,name)){result.problem=e;break;}
+ for(const auto& file:files)if(auto e=fileProblem(caps,file,name,policy)){result.problem=e;break;}
  if(!result.problem)return result;
  result.alternatives=eligibleDestinations(settings,providers,policy,files,profileId);
  return result;
@@ -213,13 +223,14 @@ bool takesOnlySomeTypes(const Settings& settings,const ProviderRegistry& provide
  const auto caps=capabilitiesOf(settings,providers,profileId);
  return caps&&!caps->acceptedTypes.isEmpty();
 }
-std::optional<Candidate> follow(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QString& profileId,const File& file){
+std::optional<Candidate> follow(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QString& profileId,const File& file,bool upTo){
  const auto caps=capabilitiesOf(settings,providers,profileId);
  if(!caps||caps->fileProblem(file.first,file.second).code!=QLatin1String("destination_type_unsupported"))return std::nullopt;
  const auto link=otherUploads(settings,profileId);
  if(link.isEmpty())return std::nullopt;
  auto found=candidate(settings,providers,policy,link);
- if(!found||found->caps.fileProblem(file.first,file.second))return std::nullopt;
+ // The linked destination takes it under its own rules, as this upload sends it (#2405: encrypted, a folder by its bound).
+ if(!found||fileProblem(found->caps,file,found->label,policy,upTo))return std::nullopt;
  return found;
 }
 Error withOtherUploadsFix(Error problem,const Settings& settings,const ProviderRegistry& providers,const QString& profileId){

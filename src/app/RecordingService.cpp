@@ -1133,7 +1133,8 @@ void RecordingService::exportTo(const QString& command, const QJsonObject& param
         if (auto refusal = host_.encryptRefusal(s.op)) { reply(refusal, {}); return; }
     }
     if (command == "upload" && host_.uploadCheck)
-        if (auto refusal = host_.uploadCheck(s.op, profileId, QStringLiteral("recording.") + s.config.extension(), 0, requestedEncrypt.toBool())) { reply(refusal, {}); return; }
+        // Its size is unknown before the export (-1): only rules no size changes apply here; the exact file is checked after.
+        if (auto refusal = host_.uploadCheck(s.op, profileId, QStringLiteral("recording.") + s.config.extension(), -1, requestedEncrypt.toBool())) { reply(refusal, {}); return; }
     s.lastExportRequest = params;
     if (requestedEncrypt.isBool()) s.lastExportRequest["encrypt"] = requestedEncrypt;
     s.lastExportRequest["config"] = s.config.toJson();  // a retry exports exactly this output
@@ -1193,7 +1194,8 @@ void RecordingService::exportTo(const QString& command, const QJsonObject& param
         // the limit and the saved destinations that would take it.
         const auto keep = [&](Error refusal) {
             s.keptExport = {{"path", output}, {"revision", double(edit.revision)}, {"config", config.toJson()}, {"bytes", double(file.size())}, {"durationUs", result.value("durationUs")}};
-            refusal.details.insert("export", QJsonObject{{"bytes", double(file.size())}, {"revision", double(edit.revision)}, {"config", config.toJson()}});
+            // With the request's Encrypt choice, which the review judges the refusal by (#2405).
+            refusal.details.insert("export", QJsonObject{{"bytes", double(file.size())}, {"revision", double(edit.revision)}, {"config", config.toJson()}, {"encrypt", requestedEncrypt.toBool()}});
             s.lastExport["status"] = "failed";
             s.lastExport["error"] = refusal.toJson();
             logging::warning(logRecording(), "Upload refused by its destination after export", {{"operationId", s.op.id}, {"error", logging::errorFields(refusal)}, {"bytes", double(file.size())}});

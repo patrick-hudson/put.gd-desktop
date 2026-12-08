@@ -205,7 +205,10 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
   };
   auto upload=entry(upload_);QJsonArray alternatives;
   for(const auto& value:upload_.value("alternatives").toArray()){if(alternatives.size()==20)break;alternatives.append(entry(value.toObject()));}
-  upload["alternatives"]=alternatives;request["upload"]=upload;
+  upload["alternatives"]=alternatives;
+  // #2405: an encrypted upload's page sizes, so the editor checks the page Upload would send.
+  if(const auto forms=destinationrules::formsFromJson(upload_.value("encryptedForms").toObject());forms.known())upload["encryptedForms"]=destinationrules::toJson(forms);
+  request["upload"]=upload;
  }
  request["recentColors"]=QJsonArray::fromStringList(recentColors_.mid(0,Settings::maximumRecentColors));
  request["appearance"]=appearance_=="light"?QStringLiteral("light"):QStringLiteral("dark");

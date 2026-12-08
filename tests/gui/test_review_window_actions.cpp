@@ -2120,6 +2120,78 @@ private slots:
         discard->click(); QVERIFY(bar.confirming()); QCOMPARE(cancelled.size(), 0);
         bar.findChild<QPushButton*>("keepRecording")->click(); QVERIFY(!bar.confirming()); QCOMPARE(cancelled.size(), 0);
     }
+    // #2405: encrypted, what goes out is a page: a refused export is said by the page's size (a 10 MB clip fits a
+    // 12 MB limit, its page doesn't), and the switcher offers only destinations that take the encrypted page; choosing
+    // one turns Upload back on, so the kept export goes there without exporting again.
+    void encryptedRefusedExportOffersADestinationForThePage() {
+        constexpr qint64 mib = 1024 * 1024;
+        auto o = options();
+        o.workingBytes = 10 * mib;
+        o.encrypt = QJsonObject{{"available", true}, {"on", true}};
+        const auto rules = [](qint64 maximum) { return QJsonObject{{"maximumObjectBytes", double(maximum)}}; };
+        o.upload = QJsonObject{{"profileId", "cat"}, {"label", "Small"}, {"fileRules", rules(12 * mib)},
+            {"alternatives", QJsonArray{QJsonObject{{"profileId", "lit"}, {"label", "Roomy"}, {"fileRules", rules(1024 * mib)}, {"summary", "Upload to Roomy · Shared link"}, {"encrypt", true}},
+                                        QJsonObject{{"profileId", "plain"}, {"label", "Plain"}, {"fileRules", rules(1024 * mib)}, {"encrypt", false}}}},
+            {"encryptedForms", QJsonObject{{"inlineFrame", 70000}, {"splitFrame", 69000}, {"inlineLimit", double(64 * mib)}}}};
+        ReviewWindow window(o, config());
+        QSignalSpy uploads(&window, &ReviewWindow::uploadRequested);
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        RecordingEdit edit;
+        edit.revision = 1;
+        window.setEdit(edit);
+        window.reopen(QStringLiteral("refused"), false, QJsonObject{{"bytes", double(10 * mib)}, {"revision", 1}, {"config", config().toJson()}});
+        auto state = window.inspect()["upload"].toObject();
+        QVERIFY(state["blocked"].toBool());
+        QVERIFY2(state["warning"].toString().startsWith("Encrypted, this file uploads as a page of up to "), qPrintable(state["warning"].toString()));
+        QCOMPARE(state["action"].toString(), QString("Upload to Roomy instead"));
+        QVERIFY(state["switcherShown"].toBool());
+        auto* choice = window.findChild<QComboBox*>("uploadDestinationChoice");
+        QVERIFY(choice && choice->isVisible());
+        QStringList offered;
+        for (int i = 0; i < choice->count(); ++i) offered << choice->itemData(i).toString();
+        QCOMPARE(offered, (QStringList{"cat", "lit"}));  // Plain can't encrypt, so it isn't offered
+        QVERIFY(!window.drive({{"action", "destination"}, {"profileId", "lit"}}).code.size());
+        QVERIFY(window.findChild<QPushButton*>("upload")->isEnabled());
+        // Encrypt off, the clip itself fits Small: nothing is said.
+        window.findChild<QPushButton*>("reviewEncrypt")->setChecked(false);
+        QVERIFY(!window.drive({{"action", "destination"}, {"profileId", ""}}).code.size());
+        QVERIFY(window.inspect()["upload"].toObject()["warning"].isNull());
+        // An agent's encrypted upload refused while the toggle is off: the toggle shows the request's choice (and says it
+        // to the resident), so the warning, the other destinations and the next Upload agree.
+        QSignalSpy encrypts(&window, &ReviewWindow::encryptToggled);
+        window.reopen(QStringLiteral("refused"), false, QJsonObject{{"bytes", double(10 * mib)}, {"revision", 1}, {"config", config().toJson()}, {"encrypt", true}});
+        QVERIFY(window.findChild<QPushButton*>("reviewEncrypt")->isChecked());
+        QCOMPARE(encrypts.size(), 1);
+        QVERIFY(encrypts[0][0].toBool());
+        state = window.inspect()["upload"].toObject();
+        QVERIFY2(state["warning"].toString().startsWith("Encrypted, this file uploads as a page of up to "), qPrintable(state["warning"].toString()));
+        QCOMPARE(state["action"].toString(), QString("Upload to Roomy instead"));
+        // Its action uploads there, with Encrypt on.
+        auto* banner = window.findChild<Ui::Banner*>("uploadLimitWarning");
+        QVERIFY(banner && banner->isVisible());
+        banner->actionButton()->click();
+        QCOMPARE(uploads.size(), 1);
+        QCOMPARE(uploads[0][2].toString(), QString("lit"));
+        QVERIFY(window.findChild<QPushButton*>("reviewEncrypt")->isChecked());
+        // Where Encrypt isn't available for the recording's own destination, an agent's encrypted upload to another one
+        // that was refused can't be judged by the window: the resident's message says it, and no unencrypted
+        // alternative is offered.
+        auto unavailable = o;
+        unavailable.encrypt = QJsonObject{{"available", false}, {"on", false}, {"reason", "Small can't encrypt."}};
+        ReviewWindow plain(unavailable, config());
+        QSignalSpy plainUploads(&plain, &ReviewWindow::uploadRequested);
+        plain.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&plain));
+        plain.setEdit(edit);
+        plain.reopen(QStringLiteral("This file is too large for Roomy encrypted. You can upload it to Big instead."), false, QJsonObject{{"bytes", double(10 * mib)}, {"revision", 1}, {"config", config().toJson()}, {"encrypt", true}});
+        QVERIFY(!plain.findChild<QPushButton*>("reviewEncrypt")->isChecked());
+        state = plain.inspect()["upload"].toObject();
+        QVERIFY2(state["warning"].isNull(), qPrintable(state["warning"].toString()));
+        QVERIFY(state["action"].isNull());
+        QVERIFY2(plain.inspect()["status"].toString().contains("too large for Roomy encrypted"), qPrintable(plain.inspect()["status"].toString()));
+        QCOMPARE(plainUploads.size(), 0);
+    }
     // A clip over its destination's limit is said above Upload before anything exports, with
     // its size and the limit; the switcher offers only destinations that would take it, and
     // Upload goes to the one chosen. An estimate warns; an exact size (a refused export) also
