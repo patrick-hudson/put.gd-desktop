@@ -241,26 +241,80 @@ those rules, and every surface that offers an upload asks the same function:
 
 The shared destination check in `FileUploads` (`src/app/FileUploads.h`) builds on it:
 
-- `eligibleDestinations(settings, providers, policy, files, except)` lists, in the Destinations tab's order,
+- `fileProblem(caps, file, label, policy, upTo)` is the check for a file as the upload sends it.
+  Unencrypted, that is the file itself (`ProviderCapabilities::fileProblem`). Encrypted (#2405), it
+  is what encrypting sends in its place: a `.html` page and, over `policy.encryptInlineBytes`
+  (`OperationService`'s inline limit, 64 MB), a `.bin` data file beside it, at their largest sizes
+  (`encrypt::encryptedSize`; the meta record is counted at its largest, 4 KB, so what `EncryptJob`
+  writes is never larger), so an upload a destination is bound to refuse is refused before
+  anything is encrypted. `destinationrules::encryptedProblem` and `encryptedPartProblem`
+  (`src/core/DestinationRules.h`) word the refusal for the file: "Encrypted, this file uploads as
+  a page of up to 79 KB. Backup accepts files up to 50 KB." (by the largest page), "Encrypted, this
+  file uploads as a 73 KB page. …" (by the exact page), "Encrypted, this file uploads as a … page,
+  with its data in a file beside it. …", "Encrypted, this file's data uploads beside its page as a
+  file of up to …", or "Backup doesn't accept .html files, and encrypted, this file uploads as a
+  .html page." (".bin" for the data file), with `details.encrypted`. A type with its own lower
+  limit is named (".html files"). A negative size is unknown (a recording before its export):
+  only the page's type is checked. `upTo` marks a size that is only an upper bound (a folder
+  before it is zipped, `FileRule::checkUpTo`): whether a data file goes beside the page isn't
+  known yet, so the file is refused only when every form it could take would be, and the bound
+  is said as "up to".
+- `eligibleDestinations(settings, providers, policy, files, except, upTo)` lists, in the Destinations tab's order,
   every saved destination but `except` that this upload could use at all (its provider is in this
   build, its settings are valid, it uploads privately when the route does, and it can encrypt and
   passed its encrypted-page check when the upload is encrypted) and that takes every one of the
-  files. With no files it lists every usable one, for the review and the editor to check
-  themselves.
+  files as the upload sends them (`fileProblem` above). An encrypted file over the inline limit
+  also needs a destination whose links serve a page with a data file beside it
+  (`servesSplit`: `encryptSplit` and not `serverNamesObjects`). With no files it lists every
+  usable one, for the review and the editor to check themselves.
 - `fit` gives the first refusal for a destination and those alternatives, and `withAlternatives`
   adds them to the refusal: the message names up to three ("You can upload it to Backup S3 or
   Litterbox instead.") and `details.alternatives` lists up to 10 as `{profileId, label}`.
 - `upload.files` applies `fileProblem` to each file before it accepts the request, and names the
   alternatives with the refusal. They must take every file it checked, the ones its destination
   accepted included. `OperationService::uploadRefusal` is the check for an
-  operation: `ArtifactStore::acquire` asks it, through `FileRule::check`,
-  for every file before any byte is copied and again for the stored file by its upload name
-  (`recording.<extension>` for a recording). The recording review and the editor get each
-  destination's rules (`core/DestinationRules.h` serializes them, at most 64 types of up to 16
-  characters each) through `OperationService::uploadChoices`, warn before Upload and offer a
-  switch ([recording](recording.md#destination-limits-before-upload),
+  operation: `ArtifactStore::acquire` asks it, through `FileRule::check` (`checkUpTo` for a
+  folder's bound), for every file before any byte is copied and again for the stored file by its
+  upload name (`recording.<extension>` for a recording). The recording review and the editor get
+  each destination's rules (`core/DestinationRules.h` serializes them, at most 64 types of up to
+  16 characters each, with `encryptSplit`) and the encrypted page's frames (`encryptedForms`:
+  `inlineFrame`, `splitFrame`, `inlineLimit`) through `OperationService::uploadChoices`, warn
+  before Upload and offer a switch ([recording](recording.md#destination-limits-before-upload),
   [editor](image-editor.md#destination-limits-before-upload)). A switch moves the operation
   before it is admitted (`OperationService::rebindDestination`).
+- What encrypting wrote is checked again by its exact size before it is sent
+  (`OperationService::encryptItems`), which matters for an encryption the first check didn't
+  see, such as a Retry that encrypts for the first time. A refused page and data file are
+  removed only while each still holds what encrypting wrote (its size and SHA-256), and the item
+  fails with the reason and the alternatives.
+
+### Retry and the file rules
+
+New bytes go out only when the destination's rules take them, checked where they go out
+(#2406). A Retry is never stopped from settling an upload that may already have landed.
+
+- **Up front.** `operation.retry` asks `OperationService::retryRefusal` first. When nothing in the
+  operation needs settling (no item or data file is `unknown` or `uploading`, and no share is
+  `unknown`), every
+  item still to send is checked: a plain file under the name its first attempt chose, an
+  already-encrypted item by the exact page and data file encrypting wrote (a data file already
+  uploaded isn't judged again, and one still to send needs `servesSplit`), an item not encrypted
+  yet by the largest page, and a built album page by its file (one not built yet is checked once
+  it is built). A refusal sends nothing and
+  answers "Retry didn't start. <file>: <reason>" with `details.itemId` and the saved destinations
+  that take the files. An album's refusal names no alternative: Edit album chooses where an
+  album goes.
+- **Where bytes go out.** `OperationService::run` checks the object about to be sent before each
+  upload attempt, under the name that attempt sends (the file, or an encrypted item's page; a
+  name chosen again after a collision too). `sendData` checks a split upload's page and data file,
+  and that the destination still serves that form, before any new data bytes. So a first
+  attempt, a Retry and an uncertain outcome reconciled as missing are all covered. A refusal
+  sends nothing. It leaves the item `unknown`, with the reason, when its first copy may be at
+  the destination: a resend to a destination that names its objects (`serverNamesObjects`), or a
+  journaled upload. Otherwise the item fails.
+- **Albums.** A page is checked against the rules after it is built and before it is sent
+  ([albums](share-as-one-page.md#where-it-works)); its History thumbnail is made first. A
+  possible second copy (`page.secondCopy`) is recorded only when a resend actually starts.
 
 A provider still checks the file itself before its request: the Catbox provider refuses a file
 `fileProblem` refuses without starting its helper.

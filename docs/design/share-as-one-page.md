@@ -372,15 +372,22 @@ a draft copy the sweep has removed.
 
 ## Where it works
 
-A page needs a destination whose links open an HTML page in a browser over https. The Test check
+A page needs a destination whose links open an HTML page in a browser over https (or over http
+on this computer, a loopback address). The Test check
 already proves exactly that and runs on every passed **Test upload and link**, whatever the
 Encrypted links mode is. So a page, plain or encrypted, needs a passed check, and there is no new
 setting and no new check. The Encrypted links card speaks of encrypted links and albums: "Test upload and link
-showed this destination opens put.gd's encrypted links and albums in a browser over https.", "Needs
-one passed Test upload and link first. The test checks that this destination opens put.gd's encrypted
-links and albums in a browser over https."
-A passed check can't promise that a larger page uploads, so a provider's refusal of a large page is
-reported as that provider's upload error.
+showed this destination opens put.gd's encrypted links and albums in a browser over https (or over
+http on this computer).", "Needs one passed Test upload and link first. The test checks that this
+destination opens put.gd's encrypted links and albums in a browser over https (or over http on this
+computer)."
+A passed check can't promise that a larger page uploads. The built page meets the destination's
+file rules (its size limit, refused or accepted types) after it is built and before it is sent
+(#2406): one they refuse fails with `destination_object_too_large` or
+`destination_type_unsupported` and nothing is sent, and its Retry is refused up front with
+"Retry didn't start. …", naming no other destination, since Edit album chooses where an album goes
+([Retry and the file rules](storage-providers.md#retry-and-the-file-rules)). A provider's own
+refusal of a large page is reported as that provider's upload error.
 
 Providers have one capability, `pageUnavailable`: one sentence saying why that destination type can
 never show a page, empty when it can. `capabilities` reports it per provider as `pages` and
@@ -424,6 +431,7 @@ draft is never lost on any of these paths. The failure codes and their messages 
 | **Share refused at admission** | The composer stays open with everything in it and the refusal in its status area (`code · message`, or the plain sentence for `cleanup_busy`) | Fix it, then select Share again |
 | **Sensitive text check**, when the setting is on | Every PNG and JPEG item is checked, uploaded before or not: a page is a new disclosure. Each item is first copied privately and compared with the size and SHA-256 the page recorded; only that verified copy is checked and covered (a mismatch is `page_item_changed`). The panel's page mode is titled "Sensitive text found — put.gd", names "Item 2 of 5: NAME", and offers **Redact and continue**, **Continue without redacting** (or **Continue with automatic redactions only**) and **Cancel**, never **Open in editor**. Its note: "Your choice applies to this item. Cancel shares nothing. Your unfinished album stays." ("…The album stays on its History row behind Edit album." when it won't come back to the composer) | **Cancel**, or a check that fails, ends the page `cancelled` or `failed` before anything is built. A page shared from the composer comes back into an empty draft, and the composer reopens raised with "Nothing was shared."; if the draft has items or typed text by then, the draft stays on the page's History row behind **Edit album**, and the note says so. [Returned drafts](#returned-drafts) never point at a swept copy. A `page.share` with `items` (`putgd-cli page share`, MCP `share_page` with items) never touches the composer's draft |
 | **Building**: an item changed or vanished after Share, covering pushed it past 64 MB, the helper failed | The page fails before anything is sent, named by position: "Item 3 (clip.webm) changed after you selected Share, so the upload didn't start. Select Edit album to fix it." History labels it **Album not shared** | The row's recovery button is **Edit album**. **Retry upload** stays in the menu and, when the page's sensitive text check finished, builds it again from the same sources (otherwise it answers `page_not_checked`) |
+| **Refused by the destination's file rules**: the built page is over the destination's size limit, or it doesn't take `.html` files | The page fails with `destination_object_too_large` or `destination_type_unsupported` before anything is sent, naming no other destination | **Edit album** to choose another destination. **Retry upload** answers "Retry didn't start." with the item and the reason, without sending anything, while the destination still refuses the page, and sends the same built page once it takes it |
 | **Uploading** | An ordinary failed upload of one item | **Retry upload** sends the same page bytes; the link is the destination's, so an expiring link or a custom uploader's server-chosen address can differ, and a custom uploader's unknown first attempt may have left a second copy. Once cleanup retired the built page, Retry fails with `page_cleaned_up` and the recovery is **Edit album**; that says nothing about the destination, where an earlier attempt's page may still be |
 | **Unknown**: put.gd quit or the reply was lost mid-upload | An ordinary unknown upload | As that destination's row says |
 

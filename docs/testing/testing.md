@@ -432,6 +432,24 @@ surface asks them:
   keeps Upload off, the switcher offers only destinations that take the clip).
 - `gui_editor_window` (`tests/gui/test_editor_window.cpp`):
   `overLimitImageOffersADestinationThatTakesIt`.
+- `encrypted_uploads_integration` (`tests/integration/test_encrypted_uploads.cpp`), encrypted
+  uploads judged by their page and data file (#2405): `encryptedPageOverTheLimitIsRefusedBeforeEncrypting`,
+  `encryptedDataFileOverTheLimitIsRefusedBeforeEncrypting`, `encryptedPageOfARefusedTypeIsRefusedBeforeEncrypting`,
+  `encryptedUploadAtTheBoundGoesOut`, `alternativesForASplitUploadMustServeIt` and
+  `imageOnlyHostTakesTheImageNotItsPage`; and Retry (#2406): `retryChecksTheDestinationsFileRulesFirst`,
+  `retryThatWouldEncryptIsCheckedFirst`, `retryChecksAnEncryptedPageByItsSize`,
+  `retryOfAnUnknownOutcomeReconcilesAndSendsNothingRefused`,
+  `refusedResendOfAnUnknownServerNamedUploadStaysUnknown` and
+  `retryOfASplitUploadReconcilesItsDataFileFirst`.
+- `file_uploads`: `encryptedChecksFollowWhatIsKnownAboutTheSize` (unknown sizes and a folder's
+  upper bound). `editor_job_integration` (`tests/integration/test_editor_job.cpp`):
+  `encryptedEditIsCheckedByItsPage`, `uploadInsteadFollowsTheEncryptToggle` and
+  `encryptToggleSaysARefusalAgain`.
+- `pages_integration` (`tests/integration/test_pages.cpp`): `albumPageMeetsTheDestinationsRules`
+  (a built album page over the limit isn't sent, and its Retry is refused naming no alternative).
+- `sensitive_check_integration` (`tests/integration/test_sensitive_check.cpp`), the editor that
+  **Open in editor** opens (#2407): `openInEditorOffersOtherDestinations`,
+  `openInEditorChoiceForAFileManagerUpload` and `openInEditorChecksAnEncryptedPage`.
 - `native_tray_integration` (`tests/integration/test_native_tray.cpp`): **Make an album** and
   **Album from images…** turned off when no destination can show an album, and on for an
   unfinished album.

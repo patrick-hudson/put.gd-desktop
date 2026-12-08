@@ -156,8 +156,10 @@ A destination's own file rules (a size limit, refused or accepted types, a lower
 types) are checked by one shared rule, `ProviderCapabilities::fileProblem`, before anything is
 copied or sent: by `uploadFiles` for each file, by the artifact store for every file of an
 upload route and again for the stored file by its upload name, and by the recording review and
-the editor before Upload. A refusal names the other saved destinations that would take the file
-(`FileUploads::eligibleDestinations`), and the review and the editor can move a capture that
+the editor before Upload, and on every Retry before any new bytes go out. An encrypted upload is
+checked by what it sends, its page and any data file beside it (`FileUploads::fileProblem`),
+before it is encrypted and again by exact size after. A refusal names the other saved destinations that would take the file
+(`FileUploads::eligibleDestinations`; an album's names none), and the review and the editor can move a capture that
 isn't admitted yet to one of them
 ([storage providers](storage-providers.md#per-file-rules)).
 

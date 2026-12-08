@@ -435,6 +435,12 @@ Nothing asked to be encrypted is ever uploaded unencrypted:
   and a file over a size limit (`encrypt_too_large`, `encrypt_split_unavailable`)
   fail each item before it is sent. The resident's failure notice says why, and
   History keeps the upload.
+- The destination's own file rules judge what each file uploads as: its
+  encrypted `.html` page and, over 64 MB, the `.bin` data file beside it, at
+  their largest sizes, so a file they refuse is refused before anything is
+  accepted, with the destinations that take it encrypted (#2405). A folder is
+  judged by its zip's upper bound and refused only when every form it could
+  take would be ([per-file rules](storage-providers.md#per-file-rules)).
 - A build from before the encrypted entry has no `--encrypt` option, so an old
   client refuses that command line with a usage error and uploads nothing. Before
   it sends an encrypted upload, the client reads `capabilities`; only a resident
