@@ -219,20 +219,34 @@ private slots:
         // The sign-in profile is the destination's own, and Sign out removes it.
         QJsonObject out; Error e;
         QVERIFY(QDir(dir_.filePath("data/putgd/imgur/imgur-fixture/chromium")).exists());
-        // A sign-in left by a Snap browser since uninstalled goes too; another destination's stays, and a
-        // folder reached through a link is never followed.
+        // A sign-in left by a Snap browser since uninstalled goes too; another destination's stays.
         const auto make = [&](const QString& path) { QDir().mkpath(dir_.filePath(path)); QFile f(dir_.filePath(path + "/cookies.sqlite")); f.open(QIODevice::WriteOnly); };
+        const auto signOut = [&] { out = {}; e = {}; provider_.signOut(d, [&](QJsonObject r, Error err) { out = r; e = err; }); };
         make("home/snap/firefox/common/putgd/imgur/imgur-fixture");
         make("home/snap/firefox/common/putgd/imgur/other-destination");
+        // A sign-in folder reached through a link is never followed, and sign-out says it stayed.
         make("elsewhere/kept");
         QDir().mkpath(dir_.filePath("home/snap/linked/common/putgd/imgur"));
-        QVERIFY(QFile::link(dir_.filePath("elsewhere/kept"), dir_.filePath("home/snap/linked/common/putgd/imgur/imgur-fixture")));
-        provider_.signOut(d, [&](QJsonObject r, Error err) { out = r; e = err; });
-        QVERIFY(!e);QVERIFY(out["profileRemoved"].toBool());
-        QVERIFY(!QDir(dir_.filePath("data/putgd/imgur/imgur-fixture/chromium")).exists());
+        const auto link = dir_.filePath("home/snap/linked/common/putgd/imgur/imgur-fixture");
+        QVERIFY(QFile::link(dir_.filePath("elsewhere/kept"), link));
+        signOut();
+        QCOMPARE(e.code, QString("imgur_browser_profile_denied"));
+        QVERIFY(!out.contains("signedIn"));
+        QVERIFY(QFile::exists(dir_.filePath("elsewhere/kept/cookies.sqlite")));
+        QVERIFY(QFile::remove(link));
+        // One that can't be deleted is said too, never "signed out".
+        make("home/snap/firefox/common/putgd/imgur/imgur-fixture/locked");
+        const auto locked = dir_.filePath("home/snap/firefox/common/putgd/imgur/imgur-fixture/locked");
+        QVERIFY(QFile::setPermissions(locked, QFile::ReadOwner | QFile::ExeOwner));
+        signOut();
+        QCOMPARE(e.code, QString("imgur_browser_profile_denied"));
+        QVERIFY(!out.contains("signedIn"));
+        QVERIFY(QFile::setPermissions(locked, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        signOut();
+        QVERIFY2(!e, qPrintable(e.message));
+        QCOMPARE(out["signedIn"].toBool(true), false);
         QVERIFY(!QDir(dir_.filePath("home/snap/firefox/common/putgd/imgur/imgur-fixture")).exists());
         QVERIFY(QFile::exists(dir_.filePath("home/snap/firefox/common/putgd/imgur/other-destination/cookies.sqlite")));
-        QVERIFY(QFile::exists(dir_.filePath("elsewhere/kept/cookies.sqlite")));
     }
 };
 QTEST_GUILESS_MAIN(ImgurIntegration)

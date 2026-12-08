@@ -514,24 +514,26 @@ QString signInProfile(const Browser& browser, const QString& profileId, const QP
 }
 namespace {
 // A sign-in folder put.gd made: <root>/putgd/imgur/<profileId>, each of the three a real folder. A link
-// there could point at files that aren't put.gd's, so such a folder is never one to delete.
-QString ownSignInFolder(const QString& root, const QString& profileId) {
+// there could point at files that aren't put.gd's, so such a folder is never deleted: it is listed in
+// `linked` instead, so sign-out can say the sign-in stayed.
+void collectSignInFolder(const QString& root, const QString& profileId, QStringList& found, QStringList* linked) {
     QString path = root;
     for (const auto& part : {QStringLiteral("putgd"), QStringLiteral("imgur"), profileId}) {
         path += "/" + part;
         const QFileInfo info(path);
-        if (info.isSymLink() || !info.isDir()) return {};
+        if (info.isSymLink()) { if (linked && QFileInfo(info.canonicalFilePath()).isDir()) linked->append(path); return; }
+        if (!info.isDir()) return;
     }
-    return path;
+    found.append(path);
 }
 }
-QStringList signInProfiles(const QString& profileId, const QProcessEnvironment& env) {
+QStringList signInProfiles(const QString& profileId, const QProcessEnvironment& env, QStringList* linked) {
     QStringList found;
     if (signInProfile(Browser{}, profileId, env).isEmpty()) return found;  // not a safe id
-    if (const auto own = ownSignInFolder(dataHome(env), profileId); !own.isEmpty()) found.append(own);
+    collectSignInFolder(dataHome(env), profileId, found, linked);
     const QDir snaps(homeOf(env) + "/snap");
     for (const auto& snap : snaps.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
-        if (const auto profile = ownSignInFolder(snaps.filePath(snap) + "/common", profileId); !profile.isEmpty()) found.append(profile);
+        collectSignInFolder(snaps.filePath(snap) + "/common", profileId, found, linked);
     return found;
 }
 QString runFolder(const Browser& browser, const QProcessEnvironment& env) {

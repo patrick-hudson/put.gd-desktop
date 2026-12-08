@@ -41,7 +41,9 @@ Browser choose(const QJsonObject& settings, const QProcessEnvironment&, Error&);
 QString signInProfile(const Browser&, const QString& profileId, const QProcessEnvironment&);
 // Every existing folder that can hold a destination's sign-in: put.gd's own for each browser kind, and each
 // Snap's under ~/snap; never one reached through a link. Sign-out deletes them all.
-QStringList signInProfiles(const QString& profileId, const QProcessEnvironment&);
+// A folder reached through a link (a profile someone moved to another disk) is never deleted; it is listed
+// in `linked`, when given.
+QStringList signInProfiles(const QString& profileId, const QProcessEnvironment&, QStringList* linked = nullptr);
 // A new private folder for one run (a throwaway profile, a copy of the image for a Snap); empty on failure.
 QString runFolder(const Browser&, const QProcessEnvironment&);
 
