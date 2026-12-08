@@ -499,3 +499,34 @@ storage.sftp_worker_main.test_delete_unconfirmed	Glued sentence written whole as
 storage.sftp_worker_main.test_file_left	Glued sentence written whole as one entry; its English reads as before.
 storage.r2_settings.settings_unknown_field	Glued sentence written whole as one entry; its English reads as before.
 storage.r2_settings.settings_missing_field	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.denied_multipart	Written with MiB or TiB and turned into MB or TB by ByteSize::labels at run time; the catalog holds the text shown, so the English is unchanged.
+storage.s3_driver.unsupported_name_head	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.unsupported_object_head	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.unsupported_current_head	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.unsupported_upload_put	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.unsupported_upload_complete	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.unsupported_upload_create	Written with MiB or TiB and turned into MB or TB by ByteSize::labels at run time; the catalog holds the text shown, so the English is unchanged.
+storage.s3_driver.unsupported_upload_part	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.unsupported_upload_list_parts	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.unsupported_upload_abort	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.unsupported_delete_versioning	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.unsupported_delete_marker	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.unsupported_delete_version	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.unsupported_delete_object	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.unsupported_delete_version_list	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.rejected_file_size	Written with MiB or TiB and turned into MB or TB by ByteSize::labels at run time; the catalog holds the text shown, so the English is unchanged.
+storage.s3_driver.rejected_parts	Written with MiB or TiB and turned into MB or TB by ByteSize::labels at run time; the catalog holds the text shown, so the English is unchanged.
+storage.s3_driver.name_characters_hint	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.request_not_built	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.multipart_cleanup_failed	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.never_received	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.upload_unconfirmed	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.version_unchecked	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.marker_version_unsaved	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.test_list_parts_denied	Written with MiB or TiB and turned into MB or TB by ByteSize::labels at run time; the catalog holds the text shown, so the English is unchanged.
+storage.s3_driver.test_abort_denied	Written with MiB or TiB and turned into MB or TB by ByteSize::labels at run time; the catalog holds the text shown, so the English is unchanged.
+storage.s3_driver.test_create_denied	Written with MiB or TiB and turned into MB or TB by ByteSize::labels at run time; the catalog holds the text shown, so the English is unchanged.
+storage.s3_driver.test_multipart_cleanup_failed	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.test_delete_unconfirmed	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.cleanup_also_failed	Glued sentence written whole as one entry; its English reads as before.
+storage.s3_driver.test_cleanup_unconfirmed	Glued sentence written whole as one entry; its English reads as before.

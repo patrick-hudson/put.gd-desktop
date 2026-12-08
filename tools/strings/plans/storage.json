@@ -10108,66 +10108,6 @@
    "count": 2
   },
   {
-   "id": "storage.s3_driver.folder_in_bucket_cant_contain",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 70,
-   "text": "Folder in bucket can't contain \".\" or \"..\" segments because S3 would store the file under a different key than put.gd records. Remove them in Destinations.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Folder in bucket can't contain \".\" or \"..\" segments because S3 would store the file under a different key than put.gd records. Remove them in Destinations.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.the_saved_object_key_contains",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 73,
-   "text": "The saved object key contains a \".\" or \"..\" segment that S3 requests can't address reliably, so put.gd left the object alone. Check the bucket with another tool.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved object key contains a \".\" or \"..\" segment that S3 requests can't address reliably, so put.gd left the object alone. Check the bucket with another tool.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3.cancelled_requests_already_sent_to",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 76,
-   "text": "Cancelled. Requests already sent to S3 may still have taken effect.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Cancelled. Requests already sent to S3 may still have taken effect.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.credentials_destination_are_locked_missing_2",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 78,
-   "text": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them and select Save to keychain or Use for this session.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them and select Save to keychain or Use for this session.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_denied_the_upload_check",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 82,
-   "text": "S3 denied the upload. Check s3:PutObject in IAM and the bucket policy. Request public read also needs s3:PutObjectAcl and bucket settings that permit public ACLs.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 denied the upload. Check s3:PutObject in IAM and the bucket policy. Request public read also needs s3:PutObjectAcl and bucket settings that permit public ACLs.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
    "id": "storage.s3_driver.s3_denied_the_multipart_upload",
    "file": "src/storage/s3/S3Driver.cpp",
    "line": 85,
@@ -10177,91 +10117,8 @@
    "english": "S3 denied the multipart upload used for files over 64 MiB. Check s3:PutObject in IAM and the bucket policy (it covers every part). Request public read also needs s3:PutObjectAcl and bucket settings that permit public ACLs.",
    "params": [],
    "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_denied_removing_an_incomplete",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 86,
-   "text": "S3 denied removing an incomplete multipart upload, so its uploaded parts keep using storage. Check s3:AbortMultipartUpload in IAM and the bucket policy, or add a bucket lifecycle rule that aborts incomplete multipart uploads.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 denied removing an incomplete multipart upload, so its uploaded parts keep using storage. Check s3:AbortMultipartUpload in IAM and the bucket policy, or add a bucket lifecycle rule that aborts incomplete multipart uploads.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_denied_listing_the_parts",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 87,
-   "text": "S3 denied listing the parts of an interrupted multipart upload, so put.gd sends every part again. Check s3:ListMultipartUploadParts in IAM and the bucket policy.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 denied listing the parts of an interrupted multipart upload, so put.gd sends every part again. Check s3:ListMultipartUploadParts in IAM and the bucket policy.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_denied_the_bucket_versioning",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 88,
-   "text": "S3 denied the bucket versioning check required for safe cleanup. Check s3:GetBucketVersioning in IAM and the bucket policy.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 denied the bucket versioning check required for safe cleanup. Check s3:GetBucketVersioning in IAM and the bucket policy.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_denied_deletion_of_the",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 89,
-   "text": "S3 denied deletion of the recorded object version. Check s3:DeleteObjectVersion in IAM and the bucket policy, plus Object Lock, retention and MFA restrictions.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 denied deletion of the recorded object version. Check s3:DeleteObjectVersion in IAM and the bucket policy, plus Object Lock, retention and MFA restrictions.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_denied_listing_files_versions",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 90,
-   "text": "S3 denied listing this file's versions, so put.gd can't tell whether its kept version was removed. Check s3:ListBucketVersions in IAM and the bucket policy.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 denied listing this file's versions, so put.gd can't tell whether its kept version was removed. Check s3:ListBucketVersions in IAM and the bucket policy.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_denied_object_cleanup_check",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 92,
-   "text": "S3 denied object cleanup. Check s3:DeleteObject in IAM and the bucket policy, and s3:DeleteObjectVersion when targeting a recorded version (including the null version). Also check Object Lock, retention and MFA restrictions.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 denied object cleanup. Check s3:DeleteObject in IAM and the bucket policy, and s3:DeleteObjectVersion when targeting a recorded version (including the null version). Also check Object Lock, retention and MFA restrictions.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_denied_the_object_check",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 96,
-   "text": "S3 denied the object check. Check your access keys and s3:GetObject in IAM and the bucket policy, plus s3:GetObjectVersion for versioned checks. A missing object can also return 403 without s3:ListBucket, and S3 didn't report the exact cause.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 denied the object check. Check your access keys and s3:GetObject in IAM and the bucket policy, plus s3:GetObjectVersion for versioned checks. A missing object can also return 403 without s3:ListBucket, and S3 didn't report the exact cause.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.the_check_an_existing_file",
@@ -10273,7 +10130,8 @@
    "english": "the check for an existing file of this name (HEAD)",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.the_check_of_the_recorded",
@@ -10285,7 +10143,8 @@
    "english": "the check of the recorded object (HEAD, naming its version when one was recorded)",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.the_check_of_the_current",
@@ -10297,7 +10156,8 @@
    "english": "the check of the current object (HEAD)",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.uploading_a_file_in_one",
@@ -10309,7 +10169,8 @@
    "english": "uploading a file in one request (PutObject)",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.completing_a_multipart_upload_completemultipartupload",
@@ -10321,7 +10182,8 @@
    "english": "completing a multipart upload (CompleteMultipartUpload)",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.starting_the_multipart_upload_that",
@@ -10333,7 +10195,8 @@
    "english": "starting the multipart upload that files over 64 MiB use (CreateMultipartUpload)",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.uploading_a_part_of_a",
@@ -10345,7 +10208,8 @@
    "english": "uploading a part of a multipart upload (UploadPart)",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.listing_the_parts_of_an",
@@ -10357,7 +10221,8 @@
    "english": "listing the parts of an interrupted multipart upload (ListParts)",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.removing_an_incomplete_multipart_upload",
@@ -10369,7 +10234,8 @@
    "english": "removing an incomplete multipart upload (AbortMultipartUpload)",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.the_bucket_versioning_check_getbucketversioning",
@@ -10381,7 +10247,8 @@
    "english": "the bucket versioning check (GetBucketVersioning) that safe cleanup needs",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.hiding_the_object_behind_a",
@@ -10393,7 +10260,8 @@
    "english": "hiding the object behind a delete marker (DeleteObject)",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.deleting_the_recorded_object_version",
@@ -10405,7 +10273,8 @@
    "english": "deleting the recorded object version (DeleteObject with a version ID)",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.deleting_the_object_deleteobject",
@@ -10417,7 +10286,8 @@
    "english": "deleting the object (DeleteObject)",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.listing_the_files_versions_listobjectversions",
@@ -10429,7 +10299,8 @@
    "english": "listing the file's versions (ListObjectVersions)",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.which_put_gd_needs_here",
@@ -10443,7 +10314,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -10458,115 +10329,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_doesnt_recognize_the_access",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 125,
-   "text": "S3 doesn't recognize the Access key ID. Check that it's right, active, and belongs to this storage service, then select Save to keychain or Use for this session.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 doesn't recognize the Access key ID. Check that it's right, active, and belongs to this storage service, then select Save to keychain or Use for this session.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_couldnt_verify_the_request",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 126,
-   "text": "S3 couldn't verify the request signature. Check that Secret access key matches Access key ID, then check Region, Endpoint, and your system clock.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 couldn't verify the request signature. Check that Secret access key matches Access key ID, then check Region, Endpoint, and your system clock.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.the_temporary_session_token_is",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 127,
-   "text": "The temporary Session token is expired or invalid. Renew your credentials, enter Access key ID, Secret access key, and Session token together, then select Save to keychain or Use for this session.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The temporary Session token is expired or invalid. Renew your credentials, enter Access key ID, Secret access key, and Session token together, then select Save to keychain or Use for this session.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_rejected_the_request_time",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 128,
-   "text": "S3 rejected the request time. Synchronize the system clock and try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 rejected the request time. Synchronize the system clock and try again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_couldnt_find_the_bucket",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 129,
-   "text": "S3 couldn't find the bucket. Check Bucket, Region, and Endpoint, and make sure the bucket exists.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 couldn't find the bucket. Check Bucket, Region, and Endpoint, and make sure the bucket exists.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_rejected_the_bucket_name",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 130,
-   "text": "S3 rejected the bucket name. Enter only the existing bucket name, without a URL or folder path.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 rejected the bucket name. Enter only the existing bucket name, without a URL or folder path.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_rejected_region_endpoint_check",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 131,
-   "text": "S3 rejected Region or Endpoint. Check that both match the bucket's location.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 rejected Region or Endpoint. Check that both match the bucket's location.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.bucket_doesnt_accept_acls_change",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 132,
-   "text": "This bucket doesn't accept ACLs. Change Upload access request to Use bucket policy, and make sure the bucket policy allows public reads if you use public links.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This bucket doesn't accept ACLs. Change Upload access request to Use bucket policy, and make sure the bucket policy allows public reads if you use public links.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_no_longer_has_multipart",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 133,
-   "text": "S3 no longer has this multipart upload (it was completed, aborted, or expired by a lifecycle rule). Select Retry upload to send the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 no longer has this multipart upload (it was completed, aborted, or expired by a lifecycle rule). Select Retry upload to send the file again.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -10579,7 +10342,8 @@
    "english": "The storage service rejected the file size. Check its object and part size limits (Amazon S3 accepts objects up to 5 TiB).",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.the_storage_service_rejected_the_2",
@@ -10591,134 +10355,8 @@
    "english": "The storage service rejected the uploaded parts. It may not support S3 multipart uploads with parts of 5 MiB or larger. Check its multipart limits.",
    "params": [],
    "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.the_storage_service_received_different",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 136,
-   "text": "The storage service received different bytes than put.gd sent. Select Retry upload. If it keeps happening, check proxies or network equipment that alter request bodies.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The storage service received different bytes than put.gd sent. Select Retry upload. If it keeps happening, check proxies or network equipment that alter request bodies.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.couldnt_resolve_the_s3_endpoint",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 139,
-   "text": "Couldn't resolve the S3 Endpoint hostname. Check Endpoint, DNS, and your network connection.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't resolve the S3 Endpoint hostname. Check Endpoint, DNS, and your network connection.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.couldnt_connect_to_the_s3",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 140,
-   "text": "Couldn't connect to the S3 Endpoint. Check Endpoint, your network, proxy, and firewall.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't connect to the S3 Endpoint. Check Endpoint, your network, proxy, and firewall.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.the_upload_stalled_couldnt_connect",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 143,
-   "text": "The upload stalled or couldn't connect in time. Check the network and endpoint, or lower Minimum transfer speed, lengthen Low-speed window or raise Connect timeout in Advanced connection settings.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The upload stalled or couldn't connect in time. Check the network and endpoint, or lower Minimum transfer speed, lengthen Low-speed window or raise Connect timeout in Advanced connection settings.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.the_s3_request_timed_out",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 144,
-   "text": "The S3 request timed out. Check your network and Endpoint, or raise Connect timeout or Request timeout in Advanced connection settings.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The S3 request timed out. Check your network and Endpoint, or raise Connect timeout or Request timeout in Advanced connection settings.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.the_secure_connection_to_s3",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 145,
-   "text": "The secure connection to S3 failed. Check the endpoint, system clock and trusted certificates, including any proxy certificate.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The secure connection to S3 failed. Check the endpoint, system clock and trusted certificates, including any proxy certificate.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_is_limiting_requests_wait",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 146,
-   "text": "S3 is limiting requests. Wait before retrying and reduce concurrent uploads if this continues.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 is limiting requests. Wait before retrying and reduce concurrent uploads if this continues.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_returned_a_server_error",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 147,
-   "text": "S3 returned a server error. Try again later. Any unconfirmed upload or deletion stays in History.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 returned a server error. Try again later. Any unconfirmed upload or deletion stays in History.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.couldnt_reach_s3_reliably_check",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 148,
-   "text": "Couldn't reach S3 reliably. Check Endpoint, your network, proxy, and TLS settings. Any unconfirmed upload or deletion stays in History.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't reach S3 reliably. Check Endpoint, your network, proxy, and TLS settings. Any unconfirmed upload or deletion stays in History.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_rejected_the_request_http",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 149,
-   "text": "S3 rejected the request (HTTP %1). Check Bucket, Region, Endpoint, and access permissions.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 rejected the request (HTTP %{status}). Check Bucket, Region, Endpoint, and access permissions.",
-   "params": [
-    {
-     "name": "status",
-     "type": "int",
-     "expr": "status",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.some_s3_compatible_services_such",
@@ -10732,19 +10370,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.invalid_region_endpoint",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 209,
-   "text": "invalid Region or Endpoint",
-   "occurrence": 1,
-   "category": "message",
-   "english": "invalid Region or Endpoint",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -10757,7 +10383,7 @@
    "english": "invalid region",
    "params": [],
    "flags": [],
-   "refuse": "compared or searched with contains()",
+   "refuse": "literal: matches the AWS SDK error text",
    "count": 1
   },
   {
@@ -10770,7 +10396,7 @@
    "english": "region must be set",
    "params": [],
    "flags": [],
-   "refuse": "compared or searched with contains()",
+   "refuse": "literal: matches the AWS SDK error text",
    "count": 1
   },
   {
@@ -10783,31 +10409,7 @@
    "english": "region was not a valid",
    "params": [],
    "flags": [],
-   "refuse": "compared or searched with contains()",
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.region_isnt_a_valid_region",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 212,
-   "text": "Region isn't a valid region code",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Region isn't a valid region code",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.endpoint_isnt_a_valid_s3",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 214,
-   "text": "Endpoint isn't a valid S3 address",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Endpoint isn't a valid S3 address",
-   "params": [],
-   "flags": [],
+   "refuse": "literal: matches the AWS SDK error text",
    "count": 1
   },
   {
@@ -10822,7 +10424,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -10837,7 +10439,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -10850,43 +10452,7 @@
    "english": "legal hold",
    "params": [],
    "flags": [],
-   "refuse": "compared or searched with contains()",
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_blocked_deletion_because_of",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 240,
-   "text": "S3 blocked deletion because of Object Lock, retention, or a legal hold. Review the object's protection settings with the bucket administrator. put.gd doesn't bypass them.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 blocked deletion because of Object Lock, retention, or a legal hold. Review the object's protection settings with the bucket administrator. put.gd doesn't bypass them.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_mfa_to_object_it",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 241,
-   "text": "S3 requires MFA to delete this object. Delete it using your bucket administrator's MFA workflow, since put.gd doesn't bypass MFA.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 requires MFA to delete this object. Delete it using your bucket administrator's MFA workflow, since put.gd doesn't bypass MFA.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.the_s3_object_changed_during",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 242,
-   "text": "The S3 object changed during the request, so put.gd stopped without overwriting or deleting it. Check its state in the bucket before retrying.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The S3 object changed during the request, so put.gd stopped without overwriting or deleting it. Check its state in the bucket before retrying.",
-   "params": [],
-   "flags": [],
+   "refuse": "literal: matches the AWS SDK error text",
    "count": 1
   },
   {
@@ -10901,55 +10467,7 @@
    "flags": [
     "latin1 wrapper"
    ],
-   "refuse": "compared or searched with contains()",
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.the_bucket_didnt_answer_the",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 521,
-   "text": "The bucket didn't answer for the version put.gd asked about.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The bucket didn't answer for the version put.gd asked about.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.the_bucket_listed_no_versions",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 566,
-   "text": "The bucket listed no versions of this file, yet something is still at its name.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The bucket listed no versions of this file, yet something is still at its name.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.file_has_too_many_versions",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 568,
-   "text": "This file has too many versions in the bucket for put.gd to check them all.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This file has too many versions in the bucket for put.gd to check them all.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.the_multipart_upload_plan_doesnt",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 745,
-   "text": "The multipart upload plan doesn't meet S3's part size or count limits. No new upload started.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The multipart upload plan doesn't meet S3's part size or count limits. No new upload started.",
-   "params": [],
-   "flags": [],
+   "refuse": "literal: matches the AWS SDK error text",
    "count": 1
   },
   {
@@ -10964,7 +10482,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -10979,248 +10497,8 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
-  },
-  {
-   "id": "storage.s3_driver.another_object_now_exists_at",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 793,
-   "text": "Another object now exists at this file's key.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Another object now exists at this file's key.",
-   "params": [],
-   "flags": [],
-   "count": 5
-  },
-  {
-   "id": "storage.s3_driver.build_of_put_gd_cant",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 804,
-   "text": "This build of put.gd can't read the saved multipart upload progress, so it didn't resume the upload.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This build of put.gd can't read the saved multipart upload progress, so it didn't resume the upload.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.couldnt_clean_up_an_unfinished",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 816,
-   "text": "Couldn't clean up an unfinished multipart upload for this file, so no new upload started. Select Retry upload, or grant s3:AbortMultipartUpload.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't clean up an unfinished multipart upload for this file, so no new upload started. Select Retry upload, or grant s3:AbortMultipartUpload.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.another_object_now_exists_at",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 830,
-   "text": "Another object now exists at this file's key.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Another object now exists at this file's key.",
-   "params": [],
-   "flags": [],
-   "count": 5
-  },
-  {
-   "id": "storage.s3_driver.another_object_now_exists_at",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 855,
-   "text": "Another object now exists at this file's key.",
-   "occurrence": 3,
-   "category": "message",
-   "english": "Another object now exists at this file's key.",
-   "params": [],
-   "flags": [],
-   "count": 5
-  },
-  {
-   "id": "storage.s3_driver.s3_started_a_multipart_upload",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 904,
-   "text": "S3 started a multipart upload without returning an upload ID. Select Retry upload to try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 started a multipart upload without returning an upload ID. Select Retry upload to try again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.couldnt_read_the_temporary_upload",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 939,
-   "text": "Couldn't read the temporary upload file. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't read the temporary upload file. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.common.couldnt_read_the_temporary_upload",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 948,
-   "text": "Couldn't read the temporary upload file. Capture or select the file again.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Couldn't read the temporary upload file. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.s3_driver.a_multipart_upload_part_failed",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1027,
-   "text": "A multipart upload part failed without a server reply. Select Retry upload to try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "A multipart upload part failed without a server reply. Select Retry upload to try again.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.s3_driver.couldnt_start_uploading_parts_file",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1055,
-   "text": "Couldn't start uploading parts for this file. Select Retry upload to try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't start uploading parts for this file. Select Retry upload to try again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.a_multipart_upload_part_failed",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1070,
-   "text": "A multipart upload part failed without a server reply. Select Retry upload to try again.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "A multipart upload part failed without a server reply. Select Retry upload to try again.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.s3_driver.another_object_now_exists_at",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1119,
-   "text": "Another object now exists at this file's key.",
-   "occurrence": 4,
-   "category": "message",
-   "english": "Another object now exists at this file's key.",
-   "params": [],
-   "flags": [],
-   "count": 5
-  },
-  {
-   "id": "storage.s3_driver.s3_stored_the_file_but",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1145,
-   "text": "S3 stored the file, but a part checksum didn't match what put.gd sent. Verify the object on S3 before using it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 stored the file, but a part checksum didn't match what put.gd sent. Verify the object on S3 before using it.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_started_the_test_multipart",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1181,
-   "text": "S3 started the test multipart upload without returning an upload ID, so an unfinished upload may remain. Check the bucket for incomplete multipart uploads.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 started the test multipart upload without returning an upload ID, so an unfinished upload may remain. Check the bucket for incomplete multipart uploads.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3.the_object_key_exceeds_s3s",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1295,
-   "text": "The object key exceeds S3's 1 KB limit or contains a null character. Use a shorter file name or Folder in bucket.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The object key exceeds S3's 1 KB limit or contains a null character. Use a shorter file name or Folder in bucket.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3.persist_an_exact_object_key",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1410,
-   "text": "Persist an exact object key and write precondition before upload",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Persist an exact object key and write precondition before upload",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.the_temporary_file_upload_is",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1420,
-   "text": "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.common.the_temporary_file_changed_before",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1425,
-   "text": "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.another_object_now_exists_at",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1463,
-   "text": "Another object now exists at this file's key.",
-   "occurrence": 5,
-   "category": "message",
-   "english": "Another object now exists at this file's key.",
-   "params": [],
-   "flags": [],
-   "count": 5
-  },
-  {
-   "id": "storage.common.the_temporary_file_upload_is",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1484,
-   "text": "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 2
   },
   {
    "id": "storage.s3_driver.s3_never_received_the_whole",
@@ -11234,7 +10512,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11250,91 +10528,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.build_of_put_gd_cant_2",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1596,
-   "text": "This build of put.gd can't read the saved deletion progress, so it didn't resume the deletion.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This build of put.gd can't read the saved deletion progress, so it didn't resume the deletion.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.build_of_put_gd_doesnt",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1614,
-   "text": "This build of put.gd doesn't support safe S3 deletion. Reinstall an official build of put.gd.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This build of put.gd doesn't support safe S3 deletion. Reinstall an official build of put.gd.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.s3_driver.uploads_record_is_missing_the",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1634,
-   "text": "This upload's record is missing the identity details put.gd needs to delete it safely.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This upload's record is missing the identity details put.gd needs to delete it safely.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.deletion_no_longer_matches_its",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1639,
-   "text": "This deletion no longer matches its original file record. Start a new deletion from History.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This deletion no longer matches its original file record. Start a new deletion from History.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.saved_deletion_progress_doesnt_match",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1656,
-   "text": "Saved deletion progress doesn't match the file's recorded version.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Saved deletion progress doesn't match the file's recorded version.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_may_have_added_a",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1668,
-   "text": "S3 may have added a delete marker, but put.gd didn't receive its version ID. Check the bucket before retrying.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 may have added a delete marker, but put.gd didn't receive its version ID. Check the bucket before retrying.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.an_earlier_deletion_hid_the",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1676,
-   "text": "An earlier deletion hid the object behind a delete marker, so the file's bytes are still stored as an older version in this versioned bucket. Delete that version in the bucket, then select Retry deletion.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "An earlier deletion hid the object behind a delete marker, so the file's bytes are still stored as an older version in this versioned bucket. Delete that version in the bucket, then select Retry deletion.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11349,79 +10543,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.bucket_versioning_was_turned_on",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1744,
-   "text": "Bucket versioning was turned on after this file was uploaded, so put.gd can't safely delete it without a recorded version ID. Delete it in the bucket, or select Remove from History only… to stop tracking it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Bucket versioning was turned on after this file was uploaded, so put.gd can't safely delete it without a recorded version ID. Delete it in the bucket, or select Remove from History only… to stop tracking it.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.upload_recorded_a_version_id",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1759,
-   "text": "This upload recorded a version ID, but the bucket no longer reports versioning as enabled or suspended. Check the bucket before retrying.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This upload recorded a version ID, but the bucket no longer reports versioning as enabled or suspended. Check the bucket before retrying.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.bucket_versioning_is_suspended_put",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1781,
-   "text": "Bucket versioning is suspended, and put.gd couldn't confirm that no null version exists at this key. The file was not deleted. Check the bucket, or select Remove from History only… to stop tracking it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Bucket versioning is suspended, and put.gd couldn't confirm that no null version exists at this key. The file was not deleted. Check the bucket, or select Remove from History only… to stop tracking it.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.bucket_versioning_changed_during_the",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1793,
-   "text": "Bucket versioning changed during the deletion, so put.gd stopped. Select Retry deletion to check again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Bucket versioning changed during the deletion, so put.gd stopped. Select Retry deletion to check again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_didnt_a_marker_version",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 1874,
-   "text": "S3 didn't return a delete marker version ID, so put.gd couldn't confirm the deletion. Check the bucket before retrying.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 didn't return a delete marker version ID, so put.gd couldn't confirm the deletion. Check the bucket before retrying.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.s3_hid_the_object_behind",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 2000,
-   "text": "S3 hid the object behind a delete marker instead of deleting it, so the file's bytes are still stored as an older version in this versioned bucket. Delete that version in the bucket, then select Retry deletion.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 hid the object behind a delete marker instead of deleting it, so the file's bytes are still stored as an older version in this versioned bucket. Delete that version in the bucket, then select Retry deletion.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11436,32 +10558,8 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
-  },
-  {
-   "id": "storage.s3_driver.the_saved_multipart_upload_does",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 2026,
-   "text": "The saved multipart upload does not belong to this destination",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved multipart upload does not belong to this destination",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.build_of_put_gd_doesnt",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 2041,
-   "text": "This build of put.gd doesn't support safe S3 deletion. Reinstall an official build of put.gd.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "This build of put.gd doesn't support safe S3 deletion. Reinstall an official build of put.gd.",
-   "params": [],
-   "flags": [],
-   "count": 2
   },
   {
    "id": "storage.s3_driver.put_gd_synthetic_destination_test",
@@ -11473,31 +10571,7 @@
    "english": "put.gd synthetic destination test\n",
    "params": [],
    "flags": [],
-   "refuse": "a context that needs a constant or a char string (constexpr, const char*, QByteArray); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.common.couldnt_create_a_temporary_test",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 2055,
-   "text": "Couldn't create a temporary test file. Check free disk space and permissions in your temp folder.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't create a temporary test file. Check free disk space and permissions in your temp folder.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.couldnt_reserve_a_temporary_test",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 2063,
-   "text": "Couldn't reserve a temporary test file name. Try running Test upload and link again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't reserve a temporary test file name. Try running Test upload and link again.",
-   "params": [],
-   "flags": [],
+   "refuse": "literal: test file content, not shown as text",
    "count": 1
   },
   {
@@ -11510,7 +10584,8 @@
    "english": "Uploads work, but S3 denied s3:ListMultipartUploadParts. Files over 64 MiB still upload in parts, but an interrupted upload sends every part again instead of resuming. Grant s3:ListMultipartUploadParts in IAM and the bucket policy.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.uploads_work_but_s3_denied_2",
@@ -11522,7 +10597,8 @@
    "english": "Uploads work, but S3 denied s3:AbortMultipartUpload. A cancelled or failed upload of a file over 64 MiB can leave incomplete parts that keep using storage. Grant s3:AbortMultipartUpload, or add a bucket lifecycle rule that aborts incomplete multipart uploads.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.uploads_work_but_s3_denied_3",
@@ -11534,7 +10610,8 @@
    "english": "Uploads work, but S3 denied starting a multipart upload, which files over 64 MiB use. Check s3:PutObject in IAM and the bucket policy, and s3:PutObjectAcl when requesting public read.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.s3_driver.couldnt_clean_up_the_test",
@@ -11548,7 +10625,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11563,7 +10640,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11578,31 +10655,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.the_test_upload_worked_but",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 2132,
-   "text": "The test upload worked, but expiring link access didn't work as expected. The signed URL must work and unsigned access must be denied. Check the bucket policy and Endpoint.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The test upload worked, but expiring link access didn't work as expected. The signed URL must work and unsigned access must be denied. Check the bucket policy and Endpoint.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_driver.the_test_upload_worked_but_2",
-   "file": "src/storage/s3/S3Driver.cpp",
-   "line": 2132,
-   "text": "The test upload worked, but the public link didn't return the test file. Check Link domain and the bucket's public-read policy or ACL settings.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The test upload worked, but the public link didn't return the test file. Check Link domain and the bucket's public-read policy or ACL settings.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11618,7 +10671,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11633,7 +10686,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {

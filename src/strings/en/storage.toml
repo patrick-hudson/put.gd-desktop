@@ -5947,3 +5947,389 @@ context = "Message text from src/storage/s3/S3Provider.cpp."
 [storage.s3_worker_main.the_s3_helper_lost_contact]
 text = "The S3 helper lost contact with put.gd before it sent this request to S3. Try again, and restart put.gd if this keeps happening."
 context = "Message text from src/storage/s3/S3WorkerMain.cpp."
+
+[storage.s3_driver.denied_multipart]
+text = "S3 denied the multipart upload used for files over 64 MB. Check s3:PutObject in IAM and the bucket policy (it covers every part). Request public read also needs s3:PutObjectAcl and bucket settings that permit public ACLs."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.unsupported_name_head]
+text = "The storage service does not implement the check for an existing file of this name (HEAD), which put.gd needs here. Check that the endpoint supports it."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.unsupported_object_head]
+text = "The storage service does not implement the check of the recorded object (HEAD, naming its version when one was recorded), which put.gd needs here. Check that the endpoint supports it."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.unsupported_current_head]
+text = "The storage service does not implement the check of the current object (HEAD), which put.gd needs here. Check that the endpoint supports it."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.unsupported_upload_put]
+text = "The storage service does not implement uploading a file in one request (PutObject), which put.gd needs here. Check that the endpoint supports it."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.unsupported_upload_complete]
+text = "The storage service does not implement completing a multipart upload (CompleteMultipartUpload), which put.gd needs here. Check that the endpoint supports it."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.unsupported_upload_create]
+text = "The storage service does not implement starting the multipart upload that files over 64 MB use (CreateMultipartUpload), which put.gd needs here. Check that the endpoint supports it."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.unsupported_upload_part]
+text = "The storage service does not implement uploading a part of a multipart upload (UploadPart), which put.gd needs here. Check that the endpoint supports it."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.unsupported_upload_list_parts]
+text = "The storage service does not implement listing the parts of an interrupted multipart upload (ListParts), which put.gd needs here. Check that the endpoint supports it."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.unsupported_upload_abort]
+text = "The storage service does not implement removing an incomplete multipart upload (AbortMultipartUpload), which put.gd needs here. Check that the endpoint supports it."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.unsupported_delete_versioning]
+text = "The storage service does not implement the bucket versioning check (GetBucketVersioning) that safe cleanup needs, which put.gd needs here. Check that the endpoint supports it."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.unsupported_delete_marker]
+text = "The storage service does not implement hiding the object behind a delete marker (DeleteObject), which put.gd needs here. Check that the endpoint supports it."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.unsupported_delete_version]
+text = "The storage service does not implement deleting the recorded object version (DeleteObject with a version ID), which put.gd needs here. Check that the endpoint supports it."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.unsupported_delete_object]
+text = "The storage service does not implement deleting the object (DeleteObject), which put.gd needs here. Check that the endpoint supports it."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.unsupported_delete_version_list]
+text = "The storage service does not implement listing the file's versions (ListObjectVersions), which put.gd needs here. Check that the endpoint supports it."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.rejected_file_size]
+text = "The storage service rejected the file size. Check its object and part size limits (Amazon S3 accepts objects up to 5 TB)."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.rejected_parts]
+text = "The storage service rejected the uploaded parts. It may not support S3 multipart uploads with parts of 5 MB or larger. Check its multipart limits."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.name_characters_hint]
+text = "Some S3-compatible services, such as Garage, can't verify names containing $ & , : = or @. If the file name or Folder in bucket has any of these characters, try renaming it."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.request_not_built]
+text = "Couldn't build an S3 request from these settings, so nothing was sent (%{why}). Check Region and Endpoint in Destinations. Region takes a code such as us-east-1."
+params = {why = "string"}
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.multipart_cleanup_failed]
+text = "Couldn't clean up the unfinished multipart upload, so its parts keep using storage until a bucket lifecycle rule or a later Retry upload removes them."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.multipart_unresolved]
+text = "Couldn't clean up the unfinished multipart upload, so this item stays unresolved. Select Retry upload to try again, or grant s3:AbortMultipartUpload."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.never_received]
+text = "S3 never received the whole file, so nothing was stored. Select Retry upload to try again."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.upload_unconfirmed]
+text = "S3 didn't confirm the upload, and an attempt that sent the whole file may still be stored. Nothing was at that key when put.gd checked. Select Retry upload to check again before sending. Last attempt: %{reason}"
+params = {reason = "string"}
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.version_unchecked]
+text = "Couldn't check whether that version is still stored: %{reason}"
+params = {reason = "string"}
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.marker_version_unsaved]
+text = "Couldn't save the delete marker's version ID."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.test_list_parts_denied]
+text = "Uploads work, but S3 denied s3:ListMultipartUploadParts. Files over 64 MB still upload in parts, but an interrupted upload sends every part again instead of resuming. Grant s3:ListMultipartUploadParts in IAM and the bucket policy."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.test_abort_denied]
+text = "Uploads work, but S3 denied s3:AbortMultipartUpload. A cancelled or failed upload of a file over 64 MB can leave incomplete parts that keep using storage. Grant s3:AbortMultipartUpload, or add a bucket lifecycle rule that aborts incomplete multipart uploads."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.test_create_denied]
+text = "Uploads work, but S3 denied starting a multipart upload, which files over 64 MB use. Check s3:PutObject in IAM and the bucket policy, and s3:PutObjectAcl when requesting public read."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.test_multipart_cleanup_failed]
+text = "Couldn't clean up the test multipart upload. Check the bucket for incomplete multipart uploads."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.test_delete_unconfirmed]
+text = "The test upload and link worked, but put.gd couldn't confirm the test file was deleted: %{reason} Check the bucket for the test file before testing again."
+params = {reason = "string"}
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.cleanup_also_failed]
+text = "Cleanup also failed: %{reason}"
+params = {reason = "string"}
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.test_cleanup_unconfirmed]
+text = "Couldn't confirm the test file was deleted. Check the bucket for the test file before testing again."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.a_multipart_upload_part_failed]
+text = "A multipart upload part failed without a server reply. Select Retry upload to try again."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.an_earlier_deletion_hid_the]
+text = "An earlier deletion hid the object behind a delete marker, so the file's bytes are still stored as an older version in this versioned bucket. Delete that version in the bucket, then select Retry deletion."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.another_object_now_exists_at]
+text = "Another object now exists at this file's key."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.bucket_doesnt_accept_acls_change]
+text = "This bucket doesn't accept ACLs. Change Upload access request to Use bucket policy, and make sure the bucket policy allows public reads if you use public links."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.bucket_versioning_changed_during_the]
+text = "Bucket versioning changed during the deletion, so put.gd stopped. Select Retry deletion to check again."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.bucket_versioning_is_suspended_put]
+text = "Bucket versioning is suspended, and put.gd couldn't confirm that no null version exists at this key. The file was not deleted. Check the bucket, or select Remove from History only… to stop tracking it."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.bucket_versioning_was_turned_on]
+text = "Bucket versioning was turned on after this file was uploaded, so put.gd can't safely delete it without a recorded version ID. Delete it in the bucket, or select Remove from History only… to stop tracking it."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.build_of_put_gd_cant]
+text = "This build of put.gd can't read the saved multipart upload progress, so it didn't resume the upload."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.build_of_put_gd_cant_2]
+text = "This build of put.gd can't read the saved deletion progress, so it didn't resume the deletion."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.build_of_put_gd_doesnt]
+text = "This build of put.gd doesn't support safe S3 deletion. Reinstall an official build of put.gd."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.couldnt_clean_up_an_unfinished]
+text = "Couldn't clean up an unfinished multipart upload for this file, so no new upload started. Select Retry upload, or grant s3:AbortMultipartUpload."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.couldnt_connect_to_the_s3]
+text = "Couldn't connect to the S3 Endpoint. Check Endpoint, your network, proxy, and firewall."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.couldnt_reach_s3_reliably_check]
+text = "Couldn't reach S3 reliably. Check Endpoint, your network, proxy, and TLS settings. Any unconfirmed upload or deletion stays in History."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.couldnt_resolve_the_s3_endpoint]
+text = "Couldn't resolve the S3 Endpoint hostname. Check Endpoint, DNS, and your network connection."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.couldnt_start_uploading_parts_file]
+text = "Couldn't start uploading parts for this file. Select Retry upload to try again."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.deletion_no_longer_matches_its]
+text = "This deletion no longer matches its original file record. Start a new deletion from History."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.endpoint_isnt_a_valid_s3]
+text = "Endpoint isn't a valid S3 address"
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.file_has_too_many_versions]
+text = "This file has too many versions in the bucket for put.gd to check them all."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.folder_in_bucket_cant_contain]
+text = "Folder in bucket can't contain \".\" or \"..\" segments because S3 would store the file under a different key than put.gd records. Remove them in Destinations."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.invalid_region_endpoint]
+text = "invalid Region or Endpoint"
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.region_isnt_a_valid_region]
+text = "Region isn't a valid region code"
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_blocked_deletion_because_of]
+text = "S3 blocked deletion because of Object Lock, retention, or a legal hold. Review the object's protection settings with the bucket administrator. put.gd doesn't bypass them."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_couldnt_find_the_bucket]
+text = "S3 couldn't find the bucket. Check Bucket, Region, and Endpoint, and make sure the bucket exists."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_couldnt_verify_the_request]
+text = "S3 couldn't verify the request signature. Check that Secret access key matches Access key ID, then check Region, Endpoint, and your system clock."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_denied_deletion_of_the]
+text = "S3 denied deletion of the recorded object version. Check s3:DeleteObjectVersion in IAM and the bucket policy, plus Object Lock, retention and MFA restrictions."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_denied_listing_files_versions]
+text = "S3 denied listing this file's versions, so put.gd can't tell whether its kept version was removed. Check s3:ListBucketVersions in IAM and the bucket policy."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_denied_listing_the_parts]
+text = "S3 denied listing the parts of an interrupted multipart upload, so put.gd sends every part again. Check s3:ListMultipartUploadParts in IAM and the bucket policy."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_denied_object_cleanup_check]
+text = "S3 denied object cleanup. Check s3:DeleteObject in IAM and the bucket policy, and s3:DeleteObjectVersion when targeting a recorded version (including the null version). Also check Object Lock, retention and MFA restrictions."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_denied_removing_an_incomplete]
+text = "S3 denied removing an incomplete multipart upload, so its uploaded parts keep using storage. Check s3:AbortMultipartUpload in IAM and the bucket policy, or add a bucket lifecycle rule that aborts incomplete multipart uploads."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_denied_the_bucket_versioning]
+text = "S3 denied the bucket versioning check required for safe cleanup. Check s3:GetBucketVersioning in IAM and the bucket policy."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_denied_the_object_check]
+text = "S3 denied the object check. Check your access keys and s3:GetObject in IAM and the bucket policy, plus s3:GetObjectVersion for versioned checks. A missing object can also return 403 without s3:ListBucket, and S3 didn't report the exact cause."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_denied_the_upload_check]
+text = "S3 denied the upload. Check s3:PutObject in IAM and the bucket policy. Request public read also needs s3:PutObjectAcl and bucket settings that permit public ACLs."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_didnt_a_marker_version]
+text = "S3 didn't return a delete marker version ID, so put.gd couldn't confirm the deletion. Check the bucket before retrying."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_doesnt_recognize_the_access]
+text = "S3 doesn't recognize the Access key ID. Check that it's right, active, and belongs to this storage service, then select Save to keychain or Use for this session."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_hid_the_object_behind]
+text = "S3 hid the object behind a delete marker instead of deleting it, so the file's bytes are still stored as an older version in this versioned bucket. Delete that version in the bucket, then select Retry deletion."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_is_limiting_requests_wait]
+text = "S3 is limiting requests. Wait before retrying and reduce concurrent uploads if this continues."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_may_have_added_a]
+text = "S3 may have added a delete marker, but put.gd didn't receive its version ID. Check the bucket before retrying."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_mfa_to_object_it]
+text = "S3 requires MFA to delete this object. Delete it using your bucket administrator's MFA workflow, since put.gd doesn't bypass MFA."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_no_longer_has_multipart]
+text = "S3 no longer has this multipart upload (it was completed, aborted, or expired by a lifecycle rule). Select Retry upload to send the file again."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_rejected_region_endpoint_check]
+text = "S3 rejected Region or Endpoint. Check that both match the bucket's location."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_rejected_the_bucket_name]
+text = "S3 rejected the bucket name. Enter only the existing bucket name, without a URL or folder path."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_rejected_the_request_http]
+text = "S3 rejected the request (HTTP %{status}). Check Bucket, Region, Endpoint, and access permissions."
+params = {status = "int"}
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_rejected_the_request_time]
+text = "S3 rejected the request time. Synchronize the system clock and try again."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_returned_a_server_error]
+text = "S3 returned a server error. Try again later. Any unconfirmed upload or deletion stays in History."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_started_a_multipart_upload]
+text = "S3 started a multipart upload without returning an upload ID. Select Retry upload to try again."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_started_the_test_multipart]
+text = "S3 started the test multipart upload without returning an upload ID, so an unfinished upload may remain. Check the bucket for incomplete multipart uploads."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.s3_stored_the_file_but]
+text = "S3 stored the file, but a part checksum didn't match what put.gd sent. Verify the object on S3 before using it."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.saved_deletion_progress_doesnt_match]
+text = "Saved deletion progress doesn't match the file's recorded version."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.the_bucket_didnt_answer_the]
+text = "The bucket didn't answer for the version put.gd asked about."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.the_bucket_listed_no_versions]
+text = "The bucket listed no versions of this file, yet something is still at its name."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.the_multipart_upload_plan_doesnt]
+text = "The multipart upload plan doesn't meet S3's part size or count limits. No new upload started."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.the_s3_object_changed_during]
+text = "The S3 object changed during the request, so put.gd stopped without overwriting or deleting it. Check its state in the bucket before retrying."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.the_s3_request_timed_out]
+text = "The S3 request timed out. Check your network and Endpoint, or raise Connect timeout or Request timeout in Advanced connection settings."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.the_saved_multipart_upload_does]
+text = "The saved multipart upload does not belong to this destination"
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.the_saved_object_key_contains]
+text = "The saved object key contains a \".\" or \"..\" segment that S3 requests can't address reliably, so put.gd left the object alone. Check the bucket with another tool."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.the_secure_connection_to_s3]
+text = "The secure connection to S3 failed. Check the endpoint, system clock and trusted certificates, including any proxy certificate."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.the_storage_service_received_different]
+text = "The storage service received different bytes than put.gd sent. Select Retry upload. If it keeps happening, check proxies or network equipment that alter request bodies."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.the_temporary_session_token_is]
+text = "The temporary Session token is expired or invalid. Renew your credentials, enter Access key ID, Secret access key, and Session token together, then select Save to keychain or Use for this session."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.the_test_upload_worked_but]
+text = "The test upload worked, but expiring link access didn't work as expected. The signed URL must work and unsigned access must be denied. Check the bucket policy and Endpoint."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.the_test_upload_worked_but_2]
+text = "The test upload worked, but the public link didn't return the test file. Check Link domain and the bucket's public-read policy or ACL settings."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.the_upload_stalled_couldnt_connect]
+text = "The upload stalled or couldn't connect in time. Check the network and endpoint, or lower Minimum transfer speed, lengthen Low-speed window or raise Connect timeout in Advanced connection settings."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.upload_recorded_a_version_id]
+text = "This upload recorded a version ID, but the bucket no longer reports versioning as enabled or suspended. Check the bucket before retrying."
+context = "Message text from src/storage/s3/S3Driver.cpp."
+
+[storage.s3_driver.uploads_record_is_missing_the]
+text = "This upload's record is missing the identity details put.gd needs to delete it safely."
+context = "Message text from src/storage/s3/S3Driver.cpp."
