@@ -149,39 +149,61 @@ private slots:
   const QJsonObject operation{{"state","partial"},{"copyStatus","no_result"},{"items",items}};
   QCOMPARE(TrayController::completionMessage(operation,false),expected);
  }
- // Image-only council 2026-12-08 (Sol A3, A6): one notice for a split request. A part a destination rule stopped is that
- // part's outcome, never a failure, and never a wait for a notice that already went; links copied one part at a time
- // say the clipboard holds the last.
- void aSplitRequestSaysEveryPartOnce() {
-  const auto uploaded=[](const QString& url){return QJsonObject{{"uploadStatus","uploaded"},{"shareStatus","shared"},{"receipt",QJsonObject{{"directUrl",url}}},{"artifact",QJsonObject{{"name","photo.png"}}}};};
+ // Image-only council 2026-12-08: one notice for a split request (TrayController::requestNotice), one row per case Sol
+ // found. The parts are the operations' finished records; Pics is the image host, Files its Other uploads destination.
+ void aSplitRequestSaysEveryPartOnce_data() {
+  QTest::addColumn<QJsonArray>("parts");QTest::addColumn<QString>("title");QTest::addColumn<bool>("warning");
+  QTest::addColumn<QString>("diagnostics");QTest::addColumn<QString>("message");
+  const auto file=[](const QString& name,const QString& status,const QJsonObject& extra={}){QJsonObject item{{"uploadStatus",status},{"artifact",QJsonObject{{"name",name}}}};
+   if(status=="uploaded"){item["shareStatus"]="shared";item["receipt"]=QJsonObject{{"directUrl","https://x/"+name}};}for(auto it=extra.begin();it!=extra.end();++it)item[it.key()]=it.value();return item;};
+  const auto part=[](const QString& id,const QString& profile,const QString& state,const QJsonArray& items,const QString& copyStatus,const QJsonObject& copy,const QJsonObject& extra={}){
+   QJsonObject op{{"id",id},{"state",state},{"destination",QJsonObject{{"profileId",profile}}},{"items",items},{"copyStatus",copyStatus},{"copy",copy},{"request",QJsonObject{{"files",qMax(1,int(items.size()))}}}};
+   for(auto it=extra.begin();it!=extra.end();++it)op[it.key()]=it.value();return op;};
+  const auto copy=[](int links,int copied,bool listed){return QJsonObject{{"links",links},{"copied",copied},{"listed",listed}};};
+  const QJsonObject noCopy{{"links",0},{"copied",0}};
   const QJsonObject refusal{{"code","destination_object_too_large"},{"message","photo.png: This file is 30 MB. Pics accepts files up to 20 MB."},
                             {"details",QJsonObject{{"ruleRefusal",true},{"profileId","pics"},{"cause","photo.png: This file is 30 MB. Pics accepts files up to 20 MB."}}}};
-  const QJsonObject done{{"id","a"},{"state","completed"},{"copyStatus","copied"},{"destination",QJsonObject{{"profileId","files"}}},{"items",QJsonArray{uploaded("https://f/1")}},{"copy",QJsonObject{{"links",1},{"copied",1},{"listed",false}}}};
-  const QJsonObject refused{{"id","b"},{"state","failed"},{"copyStatus","pending"},{"destination",QJsonObject{{"profileId","pics"}}},{"items",QJsonArray{}},{"error",refusal},{"request",QJsonObject{{"files",1}}}};
-  const auto label=[](const QString& id){return id=="pics"?QStringLiteral("Pics"):QStringLiteral("Files");};
-  auto notice=TrayController::requestNotice({done,refused},label);
-  QCOMPARE(notice.title,QString("1 of 2 uploaded"));QVERIFY(!notice.warning);QVERIFY(notice.diagnosticsOperation.isEmpty());QVERIFY(!notice.refusal);
-  QCOMPARE(notice.message,QString("1 file uploaded to Files. photo.png: This file is 30 MB. Pics accepts files up to 20 MB. Link copied to clipboard."));
-  // Every part stopped by a rule: the request didn't start, said as the refusal it is.
-  auto refusedToo=refused;refusedToo["id"]="c";
-  notice=TrayController::requestNotice({refused,refusedToo},label);
-  QVERIFY(notice.refusal);QCOMPARE(notice.title,QString("Upload didn't start"));
-  // Each part copied its own link (each_link): two writes, and the clipboard holds the last.
-  auto other=done;other["id"]="d";other["destination"]=QJsonObject{{"profileId","pics"}};
-  notice=TrayController::requestNotice({other,done},label);
-  QCOMPARE(notice.message,QString("1 file uploaded to Pics and 1 to Files. 2 links copied to clipboard. Each link was copied as it finished; the clipboard has the last one."));
-  // Sol A16: a part with nothing to copy (it failed) doesn't turn the other part's copied links into "partial".
-  auto twoLinks=done;twoLinks["items"]=QJsonArray{uploaded("https://f/1"),uploaded("https://f/2")};twoLinks["copy"]=QJsonObject{{"links",2},{"copied",2},{"listed",true}};
-  const QJsonObject failedPart{{"id","e"},{"state","failed"},{"copyStatus","no_result"},{"destination",QJsonObject{{"profileId","pics"}}},{"copy",QJsonObject{{"links",0},{"copied",0}}},
-                               {"items",QJsonArray{QJsonObject{{"uploadStatus","failed"},{"artifact",QJsonObject{{"name","photo.png"}}},{"error",QJsonObject{{"code","access_denied"},{"message","Access denied"}}}}}}};
-  notice=TrayController::requestNotice({failedPart,twoLinks},label);
-  QCOMPARE(notice.title,QString("Finished with errors"));QVERIFY(notice.warning);QCOMPARE(notice.diagnosticsOperation,QString("e"));
-  QCOMPARE(notice.message,QString("2 files uploaded to Files. photo.png couldn't upload to Pics (access denied by the destination). 2 links copied to clipboard."));
-  // Sol A15: uploaded, but its local copy failed: that part says both, and it is a real problem.
-  auto localLost=done;auto lostItem=uploaded("https://f/1");lostItem["local"]=QJsonObject{{"status","failed"}};localLost["items"]=QJsonArray{lostItem};
-  notice=TrayController::requestNotice({other,localLost},label);
-  QCOMPARE(notice.title,QString("Finished with errors"));QCOMPARE(notice.diagnosticsOperation,QString("a"));
-  QVERIFY2(notice.message.startsWith("1 file uploaded to Pics. 1 file uploaded to Files. Its local copy couldn't be saved."),qPrintable(notice.message));
+  const auto refused=[&](const QString& id){return part(id,"pics","failed",{},"pending",{},{{"error",refusal}});};
+  const auto denied=QJsonObject{{"error",QJsonObject{{"code","access_denied"},{"message","Access denied"}}}};
+  const auto uploadedFiles=part("f","files","completed",{file("a.txt","uploaded")},"copied",copy(1,1,true));
+  const auto uploadedPics=part("p","pics","completed",{file("a.png","uploaded"),file("b.png","uploaded")},"copied",copy(2,2,true));
+  QTest::newRow("all uploaded, one list")<<QJsonArray{uploadedPics,uploadedFiles}<<"Upload complete"<<false<<""
+   <<"2 files uploaded to Pics and 1 to Files. 3 links copied to clipboard.";
+  QTest::newRow("A6 each link on its own")<<QJsonArray{part("p","pics","completed",{file("a.png","uploaded")},"copied",copy(1,1,false)),part("f","files","completed",{file("a.txt","uploaded")},"copied",copy(1,1,false))}
+   <<"Upload complete"<<false<<""<<"1 file uploaded to Pics and 1 to Files. 2 links copied to clipboard. Each link was copied as it finished; the clipboard has the last one.";
+  QTest::newRow("A3 one part refused by a rule")<<QJsonArray{uploadedFiles,refused("r")}<<"1 of 2 uploaded"<<false<<""
+   <<"1 file uploaded to Files. photo.png: This file is 30 MB. Pics accepts files up to 20 MB. Link copied to clipboard.";
+  QTest::newRow("A5 uploaded, share link failed")<<QJsonArray{uploadedPics,part("f","files","partial",{file("a.txt","uploaded",{{"shareStatus","failed"}})},"no_result",noCopy)}
+   <<"Finished with errors"<<true<<"f"<<"2 files uploaded to Pics. 1 file uploaded to Files. Its share link couldn't be created or confirmed. Check it in History. 2 links copied to clipboard.";
+  QTest::newRow("A15 uploaded, local copy failed")<<QJsonArray{uploadedPics,part("f","files","completed",{file("a.txt","uploaded",{{"local",QJsonObject{{"status","failed"}}}})},"copied",copy(1,1,true))}
+   <<"Finished with errors"<<true<<"f"<<"2 files uploaded to Pics. 1 file uploaded to Files. Its local copy couldn't be saved. 3 links copied to clipboard.";
+  QTest::newRow("A16 failed part has nothing to copy")<<QJsonArray{part("e","pics","failed",{file("photo.png","failed",denied)},"no_result",noCopy),part("f","files","completed",{file("a.txt","uploaded"),file("b.txt","uploaded")},"copied",copy(2,2,true))}
+   <<"Finished with errors"<<true<<"e"<<"2 files uploaded to Files. photo.png couldn't upload to Pics (access denied by the destination). 2 links copied to clipboard.";
+  QTest::newRow("A18 a part copied by hand")<<QJsonArray{uploadedPics,part("f","files","completed",{file("a.txt","uploaded")},"copied",copy(1,1,false))}
+   <<"Upload complete"<<false<<""<<"2 files uploaded to Pics and 1 to Files. 3 links copied to clipboard. Each link was copied as it finished; the clipboard has the last one.";
+  QTest::newRow("A20 a part cancelled before it started")<<QJsonArray{uploadedFiles,part("c","pics","cancelled",{},"pending",{},{{"cancelled",true}})}
+   <<"1 of 2 uploaded"<<false<<""<<"1 file uploaded to Files. 1 file for Pics was cancelled. Link copied to clipboard.";
+  QTest::newRow("A21 copied beats suppressed")<<QJsonArray{part("p","pics","completed",{file("a.png","uploaded"),file("b.png","uploaded")},"partial",copy(2,1,false)),part("f","files","completed",{file("a.txt","uploaded")},"suppressed",copy(1,0,false))}
+   <<"Upload complete"<<false<<""<<"2 files uploaded to Pics and 1 to Files. 1 of 3 links copied to clipboard. Copy the rest from History.";
+  QTest::newRow("A22 link and local copy both failed")<<QJsonArray{uploadedPics,part("f","files","partial",{file("a.txt","uploaded",{{"shareStatus","failed"},{"local",QJsonObject{{"status","failed"}}}})},"no_result",noCopy)}
+   <<"Finished with errors"<<true<<"f"<<"2 files uploaded to Pics. 1 file uploaded to Files. Its share link couldn't be created or confirmed. Check it in History. Its local copy couldn't be saved. 2 links copied to clipboard.";
+  QTest::newRow("mixed: copied and failed copy")<<QJsonArray{uploadedPics,part("f","files","completed",{file("a.txt","uploaded")},"failed",copy(1,0,true))}
+   <<"Upload complete"<<false<<""<<"2 files uploaded to Pics and 1 to Files. 2 of 3 links copied to clipboard. Copy the rest from History.";
+  QTest::newRow("mixed: every copy suppressed")<<QJsonArray{part("p","pics","completed",{file("a.png","uploaded")},"suppressed",copy(1,0,true)),part("f","files","completed",{file("a.txt","uploaded")},"suppressed",copy(1,0,true))}
+   <<"Upload complete"<<false<<""<<"1 file uploaded to Pics and 1 to Files. Links not copied because your clipboard changed. Copy them from History.";
+ }
+ void aSplitRequestSaysEveryPartOnce() {
+  QFETCH(QJsonArray,parts);QFETCH(QString,title);QFETCH(bool,warning);QFETCH(QString,diagnostics);QFETCH(QString,message);
+  QList<QJsonObject> list;for(const auto& value:std::as_const(parts))list.append(value.toObject());
+  const auto notice=TrayController::requestNotice(list,[](const QString& id){return id=="pics"?QStringLiteral("Pics"):QStringLiteral("Files");});
+  QCOMPARE(notice.title,title);QCOMPARE(notice.warning,warning);QCOMPARE(notice.diagnosticsOperation,diagnostics);QCOMPARE(notice.message,message);QVERIFY(!notice.refusal);
+ }
+ // Every part stopped by a rule: the request didn't start, said as the refusal it is (Sol A3).
+ void aSplitRequestAllRefusedDidntStart() {
+  const QJsonObject refusal{{"code","destination_type_unsupported"},{"message","Pics doesn't accept .txt files. R"},{"details",QJsonObject{{"ruleRefusal",true},{"fixIn","otherUploads"},{"profileId","pics"}}}};
+  const QJsonObject a{{"id","a"},{"state","failed"},{"items",QJsonArray{}},{"error",refusal}};auto b=a;b["id"]="b";
+  const auto notice=TrayController::requestNotice({a,b},[](const QString&){return QStringLiteral("Pics");});
+  QVERIFY(notice.refusal);QCOMPARE(notice.title,QString("Upload didn't start"));QCOMPARE(notice.message,QString("Pics doesn't accept .txt files. R"));
  }
  // #2127: one request's several links copied as one list ("list"); the notice says how many. #2289: with
  // each_link they were copied one at a time, so the clipboard holds the last, and the notice says that.

@@ -185,6 +185,9 @@ private:
  // The split parts whose outcome the request's notice took (resultReady says nothing more for them), and the requests
  // already said, so a late repeat of an outcome starts no new wait.
  QSet<QString> splitOutcomes_,requestsDone_;
+ // A finished split part (its outcome, or its hand copy's copyFinished): kept until every part has ended, then the
+ // request's one notice.
+ void collectSplitPart(const QJsonObject& operation);
  bool holdNotices_ = false;
  // `gone`: see NativeTray::closeNotifications.
  int closeOwnNotifications(std::function<void()> gone={});
