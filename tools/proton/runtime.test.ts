@@ -1146,7 +1146,8 @@ function scriptedConnection(end: (stream: any, session: any) => void) {
     const session: any = listeners({ closed: false, destroyed: false, destroy() { session.destroyed = true; }, close() { session.closed = true; },
         ping(done: (error: Error | null, ms: number) => void) { done(null, 0); },
         request(headers: Record<string, string>) {
-            const stream: any = listeners({ id: 2 * streams++ + 1, rstCode: 0, path: headers[':path'], close() {}, end() { queueMicrotask(() => end(stream, session)); } });
+            const stream: any = listeners({ id: 2 * streams++ + 1, rstCode: 0, path: headers[':path'], method: headers[':method'], headers,
+                cancelled: false, close() { stream.cancelled = true; }, end() { queueMicrotask(() => end(stream, session)); } });
             if (!headers[':method'] || headers[':method'] === 'GET') queueMicrotask(() => end(stream, session));
             return stream;
         } });
@@ -1198,6 +1199,132 @@ test('a connection is not replaced once the caller is about to change something'
     const answered = early(untouched.origin + '/core/v4/users'); early.settle();
     await answered; await settle(SLOW_ANSWER_MS + 250);
     expect(untouched.sessions.length).toBe(2);
+});
+// Scripted connections, numbered as they are opened, that answer each stream after the delay
+// `answer` gives it, with its status, or lose it.
+function timedConnections(answer: (connection: number, stream: any) => { ms: number; status?: number; lost?: boolean; body?: unknown }) {
+    const seen: { connection: number; method: string; path: string; at: number; stream: any }[] = [];
+    let opened = 0;
+    const started = performance.now();
+    const connect = () => {
+        const connection = ++opened;
+        return scriptedConnection(stream => {
+            seen.push({ connection, method: stream.method, path: stream.path, at: performance.now() - started, stream });
+            const { ms, status = 200, lost, body } = answer(connection, stream);
+            setTimeout(() => {
+                if (lost) { stream.emit('close'); return; }
+                stream.emit('response', { ':status': status, 'x-connection': String(connection), 'content-type': 'application/json' });
+                stream.emit('data', Buffer.from(JSON.stringify(body ?? { connection, path: stream.path })));
+                stream.emit('end'); stream.emit('close');
+            }, ms);
+        });
+    };
+    return { connect, seen, sent: (path: string) => seen.filter(request => request.path === path), opened: () => opened };
+}
+const SYNTHETIC = 'http://synthetic.invalid';
+test('reads that arrive while the first choice is open join it and get the winner\'s answers; a change waits for it', async () => {
+    const service = timedConnections(connection => ({ ms: connection === 2 ? 40 : 150 }));
+    const { direct, calls } = directStub();
+    const api = fastestConnectionFetch(SYNTHETIC, direct, { candidates: 3, connect: service.connect });
+    const first = api(SYNTHETIC + '/core/v4/addresses');
+    const users = api(SYNTHETIC + '/core/v4/users'), myFiles = api(SYNTHETIC + '/drive/v2/shares/my-files');
+    const posted = api(SYNTHETIC + '/drive/v2/volumes/v/links', { method: 'POST', body: '{"LinkIDs":["a"]}' });
+    const answers = await Promise.all([first, users, myFiles, posted]);
+    expect(answers.map(connectionOf)).toEqual([2, 2, 2, 2]);
+    expect(await answers[1].json()).toEqual({ connection: 2, path: '/core/v4/users' });
+    expect(await answers[2].json()).toEqual({ connection: 2, path: '/drive/v2/shares/my-files' });
+    // Each read was sent on every candidate beside the first, not after the choice.
+    for (const path of ['/core/v4/users', '/drive/v2/shares/my-files']) {
+        const sent = service.sent(path);
+        expect(sent.map(request => request.connection).sort()).toEqual([1, 2, 3]);
+        expect(sent.every(request => request.method === 'GET' && request.at < 30)).toBe(true);
+    }
+    // The change was sent once, on the winner, after the choice.
+    const change = service.sent('/drive/v2/volumes/v/links');
+    expect(change.map(request => [request.connection, request.method])).toEqual([[2, 'POST']]);
+    expect(change[0].at).toBeGreaterThanOrEqual(35);
+    // Every stream on the losing connections, the joined ones included, ended with them.
+    expect(service.seen.filter(request => request.connection !== 2).every(request => request.stream.cancelled)).toBe(true);
+    // A read made after the choice is sent once, on the kept connection.
+    expect(connectionOf(await api(SYNTHETIC + '/core/v4/users'))).toBe(2);
+    expect(service.sent('/core/v4/users').length).toBe(4);
+    expect(service.opened()).toBe(3); expect(calls).toEqual([]);
+});
+test('reads that joined a choice nobody won go to the ordinary client, once each', async () => {
+    const service = timedConnections(() => ({ ms: 10, status: 503 }));
+    const { direct, calls } = directStub();
+    const api = fastestConnectionFetch(SYNTHETIC, direct, { candidates: 2, connect: service.connect });
+    const paths = ['/core/v4/addresses', '/core/v4/users', '/drive/v2/shares/my-files'];
+    const answers = await Promise.all(paths.map(path => api(SYNTHETIC + path)));
+    for (const answer of answers) expect(await answer.text()).toBe('direct');
+    expect(calls.sort()).toEqual(paths.map(path => 'GET ' + path).sort());
+    expect(service.sent('/core/v4/users').length).toBe(2);
+});
+test('a joined read whose stream on the winner fails is sent again on the ordinary client', async () => {
+    const service = timedConnections((connection, stream) => ({ ms: connection === 1 ? 10 : 80, lost: connection === 1 && stream.path === '/core/v4/users' }));
+    const { direct, calls } = directStub();
+    const api = fastestConnectionFetch(SYNTHETIC, direct, { candidates: 2, connect: service.connect });
+    const [first, users, myFiles] = await Promise.all(['/core/v4/addresses', '/core/v4/users', '/drive/v2/shares/my-files'].map(path => api(SYNTHETIC + path)));
+    expect(connectionOf(first)).toBe(1); expect(connectionOf(myFiles)).toBe(1);
+    expect(await users.text()).toBe('direct');
+    expect(service.sent('/core/v4/users').length).toBe(2);
+    expect(calls).toEqual(['GET /core/v4/users']);
+    // The failure retired the connection, as any failure on it does.
+    expect(await (await api(SYNTHETIC + '/drive/v2/volumes/v/links', { method: 'POST', body: '{}' })).text()).toBe('direct');
+});
+test('a joined read cancelled before the choice ends at once, its streams with it', async () => {
+    const service = timedConnections(connection => ({ ms: connection === 1 ? 100 : 160 }));
+    const { direct, calls } = directStub();
+    const api = fastestConnectionFetch(SYNTHETIC, direct, { candidates: 2, connect: service.connect });
+    const first = api(SYNTHETIC + '/core/v4/addresses');
+    const controller = new AbortController();
+    const users = api(SYNTHETIC + '/core/v4/users', { signal: controller.signal });
+    const myFiles = api(SYNTHETIC + '/drive/v2/shares/my-files');
+    const started = performance.now();
+    setTimeout(() => controller.abort(), 10);
+    let failure: unknown;
+    try { await users; } catch (error) { failure = error; }
+    expect((failure as Error)?.name).toBe('AbortError');
+    expect(performance.now() - started).toBeLessThan(60);
+    const sent = service.sent('/core/v4/users');
+    expect(sent.length).toBe(2); expect(sent.every(request => request.stream.cancelled)).toBe(true);
+    // The others are not touched by it.
+    expect(connectionOf(await first)).toBe(1); expect(connectionOf(await myFiles)).toBe(1);
+    expect(calls).toEqual([]);
+});
+test('a first answer of 401 with two joined reads refreshes the session once, and each read is answered after it', async () => {
+    let refreshes = 0;
+    const service = timedConnections((connection, stream) => {
+        if (stream.path === '/auth/v4/refresh') {
+            ++refreshes;
+            return { ms: 5, body: { Code: 1000, UID: 'synthetic-uid', AccessToken: 'synthetic-new', RefreshToken: 'synthetic-new-refresh' } };
+        }
+        return { ms: connection === 1 ? 10 : 60, status: stream.headers.authorization === 'Bearer synthetic-new' ? 200 : 401 };
+    });
+    const { direct, calls } = directStub();
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = fastestConnectionFetch(SYNTHETIC, direct, { candidates: 2, connect: service.connect });
+    try {
+        let saved = 0, removed = 0;
+        const logger = { debug() {}, info() {}, warn() {}, error() {} };
+        // The pinned account code: its credentials and its API client with the refresh hook.
+        const credentials = new Credentials({ remove: async () => { ++removed; }, save: async () => { ++saved; },
+            load: async () => ({ userKeyPassword: 'synthetic-key', session: { uid: 'synthetic-uid', accessToken: 'synthetic-expired', refreshToken: 'synthetic-refresh' } }) } as any, logger as any);
+        await credentials.load();
+        const client = new ApiClient({ baseUrl: SYNTHETIC, appVersion: 'external-drive-put_gd@0.1.1-alpha', credentials, logger });
+        const answers = await Promise.all(['/core/v4/addresses', '/core/v4/users', '/drive/v2/shares/my-files']
+            .map(path => client.authenticatedRequest.get(SYNTHETIC + path, { retry: 0, throwHttpErrors: false })));
+        expect(answers.map(answer => answer.status)).toEqual([200, 200, 200]);
+        expect(refreshes).toBe(1); expect(saved).toBe(1); expect(removed).toBe(0);
+        expect(credentials.accessToken).toBe('synthetic-new'); expect(credentials.isLoggedIn()).toBe(true);
+        // Both joined reads were refused on every candidate with the old token, then read once with the new one.
+        for (const path of ['/core/v4/users', '/drive/v2/shares/my-files']) {
+            const sent = service.sent(path);
+            expect(sent.filter(request => request.stream.headers.authorization === 'Bearer synthetic-expired').length).toBe(2);
+            expect(sent.filter(request => request.stream.headers.authorization === 'Bearer synthetic-new').map(request => request.connection)).toEqual([1]);
+        }
+        expect(calls).toEqual([]);
+    } finally { globalThis.fetch = originalFetch; }
 });
 test('a file this process just uploaded is read again until the service shows it, and another revision is believed at once', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'putgd-reread-'));
