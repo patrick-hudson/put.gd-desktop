@@ -1452,10 +1452,11 @@ lend proof on 2026-10-29 and 2026-10-30 ([evidence](https://github.com/patrick-h
   revoke their own links on every way out they can reach. A run that is killed, or whose
   guest is lost, leaves its link for the sweep: `proton_lab.py sweep-links --session ID
   --owner NAME`, under the builder's Proton lock. The sweep revokes only links in lab folders
-  directly in My files: the folder the builder's registry records, and the names the lab's
-  tools give their folders (`putgd-lab-<host>-check-<stamp>`, `putgd-lab-<profile>-<stamp>`,
-  `putgd-tier1-<32 hex>`). It never touches `put.gd` or any other folder, only counts their
-  links, and only in the account the registry records. A link younger than 12 hours may
+  directly in My files, named the way the lab's tools name the folders they make
+  (`putgd-lab-<host>-check-<stamp>`, `putgd-lab-<profile>-<stamp>`, `putgd-tier1-<32 hex>`).
+  It never touches `put.gd` or any other folder, even one a lab profile selects, only counts
+  their links, and works only in the account the registry records. It refuses to run while a
+  lend or recover is running. A link younger than 12 hours may
   belong to a run on another builder and is kept; `--older-than` can't go lower.
   The sweep needs a provisioned helper source tree (`--runtime`, the `build/dependencies/
   proton-runtime/build-source` of a checkout on that builder where
