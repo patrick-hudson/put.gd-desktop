@@ -213,25 +213,29 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   change: from the first to the last 8-row block in which, in one pair of placed frames
   the page moved between, two cells or more outside the excluded rectangle looked
   otherwise than the frame before showed them at the same place (by brightness or by
-  their middle pixel's colour). The rows above and under that span (a title bar, an
+  their middle pixel's colour; a cell under the excluded rectangle in either frame does
+  not count). The rows above and under that span (a title bar, an
   input bar, the desktop along the region's edge) are outside the part that shows the
-  page too; until a first such pair is found, no row is ruled out. In those rows a vote
-  that starts or takes over a cell's lead must pass the brightness test for the page's
-  background as before and a colour test as well: most of the cell's pixels are the
-  first screen's commonest colour, or a colour behind an eighth or more of the text
-  that moved (counted once 256 such samples were taken), within two levels a channel.
-  A cell that shows the colour its lead already has is one vote more without that
-  test. The side margins are left out of the rule: a scroll bar's
+  page too; until a first such pair is found, no row is ruled out. In those rows, and in
+  the span's own first or last block where such rows lie beyond it (a bar's first or
+  last rows can share that block with the page's), every vote must pass the brightness
+  test for the page's background as before and a colour test as well: most of the
+  cell's pixels are the first screen's commonest colour, or a colour behind an eighth
+  or more of the text that moved (counted once 256 such samples were taken), within two
+  levels a channel. The side margins are left out of the rule: a scroll bar's
   track is not the page's colour, and its votes from the rows under a header that stays
   are what outweighs the thumb, which passes each row of the page once. The rows above
-  the span are also kept whole from the topmost frame and those under it from the
-  bottommost, while they are a quarter of the frame's block rows or fewer, and a cell
+  the span and its first block are also kept whole from the topmost frame, and its last
+  block and the rows under it from the bottommost, while the rows beyond the span are a
+  quarter of the frame's block rows or fewer; a cell
   of the image's two ends that nothing wrote and whose vote's lead is below three is
-  drawn from them (never under the excluded rectangle, a part pinned at the other end
-  or a part of the page that changes in place). A line along the frame's first or last
+  drawn from them (never under the excluded rectangle, where a loose pinned part lies,
+  under a part pinned at the other end or in a part of the page that changes in
+  place). A line along the frame's first or last
   block row that the next frame shows unchanged at the same place, the page moved, is
-  not written as seen once; that now holds also when the page's step has carried its
-  page row out of the next frame. A cell seen in one
+  not written as seen once; that holds also when the page's step has carried its
+  page row out of the next frame, where another placed frame covered that page row
+  too. A cell seen in one
   frame only is written where the screen shows the page there: a stretch of a screen
   column with nothing held back in it (between stuck parts or the frame's edges) where the
   page moved within the last 8 placed frames. When the capture ends, the last placed
@@ -349,9 +353,10 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     outwards, is drawn with the pane while no pixel of it changed in any placed frame and
     it does not repeat in that way.
   - **The page's pixels in that column.** The cell is mostly held back with the pane, so
-    few frames, often none, write the page's few pixels in it. Where frames wrote the
-    cell in fewer than one row in ten of the image, the rows they did write are kept and
-    the others are drawn from the topmost frame (what is above the page, and the page on
+    few frames, often none, write the page's few pixels in it. Where frames settled the
+    cell in fewer than one row in ten of the image (wrote it, or three or more of them
+    voted one plain colour for it where the screen showed the page), those rows are kept
+    and the others are drawn from the topmost frame (what is above the page, and the page on
     the first screen) and the bottommost (the page on the last screen and what is under
     it), but not from the first and the last 8-row block of the span that changes, which
     a bar may share with the page; all remaining rows continue the page's pixel beside
@@ -721,18 +726,18 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
   (a title bar, an input bar, the desktop along the region's edge;
   [#2390](https://github.com/patrick-hudson/put.gd-desktop/issues/2390),
   [#2391](https://github.com/patrick-hudson/put.gd-desktop/issues/2391)). What is left in
-  the test's three-pane window: a bar's first rows share an 8-row block with the page's
-  last rows, so after a slow crawl to the page's end the page's very last row can have
-  the bar's colour; and in some pairs the 8-pixel cell a pane shares with the page is
-  taken for the pane's edge and the page's first whole cell beside it is held back with
-  it, then filled from the rows above (about a hundred rows in two of the test's seven
-  runs). A plain thing as bright as the page that stays inside the page's rows and has
-  no text to pin it is still voted like the page.
-- **Isolated pixels of a one-pixel rule beside a column that stays.** A cell that only
+  the test's three-pane window: in some pairs the 8-pixel cell a pane shares with the
+  page is taken for the pane's edge and the page's first whole cell beside it is held
+  back with it, then filled from the rows above (about a hundred rows in some of the
+  test's runs). A plain thing as bright as the page that stays inside the page's rows,
+  more than a block from their first and last row, and has no text to pin it is still
+  voted like the page.
+- **Pixels of a one-pixel rule beside a column that stays.** A cell that only
   ever looked the same where it was and a step away is no longer written as proved
   where the cells above or below it do not agree at the page's step, so where a thin
-  vertical rule crosses such a cell a few of its pixels can be drawn flat (two to four
-  pixels in two of the 160 recorded sequences, both Firefox on Stack Overflow).
+  vertical rule crosses such a cell it can come out in pieces (a few pixels in five of
+  the 160 recorded sequences, all Firefox on Stack Overflow, where the rule was already
+  in pieces).
 - **A side pane is drawn as static only where it is static for the whole capture.** Each
   8-pixel column is judged by itself: one in which more than a twentieth of the cells
   change (a list that scrolls by itself, a banner that comes to cover it) goes by the
