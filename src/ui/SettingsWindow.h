@@ -363,7 +363,8 @@ public:
  static QImage captureStyleSample(const CaptureStyle& style);
 private:
  QCheckBox* sensitiveCheck_=nullptr;QHash<QString,QComboBox*> sensitiveKinds_;QToolButton* sensitiveApplyAll_=nullptr;void showSensitiveCheck();QFormLayout* sensitiveForm_=nullptr;QLabel *sensitiveUnavailable_=nullptr,*sensitiveCannotCheck_=nullptr;QWidget* sensitiveApplyRow_=nullptr;
- int pageIndex(const QString& key)const; // #1820: Off, Warn or Redact automatically per kind
+ int pageIndex(const QString& key)const;QString pageKeyAt(int index)const; // #1820: Off, Warn or Redact automatically per kind
+ static constexpr const char* kPageKey="settingsPageKey";
 public:
  // What `recording.microphones` and the capability's `clickHighlights` answered; public for the UI catalog.
  void showRecordingMicrophones(const QJsonObject& microphones);void showClickHighlights(const QJsonObject& capability);

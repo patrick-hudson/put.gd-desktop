@@ -2,6 +2,7 @@
 // confirmed targets. Layout, copy and view states are left to acceptance and
 // the rendered catalog, except a layout that puts a control out of reach.
 #include <QSplitter>
+#include <QAccessible>
 #include <QDateTime>
 #include <QJsonDocument>
 #include <QFile>
@@ -188,6 +189,19 @@ private slots:
   auto row=file;row["records"]=QJsonArray{file};row["operation"]=QJsonObject{{"state","completed"},{"copyStatus","copied"},{"items",QJsonArray{file}}};
   QCOMPARE(HistoryModel::statusText(row),QString("Uploaded · Link not given out (plain http)"));
  }
+ // #2449: the details pane's Link row says a withheld link wasn't given out, not that none was requested.
+ void withheldLinkRowSaysNotGivenOut(){
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  {HistoryStore ledger(operations.databasePath());Operation op;op.id="withheld-operation";op.created="2026-12-08T00:00:00.000Z";op.restore(OperationState::Completed);op.settings=settings.snapshot();
+   OperationItem item;item.artifact.id="withheld-item";item.artifact.name="secret.txt";item.artifact.mime="text/plain";item.artifact.category="files";item.uploadStatus="uploaded";item.shareStatus="not_requested";
+   item.receipt.directUrl="http://files.example.invalid/f/k3Xq9vTa2mPw.html";item.error={"page_link_insecure","The destination answered with a plain http link.",{}};
+   item.encrypt={{"status","encrypted"},{"form","inline"},{"key",""},{"keyForgotten",true}};op.items.append(item);QVERIFY(!ledger.saveOperation(op));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow window(fixture.session);window.show();
+  auto* list=window.findChild<QListView*>("historyList");PUTGD_TRY_COMPARE(list->model()->rowCount(),1);selectRow(list,0);
+  auto* summary=window.findChild<QWidget*>("historySummary");(void)waitFor([&]{return summary->accessibleDescription().contains("Link: Not given out (plain http)");},5000);
+  QVERIFY2(summary->accessibleDescription().contains("Link: Not given out (plain http)"),qPrintable(summary->accessibleDescription()));
+  QVERIFY(!summary->accessibleDescription().contains("No share link requested"));
+ }
  // The tray counts an unknown-outcome upload as failed and opens Failed uploads:
  // that page lists it and its sidebar count includes it (#1539).
  void failedUploadsListAndCountUnknownOutcomes() {
@@ -217,9 +231,18 @@ private slots:
   // The uploaded file offers its link, never a Retry; a failed one offers the Retry of all three that didn't upload.
   QVERIFY(!HistoryModel::retryUpload(rows["file-0"]));QVERIFY(HistoryModel::retryScope(rows["file-0"]).isEmpty());
   for(const auto& id:{QString("file-1"),QString("file-2"),QString("file-3")}){
-   QCOMPARE(HistoryModel::retryUploadLabel(rows[id]),QString("Retry 3 uploads"));QVERIFY(HistoryModel::isRetryUploadLabel(HistoryModel::retryUploadLabel(rows[id])));
+   QCOMPARE(HistoryModel::retryUploadLabel(rows[id]),QString("Retry 3 uploads"));
    QCOMPARE(HistoryModel::retryScope(rows[id]),QString("Retry sends all 3 files from this upload that didn't upload: photo-1.png, photo-2.png, photo-3.png."));}
   for(int row=0;row<model->rowCount();++row)if(model->record(row)["id"]=="file-1")QCOMPARE(model->index(row).data(HistoryModel::PrimaryActionRole).toString(),QString("Retry 3 uploads"));
+  // A row's action is a kind (PrimaryKindRole), and its words are only that kind's label: code decides by the kind, so
+  // rewording a button can't change what it does. A failed file's click starts the retry, whatever its button says.
+  for(int row=0;row<model->rowCount();++row){const auto index=model->index(row);const auto kind=HistoryModel::RowAction(index.data(HistoryModel::PrimaryKindRole).toInt());
+   QCOMPARE(index.data(HistoryModel::PrimaryActionRole).toString(),HistoryModel::actionLabel(kind,model->record(row)));
+   if(model->record(row)["id"]=="file-0")QVERIFY(kind!=HistoryModel::RowAction::RetryUpload);else QCOMPARE(kind,HistoryModel::RowAction::RetryUpload);}
+  QStringList dispatched;fixture.client.beforeDispatch=[&](const QString& method,const QJsonObject&){dispatched.append(method);};
+  for(int row=0;row<model->rowCount();++row)if(model->record(row)["id"]=="file-1"){
+   auto* item=QAccessible::queryAccessibleInterface(list)->child(row);QVERIFY(item&&item->actionInterface());
+   item->actionInterface()->doAction(model->index(row).data(HistoryModel::PrimaryActionRole).toString());PUTGD_TRY_VERIFY(dispatched.contains("operation.retry"));}
   // A file uploaded on its own keeps the plain label and needs no note.
   QCOMPARE(HistoryModel::retryUploadLabel(rows["file-single"]),QString("Retry upload"));QVERIFY(HistoryModel::retryScope(rows["file-single"]).isEmpty());
  }

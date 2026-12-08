@@ -953,6 +953,8 @@ private slots:
         for (const auto& rejected : QStringList{"A", "Shift+A", "Space", "Shift+1", "Tab", "Escape"}) {
             const auto err = putgd::Settings::validateShortcut(rejected);
             QCOMPARE(err.code, QStringLiteral("shortcut_invalid"));
+            // A key that can never be a hotkey says so in details.reason, which the Hotkeys recorder reads, not the words.
+            QCOMPARE(err.details.value("reason").toString(), rejected == "Tab" || rejected == "Escape" ? QStringLiteral("key_not_allowed") : QString());
             auto copy = doc;
             auto actions = copy["actions"].toObject();
             auto region = actions["region"].toObject();

@@ -122,6 +122,7 @@ struct Exchange {
     qint64 received = 0;       // body bytes that arrived, counted past the ones kept
     QString detail;            // bounded transport description, never request data
     QString blocked;           // why the address was not fetched at all; nothing was sent
+    bool blockedPlainHttp = false;  // blocked because it is plain HTTP the destination doesn't allow
     QString header(const char* name) const {
         for (const auto& [key, value] : headers) if (key.compare(name, Qt::CaseInsensitive) == 0) return QString::fromUtf8(value);
         return {};
@@ -188,10 +189,11 @@ public:
     // destination's transport rule (plain HTTP only where the destination allows it), it
     // carries no user name, and it leads to this machine only when the destination's own
     // request URL does. `unresolved`: its host could not be looked up, which may pass.
-    QString fetchProblem(const QUrl& url, bool allowInsecure, bool* unresolved = nullptr) {
+    QString fetchProblem(const QUrl& url, bool allowInsecure, bool* unresolved = nullptr, bool* plainHttp = nullptr) {
         if (unresolved) *unresolved = false;
+        if (plainHttp) *plainHttp = false;
         if (!url.isValid() || url.host().isEmpty() || !QStringList{"http", "https"}.contains(url.scheme())) return QStringLiteral("it is not an address put.gd can open");
-        if (!transportAllowed(url, allowInsecure)) return QStringLiteral("it uses plain HTTP, which this destination does not allow");
+        if (!transportAllowed(url, allowInsecure)) { if (plainHttp) *plainHttp = true; return QStringLiteral("it uses plain HTTP, which this destination does not allow"); }
         if (const auto problem = returnedAddressProblem(url, origin_); !problem.isEmpty()) return problem;
         const auto leads = where(url.host());
         if (leads == Where::Unresolved) { if (unresolved) *unresolved = true; return QStringLiteral("its host could not be looked up"); }
@@ -345,10 +347,10 @@ public:
     Exchange get(QUrl url, bool allowInsecure, QString* refused = nullptr, bool stay = false) {
         Exchange out;
         out.url = url;
-        bool unresolved = false;
-        if (const auto problem = fetchProblem(url, allowInsecure, &unresolved); !problem.isEmpty()) {
+        bool unresolved = false, plainHttp = false;
+        if (const auto problem = fetchProblem(url, allowInsecure, &unresolved, &plainHttp); !problem.isEmpty()) {
             if (unresolved) out.detail = QStringLiteral("host not found");
-            else out.blocked = problem;
+            else { out.blocked = problem; out.blockedPlainHttp = plainHttp; }
             return out;
         }
         const auto first = url;
@@ -503,10 +505,10 @@ private:
             error = {"credential_setup_required", "Missing saved secret value (" + secretLabel(key) + "). Enter it in Destinations and select Save to keychain or Use for this session.", {}};
             return false;
         }
-        QString problem;
-        out = renderRequest(row["secret"].toBool() ? secrets_.value(key) : row["value"].toString(), values, &problem);
+        QString problem;bool textOnly = false;
+        out = renderRequest(row["secret"].toBool() ? secrets_.value(key) : row["value"].toString(), values, &problem, &textOnly);
         if (!problem.isEmpty()) {
-            error = {problem.contains("{input}") ? "http_text_only" : "http_value_invalid", "Can't use the " + secretLabel(key) + ": " + problem, {}};
+            error = {textOnly ? "http_text_only" : "http_value_invalid", "Can't use the " + secretLabel(key) + ": " + problem, {}};
             return false;
         }
         return true;
@@ -991,6 +993,9 @@ private:
             const auto gone = [&](const auto& reply) { return (reply.status == 404 || reply.status == 410) && whole(reply); };
             const bool deleted = r.status >= 200 && r.status < 300;
             const bool alreadyGone = !confirmed && ownAnswer && gone(r);
+            // What checking the link found when it got no HTTP answer: put.gd didn't fetch it (#2449), or no reply came.
+            const auto unanswered = !after.blocked.isEmpty() ? "put.gd didn't check the link (" + after.blocked + ")" : "checking the link got no reply (" + after.detail + ")";
+            if (!after.blocked.isEmpty()) details["checkBlocked"] = after.blocked;
             if (gone(after) && deleted) return finish("removed");
             const bool redirected = confirmed && QList<int>{301, 302, 303, 307, 308}.contains(r.status) && whole(r) && !r.header("location").isEmpty();
             if (gone(after) && redirected && before.status == 200 && whole(before) && after.url == before.url) return finish("removed");
@@ -1000,7 +1005,7 @@ private:
                 uncertain = true;
                 error = {"http_delete_pending", after.status
                     ? QString("The server queued the deletion (HTTP 202), but the link still responds (HTTP %1). Select Retry deletion later, or check the file on the server.").arg(after.status)
-                    : "The server queued the deletion (HTTP 202), and checking the link got no reply (" + after.detail + "). Select Retry deletion later, or check the file on the server.", details};
+                    : "The server queued the deletion (HTTP 202), and " + unanswered + ". Select Retry deletion later, or check the file on the server.", details};
                 return {{"status", "unknown"}, {"progress", progress}};
             }
             if (gone(after) && alreadyGone) return finish(phase == "delete_intent" ? "removed" : "missing");
@@ -1012,8 +1017,8 @@ private:
             }
             uncertain = true;
             if (after.status == 0) details["checkTransport"] = after.detail;
-            error = {"http_outcome_unknown", QString("The server answered the deletion request (HTTP %1), and the link returned %2, so put.gd can't confirm whether the file was deleted. "
-                     "Select Retry deletion, or check the file on the server.").arg(r.status).arg(after.status ? QString("HTTP %1").arg(after.status) : after.detail), details};
+            error = {"http_outcome_unknown", QString("The server answered the deletion request (HTTP %1), and %2, so put.gd can't confirm whether the file was deleted. "
+                     "Select Retry deletion, or check the file on the server.").arg(r.status).arg(after.status ? QString("the link returned HTTP %1").arg(after.status) : unanswered), details};
             return {{"status", "unknown"}, {"progress", progress}};
         }
         if (r.status == 0) {
@@ -1087,7 +1092,7 @@ private:
         if (cleanup) error = cleanup;
         else if (!fetched.blocked.isEmpty())
             error = {"public_url_unreachable", "The upload worked, but put.gd didn't open the returned link (" + fetched.blocked + "). " +
-                     (fetched.blocked.contains("plain HTTP") ? QStringLiteral("Turn on Allow plain HTTP for this destination, or return an https:// link from the server.") : QStringLiteral("Check URL under Response.")),
+                     (fetched.blockedPlainHttp ? QStringLiteral("Turn on Allow plain HTTP for this destination, or return an https:// link from the server.") : QStringLiteral("Check URL under Response.")),
                      {{"httpStatus", 0}}};
         else if (fetched.cut && fetched.status >= 200 && fetched.status < 300)
             error = {"public_url_unreachable", QString("The upload worked, but the returned link's reply was cut off (HTTP %1, %2). Select Test upload and link to try again.").arg(fetched.status).arg(fetched.detail), {{"httpStatus", fetched.status}}};

@@ -11,6 +11,9 @@
 #include <QStyledItemDelegate>
 
 namespace putgd::record {
+// The roles each format item carries beside its label (Overlays.cpp addFormat): the popup's title and the closed
+// box's purpose. Nothing here cuts a label into parts.
+enum FormatRole { FormatTitleRole = Qt::UserRole + 1, FormatPurposeRole };
 class FormatDelegate final : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
@@ -22,7 +25,7 @@ public:
     }
     QSize sizeHint(const QStyleOptionViewItem&, const QModelIndex& index) const override {
         const QFontMetrics title(Ui::font()), description(Ui::font(Ui::Type::metadata));
-        return {std::max(title.horizontalAdvance(index.data().toString().section(QStringLiteral(" · "), 0, 0)), description.horizontalAdvance(tradeoff(index))) + 2 * Ui::space(Ui::Space::m), title.height() + description.height() + Ui::space(Ui::Space::xs) + 2 * Ui::space(Ui::Space::s)};
+        return {std::max(title.horizontalAdvance(index.data(FormatTitleRole).toString()), description.horizontalAdvance(tradeoff(index))) + 2 * Ui::space(Ui::Space::m), title.height() + description.height() + Ui::space(Ui::Space::xs) + 2 * Ui::space(Ui::Space::s)};
     }
     void paint(QPainter* painter, const QStyleOptionViewItem& base, const QModelIndex& index) const override {
         auto option = base; initStyleOption(&option, index); option.text.clear();
@@ -31,7 +34,7 @@ public:
         const auto& colors = Theme::current();
         const auto area = option.rect.adjusted(Ui::space(Ui::Space::m), Ui::space(Ui::Space::s), -Ui::space(Ui::Space::m), -Ui::space(Ui::Space::s));
         const int titleHeight = QFontMetrics(Ui::font()).height();
-        Ui::paintText(*painter, QRect(area.left(), area.top(), area.width(), titleHeight), index.data().toString().section(QStringLiteral(" · "), 0, 0), colors.text, Ui::font(), Qt::AlignLeft | Qt::AlignVCenter);
+        Ui::paintText(*painter, QRect(area.left(), area.top(), area.width(), titleHeight), index.data(FormatTitleRole).toString(), colors.text, Ui::font(), Qt::AlignLeft | Qt::AlignVCenter);
         Ui::paintText(*painter, QRect(area.left(), area.top() + titleHeight + Ui::space(Ui::Space::xs), area.width(), QFontMetrics(Ui::font(Ui::Type::metadata)).height()), tradeoff(index), colors.textSecondary, Ui::font(Ui::Type::metadata), Qt::AlignLeft | Qt::AlignVCenter);
     }
 };
@@ -39,6 +42,7 @@ public:
 // and recommendation without making every review action row that wide.
 class FormatBox final : public QComboBox {
 public:
+    static constexpr int TitleRole = FormatTitleRole, PurposeRole = FormatPurposeRole;
     explicit FormatBox(QWidget* parent = nullptr) : QComboBox(parent) {
         Ui::leaveWheelToPane(this);
         setItemDelegate(new FormatDelegate(this));
@@ -49,7 +53,7 @@ public:
     QSize sizeHint() const override {
         auto size = QComboBox::sizeHint();
         int width = 0;
-        for (int i = 0; i < count(); ++i) width = std::max(width, fontMetrics().horizontalAdvance(purpose(itemText(i))));
+        for (int i = 0; i < count(); ++i) width = std::max(width, fontMetrics().horizontalAdvance(itemData(i, PurposeRole).toString()));
         size.setWidth(width + Ui::scaled(44));
         return size;
     }
@@ -71,7 +75,7 @@ public:
     QString displayedText() const {
         QStyleOptionComboBox option; initStyleOption(&option);
         const int available = style()->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, this).width();
-        const auto label = purpose(currentText());
+        const auto label = currentData(PurposeRole).toString();
         if (fontMetrics().horizontalAdvance(label) <= available) return label;
         return compactLabel(currentData().toStringList());
     }
@@ -91,6 +95,5 @@ private:
         if (format == "mp4" && codec == "h265") return QStringLiteral("H.265");
         return format == "webm" ? QStringLiteral("WebM") : format == "webp" ? QStringLiteral("WebP") : format.toUpper();
     }
-    static QString purpose(const QString& label) { return label.section(QStringLiteral(" — "), 0, 0); }
 };
 }

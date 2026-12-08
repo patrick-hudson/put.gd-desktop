@@ -378,6 +378,7 @@ bool sftpCleanupUnconfirmed(const QJsonObject& record,const Operation* op) {
  if(record.value("uploadStatus").toString()!="failed"||!op||op->destination.providerId!=QLatin1String("sftp"))return false;
  const auto error=record.value("error").toObject();
  if(error.value("details").toObject().value("cleanup").toString()==QLatin1String("unconfirmed"))return true;
+ // Legacy: a record stored before details.cleanup existed says it only in its English message.
  return !error.value("details").toObject().value("path").toString().isEmpty()
   &&error.value("message").toString().contains(QStringLiteral("confirm whether the partial file"),Qt::CaseInsensitive);
 }

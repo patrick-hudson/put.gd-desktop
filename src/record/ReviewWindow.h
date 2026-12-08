@@ -384,7 +384,7 @@ private:
     // viewer keeps the last frame meanwhile (#1613 C1, C2).
     void requestFrame();
     void askFrame();
-    void showFrameError(qint64 at, const QString& message);
+    void showFrameError(qint64 at, const QString& message, const QString& reason);
     // The same frame decoded on this thread, for Set Out / Set to playhead when
     // the frame at the playhead isn't shown yet (they need its own time).
     void decodeFrameNow();

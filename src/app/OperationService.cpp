@@ -478,12 +478,12 @@ void OperationService::invokeCapture(const QString& requestedAction,JsonReply re
   // "Other uploads go to": an encrypted capture goes to the linked destination of one that can't encrypt.
   // The upload's own choice, else the destination's Encrypted links setting.
   const bool encrypting=encryptValue.isBool()?encryptValue.toBool():profile["encrypt"].toObject().value("mode").toString(QStringLiteral("off"))!="off";
-  if(encrypting)if(const auto link=encryptingProfile(snapshot,route.profileId);!link.isEmpty()&&link!=route.profileId){if(auto moved=moveDestination(op,link,true)){reply(moved,{});return;}op.encrypt={{"requested",true}};routed(op,snapshot,route.profileId,FileUploads::followedBecause(FileUploads::Capability::EncryptedLinks));}
+  if(encrypting)if(const auto link=encryptingProfile(snapshot,route.profileId);!link.isEmpty()&&link!=route.profileId){if(auto moved=moveDestination(op,link,true)){reply(moved,{});return;}op.encrypt={{"requested",true}};routed(op,snapshot,route.profileId,FileUploads::followedBecause(FileUploads::Capability::EncryptedLinks),QStringLiteral("encryptedLinks"));}
   // #2431: a private upload to a destination that takes only some types goes to its linked destination when that one
   // can upload privately; otherwise nothing starts (a rule, not a failure).
   if(op.request.isEmpty()){Error privateRefusal;const auto to=privateProfile(snapshot,route.profileId,route.publicationMode,privateRefusal);
    if(privateRefusal){reply(privateRefusal,{});return;}
-   if(to!=route.profileId){if(auto moved=moveDestination(op,to,encrypting)){reply(moved,{});return;}routed(op,snapshot,route.profileId,privateBecause());}}}
+   if(to!=route.profileId){if(auto moved=moveDestination(op,to,encrypting)){reply(moved,{});return;}routed(op,snapshot,route.profileId,privateBecause(),QStringLiteral("private"));}}}
  if(encryptValue.isBool())op.encrypt={{"requested",encryptValue.toBool()}};
  auto flag=std::make_shared<std::atomic_bool>(false);active_.insert(op.id,flag);sensitiveModes_.insert(op.id,sensitiveMode);if(upload)beginUploadCopies(op,source=="clipboard");if(interactive)selectingId_=op.id;if(action=="edit"){editingId_=op.id;editor_=std::make_shared<EditorSession>();{std::lock_guard lock(encryptHooksMutex_);encryptOpen_.insert(op.id);}if((interactive&&snapshot.captureStyle.enabled)||styleValue.toBool())styledEdits_.insert(op.id);}
  // An edit uploads only when its editor is done; every other upload follows its capture at once.
@@ -742,13 +742,13 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
  // "Other uploads go to": an encrypted upload goes to the linked destination of one that can't encrypt.
  // The request's choice, else the destination's own Encrypted links setting: what every operation of this request keeps.
  const bool encryptChoice=!route.error&&(encrypt.contains("enabled")?encrypt.value("enabled").toBool():snapshot.profiles.value(route.profileId).value("encrypt").toObject().value("mode").toString(QStringLiteral("off"))!="off");
- bool rerouted=false;const auto requested=route.profileId;QString routedBecause;
- if(encryptChoice)if(const auto encrypting=encryptingProfile(snapshot,route.profileId);!encrypting.isEmpty()&&encrypting!=route.profileId){route.profileId=encrypting;rerouted=true;routedBecause=FileUploads::followedBecause(FileUploads::Capability::EncryptedLinks);}
+ bool rerouted=false;const auto requested=route.profileId;QString routedBecause,routedReason;
+ if(encryptChoice)if(const auto encrypting=encryptingProfile(snapshot,route.profileId);!encrypting.isEmpty()&&encrypting!=route.profileId){route.profileId=encrypting;rerouted=true;routedBecause=FileUploads::followedBecause(FileUploads::Capability::EncryptedLinks);routedReason=QStringLiteral("encryptedLinks");}
  // #2431: a private upload to a destination that takes only some types and can't upload privately goes to its linked
  // destination when that one can; otherwise the whole request doesn't start (a rule, not a failure).
  if(!route.error&&!rerouted){Error privateRefusal;const auto moved=privateProfile(snapshot,route.profileId,route.publicationMode,privateRefusal);
   if(privateRefusal){logging::info(logOperation(),"File upload refused",{{"action",fileManagerAction},{"error",logging::errorFields(privateRefusal)}});announceRefusal(installation,privateRefusal);reply(privateRefusal,{});return;}
-  if(moved!=route.profileId){route.profileId=moved;rerouted=true;routedBecause=privateBecause();}}
+  if(moved!=route.profileId){route.profileId=moved;rerouted=true;routedBecause=privateBecause();routedReason=QStringLiteral("private");}}
  Destination destination;
  if(!route.error){const auto profile=snapshot.profiles.value(route.profileId);destination={profile["provider"].toString(),route.profileId,revision,profile["settings"].toObject(),profile["credentials"].toObject()};}
  // Paths are checked before the destination is reported, so a bad file is named
@@ -831,7 +831,7 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
    if(caps->fileProblem(name,0).code=="destination_type_unsupported")others->append(i);
   }
   return QJsonObject{};
- },[this,snapshot,revision,route,destination,selected,reply,sensitiveMode,encrypt,linkId,others,encryptChoice,rerouted,requested,routedBecause,installation](Error e,QJsonObject) mutable {
+ },[this,snapshot,revision,route,destination,selected,reply,sensitiveMode,encrypt,linkId,others,encryptChoice,rerouted,requested,routedBecause,routedReason,installation](Error e,QJsonObject) mutable {
   if(!e)e=route.error;
   if(e){
    logging::warning(logOperation(),"File upload refused",{{"action",fileManagerAction},{"error",logging::errorFields(e)},{"requested",selected->files.size()}});
@@ -866,7 +866,7 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
     QStringList names;for(const auto& file:part.files){const QFileInfo info(file);names.append(info.isDir()&&selected->zipFolders?info.fileName()+".zip":info.fileName());}
     OperationService::routed(op,snapshot,route.profileId,FileUploads::typeBecause(names,false));
    }
-   else if(rerouted)OperationService::routed(op,snapshot,requested,routedBecause);
+   else if(rerouted)OperationService::routed(op,snapshot,requested,routedBecause,routedReason);
    ops.append(op);
   }
   // One notice for the request: every part names the request and its siblings (build note 1).
@@ -1005,7 +1005,9 @@ void OperationService::runCheck(Job job) {
  session->setAppearance(editorAppearance_);
  const auto& op=job.op;
  const auto staging=root_+"/editing",destination=editorDestination(op),appearance=editorAppearance_;
- const bool links=uploadReviewOptions(op,providers_)["links"].toBool(false);
+ const auto review=uploadReviewOptions(op,providers_);const bool links=review["links"].toBool(false);
+ // The editor's upload bar names the destination and its sharing from these, never from the summary's words.
+ const auto routeLabel=review["destination"].toString(),sharingMode=review["sharingMode"].toString();
  const auto recentColors=settings_.snapshot().editorRecentColors;const auto languages=op.settings.textRecognitionLanguages;const bool allCores=op.settings.unhingedMode;
  const auto textEngine=op.settings.textRecognitionEngine;
  const auto textModelDir=textEngine==QLatin1String("paddle")?(ocrModels_?ocrModels_->modelDirectory():paddleModel::defaultDirectory()):QString();
@@ -1030,7 +1032,7 @@ void OperationService::runCheck(Job job) {
  auto clock=std::make_shared<QElapsedTimer>();clock->start();
  background([=](Error&){
   // #1893: Open in editor (the sensitive prompt) of a capture opens with its capture style on; a selected file's starts plain.
-  const auto make=[&](EditorJob::Check check){return EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(languages).withTextEngine(textEngine,textModelDir).withAllCores(allCores).withRedactList(terms,patterns).withLinks(links).withEncrypt(encryptStart).withUpload(uploadStart).withStyle(captureStyle,captureStyle.enabled&&QStringList{"region","window","monitor","desktop","scroll"}.contains(shared->op.action),styleLimit).withCheck(std::move(check));};
+  const auto make=[&](EditorJob::Check check){return EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(languages).withTextEngine(textEngine,textModelDir).withAllCores(allCores).withRedactList(terms,patterns).withLinks(links).withRoute(routeLabel,sharingMode).withEncrypt(encryptStart).withUpload(uploadStart).withStyle(captureStyle,captureStyle.enabled&&QStringList{"region","window","monitor","desktop","scroll"}.contains(shared->op.action),styleLimit).withCheck(std::move(check));};
   if(shared->payload.kind=="image"){
    // The original stays here for Upload anyway; the helper reads a staged copy.
    QImage copy=shared->payload.image;*outcome=make({categories,prompt,true,{},cover}).run(copy,destination,outputBytes,session);
@@ -1461,7 +1463,9 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
  if(!(payload.kind=="image"||(payload.kind=="files"&&payload.files.size()==1))){op.error={"edit_source_unsupported","The editor needs exactly one static PNG or JPEG image",{}};op.advance(OperationState::Failed);finish(op);return;}
  op.advance(OperationState::Editing);op.phase="editing";
  const auto path=databasePath(),staging=root_+"/editing",destination=editorDestination(op);
- const bool links=uploadReviewOptions(op,providers_)["links"].toBool(false);
+ const auto review=uploadReviewOptions(op,providers_);const bool links=review["links"].toBool(false);
+ // The editor's upload bar names the destination and its sharing from these, never from the summary's words.
+ const auto routeLabel=review["destination"].toString(),sharingMode=review["sharingMode"].toString();
  const auto route=routeOf(op);const Error submissionError=(route.destination!="upload"||route.profileId.isEmpty())&&!op.settings.archive.keepUploads?Error{"output_required","No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Save & share.",{}}:Error{};
  const auto recentColors=settings_.snapshot().editorRecentColors;const auto appearance=editorAppearance_;const auto textLanguages=op.settings.textRecognitionLanguages;const bool allCores=op.settings.unhingedMode;const auto redactTerms=op.settings.quickRedactTerms,redactPatterns=op.settings.quickRedactPatterns;
  const auto textEngine=op.settings.textRecognitionEngine;
@@ -1515,7 +1519,7 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
     const bool png=imageFormatHint(header)=="png",jpeg=header.startsWith(QByteArray::fromHex("ffd8ff"));
     const auto frames=header.indexOf("acTL"),data=header.indexOf("IDAT");
     if((!png&&!jpeg)||(png&&frames>=0&&(data<0||frames<data))){edited->error={"edit_source_unsupported","The editor opens static PNG or JPEG files",{}};return QJsonObject{};}
-    *edited=EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(textLanguages).withTextEngine(textEngine,textModelDir).withAllCores(allCores).withRedactList(redactTerms,redactPatterns).withSubmissionError(submissionError).withLinks(links).withEncrypt(encryptStart).withUpload(uploadStart).withStyle(style,styleStart,styleLimit).withTooLarge(scrolled,op.settings.sensitiveTextCheck&&!op.settings.sensitiveTextCategories.isEmpty()).runFile(file,maximum,destination,outputBytes,session);
+    *edited=EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(textLanguages).withTextEngine(textEngine,textModelDir).withAllCores(allCores).withRedactList(redactTerms,redactPatterns).withSubmissionError(submissionError).withLinks(links).withRoute(routeLabel,sharingMode).withEncrypt(encryptStart).withUpload(uploadStart).withStyle(style,styleStart,styleLimit).withTooLarge(scrolled,op.settings.sensitiveTextCheck&&!op.settings.sensitiveTextCategories.isEmpty()).runFile(file,maximum,destination,outputBytes,session);
     if(edited->error.code=="source_unsupported")edited->error={"edit_source_unsupported","The editor opens static PNG or JPEG files",{}};
     // #2183: Upload without editing hands back the staged original: the same PNG the panel was shown for.
     if(edited->check=="upload_original"){
@@ -1524,7 +1528,7 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
     }
     return QJsonObject{};
    }
-   *edited=EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(textLanguages).withTextEngine(textEngine,textModelDir).withAllCores(allCores).withRedactList(redactTerms,redactPatterns).withSubmissionError(submissionError).withLinks(links).withEncrypt(encryptStart).withUpload(uploadStart).withStyle(style,styleStart,styleLimit).run(*image,destination,outputBytes,session);
+   *edited=EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(textLanguages).withTextEngine(textEngine,textModelDir).withAllCores(allCores).withRedactList(redactTerms,redactPatterns).withSubmissionError(submissionError).withLinks(links).withRoute(routeLabel,sharingMode).withEncrypt(encryptStart).withUpload(uploadStart).withStyle(style,styleStart,styleLimit).run(*image,destination,outputBytes,session);
    return QJsonObject{};
   },[=,this](Error,QJsonObject) mutable {
    if(editingId_==op.id){editor_.reset();editingId_.clear();}
@@ -2012,7 +2016,8 @@ QString OperationService::privateProfile(const Settings& settings,const QString&
  refusal=ruleRefusal({"unsupported_capability",cause+QStringLiteral(" Change Sharing or Destination in Settings → Save & share."),{{"profileId",profileId},{"otherUploads",link.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(link)},{"refusedBy",link.isEmpty()?profileId:link},{"cause",cause}}});
  return profileId;
 }
-void OperationService::routed(Operation& op,const Settings& settings,const QString& from,const QString& because){
+void OperationService::routed(Operation& op,const Settings& settings,const QString& from,const QString& because,const QString& reason){
+ op.request["reason"]=reason;
  op.request["label"]=FileUploads::label(settings,op.destination.profileId).left(120);
  const auto note=FileUploads::destinationChangedNote(settings,op.destination.profileId,from,because);
  op.note=op.note.isEmpty()?note:op.note+" "+note;
@@ -2412,7 +2417,7 @@ void OperationService::sharePage(PageAdmission admission,JsonReply reply) {
  op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);op.invocation=++invocation_;op.clipboardRevision=source_.clipboardRevision();
  op.destination={profile["provider"].toString(),admission.profileId,revision,profile["settings"].toObject(),profile["credentials"].toObject()};
  if(auto bindErr=acceptDestination(op.destination)){refuse(bindErr);return;}
- if(!admission.routedFrom.isEmpty()&&admission.routedFrom!=admission.profileId)routed(op,snapshot,admission.routedFrom,FileUploads::followedBecause(FileUploads::Capability::Albums));
+ if(!admission.routedFrom.isEmpty()&&admission.routedFrom!=admission.profileId)routed(op,snapshot,admission.routedFrom,FileUploads::followedBecause(FileUploads::Capability::Albums),QStringLiteral("albums"));
  op.encrypt={{"requested",admission.encrypt.value("enabled").toBool()}};
  // The passphrase itself is never kept; a rebuild that needs it refuses without it.
  if(!admission.passphrase.isEmpty())op.encrypt["passphraseFrom"]="request";

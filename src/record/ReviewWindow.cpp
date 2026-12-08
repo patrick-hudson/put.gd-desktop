@@ -1509,13 +1509,13 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
         // The frame for the edit a cover's move made: its effect is in the picture now.
         if (liveWaitRevision_ && revision >= *liveWaitRevision_ && !view_->dragging() && !view_->nudging()) { liveWaitRevision_.reset(); view_->endLive(); }
     });
-    connect(frames_, &FrameSkimmer::frameFailed, this, [this](qint64 requested, const QString& message) {
+    connect(frames_, &FrameSkimmer::frameFailed, this, [this](qint64 requested, const QString& message, const QString& reason) {
         if (playing_ || !frameAsked_ || frameAsked_->at != requested) return;
         // An Enter waiting for this frame expires (W6).
         enterPlacePending_ = false;
         enterPlaceTimer_.stop();
         // A placement keeps waiting: the error (with Retry preview) says why (R18).
-        showFrameError(requested, message);
+        showFrameError(requested, message, reason);
     });
 
     // Timeline gestures.
@@ -3849,27 +3849,28 @@ void ReviewWindow::noteUndo() {
     else if (kind == "cover") selectCover(id, false);
     if (!kind.isEmpty()) timeline_->reveal(item);
 }
-void ReviewWindow::showFrameError(qint64 at, const QString& message) {
+// reason is the producer's (FrameSkimmer::frameFailed, previewFrame's details.reason); message goes only to the debug log.
+void ReviewWindow::showFrameError(qint64 at, const QString& message, const QString& reason) {
     // Never a silent old frame: say so over it until a refresh succeeds.
     debugLog("review: preview failed " + message);
-    QString reason;
+    QString shown;
     const QFileInfo clip(options_.workingClip);
-    if (!clip.exists()) reason = QStringLiteral("Couldn't show the frame at %1. The recording file is missing.");
-    else if (!clip.isReadable()) reason = QStringLiteral("Couldn't read the recording at %1. Check file permissions.");
-    else if (message.startsWith("Cannot open") || message.startsWith("Cannot read") || message.startsWith("Reading")) reason = QStringLiteral("Couldn't read the recording at %1. The file may be damaged.");
-    else if (message.startsWith("The working clip has no video")) reason = QStringLiteral("Couldn't show the frame at %1. The recording has no readable video track.");
-    else if (message.startsWith("No frame")) reason = QStringLiteral("No frame at %1. Try a nearby frame.");
-    else reason = QStringLiteral("Couldn't decode the frame at %1. Select Retry preview.");
+    if (!clip.exists()) shown = QStringLiteral("Couldn't show the frame at %1. The recording file is missing.");
+    else if (!clip.isReadable()) shown = QStringLiteral("Couldn't read the recording at %1. Check file permissions.");
+    else if (reason == QLatin1String("unreadable")) shown = QStringLiteral("Couldn't read the recording at %1. The file may be damaged.");
+    else if (reason == QLatin1String("no_video")) shown = QStringLiteral("Couldn't show the frame at %1. The recording has no readable video track.");
+    else if (reason == QLatin1String("no_frame")) shown = QStringLiteral("No frame at %1. Try a nearby frame.");
+    else shown = QStringLiteral("Couldn't decode the frame at %1. Select Retry preview.");
     // A retry asks again even for the same time.
     frameAsked_.reset();
-    view_->setPreviewError(reason.arg(durationText(at)));
+    view_->setPreviewError(shown.arg(durationText(at)));
 }
 void ReviewWindow::decodeFrameNow() {
     QImage image;
     qint64 actual = 0;
     const qint64 at = std::min<qint64>(edgePreview_ ? *edgePreview_ : playhead_, std::max<qint64>(0, options_.durationUs - 1));
     debugLog(QStringLiteral("review: frame at %1 (now)").arg(at));
-    if (auto e = previewFrame(options_.workingClip, edit_, config_, at, viewEdge(), options_.canvas, image, &actual)) { showFrameError(at, e.message); return; }
+    if (auto e = previewFrame(options_.workingClip, edit_, config_, at, viewEdge(), options_.canvas, image, &actual)) { showFrameError(at, e.message, e.details.value("reason").toString()); return; }
     view_->setFrame(image, at);
     shownRevision_ = edit_.revision;
     if (!edgePreview_) { shownFor_ = at; shownActual_ = actual; }

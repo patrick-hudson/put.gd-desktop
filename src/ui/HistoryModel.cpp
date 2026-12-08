@@ -9,7 +9,6 @@
 #include <QImageReader>
 #include <QJsonDocument>
 #include <QLocale>
-#include <QRegularExpression>
 #include <QPointer>
 #include <algorithm>
 #include <utility>
@@ -129,23 +128,25 @@ QJsonArray HistoryModel::dayCounts()const{
 // Where a row's result went or was going: this device for a local-only
 // result, else the destination's current name, or its provider when the
 // destination was since removed.
-QString HistoryModel::destination(int row)const{
- const auto r=record(row);const auto op=r["operation"].toObject();
- if(r["uploadStatus"]=="local_only")return QStringLiteral("This device");
+QString HistoryModel::destination(int row,bool* onDevice)const{
+ const auto r=record(row);const auto op=r["operation"].toObject();if(onDevice)*onDevice=false;
+ if(r["uploadStatus"]=="local_only"){if(onDevice)*onDevice=true;return QStringLiteral("This device");}
  const auto profileId=r["profileId"].toString(op["destination"].toObject()["profileId"].toString());
  for(const auto& value:history_.document()["profiles"].toArray())if(value.toObject()["id"]==profileId&&!profileId.isEmpty())return value.toObject()["label"].toString();
  auto provider=r["receipt"].toObject()["destination"].toObject()["providerId"].toString();if(provider.isEmpty())provider=op["destination"].toObject()["providerId"].toString();
  if(provider=="proton-drive")return QStringLiteral("Proton Drive");if(provider=="backblaze-b2")return QStringLiteral("Backblaze B2");if(provider=="cloudflare-r2")return QStringLiteral("Cloudflare R2");if(provider=="custom-http")return QStringLiteral("Custom uploader");if(provider=="nextcloud")return QStringLiteral("Nextcloud");if(provider=="webdav")return QStringLiteral("WebDAV");if(provider=="sftp")return QStringLiteral("SFTP");if(provider=="gcs")return QStringLiteral("Google Cloud Storage");if(provider=="google-drive")return QStringLiteral("Google Drive");if(provider=="dropbox")return QStringLiteral("Dropbox");if(provider=="uguu")return QStringLiteral("Uguu");if(provider=="catbox")return QStringLiteral("Catbox");if(provider=="litterbox")return QStringLiteral("Litterbox");if(provider=="s3")return QStringLiteral("S3 destination");
- return r["local"].toObject()["status"]=="saved"?QStringLiteral("This device"):QString{};
+ if(r["local"].toObject()["status"]!="saved")return {};
+ if(onDevice)*onDevice=true;return QStringLiteral("This device");
 }
 HistoryModel::RowFacts HistoryModel::rowFacts(const QJsonObject& r){
  RowFacts facts;facts.active=rowActive(r);facts.failed=failed(r);facts.draggable=historydrag::draggable(r);
  if(facts.active)return facts;
- if(r["remoteStatus"]=="failed"&&!r["deleteOperationId"].toString().isEmpty())facts.primary="Retry deletion";
+ if(r["remoteStatus"]=="failed"&&!r["deleteOperationId"].toString().isEmpty())facts.action=RowAction::RetryDeletion;
  // #2179: a failed or cancelled page offers Edit page or Retry upload; one shared again as a new page offers neither.
  else if(isPage(r)&&page(r).value("sharedAgain").toBool()){return facts;}
- else if(!pageRecovery(r).isEmpty()){facts.primary=pageRecovery(r);return facts;}
- else if(copyLocalResult(r))facts.primary=copyResultLabel(r);else if(retryUpload(r))facts.primary=retryUploadLabel(r);else if(finishShareLink(r))facts.primary=finishShareLabel(r);else if(retryLocalSave(r))facts.primary="Retry local save";else if(r["linkAvailable"].toBool()||r["linkRefreshable"].toBool())facts.primary="Copy link";
+ else if(pageRecoveryAction(r)!=RowAction::None)facts.action=pageRecoveryAction(r);
+ else if(copyLocalResult(r))facts.action=RowAction::CopyResult;else if(retryUpload(r))facts.action=RowAction::RetryUpload;else if(finishShareLink(r))facts.action=RowAction::FinishShareLink;else if(retryLocalSave(r))facts.action=RowAction::RetryLocalSave;else if(r["linkAvailable"].toBool()||r["linkRefreshable"].toBool())facts.action=RowAction::CopyLink;
+ facts.primary=actionLabel(facts.action,r);
  return facts;
 }
 QString HistoryModel::fileSize(qint64 bytes){return ByteSize::fileSummary(bytes);}
@@ -156,19 +157,38 @@ QJsonArray HistoryModel::pageItems(const QJsonObject& r){
  QJsonArray items;for(const auto& value:data.value("items").toArray()){const auto item=value.toObject();items.append(QJsonObject{{"name",item.value("name")},{"type",item.value("type")},{"size",item.value("bytes")},{"caption",item.value("caption")}});}return items;
 }
 int HistoryModel::pageItemCount(const QJsonObject& r){const auto items=pageItems(r);if(!items.isEmpty())return int(items.size());return page(r).value("itemCount").toInt();}
-QString HistoryModel::pageRecovery(const QJsonObject& r){
- if(!isPage(r)||page(r).value("sharedAgain").toBool()||active(r)||settlingRow(r))return {};
+QString HistoryModel::pageRecovery(const QJsonObject& r){const auto action=pageRecoveryAction(r);return action==RowAction::RetryUpload?QStringLiteral("Retry upload"):actionLabel(action,r);}
+QString HistoryModel::actionLabel(RowAction action,const QJsonObject& r){
+ switch(action){
+  case RowAction::None:return {};
+  case RowAction::RetryDeletion:return QStringLiteral("Retry deletion");
+  case RowAction::EditAlbum:return QStringLiteral("Edit album");
+  // A page's own Retry upload sends that one page.
+  case RowAction::RetryUpload:return pageRecoveryAction(r)==RowAction::RetryUpload?QStringLiteral("Retry upload"):retryUploadLabel(r);
+  case RowAction::CopyResult:return copyResultLabel(r);
+  case RowAction::FinishShareLink:return finishShareLabel(r);
+  case RowAction::RetryLocalSave:return QStringLiteral("Retry local save");
+  case RowAction::CopyLink:return QStringLiteral("Copy link");
+ }
+ return {};
+}
+HistoryModel::RowAction HistoryModel::pageRecoveryAction(const QJsonObject& r){
+ using enum RowAction;
+ if(!isPage(r)||page(r).value("sharedAgain").toBool()||active(r)||settlingRow(r))return None;
  // A cancelled page that never uploaded is edited again, like one that failed before its upload. A page whose
  // upload finished before the cancel is a shared page: Edit as new page, not this.
- const auto op=r["operation"].toObject();if(r["uploadStatus"]!="uploaded"&&(op["state"]=="cancelled"||op["cancelled"].toBool()||r["uploadStatus"]=="cancelled"))return QStringLiteral("Edit album");
+ const auto op=r["operation"].toObject();if(r["uploadStatus"]!="uploaded"&&(op["state"]=="cancelled"||op["cancelled"].toBool()||r["uploadStatus"]=="cancelled"))return EditAlbum;
  // Interrupted before its upload (put.gd quit): a built page goes up as it is; one that never built is edited again.
- if(r["uploadStatus"]!="uploaded"&&r["uploadStatus"]!="unknown"&&op["state"]=="interrupted")return page(r).value("built").toBool()?QStringLiteral("Retry upload"):QStringLiteral("Edit album");
- if(!retryUpload(r))return {};
- return page(r).value("built").toBool()?QStringLiteral("Retry upload"):QStringLiteral("Edit album");
+ if(r["uploadStatus"]!="uploaded"&&r["uploadStatus"]!="unknown"&&op["state"]=="interrupted")return page(r).value("built").toBool()?RetryUpload:EditAlbum;
+ if(!retryUpload(r))return None;
+ return page(r).value("built").toBool()?RetryUpload:EditAlbum;
 }
 bool HistoryModel::pageEditableAsNew(const QJsonObject& r){return isPage(r)&&r["uploadStatus"]=="uploaded"&&!page(r).value("sharedAgain").toBool()&&!active(r)&&!settlingRow(r);}
+// Legacy: a row stored before albums were called that holds the English name "Page · N items"; only that stored
+// name is rewritten, for display. Whether an album is untitled never reads its name.
 QString HistoryModel::shownName(const QJsonObject& r){auto name=r.value("name").toString();if(untitledPage(r)&&name.startsWith(QStringLiteral("Page · ")))name.replace(0,7,QStringLiteral("Album · "));return name;}
-bool HistoryModel::untitledPage(const QJsonObject& r){return isPage(r)&&page(r).value("manifest").toObject().value("title").toString().trimmed().isEmpty()&&(r.value("name").toString().startsWith(QStringLiteral("Page · "))||r.value("name").toString().startsWith(QStringLiteral("Album · ")));}
+// An album is named for its item count exactly when its title is empty (OperationService::sharePage), so the title decides.
+bool HistoryModel::untitledPage(const QJsonObject& r){return isPage(r)&&page(r).value("manifest").toObject().value("title").toString().isEmpty();}
 QString HistoryModel::pageUnaddable(const QJsonObject& file){
  if(file.value("pageAddable").isObject()){const auto addable=file.value("pageAddable").toObject();if(addable.value("ok").toBool())return {};const auto reason=addable.value("reason").toString();return reason.isEmpty()?QStringLiteral("This item can't go in an album."):reason;}
  // A resident that doesn't say: pages and work still running are never addable; the resident decides the rest.
@@ -212,13 +232,24 @@ QString HistoryModel::encryptedLabel(const QJsonObject& r){
  if(!r["encrypted"].toBool())return {};
  return r["encrypt"].toObject()["keyForgotten"].toBool()?QStringLiteral("Encrypted, key forgotten"):QStringLiteral("Encrypted");
 }
-QString HistoryModel::failureLabel(const QJsonObject& r){
- if(localSaveFailed(r)&&r["uploadStatus"]!="failed")return "Local save failed";
+HistoryModel::Failure HistoryModel::failure(const QJsonObject& r){
+ if(localSaveFailed(r)&&r["uploadStatus"]!="failed")return Failure::LocalSave;
  // #2179: a page that failed before it was built was never shared at all.
- if(isPage(r)&&r.value("uploadStatus").toString()=="failed"&&!page(r).value("built").toBool())return "Album not shared";
- if(!storedNothing(r)||r["operation"].toObject().isEmpty())return "Upload failed";
+ if(isPage(r)&&r.value("uploadStatus").toString()=="failed"&&!page(r).value("built").toBool())return Failure::AlbumNotShared;
+ if(!storedNothing(r)||r["operation"].toObject().isEmpty())return Failure::Upload;
  const auto action=r["operation"].toObject()["action"].toString();
- return action=="edit"?"Edit failed":action=="text"?"Text recognition failed":action=="clipboard"||action=="files"?"Upload failed":"Capture failed";
+ return action=="edit"?Failure::Edit:action=="text"?Failure::TextRecognition:action=="clipboard"||action=="files"?Failure::Upload:Failure::Capture;
+}
+QString HistoryModel::failureLabel(const QJsonObject& r){
+ switch(failure(r)){
+  case Failure::LocalSave:return QStringLiteral("Local save failed");
+  case Failure::AlbumNotShared:return QStringLiteral("Album not shared");
+  case Failure::Upload:return QStringLiteral("Upload failed");
+  case Failure::Edit:return QStringLiteral("Edit failed");
+  case Failure::TextRecognition:return QStringLiteral("Text recognition failed");
+  case Failure::Capture:return QStringLiteral("Capture failed");
+ }
+ return {};
 }
 bool HistoryModel::failed(const QJsonObject& r){if(r["uploadStatus"]=="local_only")return localSaveFailed(r);if(refusedByRule(r))return false;const auto state=shownOperation(r).value("state");return localSaveFailed(r)||r["uploadStatus"]=="failed"||r["uploadStatus"]=="unknown"||state=="failed"||state=="partial";}
 // An unknown outcome is retried like a failure, also after a crash left its operation interrupted: operation.retry accepts any non-active state (OperationService::retry).
@@ -269,9 +300,6 @@ Retried retriedFiles(const QJsonObject& r){
 QString HistoryModel::retryUploadLabel(const QJsonObject& r){
  const auto files=retriedFiles(r).count;return files>1?QStringLiteral("Retry %1 uploads").arg(files):QStringLiteral("Retry upload");
 }
-bool HistoryModel::isRetryUploadLabel(const QString& label){
- static const QRegularExpression batch(QStringLiteral("^Retry [0-9]+ uploads$"));return label==QLatin1String("Retry upload")||batch.match(label).hasMatch();
-}
 QString HistoryModel::retryScope(const QJsonObject& r){
  if(!retryUpload(r))return {};
  const auto files=retriedFiles(r);const auto id=r.value("id").toString();
@@ -290,9 +318,6 @@ QString HistoryModel::copyResultLabel(const QJsonObject& r){
 bool HistoryModel::cancellable(const QJsonObject& r){return rowActive(r);}
 QString HistoryModel::cancelLabel(const QJsonObject& r,bool menu){return r.value("item").isObject()?QStringLiteral("Cancel this file"):menu?QStringLiteral("Cancel operation"):QStringLiteral("Cancel this upload");}
 QString HistoryModel::cancelFeedback(bool oneFile){return oneFile?QStringLiteral("Cancelling this file; the other files go on"):QStringLiteral("Cancellation requested");}
-bool HistoryModel::isCopyResultLabel(const QString& label){
- static const QRegularExpression batch(QStringLiteral("^Copy [0-9]+ results$"));return label==QLatin1String("Copy result")||batch.match(label).hasMatch();
-}
 // Any failed local copy can be saved again from the retained artifact,
 // including one whose upload succeeded.
 bool HistoryModel::retryLocalSave(const QJsonObject& r){return !settlingRow(r)&&localSaveFailed(r)&&!active(r)&&!r["operationId"].toString().isEmpty();}
@@ -322,14 +347,16 @@ QString HistoryModel::remoteStateText(const QJsonObject& r){
  return {};
 }
 bool HistoryModel::localCopyUnavailable(const QJsonObject& r){return (r["local"].toObject()["status"]=="saved"||r["uploadStatus"]=="local_only")&&!QFileInfo(r["local"].toObject()["path"].toString()).isFile();}
-QString HistoryModel::statusText(const QJsonObject& r){
+QString HistoryModel::statusText(const QJsonObject& r){return statusText(r,nullptr);}
+QString HistoryModel::statusText(const QJsonObject& r,bool* failureLead){
+ if(failureLead)*failureLead=false;
  const auto op=shownOperation(r);
  // A request a destination rule stopped before anything was stored (image-only council 2026-12-08): muted, not failed.
  if(refusedByRule(r))return QStringLiteral("Didn't start · ")+refusalCause(r);
  // A note says why, after the state words, never in their place: the row's own state says whether the upload succeeded.
  if(!op["note"].toString().isEmpty()){
   auto plain=r;auto operation=op;operation.remove("note");plain["operation"]=operation;
-  return statusText(plain)+" · "+op["note"].toString();
+  return statusText(plain,failureLead)+" · "+op["note"].toString();
  }const auto state=op["state"].toString();const auto phase=op["phase"].toString();
  if(rowActive(r)){
   if(op["action"]=="record"){
@@ -377,6 +404,7 @@ QString HistoryModel::statusText(const QJsonObject& r){
   message.replace(" Try again.","").replace(" Try again","");message=message.trimmed();if(!isPage(r))while(!message.isEmpty()&&QStringLiteral(".!?…").contains(message.back()))message.chop(1);
   // #2179: a failed page whose draft was shared again says so in place of its old error.
   if(isPage(r)&&page(r).value("sharedAgain").toBool())message=QStringLiteral("Shared again as a new album");
+  if(failureLead)*failureLead=true;
   auto text=failureLabel(r);if(!message.isEmpty()&&message!=text)text+=" · "+message;if(r["local"].toObject()["status"]=="saved")text+=localCopyUnavailable(r)?" · Saved previously · Local file unavailable":" · Saved locally";return text;
  }
  if(state=="cancelled"||op["cancelled"].toBool()||r["uploadStatus"]=="cancelled")return "Cancelled";
@@ -406,6 +434,7 @@ QVariant HistoryModel::data(const QModelIndex& i,int role)const{
  if(role==ActiveRole)return facts_.at(i.row()).active;
  if(role==FailedRole)return facts_.at(i.row()).failed;
  if(role==PrimaryActionRole)return facts_.at(i.row()).primary;
+ if(role==PrimaryKindRole)return int(facts_.at(i.row()).action);
  if(role==ProgressRole)return aggregateProgress(op).percent();
  if(role==CreatedRole)return timeColumn(createdAt_.at(i.row()),!daySections());
  if(role==OutputRole)return destination(i.row());
@@ -414,7 +443,7 @@ QVariant HistoryModel::data(const QModelIndex& i,int role)const{
  // phase words. The time is a column of its own (CreatedRole).
  if(role==SubtitleRole){
   const auto files=r["records"].toArray();const auto where=destination(i.row());
-  if(facts_.at(i.row()).failed){auto text=statusText(r);const auto label=failureLabel(r);if(label=="Upload failed"&&!where.isEmpty()&&where!="This device"&&text.startsWith(label))text.replace(0,label.size(),"Upload to "+where+" failed");return text;}
+  if(facts_.at(i.row()).failed){bool lead=false,onDevice=false;auto text=statusText(r,&lead);destination(i.row(),&onDevice);if(failure(r)==Failure::Upload&&!where.isEmpty()&&!onDevice&&lead)text.replace(0,failureLabel(r).size(),"Upload to "+where+" failed");return text;}
   if(files.isEmpty())return statusText(r);
   QStringList parts{friendlyAction(isPage(r)?QStringLiteral("page"):op["action"].toString(r["category"].toString())),fileSize(r["bytes"].toInteger())};if(files.size()>1)parts.append(QString("%1 files").arg(files.size()));
   // #2179: a page counts its items before its size, as everywhere else; an untitled page's name already says

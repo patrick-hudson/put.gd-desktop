@@ -17,7 +17,7 @@ struct WaylandToplevel {
 inline std::optional<WaylandToplevel> matchActiveToplevel(const QList<WaylandToplevel>& ext,const QList<WaylandToplevel>& wlr,Error& error){
  error={};
  QList<WaylandToplevel> active;for(const auto& window:wlr)if(window.activated)active.append(window);
- if(active.size()!=1){error={"capture_target",active.isEmpty()?"No window is active":"More than one window reports itself active",{{"active",int(active.size())}}};return {};}
+ if(active.size()!=1){error={"capture_target",active.isEmpty()?"No window is active":"More than one window reports itself active",active.isEmpty()?QJsonObject{{"active",0},{"reason","no_active_window"}}:QJsonObject{{"active",int(active.size())}}};return {};}
  QList<WaylandToplevel> matches;
  for(const auto& window:ext)if(window.appId==active.first().appId&&window.title==active.first().title&&!window.identifier.isEmpty())matches.append(window);
  if(matches.size()!=1){error={"capture_target",matches.isEmpty()?"The active window has no capturable match":"More than one window matches the active window's app ID and title",{{"matches",int(matches.size())}}};return {};}

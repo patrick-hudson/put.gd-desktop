@@ -35,6 +35,9 @@ namespace putgd::record {
 namespace {
 QString avError(int code) { char text[AV_ERROR_MAX_STRING_SIZE] = {}; av_strerror(code, text, sizeof text); return QString::fromUtf8(text); }
 Error fail(const QString& code, const QString& message, int av = 0) { return {code, av ? message + ": " + avError(av) : message, {}}; }
+// The same, with details.reason naming what failed for code (the review window's frame error): "unreadable",
+// "no_video" or "no_frame".
+Error fail(const QString& code, const QString& message, int av, const char* reason) { auto e = fail(code, message, av); e.details["reason"] = QString::fromLatin1(reason); return e; }
 // Closes a buffer source. AVERROR_EOF only means the graph already ended, for example at the trim end.
 int flushSource(AVFilterContext* source) {
     const int rc = av_buffersrc_add_frame_flags(source, nullptr, 0);
@@ -99,11 +102,11 @@ struct Input {
     }
     Error open(const QString& path, bool wantAudio) {
         int rc = avformat_open_input(&format, QFile::encodeName(path).constData(), nullptr, nullptr);
-        if (rc < 0) return fail("recording_export_failed", "Cannot open the working clip", rc);
-        if ((rc = avformat_find_stream_info(format, nullptr)) < 0) return fail("recording_export_failed", "Cannot read the working clip", rc);
+        if (rc < 0) return fail("recording_export_failed", "Cannot open the working clip", rc, "unreadable");
+        if ((rc = avformat_find_stream_info(format, nullptr)) < 0) return fail("recording_export_failed", "Cannot read the working clip", rc, "unreadable");
         const AVCodec* decoder = nullptr;
         videoIndex = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
-        if (videoIndex < 0 || !decoder) return fail("recording_export_failed", "The working clip has no video");
+        if (videoIndex < 0 || !decoder) return fail("recording_export_failed", "The working clip has no video", 0, "no_video");
         video = avcodec_alloc_context3(decoder);
         if (!video || avcodec_parameters_to_context(video, format->streams[videoIndex]->codecpar) < 0) return fail("recording_export_failed", "Cannot decode the working clip");
         debugLog(QStringLiteral("decoder: %1 (%2) threads auto").arg(decoder->name, decoder->long_name));
@@ -1269,7 +1272,7 @@ Error previewFrame(const QString& path, const RecordingEdit& edit, const Recordi
     while (!done) {
         int rc = input.read(packet.get());
         if (rc == AVERROR_EOF) { avcodec_send_packet(input.video, nullptr); done = true; }
-        else if (rc < 0) return fail("recording_export_failed", "Reading the working clip failed", rc);
+        else if (rc < 0) return fail("recording_export_failed", "Reading the working clip failed", rc, "unreadable");
         else if (packet->stream_index != input.videoIndex) { av_packet_unref(packet.get()); continue; }
         else { rc = avcodec_send_packet(input.video, packet.get()); av_packet_unref(packet.get()); if (rc < 0 && rc != AVERROR(EAGAIN)) return fail("recording_export_failed", QStringLiteral("Decoding failed (%1, code %2)").arg(QString::fromUtf8(input.video->codec->name)).arg(rc), rc); }
         for (;;) {
@@ -1283,7 +1286,7 @@ Error previewFrame(const QString& path, const RecordingEdit& edit, const Recordi
             if (pts >= target) { done = true; break; }
         }
     }
-    if (!chosen) return {"recording_export_failed", "No frame could be decoded at this time", {}};
+    if (!chosen) return {"recording_export_failed", "No frame could be decoded at this time", {{"reason", "no_frame"}}};
     const auto frameUs = av_rescale_q(chosen->best_effort_timestamp - origin, timeBase, microseconds);
     if (actualTimeUs) *actualTimeUs = frameUs;
     Q_UNUSED(config);

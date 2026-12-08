@@ -203,7 +203,10 @@ private slots:
   QTest::newRow("done")<<"done"<<false<<none<<true<<"";
   QTest::newRow("done, auto-scroll at the end after skipped frames")<<"done"<<false<<QJsonObject{{"reachedEnd",true},{"framesSkipped",3},{"scrolledBy","putgd"}}<<true<<"";
   // A blank stretch taller than the region: the end not claimed, and the person told (#1528 round 4).
-  QTest::newRow("done, auto-scroll at a blank stretch")<<"done"<<false<<QJsonObject{{"reachedEnd",false},{"scrolledBy","putgd"},{"note","auto-scroll stopped where the page showed nothing: a blank stretch taller than the region looks like the end of the page; if the page goes on, scroll past it yourself"}}<<true<<"Auto-scroll stopped where the page showed nothing. If the page goes on, scroll past the blank part yourself.";
+  QTest::newRow("done, auto-scroll at a blank stretch")<<"done"<<false<<QJsonObject{{"reachedEnd",false},{"scrolledBy","putgd"},{"noteCode","blank_end"},{"note","auto-scroll stopped where the page showed nothing: a blank stretch taller than the region looks like the end of the page; if the page goes on, scroll past it yourself"}}<<true<<"Auto-scroll stopped where the page showed nothing. If the page goes on, scroll past the blank part yourself.";
+  // The helper's noteCode decides, never its note's words.
+  QTest::newRow("done, blank stretch named by its code, reworded")<<"done"<<false<<QJsonObject{{"reachedEnd",false},{"scrolledBy","putgd"},{"noteCode","blank_end"},{"note","reworded"}}<<true<<"Auto-scroll stopped where the page showed nothing. If the page goes on, scroll past the blank part yourself.";
+  QTest::newRow("done, blank-stretch words without the code")<<"done"<<false<<QJsonObject{{"reachedEnd",false},{"scrolledBy","putgd"},{"note","auto-scroll stopped where the page showed nothing"}}<<true<<"";
   QTest::newRow("end of content")<<"end_of_content"<<false<<QJsonObject{{"scrolledBy","putgd"}}<<true<<"";
   QTest::newRow("end of content with a skipped frame")<<"end_of_content"<<false<<QJsonObject{{"framesSkipped",1}}<<false<<"";
   QTest::newRow("end of content, end not reached")<<"end_of_content"<<false<<QJsonObject{{"reachedEnd",false}}<<false<<"";

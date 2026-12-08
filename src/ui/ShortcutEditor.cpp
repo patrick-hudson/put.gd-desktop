@@ -2130,7 +2130,7 @@ bool ShortcutEditor::eventFilter(QObject* object, QEvent* event) {
   }
   const QString portable = QKeySequence(pressed).toString(QKeySequence::PortableText);
   if (auto err = Settings::validateShortcut(portable)) {
-   if (err.message.startsWith(QLatin1String("That key")))
+   if (err.details.value("reason").toString() == QLatin1String("key_not_allowed"))
     refuseInRecorder(QStringLiteral("That key can't be a hotkey. Press another key."));
    else
     refuseInRecorder(err.message);

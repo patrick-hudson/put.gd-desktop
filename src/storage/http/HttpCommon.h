@@ -124,6 +124,7 @@ struct SxcuImport {
     QJsonObject settings;
     QMap<QString, QString> secrets;
     QStringList notes;               // what was adapted or left out, for the user
+    qsizetype plainHttpNote = -1;    // the index in notes of plainHttpNote(), or -1: code finds that note by this
     // The texts the import recognised as credentials, for checks on what a caller saves
     // later (an ID, a label). Never shown, saved or logged.
     QStringList recognised;

@@ -1503,13 +1503,14 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
                 }
                 // Rows under the bar inside the region that no frame showed clear (#1519).
                 if (stats.hiddenCells > 0) { outcome->descriptor["hiddenCells"] = double(stats.hiddenCells); outcome->descriptor["hiddenRows"] = double(stats.hiddenRows); }
-                if (end == SessionEnd::Idle) outcome->descriptor["note"] = QStringLiteral("nobody scrolled or used the bar for %1 minutes, so the capture ended there").arg(SessionOptions{}.idleLimitMs / 60000);
+                // noteCode names the note for the resident, which says it in its own words; the note is for the log.
+                if (end == SessionEnd::Idle) { outcome->descriptor["note"] = QStringLiteral("nobody scrolled or used the bar for %1 minutes, so the capture ended there").arg(SessionOptions{}.idleLimitMs / 60000); outcome->descriptor["noteCode"] = QStringLiteral("idle"); }
                 else if (reason == "lost_track") outcome->descriptor["note"] = QStringLiteral("the capture was finished while put.gd could not find its place on the page; the image ends where it last could");
-                else if (stats.endBlank) outcome->descriptor["note"] = QStringLiteral("auto-scroll stopped where the page showed nothing: a blank stretch taller than the region looks like the end of the page; if the page goes on, scroll past it yourself");
+                else if (stats.endBlank) outcome->descriptor["noteCode"] = QStringLiteral("blank_end"), outcome->descriptor["note"] = QStringLiteral("auto-scroll stopped where the page showed nothing: a blank stretch taller than the region looks like the end of the page; if the page goes on, scroll past it yourself");
                 if (stats.topAsked && !stats.topReached) {
                     // Whatever ended the capture: its first row is not the page's.
                     outcome->descriptor["topReached"] = false;
-                    if (reason == "top_not_reached" && !stats.toTopGaveUp.empty()) outcome->descriptor["note"] = QString::fromStdString(stats.toTopGaveUp);
+                    if (reason == "top_not_reached" && !stats.toTopGaveUp.empty()) { outcome->descriptor["note"] = QString::fromStdString(stats.toTopGaveUp); outcome->descriptor.remove("noteCode"); }
                 }
             } else if (!job->discard.load()) outcome->error = {png.exceeded() ? "input_excessive" : "encoding_failed", png.exceeded() ? "The encoded PNG exceeded its size limit." : "Couldn't write the captured PNG. Check free disk space and try again.", {{"stage", "encode"}, {"check", "png"}}};
         }

@@ -160,7 +160,8 @@ class CaptureCountdown {
     }
 }
 // The recording helper's control bar, a frameless Qt window the Shell places.
-const RECORDING_BAR_TITLE = 'put.gd recording controls';
+// Legacy: a resident from before the frame named its bar (`bar`) relies on this title.
+const LEGACY_RECORDING_BAR_TITLE = 'put.gd recording controls';
 const RECORDING_STATES = ['ready', 'recording', 'paused'];
 const RECORDING_KINDS = ['region', 'monitor', 'desktop'];
 function overlaps(a, b) {
@@ -1704,10 +1705,12 @@ export default class PutgdExtension extends Extension {
     // Only a control bar owned by a direct child of the authenticated resident,
     // and never a window Mutter has already unmanaged: its actor is still
     // listed while it fades out.
-    _recordingBar(sender, pid) {
+    // The resident names the bar's window (`marker`, the title its helper gave it), so the bar is found by
+    // what the resident says, never by words of this extension's own.
+    _recordingBar(sender, pid, marker) {
         const resident = this._clientPid(sender);
         const bars = global.get_window_actors().filter(actor => !actor.is_destroyed()).map(actor => actor.meta_window).filter(window =>
-            window && window.get_title() === RECORDING_BAR_TITLE && (!pid || window.get_pid() === pid) &&
+            window && window.get_title() === marker && (!pid || window.get_pid() === pid) &&
             this._parentPid(window.get_pid()) === resident);
         return bars.length === 1 ? bars[0] : null;
     }
@@ -1715,18 +1718,18 @@ export default class PutgdExtension extends Extension {
     // `current` throws once the frame has been hidden or the extension
     // disabled: the resident answers "ready" before the bar is placed, so a
     // cancel, a quit or a killed helper can arrive during any wait below.
-    async _placeRecordingBar(sender, pid, rect, current, scroll = false) {
+    async _placeRecordingBar(sender, pid, marker, rect, current, scroll = false) {
         const pause = ms => new Promise(resolve => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
             resolve();
             return GLib.SOURCE_REMOVE;
         }));
         const none = {placed: false, outside: false};
-        let window = this._recordingBar(sender, pid);
+        let window = this._recordingBar(sender, pid, marker);
         // Qt maps the bar a frame after the helper shows it.
         for (let waited = 0; !window && waited < 2000; waited += 50) {
             await pause(50);
             current();
-            window = this._recordingBar(sender, pid);
+            window = this._recordingBar(sender, pid, marker);
         }
         if (!window)
             return none;
@@ -1853,13 +1856,14 @@ export default class PutgdExtension extends Extension {
             check(Array.isArray(rect) && rect.length === 4 && rect.every(Number.isSafeInteger) && rect[2] > 0 && rect[3] > 0 &&
                 RECORDING_STATES.includes(frame.state) && RECORDING_KINDS.includes(frame.kind) &&
                 (frame.pid === undefined || (Number.isSafeInteger(frame.pid) && frame.pid >= 0)) &&
-                (frame.beat === undefined || typeof frame.beat === 'boolean'),
+                (frame.beat === undefined || typeof frame.beat === 'boolean') &&
+                (frame.bar === undefined || (typeof frame.bar === 'string' && frame.bar.length > 0 && frame.bar.length <= 256)),
             'bridge_protocol', 'Invalid recording frame');
             // HideRecordingFrame, a lock, a vanished resident and disable() all end
             // a placement that is still waiting: it must not move the bar or
             // bring the frame and its beat back after they were taken down.
             const epoch = this._frameEpoch;
-            const bar = await this._placeRecordingBar(sender, frame.pid || 0, rect, () => {
+            const bar = await this._placeRecordingBar(sender, frame.pid || 0, frame.bar ?? LEGACY_RECORDING_BAR_TITLE, rect, () => {
                 check(this._enabled, 'helper_unavailable', 'GNOME extension disabled');
                 check(epoch === this._frameEpoch, 'cancelled', 'The recording frame was hidden while its bar was placed');
             }, frame.beat === true);  // `beat` comes only with a scroll capture's frame (GnomeAdapter)

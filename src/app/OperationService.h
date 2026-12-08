@@ -228,7 +228,8 @@ public:
  static QString privateBecause() { return QStringLiteral("doesn't support private uploads"); }
  // Image-only council 2026-12-08: the operation now goes to its own destination because `from` refused it; History's
  // note ("Destination changed to Files because Imgur …") and request.routedFrom/because for the notice.
- static void routed(Operation&,const Settings&,const QString& from,const QString& because);
+ // `reason` is the stable key the notice decides by (type, encryptedLinks, albums, private); `because` is only words.
+ static void routed(Operation&,const Settings&,const QString& from,const QString& because,const QString& reason=QStringLiteral("type"));
  // A rule refusal of a file manager's request (it names its installation): the resident says it (ruleRefused), and
  // the menu entry's client posts nothing of its own (build note 3).
  void announceRefusal(const QString& installation,const Error&);

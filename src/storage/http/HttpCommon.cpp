@@ -642,7 +642,9 @@ SxcuImport importSxcu(const QByteArray& json) {
     if (out.error) {
         if (holdsRecognised(out.error.message + QJsonDocument(out.error.details).toJson(), recognised)) out.error.message = QStringLiteral("This file cannot be used.");
     } else {
-        QList<QPair<QString, QString>> places; // field → text
+        // field → text; asId marks the one place matched as an ID would write a credential.
+        struct Place {QString field, text;bool asId = false;};
+        QList<Place> places;
         for (auto it = out.settings.begin(); it != out.settings.end(); ++it) {
             const auto field = sxcuFieldName(it.key());
             if (it.value().isString()) places.append({field, it.value().toString()});
@@ -653,18 +655,18 @@ SxcuImport importSxcu(const QByteArray& json) {
         }
         for (auto it = out.secrets.cbegin(); it != out.secrets.cend(); ++it) places.append({QStringLiteral("the names of its values"), secretLabel(it.key())});
         places.append({QStringLiteral("Name"), out.name});
-        places.append({QStringLiteral("the destination ID"), uploaderSlug(out.name)});
+        places.append({QStringLiteral("the destination ID"), uploaderSlug(out.name), true});
         for (const auto& note : std::as_const(out.notes)) places.append({QStringLiteral("the import notes"), note});
         // Values are matched as written; only the ID is also matched as an ID would write a
         // credential.
-        for (const auto& [field, text] : std::as_const(places))
-            if (field == QLatin1String("the destination ID") ? repeatsCredential(text, recognised) : holdsRecognised(text, recognised)) {
-                out.error = sxcuError("sxcu_unsupported", "Can't import this file because it would store a credential in " + field + ".");
+        for (const auto& place : std::as_const(places))
+            if (place.asId ? repeatsCredential(place.text, recognised) : holdsRecognised(place.text, recognised)) {
+                out.error = sxcuError("sxcu_unsupported", "Can't import this file because it would store a credential in " + place.field + ".");
                 break;
             }
     }
     // A refused file hands nothing on, the values read before the refusal included.
-    if (out.error) { out.settings = {}; out.secrets.clear(); out.notes.clear(); out.name.clear(); }
+    if (out.error) { out.settings = {}; out.secrets.clear(); out.notes.clear(); out.plainHttpNote = -1; out.name.clear(); }
     else out.recognised = recognised;
     return out;
 }
@@ -1119,7 +1121,7 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
         return out;
     }
     const auto url = sampleUrl(requestUrl);
-    if (!transportAllowed(url, false)) out.notes.append(plainHttpNote());
+    if (!transportAllowed(url, false)) { out.plainHttpNote = out.notes.size(); out.notes.append(plainHttpNote()); }
     out.name = boundedMessage(fieldText("Name"), 96);
     if (out.name.isEmpty()) out.name = url.host();
     // A fixed name in place of one that repeats a credential: the host is no safe

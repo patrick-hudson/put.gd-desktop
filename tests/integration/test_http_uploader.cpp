@@ -651,6 +651,19 @@ private slots:
         QCOMPARE(f.events("delete").size(), 1);
         QCOMPARE(f.stored(), 1);
     }
+    // #2449: when put.gd may not fetch the link to confirm a deletion, the message gives the reason, never a blank.
+    void aDeletionCheckPutGdDidNotMakeSaysWhy() {
+        HttpFixture f;
+        f.reset();
+        auto uploaded = f.upload(f.image());
+        QCOMPARE(uploaded.status, QString("uploaded"));
+        uploaded.receipt.directUrl = QString(uploaded.receipt.directUrl).replace("http://", "http://someone@");
+        const auto result = f.remove(uploaded.receipt);
+        QVERIFY2(result.status == "unknown", qPrintable(result.status + " " + result.error.code + ": " + result.error.message));
+        QCOMPARE(result.error.code, QString("http_outcome_unknown"));
+        QVERIFY2(result.error.message.contains("put.gd didn't check the link (it includes a username"), qPrintable(result.error.message));
+        QVERIFY(!result.error.message.contains("()"));
+    }
     // Review of #1603. Only a 200 carries the whole file: a 206 range after the deletion,
     // whatever its bytes, is not compared, and the outcome is unknown.
     void aPartialContentCheckIsUnknown() {
