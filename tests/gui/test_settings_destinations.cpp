@@ -1177,6 +1177,10 @@ private slots:
   // Every image type put.gd knows: "takes images only", and only video recordings as the example.
   card.setChoices("Shots",known,files,{});
   QVERIFY(card.line().startsWith("Shots takes images only. "));
+  // Chosen from the types, not the phrase: every image type plus one more still reads "images only",
+  // and one image type short names the types.
+  {auto more=known;more.append("mp4");card.setChoices("Shots",more,files,{});QVERIFY(card.line().startsWith("Shots takes images only. "));
+   auto fewer=known;fewer.removeAll("svg");card.setChoices("Shots",fewer,files,{});QVERIFY2(card.line().startsWith("Shots takes ")&&card.line().contains(" files only. "),qPrintable(card.line()));}
   card.setChoices("Shots",known,files,"files");
   QVERIFY(card.line().startsWith("Copied text and files Shots doesn't take, such as video recordings, go to Files without asking."));
   // A link that isn't offered shows as Don't upload; choosing one that isn't offered changes nothing.

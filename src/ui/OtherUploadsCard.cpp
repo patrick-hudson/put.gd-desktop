@@ -83,10 +83,12 @@ bool OtherUploadsCard::choose(const QString& id) {
 
 // "Imgur takes PNG, JPEG and GIF files only." or, when every image type put.gd knows is taken,
 // "<Name> takes images only."
+// Decided from the types themselves, never from the phrase's words.
 QString OtherUploadsCard::takes() const {
-    const auto types = destinationrules::typePhrase(accepted_);
-    return types == QLatin1String("images") ? QStringLiteral("%1 takes images only.").arg(hostLabel_)
-                                            : QStringLiteral("%1 takes %2 files only.").arg(hostLabel_, types);
+    const auto known = destinationrules::imageTypes();
+    const bool everyImage = std::all_of(known.cbegin(), known.cend(), [&](const QString& type) { return accepted_.contains(type, Qt::CaseInsensitive); });
+    return everyImage ? QStringLiteral("%1 takes images only.").arg(hostLabel_)
+                      : QStringLiteral("%1 takes %2 files only.").arg(hostLabel_, destinationrules::typePhrase(accepted_));
 }
 
 QString OtherUploadsCard::line() const {
