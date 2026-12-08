@@ -26,6 +26,7 @@ namespace {
 // A destination that keeps what it was sent, by name.
 class KeepingProvider final:public StorageProvider {
 public:
+ QString linkBase=QStringLiteral("https://files.example.invalid/f/");
  OpaqueProvider storage;mutable QMutex mutex;QHash<QString,QByteArray> files;QString pageUnavailable;int failNext=0;
  // While set, an upload waits (on its worker) before it starts, at most 20 s; `uploading` counts the ones waiting.
  std::atomic_bool hold{false};std::atomic_int uploading{0};
@@ -37,7 +38,7 @@ public:
   if(hold.load()){++uploading;for(int i=0;i<2000&&hold.load();++i)std::this_thread::sleep_for(std::chrono::milliseconds(10));--uploading;}
   {QMutexLocker lock(&mutex);if(failNext>0){--failNext;cb({"failed",{},{"fixture_failed","Synthetic failure",{}}});return;}}
   QFile file(r.artifact.path);QByteArray bytes;if(file.open(QIODevice::ReadOnly))bytes=file.readAll();
-  storage.upload(r,[this,r,bytes,cb](UploadResult result){if(result.status=="uploaded"){QMutexLocker lock(&mutex);files.insert(r.candidate,bytes);result.receipt.directUrl="https://files.example.invalid/f/"+r.candidate;}cb(result);});
+  storage.upload(r,[this,r,bytes,cb](UploadResult result){if(result.status=="uploaded"){QMutexLocker lock(&mutex);files.insert(r.candidate,bytes);result.receipt.directUrl=linkBase+r.candidate;}cb(result);});
  }
  void stat(const StorageReceipt& r,std::function<void(StatResult)> cb) override {storage.stat(r,cb);}
  void reconcile(const UploadRequest& r,std::function<void(StatResult)> cb) override {storage.reconcile(r,cb);}
@@ -206,6 +207,15 @@ private slots:
   f.provider->storage.maximumObjectBytes=0;
   done=false;f.operations->retry(id,[&](Error e,QJsonObject){retried=e;done=true;});PUTGD_TRY_VERIFY(done);QVERIFY2(!retried,qPrintable(retried.message));
   op=f.wait(id);QCOMPARE(op.items.first().uploadStatus,QString("uploaded"));QCOMPARE(f.provider->count(),before+1);
+ }
+ // #2436: an album whose destination answers with a plain http link elsewhere is uploaded but its link isn't given out.
+ void albumOnPlainHttpIsNotGivenOut() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto first=f.upload("one.png",png('a'));f.provider->linkBase=QStringLiteral("http://files.example.invalid/f/");
+  const auto [error,id]=f.share({{"items",QJsonArray{QJsonObject{{"historyId",first},{"caption","Step one."}}}}});QVERIFY2(!error,qPrintable(error.message));
+  const auto op=f.wait(id);const auto item=op.items.first();
+  QCOMPARE(item.uploadStatus,QString("uploaded"));QVERIFY(!item.linkAvailable());QVERIFY(item.link().isEmpty());
+  QCOMPARE(item.error.code,QString("page_link_insecure"));QVERIFY2(item.error.message.contains("didn't give out this album"),qPrintable(item.error.message));
  }
  // Cleanup can't take a draft's sources, and a pin is not a hold: Retry and Forget key on the source still work.
  void cleanupKeepsTheDraftsSources() {

@@ -1,4 +1,5 @@
 #include "Operation.h"
+#include <QUrl>
 #include "Log.h"
 #include <QFileInfo>
 #include <utility>
@@ -33,7 +34,13 @@ bool Operation::advance(OperationState to) {
  if(to==S::Unknown||!operationStep(state_,to)) {logging::warning(logOperation(),"Operation state step refused",{{"operationId",id},{"from",state_==S::Unknown?QStringLiteral("unknown"):operationStateName(state_)},{"to",operationStateName(to)}});return false;}
  state_=to;unknownState_.clear();return true;
 }
-bool OperationItem::linkAvailable() const {return uploadStatus=="uploaded"&&!receipt.directUrl.isEmpty()&&(!encrypted()||!encrypt.value("key").toString().isEmpty())&&!QStringList{"pending","unknown","revoked","private","failed","changed"}.contains(shareStatus)&&!QStringList{"removed","already_missing","changed","hidden_version_retained"}.contains(remoteStatus);}
+// #2436: a put.gd page (an encrypted link or an album) opens safely only over https, or over http on this computer, the
+// encrypted-link check's own rule (EncryptCheck.cpp): on plain http anyone on the network path could replace the page.
+bool OperationItem::safePageLink(const QString& url) {
+ const QUrl link(url);
+ return link.scheme()==QLatin1String("https")||(link.scheme()==QLatin1String("http")&&QStringList{"localhost","127.0.0.1","::1"}.contains(link.host()));
+}
+bool OperationItem::linkAvailable() const {return uploadStatus=="uploaded"&&!receipt.directUrl.isEmpty()&&(!encrypted()||!encrypt.value("key").toString().isEmpty())&&(!(encrypted()||isPage())||safePageLink(receipt.directUrl))&&!QStringList{"pending","unknown","revoked","private","failed","changed"}.contains(shareStatus)&&!QStringList{"removed","already_missing","changed","hidden_version_retained"}.contains(remoteStatus);}
 bool OperationItem::shareableRemote(const QString& remote) {return remote.isEmpty()||remote=="present"||remote=="not_requested";}
 bool OperationItem::linkFinishable() const {return uploadStatus=="uploaded"&&shareIntent=="create"&&(shareStatus=="unknown"||shareStatus=="private")&&receipt.directUrl.isEmpty()&&shareableRemote(remoteStatus);}
 QJsonObject OperationItem::publicPage(QJsonObject page) {
@@ -57,6 +64,8 @@ QString OperationItem::link() const {
 }
 QString OperationItem::recordLink(const QJsonObject& record) {
  const auto url=record.value("receipt").toObject().value("directUrl").toString();const auto encrypt=record.value("encrypt").toObject();
+ // #2436: a page link only where it opens safely.
+ if(!url.isEmpty()&&(encrypt.value("status")==QLatin1String("encrypted")||!record.value("page").toObject().isEmpty())&&!safePageLink(url))return {};
  if(url.isEmpty()||encrypt.value("status")!=QLatin1String("encrypted"))return url;
  const auto key=encrypt.value("key").toString();return key.isEmpty()?QString():url+"#"+key;
 }

@@ -2753,7 +2753,16 @@ Operation OperationService::run(Job job) {
    item.error=uploaded.error;
    if(uploaded.status=="uploaded") {
     auto e=uploaded.receipt.validate();if(!e&&(uploaded.receipt.publicationId!=item.publicationId||uploaded.receipt.destination.toJson()!=op.destination.toJson()))e={"receipt_invalid","The destination's reply didn't match this upload. Check the destination before retrying.",{}};
-    if(e) {item.uploadStatus="unknown";item.error=e;}else {item.receipt=uploaded.receipt;item.uploadStatus="uploaded";item.error={};item.uploadJournal={};}if(!commit(item,index))return;break;
+    if(e) {item.uploadStatus="unknown";item.error=e;}else {item.receipt=uploaded.receipt;item.uploadStatus="uploaded";item.error={};item.uploadJournal={};
+     // #2436: a page whose link isn't safe (plain http off this computer) is never given out: no link is copied or
+     // recorded (OperationItem::linkAvailable), and an encrypted page's key is forgotten at once, as Forget key does,
+     // so no reply, record or log can ever carry it. What was uploaded is useless without the key; History keeps
+     // it, not shared, with Delete where the destination can delete, and says why.
+     if((item.encrypted()||item.isPage())&&!OperationItem::safePageLink(item.receipt.directUrl)){
+      if(item.encrypted()){item.encrypt["key"]=QString();item.encrypt["keyForgotten"]=true;}
+      item.error={"page_link_insecure",QStringLiteral("The destination answered with a plain http link, so put.gd didn't give out this %1: on plain http anyone on the network path could replace the page.%2 Check the destination's link address, then select Test upload and link in Settings → Destinations.").arg(item.encrypted()?QStringLiteral("encrypted link"):QStringLiteral("album"),item.encrypted()?QStringLiteral(" Its key was forgotten, so what was uploaded can't be opened; Delete removes it."):QString()),{}};
+      logging::warning(logOperation(),"Page link not given out: plain http",{{"operationId",op.id},{"itemId",item.artifact.id},{"encrypted",item.encrypted()}});
+     }}if(!commit(item,index))return;break;
    }
    if(uploaded.status=="unknown") {item.uploadStatus="unknown";if(!commit(item,index))return;break;}
    // A failure before the provider settled the journaled upload (its worker, credentials or the

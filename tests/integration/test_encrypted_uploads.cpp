@@ -731,6 +731,32 @@ private slots:
   QCOMPARE(refused.message,QStringLiteral("Retry didn't start. small.txt: Encrypted, this file uploads as a %1 page. Synthetic opaque provider accepts files up to %2.").arg(ByteSize::fileSummary(page),ByteSize::fileSummary(2048)));
   QCOMPARE(f.provider->count(),0);
  }
+ // #2436: an encrypted link is given out only where its page opens safely: https, or http on this computer. A destination
+ // that answers an upload with a plain http link elsewhere keeps the upload, but no link is copied or recorded, and the
+ // reason is said.
+ void encryptedLinkOnPlainHttpIsNotGivenOut_data(){QTest::addColumn<QString>("base");QTest::addColumn<bool>("given");
+  QTest::newRow("https")<<"https://files.example.invalid/f/"<<true;
+  QTest::newRow("http-elsewhere")<<"http://files.example.invalid/f/"<<false;
+  QTest::newRow("http-this-computer")<<"http://127.0.0.1:9/f/"<<true;}
+ void encryptedLinkOnPlainHttpIsNotGivenOut(){
+  QFETCH(QString,base);QFETCH(bool,given);
+  Fixture f({{"mode","on"}});f.provider->linkBase=base;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto op=f.upload("a secret, not for plain http","secret.txt");const auto item=op.items.first();
+  QCOMPARE(item.uploadStatus,QString("uploaded"));QVERIFY(item.encrypted());QCOMPARE(f.provider->count(),1);
+  QCOMPARE(item.linkAvailable(),given);
+  const auto record=f.detail(item.artifact.id);
+  if(given){QVERIFY(item.link().startsWith(base));QVERIFY(f.source.copiedTexts.contains(item.link()));QCOMPARE(record["link"].toString(),item.link());return;}
+  QVERIFY(item.link().isEmpty());QCOMPARE(item.error.code,QString("page_link_insecure"));
+  QVERIFY2(item.error.message.contains("plain http")&&item.error.message.contains("Its key was forgotten"),qPrintable(item.error.message));
+  // The key is gone everywhere: the operation, an agent's view of it, History's record; nothing was copied.
+  QVERIFY(item.encrypt["key"].toString().isEmpty());QVERIFY(item.encrypt["keyForgotten"].toBool());
+  const auto shown=QJsonDocument(op.publicJson()).toJson(QJsonDocument::Compact)+QJsonDocument(record).toJson(QJsonDocument::Compact);
+  QVERIFY2(!shown.contains("#v1.")&&!shown.contains("\"key\":\"v1."),shown.constData());
+  for(const auto& text:f.source.copiedTexts)QVERIFY2(!text.contains("#v1."),qPrintable(text));
+  QVERIFY(record["link"].toString().isEmpty());
+  // What was uploaded stays in History, with its key forgotten, as Forget key leaves it (Delete stays offered there).
+  QVERIFY(!record.isEmpty());QVERIFY(record["encrypt"].toObject()["keyForgotten"].toBool());
+ }
  // An encrypted request that encrypting can't take is never sent unencrypted: it fails before anything
  // goes out, and Retry keeps it encrypted (#2079, the design's limits).
  void fileTooLargeToEncryptIsNeverSent() {
