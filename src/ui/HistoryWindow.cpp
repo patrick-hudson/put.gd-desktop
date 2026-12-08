@@ -186,7 +186,9 @@ QString missingLocalCopyHint(const QJsonObject& data,bool forPage=false){
  else text+="No successful upload is recorded. Check the original source or another saved copy.";
  const auto remoteOutcome=HistoryModel::remoteStateText(data),shareOutcome=HistoryModel::remoteStateText(QJsonObject{{"shareStatus",data["shareStatus"]},{"linkFinishable",data["linkFinishable"]}});auto outcome=HistoryModel::statusText(data);
  if(HistoryModel::failed(data)||(!remoteOutcome.isEmpty()&&remoteOutcome==shareOutcome)||(remoteOutcome.isEmpty()&&data["uploadStatus"]=="uploaded"&&outcome!="Uploaded")){
-  outcome.remove(" · Saved previously · Local file unavailable");outcome.remove(" · Saved locally");text=outcome+". "+text;
+  outcome.remove(" · Saved previously · Local file unavailable");outcome.remove(" · Saved locally");
+  // A note is a sentence already: "Sent to Files because … files." takes no second period.
+  text=outcome+(!outcome.isEmpty()&&QStringLiteral(".!?…").contains(outcome.back())?" ":". ")+text;
  }
  return text.trimmed();
 }
