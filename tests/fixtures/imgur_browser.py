@@ -30,6 +30,7 @@ import threading
 
 STATE = os.environ.get('IMGUR_FAKE_STATE', '')
 MODE = os.environ.get('IMGUR_FAKE_MODE', 'ok')
+NAME = 'chromium'
 
 
 def state(*parts):
@@ -90,7 +91,10 @@ class Page:
         with open(path, 'rb') as f:
             data = f.read()
         api = 'https://api.imgur.com/3/'
-        auth = 'Client-ID fixtureclient1'
+        # Imgur's page names its client ID either way: an Authorization header (played as Chromium)
+        # or a client_id in the call's address (played as Firefox).
+        auth = 'Client-ID fixtureclient1' if not NAME.startswith('firefox') else ''
+        query = '?client_id=fixtureclient1' if NAME.startswith('firefox') else ''
         if MODE == 'challenge':
             self.emit({'m': 'POST', 'u': api + 'album', 's': 200, 'b': json.dumps({'data': {'id': 'alb' + token(4), 'deletehash': 'albdel' + token(8)}}), 'a': auth})
             self.emit({'m': 'POST', 'u': api + 'upload/checkcaptcha', 's': 200, 'b': json.dumps({'data': {'OverLimit': 1, 'UploadCount': 51}}), 'a': auth})
@@ -99,7 +103,7 @@ class Page:
             self.emit({'m': 'POST', 'u': api + 'album', 's': 429, 'b': '{"data":{"error":"Too Many Requests"}}', 'a': auth})
             return
         album = {'id': 'alb' + token(4), 'deletehash': 'albdel' + token(8)}
-        self.emit({'m': 'POST', 'u': api + 'album', 's': 200, 'b': json.dumps({'data': album, 'success': True}), 'a': auth})
+        self.emit({'m': 'POST', 'u': api + 'album' + query, 's': 200, 'b': json.dumps({'data': album, 'success': True}), 'a': auth})
         self.emit({'m': 'POST', 'u': api + 'upload/checkcaptcha', 's': 200, 'b': json.dumps({'data': {'OverLimit': 0, 'UploadCount': 1}}), 'a': auth})
         if MODE == 'refuse':
             self.emit({'m': 'POST', 'u': api + 'upload', 's': 400, 'b': json.dumps({'data': {'error': "We don't support that file type!"}}), 'a': auth})
@@ -112,7 +116,7 @@ class Page:
         with open(state('hashes', deletehash), 'w') as f:
             f.write(image)
         link = f'{self.base}/{image}.png'
-        self.emit({'m': 'POST', 'u': api + 'upload', 's': 200, 'a': auth,
+        self.emit({'m': 'POST', 'u': api + 'upload' + query, 's': 200, 'a': auth,
                    'b': json.dumps({'data': {'id': image, 'deletehash': deletehash, 'link': link, 'type': 'image/png', 'size': len(data)}, 'success': True})})
         self.emit({'m': 'PUT', 'u': api + 'album/' + album['deletehash'], 's': 200, 'b': '{"success":true}', 'a': auth})
 
@@ -345,6 +349,8 @@ def main():
     name, arguments = os.path.basename(sys.argv[0]), sys.argv[1:]
     if len(arguments) >= 2 and arguments[0] == '--as':
         name, arguments = arguments[1], arguments[2:]
+    global NAME
+    NAME = name
     note('launches.log', name + ' ' + ' '.join(arguments))
     open(state('pids', str(os.getpid())), 'w').close()
     try:

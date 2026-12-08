@@ -31,6 +31,7 @@
 #include <QRegularExpression>
 #include <QTimer>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QtEndian>
 
 namespace putgd::imgur {
@@ -158,7 +159,7 @@ private:
         return staged;
     }
 
-    struct Answer { int status = -1; QJsonObject body; QString auth; bool seen = false; };
+    struct Answer { int status = -1; QJsonObject body; QString auth, url; bool seen = false; };
     static Answer answer(const QList<QJsonObject>& reports, const QString& method, const QString& path) {
         Answer a;
         for (const auto& r : reports) {
@@ -168,11 +169,14 @@ private:
             a.status = r.value("s").toInt();
             a.body = QJsonDocument::fromJson(r.value("b").toString().toUtf8()).object();
             a.auth = r.value("a").toString();
+            a.url = r.value("u").toString();
         }
         return a;
     }
-    static QString clientIdOf(const QString& authorization) {
-        return authorization.startsWith(QLatin1String("Client-ID "), Qt::CaseInsensitive) ? authorization.mid(10).trimmed().left(64) : QString();
+    // The client ID Imgur's own page used: its Authorization header, else the client_id in the call's address.
+    static QString clientIdOf(const Answer& a) {
+        if (a.auth.startsWith(QLatin1String("Client-ID "), Qt::CaseInsensitive)) return a.auth.mid(10).trimmed().left(64);
+        return QUrlQuery(QUrl(a.url)).queryItemValue(QStringLiteral("client_id")).left(64);
     }
     Error refused(const Answer& a, const QString& step) const {
         if (a.status == 429) return {"imgur_rate_limited", "Imgur is limiting uploads from your network right now. Wait a while, then try again.", {{"httpStatus", a.status}, {"requestStage", step}}};
@@ -206,7 +210,7 @@ private:
                 Answer exact;
                 for (const auto& r : session.reports)
                     if (QUrl(r.value("u").toString()).path() == "/3/upload" && r.value("m").toString().compare("POST", Qt::CaseInsensitive) == 0) {
-                        exact.seen = true; exact.status = r.value("s").toInt(); exact.body = QJsonDocument::fromJson(r.value("b").toString().toUtf8()).object(); exact.auth = r.value("a").toString();
+                        exact.seen = true; exact.status = r.value("s").toInt(); exact.body = QJsonDocument::fromJson(r.value("b").toString().toUtf8()).object(); exact.auth = r.value("a").toString(); exact.url = r.value("u").toString();
                     }
                 if (exact.status != 200) {
                     // A 4xx is a refusal; nothing was stored. A 5xx or a lost reply leaves it unknown.
@@ -218,7 +222,7 @@ private:
                 // Let the page attach the image to its album (the album's cover call), briefly.
                 QElapsedTimer wait; wait.start();
                 while (wait.elapsed() < 3000 && !answer(session.reports, "PUT", "/3/album").seen && session.pump(200)) {}
-                return {{"upload", exact.body.value("data").toObject()}, {"album", album.body.value("data").toObject()}, {"clientId", clientIdOf(exact.auth.isEmpty() ? album.auth : exact.auth)}};
+                return {{"upload", exact.body.value("data").toObject()}, {"album", album.body.value("data").toObject()}, {"clientId", clientIdOf(exact).isEmpty() ? clientIdOf(album) : clientIdOf(exact)}};
             }
             // Refusals the page shows without a request.
             if (timer.elapsed() - lastCheck > 1000) {
@@ -375,7 +379,8 @@ private:
             return {{"status", uncertain ? "unknown" : "failed"}, {"progress", progress}};
         }
         const bool imageGone = deleted(answers.value("image").toObject());
-        const bool albumGone = answers.value("album").isNull() || deleted(answers.value("album").toObject());
+        // An album counts as deleted only when its own delete call said so; an upload without an album key had none.
+        const bool albumGone = reference.value("albumDeletehash").toString().isEmpty() || deleted(answers.value("album").toObject());
         // The link says whether the image went, whatever the page's answer.
         const auto state = linkState(expected.directUrl);
         if (state == "own" || (!imageGone && state != "missing")) {
@@ -486,7 +491,8 @@ private:
                 Error removal;
                 const auto answers = deleteFromPage(*session, reference, removal);
                 result["imageDeleted"] = !removal && deleted(answers.value("image").toObject());
-                result["albumDeleted"] = !removal && (answers.value("album").isNull() || deleted(answers.value("album").toObject()));
+                result["albumDeleted"] = !removal && (reference.value("albumDeletehash").toString().isEmpty() || deleted(answers.value("album").toObject()));
+                result["clientIdSeen"] = !reference.value("clientId").toString().isEmpty();
             }
         }
         finish(session);
@@ -494,6 +500,7 @@ private:
             const auto state = linkState(result["link"].toString());
             result["linkAfterDelete"] = state;
             if (state != "missing") error = {"imgur_outcome_unknown", "The test image uploaded, but put.gd couldn't confirm it was deleted. Open its link to check: " + result["link"].toString(), {}};
+            else if (!result["albumDeleted"].toBool()) error = {"imgur_outcome_unknown", "The test image was deleted, but its empty Imgur album may still be there.", {}};
             else if (!result["linkIsImage"].toBool()) error = {"imgur_layout_changed", "Imgur's link didn't serve the test image back.", {}};
         }
         return result;
