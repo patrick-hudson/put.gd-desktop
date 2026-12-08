@@ -287,3 +287,4 @@ storage.gcs_worker_main.unreachable	Glued sentence written whole as one entry; i
 storage.gcs_worker_main.permission_missing	Glued sentence written whole as one entry; its English reads as before.
 storage.gcs_worker_main.refused_code	Glued sentence written whole as one entry; its English reads as before.
 storage.gcs_worker_main.refused_unclassified	Glued sentence written whole as one entry; its English reads as before.
+storage.imgur_worker_main.test_delete_unconfirmed	Glued sentence written whole as one entry; its English reads as before.

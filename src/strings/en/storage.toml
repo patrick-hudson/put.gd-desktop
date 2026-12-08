@@ -2826,3 +2826,244 @@ context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
 [storage.gcs_worker_main.uploads_work_the_v4_link]
 text = "Uploads work and the V4 signed link opened, but unsigned access was also allowed. Make the bucket private in Google Cloud Storage, or switch to Public bucket."
 context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.imgur_worker_main.test_delete_unconfirmed]
+text = "The test image uploaded, but put.gd couldn't confirm it was deleted. Open its link to check: %{link}"
+params = {link = "string"}
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_browser.couldnt_connect_to_firefoxs_automation]
+text = "Couldn't connect to Firefox's automation port."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.couldnt_prepare_the_browsers_automation]
+text = "Couldn't prepare the browser's automation channel."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.couldnt_start_the_browser]
+text = "Couldn't start the browser."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.couldnt_start_the_browser_safely]
+text = "Couldn't start the browser safely."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.firefox_didnt_start_its_automation]
+text = "Firefox didn't start its automation channel."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.firefox_is_already_put_gds]
+text = "Firefox is already using put.gd's Imgur profile. Wait for the other upload or close that window, then try again."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.firefox_opened_no_window_put]
+text = "Firefox opened no window put.gd can drive."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.firefoxs_automation_port_didnt_accept]
+text = "Firefox's automation port didn't accept the connection."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.imgur_uploads_need_chromium_chrome]
+text = "Imgur uploads need Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed from your distribution or as a Snap, or Firefox installed with Flatpak. Install one, or choose another destination."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.imgurs_page_didnt_run_put]
+text = "Imgur's page didn't run put.gd's check. It may have changed."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.imgurs_upload_page_has_no]
+text = "Imgur's upload page has no file input put.gd can use. It may have changed."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.no_browser_was_chosen_imgur]
+text = "No browser was chosen for Imgur uploads."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.put_gd_can_use_firefox]
+text = "put.gd can use Firefox installed with Flatpak, with network access, but not this Flatpak browser. Choose another in Destinations → Imgur."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.put_gd_cant_tell_which]
+text = "put.gd can't tell which kind of browser the program set for Imgur uploads is. Choose Chromium or Firefox in Destinations → Imgur."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.the_browser_chosen_imgur_uploads]
+text = "The browser chosen for Imgur uploads isn't installed. Choose another in Destinations → Imgur."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.the_browser_closed_before_the]
+text = "The browser closed before the step finished."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.the_browser_couldnt_open_imgur]
+text = "The browser couldn't open Imgur. Check your network and try again."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.the_browser_didnt_answer_another]
+text = "The browser didn't answer. Another window may be using put.gd's Imgur profile: close it, or wait for the other upload, then try again."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.the_browser_didnt_answer_in]
+text = "The browser didn't answer in time."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.the_browser_refused_a_step]
+text = "The browser refused a step of the Imgur upload."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_browser.the_browser_set_imgur_uploads]
+text = "The browser set for Imgur uploads isn't there any more. Choose another in Destinations → Imgur."
+context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
+
+[storage.imgur_worker_main.choose_in_imgur_destination_first]
+text = "Choose Signed in for this Imgur destination first."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.history_item_has_no_imgur]
+text = "This History item has no Imgur link."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgur_answered_the_upload_but]
+text = "Imgur answered the upload, but not with a link and delete key put.gd trusts. The image may be on Imgur; check imgur.com."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgur_destination_uploads_to_your]
+text = "This Imgur destination uploads to your account, but put.gd's browser profile isn't signed in. Select Sign in in Destinations → Imgur."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgur_didnt_answer_the_upload]
+text = "Imgur didn't answer the upload in time, so the image may already be on Imgur. Check your links, or select Retry upload (this may upload a second copy)."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgur_didnt_confirm_the_deletion]
+text = "Imgur didn't confirm the deletion. The image may still be there. Select Retry deletion to try again."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgur_didnt_confirm_the_upload]
+text = "Imgur didn't confirm the upload (HTTP %{status}), so the image may already be on Imgur. Check your links, or select Retry upload (this may upload a second copy)."
+params = {status = "int"}
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgur_didnt_the_image_http]
+text = "Imgur didn't delete the image (HTTP %{s}). Select Retry deletion to try again."
+params = {s = "int"}
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgur_doesnt_accept_type_of]
+text = "Imgur doesn't accept this type of file."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgur_is_limiting_uploads_from]
+text = "Imgur is limiting uploads from your network right now. Wait a while, then try again."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgur_isnt_available_in_your]
+text = "Imgur isn't available in your region, so put.gd can't upload there. Choose another destination."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgur_refused_the_upload_http]
+text = "Imgur refused the upload (HTTP %{status})."
+params = {status = "int"}
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgur_still_asks_to_sign]
+text = "Imgur still asks to sign in for this image."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgur_takes_images_large_only]
+text = "Imgur takes images this large only from a signed-in account. Choose Signed in for this destination in Destinations → Imgur, or upload a smaller image."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgur_wanted_to_check_that]
+text = "Imgur wanted to check that a person is uploading, and its window closed before that was done. Upload again to open it once more."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgurs_link_didnt_serve_the]
+text = "Imgur's link didn't serve the test image back."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgurs_page_opened_but_browser]
+text = "Imgur's page opened, but this browser profile isn't signed in. Select Sign in."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgurs_sign_in_didnt_stay]
+text = "Imgur's sign-in didn't stay in put.gd's browser profile, so the image wasn't uploaded. Select Sign in in Destinations → Imgur, then upload again."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgurs_sign_in_window_closed]
+text = "Imgur's sign-in window closed before you signed in, so the image wasn't uploaded. Upload again to sign in."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgurs_upload_page_didnt_offer]
+text = "Imgur's upload page didn't offer its file input. Imgur may have changed it; put.gd needs an update before it can upload there."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgurs_upload_page_didnt_start]
+text = "Imgur's upload page didn't start the upload the way put.gd expects. Imgur may have changed it; put.gd needs an update before it can upload there."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.imgurs_upload_page_wasnt_where]
+text = "Imgur's upload page wasn't where put.gd expected it, so the file wasn't handed to it."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.put_gd_couldnt_all_of]
+text = "put.gd couldn't delete all of this destination's Imgur sign-in. Close any browser window using it, then select Sign out again."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.put_gd_couldnt_hand_the]
+text = "put.gd couldn't hand the file to the browser's sandbox."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.put_gd_couldnt_make_a]
+text = "put.gd couldn't make a private folder for the browser."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.put_gd_couldnt_make_the]
+text = "put.gd couldn't make the browser profile for this Imgur destination."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.put_gd_couldnt_write_the]
+text = "put.gd couldn't write the test image."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.put_gd_didnt_destinations_imgur]
+text = "put.gd didn't delete this destination's Imgur sign-in at %{linked}, because that folder is a link to another place. Delete it yourself, then select Sign out again."
+params = {linked = "string"}
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.put_gd_imgur_wants_to]
+text = "put.gd: Imgur wants to check that a person is uploading. Complete the check here. put.gd then finishes the upload and closes this window."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.put_gd_lost_imgurs_answer]
+text = "put.gd lost Imgur's answer to the deletion. The image may still be there. Select Retry deletion to try again."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.put_gd_sign_in_to]
+text = "put.gd: sign in to Imgur here for this destination. put.gd then finishes the upload and closes this window."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.the_browser_closed_before_imgurs]
+text = "The browser closed before Imgur's page loaded."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.the_browser_closed_imgur_was]
+text = "The browser closed while Imgur was uploading, so the image may already be on Imgur. Check your links, or select Retry upload (this may upload a second copy)."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.the_image_is_deleted_from]
+text = "The image is deleted from Imgur, but its empty album isn't yet. Select Retry deletion to delete the album too."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.the_test_image_was_deleted]
+text = "The test image was deleted, but its empty Imgur album may still be there."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.the_upload_was_cancelled_after]
+text = "The upload was cancelled after the file was handed to Imgur. It may already be uploaded."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.imgur_worker_main.unknown_imgur_request]
+text = "Unknown Imgur request."
+context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."

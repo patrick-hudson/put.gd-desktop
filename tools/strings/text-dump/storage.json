@@ -315,6 +315,27 @@
   "storage.http_template.the_value_is_too": "The value is too long.",
   "storage.http_template.xpath_is_supported_use_steps": "This XPath is not supported. Use steps such as /files/file[1]/url, //url or /file/@href.",
   "storage.imgur.imgur_didnt_a_key_upload": "Imgur didn't return a delete key for this upload, so put.gd can't delete it.",
+  "storage.imgur_browser.couldnt_connect_to_firefoxs_automation": "Couldn't connect to Firefox's automation port.",
+  "storage.imgur_browser.couldnt_prepare_the_browsers_automation": "Couldn't prepare the browser's automation channel.",
+  "storage.imgur_browser.couldnt_start_the_browser": "Couldn't start the browser.",
+  "storage.imgur_browser.couldnt_start_the_browser_safely": "Couldn't start the browser safely.",
+  "storage.imgur_browser.firefox_didnt_start_its_automation": "Firefox didn't start its automation channel.",
+  "storage.imgur_browser.firefox_is_already_put_gds": "Firefox is already using put.gd's Imgur profile. Wait for the other upload or close that window, then try again.",
+  "storage.imgur_browser.firefox_opened_no_window_put": "Firefox opened no window put.gd can drive.",
+  "storage.imgur_browser.firefoxs_automation_port_didnt_accept": "Firefox's automation port didn't accept the connection.",
+  "storage.imgur_browser.imgur_uploads_need_chromium_chrome": "Imgur uploads need Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed from your distribution or as a Snap, or Firefox installed with Flatpak. Install one, or choose another destination.",
+  "storage.imgur_browser.imgurs_page_didnt_run_put": "Imgur's page didn't run put.gd's check. It may have changed.",
+  "storage.imgur_browser.imgurs_upload_page_has_no": "Imgur's upload page has no file input put.gd can use. It may have changed.",
+  "storage.imgur_browser.no_browser_was_chosen_imgur": "No browser was chosen for Imgur uploads.",
+  "storage.imgur_browser.put_gd_can_use_firefox": "put.gd can use Firefox installed with Flatpak, with network access, but not this Flatpak browser. Choose another in Destinations → Imgur.",
+  "storage.imgur_browser.put_gd_cant_tell_which": "put.gd can't tell which kind of browser the program set for Imgur uploads is. Choose Chromium or Firefox in Destinations → Imgur.",
+  "storage.imgur_browser.the_browser_chosen_imgur_uploads": "The browser chosen for Imgur uploads isn't installed. Choose another in Destinations → Imgur.",
+  "storage.imgur_browser.the_browser_closed_before_the": "The browser closed before the step finished.",
+  "storage.imgur_browser.the_browser_couldnt_open_imgur": "The browser couldn't open Imgur. Check your network and try again.",
+  "storage.imgur_browser.the_browser_didnt_answer_another": "The browser didn't answer. Another window may be using put.gd's Imgur profile: close it, or wait for the other upload, then try again.",
+  "storage.imgur_browser.the_browser_didnt_answer_in": "The browser didn't answer in time.",
+  "storage.imgur_browser.the_browser_refused_a_step": "The browser refused a step of the Imgur upload.",
+  "storage.imgur_browser.the_browser_set_imgur_uploads": "The browser set for Imgur uploads isn't there any more. Choose another in Destinations → Imgur.",
   "storage.imgur_common.choose_a_browser_imgur_uploads": "Choose a browser for Imgur uploads.",
   "storage.imgur_common.choose_anonymous_in_the_imgur": "Choose Anonymous or Signed in for the Imgur account.",
   "storage.imgur_common.imgur_settings_have_an_unsupported": "Imgur settings have an unsupported field.",
@@ -326,6 +347,43 @@
   "storage.imgur_provider.imgur_only_hosts_images_so": "Imgur only hosts images, so it can't serve encrypted links.",
   "storage.imgur_provider.imgur_only_hosts_images_so_2": "Imgur only hosts images, so it can't show put.gd albums.",
   "storage.imgur_provider.the_request_to_imgur_failed": "The request to Imgur failed",
+  "storage.imgur_worker_main.choose_in_imgur_destination_first": "Choose Signed in for this Imgur destination first.",
+  "storage.imgur_worker_main.history_item_has_no_imgur": "This History item has no Imgur link.",
+  "storage.imgur_worker_main.imgur_answered_the_upload_but": "Imgur answered the upload, but not with a link and delete key put.gd trusts. The image may be on Imgur; check imgur.com.",
+  "storage.imgur_worker_main.imgur_destination_uploads_to_your": "This Imgur destination uploads to your account, but put.gd's browser profile isn't signed in. Select Sign in in Destinations → Imgur.",
+  "storage.imgur_worker_main.imgur_didnt_answer_the_upload": "Imgur didn't answer the upload in time, so the image may already be on Imgur. Check your links, or select Retry upload (this may upload a second copy).",
+  "storage.imgur_worker_main.imgur_didnt_confirm_the_deletion": "Imgur didn't confirm the deletion. The image may still be there. Select Retry deletion to try again.",
+  "storage.imgur_worker_main.imgur_didnt_confirm_the_upload": "Imgur didn't confirm the upload (HTTP %{status}), so the image may already be on Imgur. Check your links, or select Retry upload (this may upload a second copy).",
+  "storage.imgur_worker_main.imgur_didnt_the_image_http": "Imgur didn't delete the image (HTTP %{s}). Select Retry deletion to try again.",
+  "storage.imgur_worker_main.imgur_doesnt_accept_type_of": "Imgur doesn't accept this type of file.",
+  "storage.imgur_worker_main.imgur_is_limiting_uploads_from": "Imgur is limiting uploads from your network right now. Wait a while, then try again.",
+  "storage.imgur_worker_main.imgur_isnt_available_in_your": "Imgur isn't available in your region, so put.gd can't upload there. Choose another destination.",
+  "storage.imgur_worker_main.imgur_refused_the_upload_http": "Imgur refused the upload (HTTP %{status}).",
+  "storage.imgur_worker_main.imgur_still_asks_to_sign": "Imgur still asks to sign in for this image.",
+  "storage.imgur_worker_main.imgur_takes_images_large_only": "Imgur takes images this large only from a signed-in account. Choose Signed in for this destination in Destinations → Imgur, or upload a smaller image.",
+  "storage.imgur_worker_main.imgur_wanted_to_check_that": "Imgur wanted to check that a person is uploading, and its window closed before that was done. Upload again to open it once more.",
+  "storage.imgur_worker_main.imgurs_link_didnt_serve_the": "Imgur's link didn't serve the test image back.",
+  "storage.imgur_worker_main.imgurs_page_opened_but_browser": "Imgur's page opened, but this browser profile isn't signed in. Select Sign in.",
+  "storage.imgur_worker_main.imgurs_sign_in_didnt_stay": "Imgur's sign-in didn't stay in put.gd's browser profile, so the image wasn't uploaded. Select Sign in in Destinations → Imgur, then upload again.",
+  "storage.imgur_worker_main.imgurs_sign_in_window_closed": "Imgur's sign-in window closed before you signed in, so the image wasn't uploaded. Upload again to sign in.",
+  "storage.imgur_worker_main.imgurs_upload_page_didnt_offer": "Imgur's upload page didn't offer its file input. Imgur may have changed it; put.gd needs an update before it can upload there.",
+  "storage.imgur_worker_main.imgurs_upload_page_didnt_start": "Imgur's upload page didn't start the upload the way put.gd expects. Imgur may have changed it; put.gd needs an update before it can upload there.",
+  "storage.imgur_worker_main.imgurs_upload_page_wasnt_where": "Imgur's upload page wasn't where put.gd expected it, so the file wasn't handed to it.",
+  "storage.imgur_worker_main.put_gd_couldnt_all_of": "put.gd couldn't delete all of this destination's Imgur sign-in. Close any browser window using it, then select Sign out again.",
+  "storage.imgur_worker_main.put_gd_couldnt_hand_the": "put.gd couldn't hand the file to the browser's sandbox.",
+  "storage.imgur_worker_main.put_gd_couldnt_make_a": "put.gd couldn't make a private folder for the browser.",
+  "storage.imgur_worker_main.put_gd_couldnt_make_the": "put.gd couldn't make the browser profile for this Imgur destination.",
+  "storage.imgur_worker_main.put_gd_couldnt_write_the": "put.gd couldn't write the test image.",
+  "storage.imgur_worker_main.put_gd_didnt_destinations_imgur": "put.gd didn't delete this destination's Imgur sign-in at %{linked}, because that folder is a link to another place. Delete it yourself, then select Sign out again.",
+  "storage.imgur_worker_main.put_gd_imgur_wants_to": "put.gd: Imgur wants to check that a person is uploading. Complete the check here. put.gd then finishes the upload and closes this window.",
+  "storage.imgur_worker_main.put_gd_lost_imgurs_answer": "put.gd lost Imgur's answer to the deletion. The image may still be there. Select Retry deletion to try again.",
+  "storage.imgur_worker_main.put_gd_sign_in_to": "put.gd: sign in to Imgur here for this destination. put.gd then finishes the upload and closes this window.",
+  "storage.imgur_worker_main.the_browser_closed_before_imgurs": "The browser closed before Imgur's page loaded.",
+  "storage.imgur_worker_main.the_browser_closed_imgur_was": "The browser closed while Imgur was uploading, so the image may already be on Imgur. Check your links, or select Retry upload (this may upload a second copy).",
+  "storage.imgur_worker_main.the_image_is_deleted_from": "The image is deleted from Imgur, but its empty album isn't yet. Select Retry deletion to delete the album too.",
+  "storage.imgur_worker_main.the_test_image_was_deleted": "The test image was deleted, but its empty Imgur album may still be there.",
+  "storage.imgur_worker_main.the_upload_was_cancelled_after": "The upload was cancelled after the file was handed to Imgur. It may already be uploaded.",
+  "storage.imgur_worker_main.unknown_imgur_request": "Unknown Imgur request.",
   "storage.transport.connection_refused": "connection refused",
   "storage.transport.could_connect_within_the_connect": "could not connect within the connect timeout",
   "storage.transport.host_found": "host not found",
@@ -3603,6 +3661,246 @@
    "qt": {}
   },
   {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "Couldn't connect to Firefox's automation port.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_browser.couldnt_connect_to_firefoxs_automation",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "Couldn't prepare the browser's automation channel.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_browser.couldnt_prepare_the_browsers_automation",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "Couldn't start the browser safely.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_browser.couldnt_start_the_browser_safely",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "Couldn't start the browser.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_browser.couldnt_start_the_browser",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "Firefox didn't start its automation channel.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_browser.firefox_didnt_start_its_automation",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "Firefox is already using put.gd's Imgur profile. Wait for the other upload or close that window, then try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_browser.firefox_is_already_put_gds",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "Firefox opened no window put.gd can drive.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_browser.firefox_opened_no_window_put",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "Firefox's automation port didn't accept the connection.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_browser.firefoxs_automation_port_didnt_accept",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "Imgur uploads need Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed from your distribution or as a Snap, or Firefox installed with Flatpak. Install one, or choose another destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_browser.imgur_uploads_need_chromium_chrome",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "Imgur's page didn't run put.gd's check. It may have changed.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.imgur_browser.imgurs_page_didnt_run_put",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "Imgur's page didn't run put.gd's check. It may have changed.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.imgur_browser.imgurs_page_didnt_run_put",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "Imgur's upload page has no file input put.gd can use. It may have changed.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.imgur_browser.imgurs_upload_page_has_no",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "Imgur's upload page has no file input put.gd can use. It may have changed.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.imgur_browser.imgurs_upload_page_has_no",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "No browser was chosen for Imgur uploads.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_browser.no_browser_was_chosen_imgur",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "The browser chosen for Imgur uploads isn't installed. Choose another in Destinations → Imgur.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_browser.the_browser_chosen_imgur_uploads",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "The browser closed before the step finished.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.imgur_browser.the_browser_closed_before_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "The browser closed before the step finished.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.imgur_browser.the_browser_closed_before_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "The browser couldn't open Imgur. Check your network and try again.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.imgur_browser.the_browser_couldnt_open_imgur",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "The browser couldn't open Imgur. Check your network and try again.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.imgur_browser.the_browser_couldnt_open_imgur",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "The browser didn't answer in time.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.imgur_browser.the_browser_didnt_answer_in",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "The browser didn't answer in time.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.imgur_browser.the_browser_didnt_answer_in",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "The browser didn't answer. Another window may be using put.gd's Imgur profile: close it, or wait for the other upload, then try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_browser.the_browser_didnt_answer_another",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "The browser refused a step of the Imgur upload.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.imgur_browser.the_browser_refused_a_step",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "The browser refused a step of the Imgur upload.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.imgur_browser.the_browser_refused_a_step",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "The browser set for Imgur uploads isn't there any more. Choose another in Destinations → Imgur.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_browser.the_browser_set_imgur_uploads",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "Upload cancelled",
+   "occurrence": 1,
+   "count": 3,
+   "id": "storage.common.upload_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "Upload cancelled",
+   "occurrence": 2,
+   "count": 3,
+   "id": "storage.common.upload_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "Upload cancelled",
+   "occurrence": 3,
+   "count": 3,
+   "id": "storage.common.upload_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "put.gd can use Firefox installed with Flatpak, with network access, but not this Flatpak browser. Choose another in Destinations → Imgur.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_browser.put_gd_can_use_firefox",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurBrowser.cpp",
+   "text": "put.gd can't tell which kind of browser the program set for Imgur uploads is. Choose Chromium or Firefox in Destinations → Imgur.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_browser.put_gd_cant_tell_which",
+   "qt": {}
+  },
+  {
    "file": "src/storage/imgur/ImgurCommon.cpp",
    "text": "Choose Anonymous or Signed in for the Imgur account.",
    "occurrence": 1,
@@ -3720,6 +4018,326 @@
    "occurrence": 1,
    "count": 1,
    "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Choose Signed in for this Imgur destination first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.choose_in_imgur_destination_first",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur answered the upload, but not with a link and delete key put.gd trusts. The image may be on Imgur; check imgur.com.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgur_answered_the_upload_but",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur didn't answer the upload in time, so the image may already be on Imgur. Check your links, or select Retry upload (this may upload a second copy).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgur_didnt_answer_the_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur didn't confirm the deletion. The image may still be there. Select Retry deletion to try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgur_didnt_confirm_the_deletion",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur didn't confirm the upload (HTTP %1), so the image may already be on Imgur. Check your links, or select Retry upload (this may upload a second copy).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgur_didnt_confirm_the_upload",
+   "qt": {
+    "status": "%1"
+   }
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur didn't delete the image (HTTP %1). Select Retry deletion to try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgur_didnt_the_image_http",
+   "qt": {
+    "s": "%1"
+   }
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur didn't return a delete key for this upload, so put.gd can't delete it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur.imgur_didnt_a_key_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur doesn't accept this type of file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgur_doesnt_accept_type_of",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur is limiting uploads from your network right now. Wait a while, then try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgur_is_limiting_uploads_from",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur isn't available in your region, so put.gd can't upload there. Choose another destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgur_isnt_available_in_your",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur refused the upload (HTTP %1).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgur_refused_the_upload_http",
+   "qt": {
+    "status": "%1"
+   }
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur still asks to sign in for this image.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgur_still_asks_to_sign",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur takes images this large only from a signed-in account. Choose Signed in for this destination in Destinations → Imgur, or upload a smaller image.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgur_takes_images_large_only",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur wanted to check that a person is uploading, and its window closed before that was done. Upload again to open it once more.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgur_wanted_to_check_that",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur's link didn't serve the test image back.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgurs_link_didnt_serve_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur's page opened, but this browser profile isn't signed in. Select Sign in.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgurs_page_opened_but_browser",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur's sign-in didn't stay in put.gd's browser profile, so the image wasn't uploaded. Select Sign in in Destinations → Imgur, then upload again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgurs_sign_in_didnt_stay",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur's sign-in window closed before you signed in, so the image wasn't uploaded. Upload again to sign in.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgurs_sign_in_window_closed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur's upload page didn't offer its file input. Imgur may have changed it; put.gd needs an update before it can upload there.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgurs_upload_page_didnt_offer",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur's upload page didn't start the upload the way put.gd expects. Imgur may have changed it; put.gd needs an update before it can upload there.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgurs_upload_page_didnt_start",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Imgur's upload page wasn't where put.gd expected it, so the file wasn't handed to it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgurs_upload_page_wasnt_where",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "The browser closed before Imgur's page loaded.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.the_browser_closed_before_imgurs",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "The browser closed while Imgur was uploading, so the image may already be on Imgur. Check your links, or select Retry upload (this may upload a second copy).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.the_browser_closed_imgur_was",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "The image is deleted from Imgur, but its empty album isn't yet. Select Retry deletion to delete the album too.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.the_image_is_deleted_from",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "The test image was deleted, but its empty Imgur album may still be there.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.the_test_image_was_deleted",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "The upload was cancelled after the file was handed to Imgur. It may already be uploaded.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.the_upload_was_cancelled_after",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "This History item has no Imgur link.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.history_item_has_no_imgur",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "This Imgur destination uploads to your account, but put.gd's browser profile isn't signed in. Select Sign in in Destinations → Imgur.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.imgur_destination_uploads_to_your",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Unknown Imgur request.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.unknown_imgur_request",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "Upload cancelled",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.upload_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "put.gd couldn't delete all of this destination's Imgur sign-in. Close any browser window using it, then select Sign out again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.put_gd_couldnt_all_of",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "put.gd couldn't hand the file to the browser's sandbox.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.put_gd_couldnt_hand_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "put.gd couldn't make a private folder for the browser.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.put_gd_couldnt_make_a",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "put.gd couldn't make the browser profile for this Imgur destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.put_gd_couldnt_make_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "put.gd couldn't write the test image.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.put_gd_couldnt_write_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "put.gd didn't delete this destination's Imgur sign-in at %1, because that folder is a link to another place. Delete it yourself, then select Sign out again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.put_gd_didnt_destinations_imgur",
+   "qt": {
+    "linked": "%1"
+   }
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "put.gd lost Imgur's answer to the deletion. The image may still be there. Select Retry deletion to try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.put_gd_lost_imgurs_answer",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "put.gd: Imgur wants to check that a person is uploading. Complete the check here. put.gd then finishes the upload and closes this window.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.put_gd_imgur_wants_to",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/imgur/ImgurWorkerMain.cpp",
+   "text": "put.gd: sign in to Imgur here for this destination. put.gd then finishes the upload and closes this window.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.imgur_worker_main.put_gd_sign_in_to",
    "qt": {}
   },
   {
