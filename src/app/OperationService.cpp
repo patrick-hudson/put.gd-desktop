@@ -12,6 +12,7 @@
 #include "core/RunMarker.h"
 #include "core/ReleaseLink.h"
 #include <QBuffer>
+#include <future>
 #include <QSet>
 #include <QSysInfo>
 #include <QElapsedTimer>
@@ -2099,11 +2100,21 @@ bool OperationService::buildPage(Operation& op,const Job& job,const ProviderCapa
 }
 Operation OperationService::run(Job job) {
  auto op=job.op;HistoryStore store(databasePath());ArtifactStore artifacts(root_+"/artifacts");
+ // Acquired images' History thumbnails are made one after another on one other thread while naming and the name
+ // check run. A save records them once all are made; the upload, a local-only finish and a save that ends the
+ // operation wait for them.
+ std::future<QHash<QString,QString>> previews;
+ const auto adoptPreviews=[&op,&previews](bool wait){
+  if(!previews.valid()||(!wait&&previews.wait_for(std::chrono::seconds(0))!=std::future_status::ready))return;
+  const auto made=previews.get();
+  for(auto& item:op.items)if(made.contains(item.artifact.id))item.artifact.previewPath=made.value(item.artifact.id);
+ };
  // Any History write of this run that fails with history_io marks the operation, even if a later write succeeds:
  // a checkpoint it skipped can leave a row that only a restart's recovery fixes (#1579).
  const auto refused=[this,id=op.id](const Error& e){if(e.code=="history_io"){QPointer<OperationService> owner(this);QMetaObject::invokeMethod(this,[owner,id]{if(owner)owner->rememberUnsavedHistory(id);},Qt::QueuedConnection);}return e;};
- auto save=[&]() {auto e=refused(store.saveOperation(op,&providers_));if(e) {op.error=e;op.advance(OperationState::Failed);}else observe(op.publicJson());return !e;};
+ auto save=[&]() {adoptPreviews(!op.active());auto e=refused(store.saveOperation(op,&providers_));if(e) {op.error=e;op.advance(OperationState::Failed);}else observe(op.publicJson());return !e;};
  auto saveItem=[&](const OperationItem& item) {
+  adoptPreviews(!op.active());
   auto e=refused(store.checkpointOperation(op,{item.artifact.id},&providers_));
   if(e){op.error=e;op.advance(OperationState::Failed);return false;}
   observe(op.publicJson());
@@ -2166,7 +2177,15 @@ Operation OperationService::run(Job job) {
    if(index>=0&&index<job.origins.size()){const auto origin=job.origins[index];acquired.error.details["path"]=origin;acquired.error.message=QFileInfo(origin).fileName()+": "+acquired.error.message;}
   }
   if(acquired.error) {op.error=acquired.error;op.advance(OperationState::Failed);save();logging::warning(logOperation(),"Acquisition failed",{{"operationId",op.id},{"error",logging::errorFields(op.error)}});return op;}
-  for(const auto& a:std::as_const(acquired.artifacts)) {OperationItem item;item.phase="stored";item.artifact=a;item.artifact.previewPath=artifacts.preview(a,op.settings.previewCacheBytes,op.settings.limits.imagePixels);item.publicationId=uuid();op.items.append(item);}op.advance(OperationState::Stored);if(!save())return op;
+  QList<Artifact> images;
+  for(const auto& a:std::as_const(acquired.artifacts)) {OperationItem item;item.phase="stored";item.artifact=a;item.publicationId=uuid();op.items.append(item);if(a.category=="images")images.append(a);}
+  if(!images.isEmpty()&&op.settings.previewCacheBytes>0)
+   previews=std::async(std::launch::async,[root=root_+"/artifacts",images,budget=op.settings.previewCacheBytes,pixels=op.settings.limits.imagePixels]{
+    QHash<QString,QString> made;ArtifactStore store(root);
+    for(const auto& image:images)if(const auto path=store.preview(image,budget,pixels);!path.isEmpty())made.insert(image.id,path);
+    return made;
+   });
+  op.advance(OperationState::Stored);if(!save())return op;
   QJsonArray mimes;for(const auto& item:std::as_const(op.items))if(!mimes.contains(item.artifact.mime))mimes.append(item.artifact.mime);
   logging::info(logOperation(),"Artifacts acquired",{{"operationId",op.id},{"items",op.items.size()},{"byteCount",artifactBytes(op)},{"mimeTypes",mimes}});
  }
@@ -2177,7 +2196,7 @@ Operation OperationService::run(Job job) {
  for(auto& item:op.items) if(!job.sharingOnly&&(local||op.settings.archive.keepUploads)&&item.local.status!="saved") {item.phase="saving_local";observe(op.publicJson());item.local=LocalArchive::save(item.artifact,op.settings.archive);item.phase="stored";if(!saveItem(item))return op;}
  // #1820: with Keep a local copy on, a covered upload's original is kept locally too, beside the covered copy.
  if(!job.sharingOnly&&op.settings.archive.keepUploads&&(!job.originalPath.isEmpty()||!job.originalFiles.isEmpty())){keepOriginals(job,op);if(!save())return op;}
- if(local) {for(auto& item:op.items) item.uploadStatus="local_only";bool saved=true;for(const auto& item:std::as_const(op.items)) if(item.local.status!="saved")saved=false;op.advance(saved?OperationState::Completed:OperationState::Failed);save();return op;}
+ if(local) {adoptPreviews(true);for(auto& item:op.items) item.uploadStatus="local_only";bool saved=true;for(const auto& item:std::as_const(op.items)) if(item.local.status!="saved")saved=false;op.advance(saved?OperationState::Completed:OperationState::Failed);save();return op;}
  auto provider=providers_.find(op.destination.providerId);if(!provider) {op.error={"provider_unavailable","Destination is unavailable. Restore access to it in Destinations.",{}};op.advance(OperationState::Failed);save();return op;}
  const auto capabilities=provider->capabilities(op.destination);
  auto publicationMode=routeOf(op).publicationMode;
@@ -2243,6 +2262,7 @@ Operation OperationService::run(Job job) {
   else if(!checked&&item.uploadStatus=="stored") {item.uploadStatus="failed";item.error={"collision_exhausted","Couldn't find an unused file name after 32 tries. Rename the file or change When a name exists in Settings → Save & share.",{}};}
   if(!saveItem(item))return op;
  }
+ adoptPreviews(true);
  for(const auto& group:std::as_const(targets)) if(group.size()>1) {if(op.settings.collisionPolicy=="overwrite") {for(int i:group)op.items[i].uploadStatus="conflict";}else if(op.settings.collisionPolicy=="skip") {for(int n=1;n<group.size();++n)op.items[group[n]].uploadStatus="skipped";}else {for(int n=1;n<group.size();++n) {auto& item=op.items[group[n]];item.uploadStatus="failed";item.error={"name_alias_conflict","Multiple files in this batch map to the same name at the destination. Rename them and try again.",{}};}}}
  if(!save())return op;
  // Files upload in parallel up to "Uploads at once", shared fairly by every
