@@ -47,8 +47,10 @@ refusal, `{"success":false,"errorcode":400,"description":"No input file(s)"}`, a
 is what the test looks for:
 
 - That answer: the test passes, and the destination shows **Connected**.
-- Another answer (a web page, `404`): the address isn't an Uguu install, or something in front of
-  it changed the answer. The test fails with `uguu_not_detected`.
+- Another answer below `500` (a web page, `404`, another service's refusal): the address isn't
+  an Uguu install, or something in front of it changed the answer. The test fails with
+  `uguu_not_detected`.
+- A server error (`5xx`): `uguu_server_error`; try again later.
 - A redirect: put.gd never follows one. Enter the address uploads should go to, for example
   with `https://` (`uguu_redirected`). An upload answered with a redirect after the whole file was
   sent is unknown, because the server may have kept it.
@@ -62,21 +64,24 @@ file arrives.
 
 put.gd posts each file to `<server>/upload.php` as `files[]`, the request Uguu's own upload page
 sends. (Uguu's documentation names `/upload`, a rewrite to the same script that some installs,
-Uguu's own Docker image among them, don't have.) The file name sent is the original name in
-plain ASCII letters, digits, `.`, `-` and `_`; Uguu keeps only its extension.
+Uguu's own Docker image among them, don't have.) The file name sent is the upload's name with
+every character other than ASCII letters, digits, `.`, `-` and `_` replaced by `_`, shortened to
+200 characters before its extension; Uguu keeps only the extension.
 
 The reply must be Uguu's JSON with `"success": true` and exactly one file, whose `size`, when
 given, matches what was sent. Its `url` must be:
 
 - `https`, or plain `http` only where the server address itself may use it;
+- one address of printable ASCII without spaces, at most 1,024 characters;
 - on the server's host or a subdomain of it (Uguu's `FILE_DOMAIN`, such as `files.example.com`
-  for a server at `example.com`), and never this computer unless the server address is too. A
+  for a server at `example.com`), and not a literal address of this computer (`localhost`, `127.x.x.x`, `::1`, the unspecified
+address) unless the server address is one too. put.gd doesn't resolve the name to check further. A
   `FILE_DOMAIN` beside the server's host (`files.example.com` for `uguu.example.com`) isn't
   accepted, because put.gd can't tell a domain's owner from its registry (`example.co.uk` beside
   `other.co.uk`) without the public suffix list;
-- a single stored file: no user, query or fragment, up to four folders (a `FILE_DOMAIN` such as
-  `example.com/files`), then a name of letters and digits with at most two extensions
-  (`.tar.gz`).
+- a single stored file: no user, query or fragment; up to four folders of 1 to 64 letters,
+  digits, `_` or `-` (a `FILE_DOMAIN` such as `example.com/files`); then a name of 1 to 64
+  letters and digits with at most two extensions of 1 to 32 letters and digits (`.tar.gz`).
 
 Anything else is never recorded, copied or shown as a link, and the upload is shown as unknown
 (`uguu_response_unusable`), because the file may be on the server.
@@ -99,8 +104,9 @@ The message names the server and quotes Uguu's own words where it gave them:
 | `Rate limit, please wait …` (Uguu answers it with `500`) or `429` | `uguu_rate_limited` | The server limits uploads per visitor. Wait, then **Retry upload** |
 | Another refusal | `uguu_request_refused`, `uguu_server_error` | The status and the server's words say why |
 
-A refusal in Uguu's own JSON means nothing was stored. A gateway that gave up (`502`, `504`) or
-a server error without that JSON says nothing about what was stored, so the upload is unknown.
+A refusal in Uguu's own JSON means nothing was stored. Without that JSON, a gateway timeout or
+failure (`408`, `502`, `504`), or any other `5xx` after the whole file was sent, says nothing
+about what was stored, so the upload is unknown. Other answers without it are refusals.
 
 ## Self-signed and private certificates
 
