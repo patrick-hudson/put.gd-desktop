@@ -1074,7 +1074,11 @@ int main(int argc,char* argv[]) {
  tray.setDiagnosticsSaver([&](const QString& id,putgd::JsonReply reply){putgd::BundleRequest request;request.operationId=id;const auto folder=operations.settingsSnapshot().document["preferences"].toObject()["diagnostics"].toObject()["packageFolder"].toString();if(QFileInfo(folder).isDir())request.output=folder;bundles.create(request,std::move(reply));});
  server.setLinkOpener([](const QUrl& link,std::function<void(const QJsonObject&)> done){putgd::TrayController::openLink(link,"history-link",std::move(done));});
  // Imgur with no browser put.gd can drive: its upload page opens in the default browser, the image on the clipboard.
- QObject::connect(&operations,&putgd::OperationService::browserHandoff,&app,[](const QUrl& page){putgd::TrayController::openLink(page,"imgur-handoff",[](const QJsonObject&){});});
+ QObject::connect(&operations,&putgd::OperationService::browserHandoff,&app,[&tray](const QUrl& page,bool copied){
+  putgd::TrayController::openLink(page,"imgur-handoff",[](const QJsonObject&){});
+  // Said, not assumed: the clipboard didn't take the image (something else was copied since, or copying failed).
+  if(!copied)tray.notifyFailure({"imgur_handoff_not_copied","put.gd opened imgur.com/upload, but couldn't copy the image. Open it from History, or drag the file into the page.",{}});
+ });
  server.setDiagnosticsNotifications([&](const QJsonObject& result){tray.notifyDiagnosticsSaved(result);},[&](const QString& path){return putgd::TrayController::revealPackage(path,bundles.saved(path));});
  const auto fullDiagnostics=[&]{auto diagnostics=operations.diagnostics();diagnostics["loginStartup"]=loginStatus;{auto menu=fileManagerStatus;menu["encryptedEntry"]=encryptedEntryStatus;diagnostics["fileManagerMenu"]=menu;}diagnostics["loginSession"]=sessionWatch.status();diagnostics["shortcuts"]=source->capabilities()["shortcuts"];diagnostics["ui"]=ui.status();diagnostics["trayAvailable"]=tray.available();diagnostics["trayTint"]=tray.trayTint();diagnostics["trayIcon"]=tray.trayIconState();diagnostics["trayMenu"]=tray.trayMenuState();diagnostics["update"]=updates.status();return diagnostics;};
  server.setUiDiagnostics(fullDiagnostics);

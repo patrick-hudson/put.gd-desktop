@@ -3355,7 +3355,7 @@ void OperationService::handOff(const Operation& op) {
   const auto open=[owner,page,id=op.id](bool copied){
    if(!owner)return;
    logging::info(logOperation(),"Upload handed to the browser",{{"operationId",id},{"copied",copied}});
-   emit owner->browserHandoff(page);
+   emit owner->browserHandoff(page,copied);
   };
   QFile file(item.artifact.path);
   if(!file.open(QIODevice::ReadOnly)||file.size()>op.settings.limits.pendingImageBytes){open(false);return;}
@@ -3363,8 +3363,9 @@ void OperationService::handOff(const Operation& op) {
   const auto bytes=file.read(op.settings.limits.pendingImageBytes+1);
   if(bytes.startsWith("\x89PNG\r\n\x1a\n")){payload.kind="image";payload.encodedImage=bytes;}
   else{payload.kind="files";payload.files={item.artifact.path};}
-  const auto ticket=op.invocation;
-  deliverCopy(payload,[open](Error error){open(!error);},[this,ticket]{return ticket!=0&&ticket==invocation_;});
+  // Only while this upload's action is still the newest and nobody copied anything else since it started.
+  const auto ticket=op.invocation;const auto revision=op.clipboardRevision;
+  deliverCopy(payload,[open](Error error){open(!error);},[this,ticket,revision]{return ticket!=0&&ticket==invocation_&&revision==source_.clipboardRevision();});
   return;
  }
 }

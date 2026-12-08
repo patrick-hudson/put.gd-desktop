@@ -410,7 +410,7 @@ public:
 signals:
  // A destination that put.gd can't reach on this computer handed the upload to the person (Imgur with no supported
  // browser installed): the image is on the clipboard, and this page should open in their default browser.
- void browserHandoff(const QUrl& page);
+ void browserHandoff(const QUrl& page,bool copied);
  void initialized();
  void changed(const QString& id);
  // One notification for a live observation batch, independent of durable results.

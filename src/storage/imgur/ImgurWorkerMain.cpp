@@ -311,8 +311,9 @@ private:
         const auto deletehash = data.value("deletehash").toString();
         static const QRegularExpression keyShape(QStringLiteral("^[A-Za-z0-9]{5,40}$")), idShape(QStringLiteral("^[A-Za-z0-9]{5,12}$"));
         static const QStringList types{QStringLiteral("image/png"), QStringLiteral("image/jpeg"), QStringLiteral("image/gif"), QStringLiteral("image/apng")};
-        // The image the page reported is the one its link names.
-        if (link.isEmpty() || !keyShape.match(deletehash).hasMatch() || data.value("id").toString() != imageId(link)) {
+        // The image the page reported is the one its link names. Imgur's API answers no anonymous call without the
+        // client ID the page sent, and deleting the album needs it: an answer without one isn't one put.gd trusts.
+        if (link.isEmpty() || !keyShape.match(deletehash).hasMatch() || data.value("id").toString() != imageId(link) || !keyShape.match(sent.value("clientId").toString()).hasMatch()) {
             error = {"imgur_layout_changed", "Imgur answered the upload, but not with a link and delete key put.gd trusts. The image may be on Imgur; check imgur.com.", {}};
             return {};
         }
@@ -376,6 +377,18 @@ private:
                 error = cancelled.load() ? stoppedError() : Error{"imgur_sign_in_required", "Imgur's sign-in window closed before you signed in, so the image wasn't uploaded. Upload again to sign in.", {}};
                 return Sent::Failed;
             }
+            // Signed in: the sign-in window, which reaches any host, closes. The upload goes on in a new headless
+            // session on the same profile, with the allow-list, and a check Imgur asks for then opens a restricted
+            // visible window.
+            session->close();
+            session.reset();
+            auto restricted = start(false, true, error);
+            if (!restricted) return Sent::Failed;
+            session = std::move(restricted);
+            if (!session->navigate(upload_page(), error) || !waitReady(*session, page, error)) return Sent::Failed;
+            const auto outcome = send(*session, path, bytes, false, out, error, uncertain);
+            if (outcome == Sent::Challenge) return handOff(session, Sent::Challenge, path, bytes, out, error, uncertain, albums);
+            return outcome == Sent::SignIn ? (error = {"imgur_sign_in_required", "Imgur still asks to sign in for this image.", {}}, Sent::Failed) : outcome;
         }
         if (!session->navigate(upload_page(), error)) return Sent::Failed;
         Error ignored;
@@ -578,7 +591,9 @@ private:
         result["browser"] = browser_.toJson();
         Page page;
         if (session->navigate(upload_page(), error) && waitReady(*session, page, error)) {
-            result["pageReady"] = true;
+            result["pageReady"] = page.ready;
+            // Imgur is asking for a check right now: the next upload opens put.gd's window for it.
+            result["checkAsked"] = page.captcha;
             result["signedIn"] = page.authed;
             if (signedIn(destination_.settings) && !page.authed)
                 error = {"imgur_sign_in_required", "Imgur's page opened, but this browser profile isn't signed in. Select Sign in.", {}};

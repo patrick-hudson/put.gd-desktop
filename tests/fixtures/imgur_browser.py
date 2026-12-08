@@ -115,6 +115,14 @@ class Page:
         # or a client_id in the call's address (played as Firefox).
         auth = 'Client-ID fixtureclient1' if not NAME.startswith('firefox') else ''
         query = '?client_id=fixtureclient1' if NAME.startswith('firefox') else ''
+        if MODE == 'captchaupload':
+            # The check's answer arrives while the upload call is already out; then the browser dies.
+            self.emit({'m': 'POST', 'u': api + 'album' + query, 's': 200, 'b': json.dumps({'data': {'id': 'alb' + token(4), 'deletehash': 'albdel' + token(8)}}), 'a': auth})
+            self.start('POST', api + 'upload' + query, auth)
+            self.emit({'m': 'POST', 'u': api + 'upload/checkcaptcha' + query, 's': 200, 'b': json.dumps({'data': {'OverLimit': 1}}), 'a': auth})
+            import time
+            time.sleep(0.5)
+            vanish()
         if MODE in ('challenge', 'challengeclosed'):
             # Imgur asks for a check before the upload. Headless, that is all; in put.gd's visible window a
             # person completes it (played here after a moment) and the page goes on with the upload, or

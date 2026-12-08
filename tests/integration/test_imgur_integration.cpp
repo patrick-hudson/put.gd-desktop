@@ -127,6 +127,12 @@ private slots:
         // The upload call went out and its answer never came: it may be on Imgur, never "failed".
         mode("uploadlost"); r = upload(destination("chromium"), a);
         QCOMPARE(r.status, QString("unknown")); QCOMPARE(r.error.code, QString("imgur_outcome_unknown"));
+        // A check answered while the upload call was already out is no proof nothing was sent: unknown, never a
+        // second upload in a visible window.
+        const int launches = lines("launches.log").size();
+        mode("captchaupload"); r = upload(destination("firefox"), a);
+        QCOMPARE(r.status, QString("unknown")); QCOMPARE(r.error.code, QString("imgur_outcome_unknown"));
+        QCOMPARE(lines("launches.log").size(), launches + 1);
     }
     // A check Imgur asks for goes to put.gd's own browser window, visibly, on the same profile, with a note; a
     // person completes it there and the same upload goes on. Albums the unfinished attempts made are deleted.
