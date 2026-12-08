@@ -17,11 +17,12 @@ def note(path, event):
 
 if sys.argv[1:] == ['--session']:
     # One process answers every request line until its input closes.
-    served, log = 0, None
+    served, log, exit_delay = 0, None, 0
     for line in sys.stdin.buffer:
         request, served = json.loads(line), served + 1
         settings = request['destination']['settings']
         log = settings.get('log', log)
+        exit_delay = settings.get('exitDelayMs', exit_delay)
         fixture = settings.get('fixture')
         reference = {'pid': os.getpid(), 'served': served}
         if request['method'] == 'warm':
@@ -54,7 +55,11 @@ if sys.argv[1:] == ['--session']:
                 print(json.dumps({'event': 'noise'}), flush=True)
                 note(path, 'noise')
             threading.Timer(settings['chatterMs'] / 1000, chatter).start()
-    # Its input closed: it ends by itself.
+    # Its input closed: it ends by itself, exitDelayMs later if the last request said so, as a helper
+    # still finishing a session refresh would.
+    if exit_delay:
+        note(log, 'closed')
+        time.sleep(exit_delay / 1000)
     note(log, 'exit')
     sys.exit(0)
 request = json.loads(sys.stdin.buffer.readline())

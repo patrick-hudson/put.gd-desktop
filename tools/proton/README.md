@@ -151,9 +151,20 @@ still ending this way waits for it before it starts its own helper, and hurries
 it: once three seconds (`KeptGraceMs`) have passed since its input closed, it is
 killed. That wait is given up when the request is cancelled or the application
 stops, and lasts at most the request's deadline or 8 seconds (`KeptGraceMs` plus
-5), whichever is longer (`awaitRetired`). So in the ordinary case the request
-does not report `proton_account_busy`; past that bound it goes on to the account
-lock, which can still report it. It asks a session's helper again only after a clean
+5), whichever is longer (`awaitRetired`). Meanwhile an action invoked for the
+account may start a helper ahead, since starting ahead never waits. So once its
+wait ends the request looks for a waiting helper again before it starts one, and
+when the account lock is busy it looks once more: a helper it finds there is
+taken as any waiting helper is, after the warm-up answers it owes, within their
+bounds. If none is there, the lock's holder may have been one of the
+application's own helpers that has been retired since: the request waits for
+those once more and makes one more start. Only when that second start finds the
+lock busy too, about four seconds of lock waits in all, does it report
+`proton_account_busy`: another process holds the account. So a request never
+reports the account busy, and never starts a helper, while the application has
+a helper for that account waiting. Two helpers of one account are still never
+alive at once: a helper is started only after it has taken the account's lock,
+and lets the lock go only once its process has ended. It asks a session's helper again only after a clean
 answer (`ok:true` with an empty `result.error`) and only while the helper is
 running and silent; otherwise it ends that helper and starts another for the
 next request. History and setup actions start a `--stdio` helper (History's use a
@@ -198,15 +209,20 @@ name check, link request, `stat` or `reconcile` sent through a session's helper
 took more than 2.5 seconds (`KeptSlowMs`) from its write to its answer, the
 helper is retired like one nobody used when that session ends, and the next
 action, or an operation already waiting for the account, starts its own once it
-has gone. Proton answers a connection from one backend for the connection's
-life, so a helper on a backend that lags stays slow for as long as it is kept;
-an upload's time is the file's and the uplink's, and a helper's first answer
-includes its start, so neither counts. History's requests, which have no session, take a kept helper after
+has gone. The rule is a heuristic, and it does not depend on why the helper was
+slow. What was measured: three uploads through one kept helper had link steps of
+3.3, 7.2 and 12.2 seconds where about 1 second is normal, and, earlier
+(2026-11-11), that Proton answers a connection from one backend for the
+connection's life. That this helper's backend was lagging behind its own writes
+is an inference from the helper's re-read pauses and was not traced. An upload's
+time is the file's and the uplink's, and a helper's first answer includes its
+start, so neither counts. History's requests, which have no session, take a kept helper after
 its warm-up and it ends with them; connect and the other setup requests end it
 first. When its time is up it is retired like a helper nobody used, and
 quitting ends it. Another process can get `proton_account_busy` during that
 time: a second resident or `proton_latency_probe` asking for the same account
-waits two seconds for the lock and gives up while a kept helper holds it.
+waits twice for the lock, two seconds each, and gives up while a kept helper
+holds it.
 `diagnostics()` reports the number of kept helpers as `keptHelpers`; the session's
 `diagnostics` method shows it as `storage["proton-drive"].keptHelpers`. A kept helper
 is a second process of about 83 MiB PSS, so a measurement of the drained resident

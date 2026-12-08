@@ -28,6 +28,9 @@ public:
  void shutdown();
  // Tests shorten the keep, re-warm, grace and slow-answer times instead of waiting them out.
  void setKeepTimesForTesting(int keptMs,int warmMs,int graceMs=KeptGraceMs,int slowMs=KeptSlowMs){keptHelperMs_=keptMs;keptWarmMs_=warmMs;keptGraceMs_=graceMs;keptSlowMs_=slowMs;}
+ // Tests run `hook` on a request's thread while it gets a helper: "awaited" when its wait for this
+ // provider's retiring helpers has ended, "starting" just before it starts one. Set it while no request runs.
+ void setAcquireHookForTesting(std::function<void(const char*)> hook){acquireHook_=std::move(hook);}
  // Checks the bundled runtime's hash on a thread of its own, ahead of the first request,
  // which otherwise waits most of a second for it. Later calls do nothing.
  void prepare();
@@ -98,5 +101,6 @@ private:
                  std::function<void(const UploadProgress&)> progress);
  std::atomic_int active_{0};std::atomic_bool stopping_{false},prepared_{false};std::thread verifier_;
  std::atomic_int keptHelperMs_{KeptHelperMs},keptWarmMs_{KeptWarmMs},keptGraceMs_{KeptGraceMs},keptSlowMs_{KeptSlowMs};
+ std::function<void(const char*)> acquireHook_;
 };
 }

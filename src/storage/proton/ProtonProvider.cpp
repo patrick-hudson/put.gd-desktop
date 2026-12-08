@@ -114,8 +114,8 @@ struct ProtonProvider::Helper {
  // not its start and sign-in.
  bool answered=false;
  // It took longer than KeptSlowMs to answer a request whose time is Proton's alone (see callOnce).
- // Never cleared: Proton answers a connection from one backend for the connection's life, so a helper
- // whose backend lags stays slow, and it is neither kept nor passed on (see Session).
+ // Never cleared: a connection keeps its Proton backend for its life (measured), so whatever made it
+ // slow may last (not traced). A heuristic: it is neither kept nor passed on (see Session).
  bool slow=false;
  enum class Heard{Quiet,Spoke,Ended};
  // Reads what it has said, without waiting. Every whole line must be exactly the answer to the
@@ -504,49 +504,74 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
  QElapsedTimer elapsed;elapsed.start();
  const int timeout=method=="connect"?600000:params["requestTimeoutMs"].toInt(destination.settings["requestTimeoutMs"].toInt(120000));
  if(!held||!held->helper){
-  auto ready=takeStandby(reference["reference"].toString());
+  const auto account=reference["reference"].toString();
   const auto abandoned=[&]{return stopping_.load()||(cancelled&&cancelled->load());};
-  if(ready&&!carried){
-   // Account setup takes the account for itself, once the waiting helper has ended.
-   ready->finish([&](qint64){return abandoned();});ready.reset();
-  }else if(ready){
-   // A waiting helper answers every warm-up it owes before our request, each within its bound
-   // counted from when it was written (30 s for a helper started ahead, KeptWarmMs for a kept one);
-   // an answer already there is taken at once. A kept helper that no warm-up was written to since it
-   // was kept (its action was cancelled, or this request has no session or comes without an action)
-   // is written one now. One that is late, refused or unclear is not used, and the request starts
-   // its own. One a session passed on, and not kept since, owes nothing and has nothing to say.
-   enum class Fit{Clean,Late,Unfit,Abandoned};
-   const auto fit=[&](Helper& waiting){
-    bool late=false;
-    if(waiting.unchecked&&!reWarm(waiting,destination,late))return late?Fit::Late:Fit::Unfit;
-    const qint64 limit=bootMs()+timeout;
-    for(;;){
-     if(waiting.listen()!=Helper::Heard::Quiet)return Fit::Unfit;
-     if(waiting.owed.empty())return Fit::Clean;
-     const auto left=std::min(waiting.owed.front(),limit)-bootMs();
-     if(left<=0)return Fit::Late;
-     if(abandoned())return Fit::Abandoned;
-     waiting.process.waitForReadable(int(std::min<qint64>(left,100)));
-    }
-   };
-   const auto verdict=fit(*ready);
-   // A kept helper's late warm-up is the one most likely to be refreshing an expired session (it
-   // waited up to KeptHelperMs since its last request), and one killed then loses the account. It
-   // is closed and ends by itself as soon as that request is done; it is killed only KeptGraceMs
-   // later (see retire), and the request's own helper starts only once it has gone. A helper started
-   // fresh that is late, one that said what it shouldn't, and a cancelled wait end it at once.
-   if(verdict==Fit::Late&&ready->keptOnce)retire(std::move(ready));
-   else if(verdict!=Fit::Clean){ready->process.kill();ready->process.waitForFinished(5000);ready.reset();}
+  // This provider's waiting helper for the account, if one is there and fit to be asked.
+  const auto takeWaiting=[&]()->std::unique_ptr<Helper>{
+   auto ready=takeStandby(account);
+   if(ready&&!carried){
+    // Account setup takes the account for itself, once the waiting helper has ended.
+    ready->finish([&](qint64){return abandoned();});ready.reset();
+   }else if(ready){
+    // A waiting helper answers every warm-up it owes before our request, each within its bound
+    // counted from when it was written (30 s for a helper started ahead, KeptWarmMs for a kept one);
+    // an answer already there is taken at once. A kept helper that no warm-up was written to since it
+    // was kept (its action was cancelled, or this request has no session or comes without an action)
+    // is written one now. One that is late, refused or unclear is not used, and the request starts
+    // its own. One a session passed on, and not kept since, owes nothing and has nothing to say.
+    enum class Fit{Clean,Late,Unfit,Abandoned};
+    const auto fit=[&](Helper& waiting){
+     bool late=false;
+     if(waiting.unchecked&&!reWarm(waiting,destination,late))return late?Fit::Late:Fit::Unfit;
+     const qint64 limit=bootMs()+timeout;
+     for(;;){
+      if(waiting.listen()!=Helper::Heard::Quiet)return Fit::Unfit;
+      if(waiting.owed.empty())return Fit::Clean;
+      const auto left=std::min(waiting.owed.front(),limit)-bootMs();
+      if(left<=0)return Fit::Late;
+      if(abandoned())return Fit::Abandoned;
+      waiting.process.waitForReadable(int(std::min<qint64>(left,100)));
+     }
+    };
+    const auto verdict=fit(*ready);
+    // A kept helper's late warm-up is the one most likely to be refreshing an expired session (it
+    // waited up to KeptHelperMs since its last request), and one killed then loses the account. It
+    // is closed and ends by itself as soon as that request is done; it is killed only KeptGraceMs
+    // later (see retire), and the request's own helper starts only once it has gone. A helper started
+    // fresh that is late, one that said what it shouldn't, and a cancelled wait end it at once.
+    if(verdict==Fit::Late&&ready->keptOnce)retire(std::move(ready));
+    else if(verdict!=Fit::Clean){ready->process.kill();ready->process.waitForFinished(5000);ready.reset();}
+   }
+   return ready;
+  };
+  auto ready=takeWaiting();
+  // One of this provider's own helpers for the account may still be ending (its time ran out, its
+  // warm-up was late, it was slow, nobody used it): the request waits for it, hurrying it, instead of
+  // finding the account busy. The wait outlasts that hurry even under a short request deadline.
+  // While it waits, or waits for the account lock, an action invoked meanwhile (anticipate, which
+  // never waits) may start a helper ahead and publish it as waiting: the request looks for one again
+  // after its wait, and again when the lock is busy, and takes it as it takes any waiting helper. If
+  // none is there after a busy lock, the holder may have been one of this provider's helpers that has
+  // been retired since: it waits for those once more and makes one more start, and only a second busy
+  // lock is reported (another process holds the account). At most two starts, each wait given up on
+  // cancel or stop.
+  // Two helpers of one account are never alive at once on any of these paths: a helper process is
+  // only spawned by start(), after it has taken the account's lock file, and a Helper releases that
+  // lock only once its process has ended (~Helper ends it before the lock member goes). Taking a
+  // waiting helper moves one that already holds the lock; it starts nothing.
+  for(int attempt=0;!ready&&attempt<2;++attempt){
+   if(!awaitRetired(account,cancelled,std::max(timeout,keptGraceMs_.load()+5000))){error={"operation_cancelled","Cancelled before the request was sent.",{}};return {};}
+   if(acquireHook_)acquireHook_("awaited");
+   if((ready=takeWaiting())){error={};break;}
+   if(acquireHook_)acquireHook_("starting");
+   error={};ready=start(account,held!=nullptr,2000,true,cancelled,error);
+   if(ready||error.code!="proton_account_busy")break;
+   if((ready=takeWaiting()))error={};
   }
   if(!ready){
-   // One of this provider's own helpers for the account may still be ending (its time ran out,
-   // its warm-up was late, nobody used it): the request waits for it, hurrying it, instead of
-   // finding the account busy. The wait outlasts that hurry even under a short request deadline.
-   if(!awaitRetired(reference["reference"].toString(),cancelled,std::max(timeout,keptGraceMs_.load()+5000))){error={"operation_cancelled","Cancelled before the request was sent.",{}};return {};}
-   ready=start(reference["reference"].toString(),held!=nullptr,2000,true,cancelled,error);
+   if(abandoned()&&error.code=="proton_account_busy")error={"operation_cancelled","Cancelled before the request was sent.",{}};
+   return {};
   }
-  if(!ready)return {};
   (held?held->helper:single)=std::move(ready);
  }
  if(stopping_.load()||(cancelled&&cancelled->load())){error={"operation_cancelled","Cancelled before the request was sent.",{}};return {};}
@@ -607,7 +632,7 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
  const bool waiting=helper.lines&&!error&&gotResult&&process.running();
  // A name check, link request, stat or reconcile that took longer than KeptSlowMs from its write to
  // its answer marks the helper slow: its connection's backend may lag, and a new helper, on a newly
- // chosen connection, would be faster for the next action. An upload's time is the file's size and
+ // chosen connection, may well be faster for the next action. An upload's time is the file's size and
  // the uplink's, and a helper's first answer includes its start and sign-in: neither counts.
  if(gotResult&&helper.answered&&elapsed.elapsed()>keptSlowMs_.load()&&QStringList{"checkName","share","stat","reconcile"}.contains(method))helper.slow=true;
  if(gotResult)helper.answered=true;

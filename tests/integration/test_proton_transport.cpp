@@ -1,5 +1,8 @@
 #include <thread>
 #include <mutex>
+#include <atomic>
+#include <stop_token>
+#include <QSet>
 #include <QElapsedTimer>
 #include <QJsonDocument>
 #include "fixtures/Waits.h"
@@ -49,6 +52,23 @@ class ProtonTransportTest:public QObject {
   QJsonObject answer;
   std::jthread([&]{const auto session=provider.openSession(d);answer=request?request():ask(provider,d,d.settings["fixture"].toString()).objectReference;}).join();
   return answer;
+ }
+ // Polls the helpers that wrote to a log, while it lives: `most` is the largest number seen running at once.
+ struct AliveWatch {
+  std::atomic_int most{0};std::jthread poller;
+  explicit AliveWatch(const QString& log):poller([this,log](std::stop_token stop){
+   while(!stop.stop_requested()){
+    QSet<qint64> pids;for(const auto& event:events(log))if(event.pid>0)pids.insert(event.pid);
+    int alive=0;for(const auto pid:pids)if(!ended(QJsonValue(pid)))++alive;
+    if(alive>most.load())most.store(alive);
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+   }
+  }){}
+ };
+ // The helpers in a log other than the ones named, in the order they first wrote.
+ static QList<qint64> others(const Destination& d,const QList<qint64>& known) {
+  QList<qint64> out;for(const auto& event:events(d.settings["log"].toString()))if(!known.contains(event.pid)&&!out.contains(event.pid))out.append(event.pid);
+  return out;
  }
 private slots:
  void transportFailureDisposition_data(){
@@ -420,13 +440,22 @@ private slots:
  static Destination slowly(const Destination& d,const QString& method,int delayMs) {
   return with(d,{{"delayMethod",method},{"delayMs",delayMs},{"requestTimeoutMs",putgd::test::scaled(10000)}});
  }
- // A name check or link request that took longer than KeptSlowMs from its write to its answer marks the
+ // A stat or reconcile of the published file through the session's helper (its error code); nothing for other methods.
+ static QString follow(ProtonProvider& provider,const Destination& d,const QString& method) {
+  StatResult result;
+  if(method=="stat"){StorageReceipt receipt;receipt.destination=d;provider.stat(receipt,[&](StatResult r){result=r;});}
+  else if(method=="reconcile"){UploadRequest req;req.destination=d;req.candidate="synthetic.txt";req.publicationId="synthetic";provider.reconcile(req,[&](StatResult r){result=r;});}
+  return result.error.code;
+ }
+ // A name check, link request, stat or reconcile that took longer than KeptSlowMs from its write to its answer marks the
  // helper: it is neither kept nor passed on, it ends by itself, and the next action starts its own
  // without finding the account busy. An upload's time is the file's and the uplink's: it marks nothing.
  void slowAnswerEndsTheHelperWithItsSession_data(){
   QTest::addColumn<QString>("method");QTest::addColumn<bool>("over");QTest::addColumn<bool>("keptAfter");
   QTest::newRow("slow share")<<"share"<<true<<false;
   QTest::newRow("slow checkName")<<"checkName"<<true<<false;
+  QTest::newRow("slow stat")<<"stat"<<true<<false;
+  QTest::newRow("slow reconcile")<<"reconcile"<<true<<false;
   QTest::newRow("slow upload")<<"upload"<<true<<true;
   QTest::newRow("share just under the threshold")<<"share"<<false<<true;
  }
@@ -436,7 +465,8 @@ private slots:
   QTemporaryDir dir;QVERIFY(dir.isValid());ProtonProvider provider;provider.setKeepTimesForTesting(60000,2000,ProtonProvider::KeptGraceMs,slowMs);
   const auto d=with(watched(dir,provider),{{"requestTimeoutMs",putgd::test::scaled(10000)}});
   const auto delayed=slowly(d,method,over?slowMs+200:slowMs/2);
-  const auto first=action(provider,delayed,[&]{return publish(provider,delayed);});
+  // A stat or reconcile follows the publish in the same session, as History's checks would.
+  const auto first=action(provider,delayed,[&]{auto out=publish(provider,delayed);const auto followed=follow(provider,delayed,method);if(out["error"].toString().isEmpty())out["error"]=followed;return out;});
   const QJsonValue pid=first["pid"];
   QCOMPARE(first["error"].toString(),QString());QVERIFY(pid.toInteger()>0);QCOMPARE(first["uploadPid"],pid);
   if(keptAfter){
@@ -481,10 +511,110 @@ private slots:
   PUTGD_TRY_VERIFY(ended(one["pid"]));QVERIFY(story(d,one["pid"]).contains("exit"));
   QCOMPARE(kept(provider),1);QVERIFY(running(other["pid"]));
  }
+ // Operation A's link is slow, so its helper is retired at its end instead of passed to operation B,
+ // registered and waiting, and ends a moment after its input closes; B's worker waits for it. Operation
+ // C is invoked (anticipate, which starts a helper ahead and publishes it as waiting) on B's worker thread
+ // once that wait has ended ("awaited"), or just before B would start a helper ("starting"). B takes C's
+ // helper instead of finding the account busy, and C's operation is served by it after B. In the last
+ // row C's invocation ends at once unused, so its helper is retiring, and never ending by itself, while
+ // B waits for the lock: B finds the account busy and nothing waiting, waits for that retirement (which
+ // it hurries) and starts its own. Never more than one helper of the account is running.
+ void requestTakesAHelperStartedAheadWhileItWaited_data(){
+  QTest::addColumn<QString>("stage");QTest::addColumn<bool>("endsUnused");QTest::addColumn<QStringList>("stages");
+  QTest::newRow("invoked when the wait ends")<<"awaited"<<false<<QStringList{"awaited"};
+  QTest::newRow("invoked just before the start")<<"starting"<<false<<QStringList{"awaited","starting"};
+  QTest::newRow("invoked and ended unused before the start")<<"starting"<<true<<QStringList{"awaited","starting","awaited","starting"};
+ }
+ void requestTakesAHelperStartedAheadWhileItWaited(){
+  QFETCH(QString,stage);QFETCH(bool,endsUnused);QFETCH(QStringList,stages);
+  const int slowMs=putgd::test::scaled(600),graceMs=putgd::test::scaled(1500);
+  QTemporaryDir dir;QVERIFY(dir.isValid());ProtonProvider provider;provider.setKeepTimesForTesting(60000,2000,graceMs,slowMs);
+  // Every helper ends 400 ms after its input closes, within the grace; C's in the last row only after a minute.
+  const auto d=with(watched(dir,provider),{{"requestTimeoutMs",putgd::test::scaled(10000)},{"exitDelayMs",putgd::test::scaled(400)}});
+  const auto delayed=slowly(d,"share",slowMs+200),invokedLater=endsUnused?with(d,{{"exitDelayMs",60000}}):d;
+  AliveWatch alive(d.settings["log"].toString());
+  auto a=provider.anticipate(delayed),b=provider.anticipate(d);QVERIFY(a);QVERIFY(b);
+  QJsonObject one,other,third;
+  std::jthread([&]{const auto session=provider.openSession(delayed);one=publish(provider,delayed);}).join();
+  QCOMPARE(one["error"].toString(),QString());QCOMPARE(kept(provider),0);
+  std::shared_ptr<void> c;QStringList seen;bool aEndedFirst=false,invoked=false;
+  provider.setAcquireHookForTesting([&](const char* where){
+   seen.append(QString::fromLatin1(where));
+   if(invoked||QLatin1String(where)!=stage)return;
+   aEndedFirst=ended(one["pid"]);
+   c=provider.anticipate(invokedLater);invoked=bool(c);
+   if(endsUnused)c.reset();
+  });
+  std::jthread([&]{const auto session=provider.openSession(d);other=publish(provider,d);}).join();
+  provider.setAcquireHookForTesting({});
+  QVERIFY(invoked);QCOMPARE(other["error"].toString(),QString());
+  QCOMPARE(seen,stages);QVERIFY(aEndedFirst);QVERIFY(other["pid"].toInteger()>0);QVERIFY(other["pid"]!=one["pid"]);
+  QCOMPARE(other["uploadPid"],other["pid"]);
+  // A's helper ended by itself, before any later helper wrote anything.
+  QVERIFY(story(d,one["pid"]).contains("exit"));
+  const auto later=others(d,{one["pid"].toInteger()});
+  QVERIFY(!later.isEmpty());
+  for(const auto pid:later)for(const auto& event:events(d.settings["log"].toString()))if(event.pid==pid)QVERIFY(event.at>*when(d,one["pid"],"exit"));
+  if(!endsUnused){
+   // B used the helper C's invocation started: its warm-up was the first line it read.
+   QCOMPARE(later,QList<qint64>{other["pid"].toInteger()});
+   QCOMPARE(other["served"].toInt(),2);QCOMPARE(story(d,other["pid"]).value(0),QString("warm"));
+   // C's operation, invoked above, is served by that same helper, which B's session passed on.
+   std::jthread([&]{const auto session=provider.openSession(d);third=publish(provider,d);}).join();
+   QCOMPARE(third["error"].toString(),QString());QCOMPARE(third["pid"],other["pid"]);QCOMPARE(third["served"].toInt(),5);
+   c.reset();
+  }else{
+   // C's helper was killed once B had waited past the grace; B started its own after it had gone.
+   QCOMPARE(later.size(),2);const QJsonValue cPid=later.first();QCOMPARE(later.last(),other["pid"].toInteger());
+   QCOMPARE(story(d,cPid),(QStringList{"warm","warmed","closed"}));QVERIFY(ended(cPid));
+   QCOMPARE(other["served"].toInt(),1);
+  }
+  b.reset();a.reset();
+  QCOMPARE(kept(provider),1);QVERIFY(running(other["pid"]));
+  QCOMPARE(alive.most.load(),1);
+ }
+ // A request waiting for this provider's retiring helper (one that ends only a minute after its input
+ // closes) is cancelled, or the provider is shut down: it returns at once as cancelled, starts nothing,
+ // and stops hurrying that helper; the provider then ends promptly.
+ void requestWaitingOnARetirementEndsPromptly_data(){
+  QTest::addColumn<bool>("shutdown");
+  QTest::newRow("cancelled")<<false;QTest::newRow("provider shut down")<<true;
+ }
+ void requestWaitingOnARetirementEndsPromptly(){
+  QFETCH(bool,shutdown);
+  const int graceMs=putgd::test::scaled(3000);
+  QTemporaryDir dir;QVERIFY(dir.isValid());auto provider=std::make_unique<ProtonProvider>();provider->setKeepTimesForTesting(60000,2000,graceMs);
+  const auto d=with(watched(dir,*provider),{{"exitDelayMs",60000}});
+  {const auto invoked=provider->anticipate(d);QVERIFY(invoked);PUTGD_TRY_VERIFY(startedPid(dir.filePath("pid"))>0);}
+  const QJsonValue pid=startedPid(dir.filePath("pid"));
+  // Nobody used it: it is retiring, its input closed.
+  PUTGD_TRY_VERIFY(story(d,pid).contains("closed"));
+  auto cancel=std::make_shared<std::atomic_bool>(false);std::atomic_bool done{false};NameCheck result;
+  std::jthread worker([&]{provider->checkName(d,"synthetic.txt",[&](NameCheck value){result=value;},cancel);done=true;});
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  QVERIFY(!done.load());QVERIFY(running(pid));
+  QElapsedTimer ending;ending.start();
+  if(shutdown)provider->shutdown();else cancel->store(true);
+  worker.join();
+  QVERIFY2(ending.elapsed()<putgd::test::scaled(500),qPrintable(QString::number(ending.elapsed())));
+  QCOMPARE(result.status,QString("inconclusive"));QCOMPARE(result.error.code,QString("operation_cancelled"));
+  QCOMPARE(provider->diagnostics()["activeHelpers"].toInt(),0);QCOMPARE(kept(*provider),0);
+  // It started no helper of its own.
+  QCOMPARE(others(d,{pid.toInteger()}),QList<qint64>{});
+  // Nothing waits for the account any more, so nothing hurries the retiring helper past its grace.
+  if(!shutdown)PUTGD_VERIFY_STEADY(running(pid),graceMs+500);
+  QElapsedTimer closing;closing.start();provider.reset();
+  QVERIFY2(closing.elapsed()<putgd::test::scaled(2000),qPrintable(QString::number(closing.elapsed())));QVERIFY(ended(pid));
+ }
+ // Another process holding the account: the request reports it busy without starting anything, after two
+ // waits for the lock (the second in case the holder was one of this provider's helpers, retired since).
  void accountBusyNeverDispatches(){
   ProtonProvider provider;auto d=destination();const auto root=QString("/tmp/putgd-proton-accounts-%1").arg(getuid());QVERIFY(::mkdir(QFile::encodeName(root).constData(),0700)==0||errno==EEXIST);const QFileInfo info(root);QVERIFY(info.isDir()&&!info.isSymLink());QCOMPARE(info.ownerId(),uint(getuid()));QVERIFY(!(info.permissions()&(QFile::ReadGroup|QFile::WriteGroup|QFile::ExeGroup|QFile::ReadOther|QFile::WriteOther|QFile::ExeOther)));
   const auto key=QString::fromLatin1(QCryptographicHash::hash(d.credentialReference["reference"].toString().toUtf8(),QCryptographicHash::Sha256).toHex());QLockFile lock(QDir(root).filePath(key+".lock"));lock.setStaleLockTime(0);QVERIFY(lock.tryLock());
-  const auto r=upload(provider,d);QCOMPARE(r.status,QString("failed"));QCOMPARE(r.error.code,QString("proton_account_busy"));QCOMPARE(provider.diagnostics()["activeHelpers"].toInt(),0);
+  QElapsedTimer waited;waited.start();
+  const auto r=upload(provider,d);const auto took=waited.elapsed();
+  QCOMPARE(r.status,QString("failed"));QCOMPARE(r.error.code,QString("proton_account_busy"));QCOMPARE(provider.diagnostics()["activeHelpers"].toInt(),0);
+  QVERIFY2(took>=2*2000-50&&took<2*2000+putgd::test::scaled(3000),qPrintable(QString::number(took)));
  }
 };
 QTEST_GUILESS_MAIN(ProtonTransportTest)
