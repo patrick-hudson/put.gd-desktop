@@ -370,7 +370,7 @@ uses virtual only for an AWS host with an undotted bucket. Path mode is required
 the development dotted bucket. Validation performs no network or secret-store IO.
 An `s3` profile whose endpoint host is an R2 account endpoint signs with `auto` whatever
 `region` holds; new R2 destinations use the `cloudflare-r2` provider below. An endpoint
-that refuses conditional writes with 501, such as Backblaze B2's S3 API, works: put.gd
+that refuses conditional writes (a 501 `NotImplemented` naming a header), such as Backblaze B2's S3 API, works: put.gd
 checks the condition with a HEAD and sends the request without it (#2398). See
 [S3-compatible services](../user/s3.md#s3-compatible-services).
 
