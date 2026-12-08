@@ -329,7 +329,7 @@ private:
         return body.isEmpty() || body.value("success").toBool();
     }
     // What the image link says now: own (200), missing (redirect to Imgur's removed image), unknown.
-    QString linkState(const QString& link) {
+    QString linkState(const QString& link, QJsonObject* seen = nullptr) {
         QNetworkAccessManager network;
         QNetworkRequest request{QUrl(link)};
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
@@ -340,7 +340,9 @@ private:
         QTimer::singleShot(25000, &loop, &QEventLoop::quit);
         loop.exec();
         const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const auto location = reply->header(QNetworkRequest::LocationHeader).toUrl();
+        // The raw header: Qt leaves a relative Location unparsed.
+        const auto location = reply->url().resolved(QUrl(QString::fromLatin1(reply->rawHeader("Location"))));
+        if (seen) *seen = {{"httpStatus", status}, {"network", int(reply->error())}, {"location", location.path().left(64)}};
         reply->deleteLater();
         if (status == 200) return QStringLiteral("own");
         if ((status >= 300 && status < 400 && location.path().contains("removed")) || status == 404) return QStringLiteral("missing");
@@ -393,7 +395,10 @@ private:
     QJsonObject stat(Error& error) {
         const auto receipt = StorageReceipt::fromJson(request_.value("receipt").toObject());
         if (acceptedLink(receipt.directUrl, destination_.settings).isEmpty()) { error = {"imgur_protocol", "This History item has no Imgur link.", {}}; return {}; }
-        return {{"status", linkState(receipt.directUrl)}};
+        QJsonObject seen;
+        const auto status = linkState(receipt.directUrl, &seen);
+        seen["status"] = status;
+        return seen;
     }
     QJsonObject testDestination(Error& error) {
         auto session = open(false, true, signedIn(destination_.settings), error);
