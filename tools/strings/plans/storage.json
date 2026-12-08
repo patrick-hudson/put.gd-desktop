@@ -11318,7 +11318,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11333,7 +11333,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11349,7 +11349,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11365,7 +11365,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11380,7 +11380,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "compared: code reads its own text",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 14
   },
   {
@@ -11396,7 +11396,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11411,7 +11411,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "compared: code reads its own text",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 7
   },
   {
@@ -11426,7 +11426,8 @@
    "flags": [
     "council"
    ],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.request_url_is_too_has",
@@ -11438,7 +11439,8 @@
    "english": "Request URL is too long or has control characters.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.request_url",
@@ -11450,7 +11452,8 @@
    "english": "Request URL",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.request_url_must_start_with",
@@ -11462,7 +11465,8 @@
    "english": "Request URL must start with https:// and a hostname.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.request_url_must_be_an",
@@ -11474,7 +11478,8 @@
    "english": "Request URL must be an http:// or https:// address without a username, password, or fragment.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.move_query_values_to_url",
@@ -11486,19 +11491,8 @@
    "english": "move query values to URL parameters instead of Request URL.",
    "params": [],
    "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_common.plain_http_sends_files_credentials",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 70,
-   "text": "Plain HTTP sends files and credentials unencrypted. Use https://, or turn on Allow plain HTTP for this destination.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Plain HTTP sends files and credentials unencrypted. Use https://, or turn on Allow plain HTTP for this destination.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.headers",
@@ -11512,7 +11506,8 @@
    "flags": [
     "council"
    ],
-   "count": 14
+   "count": 14,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.parameters",
@@ -11526,7 +11521,8 @@
    "flags": [
     "council"
    ],
-   "count": 7
+   "count": 7,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.headers",
@@ -11540,7 +11536,8 @@
    "flags": [
     "council"
    ],
-   "count": 14
+   "count": 14,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.parameters",
@@ -11554,7 +11551,8 @@
    "flags": [
     "council"
    ],
-   "count": 7
+   "count": 7,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.request_body",
@@ -11568,80 +11566,8 @@
    "flags": [
     "council"
    ],
-   "count": 1
-  },
-  {
-   "id": "storage.http_common.withheld_the_servers_text_repeats",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 332,
-   "text": "<withheld: the server's text repeats a stored value>",
-   "occurrence": 1,
-   "category": "message",
-   "english": "<withheld: the server's text repeats a stored value>",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.http_common.withheld_the_servers_text_repeats",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 333,
-   "text": "<withheld: the server's text repeats a stored value>",
-   "occurrence": 2,
-   "category": "message",
-   "english": "<withheld: the server's text repeats a stored value>",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.http_common.it_ended_after_received_kb",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 403,
-   "text": "it ended after %1 KB of %2 KB",
-   "occurrence": 1,
-   "category": "message",
-   "english": "it ended after %{received} KB of %{declared} KB",
-   "params": [
-    {
-     "name": "received",
-     "type": "string",
-     "expr": "ByteSize::exact(received, 1024)",
-     "qt": "%1"
-    },
-    {
-     "name": "declared",
-     "type": "string",
-     "expr": "ByteSize::exact(declared, 1024)",
-     "qt": "%2"
-    }
-   ],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_common.it_includes_a_username_which",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 514,
-   "text": "it includes a username, which can disguise the real host",
-   "occurrence": 1,
-   "category": "message",
-   "english": "it includes a username, which can disguise the real host",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http.it_points_at_computer",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 515,
-   "text": "it points at this computer",
-   "occurrence": 1,
-   "category": "message",
-   "english": "it points at this computer",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.common.missing_unsupported_fields",
@@ -11653,7 +11579,8 @@
    "english": "missing or unsupported fields",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.switches_must_be",
@@ -11665,7 +11592,8 @@
    "english": "switches must be true or false",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.method_must_be_get_post",
@@ -11677,7 +11605,8 @@
    "english": "Method must be GET, POST, PUT, or PATCH.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.body_must_be_form_data",
@@ -11689,7 +11618,8 @@
    "english": "Body must be Form data (multipart), Binary (the file itself), Form URL encoded, JSON, XML, or No body.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.a_get_request_cant_have",
@@ -11701,7 +11631,8 @@
    "english": "a GET request can't have a body. Change Method to POST, PUT, or PATCH, or change Body to No body.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.the_request_url_must_be",
@@ -11713,7 +11644,8 @@
    "english": "the request URL must be text",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.select_at_least_one_type",
@@ -11725,7 +11657,8 @@
    "english": "select at least one type under Uploads (Images, Text, or Files).",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.file_form_name_is_too",
@@ -11737,7 +11670,8 @@
    "english": "File form name is too long or has control characters.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.at_most_maximum_rows_list",
@@ -11762,7 +11696,7 @@
     }
    ],
    "flags": [],
-   "refuse": "glued: placeholders side by side carry sentence pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11777,7 +11711,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11792,7 +11726,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11807,7 +11741,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11822,7 +11756,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "compared: code reads its own text",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 14
   },
   {
@@ -11837,7 +11771,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11852,7 +11786,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "compared: code reads its own text",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 14
   },
   {
@@ -11867,7 +11801,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11882,7 +11816,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "compared: code reads its own text",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 14
   },
   {
@@ -11897,7 +11831,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11912,7 +11846,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "compared: code reads its own text",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 14
   },
   {
@@ -11927,7 +11861,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11942,7 +11876,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11965,7 +11899,7 @@
     "glued",
     "plural-candidate"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11980,7 +11914,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -11995,7 +11929,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12008,7 +11942,8 @@
    "english": "Body text is too long.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.a_secret_request_body_is",
@@ -12022,7 +11957,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12037,7 +11972,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12052,7 +11987,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12067,7 +12002,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12082,7 +12017,8 @@
    "flags": [
     "council"
    ],
-   "count": 14
+   "count": 14,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.parameters",
@@ -12096,7 +12032,8 @@
    "flags": [
     "council"
    ],
-   "count": 7
+   "count": 7,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.other_secret_values",
@@ -12110,7 +12047,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12123,7 +12060,8 @@
    "english": "its settings",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.plain_http_sends_files_credentials_2",
@@ -12137,22 +12075,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
-   "count": 1
-  },
-  {
-   "id": "storage.http_common.file_cannot_be_used",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 643,
-   "text": "This file cannot be used.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This file cannot be used.",
-   "params": [],
-   "flags": [
-    "glued"
-   ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12168,7 +12091,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12184,7 +12107,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 3
   },
   {
@@ -12201,7 +12124,7 @@
     "glued",
     "selfparse"
    ],
-   "refuse": "selfparse: code reads this text; replace that with codes or state first; glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12217,7 +12140,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12233,53 +12156,8 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
-  },
-  {
-   "id": "storage.http_common.file_is_too_large_to",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 676,
-   "text": "This file is too large to be a ShareX custom uploader (.sxcu).",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This file is too large to be a ShareX custom uploader (.sxcu).",
-   "params": [],
-   "flags": [
-    "glued"
-   ],
-   "refuse": "glued: the council found this sentence built from pieces",
-   "count": 1
-  },
-  {
-   "id": "storage.http_common.isnt_a_valid_sharex_custom",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 680,
-   "text": "This isn't a valid ShareX custom uploader (.sxcu). The file must contain a single JSON object.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This isn't a valid ShareX custom uploader (.sxcu). The file must contain a single JSON object.",
-   "params": [],
-   "flags": [
-    "glued"
-   ],
-   "refuse": "glued: the council found this sentence built from pieces",
-   "count": 1
-  },
-  {
-   "id": "storage.http_common.file_names_an_unknown_destination",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 698,
-   "text": "This file names an unknown destination type.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This file names an unknown destination type.",
-   "params": [],
-   "flags": [
-    "glued"
-   ],
-   "refuse": "glued: the council found this sentence built from pieces",
-   "count": 2
   },
   {
    "id": "storage.http_common.file_describes_a_service_an",
@@ -12300,7 +12178,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: .arg() holds a literal fragment",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12315,7 +12193,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: a fragment passed to .arg()",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12328,7 +12206,7 @@
    "english": "URL shortener",
    "params": [],
    "flags": [],
-   "refuse": "glued: a fragment passed to .arg()",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12343,23 +12221,8 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: a fragment passed to .arg()",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
-  },
-  {
-   "id": "storage.http_common.file_names_an_unknown_destination",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 714,
-   "text": "This file names an unknown destination type.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "This file names an unknown destination type.",
-   "params": [],
-   "flags": [
-    "glued"
-   ],
-   "refuse": "glued: the council found this sentence built from pieces",
-   "count": 2
   },
   {
    "id": "storage.http_common.the_file_doesnt_specify_a",
@@ -12373,7 +12236,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: added to other text with append()",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12388,37 +12251,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: added to other text with append()",
-   "count": 1
-  },
-  {
-   "id": "storage.http_common.uploaders_requestmethod_is_one_put",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 726,
-   "text": "This uploader's RequestMethod is not one put.gd supports. Use GET, POST, PUT or PATCH.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This uploader's RequestMethod is not one put.gd supports. Use GET, POST, PUT or PATCH.",
-   "params": [],
-   "flags": [
-    "glued"
-   ],
-   "refuse": "glued: the council found this sentence built from pieces",
-   "count": 1
-  },
-  {
-   "id": "storage.http_common.file_names_an_unknown_request",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 739,
-   "text": "This file names an unknown request body type.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This file names an unknown request body type.",
-   "params": [],
-   "flags": [
-    "glued"
-   ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12433,22 +12266,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: added to other text with append()",
-   "count": 1
-  },
-  {
-   "id": "storage.http_common.file_has_no_requesturl_the",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 750,
-   "text": "This file has no RequestURL, the address uploads are sent to.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This file has no RequestURL, the address uploads are sent to.",
-   "params": [],
-   "flags": [
-    "glued"
-   ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12463,7 +12281,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: added to other text with append()",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12478,7 +12296,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: added to other text with append()",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12493,7 +12311,8 @@
    "flags": [
     "council"
    ],
-   "count": 14
+   "count": 14,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.parameters",
@@ -12507,7 +12326,8 @@
    "flags": [
     "council"
    ],
-   "count": 7
+   "count": 7,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.sxcu_name_must_be_an",
@@ -12528,7 +12348,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12543,7 +12363,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "compared: code reads its own text",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 7
   },
   {
@@ -12558,7 +12378,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 3
   },
   {
@@ -12573,7 +12393,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 4
   },
   {
@@ -12601,7 +12421,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: placeholders side by side carry sentence pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12616,7 +12436,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: added to other text with append()",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12631,7 +12451,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "compared: code reads its own text",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 14
   },
   {
@@ -12646,7 +12466,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: added to other text with append(); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12661,7 +12481,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: added to other text with append(); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12676,7 +12496,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 3
   },
   {
@@ -12691,7 +12511,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 4
   },
   {
@@ -12706,7 +12526,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12721,7 +12541,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12737,7 +12557,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -12752,7 +12572,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "compared: code reads its own text",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 14
   },
   {
@@ -12767,7 +12587,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "compared: code reads its own text",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 14
   },
   {
@@ -12782,7 +12602,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12798,7 +12618,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -12813,7 +12633,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 3
   },
   {
@@ -12828,7 +12648,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 4
   },
   {
@@ -12843,7 +12663,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "compared: code reads its own text",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 14
   },
   {
@@ -12858,7 +12678,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12873,7 +12693,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 4
   },
   {
@@ -12888,61 +12708,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: added to other text with append()",
-   "count": 1
-  },
-  {
-   "id": "storage.http_common.the_files_request_body_text",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 857,
-   "text": "The file's request body text is too long.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The file's request body text is too long.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.http_common.the_files_request_body_text",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 862,
-   "text": "The file's request body text is too long.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "The file's request body text is too long.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.http_common.the_files_header_parameter_argument",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 869,
-   "text": "The file's header, parameter and argument values are too large to store.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The file's header, parameter and argument values are too large to store.",
-   "params": [],
-   "flags": [
-    "glued"
-   ],
-   "refuse": "glued: the council found this sentence built from pieces",
-   "count": 1
-  },
-  {
-   "id": "storage.http_common.the_files_addresses_hold_more",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 1016,
-   "text": "The file's addresses hold more key-like values than a destination can store.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The file's addresses hold more key-like values than a destination can store.",
-   "params": [],
-   "flags": [
-    "glued"
-   ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12964,7 +12730,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: .arg() holds a literal fragment",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12986,7 +12752,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: added to other text with append(); glued: .arg() holds a literal fragment",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13008,7 +12774,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: .arg() holds a literal fragment",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13037,7 +12803,7 @@
     "glued",
     "plural-candidate"
    ],
-   "refuse": "glued: added to other text with append(); glued: .arg() holds a literal fragment",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13059,7 +12825,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: added to other text with append(); glued: .arg() holds a literal fragment",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13072,7 +12838,8 @@
    "english": "deletion URL",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.request_url_2",
@@ -13084,7 +12851,8 @@
    "english": "request URL",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.the_what_keeps_part_value",
@@ -13112,7 +12880,7 @@
     "glued",
     "plural-candidate"
    ],
-   "refuse": "glued: added to other text with append(); glued: .arg() holds a literal fragment",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13132,7 +12900,7 @@
     }
    ],
    "flags": [],
-   "refuse": "glued: .arg() holds a literal fragment",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13147,7 +12915,8 @@
    "flags": [
     "council"
    ],
-   "count": 14
+   "count": 14,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.parameters",
@@ -13161,7 +12930,8 @@
    "flags": [
     "council"
    ],
-   "count": 7
+   "count": 7,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_common.the_name_of_the_name",
@@ -13188,68 +12958,7 @@
    "flags": [
     "plural-candidate"
    ],
-   "refuse": "glued: .arg() holds a literal fragment",
-   "count": 1
-  },
-  {
-   "id": "storage.http_common.sxcu_name_is_too_has",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 1109,
-   "text": "%1 is too long or has control characters.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "%{sxcu_name} is too long or has control characters.",
-   "params": [
-    {
-     "name": "sxcu_name",
-     "type": "string",
-     "expr": "sxcuName",
-     "qt": "%1"
-    }
-   ],
-   "flags": [
-    "plural-candidate"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.http_common.sxcu_name_uses_an_unsupported",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 1110,
-   "text": "%1 uses an unsupported response placeholder or has invalid placeholder syntax.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "%{sxcu_name} uses an unsupported response placeholder or has invalid placeholder syntax.",
-   "params": [
-    {
-     "name": "sxcu_name",
-     "type": "string",
-     "expr": "sxcuName",
-     "qt": "%1"
-    }
-   ],
-   "flags": [
-    "plural-candidate"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.http_common.cant_import_file_because_its",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 1120,
-   "text": "Can't import this file because its %1 value isn't supported.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Can't import this file because its %{where} value isn't supported.",
-   "params": [
-    {
-     "name": "where",
-     "type": "string",
-     "expr": "where",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13265,7 +12974,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 3
   },
   {
@@ -13281,7 +12990,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 3
   },
   {
@@ -13294,31 +13003,7 @@
    "english": "The file's Name repeated a credential, so this destination was named Imported uploader instead.",
    "params": [],
    "flags": [],
-   "refuse": "glued: added to other text with append()",
-   "count": 1
-  },
-  {
-   "id": "storage.http.imported_uploader",
-   "file": "src/storage/http/HttpCommon.cpp",
-   "line": 1132,
-   "text": "Imported uploader",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Imported uploader",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.destination_does_store_named_values",
-   "file": "src/storage/http/HttpImport.cpp",
-   "line": 38,
-   "text": "This destination does not store named values",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This destination does not store named values",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13333,7 +13018,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13348,7 +13033,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13363,7 +13048,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13379,7 +13064,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -13394,7 +13079,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13410,7 +13095,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -13425,67 +13110,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.http_import.unknown_import_field",
-   "file": "src/storage/http/HttpImport.cpp",
-   "line": 57,
-   "text": "Unknown import field",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Unknown import field",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_import.give_an_absolute_path_the",
-   "file": "src/storage/http/HttpImport.cpp",
-   "line": 66,
-   "text": "Give an absolute path, the expected revision, and optionally label, profileId, credentialMode and allowInsecureHttp",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Give an absolute path, the expected revision, and optionally label, profileId, credentialMode and allowInsecureHttp",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_import.another_uploader_is_still_being",
-   "file": "src/storage/http/HttpImport.cpp",
-   "line": 70,
-   "text": "Another uploader is still being imported. Try again when it has finished.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Another uploader is still being imported. Try again when it has finished.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_import.settings_changed_elsewhere_reload_settings",
-   "file": "src/storage/http/HttpImport.cpp",
-   "line": 75,
-   "text": "Settings changed elsewhere. Reload settings and try importing again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Settings changed elsewhere. Reload settings and try importing again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_import.couldnt_read_the_sxcu_file",
-   "file": "src/storage/http/HttpImport.cpp",
-   "line": 81,
-   "text": "Couldn't read the .sxcu file, or it's too large to be a ShareX custom uploader.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't read the .sxcu file, or it's too large to be a ShareX custom uploader.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13498,31 +13123,7 @@
    "english": "This destination sends files and credentials over plain HTTP, as allowed for it.",
    "params": [],
    "flags": [],
-   "refuse": "glued: added to other text with append()",
-   "count": 1
-  },
-  {
-   "id": "storage.http_import.you_already_have_32_destinations",
-   "file": "src/storage/http/HttpImport.cpp",
-   "line": 99,
-   "text": "You already have 32 destinations (the maximum). Remove one before importing another.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "You already have 32 destinations (the maximum). Remove one before importing another.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_import.a_destination_with_id_already",
-   "file": "src/storage/http/HttpImport.cpp",
-   "line": 120,
-   "text": "A destination with this ID already exists",
-   "occurrence": 1,
-   "category": "message",
-   "english": "A destination with this ID already exists",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13537,7 +13138,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13552,31 +13153,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
-   "count": 1
-  },
-  {
-   "id": "storage.http.custom_uploader",
-   "file": "src/storage/http/HttpImport.cpp",
-   "line": 135,
-   "text": "Custom uploader",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Custom uploader",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http.imported_uploader",
-   "file": "src/storage/http/HttpImport.cpp",
-   "line": 136,
-   "text": "Imported uploader",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Imported uploader",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13589,19 +13166,7 @@
    "english": "The destination's ID or name would have repeated a credential, so a replacement ID or name was used.",
    "params": [],
    "flags": [],
-   "refuse": "glued: added to other text with append()",
-   "count": 1
-  },
-  {
-   "id": "storage.http_import.put_gd_is_closing_so",
-   "file": "src/storage/http/HttpImport.cpp",
-   "line": 170,
-   "text": "put.gd is closing, so the import stopped.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd is closing, so the import stopped.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13617,155 +13182,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.http_import.the_system_keychain_didnt_answer",
-   "file": "src/storage/http/HttpImport.cpp",
-   "line": 193,
-   "text": "The system keychain didn't answer in time.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The system keychain didn't answer in time.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_import.the_system_keychain_didnt_answer_2",
-   "file": "src/storage/http/HttpImport.cpp",
-   "line": 210,
-   "text": "The system keychain didn't answer in time, so nothing was imported. Unlock the keychain and try again, or import with credentials for this session only.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The system keychain didn't answer in time, so nothing was imported. Unlock the keychain and try again, or import with credentials for this session only.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_provider.the_custom_uploader_request_failed",
-   "file": "src/storage/http/HttpProvider.cpp",
-   "line": 13,
-   "text": "The custom uploader request failed",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The custom uploader request failed",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.http_provider.uploader_takes_only_images_so",
-   "file": "src/storage/http/HttpProvider.cpp",
-   "line": 44,
-   "text": "This uploader takes only images, so it can't serve encrypted links.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This uploader takes only images, so it can't serve encrypted links.",
-   "params": [],
-   "flags": [
-    "new"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.http_provider.uploader_takes_only_images_so_2",
-   "file": "src/storage/http/HttpProvider.cpp",
-   "line": 45,
-   "text": "This uploader takes only images, so it can't show put.gd albums.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This uploader takes only images, so it can't show put.gd albums.",
-   "params": [],
-   "flags": [
-    "new"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.http_provider.asks_the_server_to_upload",
-   "file": "src/storage/http/HttpProvider.cpp",
-   "line": 47,
-   "text": "Asks the server to delete this upload through the deletion URL it returned with the link. What the server removes, and how soon the link stops working, is up to the server.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Asks the server to delete this upload through the deletion URL it returned with the link. What the server removes, and how soon the link stops working, is up to the server.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_provider.the_server_returned_a_deletion",
-   "file": "src/storage/http/HttpProvider.cpp",
-   "line": 59,
-   "text": "The server returned a deletion URL on another host than this destination's request URL. It would take a stored value of this destination there, so put.gd did not keep it and cannot delete this upload from the server. Delete it on the server itself.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server returned a deletion URL on another host than this destination's request URL. It would take a stored value of this destination there, so put.gd did not keep it and cannot delete this upload from the server. Delete it on the server itself.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_provider.the_server_returned_a_deletion_2",
-   "file": "src/storage/http/HttpProvider.cpp",
-   "line": 61,
-   "text": "The server returned a deletion URL that repeats a credential of this destination where put.gd cannot keep it by name, so it was not kept and put.gd cannot delete this upload from the server. Delete it on the server itself.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server returned a deletion URL that repeats a credential of this destination where put.gd cannot keep it by name, so it was not kept and put.gd cannot delete this upload from the server. Delete it on the server itself.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_provider.the_server_returned_a_deletion_3",
-   "file": "src/storage/http/HttpProvider.cpp",
-   "line": 63,
-   "text": "The server returned a deletion URL that put.gd can't use (disallowed plain HTTP, a local address, or a URL with a username). Delete this upload on the server itself.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server returned a deletion URL that put.gd can't use (disallowed plain HTTP, a local address, or a URL with a username). Delete this upload on the server itself.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_provider.upload_came_back_without_a",
-   "file": "src/storage/http/HttpProvider.cpp",
-   "line": 64,
-   "text": "This upload came back without a deletion URL, so put.gd cannot delete it from the server. Delete it on the server itself.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This upload came back without a deletion URL, so put.gd cannot delete it from the server. Delete it on the server itself.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http.destination_has_no_request_url",
-   "file": "src/storage/http/HttpProvider.cpp",
-   "line": 114,
-   "text": "This destination has no Request URL yet. Enter one in Destinations, or import a .sxcu file.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This destination has no Request URL yet. Enter one in Destinations, or import a .sxcu file.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_provider.credentials_destination_are_locked_missing",
-   "file": "src/storage/http/HttpProvider.cpp",
-   "line": 119,
-   "text": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter its secret values in Destinations and select Save to keychain or Use for this session.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter its secret values in Destinations and select Save to keychain or Use for this session.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13780,7 +13197,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13795,31 +13212,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.common.put_gd_is_closing_so",
-   "file": "src/storage/http/HttpProvider.cpp",
-   "line": 131,
-   "text": "put.gd is closing, so the request didn't start.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd is closing, so the request didn't start.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_provider.deleting_upload_the_destinations_saved",
-   "file": "src/storage/http/HttpProvider.cpp",
-   "line": 142,
-   "text": "Deleting this upload requires the destination's saved credentials. Unlock saved credentials, or enter them in Destinations and select Save to keychain or Use for this session, then select Retry deletion.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Deleting this upload requires the destination's saved credentials. Unlock saved credentials, or enter them in Destinations and select Save to keychain or Use for this session, then select Retry deletion.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13832,7 +13225,8 @@
    "english": ", so the file may already be on the server. Check the server, or select Retry upload (this may create a duplicate).",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.common.the_server",
@@ -13844,7 +13238,8 @@
    "english": "the server",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http.custom_uploader",
@@ -13856,7 +13251,8 @@
    "english": "Custom uploader",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_provider.custom_uploader",
@@ -13868,7 +13264,8 @@
    "english": "custom uploader",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_provider.couldnt_start_the_custom_uploader",
@@ -13880,7 +13277,8 @@
    "english": "Couldn't start the custom uploader helper. Reinstall put.gd.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_provider.the_custom_uploader_helper_stopped",
@@ -13894,7 +13292,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13909,115 +13307,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
-   "count": 1
-  },
-  {
-   "id": "storage.http_provider.the_custom_uploader_request_failed",
-   "file": "src/storage/http/HttpProvider.cpp",
-   "line": 191,
-   "text": "The custom uploader request failed",
-   "occurrence": 2,
-   "category": "message",
-   "english": "The custom uploader request failed",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.http_provider.a_custom_uploader_cannot_look",
-   "file": "src/storage/http/HttpProvider.cpp",
-   "line": 194,
-   "text": "A custom uploader cannot look up a stored upload",
-   "occurrence": 1,
-   "category": "message",
-   "english": "A custom uploader cannot look up a stored upload",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_provider.a_custom_uploader_cannot_check",
-   "file": "src/storage/http/HttpProvider.cpp",
-   "line": 197,
-   "text": "A custom uploader cannot check whether an upload was stored",
-   "occurrence": 1,
-   "category": "message",
-   "english": "A custom uploader cannot check whether an upload was stored",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_template.placeholders_are_nested_too_deeply",
-   "file": "src/storage/http/HttpTemplate.cpp",
-   "line": 19,
-   "text": "Placeholders are nested too deeply.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Placeholders are nested too deeply.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_template.a_placeholder_name_is_malformed",
-   "file": "src/storage/http/HttpTemplate.cpp",
-   "line": 26,
-   "text": "A placeholder name is malformed.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "A placeholder name is malformed.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_template.a_placeholder_is_missing_its",
-   "file": "src/storage/http/HttpTemplate.cpp",
-   "line": 29,
-   "text": "A placeholder is missing its closing brace.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "A placeholder is missing its closing brace.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.http_template.a_placeholder_has_no_name",
-   "file": "src/storage/http/HttpTemplate.cpp",
-   "line": 31,
-   "text": "A placeholder has no name.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "A placeholder has no name.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_template.a_placeholder_is_missing_its",
-   "file": "src/storage/http/HttpTemplate.cpp",
-   "line": 38,
-   "text": "A placeholder is missing its closing brace.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "A placeholder is missing its closing brace.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.http_template.a_stored_value_destination_refers",
-   "file": "src/storage/http/HttpTemplate.cpp",
-   "line": 312,
-   "text": "A stored value this destination refers to is missing.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "A stored value this destination refers to is missing.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14030,49 +13320,7 @@
    "english": "This uploader sends text ({input}), so it can't upload a non-text file.",
    "params": [],
    "flags": [],
-   "refuse": "a literal {token}: pass it as a code param",
-   "count": 1
-  },
-  {
-   "id": "storage.http_template.the_placeholder_name_interactive_input",
-   "file": "src/storage/http/HttpTemplate.cpp",
-   "line": 388,
-   "text": "The placeholder {%1} requires interactive input while uploading, which put.gd doesn't support.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The placeholder {%{name}} requires interactive input while uploading, which put.gd doesn't support.",
-   "params": [
-    {
-     "name": "name",
-     "type": "string",
-     "expr": "name",
-     "qt": "%1"
-    }
-   ],
-   "flags": [
-    "council"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.http_template.the_placeholder_name_reads_the",
-   "file": "src/storage/http/HttpTemplate.cpp",
-   "line": 391,
-   "text": "The placeholder {%1} reads the reply and cannot be used in the request.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The placeholder {%{name}} reads the reply and cannot be used in the request.",
-   "params": [
-    {
-     "name": "name",
-     "type": "string",
-     "expr": "name",
-     "qt": "%1"
-    }
-   ],
-   "flags": [
-    "council"
-   ],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14087,28 +13335,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "a literal {token}: pass it as a code param",
-   "count": 1
-  },
-  {
-   "id": "storage.http_template.the_placeholder_left_is_supported",
-   "file": "src/storage/http/HttpTemplate.cpp",
-   "line": 393,
-   "text": "The placeholder {%1} is not supported.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The placeholder {%{left}} is not supported.",
-   "params": [
-    {
-     "name": "left",
-     "type": "string",
-     "expr": "name.left(32)",
-     "qt": "%1"
-    }
-   ],
-   "flags": [
-    "council"
-   ],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14121,26 +13348,7 @@
    "english": "{random} needs at least two choices.",
    "params": [],
    "flags": [],
-   "refuse": "a literal {token}: pass it as a code param",
-   "count": 1
-  },
-  {
-   "id": "storage.http_template.name_needs_a_parameter",
-   "file": "src/storage/http/HttpTemplate.cpp",
-   "line": 397,
-   "text": "{%1} needs a parameter.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "{%{name}} needs a parameter.",
-   "params": [
-    {
-     "name": "name",
-     "type": "string",
-     "expr": "name",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14153,19 +13361,7 @@
    "english": "{secret} takes the name of one stored value, such as {secret:arguments/token}.",
    "params": [],
    "flags": [],
-   "refuse": "a literal {token}: pass it as a code param",
-   "count": 1
-  },
-  {
-   "id": "storage.http_template.secret_must_stand_on_its",
-   "file": "src/storage/http/HttpTemplate.cpp",
-   "line": 404,
-   "text": "{secret:…} must stand on its own here and can't be nested inside another placeholder.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "{secret:…} must stand on its own here and can't be nested inside another placeholder.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14200,76 +13396,7 @@
     "glued",
     "plural"
    ],
-   "refuse": "glued: .arg() holds a literal fragment; plural: needs one and other forms",
-   "count": 1
-  },
-  {
-   "id": "storage.http_template.name_takes_no_parameter",
-   "file": "src/storage/http/HttpTemplate.cpp",
-   "line": 408,
-   "text": "{%1} takes no parameter.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "{%{name}} takes no parameter.",
-   "params": [
-    {
-     "name": "name",
-     "type": "string",
-     "expr": "name",
-     "qt": "%1"
-    }
-   ],
-   "flags": [
-    "plural"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.http_template.json_path_is_supported_use",
-   "file": "src/storage/http/HttpTemplate.cpp",
-   "line": 413,
-   "text": "This JSON path is not supported. Use names, [index] and ['name'] steps, such as files[0].url.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This JSON path is not supported. Use names, [index] and ['name'] steps, such as files[0].url.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_template.xpath_is_supported_use_steps",
-   "file": "src/storage/http/HttpTemplate.cpp",
-   "line": 415,
-   "text": "This XPath is not supported. Use steps such as /files/file[1]/url, //url or /file/@href.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This XPath is not supported. Use steps such as /files/file[1]/url, //url or /file/@href.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_template.the_regular_expression_is_valid",
-   "file": "src/storage/http/HttpTemplate.cpp",
-   "line": 420,
-   "text": "The regular expression is not valid.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The regular expression is not valid.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_template.the_value_is_too",
-   "file": "src/storage/http/HttpTemplate.cpp",
-   "line": 442,
-   "text": "The value is too long.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The value is too long.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {

@@ -3,6 +3,7 @@
 #include "HttpCommon.h"
 #include "HttpTemplate.h"
 #include "storage/worker/ProviderExchange.h"
+#include "storage/worker/TextList.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QJsonArray>
@@ -11,7 +12,7 @@
 #include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
-Error parseError(const QJsonObject& value) { return {value["code"].toString("http_failed"), value["message"].toString("The custom uploader request failed"), value["details"].toObject()}; }
+Error parseError(const QJsonObject& value) { return {value["code"].toString("http_failed"), value["message"].toString(putgd::strings::storage::http_provider::the_custom_uploader_request_failed()), value["details"].toObject()}; }
 }
 HttpUploaderProvider::HttpUploaderProvider(CredentialStore& credentials) : credentials_(credentials) {}
 HttpUploaderProvider::~HttpUploaderProvider() { stopping_ = true; }
@@ -42,11 +43,10 @@ ProviderCapabilities HttpUploaderProvider::capabilities(const Destination& desti
     const auto accepts = destination.settings["accepts"].toArray();
     if (accepts.size() == 1 && accepts.first().toString() == QLatin1String("image")) {
         caps.acceptedTypes = http::imageTypes();
-        caps.encryptUnavailable = QStringLiteral("This uploader takes only images, so it can't serve encrypted links.");
-        caps.pageUnavailable = QStringLiteral("This uploader takes only images, so it can't show put.gd albums.");
+        caps.encryptUnavailable = putgd::strings::storage::http_provider::uploader_takes_only_images_so();
+        caps.pageUnavailable = putgd::strings::storage::http_provider::uploader_takes_only_images_so_2();
     }
-    caps.deletionEffect = "Asks the server to delete this upload through the deletion URL it returned with the link. "
-                          "What the server removes, and how soon the link stops working, is up to the server.";
+    caps.deletionEffect = putgd::strings::storage::http_provider::asks_the_server_to_upload();
     return caps;
 }
 ProviderCapabilities HttpUploaderProvider::receiptCapabilities(const StorageReceipt& receipt) const {
@@ -57,12 +57,12 @@ ProviderCapabilities HttpUploaderProvider::receiptCapabilities(const StorageRece
         // One came back and was not kept: say that, and why, not that none came back.
         const auto leftOut = receipt.objectReference["deletionUrlLeftOut"].toString();
         caps.removeUnavailable = leftOut == "other_host"
-            ? "The server returned a deletion URL on another host than this destination's request URL. It would take a stored value of this destination there, so put.gd did not keep it and cannot delete this upload from the server. Delete it on the server itself."
+            ? putgd::strings::storage::http_provider::the_server_returned_a_deletion()
             : leftOut == "stored_value"
-            ? "The server returned a deletion URL that repeats a credential of this destination where put.gd cannot keep it by name, so it was not kept and put.gd cannot delete this upload from the server. Delete it on the server itself."
+            ? putgd::strings::storage::http_provider::the_server_returned_a_deletion_2()
             : leftOut == "unusable"
-            ? "The server returned a deletion URL that put.gd can't use (disallowed plain HTTP, a local address, or a URL with a username). Delete this upload on the server itself."
-            : "This upload came back without a deletion URL, so put.gd cannot delete it from the server. Delete it on the server itself.";
+            ? putgd::strings::storage::http_provider::the_server_returned_a_deletion_3()
+            : putgd::strings::storage::http_provider::upload_came_back_without_a();
     }
     return caps;
 }
@@ -112,16 +112,16 @@ Error HttpUploaderProvider::validateSettings(const QJsonObject& settings) const 
 Error HttpUploaderProvider::readiness(const Destination& destination) const {
     if (auto e = http::validateSettings(destination.settings)) return e;
     if (destination.settings["requestUrl"].toString().isEmpty())
-        return {"http_setup_required", "This destination has no Request URL yet. Enter one in Destinations, or import a .sxcu file.", {}};
+        return {"http_setup_required", putgd::strings::storage::http::destination_has_no_request_url(), {}};
     const auto keys = http::secretKeys(destination.settings);
     if (keys.isEmpty()) return {};
     const auto cached = credentials_.cached(destination.profileId, destination.credentialReference);
     if (!cached)
-        return {"credential_setup_required", "Credentials for this destination are locked or missing. Unlock saved credentials, or enter its secret values in Destinations and select Save to keychain or Use for this session.", {}};
+        return {"credential_setup_required", putgd::strings::storage::http_provider::credentials_destination_are_locked_missing(), {}};
     QStringList missing;
     for (const auto& key : keys) if (!cached->values.contains(key)) missing.append(http::secretLabel(key));
     if (!missing.isEmpty())
-        return {"credential_setup_required", "Missing saved secret value for: " + missing.join(", ") + ". Enter it in Destinations and select Save to keychain or Use for this session.", {}};
+        return {"credential_setup_required", putgd::strings::storage::http_provider::secrets_missing(worker::commaList(missing)), {}};
     return {};
 }
 
@@ -129,7 +129,7 @@ QJsonObject HttpUploaderProvider::call(const QString& method, const Destination&
                                        std::shared_ptr<std::atomic_bool> cancellation, std::function<void(const UploadProgress&)> progress,
                                        DurableCheckpoint checkpoint, std::shared_ptr<std::atomic_bool> kill) {
     if (uncertain) *uncertain = false;
-    if (stopping_.load()) { error = {"operation_cancelled", "put.gd is closing, so the request didn't start.", {}}; return {}; }
+    if (stopping_.load()) { error = {"operation_cancelled", putgd::strings::storage::common::put_gd_is_closing_so(), {}}; return {}; }
     if (auto e = http::validateSettings(destination.settings)) { error = e; return {}; }
     QJsonObject secrets;
     if (method == "remove") {
@@ -140,7 +140,7 @@ QJsonObject HttpUploaderProvider::call(const QString& method, const Destination&
             const auto cached = credentials_.cached(destination.profileId, destination.credentialReference);
             for (const auto& key : keys) {
                 if (!cached || !cached->values.contains(key)) {
-                    error = {"credential_setup_required", "Deleting this upload requires the destination's saved credentials. Unlock saved credentials, or enter them in Destinations and select Save to keychain or Use for this session, then select Retry deletion.", {}};
+                    error = {"credential_setup_required", putgd::strings::storage::http_provider::deleting_upload_the_destinations_saved(), {}};
                     return {};
                 }
                 secrets[key] = cached->values.value(key);
@@ -193,13 +193,13 @@ void HttpUploaderProvider::upload(const UploadRequest& request, std::function<vo
                         e, &uncertain, request.cancellation, request.progress);
     const auto status = r["status"].toString();
     if (status == "uploaded" && !e) { reply({"uploaded", StorageReceipt::fromJson(r["receipt"].toObject()), {}}); return; }
-    reply({uncertain || status == "unknown" ? "unknown" : "failed", {}, e ? e : Error{"http_failed", "The custom uploader request failed", {}}});
+    reply({uncertain || status == "unknown" ? "unknown" : "failed", {}, e ? e : Error{"http_failed", putgd::strings::storage::http_provider::the_custom_uploader_request_failed(), {}}});
 }
 void HttpUploaderProvider::stat(const StorageReceipt&, std::function<void(StatResult)> reply) {
-    reply({"unknown", {}, {"unsupported_capability", "A custom uploader cannot look up a stored upload", {}}});
+    reply({"unknown", {}, {"unsupported_capability", putgd::strings::storage::http_provider::a_custom_uploader_cannot_look(), {}}});
 }
 void HttpUploaderProvider::reconcile(const UploadRequest&, std::function<void(StatResult)> reply) {
-    reply({"unknown", {}, {"unsupported_capability", "A custom uploader cannot check whether an upload was stored", {}}});
+    reply({"unknown", {}, {"unsupported_capability", putgd::strings::storage::http_provider::a_custom_uploader_cannot_check(), {}}});
 }
 void HttpUploaderProvider::remove(const DeleteRequest& request, DurableCheckpoint checkpoint, std::function<void(DeleteResult)> reply) {
     Error e;

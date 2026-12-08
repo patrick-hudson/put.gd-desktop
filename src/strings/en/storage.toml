@@ -1378,3 +1378,789 @@ other = "{%{name}} takes at most %{most} parameters."
 count = "most"
 params = {name = "string", most = "int"}
 context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.common.comma_pair]
+text = "%{first}, %{second}"
+params = {first = "string", second = "string"}
+context = "Message text from src/storage/worker/TextList.h."
+
+[storage.common.and_pair]
+text = "%{first} and %{second}"
+params = {first = "string", second = "string"}
+context = "Message text from src/storage/worker/TextList.h."
+
+[storage.http_common.settings_url_too_long]
+text = "Invalid custom uploader settings: Request URL is too long or has control characters."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_url_problem]
+text = "Invalid custom uploader settings (Request URL): %{problem}"
+params = {problem = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_url_start]
+text = "Invalid custom uploader settings: Request URL must start with https:// and a hostname."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_url_shape]
+text = "Invalid custom uploader settings: Request URL must be an http:// or https:// address without a username, password, or fragment."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_url_query]
+text = "Invalid custom uploader settings: move query values to URL parameters instead of Request URL."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.label_header]
+text = "header %{name}"
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.label_parameter]
+text = "parameter %{name}"
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.label_argument]
+text = "argument %{name}"
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.label_other]
+text = "secret value %{name}"
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.label_body]
+text = "request body"
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_fields]
+text = "Invalid custom uploader settings: missing or unsupported fields"
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_switches]
+text = "Invalid custom uploader settings: switches must be true or false"
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_method]
+text = "Invalid custom uploader settings: Method must be GET, POST, PUT, or PATCH."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_body]
+text = "Invalid custom uploader settings: Body must be Form data (multipart), Binary (the file itself), Form URL encoded, JSON, XML, or No body."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_get_body]
+text = "Invalid custom uploader settings: a GET request can't have a body. Change Method to POST, PUT, or PATCH, or change Body to No body."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_url_text]
+text = "Invalid custom uploader settings: the request URL must be text"
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_accepts]
+text = "Invalid custom uploader settings: select at least one type under Uploads (Images, Text, or Files)."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_form_name]
+text = "Invalid custom uploader settings: File form name is too long or has control characters."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_headers_max]
+text = "Invalid custom uploader settings: at most %{maximum} headers"
+params = {maximum = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_parameters_max]
+text = "Invalid custom uploader settings: at most %{maximum} parameters"
+params = {maximum = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_arguments_max]
+text = "Invalid custom uploader settings: at most %{maximum} arguments"
+params = {maximum = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_header_shape]
+text = "Invalid custom uploader settings: each header has a name, a secret flag and, unless secret, a value"
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_parameter_shape]
+text = "Invalid custom uploader settings: each parameter has a name, a secret flag and, unless secret, a value"
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_argument_shape]
+text = "Invalid custom uploader settings: each argument has a name, a secret flag and, unless secret, a value"
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_header_name]
+text = "Invalid custom uploader settings: a header name is empty, too long or has control characters"
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_parameter_name]
+text = "Invalid custom uploader settings: a parameter name is empty, too long or has control characters"
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_argument_name]
+text = "Invalid custom uploader settings: a argument name is empty, too long or has control characters"
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_header_managed]
+text = "Invalid custom uploader settings: the header name %{name} cannot be set"
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_content_type]
+text = "Invalid custom uploader settings: Content-Type is set automatically from Body. You can only set it manually when Body is Binary (the file itself)."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_header_twice]
+text = "Invalid custom uploader settings: the header %{name} appears twice"
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_parameter_twice]
+text = "Invalid custom uploader settings: the parameter %{name} appears twice"
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_argument_twice]
+text = "Invalid custom uploader settings: the argument %{name} appears twice"
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_header_value]
+text = "Invalid custom uploader settings: the value of header %{name} is too long or has control characters"
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_parameter_value]
+text = "Invalid custom uploader settings: the value of parameter %{name} is too long or has control characters"
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_argument_value]
+text = "Invalid custom uploader settings: the value of argument %{name} is too long or has control characters"
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_header_problem]
+text = "Invalid custom uploader settings (header %{name}): %{problem}"
+params = {name = "string", problem = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_parameter_problem]
+text = "Invalid custom uploader settings (parameter %{name}): %{problem}"
+params = {name = "string", problem = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_argument_problem]
+text = "Invalid custom uploader settings (argument %{name}): %{problem}"
+params = {name = "string", problem = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_secrets_max]
+text = "Invalid custom uploader settings: at most %{maximum} rows under Other secret values."
+params = {maximum = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_secrets_shape]
+text = "Invalid custom uploader settings: each other secret value has a unique name of letters, digits, dots, hyphens or underscores, and no value in settings"
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_secret_unknown]
+text = "Invalid custom uploader settings: {secret:%{key}} isn't stored by this destination. Add a row marked Secret for it."
+params = {key = "code"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_data_long]
+text = "Invalid custom uploader settings: Body text is too long."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_data_secret]
+text = "Invalid custom uploader settings: a secret request body is kept in the credential store, not in settings"
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_response_long]
+text = "Invalid custom uploader settings: a Response field is too long or has control characters."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_field_problem]
+text = "Invalid custom uploader settings (%{field}): %{problem}"
+params = {field = "code", problem = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_field_secret]
+text = "Invalid custom uploader settings (%{field}): {secret:…} can't be used here. This value is shown and saved in History, so it must not contain a stored secret."
+params = {field = "code"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.settings_timeouts]
+text = "Invalid custom uploader settings: timeouts must be within their limits, with millisecond precision."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_field_secrets]
+text = "Other secret values"
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_field_settings]
+text = "its settings"
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.plain_http_note]
+text = "Plain HTTP sends files and credentials unencrypted. Turn on Allow plain HTTP for this destination to use it."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.credential_in_value_names]
+text = "Can't import this file because it would store a credential in the names of its values."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.credential_in_name]
+text = "Can't import this file because it would store a credential in Name."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.credential_in_destination_id]
+text = "Can't import this file because it would store a credential in the destination ID."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.credential_in_notes]
+text = "Can't import this file because it would store a credential in the import notes."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.credential_in_field]
+text = "Can't import this file because it would store a credential in %{field}."
+params = {field = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_shortener_and_sharing]
+text = "This file describes a URL shortener and URL sharing service, not an uploader. put.gd imports image, text and file uploaders only."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_shortener]
+text = "This file describes a URL shortener, not an uploader. put.gd imports image, text and file uploaders only."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_sharing]
+text = "This file describes a URL sharing service, not an uploader. put.gd imports image, text and file uploaders only."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_no_type]
+text = "The file doesn't specify a destination type, so it was imported for images, text, and files."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_also_shortener]
+text = "This file also defines a URL shortener or sharing service. put.gd imported only its uploader settings."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_get_body]
+text = "The file pairs a GET request with a body, so put.gd will send the GET without one."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_converted]
+text = "Converted older $…$ placeholders to the newer syntax."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_added_https]
+text = "Added https:// to the request URL because it had no scheme."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.label_header_at]
+text = "header %{position}"
+params = {position = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.label_parameter_at]
+text = "parameter %{position}"
+params = {position = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.label_argument_at]
+text = "argument %{position}"
+params = {position = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_not_object]
+text = "%{field} must be an object of names and values."
+params = {field = "code"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_header_value_long]
+text = "The value of header %{position} is too long or has control characters."
+params = {position = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_parameter_value_long]
+text = "The value of parameter %{position} is too long or has control characters."
+params = {position = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_argument_value_long]
+text = "The value of argument %{position} is too long or has control characters."
+params = {position = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_headers_max]
+text = "This file has more than %{maximum} headers."
+params = {maximum = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_parameters_max]
+text = "This file has more than %{maximum} parameters."
+params = {maximum = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_arguments_max]
+text = "This file has more than %{maximum} arguments."
+params = {maximum = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_arguments_unsent]
+text = "The file's Arguments are not sent with this request body."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_header_left_out]
+text = "Left out header %{position} because put.gd sets that header automatically."
+params = {position = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_header_name_unusable]
+text = "A header has an empty or unusable name."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_parameter_name_unusable]
+text = "A parameter has an empty or unusable name."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_argument_name_unusable]
+text = "A argument has an empty or unusable name."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_header_name_invalid]
+text = "The header %{position} is not a valid header name."
+params = {position = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_header_twice]
+text = "The header %{position} appears twice."
+params = {position = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_parameter_twice]
+text = "The parameter %{position} appears twice."
+params = {position = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_argument_twice]
+text = "The argument %{position} appears twice."
+params = {position = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_header_placeholder]
+text = "The value of header %{position} uses a placeholder put.gd cannot send or has invalid placeholder syntax."
+params = {position = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_parameter_placeholder]
+text = "The value of parameter %{position} uses a placeholder put.gd cannot send or has invalid placeholder syntax."
+params = {position = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_argument_placeholder]
+text = "The value of argument %{position} uses a placeholder put.gd cannot send or has invalid placeholder syntax."
+params = {position = "int"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_name_patterns]
+text = "A value uses a ShareX name pattern such as %y or %ra. put.gd will send it literally as written."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_request_url_repeats]
+text = "RequestURL repeats the value of %{values} where put.gd cannot name it as a stored value (inside a placeholder, before the path, or across the query). Remove it from the file's RequestURL and send it as a header, parameter or argument."
+params = {values = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_deletion_url_repeats]
+text = "DeletionURL repeated the value of %{values} where put.gd cannot name it as a stored value, and was left out."
+params = {values = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_url_repeats]
+text = "URL repeats the value of %{values}. put.gd saves and shares the link, so it can't contain a credential. Remove that value from URL, or set up the destination manually with Secret turned off if it isn't a credential (such as an album or user ID)."
+params = {values = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_field_repeats]
+text = "%{field} repeated the value of %{values} and was left out because it would be shown and saved in History."
+params = {field = "code", values = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_key_moved]
+text = "Part of an address was taken for a key and is now stored as %{names}. If it is an album or a user ID that the server's links repeat, write it back into the address and remove it from Other secret values."
+params = {names = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_request_url_kept_part]
+text = "The request URL keeps part %{parts} after its host as written. If that is a key, move it to Other secret values and write %{example} in its place."
+params = {parts = "string", example = "code"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_deletion_url_kept_part]
+text = "The deletion URL keeps part %{parts} after its host as written. If that is a key, move it to Other secret values and write %{example} in its place."
+params = {parts = "string", example = "code"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_form_name_repeats]
+text = "FileFormName repeats the value of %{values}. It is kept in the configuration, so it cannot contain a credential."
+params = {values = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_row_name_repeats]
+text = "The name of the %{label} repeats the value of %{values}. Names are kept in the configuration, so they cannot contain a credential."
+params = {label = "string", values = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_name_replaced]
+text = "The file's Name repeated a credential, so this destination was named Imported uploader instead."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http.imported_uploader]
+text = "Imported uploader"
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http.it_points_at_computer]
+text = "it points at this computer"
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.cant_import_file_because_its]
+text = "Can't import this file because its %{where} value isn't supported."
+params = {where = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.file_cannot_be_used]
+text = "This file cannot be used."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.file_has_no_requesturl_the]
+text = "This file has no RequestURL, the address uploads are sent to."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.file_is_too_large_to]
+text = "This file is too large to be a ShareX custom uploader (.sxcu)."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.file_names_an_unknown_destination]
+text = "This file names an unknown destination type."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.file_names_an_unknown_request]
+text = "This file names an unknown request body type."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.isnt_a_valid_sharex_custom]
+text = "This isn't a valid ShareX custom uploader (.sxcu). The file must contain a single JSON object."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.it_ended_after_received_kb]
+text = "it ended after %{received} KB of %{declared} KB"
+params = {received = "string", declared = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.it_includes_a_username_which]
+text = "it includes a username, which can disguise the real host"
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.plain_http_sends_files_credentials]
+text = "Plain HTTP sends files and credentials unencrypted. Use https://, or turn on Allow plain HTTP for this destination."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_name_is_too_has]
+text = "%{sxcu_name} is too long or has control characters."
+params = {sxcu_name = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.sxcu_name_uses_an_unsupported]
+text = "%{sxcu_name} uses an unsupported response placeholder or has invalid placeholder syntax."
+params = {sxcu_name = "string"}
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.the_files_addresses_hold_more]
+text = "The file's addresses hold more key-like values than a destination can store."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.the_files_header_parameter_argument]
+text = "The file's header, parameter and argument values are too large to store."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.the_files_request_body_text]
+text = "The file's request body text is too long."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.uploaders_requestmethod_is_one_put]
+text = "This uploader's RequestMethod is not one put.gd supports. Use GET, POST, PUT or PATCH."
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_common.withheld_the_servers_text_repeats]
+text = "<withheld: the server's text repeats a stored value>"
+context = "Message text from src/storage/http/HttpCommon.cpp."
+
+[storage.http_import.no_such_secret]
+text = "This destination has no secret value named %{name}. Save the destination's fields first."
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.header_too_long]
+text = "The header %{name} is too long"
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.parameter_too_long]
+text = "The parameter %{name} is too long"
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.argument_too_long]
+text = "The argument %{name} is too long"
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.other_too_long]
+text = "The secret value %{name} is too long"
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.body_too_long]
+text = "The request body is too long"
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.header_control]
+text = "The header %{name} has a line break or control character"
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.parameter_control]
+text = "The parameter %{name} has a line break or control character"
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.argument_control]
+text = "The argument %{name} has a line break or control character"
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.other_control]
+text = "The secret value %{name} has a line break or control character"
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.body_control]
+text = "The request body has a line break or control character"
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.cant_use_header]
+text = "Can't use the header %{name}: %{problem}"
+params = {name = "string", problem = "string"}
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.cant_use_parameter]
+text = "Can't use the parameter %{name}: %{problem}"
+params = {name = "string", problem = "string"}
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.cant_use_argument]
+text = "Can't use the argument %{name}: %{problem}"
+params = {name = "string", problem = "string"}
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.cant_use_other]
+text = "Can't use the secret value %{name}: %{problem}"
+params = {name = "string", problem = "string"}
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.cant_use_body]
+text = "Can't use the request body: %{problem}"
+params = {problem = "string"}
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.plain_http_allowed]
+text = "This destination sends files and credentials over plain HTTP, as allowed for it."
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.keychain_entry_taken]
+text = "The keychain entry this ID would use (%{entry}) already belongs to another destination, or is still being written. Choose another ID."
+params = {entry = "code"}
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.id_replaced]
+text = "The destination's ID or name would have repeated a credential, so a replacement ID or name was used."
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.saved_not_read_back]
+text = "The destination was saved, but settings couldn't be read back: %{reason}"
+params = {reason = "string"}
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_provider.secrets_missing]
+text = "Missing saved secret value for: %{values}. Enter it in Destinations and select Save to keychain or Use for this session."
+params = {values = "string"}
+context = "Message text from src/storage/http/HttpProvider.cpp."
+
+[storage.common.destination_does_store_named_values]
+text = "This destination does not store named values"
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http.destination_has_no_request_url]
+text = "This destination has no Request URL yet. Enter one in Destinations, or import a .sxcu file."
+context = "Message text from src/storage/http/HttpProvider.cpp."
+
+[storage.http_import.a_destination_with_id_already]
+text = "A destination with this ID already exists"
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.another_uploader_is_still_being]
+text = "Another uploader is still being imported. Try again when it has finished."
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.couldnt_read_the_sxcu_file]
+text = "Couldn't read the .sxcu file, or it's too large to be a ShareX custom uploader."
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.give_an_absolute_path_the]
+text = "Give an absolute path, the expected revision, and optionally label, profileId, credentialMode and allowInsecureHttp"
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.put_gd_is_closing_so]
+text = "put.gd is closing, so the import stopped."
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.settings_changed_elsewhere_reload_settings]
+text = "Settings changed elsewhere. Reload settings and try importing again."
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.the_system_keychain_didnt_answer]
+text = "The system keychain didn't answer in time."
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.the_system_keychain_didnt_answer_2]
+text = "The system keychain didn't answer in time, so nothing was imported. Unlock the keychain and try again, or import with credentials for this session only."
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.unknown_import_field]
+text = "Unknown import field"
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_import.you_already_have_32_destinations]
+text = "You already have 32 destinations (the maximum). Remove one before importing another."
+context = "Message text from src/storage/http/HttpImport.cpp."
+
+[storage.http_provider.a_custom_uploader_cannot_check]
+text = "A custom uploader cannot check whether an upload was stored"
+context = "Message text from src/storage/http/HttpProvider.cpp."
+
+[storage.http_provider.a_custom_uploader_cannot_look]
+text = "A custom uploader cannot look up a stored upload"
+context = "Message text from src/storage/http/HttpProvider.cpp."
+
+[storage.http_provider.asks_the_server_to_upload]
+text = "Asks the server to delete this upload through the deletion URL it returned with the link. What the server removes, and how soon the link stops working, is up to the server."
+context = "Message text from src/storage/http/HttpProvider.cpp."
+
+[storage.http_provider.credentials_destination_are_locked_missing]
+text = "Credentials for this destination are locked or missing. Unlock saved credentials, or enter its secret values in Destinations and select Save to keychain or Use for this session."
+context = "Message text from src/storage/http/HttpProvider.cpp."
+
+[storage.http_provider.deleting_upload_the_destinations_saved]
+text = "Deleting this upload requires the destination's saved credentials. Unlock saved credentials, or enter them in Destinations and select Save to keychain or Use for this session, then select Retry deletion."
+context = "Message text from src/storage/http/HttpProvider.cpp."
+
+[storage.http_provider.the_custom_uploader_request_failed]
+text = "The custom uploader request failed"
+context = "Message text from src/storage/http/HttpProvider.cpp."
+
+[storage.http_provider.the_server_returned_a_deletion]
+text = "The server returned a deletion URL on another host than this destination's request URL. It would take a stored value of this destination there, so put.gd did not keep it and cannot delete this upload from the server. Delete it on the server itself."
+context = "Message text from src/storage/http/HttpProvider.cpp."
+
+[storage.http_provider.the_server_returned_a_deletion_2]
+text = "The server returned a deletion URL that repeats a credential of this destination where put.gd cannot keep it by name, so it was not kept and put.gd cannot delete this upload from the server. Delete it on the server itself."
+context = "Message text from src/storage/http/HttpProvider.cpp."
+
+[storage.http_provider.the_server_returned_a_deletion_3]
+text = "The server returned a deletion URL that put.gd can't use (disallowed plain HTTP, a local address, or a URL with a username). Delete this upload on the server itself."
+context = "Message text from src/storage/http/HttpProvider.cpp."
+
+[storage.http_provider.upload_came_back_without_a]
+text = "This upload came back without a deletion URL, so put.gd cannot delete it from the server. Delete it on the server itself."
+context = "Message text from src/storage/http/HttpProvider.cpp."
+
+[storage.http_provider.uploader_takes_only_images_so]
+text = "This uploader takes only images, so it can't serve encrypted links."
+context = "Message text from src/storage/http/HttpProvider.cpp."
+
+[storage.http_provider.uploader_takes_only_images_so_2]
+text = "This uploader takes only images, so it can't show put.gd albums."
+context = "Message text from src/storage/http/HttpProvider.cpp."
+
+[storage.http_template.a_placeholder_has_no_name]
+text = "A placeholder has no name."
+context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.http_template.a_placeholder_is_missing_its]
+text = "A placeholder is missing its closing brace."
+context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.http_template.a_placeholder_name_is_malformed]
+text = "A placeholder name is malformed."
+context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.http_template.a_stored_value_destination_refers]
+text = "A stored value this destination refers to is missing."
+context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.http_template.json_path_is_supported_use]
+text = "This JSON path is not supported. Use names, [index] and ['name'] steps, such as files[0].url."
+context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.http_template.name_needs_a_parameter]
+text = "{%{name}} needs a parameter."
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.http_template.name_takes_no_parameter]
+text = "{%{name}} takes no parameter."
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.http_template.placeholders_are_nested_too_deeply]
+text = "Placeholders are nested too deeply."
+context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.http_template.secret_must_stand_on_its]
+text = "{secret:…} must stand on its own here and can't be nested inside another placeholder."
+context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.http_template.the_placeholder_left_is_supported]
+text = "The placeholder {%{left}} is not supported."
+params = {left = "string"}
+context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.http_template.the_placeholder_name_interactive_input]
+text = "The placeholder {%{name}} requires interactive input while uploading, which put.gd doesn't support."
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.http_template.the_placeholder_name_reads_the]
+text = "The placeholder {%{name}} reads the reply and cannot be used in the request."
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.http_template.the_regular_expression_is_valid]
+text = "The regular expression is not valid."
+context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.http_template.the_value_is_too]
+text = "The value is too long."
+context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.http_template.xpath_is_supported_use_steps]
+text = "This XPath is not supported. Use steps such as /files/file[1]/url, //url or /file/@href."
+context = "Message text from src/storage/http/HttpTemplate.cpp."

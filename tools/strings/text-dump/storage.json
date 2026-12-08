@@ -37,6 +37,7 @@
   "storage.common.credential_store_is_no_longer": "Credential store is no longer available.",
   "storage.common.credentials_destination_are_locked_missing_2": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them and select Save to keychain or Use for this session.",
   "storage.common.destination_changed_signing_out_reload": "This destination changed while signing out. Reload settings and try again.",
+  "storage.common.destination_does_store_named_values": "This destination does not store named values",
   "storage.common.destination_has_no_such_setup": "This destination has no such setup step.",
   "storage.common.destination_is_no_longer_saved": "This destination is no longer saved.",
   "storage.common.invalid_worker_request": "Invalid worker request",
@@ -162,6 +163,75 @@
   "storage.gdrive_provider.the_saved_google_drive_session_3": "The saved Google Drive session belongs to a different account or endpoint. Select Sign in again… to reconnect.",
   "storage.gdrive_provider.timed_out_saving_rotated_google": "Timed out while saving rotated Google Drive credentials.",
   "storage.gdrive_provider.timed_out_waiting_another_google": "Timed out waiting for another Google Drive token refresh.",
+  "storage.http.custom_uploader": "Custom uploader",
+  "storage.http.destination_has_no_request_url": "This destination has no Request URL yet. Enter one in Destinations, or import a .sxcu file.",
+  "storage.http.imported_uploader": "Imported uploader",
+  "storage.http.it_points_at_computer": "it points at this computer",
+  "storage.http_common.cant_import_file_because_its": "Can't import this file because its %{where} value isn't supported.",
+  "storage.http_common.file_cannot_be_used": "This file cannot be used.",
+  "storage.http_common.file_has_no_requesturl_the": "This file has no RequestURL, the address uploads are sent to.",
+  "storage.http_common.file_is_too_large_to": "This file is too large to be a ShareX custom uploader (.sxcu).",
+  "storage.http_common.file_names_an_unknown_destination": "This file names an unknown destination type.",
+  "storage.http_common.file_names_an_unknown_request": "This file names an unknown request body type.",
+  "storage.http_common.isnt_a_valid_sharex_custom": "This isn't a valid ShareX custom uploader (.sxcu). The file must contain a single JSON object.",
+  "storage.http_common.it_ended_after_received_kb": "it ended after %{received} KB of %{declared} KB",
+  "storage.http_common.it_includes_a_username_which": "it includes a username, which can disguise the real host",
+  "storage.http_common.plain_http_note": "Plain HTTP sends files and credentials unencrypted. Turn on Allow plain HTTP for this destination to use it.",
+  "storage.http_common.plain_http_sends_files_credentials": "Plain HTTP sends files and credentials unencrypted. Use https://, or turn on Allow plain HTTP for this destination.",
+  "storage.http_common.sxcu_added_https": "Added https:// to the request URL because it had no scheme.",
+  "storage.http_common.sxcu_also_shortener": "This file also defines a URL shortener or sharing service. put.gd imported only its uploader settings.",
+  "storage.http_common.sxcu_arguments_unsent": "The file's Arguments are not sent with this request body.",
+  "storage.http_common.sxcu_converted": "Converted older $…$ placeholders to the newer syntax.",
+  "storage.http_common.sxcu_get_body": "The file pairs a GET request with a body, so put.gd will send the GET without one.",
+  "storage.http_common.sxcu_name_is_too_has": "%{sxcu_name} is too long or has control characters.",
+  "storage.http_common.sxcu_name_patterns": "A value uses a ShareX name pattern such as %y or %ra. put.gd will send it literally as written.",
+  "storage.http_common.sxcu_name_replaced": "The file's Name repeated a credential, so this destination was named Imported uploader instead.",
+  "storage.http_common.sxcu_name_uses_an_unsupported": "%{sxcu_name} uses an unsupported response placeholder or has invalid placeholder syntax.",
+  "storage.http_common.sxcu_no_type": "The file doesn't specify a destination type, so it was imported for images, text, and files.",
+  "storage.http_common.the_files_addresses_hold_more": "The file's addresses hold more key-like values than a destination can store.",
+  "storage.http_common.the_files_header_parameter_argument": "The file's header, parameter and argument values are too large to store.",
+  "storage.http_common.the_files_request_body_text": "The file's request body text is too long.",
+  "storage.http_common.uploaders_requestmethod_is_one_put": "This uploader's RequestMethod is not one put.gd supports. Use GET, POST, PUT or PATCH.",
+  "storage.http_common.withheld_the_servers_text_repeats": "<withheld: the server's text repeats a stored value>",
+  "storage.http_import.a_destination_with_id_already": "A destination with this ID already exists",
+  "storage.http_import.another_uploader_is_still_being": "Another uploader is still being imported. Try again when it has finished.",
+  "storage.http_import.couldnt_read_the_sxcu_file": "Couldn't read the .sxcu file, or it's too large to be a ShareX custom uploader.",
+  "storage.http_import.give_an_absolute_path_the": "Give an absolute path, the expected revision, and optionally label, profileId, credentialMode and allowInsecureHttp",
+  "storage.http_import.id_replaced": "The destination's ID or name would have repeated a credential, so a replacement ID or name was used.",
+  "storage.http_import.plain_http_allowed": "This destination sends files and credentials over plain HTTP, as allowed for it.",
+  "storage.http_import.put_gd_is_closing_so": "put.gd is closing, so the import stopped.",
+  "storage.http_import.settings_changed_elsewhere_reload_settings": "Settings changed elsewhere. Reload settings and try importing again.",
+  "storage.http_import.the_system_keychain_didnt_answer": "The system keychain didn't answer in time.",
+  "storage.http_import.the_system_keychain_didnt_answer_2": "The system keychain didn't answer in time, so nothing was imported. Unlock the keychain and try again, or import with credentials for this session only.",
+  "storage.http_import.unknown_import_field": "Unknown import field",
+  "storage.http_import.you_already_have_32_destinations": "You already have 32 destinations (the maximum). Remove one before importing another.",
+  "storage.http_provider.a_custom_uploader_cannot_check": "A custom uploader cannot check whether an upload was stored",
+  "storage.http_provider.a_custom_uploader_cannot_look": "A custom uploader cannot look up a stored upload",
+  "storage.http_provider.asks_the_server_to_upload": "Asks the server to delete this upload through the deletion URL it returned with the link. What the server removes, and how soon the link stops working, is up to the server.",
+  "storage.http_provider.credentials_destination_are_locked_missing": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter its secret values in Destinations and select Save to keychain or Use for this session.",
+  "storage.http_provider.deleting_upload_the_destinations_saved": "Deleting this upload requires the destination's saved credentials. Unlock saved credentials, or enter them in Destinations and select Save to keychain or Use for this session, then select Retry deletion.",
+  "storage.http_provider.the_custom_uploader_request_failed": "The custom uploader request failed",
+  "storage.http_provider.the_server_returned_a_deletion": "The server returned a deletion URL on another host than this destination's request URL. It would take a stored value of this destination there, so put.gd did not keep it and cannot delete this upload from the server. Delete it on the server itself.",
+  "storage.http_provider.the_server_returned_a_deletion_2": "The server returned a deletion URL that repeats a credential of this destination where put.gd cannot keep it by name, so it was not kept and put.gd cannot delete this upload from the server. Delete it on the server itself.",
+  "storage.http_provider.the_server_returned_a_deletion_3": "The server returned a deletion URL that put.gd can't use (disallowed plain HTTP, a local address, or a URL with a username). Delete this upload on the server itself.",
+  "storage.http_provider.upload_came_back_without_a": "This upload came back without a deletion URL, so put.gd cannot delete it from the server. Delete it on the server itself.",
+  "storage.http_provider.uploader_takes_only_images_so": "This uploader takes only images, so it can't serve encrypted links.",
+  "storage.http_provider.uploader_takes_only_images_so_2": "This uploader takes only images, so it can't show put.gd albums.",
+  "storage.http_template.a_placeholder_has_no_name": "A placeholder has no name.",
+  "storage.http_template.a_placeholder_is_missing_its": "A placeholder is missing its closing brace.",
+  "storage.http_template.a_placeholder_name_is_malformed": "A placeholder name is malformed.",
+  "storage.http_template.a_stored_value_destination_refers": "A stored value this destination refers to is missing.",
+  "storage.http_template.json_path_is_supported_use": "This JSON path is not supported. Use names, [index] and ['name'] steps, such as files[0].url.",
+  "storage.http_template.name_needs_a_parameter": "{%{name}} needs a parameter.",
+  "storage.http_template.name_takes_no_parameter": "{%{name}} takes no parameter.",
+  "storage.http_template.placeholders_are_nested_too_deeply": "Placeholders are nested too deeply.",
+  "storage.http_template.secret_must_stand_on_its": "{secret:…} must stand on its own here and can't be nested inside another placeholder.",
+  "storage.http_template.the_placeholder_left_is_supported": "The placeholder {%{left}} is not supported.",
+  "storage.http_template.the_placeholder_name_interactive_input": "The placeholder {%{name}} requires interactive input while uploading, which put.gd doesn't support.",
+  "storage.http_template.the_placeholder_name_reads_the": "The placeholder {%{name}} reads the reply and cannot be used in the request.",
+  "storage.http_template.the_regular_expression_is_valid": "The regular expression is not valid.",
+  "storage.http_template.the_value_is_too": "The value is too long.",
+  "storage.http_template.xpath_is_supported_use_steps": "This XPath is not supported. Use steps such as /files/file[1]/url, //url or /file/@href.",
   "storage.imgur.imgur_didnt_a_key_upload": "Imgur didn't return a delete key for this upload, so put.gd can't delete it.",
   "storage.imgur_common.choose_a_browser_imgur_uploads": "Choose a browser for Imgur uploads.",
   "storage.imgur_common.choose_anonymous_in_the_imgur": "Choose Anonymous or Signed in for the Imgur account.",
@@ -1845,6 +1915,641 @@
    "occurrence": 3,
    "count": 3,
    "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "%1 is too long or has control characters.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.sxcu_name_is_too_has",
+   "qt": {
+    "sxcu_name": "%1"
+   }
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "%1 uses an unsupported response placeholder or has invalid placeholder syntax.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.sxcu_name_uses_an_unsupported",
+   "qt": {
+    "sxcu_name": "%1"
+   }
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "<withheld: the server's text repeats a stored value>",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.http_common.withheld_the_servers_text_repeats",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "<withheld: the server's text repeats a stored value>",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.http_common.withheld_the_servers_text_repeats",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "A value uses a ShareX name pattern such as %y or %ra. put.gd will send it literally as written.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.sxcu_name_patterns",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "Added https:// to the request URL because it had no scheme.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.sxcu_added_https",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "Can't import this file because its %1 value isn't supported.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.cant_import_file_because_its",
+   "qt": {
+    "where": "%1"
+   }
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "Converted older $…$ placeholders to the newer syntax.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.sxcu_converted",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "Imported uploader",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http.imported_uploader",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "Plain HTTP sends files and credentials unencrypted. Turn on Allow plain HTTP for this destination to use it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.plain_http_note",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "Plain HTTP sends files and credentials unencrypted. Use https://, or turn on Allow plain HTTP for this destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.plain_http_sends_files_credentials",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "The file doesn't specify a destination type, so it was imported for images, text, and files.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.sxcu_no_type",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "The file pairs a GET request with a body, so put.gd will send the GET without one.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.sxcu_get_body",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "The file's Arguments are not sent with this request body.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.sxcu_arguments_unsent",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "The file's Name repeated a credential, so this destination was named Imported uploader instead.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.sxcu_name_replaced",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "The file's addresses hold more key-like values than a destination can store.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.the_files_addresses_hold_more",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "The file's header, parameter and argument values are too large to store.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.the_files_header_parameter_argument",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "The file's request body text is too long.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.http_common.the_files_request_body_text",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "The file's request body text is too long.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.http_common.the_files_request_body_text",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "This file also defines a URL shortener or sharing service. put.gd imported only its uploader settings.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.sxcu_also_shortener",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "This file cannot be used.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.file_cannot_be_used",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "This file has no RequestURL, the address uploads are sent to.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.file_has_no_requesturl_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "This file is too large to be a ShareX custom uploader (.sxcu).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.file_is_too_large_to",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "This file names an unknown destination type.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.http_common.file_names_an_unknown_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "This file names an unknown destination type.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.http_common.file_names_an_unknown_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "This file names an unknown request body type.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.file_names_an_unknown_request",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "This isn't a valid ShareX custom uploader (.sxcu). The file must contain a single JSON object.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.isnt_a_valid_sharex_custom",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "This uploader's RequestMethod is not one put.gd supports. Use GET, POST, PUT or PATCH.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.uploaders_requestmethod_is_one_put",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "it ended after %1 KB of %2 KB",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.it_ended_after_received_kb",
+   "qt": {
+    "received": "%1",
+    "declared": "%2"
+   }
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "it includes a username, which can disguise the real host",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_common.it_includes_a_username_which",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpCommon.cpp",
+   "text": "it points at this computer",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http.it_points_at_computer",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpImport.cpp",
+   "text": "A destination with this ID already exists",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_import.a_destination_with_id_already",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpImport.cpp",
+   "text": "Another uploader is still being imported. Try again when it has finished.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_import.another_uploader_is_still_being",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpImport.cpp",
+   "text": "Couldn't read the .sxcu file, or it's too large to be a ShareX custom uploader.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_import.couldnt_read_the_sxcu_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpImport.cpp",
+   "text": "Custom uploader",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http.custom_uploader",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpImport.cpp",
+   "text": "Give an absolute path, the expected revision, and optionally label, profileId, credentialMode and allowInsecureHttp",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_import.give_an_absolute_path_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpImport.cpp",
+   "text": "Imported uploader",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http.imported_uploader",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpImport.cpp",
+   "text": "Settings changed elsewhere. Reload settings and try importing again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_import.settings_changed_elsewhere_reload_settings",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpImport.cpp",
+   "text": "The destination's ID or name would have repeated a credential, so a replacement ID or name was used.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_import.id_replaced",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpImport.cpp",
+   "text": "The system keychain didn't answer in time, so nothing was imported. Unlock the keychain and try again, or import with credentials for this session only.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_import.the_system_keychain_didnt_answer_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpImport.cpp",
+   "text": "The system keychain didn't answer in time.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_import.the_system_keychain_didnt_answer",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpImport.cpp",
+   "text": "This destination does not store named values",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.destination_does_store_named_values",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpImport.cpp",
+   "text": "This destination sends files and credentials over plain HTTP, as allowed for it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_import.plain_http_allowed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpImport.cpp",
+   "text": "Unknown import field",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_import.unknown_import_field",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpImport.cpp",
+   "text": "You already have 32 destinations (the maximum). Remove one before importing another.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_import.you_already_have_32_destinations",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpImport.cpp",
+   "text": "put.gd is closing, so the import stopped.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_import.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpProvider.cpp",
+   "text": "A custom uploader cannot check whether an upload was stored",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_provider.a_custom_uploader_cannot_check",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpProvider.cpp",
+   "text": "A custom uploader cannot look up a stored upload",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_provider.a_custom_uploader_cannot_look",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpProvider.cpp",
+   "text": "Asks the server to delete this upload through the deletion URL it returned with the link. What the server removes, and how soon the link stops working, is up to the server.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_provider.asks_the_server_to_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpProvider.cpp",
+   "text": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter its secret values in Destinations and select Save to keychain or Use for this session.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_provider.credentials_destination_are_locked_missing",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpProvider.cpp",
+   "text": "Deleting this upload requires the destination's saved credentials. Unlock saved credentials, or enter them in Destinations and select Save to keychain or Use for this session, then select Retry deletion.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_provider.deleting_upload_the_destinations_saved",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpProvider.cpp",
+   "text": "The custom uploader request failed",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.http_provider.the_custom_uploader_request_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpProvider.cpp",
+   "text": "The custom uploader request failed",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.http_provider.the_custom_uploader_request_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpProvider.cpp",
+   "text": "The server returned a deletion URL on another host than this destination's request URL. It would take a stored value of this destination there, so put.gd did not keep it and cannot delete this upload from the server. Delete it on the server itself.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_provider.the_server_returned_a_deletion",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpProvider.cpp",
+   "text": "The server returned a deletion URL that put.gd can't use (disallowed plain HTTP, a local address, or a URL with a username). Delete this upload on the server itself.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_provider.the_server_returned_a_deletion_3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpProvider.cpp",
+   "text": "The server returned a deletion URL that repeats a credential of this destination where put.gd cannot keep it by name, so it was not kept and put.gd cannot delete this upload from the server. Delete it on the server itself.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_provider.the_server_returned_a_deletion_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpProvider.cpp",
+   "text": "This destination has no Request URL yet. Enter one in Destinations, or import a .sxcu file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http.destination_has_no_request_url",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpProvider.cpp",
+   "text": "This upload came back without a deletion URL, so put.gd cannot delete it from the server. Delete it on the server itself.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_provider.upload_came_back_without_a",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpProvider.cpp",
+   "text": "This uploader takes only images, so it can't serve encrypted links.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_provider.uploader_takes_only_images_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpProvider.cpp",
+   "text": "This uploader takes only images, so it can't show put.gd albums.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_provider.uploader_takes_only_images_so_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpProvider.cpp",
+   "text": "put.gd is closing, so the request didn't start.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpTemplate.cpp",
+   "text": "A placeholder has no name.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_template.a_placeholder_has_no_name",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpTemplate.cpp",
+   "text": "A placeholder is missing its closing brace.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.http_template.a_placeholder_is_missing_its",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpTemplate.cpp",
+   "text": "A placeholder is missing its closing brace.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.http_template.a_placeholder_is_missing_its",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpTemplate.cpp",
+   "text": "A placeholder name is malformed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_template.a_placeholder_name_is_malformed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpTemplate.cpp",
+   "text": "A stored value this destination refers to is missing.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_template.a_stored_value_destination_refers",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpTemplate.cpp",
+   "text": "Placeholders are nested too deeply.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_template.placeholders_are_nested_too_deeply",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpTemplate.cpp",
+   "text": "The placeholder {%1} is not supported.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_template.the_placeholder_left_is_supported",
+   "qt": {
+    "left": "%1"
+   }
+  },
+  {
+   "file": "src/storage/http/HttpTemplate.cpp",
+   "text": "The placeholder {%1} reads the reply and cannot be used in the request.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_template.the_placeholder_name_reads_the",
+   "qt": {
+    "name": "%1"
+   }
+  },
+  {
+   "file": "src/storage/http/HttpTemplate.cpp",
+   "text": "The placeholder {%1} requires interactive input while uploading, which put.gd doesn't support.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_template.the_placeholder_name_interactive_input",
+   "qt": {
+    "name": "%1"
+   }
+  },
+  {
+   "file": "src/storage/http/HttpTemplate.cpp",
+   "text": "The regular expression is not valid.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_template.the_regular_expression_is_valid",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpTemplate.cpp",
+   "text": "The value is too long.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_template.the_value_is_too",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpTemplate.cpp",
+   "text": "This JSON path is not supported. Use names, [index] and ['name'] steps, such as files[0].url.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_template.json_path_is_supported_use",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpTemplate.cpp",
+   "text": "This XPath is not supported. Use steps such as /files/file[1]/url, //url or /file/@href.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_template.xpath_is_supported_use_steps",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpTemplate.cpp",
+   "text": "{%1} needs a parameter.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_template.name_needs_a_parameter",
+   "qt": {
+    "name": "%1"
+   }
+  },
+  {
+   "file": "src/storage/http/HttpTemplate.cpp",
+   "text": "{%1} takes no parameter.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_template.name_takes_no_parameter",
+   "qt": {
+    "name": "%1"
+   }
+  },
+  {
+   "file": "src/storage/http/HttpTemplate.cpp",
+   "text": "{secret:…} must stand on its own here and can't be nested inside another placeholder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_template.secret_must_stand_on_its",
    "qt": {}
   },
   {

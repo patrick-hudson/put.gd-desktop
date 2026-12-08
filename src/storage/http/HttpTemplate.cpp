@@ -17,26 +17,26 @@ constexpr qsizetype maximumParsedBytes = 4 * 1024 * 1024;
 
 bool parseSequence(const QString& t, qsizetype& i, bool parameter, int depth, Template& out, QString* problem);
 bool parseCall(const QString& t, qsizetype& i, int depth, TemplateNode& node, QString* problem) {
-    if (depth > maximumDepth) { if (problem) *problem = "Placeholders are nested too deeply."; return false; }
+    if (depth > maximumDepth) { if (problem) *problem = putgd::strings::storage::http_template::placeholders_are_nested_too_deeply(); return false; }
     node.call = true;
     QString name;
     for (; i < t.size(); ++i) {
         const auto c = t[i];
         if (c == '\\' && i + 1 < t.size()) { name.append(t[++i]); continue; }
         if (c == ':' || c == '}') break;
-        if (c == '{' || c == '|') { if (problem) *problem = "A placeholder name is malformed."; return false; }
+        if (c == '{' || c == '|') { if (problem) *problem = putgd::strings::storage::http_template::a_placeholder_name_is_malformed(); return false; }
         name.append(c);
     }
-    if (i >= t.size()) { if (problem) *problem = "A placeholder is missing its closing brace."; return false; }
+    if (i >= t.size()) { if (problem) *problem = putgd::strings::storage::http_template::a_placeholder_is_missing_its(); return false; }
     node.text = name.trimmed().toLower();
-    if (node.text.isEmpty()) { if (problem) *problem = "A placeholder has no name."; return false; }
+    if (node.text.isEmpty()) { if (problem) *problem = putgd::strings::storage::http_template::a_placeholder_has_no_name(); return false; }
     if (t[i] == '}') { ++i; return true; }
     while (true) {
         ++i; // past ':' or '|'
         Template parameter;
         if (!parseSequence(t, i, true, depth + 1, parameter, problem)) return false;
         node.parameters.append(parameter);
-        if (i >= t.size()) { if (problem) *problem = "A placeholder is missing its closing brace."; return false; }
+        if (i >= t.size()) { if (problem) *problem = putgd::strings::storage::http_template::a_placeholder_is_missing_its(); return false; }
         if (t[i] == '}') { ++i; return true; }
     }
 }
@@ -310,7 +310,7 @@ struct Renderer {
         if (symbolic()) return top ? "{secret:" + escaped(key) + "}" : QString();
         const auto* values = request ? request->secrets : response->secrets;
         if (!values) return {};
-        if (!values->contains(key) && problem && problem->isEmpty()) *problem = "A stored value this destination refers to is missing.";
+        if (!values->contains(key) && problem && problem->isEmpty()) *problem = putgd::strings::storage::http_template::a_stored_value_destination_refers();
         return values->value(key);
     }
     QString call(const TemplateNode& node) const {
@@ -386,39 +386,39 @@ QString checkNodes(const Template& nodes, TemplateUse use, bool nested = false) 
     for (const auto& node : nodes) {
         if (!node.call) continue;
         const auto& name = node.text;
-        if (interactive.contains(name)) return QString("The placeholder {%1} requires interactive input while uploading, which put.gd doesn't support.").arg(name);
+        if (interactive.contains(name)) return putgd::strings::storage::http_template::the_placeholder_name_interactive_input(name);
         if (!(use == TemplateUse::Request ? requestFunctions : responseFunctions).contains(name)) {
             if (use == TemplateUse::Request && responseFunctions.contains(name))
-                return QString("The placeholder {%1} reads the reply and cannot be used in the request.").arg(name);
+                return putgd::strings::storage::http_template::the_placeholder_name_reads_the(name);
             if (use == TemplateUse::Response && name == "input") return putgd::strings::storage::http_template::input_in_response(QStringLiteral("{input}"));
-            return QString("The placeholder {%1} is not supported.").arg(name.left(32));
+            return putgd::strings::storage::http_template::the_placeholder_left_is_supported(name.left(32));
         }
         const int count = int(node.parameters.size());
         if (name == "random" && count < 2) return putgd::strings::storage::http_template::random_choices(QStringLiteral("{random}"));
-        if (QStringList{"base64", "json", "xml", "regex", "header", "secret"}.contains(name) && count < 1) return QString("{%1} needs a parameter.").arg(name);
+        if (QStringList{"base64", "json", "xml", "regex", "header", "secret"}.contains(name) && count < 1) return putgd::strings::storage::http_template::name_needs_a_parameter(name);
         if (name == "secret") {
             bool plain = true;
             const auto key = literalOf(node.parameters[0], plain);
             if (!plain || count != 1 || key.trimmed().isEmpty()) return putgd::strings::storage::http_template::secret_name(QStringLiteral("{secret}"), QStringLiteral("{secret:arguments/token}"));
             // A value read from the reply is recorded with its stored values still named, not
             // filled in; a name inside another placeholder would have nothing to stand for.
-            if (nested && use == TemplateUse::Response) return QStringLiteral("{secret:…} must stand on its own here and can't be nested inside another placeholder.");
+            if (nested && use == TemplateUse::Response) return putgd::strings::storage::http_template::secret_must_stand_on_its();
             continue;
         }
         if (const int most = maximumParameters(name); count > most)
-            return most == 0 ? QString("{%1} takes no parameter.").arg(name) : putgd::strings::storage::http_template::too_many_parameters(name, most);
+            return most == 0 ? putgd::strings::storage::http_template::name_takes_no_parameter(name) : putgd::strings::storage::http_template::too_many_parameters(name, most);
         if (name == "json" || name == "xml") {
             bool plain = true;
             const auto path = literalOf(node.parameters.last(), plain);
             if (plain && name == "json" && !jsonPathSupported(path))
-                return QStringLiteral("This JSON path is not supported. Use names, [index] and ['name'] steps, such as files[0].url.");
+                return putgd::strings::storage::http_template::json_path_is_supported_use();
             if (plain && name == "xml" && !xpathSupported(path))
-                return QStringLiteral("This XPath is not supported. Use steps such as /files/file[1]/url, //url or /file/@href.");
+                return putgd::strings::storage::http_template::xpath_is_supported_use_steps();
         }
         if (name == "regex") {
             bool plain = true;
             const auto pattern = literalOf(node.parameters[count > 2 ? 1 : 0], plain);
-            if (plain && !QRegularExpression(pattern).isValid()) return QStringLiteral("The regular expression is not valid.");
+            if (plain && !QRegularExpression(pattern).isValid()) return putgd::strings::storage::http_template::the_regular_expression_is_valid();
         }
         for (const auto& parameter : node.parameters)
             if (const auto problem = checkNodes(parameter, use, true); !problem.isEmpty()) return problem;
@@ -440,7 +440,7 @@ Template parseTemplate(const QString& text, QString* problem) {
     return out;
 }
 QString templateProblem(const QString& text, TemplateUse use) {
-    if (text.size() > 65536) return QStringLiteral("The value is too long.");
+    if (text.size() > 65536) return putgd::strings::storage::http_template::the_value_is_too();
     QString problem;
     const auto nodes = parseTemplate(text, &problem);
     if (!problem.isEmpty()) return problem;
