@@ -745,6 +745,13 @@ reachable.
   refusal; then the later admission checks, such as the files' existence and size, the queue
   limit and an output being chosen. A destination whose own setting encrypts still fails per
   item, so **Retry upload** works once the check passes.
+  A capture request with `encrypt: true` (`action.invoke`, which the **Capture region (encrypted)**
+  hotkey sends) whose destination can never encrypt (its `encryptUnavailable` isn't empty) is
+  refused at the same point with `encrypt_unavailable` (#2464): the destination's reason, then
+  "Or upload it without encryption.", with `details.profileId`. It is a destination rule
+  (`ruleRefusal`), so the notice is "Upload didn't start" at normal urgency, and nothing is
+  captured or added to History. `upload.files` already refused that case before anything is
+  copied (#2136).
 - **Tray.** **Capture region (encrypted)** stays where it is. It shows when the region's
   destination can encrypt, and also when that destination encrypts by default but its check
   no longer passes. Selecting it then opens Destinations at that destination's **Encrypted links**
