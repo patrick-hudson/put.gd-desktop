@@ -232,8 +232,8 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     went: what the cell's place showed in the frame before was one colour across the
     cell, and every pixel of it has changed (a header's band or a rule one pixel high
     that scrolled away, with the page's plain ground from a step below in its place).
-    Brightness alone is no arrival, and neither is a plain patch that was partly there
-    before; they add only to the count of changes. A browser's status line fading in
+    Brightness alone is no arrival, and without an edge that came along a plain patch
+    that was partly there before is none either; they add only to the count of changes. A browser's status line fading in
     over a pane's foot is for a frame about as bright as what was a step away; and where
     its text changes, the plain patch left looks like the plain patch under it, but it
     showed between the letters before. One arrival makes the column the page's for
@@ -259,11 +259,8 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     pixel column with no such colour takes the pane's commonest, and a pane with none in
     any pixel column (a picture down its whole height) is left as the other rules drew
     it.
-  - **Where the seam goes.** Panes with no more than two columns between them are one
-    pane to the eye, cut by a column the page moves in (the end of a box that floats
-    over a list, a border the page's edge shares). They get one seam between them: in
-    what follows a row is plain for them when it is plain in each, and the highest of
-    their feet is the foot of all. The pane stretches at the end of its longest run of plain
+  - **Where the seam goes.** Every pane first gets a seam by its own plain rows. The
+    pane stretches at the end of its longest run of plain
     rows (the lowest of equally long ones), when that run is at least 48 rows and at
     least a twelfth of the frame's height. A row is plain only where half the pane's
     width or more was not under the excluded rectangle in the topmost or the bottommost
@@ -280,9 +277,17 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     stretch in at least three pixel rows of the block (a box, a picture, a widget on
     another colour, also one a few rows high that lies across two blocks, and the end of
     a box with its shadow beside it). Pixels under the excluded rectangle do not count.
-    The seam is at the first such row (the highest, of several surfaces in the block)
-    when that row is below the top of the rows the page moves through; otherwise it
-    stays where the plain rows put it.
+    The pane's foot is the first such row (the highest, of several surfaces in the
+    block). The seam is at the foot when the foot is below the top of the rows the page
+    moves through; otherwise it stays where the plain rows put it. A pinned part can lie
+    across two panes, cut by a column the page moves in (a box that floats over a list,
+    with what stands beside its end). Two panes take a foot together when no more than
+    two columns lie between them and, in some 8-row block, the rules for pinned parts
+    draw at the image's end in the last column of the one, the first column of the other
+    and every column between: the highest of their feet that are below the top of the
+    page's rows is then the foot of both, and the move up described next goes by the
+    rows that are not plain in either. Panes that merely stand close keep their own
+    seams.
     From there it moves up over the rows right above that are known not to be plain in
     the bottommost frame alone (the frame the part is drawn from), and stops right under
     the nearest row that is plain in that frame, when that is within the larger of 16
@@ -698,10 +703,16 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
   colour, alone, low in the pane); it is then drawn at the end, away from its list. A
   coloured part fewer than three rows high in each block it lies in, or with no stretch
   8 pixels wide free of the pane's plain row, is not taken as a foot. A
-  pane cut by three or more columns that do change (more than a twentieth of their
-  cells) is two panes to the pass, each with its own seam; with one or two such columns
-  between them the two halves share a seam, but the columns between stay as the other
-  rules drew them.
+  pane cut by a column that does change (more than a twentieth of its cells) is two
+  panes to the pass, each with its own seam, unless a pinned part lies across both; the
+  pixels between them that do not belong to either half's edge (see "The pane's edge"
+  above) stay as the other rules drew them. A flat thing that comes to lie over a flat
+  part of a pane in another colour, and has exactly the colour the pane shows a step
+  away (a white bubble over a grey bar in a white pane), counts as an arrival: its
+  columns are then left to the other rules for the rest of the capture. With put.gd's
+  bar inside the region, a mark that appears in a pane in the last frame, in a cell
+  whose source the bar covered, makes the pass leave that pane as the other rules drew
+  it.
 - **Pinned parts that do not line up with the tracker's 8-row blocks** can leave a row or
   two behind. A toolbar whose edge falls two rows into a block of the page keeps that
   block from being held back; a page row seen only there (after a flick past it) is
