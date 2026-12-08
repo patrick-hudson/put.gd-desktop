@@ -239,6 +239,10 @@ public:
  // A rule refusal of a file manager's request (it names its installation): the resident says it (ruleRefused), and
  // the menu entry's client posts nothing of its own (build note 3).
  void announceRefusal(const QString& installation,const Error&);
+ // #2430: a file selection refused before anything was sent leaves a "Didn't start" row in History, as a refused
+ // clipboard request does. `count` is how many paths it named. Recorded quietly: the refusal's notice is said elsewhere.
+ // `recorded` gets the row's operation id once it is saved (empty when it couldn't be), which the refusal names.
+ void recordRefusal(const Settings&,const QString& revision,const FileUploads::Route&,const Destination&,const Error&,int count,std::function<void(const QString&)> recorded);
  // What the recording review and the editor say before Upload: {profileId, label, fileRules,
  // alternatives: [{profileId, label, fileRules, summary, sharingMode, links, encrypt}], otherUploads?}, the
  // operation's destination's file rules and the other saved destinations it could go to instead,

@@ -30,6 +30,9 @@ struct Selection {
  QStringList origins; // the requested path each source came from
  bool zipFolders=false;
  qint64 sourceBytes=0,diskBytes=0;
+ // #2428: files left out for their size alone while the rest upload, each {path, code, message, bytes,
+ // maximumObjectBytes}. A selection where every file is too large, or any whole-request rule fails, is refused instead.
+ QJsonArray skipped;
 };
 Selection select(const QStringList& paths,const Settings&,const QString& action,const FileRule& destination,const ArtifactStore::DiskBudget& disk);
 // As if diskAvailable were simply free, with nothing kept back; negative: unknown, not checked.
@@ -159,6 +162,13 @@ struct Refusals {
 // cause sentences, then R where Other uploads can fix it. details: profileId, otherUploads (id or null), refusedBy,
 // files [{name, code, refusedBy}], cause (the body without R), alternatives [{profileId, label}].
 Error refusal(const Settings&,const ProviderRegistry&,const Refusals&);
+// #2428: the sentence that names the files left out of a request for their size alone, said for the destination
+// `profileId` they were too large for: "big.mov is 3.1 GB and Files accepts files up to 2 GB, so it wasn't sent."
+// `skipped` holds {name or path, code, bytes, maximumObjectBytes, encrypted}; `total` counts every file the request named.
+QString leftOut(const Settings&,const QString& profileId,const QJsonArray& skipped,int total);
+// The request fields a left-out file puts on the first operation of its request (request.skipped, .selected, .leftOut),
+// and its History note. Nothing when `skipped` is empty.
+void markLeftOut(QJsonObject& request,QString& note,const Settings&,const QString& profileId,const QJsonArray& skipped,int total);
 // Something only some destinations can do, refused by one that takes only some types: "Imgur can't make encrypted
 // links." or "Imgur can't show albums." (no link, fixable), or "Neither Imgur nor Files can …" when its link can't
 // either. `linkCan`: whether the link can (then Error{}). code: encrypt_unavailable or page_unavailable.

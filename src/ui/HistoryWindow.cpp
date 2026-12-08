@@ -1293,7 +1293,7 @@ bar->addWidget(selectionNote_,1);
  connect(copy_,&QPushButton::clicked,this,[this]{const auto record=selectedRecord();if(record.isEmpty())return;if(record["uploadStatus"]=="local_only"){operationAction("operation.copy");return;}copyHistoryLink(record);});connect(open_,&QPushButton::clicked,this,[this]{if(currentDetail_.value("linkAvailable").toBool())openBrowser(link_->text());});connect(retry_,&QPushButton::clicked,this,[this]{const auto rows=table_->selectionModel()->selectedRows();if(rows.size()!=1)return;const auto row=model_->record(rows.first().row());if(HistoryModel::pageRecoveryAction(row)==HistoryModel::RowAction::EditAlbum)editPage(row.value("id").toString());else if(HistoryModel::pageRecoveryAction(row)==HistoryModel::RowAction::RetryUpload||HistoryModel::retryUpload(row))operationAction("operation.retry");else if(HistoryModel::finishShareLink(row))finishShareLink();else operationAction("operation.retryLocalSave");});connect(cancel_,&QPushButton::clicked,this,[this]{operationAction("operation.cancel");});connect(copyImage_,&QPushButton::clicked,this,[this]{exportLocal(true);});connect(saveAs_,&QPushButton::clicked,this,[this]{exportLocal(false);});
  connect(table_->selectionModel(),&QItemSelectionModel::selectionChanged,this,[this]{if(!restoringSelection_){selectedItemId_.clear();selectionChanged();}});connect(model_,&QAbstractItemModel::modelAboutToBeReset,this,[this]{if(!restoringSelection_)restoreSelection_=selectedIds();restoringSelection_=true;});
  auto* filtering=new QWidget(list_);auto* filteringBox=new QVBoxLayout(filtering);filteringBox->addStretch();auto* busy=new QProgressBar(filtering);busy->setObjectName("historyFilteringProgress");busy->setRange(0,0);busy->setTextVisible(false);busy->setFixedSize(Ui::scaled(120),6);filteringBox->addWidget(busy,0,Qt::AlignHCenter);auto* filteringText=new QLabel("Filtering history…",filtering);filteringText->setObjectName("historyFiltering");filteringText->setAccessibleName(filteringText->text());filteringText->setAlignment(Qt::AlignCenter);Ui::role(filteringText,"body");filteringBox->addWidget(filteringText);filteringBox->addStretch();list_->addWidget(filtering);
- connect(model_,&HistoryModel::activityChanged,this,&HistoryWindow::updateActivity);connect(model_,&HistoryModel::activityChanged,this,&HistoryWindow::activityChanged);connect(model_,&HistoryModel::countsChanged,this,[this]{updateCountNote();updateCategoryCounts();table_->viewport()->update();});
+ connect(model_,&HistoryModel::activityChanged,this,&HistoryWindow::updateActivity);connect(model_,&HistoryModel::activityChanged,this,&HistoryWindow::activityChanged);connect(model_,&HistoryModel::countsChanged,this,[this]{updateCountNote();updateCategoryCounts();updatePager();table_->viewport()->update();});
  connect(model_,&HistoryModel::busyChanged,this,[this,filtering](bool busy){if(busy&&!dragNotice_.isEmpty()&&!status_->isHidden()&&status_->text()==dragNotice_){Ui::feedback(status_,{});dragNotice_.clear();}table_->setEnabled(!busy);inspectorScroll_->setEnabled(!busy);table_->setAccessibleDescription(busy?"Filtering history. Press Enter for details or Menu for actions.":"Press Enter for details or Menu for actions.");setProperty("busy",busy);updateCountNote();updatePager();if(busy){++selectionRequest_;currentDetail_={};selectedDeletion_={};selectionBar_->hide();inspectorScroll_->hide();list_->show();detailsOpen_=false;list_->setCurrentWidget(filtering);if(statusNote()==StatusNote::Instruction)Ui::feedback(status_,{});}else{list_->setCurrentWidget(model_->rowCount()?table_->parentWidget():emptyState_);}emit viewStateChanged();});
  connect(model_,&HistoryModel::loaded,this,[this]{retryLoading_->hide();findChild<QWidget*>("historyLoadActions")->hide();for(int row=0;row<model_->rowCount();++row){const auto r=model_->record(row);bool selected=restoreSelection_.contains("operation:"+r["operationId"].toString());for(auto v:r["records"].toArray())selected|=restoreSelection_.contains(v.toObject()["id"].toString());if(selected){table_->selectionModel()->select(model_->index(row),QItemSelectionModel::Select|QItemSelectionModel::Rows);if(!table_->currentIndex().isValid())table_->selectionModel()->setCurrentIndex(model_->index(row),QItemSelectionModel::NoUpdate);}}restoreSelection_.clear();restoringSelection_=false;{const auto& q=model_->query();const bool filtered=!(q.search.isEmpty()&&q.category.isEmpty()&&q.mime.isEmpty()&&q.profileId.isEmpty()&&q.uploadStatus.isEmpty()&&q.localStatus.isEmpty()&&q.remoteStatus.isEmpty()&&q.from.isEmpty()&&q.to.isEmpty());const bool onlyCategory=filtered&&(!q.category.isEmpty()||categories_->currentRow()==5)&&q.search.isEmpty()&&activeFilters().isEmpty();const auto category=categories_->currentItem()?categories_->currentItem()->text():QString{};
    empty_->setText(onlyCategory?"Nothing in "+category:filtered?QString("No matching items"):QString("No items yet"));const bool searched=!q.search.isEmpty(),restricted=!activeFilters().isEmpty();const QString where=q.category.isEmpty()?QString{}:" in "+category;
@@ -1441,25 +1441,29 @@ void HistoryWindow::updateFooterLayout(){
 // blank while the query loads; never 0 for a total that is not known.
 QString HistoryWindow::countNote()const{
  if(model_->busy())return {};const auto& q=model_->query();const auto total=model_->total();
- const bool narrowed=!q.search.isEmpty()||!activeFilters().isEmpty();const auto items=[](qint64 count){return QString("%1 %2").arg(QLocale().toString(count),count==1?"item":"items");};
- if(!narrowed)return items(total);
+ // Include cancelled only shows rows; it narrows nothing the count counts (S13).
+ const bool narrowed=!q.search.isEmpty()||activeFilters().size()>(showCancelled_&&showCancelled_->isChecked()?1:0);const auto items=[](qint64 count){return QString("%1 %2").arg(QLocale().toString(count),count==1?"item":"items");};
+ if(!narrowed)return items(total+model_->noFileRows());
  const int row=categories_->currentRow();const QString key=row==5?QString("failed"):row==1?QString("images"):row==2?QString("videos"):row==3?QString("text+other"):QString("all");
  const auto totals=model_->categoryTotals();if(!totals.contains(key))return QString("%1 matching %2").arg(QLocale().toString(total),total==1?"item":"items");
  return QString("%1 of %2").arg(QLocale().toString(total),items(totals[key].toInteger()));
 }
 void HistoryWindow::updateCountNote(){const auto note=countNote();count_->setText(note);count_->setToolTip(note);count_->parentWidget()->setToolTip(note);count_->setAccessibleName(note.isEmpty()?QString("Counting items"):note);}
 int HistoryWindow::pageCount()const{const int limit=qMax(1,model_->query().limit);return pagerTotal_>0?int((pagerTotal_+limit-1)/limit):0;}
-// Page position from the query's offset and the files it returned, not from rows.
+// Page position from the query's offset and the files it returned, not from rows. Rows that stored no file sit on
+// the first page above its files, so the item numbers and the total count them, as All items does; pages stay by files.
 QJsonObject HistoryWindow::pageState()const{
- const auto& q=model_->query();const int limit=qMax(1,q.limit),files=model_->filesReturned();
- return {{"page",q.offset/limit+1},{"pageCount",pageCount()},{"firstItem",files?q.offset+1:0},{"lastItem",q.offset+files},{"total",double(model_->busy()?pagerTotal_:model_->total())},{"limit",limit},{"offset",q.offset},{"loading",model_->busy()}};
+ const auto& q=model_->query();const int limit=qMax(1,q.limit),files=model_->filesReturned();const qint64 extra=model_->noFileRows();
+ const qint64 first=q.offset>0?q.offset+extra+1:(files+extra?1:0),last=q.offset+extra+files;
+ return {{"page",q.offset/limit+1},{"pageCount",pageCount()},{"firstItem",double(first)},{"lastItem",double(last)},{"total",double((model_->busy()?pagerTotal_:model_->total())+extra)},{"limit",limit},{"offset",q.offset},{"loading",model_->busy()}};
 }
 void HistoryWindow::updatePager(){
  if(!footerRow_)return;if(!model_->busy())pagerTotal_=int(qMin<qint64>(model_->total(),INT_MAX));
- auto* previous=findChild<QPushButton*>("historyPrevious");auto* next=findChild<QPushButton*>("historyNext");const auto& q=model_->query();const int pages=pageCount(),page=q.offset/qMax(1,q.limit)+1,files=model_->filesReturned();
+ auto* previous=findChild<QPushButton*>("historyPrevious");auto* next=findChild<QPushButton*>("historyNext");const auto& q=model_->query();const int pages=pageCount(),page=q.offset/qMax(1,q.limit)+1;
  const bool loading=model_->busy();previous->setEnabled(!loading&&q.offset>0);next->setEnabled(!loading&&page<pages);
  // #2179: "Page N of M" read like a put.gd page; the pager says which items show.
- const auto plain=loading||!files?QString{}:QString("Items %1–%2 of %3").arg(QLocale().toString(q.offset+1),QLocale().toString(q.offset+files),QLocale().toString(model_->total()));
+ const auto position=pageState();
+ const auto plain=loading||position["lastItem"].toInteger()<position["firstItem"].toInteger()||!position["firstItem"].toInteger()?QString{}:QString("Items %1–%2 of %3").arg(QLocale().toString(position["firstItem"].toInteger()),QLocale().toString(position["lastItem"].toInteger()),QLocale().toString(position["total"].toInteger()));
  pagePosition_->setText(plain.toHtmlEscaped());
  pagePosition_->setAccessibleName(plain);pagePosition_->setToolTip(plain);footerRow_->setVisible(pages>1);
 }
@@ -1473,7 +1477,7 @@ void HistoryWindow::goToPage(int page){
 void HistoryWindow::updateCategoryCounts(){
  const auto totals=model_->categoryTotals();
  for(int row=0;row<categories_->count();++row){auto* item=categories_->item(row);if(item->flags()==Qt::NoItemFlags)continue;const auto category=row==5?QString("failed"):item->data(Qt::UserRole).toString().isEmpty()?QString("all"):item->data(Qt::UserRole).toString();
-  const auto value=totals.value(category);const qint64 count=value.isDouble()?value.toInteger():-1;const bool failed=row==5;
+  const auto value=totals.value(category);const qint64 count=value.isDouble()?value.toInteger()+(category=="all"?model_->allNoFileRows():0):-1;const bool failed=row==5;
   item->setData(Ui::NavigationDelegate::TrailingRole,count<0||(failed&&count==0)?QString{}:QLocale().toString(count));item->setData(Ui::NavigationDelegate::TrailingDangerRole,failed);
   item->setData(Qt::AccessibleDescriptionRole,count<0?QString{}:QString("%1 %2").arg(QLocale().toString(count),count==1?"item":"items"));}
 }

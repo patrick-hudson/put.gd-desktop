@@ -429,7 +429,7 @@ QVariant HistoryModel::data(const QModelIndex& i,int role)const{
  if(role==Qt::ToolTipRole){const auto scope=retryScope(r);return Ui::tooltipText(r["name"].toString()+"\n"+encrypted+statusText(r)+(scope.isEmpty()?QString():"\n"+scope));}
  if(role==DayRole){if(!daySections())return QString{};const auto current=section(i.row());return i.row()==0||current!=section(i.row()-1)?current:QString{};}
  if(role==SectionRole)return daySections()?section(i.row()):QString{};
- if(role==DayCountRole){if(!daySections()||facts_.at(i.row()).active)return QString{};const auto date=createdAt_.at(i.row()).date();return dayCounts_.contains(date)?itemCount(dayCounts_.value(date)):QString{};}
+ if(role==DayCountRole){if(!daySections()||facts_.at(i.row()).active)return QString{};const auto date=createdAt_.at(i.row()).date();return dayCounts_.contains(date)?itemCount(dayCounts_.value(date)+noFileRows(date)):QString{};}
  if(role==CreatedTipRole)return longTimestamp(createdAt_.at(i.row()));
  if(role==ActiveRole)return facts_.at(i.row()).active;
  if(role==FailedRole)return facts_.at(i.row()).failed;
@@ -489,7 +489,12 @@ void HistoryModel::rebuild(){
  // An untitled album recorded before albums were called that ("Page · 3 items") shows as "Album · 3 items".
  for(const auto& v:std::as_const(records_)){auto r=v.toObject();r["name"]=shownName(r);auto row=r;row["records"]=QJsonArray{r};const auto operation=r["operationId"].toString();if(!operation.isEmpty())byOperation[operation].append(groups.size());groups.append(row);}
  const bool specific=!query_.category.isEmpty()||!query_.mime.isEmpty()||!query_.profileId.isEmpty()||!query_.localStatus.isEmpty()||!query_.remoteStatus.isEmpty()||!query_.from.isEmpty()||!query_.to.isEmpty();
+ // The ended no-file rows All items shows, whatever this page or filter shows of them.
+ const auto noFileBefore=std::make_pair(noFileRows_,noFileByDate_);
+ noFileRows_=0;noFileByDate_.clear();noFileCounted_=!specific&&query_.uploadStatus.isEmpty()&&query_.search.isEmpty();
  for(const auto& v:operations_){const auto op=v.toObject();const auto id=op["id"].toString();
+  if(!byOperation.contains(id)&&!Operation::activeState(op["state"].toString())&&op["items"].toArray().isEmpty()&&(op["state"]=="failed"||(op["state"]=="cancelled"&&showCancelled_))){
+   ++noFileRows_;++noFileByDate_[created(QJsonObject{{"created",op["created"]}}).date()];}
   if(byOperation.contains(id)){
    // A file of a batch also carries its own item, which its row shows while the batch runs.
    const auto items=op["items"].toArray();
@@ -503,12 +508,16 @@ void HistoryModel::rebuild(){
   if(!Operation::activeState(op["state"].toString())&&!QStringList{"failed","cancelled"}.contains(op["state"].toString()))continue;
   auto name=friendlyAction(op["action"].toString())+(op["action"]=="files"?" upload":" capture");
   // A refused clipboard request names what was copied: "Copied text", "Copied file" or "Copied files".
-  if(putgd::refusedByRule(op)){const auto copied=op["error"].toObject()["details"].toObject()["copied"].toObject();const auto kind=copied["kind"].toString();
-   if(kind=="files")name=copied["count"].toInt()==1?QStringLiteral("Copied file"):QStringLiteral("Copied files");else if(!kind.isEmpty())name=QStringLiteral("Copied text");}
+  // A refused file selection (#2430): "Selected file" or "Selected files".
+  if(putgd::refusedByRule(op)){const auto details=op["error"].toObject().value("details").toObject();const auto copied=details["copied"].toObject();const auto kind=copied["kind"].toString();
+   if(kind=="files")name=copied["count"].toInt()==1?QStringLiteral("Copied file"):QStringLiteral("Copied files");else if(kind=="image")name=QStringLiteral("Copied image");else if(!kind.isEmpty())name=QStringLiteral("Copied text");
+   else if(details.contains("selected"))name=details["selected"].toObject().value("count").toInt()==1?QStringLiteral("Selected file"):QStringLiteral("Selected files");}
   QJsonObject group{{"id","operation:"+id},{"operationId",id},{"created",op["created"]},{"operation",op},{"name",name},{"records",QJsonArray{}}};
   if(!query_.search.isEmpty()&&!group["name"].toString().contains(query_.search,Qt::CaseInsensitive))continue;
   groups.append(group);
  }
+ // The counts that add these rows follow them: a refusal arriving, or Include cancelled, changes no stored file (S14).
+ if(noFileBefore!=std::make_pair(noFileRows_,noFileByDate_))QMetaObject::invokeMethod(this,[g=QPointer<HistoryModel>(this)]{if(g)emit g->countsChanged();},Qt::QueuedConnection);
  std::stable_sort(groups.begin(),groups.end(),[](const auto& a,const auto& b){if(rowActive(a)!=rowActive(b))return rowActive(a);return a["created"].toString()>b["created"].toString();});
  QList<QJsonObject> rows;QList<QDateTime> createdAt;QList<RowFacts> facts;
  for(auto group:std::as_const(groups)){const auto op=shownOperation(group);const bool cancelled=op["state"]=="cancelled"||op["cancelled"].toBool()||group["uploadStatus"]=="cancelled";if(cancelled&&!showCancelled_)continue;rows.append(group);createdAt.append(created(group));facts.append(rowFacts(group));}
@@ -542,9 +551,11 @@ void HistoryModel::requestCounts(){
  // another category, expiry): an operation changing state is part of the key,
  // and a count older than half a minute is asked for again on the next refresh.
  for(const auto& value:std::as_const(operations_)){const auto operation=value.toObject();key<<operation["id"].toString()+'/'+operation["state"].toString();}
- const auto joined=key.join(QChar(0x1f));if(joined==countsKey_&&countsAge_.isValid()&&countsAge_.elapsed()<30000)return;countsKey_=joined;countsAge_.start();
  QList<QDate> dates;QDateTime first;
  for(int row=0;row<rows_.size();++row){if(facts_.at(row).active)continue;const auto date=createdAt_.at(row).date();if(!first.isValid())first=createdAt_.at(row);if(date.isValid()&&!dates.contains(date))dates.append(date);}
+ // The days shown are asked for: a row that stored no file can show a day no file does (Include cancelled, S15).
+ for(const auto& date:std::as_const(dates))key<<date.toString(Qt::ISODate);
+ const auto joined=key.join(QChar(0x1f));if(joined==countsKey_&&countsAge_.isValid()&&countsAge_.elapsed()<30000)return;countsKey_=joined;countsAge_.start();
  QJsonArray days;if(daySections())for(const auto& date:std::as_const(dates).mid(0,64))days.append(QJsonObject{{"from",QDateTime(date,QTime(0,0)).toUTC().toString(Qt::ISODateWithMs)},{"to",QDateTime(date,QTime(23,59,59,999)).toUTC().toString(Qt::ISODateWithMs)}});
  const auto query=query_;const auto seq=++countsRequest_;
  QJsonObject params{{"search",query.search},{"category",query.category},{"mime",query.mime},{"profileId",query.profileId},{"uploadStatus",storeUploadStatus(query.uploadStatus)},{"localStatus",query.localStatus},{"remoteStatus",query.remoteStatus},{"from",query.from},{"to",query.to},{"days",days}};

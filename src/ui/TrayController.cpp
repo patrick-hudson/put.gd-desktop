@@ -485,8 +485,15 @@ QString TrayController::diagnosticsActionText(const QJsonObject& operation) {
   uploaded|=QStringList{"uploading","uploaded","failed","unknown","conflict","skipped"}.contains(status);
  }
  if(uploaded)return "Save diagnostics for this upload";
+ // #2427: it names what the person did, never "operation" (voice rule 2).
  const auto action=operation["action"].toString();
- return QStringList{"region","window","desktop","edit"}.contains(action)?QString("Save diagnostics for this capture"):action=="record"?QString("Save diagnostics for this recording"):QString("Save diagnostics for this operation");
+ if(QStringList{"region","window","desktop","edit","monitor","scroll","scrolledit","regionencrypted","repeat"}.contains(action))return QStringLiteral("Save diagnostics for this capture");
+ if(action=="record")return QStringLiteral("Save diagnostics for this recording");
+ if(action=="text")return QStringLiteral("Save diagnostics for this text recognition");
+ if(action=="copyimage")return QStringLiteral("Save diagnostics for this image copy");
+ if(action=="page")return QStringLiteral("Save diagnostics for this album");
+ // Upload clipboard, Upload with put.gd, Upload files… and a diagnostics upload: an upload, even one that stored nothing.
+ return QStringLiteral("Save diagnostics for this upload");
 }
 QString TrayController::completionTitle(const QJsonObject& operation) {
  if(refusedByRule(operation))return refusalTitle();
@@ -500,6 +507,11 @@ QString TrayController::completionTitle(const QJsonObject& operation) {
  const int copiedLinks=copyInfo.contains("copied")?copyInfo["copied"].toInt():int(items.size());
  // #2179: a page says "page" where an upload says "link"; not copied, it keeps the upload's wording.
  if(!problem&&operation["action"]=="page")return operation["copyStatus"]=="copied"?QString(copiedEncrypted?"Encrypted album link copied":"Album link copied"):QString("Upload complete");
+ // #2428: files left out for their size: "4 of 5 files uploaded".
+ if(const auto request=operation["request"].toObject();!problem&&!localOnly&&request.contains("skipped")&&!items.isEmpty()){
+  int uploaded=0;for(const auto& value:items)uploaded+=value.toObject()["uploadStatus"]=="uploaded";
+  return QStringLiteral("%1 of %2 files uploaded").arg(uploaded).arg(request["selected"].toInt());
+ }
  if(!problem)return localOnly?QString("Saved locally"):copiedEncrypted&&operation["copyStatus"]=="copied"?QString(copiedLinks>1?"Encrypted links copied":"Encrypted link copied"):QString("Upload complete");
  if((localFailed&&localOnly)||operation["error"].toObject()["code"]=="archive_failed")return "Local save failed";
  return "Finished with errors";
@@ -642,16 +654,21 @@ TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObj
  QJsonObject copy{{"links",links},{"copied",copied},{"encrypted",anyCopied&&encrypted}};
  if(!format.isEmpty())copy["format"]=format;if(separately&&copied>1)copy["separately"]=true;
  const auto copyStatus=links==0?QString():anyCopied?(allCopied&&copied>=links?QStringLiteral("copied"):QStringLiteral("partial")):otherStatuses.contains("suppressed")?QStringLiteral("suppressed"):otherStatuses.value(0);
- const QJsonObject merged{{"items",items},{"copy",copy},{"copyStatus",copyStatus},{"state",real||anyRefusedOrCancelled?"partial":"completed"},{"action",parts.value(0)["action"]}};
+ // #2428: files left out for their size, named once for the request.
+ QJsonObject leftOut;for(const auto& operation:parts)if(const auto request=operation["request"].toObject();request.contains("leftOut")){leftOut=request;break;}
+ QJsonObject merged{{"items",items},{"copy",copy},{"copyStatus",copyStatus},{"state",real||anyRefusedOrCancelled?"partial":"completed"},{"action",parts.value(0)["action"]}};
+ if(!leftOut.isEmpty())merged["request"]=QJsonObject{{"skipped",leftOut["skipped"]},{"selected",leftOut["selected"]}};
  const auto copiedSentence=copySentence(merged);
  QStringList body;
  if(!real&&!anyRefusedOrCancelled){
   // "3 files uploaded to Imgur and 1 to Files."
   QStringList each;for(int i=0;i<said.size();++i)each.append(i==0?QStringLiteral("%1 uploaded to %2").arg(files(said[i].uploaded),said[i].label):QStringLiteral("%1 to %2").arg(said[i].uploaded).arg(said[i].label));
   body.append(each.join(QStringLiteral(" and "))+".");
+  if(!leftOut.isEmpty())body.append(leftOut["leftOut"].toString());
   notice.title=completionTitle(merged);
  } else {
-  notice.title=real?QStringLiteral("Finished with errors"):QStringLiteral("%1 of %2 uploaded").arg(uploaded).arg(qMax(requested,uploaded));
+  // #2428: what the request named, files left out for their size included.
+  notice.title=real?QStringLiteral("Finished with errors"):QStringLiteral("%1 of %2 uploaded").arg(uploaded).arg(qMax(leftOut.contains("selected")?leftOut["selected"].toInt():requested,uploaded));
   notice.warning=real;if(!real)notice.diagnosticsOperation.clear();
   // What uploaded, each with what went wrong after it (Sol A15, A22: every problem, not only the first).
   QStringList later;
@@ -685,6 +702,7 @@ TrayController::RequestNotice TrayController::requestNotice(const QList<QJsonObj
   }
   body+=later;
   for(const auto& part:std::as_const(said))if(!part.refusal.isEmpty())body.append(part.refusal);
+  if(!leftOut.isEmpty())body.append(leftOut["leftOut"].toString());
  }
  if(!copiedSentence.isEmpty())body.append(copiedSentence);
  notice.message=body.join(' ');
@@ -710,6 +728,8 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
    else if(items.size()>1){if(request["reason"].toString("type")==QLatin1String("type"))because=QStringLiteral("doesn't accept them");parts.first()=QStringLiteral("%1 files uploaded to %2 because %3 %4.").arg(items.size()).arg(to,from,because);}
    else parts.first()=QStringLiteral("Uploaded to %1 because %2 %3.").arg(to,from,because);
   }
+  // #2428: what was left out for its size takes the place of the count the title already gives.
+  if(const auto request=operation["request"].toObject();request.contains("leftOut")){if(request.contains("routedFrom"))parts.append(request["leftOut"].toString());else parts.first()=request["leftOut"].toString();}
   // #1820: what the sensitive text check covered on its own, never after a check that couldn't finish.
   if(const auto sensitive=operation["sensitive"].toObject();sensitive["complete"].toBool(false))if(const auto covered=coveredSentence(sensitive["covered"].toObject());!covered.isEmpty())parts.append(covered);
   if(!originalNote.isEmpty())parts.append(originalNote);
@@ -762,6 +782,8 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
  else text=what+(cause.isEmpty()?".":": "+cause+".");
  if(savedLocally)text+=savedLocally==1?" A local copy was saved.":QString(" %1 local copies were saved.").arg(savedLocally);
  if(!originalNote.isEmpty())text+=" "+originalNote;
+ // #2428: what was left out for its size, after what went wrong with the rest.
+ if(const auto request=operation["request"].toObject();request.contains("leftOut"))text+=" "+request["leftOut"].toString();
  if(!copied.isEmpty())text+=" "+copied;
  // #2436: an uploaded page whose link wasn't given out says why here too, in a batch that partly failed.
  for(const auto& value:items)if(const auto item=value.toObject();item["uploadStatus"]=="uploaded"&&item["error"].toObject()["code"]==QLatin1String("page_link_insecure")){text+=" "+item["error"].toObject()["message"].toString();break;}
@@ -1212,7 +1234,7 @@ void TrayController::notifyMessage(const QString& code, const QString& title, co
 #ifdef Q_OS_LINUX
  if (native_) {
   QList<NotificationAction> actions;
-  if(!diagnosticsOperation.isEmpty())actions.append({"save-diagnostics",diagnosticsLabel.isEmpty()?QString("Save diagnostics for this operation"):diagnosticsLabel,diagnosticsOperation});
+  if(!diagnosticsOperation.isEmpty())actions.append({"save-diagnostics",diagnosticsLabel.isEmpty()?QString("Save diagnostics"):diagnosticsLabel,diagnosticsOperation});
   if(!revealPath.isEmpty())actions.append({"show-in-folder","Show in folder",revealPath});
   // A rule refusal Other uploads can fix: the button and a click on the notice open the setting.
   if(!chooseProfile.isEmpty())actions.append({chooseOtherUploadsKey,chooseOtherUploadsLabel(),chooseProfile,true});

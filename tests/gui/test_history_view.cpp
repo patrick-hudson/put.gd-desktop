@@ -10,6 +10,7 @@
 #include <memory>
 #include <QApplication>
 #include <QDialog>
+#include <QCheckBox>
 #include <QLabel>
 #include <QListView>
 #include <QListWidget>
@@ -211,6 +212,38 @@ private slots:
   auto* list=window.findChild<QListView*>("historyList");PUTGD_TRY_COMPARE(list->model()->rowCount(),2);
   for(int row=0;row<2;++row){const auto record=qobject_cast<HistoryModel*>(list->model())->record(row);QVERIFY(HistoryModel::failed(record));QVERIFY(HistoryModel::retryUpload(record));QVERIFY(HistoryModel::statusText(record).startsWith("Upload failed"));}
   auto* categories=window.findChild<QListWidget*>("historyCategories");PUTGD_TRY_COMPARE(categories->item(5)->data(Ui::NavigationDelegate::TrailingRole).toString(),QString("2"));
+ }
+ // A refused request that stored no file is a row of All items, so All items counts it (#2430, k72 recheck).
+ void allItemsCountsRowsWithoutAFile() {
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  {HistoryStore ledger(operations.databasePath());
+   Operation stored;stored.id="operation-stored";stored.action="files";stored.created=QDateTime::currentDateTimeUtc().addSecs(-60).toString(Qt::ISODateWithMs);stored.restore(OperationState::Completed);stored.settings=settings.snapshot();
+   OperationItem item;item.artifact.id="file-stored";item.artifact.name="kept.png";item.artifact.mime="image/png";item.artifact.category="images";item.uploadStatus="uploaded";stored.items.append(item);QVERIFY(!ledger.saveOperation(stored));
+   Operation refused;refused.id="operation-refused";refused.action="files";refused.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);refused.settings=settings.snapshot();
+   refused.error=ruleRefusal({"files_rejected","gone.txt was moved or deleted. Select it again from where it is now.",{{"selected",QJsonObject{{"count",1}}}}});
+   refused.restore(OperationState::Failed);QVERIFY(!ledger.saveOperation(refused));
+   Operation cancelled;cancelled.id="operation-cancelled";cancelled.action="region";cancelled.created=QDateTime::currentDateTimeUtc().addDays(-1).toString(Qt::ISODateWithMs);cancelled.settings=settings.snapshot();
+   cancelled.cancelled=true;cancelled.restore(OperationState::Cancelled);QVERIFY(!ledger.saveOperation(cancelled));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow window(fixture.session);window.show();
+  auto* list=window.findChild<QListView*>("historyList");auto* model=qobject_cast<HistoryModel*>(list->model());PUTGD_TRY_COMPARE(model->rowCount(),2);
+  QCOMPARE(model->allNoFileRows(),1);
+  auto* categories=window.findChild<QListWidget*>("historyCategories");PUTGD_TRY_COMPARE(categories->item(0)->data(Ui::NavigationDelegate::TrailingRole).toString(),QString("2"));
+  PUTGD_TRY_COMPARE(window.findChild<QWidget*>("historyCount")->accessibleName(),QString("2 items"));
+  // Every number on the screen agrees: the day's count and the pager's range and total count it too.
+  PUTGD_TRY_COMPARE(model->index(0).data(HistoryModel::DayCountRole).toString(),QString("2 items"));
+  PUTGD_TRY_COMPARE(window.findChild<QLabel*>("historyPagePosition")->accessibleName(),QString("Items 1–2 of 2"));
+  // Include cancelled shows a cancelled capture that stored nothing: every count takes it in, and gives it back (S13, S14).
+  auto* include=window.findChild<QCheckBox*>("historyShowCancelled");QVERIFY(include);
+  include->setChecked(true);PUTGD_TRY_COMPARE(model->rowCount(),3);
+  PUTGD_TRY_COMPARE(categories->item(0)->data(Ui::NavigationDelegate::TrailingRole).toString(),QString("3"));
+  PUTGD_TRY_COMPARE(window.findChild<QWidget*>("historyCount")->accessibleName(),QString("3 items"));
+  PUTGD_TRY_COMPARE(window.findChild<QLabel*>("historyPagePosition")->accessibleName(),QString("Items 1–3 of 3"));
+  // On a day no file shows, it still has its day's count (S15).
+  const auto dayOf=[&](const QString& id){for(int row=0;row<model->rowCount();++row)if(model->record(row)["id"].toString()==id)return model->index(row).data(HistoryModel::DayCountRole).toString();return QString("missing");};
+  PUTGD_TRY_COMPARE(dayOf("operation:operation-cancelled"),QString("1 item"));
+  include->setChecked(false);PUTGD_TRY_COMPARE(model->rowCount(),2);
+  PUTGD_TRY_COMPARE(categories->item(0)->data(Ui::NavigationDelegate::TrailingRole).toString(),QString("2"));
+  PUTGD_TRY_COMPARE(window.findChild<QWidget*>("historyCount")->accessibleName(),QString("2 items"));
  }
  // #2287: four images from one file-manager upload are four History rows, each with its own file. Retry upload
  // re-runs the whole upload, so a file's row says how many uploads it starts and names the others.

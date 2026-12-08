@@ -64,7 +64,7 @@ QString ErrorLogPage::stepLabel(const QString& step,const QString& kind) {
  if(step=="open_destination")return "Open destination settings";
  if(step=="remove_from_history")return "Remove from History only";
  if(step=="show_in_history")return "Show in History";
- if(step=="save_diagnostics")return "Save diagnostics for this operation";
+ if(step=="save_diagnostics")return "Save diagnostics for this error";
  if(kind=="deletion")return "Retry deletion";
  if(kind=="destination_test")return "Test connection again";
  if(kind=="copy")return "Copy again";
@@ -316,7 +316,7 @@ void ErrorLogPage::runStep(const QString& step,std::function<void(Error,QJsonObj
  if(step=="show_in_history"){emit historyRequested(entry["historyId"].toString());finish({},{{"step",step},{"historyId",entry["historyId"]}});return;}
  if(step=="remove_from_history"){openRemove(entry,finish);return;}
  stepRunning_=true;showDetails(entry);
- feedback(step=="unlock_credentials"?QStringLiteral("Unlocking saved credentials…"):step=="save_diagnostics"?QStringLiteral("Saving diagnostics for this operation…"):QStringLiteral("Starting…"),false);
+ feedback(step=="unlock_credentials"?QStringLiteral("Unlocking saved credentials…"):step=="save_diagnostics"?QStringLiteral("Saving diagnostics for this error…"):QStringLiteral("Starting…"),false);
  session_.request("errors.act",{{"id",id},{"action",step}},this,[g=QPointer<ErrorLogPage>(this),step,id,finish,kind=entry["kind"].toString()](Error e,QJsonObject answer){
   if(!g){finish(e,answer);return;}
   g->stepRunning_=false;const auto result=answer["result"].toObject();
