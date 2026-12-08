@@ -799,3 +799,90 @@ context = "User text from src/ui/HistoryModel.cpp."
 [history.model.upload_running]
 text = "This upload is still running."
 context = "User text from src/ui/HistoryModel.cpp."
+
+# The History window (src/ui/HistoryWindow.cpp).
+
+[history.window.details_in]
+text = "Details in ⋯"
+context = "A failed album's gallery tile, after its failure label, when its cause doesn't fit: the ⋯ menu has the details."
+
+[history.copy_hint.none]
+text = "No local copy is available."
+context = "First sentence of the inspector's note when a file has no local copy."
+
+[history.copy_hint.deleted_recording]
+text = "The uploaded recording was deleted from its destination. Check for another copy or a destination backup."
+context = "Inspector note: the uploaded recording was deleted at its destination, and there is no local copy."
+
+[history.copy_hint.missing_recording]
+text = "The uploaded recording is missing from its destination. Check for another copy or a destination backup."
+context = "Inspector note: the uploaded recording is gone from its destination, and there is no local copy."
+
+[history.copy_hint.changed_recording]
+text = "The file at the destination has changed. Check its version history or backups for the original recording."
+context = "Inspector note: the destination's file changed since this recording was uploaded."
+
+[history.copy_hint.download_recording]
+text = "You may still be able to download the uploaded recording from its destination."
+context = "Inspector note: the recording has no local copy but is still at its destination."
+
+[history.copy_hint.deleted_image]
+text = "The uploaded image was deleted from its destination. Check for another copy or a destination backup."
+context = "Inspector note: the uploaded image was deleted at its destination, and there is no local copy."
+
+[history.copy_hint.missing_image]
+text = "The uploaded image is missing from its destination. Check for another copy or a destination backup."
+context = "Inspector note: the uploaded image is gone from its destination, and there is no local copy."
+
+[history.copy_hint.changed_image]
+text = "The file at the destination has changed. Check its version history or backups for the original image."
+context = "Inspector note: the destination's file changed since this image was uploaded."
+
+[history.copy_hint.download_image]
+text = "You may still be able to download the uploaded image from its destination."
+context = "Inspector note: the image has no local copy but is still at its destination."
+
+[history.copy_hint.deleted_file]
+text = "The uploaded file was deleted from its destination. Check for another copy or a destination backup."
+context = "Inspector note: the uploaded file was deleted at its destination, and there is no local copy."
+
+[history.copy_hint.missing_file]
+text = "The uploaded file is missing from its destination. Check for another copy or a destination backup."
+context = "Inspector note: the uploaded file is gone from its destination, and there is no local copy."
+
+[history.copy_hint.changed_file]
+text = "The file at the destination has changed. Check its version history or backups for the original file."
+context = "Inspector note: the destination's file changed since this file was uploaded."
+
+[history.copy_hint.download_file]
+text = "You may still be able to download the uploaded file from its destination."
+context = "Inspector note: the file has no local copy but is still at its destination."
+
+[history.copy_hint.version_kept]
+text = "The original uploaded version is still at its destination. You may be able to download it from version history."
+context = "Inspector note: the destination kept the original version."
+
+[history.copy_hint.deletion_pending]
+text = "Deletion is pending at its destination. Check there or in backups for a copy."
+context = "Inspector note: a deletion waits at the destination."
+
+[history.copy_hint.deletion_running]
+text = "Deletion is in progress at its destination. Check there or in backups for a copy."
+context = "Inspector note: a deletion runs at the destination."
+
+[history.copy_hint.remote_unknown]
+text = "Remote status is unknown. Check its destination or backups for a copy."
+context = "Inspector note: the destination's state is unknown."
+
+[history.copy_hint.upload_unknown]
+text = "Upload status is unknown. Check its destination for a copy."
+context = "Inspector note: whether the upload finished is unknown."
+
+[history.copy_hint.no_upload]
+text = "No successful upload is recorded. Check the original source or another saved copy."
+context = "Inspector note: nothing was uploaded and no local copy is left."
+
+[history.copy_hint.status_sentence]
+text = "%{status}."
+params = {status = "string"}
+context = "The row's status said as the first sentence of the inspector's note; status is facts joined with \" · \"."

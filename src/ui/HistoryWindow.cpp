@@ -7,6 +7,7 @@
 #include "Ui.h"
 #include "PreviewSize.h"
 #include "core/ByteSize.h"
+#include "putgd/strings/history.h"
 #include <QListWidget>
 #include <QDrag>
 #include <QAccessibleWidget>
@@ -82,6 +83,15 @@ namespace putgd {
 namespace {
 using Ui::Space;
 using Ui::space;
+using Fact=HistoryModel::Fact;
+using FactRole=HistoryModel::FactRole;
+namespace hw=strings::history::window;
+// A row's detail line as the model's facts (HistoryModel::FactsRole).
+QList<Fact> rowFactsOf(const QModelIndex& index){return index.data(HistoryModel::FactsRole).value<QList<Fact>>();}
+// A failed row's status without its failure label: the facts after it, or all of them when it doesn't lead.
+QList<Fact> failureDetailFacts(const QJsonObject& record){auto facts=HistoryModel::statusFacts(record);if(!facts.isEmpty()&&facts.first().role==FactRole::Label)facts.removeFirst();return facts;}
+QStringList factWords(const QList<Fact>& facts){QStringList words;for(const auto& fact:facts)if(!fact.text.isEmpty())words.append(fact.text);return words;}
+QColor toneColor(const Fact& fact,const QColor& neutral){const auto& t=Theme::current();return fact.tone==HistoryModel::Tone::Danger?t.danger:fact.tone==HistoryModel::Tone::Success?t.success:neutral;}
 QString originalDestination(const QJsonObject& receipt,const QJsonArray& profiles);
 Qt::TextElideMode titleElision(const QString& name){return QFileInfo(name).suffix().isEmpty()?Qt::ElideRight:Qt::ElideMiddle;}
 // The recorded link's confirmed expiry (#253): upcoming while the link works,
@@ -101,19 +111,22 @@ bool canRevokeHistoryLink(const QJsonObject& detail){
         detail["receipt"].toObject()["destination"].toObject()["providerId"]==QLatin1String("dropbox")&&
         !detail["shareProgress"].toObject()["shareUrl"].toString().trimmed().isEmpty();
 }
-// Keep status labels together; diagnostic prose retains its natural wrapping.
-QString statusPhrases(QString text,bool failed=false){
- auto tokens=text.split(" · ");for(int i=0;i<tokens.size();++i)if((!failed||i!=1||tokens[i]=="Saved locally")&&tokens[i].size()<=48)tokens[i].replace(' ',QChar(0x00a0));return tokens.join(" · ");
+// Keep a status label together; diagnostic prose retains its natural wrapping.
+QString keptTogether(const QString& fact){return fact.size()<=48?QString(fact).replace(' ',QChar(0x00a0)):fact;}
+// A failure's facts joined with " · ", each kept together but the second token (the stored error message after the
+// label), unless that is "Saved locally". leadingSeparator: the facts follow a label shown apart, so they start
+// with " · " and their first fact is that second token.
+QString failurePhrases(const QList<Fact>& facts,bool leadingSeparator){
+ QStringList tokens;if(leadingSeparator)tokens.append(QString());
+ for(const auto& fact:facts)tokens.append(fact.text);
+ for(int i=0;i<tokens.size();++i){const auto& fact=facts.value(i-(leadingSeparator?1:0));if(i!=1||fact.key==QLatin1String("saved_locally"))tokens[i]=keptTogether(tokens[i]);}
+ return tokens.join(QStringLiteral(" · "));
 }
 QFont outcomeFont(){auto font=Ui::font(Ui::scaled(100)>=125?Ui::Type::metadata:Ui::Type::technical);if(Ui::scaled(100)>=125)font.setWeight(QFont::Medium);return font;}
-QString metadataSpan(const QString& text,const QColor& color,bool fact=false){const auto font=fact?outcomeFont():Ui::font(Ui::Type::technical);return "<span style=\"color:"+color.name()+";font-size:"+QString::number(font.pixelSize())+"px;font-weight:"+QString::number(font.weight())+"\">"+statusPhrases(text).toHtmlEscaped()+"</span>";}
-bool outcomePart(const QJsonObject& record,const QString& part){for(const auto& outcome:HistoryModel::statusText(record).split(" · "))if(outcome==part||outcome.startsWith(part+".")||outcome.startsWith(part+" ("))return true;return false;}
-QColor metadataColor(const QJsonObject& record,const QString& part,const QColor& neutral){
- const auto& t=Theme::current();if(HistoryModel::failed(record))return part==HistoryModel::failureLabel(record)?t.danger:neutral;
- const auto remote=HistoryModel::remoteStateText(record),copy=record["operation"].toObject()["copyStatus"].toString();const bool status=part==remote||part=="Shared link"||part=="Copied to clipboard"||part=="Couldn't copy result"||part=="Couldn't copy link"||part=="Result not copied"||part=="Link not copied";
- return status&&(part=="Deletion failed"||part=="Sharing failed"||part.startsWith("Couldn't copy"))?t.danger:status&&remote.isEmpty()&&copy=="copied"?t.success:neutral;
-}
-QString failureDetail(const QJsonObject& record){auto text=HistoryModel::statusText(record);const auto label=HistoryModel::failureLabel(record);if(text==label)return {};if(text.startsWith(label+" · "))text.remove(0,label.size()+3);return text;}
+// keep: false for text already laid out (a rendered line, the separator), which is kept as it is.
+QString metadataSpan(const QString& text,const QColor& color,bool fact=false,bool keep=true){const auto font=fact?outcomeFont():Ui::font(Ui::Type::technical);return "<span style=\"color:"+color.name()+";font-size:"+QString::number(font.pixelSize())+"px;font-weight:"+QString::number(font.weight())+"\">"+(keep?keptTogether(text):text).toHtmlEscaped()+"</span>";}
+QString separatorSpan(const QColor& color){return metadataSpan(QStringLiteral(" · "),color,false,false);}
+QString factSpan(const Fact& fact,const QColor& neutral,bool outcome){return metadataSpan(fact.text,toneColor(fact,neutral),outcome);}
 // Council 2026-12-02: Edit album and Edit as new album say they start an unfinished album.
 QString editAlbumTip(){return QStringLiteral("Opens this album as an unfinished album to change and share. Nothing is shared until you select Share.");}
 QString editAsNewTip(){return QStringLiteral("Opens a copy of this album to change and share as a new link. The shared album stays as it is.");}
@@ -135,13 +148,13 @@ QString pageShortCause(const QJsonObject& record){
  if(code==QLatin1String("page_too_large"))return QStringLiteral("Over the album limit");
  return {};
 }
-QString failureDescription(const QModelIndex& index){const auto record=index.data(HistoryModel::RecordRole).toJsonObject();QStringList parts{record["name"].toString(index.data().toString()),HistoryModel::encryptedLabel(record),HistoryModel::failureLabel(record),index.data(HistoryModel::CreatedRole).toString(),failureDetail(record),HistoryModel::retryScope(record)};parts.removeAll({});return parts.join(". ");}
+QString failureDescription(const QModelIndex& index){const auto record=index.data(HistoryModel::RecordRole).toJsonObject();QStringList parts{record["name"].toString(index.data().toString()),HistoryModel::encryptedLabel(record),HistoryModel::failureLabel(record),index.data(HistoryModel::CreatedRole).toString(),factWords(failureDetailFacts(record)).join(QStringLiteral(" · ")),HistoryModel::retryScope(record)};parts.removeAll({});return parts.join(". ");}
 // Beside the actions the detail keeps one line; on a line of its own its facts wrap
 // whole, and only a fact wider than the row elides.
 void compactFailureDetail(QTextDocument& document,const QModelIndex& index,int width,int skip=0,bool wrap=false){
- const auto font=Ui::font(Ui::Type::technical);QStringList spans;for(const auto& part:failureDetail(index.data(HistoryModel::RecordRole).toJsonObject()).split(" · ",Qt::SkipEmptyParts).mid(skip))spans.append(metadataSpan(part,Theme::current().textSecondary,true));
+ const auto font=Ui::font(Ui::Type::technical);QStringList spans;for(const auto& part:factWords(failureDetailFacts(index.data(HistoryModel::RecordRole).toJsonObject())).mid(skip))spans.append(metadataSpan(part,Theme::current().textSecondary,true));
  document.setDocumentMargin(0);document.setDefaultFont(font);document.setHtml(Ui::separatedLines(spans,font,width));auto lines=document.toPlainText().split('\n');auto shown=lines.value(0);if(lines.size()>1&&!wrap)shown+=QChar(0x2026);shown=QFontMetrics(font).elidedText(shown,Qt::ElideRight,qMax(0,width));
- QStringList shownLines{metadataSpan(shown,Theme::current().textSecondary,true)};if(wrap)for(int line=1;line<lines.size();++line)shownLines.append(metadataSpan(QFontMetrics(font).elidedText(lines[line],Qt::ElideRight,qMax(0,width)),Theme::current().textSecondary,true));
+ QStringList shownLines{metadataSpan(shown,Theme::current().textSecondary,true,false)};if(wrap)for(int line=1;line<lines.size();++line)shownLines.append(metadataSpan(QFontMetrics(font).elidedText(lines[line],Qt::ElideRight,qMax(0,width)),Theme::current().textSecondary,true,false));
  QTextOption option;option.setWrapMode(QTextOption::NoWrap);document.setDefaultTextOption(option);document.setHtml(shownLines.join("<br/>"));document.setTextWidth(qMax(20,width));
 }
 class HistoryHeader final:public QWidget {
@@ -162,35 +175,47 @@ private:
  QStringList segments_;
 };
 void setHistoryOutcome(QLabel* label,const QJsonObject& group){
- const auto remote=HistoryModel::remoteStateText(group);const bool failed=HistoryModel::failed(group);auto text=HistoryModel::statusText(group);const auto& t=Theme::current();
+ const auto remote=HistoryModel::remoteState(group);const bool failed=HistoryModel::failed(group);auto facts=HistoryModel::statusFacts(group);const auto& t=Theme::current();
  // #2179: a failed page's inspector names its failure code after the headline (page_item_changed and the like).
- if(failed&&HistoryModel::isPage(group)&&!HistoryModel::page(group).value("sharedAgain").toBool()){const auto code=group.value("error").toObject().value("code").toString();const auto label=HistoryModel::failureLabel(group);if(!code.isEmpty()&&text.startsWith(label))text.insert(label.size(),QStringLiteral(" · ")+code);}
- Ui::role(label,failed||remote=="Deletion failed"||remote=="Sharing failed"?"danger":!remote.isEmpty()?"muted":group["uploadStatus"]=="uploaded"?"success":"muted");
- QStringList segments;const auto parts=text.split(" · ");for(const auto& part:parts)segments.append(metadataSpan(part,failed?(part==HistoryModel::failureLabel(group)?t.danger:t.textSecondary):remote=="Deletion failed"||remote=="Sharing failed"?t.danger:remote.isEmpty()&&group["uploadStatus"]=="uploaded"?t.success:t.textSecondary,true));
- static_cast<HistoryOutcome*>(label)->setSegments(segments,text);
+ if(failed&&HistoryModel::isPage(group)&&!HistoryModel::page(group).value("sharedAgain").toBool()){const auto code=group.value("error").toObject().value("code").toString();if(!code.isEmpty()&&!facts.isEmpty()&&facts.first().role==FactRole::Label)facts.insert(1,Fact{code,FactRole::State,HistoryModel::Tone::Neutral,QStringLiteral("code")});}
+ const bool remoteFailed=remote==QLatin1String("deletion_failed")||remote==QLatin1String("sharing_failed");
+ Ui::role(label,failed||remoteFailed?"danger":!remote.isEmpty()?"muted":group["uploadStatus"]=="uploaded"?"success":"muted");
+ QStringList segments;for(const auto& fact:std::as_const(facts))segments.append(metadataSpan(fact.text,failed?(fact.role==FactRole::Label?t.danger:t.textSecondary):remoteFailed?t.danger:remote.isEmpty()&&group["uploadStatus"]=="uploaded"?t.success:t.textSecondary,true));
+ static_cast<HistoryOutcome*>(label)->setSegments(segments,HistoryModel::joined(facts));
 }
 // A video's poster carries a play glyph and its length, so a still is never
 // mistaken for a screenshot (#112).
 bool video(const QJsonObject& record){return record["category"]=="videos"||record["mime"].toString().startsWith("video/");}
 // forPage leaves out the download sentence: the page reason that follows it says what was lost and why.
 QString missingLocalCopyHint(const QJsonObject& data,bool forPage=false){
- const auto remote=data["remoteStatus"].toString();const auto kind=video(data)?QString("recording"):data["mime"].toString().startsWith("image/")?QString("image"):QString("file");
- QString text="No local copy is available. ";
- if(remote=="removed"||remote=="already_missing")text+="The uploaded "+kind+(remote=="removed"?" was deleted from its destination.":" is missing from its destination.")+" Check for another copy or a destination backup.";
- else if(remote=="hidden_version_retained"||remote=="version_retained")text+="The original uploaded version is still at its destination. You may be able to download it from version history.";
- else if(remote=="changed"||remote=="superseded"||data["superseded"].toBool())text+="The file at the destination has changed. Check its version history or backups for the original "+kind+".";
- else if(remote=="pending"||remote=="deleting")text+="Deletion is "+QString(remote=="pending"?"pending":"in progress")+" at its destination. Check there or in backups for a copy.";
- else if(remote=="unknown")text+="Remote status is unknown. Check its destination or backups for a copy.";
- else if(data["uploadStatus"]=="uploaded"){if(!forPage)text+="You may still be able to download the uploaded "+kind+" from its destination.";}
- else if(data["uploadStatus"]=="unknown")text+="Upload status is unknown. Check its destination for a copy.";
- else text+="No successful upload is recorded. Check the original source or another saved copy.";
- const auto remoteOutcome=HistoryModel::remoteStateText(data),shareOutcome=HistoryModel::remoteStateText(QJsonObject{{"shareStatus",data["shareStatus"]},{"linkFinishable",data["linkFinishable"]}});auto outcome=HistoryModel::statusText(data);
- if(HistoryModel::failed(data)||(!remoteOutcome.isEmpty()&&remoteOutcome==shareOutcome)||(remoteOutcome.isEmpty()&&data["uploadStatus"]=="uploaded"&&outcome!="Uploaded")){
-  outcome.remove(" · Saved previously · Local file unavailable");outcome.remove(" · Saved locally");
-  // A note is a sentence already: "Destination changed to Files because … files." takes no second period.
-  text=outcome+(!outcome.isEmpty()&&QStringLiteral(".!?…").contains(outcome.back())?" ":". ")+text;
+ namespace said=strings::history::copy_hint;
+ const auto remote=data["remoteStatus"].toString();enum class Kind{Recording,Image,File};
+ const auto kind=video(data)?Kind::Recording:data["mime"].toString().startsWith("image/")?Kind::Image:Kind::File;
+ using Words=QString(*)();const auto byKind=[kind](Words recording,Words image,Words file){return kind==Kind::Recording?recording():kind==Kind::Image?image():file();};
+ QStringList text{said::none()};
+ if(remote=="removed")text<<byKind(&said::deleted_recording,&said::deleted_image,&said::deleted_file);
+ else if(remote=="already_missing")text<<byKind(&said::missing_recording,&said::missing_image,&said::missing_file);
+ else if(remote=="hidden_version_retained"||remote=="version_retained")text<<said::version_kept();
+ else if(remote=="changed"||remote=="superseded"||data["superseded"].toBool())text<<byKind(&said::changed_recording,&said::changed_image,&said::changed_file);
+ else if(remote=="pending"||remote=="deleting")text<<(remote=="pending"?said::deletion_pending():said::deletion_running());
+ else if(remote=="unknown")text<<said::remote_unknown();
+ else if(data["uploadStatus"]=="uploaded"){if(!forPage)text<<byKind(&said::download_recording,&said::download_image,&said::download_file);}
+ else if(data["uploadStatus"]=="unknown")text<<said::upload_unknown();
+ else text<<said::no_upload();
+ // The row's status leads when it says more than the note: decided by its state keys, never its words.
+ const auto remoteState=HistoryModel::remoteState(data),shareState=HistoryModel::remoteState(QJsonObject{{"shareStatus",data["shareStatus"]},{"linkFinishable",data["linkFinishable"]}});
+ auto outcome=HistoryModel::statusFacts(data);const bool onlyUploaded=outcome.size()==1&&outcome.first().key==QLatin1String("uploaded");
+ if(HistoryModel::failed(data)||(!remoteState.isEmpty()&&remoteState==shareState)||(remoteState.isEmpty()&&data["uploadStatus"]=="uploaded"&&!onlyUploaded)){
+  // The local copy's own facts are what the note says next, so they go.
+  for(qsizetype k=outcome.size()-1;k>0;--k)if(QStringList{"saved_locally","saved_previously","file_unavailable"}.contains(outcome[k].key))outcome.removeAt(k);
+  const auto status=HistoryModel::joined(outcome);
+  // A note or a stored message is a sentence already: "Destination changed to Files because … files." takes no
+  // second period. Only that stored text is looked at; catalog facts never end a sentence.
+  const auto last=outcome.isEmpty()?QString():outcome.last().text;
+  const bool sentence=!outcome.isEmpty()&&QStringList{"note","error","cause"}.contains(outcome.last().key)&&!last.isEmpty()&&QStringLiteral(".!?…").contains(last.back());
+  if(!status.isEmpty())text.prepend(sentence?status:said::status_sentence(status));
  }
- return text.trimmed();
+ return text.join(' ');
 }
 void paintVideoBadge(QPainter& p,const QRect& picture,const QString& length){
  p.save();p.setRenderHint(QPainter::Antialiasing);p.setPen(Qt::NoPen);p.setBrush(Theme::mediaScrim());
@@ -448,68 +473,109 @@ int galleryTextHeight(){return QFontMetrics(historyTitleFont()).height()+space(S
 // The picture spends only the space left after the caption and status lines.
 int galleryPicture(int cardWidth,int cardHeight){return qMax(1,qMin((cardWidth-2)*10/16,cardHeight-1-2*space(Space::m)-galleryTextHeight()));}
 }
+namespace {
+// Facts that fit width when shown joined with " · ": the cut one becomes a fragment ending in "…". keepStyle: the
+// fragment keeps the style of the fact it was cut from (the first fact when nothing of it is left); else it is
+// plain, keyed "elided". A cut inside a separator joins the fact before it, plain. Decided by position, never by words.
+QList<Fact> elidedFacts(const QList<Fact>& facts,const QFontMetrics& metrics,int width,bool keepStyle){
+ const auto joined=HistoryModel::joined(facts);const auto elided=metrics.elidedText(joined,Qt::ElideRight,width);
+ if(elided==joined)return facts;
+ if(elided.isEmpty())return {};
+ const auto body=elided.chopped(1);const auto plain=[](QString text){return Fact{std::move(text),FactRole::State,HistoryModel::Tone::Neutral,QStringLiteral("elided")};};
+ QList<Fact> kept;qsizetype at=0;
+ for(qsizetype k=0;k<facts.size();++k){
+  const qsizetype end=at+facts[k].text.size();
+  if(body.size()>=end+3){kept.append(facts[k]);at=end+3;continue;}
+  if(body.size()>end){kept.append(plain(body.mid(at)+QChar(0x2026)));return kept;}
+  auto fragment=facts[k];fragment.text=body.mid(at)+QChar(0x2026);
+  if(!keepStyle)fragment=plain(fragment.text);else if(at==body.size()&&!facts.isEmpty()){const auto text=fragment.text;fragment=facts.first();fragment.text=text;}
+  kept.append(fragment);return kept;
+ }
+ return kept;
+}
+}
 void HistoryWindow::metadataDocument(QTextDocument& document,const QModelIndex& index,int width,bool createdColumn,bool bounded,bool compact,bool separated,int failureFacts,bool gallery){
  document.setDocumentMargin(0);document.setDefaultFont(Ui::font(Ui::Type::technical));QTextOption option;option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);document.setDefaultTextOption(option);
- const auto record=index.data(HistoryModel::RecordRole).toJsonObject();const auto& t=Theme::current();auto text=HistoryModel::failed(record)?HistoryModel::statusText(record):index.data(HistoryModel::SubtitleRole).toString();
+ const auto record=index.data(HistoryModel::RecordRole).toJsonObject();const auto& t=Theme::current();const bool failed=HistoryModel::failed(record);
+ // What the row says, as facts: a failed row's status, else its detail line. Every choice below reads their roles,
+ // tones and keys, never their words.
+ auto facts=failed?HistoryModel::statusFacts(record):rowFactsOf(index);
+ if(failed)for(auto& fact:facts)fact.outcome=true;
  Q_UNUSED(createdColumn);
  // A wide row's one detail line: kind · size · destination · state. State
  // words are never cut; the destination elides first (or goes, rather than
  // shrink below its first word), then the size and the file count go, and
  // last the kind by the destination's rule, so no "Re…" stub is left.
- if(bounded&&!compact&&!separated&&!HistoryModel::failed(record)){
-  const auto parts=text.split(" · ",Qt::SkipEmptyParts);const auto destination=index.data(HistoryModel::OutputRole).toString();
-  const auto kind=HistoryModel::friendlyAction(HistoryModel::isPage(record)?QStringLiteral("page"):record["operation"].toObject()["action"].toString(record["category"].toString())),size=HistoryModel::fileSize(record["bytes"].toInteger());
-  const bool stored=!record["records"].toArray().isEmpty();
+ if(bounded&&!compact&&!separated&&!failed){
   // Which parts may give way: 0 kind, 1 size, 2 file count, 3 destination; the rest are state words.
-  QList<std::pair<int,QString>> shown;bool seenDestination=false;
-  for(int i=0;i<parts.size();++i){int role=4;if(stored&&i==0&&parts[i]==kind)role=0;else if(stored&&i<=2&&parts[i]==size)role=1;else if(stored&&(parts[i].endsWith(" files")||parts[i].endsWith(" items")||parts[i]=="1 item")&&parts[i].section(' ',0,0).toInt()>0)role=2;else if(stored&&!seenDestination&&parts[i]==destination){role=3;seenDestination=true;}shown.append({role,parts[i]});}
+  QList<std::pair<int,Fact>> shown;bool seenDestination=false;
+  for(const auto& fact:std::as_const(facts)){if(fact.text.isEmpty())continue;int role=4;
+   if(fact.role==FactRole::Kind)role=0;else if(fact.role==FactRole::Size)role=1;else if(fact.role==FactRole::Count)role=2;else if(fact.role==FactRole::Destination&&!seenDestination){role=3;seenDestination=true;}
+   shown.append({role,fact});}
   // #2179: a titled page's card in the gallery reads items · size · state, an untitled one size · state, since
   // its name already counts its items; its glyph says page.
   if(gallery&&HistoryModel::isPage(record)){shown.erase(std::remove_if(shown.begin(),shown.end(),[](const auto& part){return part.first==0||part.first==3;}),shown.end());
-   const int items=HistoryModel::untitledPage(record)?0:HistoryModel::pageItemCount(record);if(items>0&&std::none_of(shown.begin(),shown.end(),[](const auto& part){return part.first==2;}))shown.prepend({2,items==1?QStringLiteral("1 item"):QString("%1 items").arg(items)});}
-  const auto html=[&](const QList<std::pair<int,QString>>& line){QStringList spans;for(const auto& [role,part]:line)spans.append(metadataSpan(part,metadataColor(record,part,t.textMuted),role==4&&outcomePart(record,part)));return spans.join(metadataSpan(" · ",t.textMuted));};
-  const auto measure=[&](const QList<std::pair<int,QString>>& line){QTextDocument probe;probe.setDocumentMargin(0);probe.setDefaultFont(document.defaultFont());probe.setHtml(html(line));return probe.idealWidth();};
+   const int items=HistoryModel::untitledPage(record)?0:HistoryModel::pageItemCount(record);if(items>0&&std::none_of(shown.begin(),shown.end(),[](const auto& part){return part.first==2;}))shown.prepend({2,Fact{strings::history::model::items(items),FactRole::Count}});}
+  const auto html=[&](const QList<std::pair<int,Fact>>& line){QStringList spans;for(const auto& [role,fact]:line)spans.append(factSpan(fact,t.textMuted,role==4&&fact.outcome));return spans.join(separatorSpan(t.textMuted));};
+  const auto measure=[&](const QList<std::pair<int,Fact>>& line){QTextDocument probe;probe.setDocumentMargin(0);probe.setDefaultFont(document.defaultFont());probe.setHtml(html(line));return probe.idealWidth();};
   const auto without=[&](int role){auto line=shown;line.erase(std::remove_if(line.begin(),line.end(),[role](const auto& part){return part.first==role;}),line.end());return line;};
   if(measure(shown)>width){
    const auto rest=without(3);const qreal spare=width-measure(rest)-QFontMetricsF(document.defaultFont()).horizontalAdvance(" · ");const QFontMetrics metrics(document.defaultFont());
-   for(auto& [role,part]:shown)if(role==3){const auto elided=metrics.elidedText(part,Qt::ElideRight,int(spare));const auto first=part.section(' ',0,0);part=elided.size()>first.size()||elided==part?elided:QString{};}
-   shown=without(-1);shown.erase(std::remove_if(shown.begin(),shown.end(),[](const auto& part){return part.second.isEmpty();}),shown.end());
+   for(auto& [role,fact]:shown)if(role==3){const auto elided=metrics.elidedText(fact.text,Qt::ElideRight,int(spare));const auto first=fact.text.section(' ',0,0);fact.text=elided.size()>first.size()||elided==fact.text?elided:QString{};}
+   shown=without(-1);shown.erase(std::remove_if(shown.begin(),shown.end(),[](const auto& part){return part.second.text.isEmpty();}),shown.end());
    for(const int role:{1,2})if(measure(shown)>width)shown=without(role);
-   if(measure(shown)>width)for(auto& [role,part]:shown)if(role==0){const auto others=without(0);const auto elided=metrics.elidedText(part,Qt::ElideRight,qMax(0,int(width-measure(others)-metrics.horizontalAdvance(" · "))));const auto first=part.section(' ',0,0);part=elided.size()>first.size()||elided==part?elided:QString{};}
-   shown.erase(std::remove_if(shown.begin(),shown.end(),[](const auto& part){return part.second.isEmpty();}),shown.end());
+   if(measure(shown)>width)for(auto& [role,fact]:shown)if(role==0){const auto others=without(0);const auto elided=metrics.elidedText(fact.text,Qt::ElideRight,qMax(0,int(width-measure(others)-metrics.horizontalAdvance(" · "))));const auto first=fact.text.section(' ',0,0);fact.text=elided.size()>first.size()||elided==fact.text?elided:QString{};}
+   shown.erase(std::remove_if(shown.begin(),shown.end(),[](const auto& part){return part.second.text.isEmpty();}),shown.end());
   }
   option.setWrapMode(QTextOption::NoWrap);document.setDefaultTextOption(option);document.setHtml(html(shown));document.setTextWidth(qMax(20,width));return;
  }
  if(compact){
-  const auto created=index.data(HistoryModel::CreatedRole).toString();const auto kind=HistoryModel::friendlyAction(HistoryModel::isPage(record)?QStringLiteral("page"):record["operation"].toObject()["action"].toString(record["category"].toString())),size=HistoryModel::fileSize(record["bytes"].toInteger());
-  const auto destination=HistoryModel::failed(record)?QString{}:index.data(HistoryModel::OutputRole).toString();auto parts=text.split(" · ",Qt::SkipEmptyParts);parts.removeAll(created);parts.removeAll(kind);parts.removeAll(size);if(!destination.isEmpty())parts.removeOne(destination);
-  if(HistoryModel::failed(record)){parts={HistoryModel::failureLabel(record)};parts+=failureDetail(record).split(" · ",Qt::SkipEmptyParts).mid(0,failureFacts);}const auto status=parts.join(" · ");const QFontMetrics facts(Ui::font(Ui::Type::technical));
-  const auto span=[&](const QString& part){return metadataSpan(part,metadataColor(record,part,parts.contains(part)?t.textSecondary:t.textMuted),parts.contains(part));};
-  const auto measured=[&](const QStringList& shown){QStringList spans;for(const auto& part:shown.join(" · ").split(" · ",Qt::SkipEmptyParts))spans.append(span(part));QTextDocument measure;measure.setDocumentMargin(0);measure.setDefaultFont(document.defaultFont());measure.setHtml(spans.join(metadataSpan(" · ",t.textSecondary)));return measure.idealWidth();};
-  QStringList shown;if(!HistoryModel::failed(record)){if(!kind.isEmpty())shown.append(kind);if(!size.isEmpty())shown.append(size);if(!destination.isEmpty())shown.append(destination);}if(!status.isEmpty())shown.append(status);if(!created.isEmpty())shown.append(created);
-  for(const auto& optional:{destination,size,kind})if(!optional.isEmpty()&&measured(shown)>width)shown.removeAll(optional);
-  if(!status.isEmpty()&&measured(shown)>width){shown.removeAll(status);const int reserved=created.isEmpty()?0:int(std::ceil(measured({created})))+facts.horizontalAdvance(" · ");const auto shortened=facts.elidedText(status,Qt::ElideRight,qMax(0,width-reserved));if(!shortened.isEmpty())shown.prepend(shortened);}
-  QStringList spans;for(const auto& part:shown.join(" · ").split(" · ",Qt::SkipEmptyParts)){auto original=part;if(part.endsWith(QChar(0x2026)))for(const auto& candidate:std::as_const(parts))if(candidate.startsWith(part.chopped(1))){original=candidate;break;}spans.append(metadataSpan(part,metadataColor(record,original,parts.contains(original)?t.textSecondary:t.textMuted),parts.contains(original)));}
-  option.setWrapMode(QTextOption::NoWrap);document.setDefaultTextOption(option);document.setHtml(spans.join(metadataSpan(" · ",t.textSecondary)));document.setTextWidth(qMax(20,width));return;
+  // Its status facts (a failed row: its label and the first failureFacts facts after it) are kept before the
+  // kind, size and destination, which give way first; the status elides last, then the time stays alone.
+  const Fact created{index.data(HistoryModel::CreatedRole).toString()};
+  QList<Fact> status;
+  if(failed){status={Fact{HistoryModel::failureLabel(record),FactRole::Label,HistoryModel::Tone::Danger,QStringLiteral("failure")}};status+=failureDetailFacts(record).mid(0,failureFacts);}
+  else for(const auto& fact:std::as_const(facts))if(!fact.text.isEmpty()&&fact.role!=FactRole::Kind&&fact.role!=FactRole::Size&&fact.role!=FactRole::Destination)status.append(fact);
+  const QFontMetrics metrics(Ui::font(Ui::Type::technical));
+  // One shown piece: a fact, and whether it is one of the status facts (secondary colour, outcome font).
+  using Piece=std::pair<Fact,bool>;
+  const auto span=[&](const Piece& piece){return factSpan(piece.first,piece.second?t.textSecondary:t.textMuted,piece.second);};
+  const auto htmlOf=[&](const QList<Piece>& shown){QStringList spans;for(const auto& piece:shown)if(!piece.first.text.isEmpty())spans.append(span(piece));return spans.join(separatorSpan(t.textSecondary));};
+  const auto measured=[&](const QList<Piece>& shown){QTextDocument measure;measure.setDocumentMargin(0);measure.setDefaultFont(document.defaultFont());measure.setHtml(htmlOf(shown));return measure.idealWidth();};
+  QList<Piece> shown;
+  if(!failed)for(const auto& fact:std::as_const(facts))if(!fact.text.isEmpty()&&(fact.role==FactRole::Kind||fact.role==FactRole::Size))shown.append({fact,false});
+  const auto destination=std::find_if(facts.cbegin(),facts.cend(),[](const Fact& fact){return fact.role==FactRole::Destination;});
+  if(!failed&&destination!=facts.cend()&&!destination->text.isEmpty())shown.append({*destination,false});
+  for(const auto& fact:std::as_const(status))shown.append({fact,true});
+  if(!created.text.isEmpty())shown.append({created,false});
+  for(const auto role:{FactRole::Destination,FactRole::Size,FactRole::Kind})if(measured(shown)>width)
+   shown.erase(std::remove_if(shown.begin(),shown.end(),[role](const Piece& piece){return !piece.second&&piece.first.role==role;}),shown.end());
+  if(!status.isEmpty()&&measured(shown)>width){
+   shown.erase(std::remove_if(shown.begin(),shown.end(),[](const Piece& piece){return piece.second;}),shown.end());
+   const int reserved=created.text.isEmpty()?0:int(std::ceil(measured({{created,false}})))+metrics.horizontalAdvance(" · ");
+   QList<Piece> shortened;for(const auto& fact:elidedFacts(status,metrics,qMax(0,width-reserved),true))shortened.append({fact,fact.key!=QLatin1String("elided")});
+   shown=shortened+shown;
+  }
+  option.setWrapMode(QTextOption::NoWrap);document.setDefaultTextOption(option);document.setHtml(htmlOf(shown));document.setTextWidth(qMax(20,width));return;
  }
- if(bounded&&!HistoryModel::failed(record))text=QFontMetrics(document.defaultFont()).elidedText(text,Qt::ElideRight,qMax(20,width));
- if(HistoryModel::failed(record)&&!separated){
+ if(bounded&&!failed)facts=elidedFacts(facts,QFontMetrics(document.defaultFont()),qMax(20,width),false);
+ if(failed&&!separated){
   // Something to read before going on: body size, the destination in the label.
-  auto line=index.data(HistoryModel::SubtitleRole).toString();if(line.isEmpty())line=HistoryModel::statusText(record);line=withoutNextStep(record,line);const auto label=line.section(" · ",0,0);auto detail=line.mid(label.size());const auto body=Ui::font(Ui::Type::body);document.setDefaultFont(body);
-  document.setHtml("<span style=\"color:"+t.danger.name()+";font-size:"+QString::number(body.pixelSize())+"px\">"+label.toHtmlEscaped()+"</span><span style=\"color:"+t.textSecondary.name()+";font-size:"+QString::number(body.pixelSize())+"px\">"+statusPhrases(detail,true).toHtmlEscaped()+"</span>");
+  auto line=rowFactsOf(index);if(line.isEmpty())line=HistoryModel::statusFacts(record);
+  if(!line.isEmpty())line.last().text=withoutNextStep(record,line.last().text);
+  const auto label=line.value(0).text;const auto detail=failurePhrases(line.mid(1),true);const auto body=Ui::font(Ui::Type::body);document.setDefaultFont(body);
+  document.setHtml("<span style=\"color:"+t.danger.name()+";font-size:"+QString::number(body.pixelSize())+"px\">"+label.toHtmlEscaped()+"</span><span style=\"color:"+t.textSecondary.name()+";font-size:"+QString::number(body.pixelSize())+"px\">"+detail.toHtmlEscaped()+"</span>");
  }
- else if(HistoryModel::failed(record)){const auto label=HistoryModel::failureLabel(record);auto detail=text;if(detail.startsWith(label))detail.remove(0,label.size());document.setHtml(metadataSpan(label,t.danger,true)+"<span style=\"color:"+t.textSecondary.name()+";font-size:"+QString::number(Ui::font(Ui::Type::technical).pixelSize())+"px\">"+statusPhrases(detail,true).toHtmlEscaped()+"</span>");}
- else{QStringList spans;for(const auto& part:text.split(" · ",Qt::SkipEmptyParts))spans.append(metadataSpan(part,metadataColor(record,part,t.textMuted),outcomePart(record,part)));document.setHtml(spans.join(metadataSpan(" · ",t.textMuted)));}
- if(separated){QStringList spans;for(const auto& part:text.split(" · ",Qt::SkipEmptyParts))spans.append(metadataSpan(part,metadataColor(record,part,HistoryModel::failed(record)?t.textSecondary:t.textMuted),HistoryModel::failed(record)||outcomePart(record,part)));option.setWrapMode(QTextOption::NoWrap);document.setDefaultTextOption(option);document.setHtml(Ui::separatedLines(spans,Ui::font(Ui::Type::technical),width));}document.setTextWidth(qMax(20,width));
- if(HistoryModel::failed(record)){
+ else if(!failed){QStringList spans;for(const auto& fact:std::as_const(facts))if(!fact.text.isEmpty())spans.append(factSpan(fact,t.textMuted,fact.outcome));document.setHtml(spans.join(separatorSpan(t.textMuted)));}
+ if(separated){QStringList spans;for(const auto& fact:std::as_const(facts))if(!fact.text.isEmpty())spans.append(factSpan(fact,failed?t.textSecondary:t.textMuted,failed||fact.outcome));option.setWrapMode(QTextOption::NoWrap);document.setDefaultTextOption(option);document.setHtml(Ui::separatedLines(spans,Ui::font(Ui::Type::technical),width));}document.setTextWidth(qMax(20,width));
+ if(failed){
   const auto created=index.data(HistoryModel::CreatedRole).toString();if(created.isEmpty())return;
   // The time has its own column beside a wide row.
   if(!separated)return;
   // Age spends only spare metadata space; it never displaces failure details.
   const auto original=document.toHtml();const qreal available=document.size().height();
-  if(separated){QStringList spans;for(const auto& part:text.split(" · ",Qt::SkipEmptyParts))spans.append(metadataSpan(part,metadataColor(record,part,t.textSecondary),true));spans.append(metadataSpan(created,t.textMuted));document.setHtml(Ui::separatedLines(spans,Ui::font(Ui::Type::technical),width));}
-  else{QTextCursor cursor(&document);cursor.movePosition(QTextCursor::End);QTextCharFormat format;format.setFont(Ui::font(Ui::Type::technical));format.setForeground(t.textMuted);cursor.insertText(QString(QChar(0x00a0))+"· "+created,format);}
-  document.setTextWidth(qMax(20,width));document.size();if(separated?document.begin().layout()->lineCount()>2:document.size().height()>available)document.setHtml(original);
+  {QStringList spans;for(const auto& fact:std::as_const(facts))if(!fact.text.isEmpty())spans.append(factSpan(fact,t.textSecondary,true));spans.append(metadataSpan(created,t.textMuted));document.setHtml(Ui::separatedLines(spans,Ui::font(Ui::Type::technical),width));}
+  document.setTextWidth(qMax(20,width));document.size();if(document.begin().layout()->lineCount()>2)document.setHtml(original);
  }
 }
 namespace {
@@ -698,7 +764,8 @@ public:
   else{QTextLayout layout(name,titleFont);QTextOption option;option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);layout.setTextOption(option);layout.beginLayout();auto line=layout.createLine();line.setLineWidth(width);const int end=line.textStart()+line.textLength();layout.endLayout();
    const auto rest=name.mid(end).trimmed();caption.title=rest.isEmpty()?QStringList{name}:QStringList{name.left(end).trimmed(),title.elidedText(rest,titleElision(name),width)};}
   if(!failed){caption.detail=std::make_shared<QTextDocument>();HistoryWindow::metadataDocument(*caption.detail,i,qMax(20,width-time-space(Space::s)),false,true,false,false,0,true);caption.height=2*title.height()+space(Space::xs)+meta;return caption;}
-  const auto body=Ui::font(Ui::Type::body);const QFontMetrics bodyMetrics(body);const auto& t=Theme::current();auto line=i.data(HistoryModel::SubtitleRole).toString();if(line.isEmpty())line=HistoryModel::statusText(i.data(HistoryModel::RecordRole).toJsonObject());const auto label=line.section(" · ",0,0);
+  const auto body=Ui::font(Ui::Type::body);const QFontMetrics bodyMetrics(body);const auto& t=Theme::current();auto facts=rowFactsOf(i);if(facts.isEmpty())facts=HistoryModel::statusFacts(i.data(HistoryModel::RecordRole).toJsonObject());const auto line=HistoryModel::joined(facts);const auto label=facts.value(0).text;
+  const auto withDetails=[&](const QString& detail){return HistoryModel::joined({facts.value(0),Fact{detail}});};
   const auto lay=[&](const QString& text,bool room=true){
    auto layout=std::make_shared<QTextLayout>(text,body);QTextOption option;option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);layout->setTextOption(option);
    QTextCharFormat danger,rest;danger.setForeground(t.danger);rest.setForeground(t.textSecondary);layout->setFormats({{0,int(label.size()),danger},{int(label.size()),int(text.size()-label.size()),rest}});
@@ -712,15 +779,17 @@ public:
   // giving up the time before a word of it. When it still doesn't fit, the short cause ("Item 3 changed") stands
   // in; a failure without one elides by words, and "Details in ⋯" only when less than two words of it fit. The
   // tooltip and accessible text keep the whole message. Edit page or Retry upload on the picture is the next step.
-  if(const auto record=i.data(HistoryModel::RecordRole).toJsonObject();HistoryModel::isPage(record)){auto cause=line.size()>label.size()+3?line.mid(label.size()+3).section(". ",0,0).section(", so ",0,0).trimmed():QString{};while(!cause.isEmpty()&&QStringLiteral(".!?…").contains(cause.back()))cause.chop(1);
-   caption.failure=lay(cause.isEmpty()?label:label+" · "+cause);
+  if(const auto record=i.data(HistoryModel::RecordRole).toJsonObject();HistoryModel::isPage(record)){// Legacy: the first clause of the stored page error (OperationService's English), until page errors carry
+   // their cause apart; pageShortCause is the coded form.
+   auto cause=facts.size()>1?HistoryModel::joined(facts.mid(1)).section(". ",0,0).section(", so ",0,0).trimmed():QString{};while(!cause.isEmpty()&&QStringLiteral(".!?…").contains(cause.back()))cause.chop(1);
+   caption.failure=lay(cause.isEmpty()?label:withDetails(cause));
    if(const auto brief=pageShortCause(record);caption.failure->lineCount()>2&&lay(caption.failure->text(),false)->lineCount()>2){
-    if(!brief.isEmpty())caption.failure=lay(label+" · "+brief);else{
+    if(!brief.isEmpty())caption.failure=lay(withDetails(brief));else{
     // Start from the words the first two lines hold, then drop words until the cause and its ellipsis fit.
     const auto held=caption.failure->lineAt(1);auto words=cause.left(qMax(0,held.textStart()+held.textLength()-int(label.size())-3)).split(' ',Qt::SkipEmptyParts);std::shared_ptr<QTextLayout> elided;
-    for(;words.size()>=2;words.removeLast()){auto text=words.join(' ');while(!text.isEmpty()&&QStringLiteral(",;:·").contains(text.back()))text.chop(1);elided=lay(label+" · "+text+QChar(0x2026));if(elided->lineCount()<=2)break;elided.reset();}
-    caption.failure=elided?elided:lay(label+" · Details in ⋯");}}}
-  else if(caption.failure->lineCount()>2){auto fallback=lay(label+" · Details in ⋯");if(fallback->lineCount()<=2)caption.failure=fallback;}
+    for(;words.size()>=2;words.removeLast()){auto text=words.join(' ');while(!text.isEmpty()&&QStringLiteral(",;:·").contains(text.back()))text.chop(1);elided=lay(withDetails(text+QChar(0x2026)));if(elided->lineCount()<=2)break;elided.reset();}
+    caption.failure=elided?elided:lay(withDetails(hw::details_in()));}}}
+  else if(caption.failure->lineCount()>2){auto fallback=lay(withDetails(hw::details_in()));if(fallback->lineCount()<=2)caption.failure=fallback;}
   // A failure that fits one line whole keeps it, and the time takes the second line the caption reserves anyway.
   {auto bare=lay(caption.failure->text(),false);if(bare->lineCount()==1&&caption.failure->lineCount()>=2){caption.failure=bare;caption.timeBelow=true;}
    else if(bare->lineCount()<caption.failure->lineCount()||(caption.failure->lineCount()>2&&bare->lineCount()<=2)){caption.failure=bare;caption.time=false;}}
@@ -801,12 +870,12 @@ public:
  // the status line takes the facts that fit before its time, the rest share the detail
  // line with Retry and ⋯, and the actions take their own line only when that can't fit.
  int compactStatusFacts(const QRect& r,const QModelIndex& i)const{
-  const auto record=i.data(HistoryModel::RecordRole).toJsonObject();const auto facts=failureDetail(record).split(" · ",Qt::SkipEmptyParts);const auto created=i.data(HistoryModel::CreatedRole).toString();const int width=rowBody(r,false,heading(i)).width();
+  const auto record=i.data(HistoryModel::RecordRole).toJsonObject();const auto facts=factWords(failureDetailFacts(record));const auto created=i.data(HistoryModel::CreatedRole).toString();const int width=rowBody(r,false,heading(i)).width();
   for(int count=facts.size();count>0;--count){QStringList expected{HistoryModel::failureLabel(record)};expected+=facts.mid(0,count);if(!created.isEmpty())expected.append(created);if(metadataFor(i,width,false,false,true,false,count)->toPlainText()==expected.join(" · "))return count;}
   return 0;
  }
  bool compactFailureActionsBelow(const QRect& r,const QModelIndex& i)const{
-  if(!compactRow(r,i)||!i.data(HistoryModel::FailedRole).toBool())return false;const auto rest=failureDetail(i.data(HistoryModel::RecordRole).toJsonObject()).split(" · ",Qt::SkipEmptyParts).mid(compactStatusFacts(r,i)).join(" · ");
+  if(!compactRow(r,i)||!i.data(HistoryModel::FailedRole).toBool())return false;const auto rest=factWords(failureDetailFacts(i.data(HistoryModel::RecordRole).toJsonObject())).mid(compactStatusFacts(r,i)).join(" · ");
   return !rest.isEmpty()&&QFontMetrics(Ui::font(Ui::Type::technical)).horizontalAdvance(rest)>rowBody(r,false,heading(i)).width()-compactActionWidth(i);
  }
  int compactDetailHeight(const QRect& r,const QModelIndex& i)const{
