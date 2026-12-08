@@ -1,0 +1,75 @@
+# put.gd's English strings: the one source of every interface string, generated into
+# per-area C++ headers, the runtime catalog en.cat and the non-Qt consumers' files by
+# tools/strings/generate.py. docs/design/voice.md sets how each string reads.
+#
+# Each entry is a table keyed `area.topic.name` (lower case, digits and single
+# underscores) with:
+#   text                 the English, or
+#   one + other + count  the English singular and plural, picked by the int param `count` names
+#   params               {name = "string|int|size|path|code"}; written %{name} in the text
+#   context              who reads it and where; required
+#   translate = false    a brand, a code snippet or an identity read outside put.gd (Hyprland
+#                        bind descriptions, the recording bar's window title, XDG tokens):
+#                        never translated, never read from en.cat
+#   used_by              the consumers that get it: cpp (the default), gnome, shell, c, mcp
+#
+# A literal {name} without % is refused: put it in a `code` param, since users already
+# see {filename} tokens in naming templates.
+#
+# The entries below are demonstrations the tests use until the migration fills this file.
+
+[app.name.product]
+text = "put.gd"
+translate = false
+context = "The product name, everywhere it appears. A brand, never translated."
+
+[app.save.failed]
+text = "Couldn't save %{path}: %{reason}."
+params = {path = "path", reason = "string"}
+context = "Error line when put.gd can't write a file. reason is an already-built sentence fragment."
+
+[app.failure.coded]
+text = "`%{code}` %{message}"
+params = {code = "code", message = "string"}
+context = "An error shown with its failure code first, as docs/user/errors.md lists it."
+
+[tray.update.title]
+text = "Update available"
+context = "Notification title when a newer put.gd is published."
+
+[tray.update.body]
+text = "put.gd %{version} is available. Download it in Settings → General → Updates."
+params = {version = "string"}
+context = "Notification body under tray.update.title. version is a CalVer string."
+
+[errorlog.clear.resolved]
+one = "Clear %{count} resolved entry from the error log?"
+other = "Clear %{count} resolved entries from the error log?"
+count = "count"
+params = {count = "int"}
+context = "Confirmation in the error log before it removes resolved entries."
+
+[settings.memory.limit]
+text = "Images waiting to be encoded can use up to %{size}."
+params = {size = "size"}
+context = "Settings description of the image memory limit. size is in bytes."
+
+[gnome.bridge.invalid_delay]
+text = "Invalid capture delay"
+used_by = ["gnome"]
+context = "GNOME Shell extension: the resident sent a capture delay the bridge can't use."
+
+[appimage.start.refused]
+text = "put.gd can't start"
+used_by = ["cpp", "shell"]
+context = "Title of the notification or dialog when the AppImage refuses to start on this desktop."
+
+[filemanager.menu.upload]
+text = "Upload with put.gd"
+used_by = ["c"]
+context = "File manager context menu item that uploads the selected files."
+
+[mcp.cli.unavailable]
+text = "Cannot launch the configured production CLI"
+used_by = ["mcp"]
+context = "MCP helper failure text when putgd-cli can't be started."
