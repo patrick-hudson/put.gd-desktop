@@ -118,7 +118,7 @@ QString transportReason(QNetworkReply::NetworkError error) {
     case QNetworkReply::RemoteHostClosedError: return putgd::strings::storage::transport::the_server_closed_the_connection();
     case QNetworkReply::HostNotFoundError: return putgd::strings::storage::transport::host_found();
     case QNetworkReply::TimeoutError: return putgd::strings::storage::transport::timed_out();
-    case QNetworkReply::SslHandshakeFailedError: return QStringLiteral("the secure connection failed");
+    case QNetworkReply::SslHandshakeFailedError: return putgd::strings::storage::transport::the_secure_connection_failed();
     case QNetworkReply::TemporaryNetworkFailureError:
     case QNetworkReply::NetworkSessionFailedError: return putgd::strings::storage::transport::the_network_is_unavailable();
     case QNetworkReply::ContentReSendError: return putgd::strings::storage::transport::the_connection_closed_before_the();

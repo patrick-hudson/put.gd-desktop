@@ -696,6 +696,7 @@
   "storage.transport.the_connection_closed_before_the": "the connection closed before the reply",
   "storage.transport.the_connection_closed_before_the_2": "the connection closed before the reply was complete",
   "storage.transport.the_network_is_unavailable": "the network is unavailable",
+  "storage.transport.the_secure_connection_failed": "the secure connection failed",
   "storage.transport.the_server_closed_the_connection": "the server closed the connection",
   "storage.transport.the_tls_handshake_failed_the": "the TLS handshake failed (the certificate may not be trusted)",
   "storage.transport.the_transfer_stalled": "the transfer stalled",
@@ -2273,6 +2274,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "storage.transport.the_network_is_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/dav/DavWorkerMain.cpp",
+   "text": "the secure connection failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.the_secure_connection_failed",
    "qt": {}
   },
   {

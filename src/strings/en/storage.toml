@@ -4759,3 +4759,7 @@ context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
 [storage.gdrive_worker_main.unknown_google_drive_share_action]
 text = "Unknown Google Drive share action."
 context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
+
+[storage.transport.the_secure_connection_failed]
+text = "the secure connection failed"
+context = "Message text from src/storage/dav/DavWorkerMain.cpp."

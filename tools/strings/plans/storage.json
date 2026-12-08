@@ -1615,19 +1615,6 @@
    "count": 1
   },
   {
-   "id": "storage.transport.the_secure_connection_failed",
-   "file": "src/storage/dav/DavWorkerMain.cpp",
-   "line": 118,
-   "text": "the secure connection failed",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the secure connection failed",
-   "params": [],
-   "flags": [],
-   "count": 2,
-   "refuse": "hand: rewritten by hand as whole entries"
-  },
-  {
    "id": "storage.dav_worker_main.sudo_cp_server_ca_crt",
    "file": "src/storage/dav/DavWorkerMain.cpp",
    "line": 139,
@@ -5645,7 +5632,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "hand: rewritten by hand as whole entries",
+   "refuse": "literal: settings list key or ShareX field name, an identifier",
    "count": 14
   },
   {
@@ -5676,7 +5663,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "hand: rewritten by hand as whole entries",
+   "refuse": "literal: settings list key or ShareX field name, an identifier",
    "count": 7
   },
   {
@@ -5772,7 +5759,7 @@
     "council"
    ],
    "count": 14,
-   "refuse": "hand: rewritten by hand as whole entries"
+   "refuse": "literal: settings list key or ShareX field name, an identifier"
   },
   {
    "id": "storage.http_common.parameters",
@@ -5787,7 +5774,7 @@
     "council"
    ],
    "count": 7,
-   "refuse": "hand: rewritten by hand as whole entries"
+   "refuse": "literal: settings list key or ShareX field name, an identifier"
   },
   {
    "id": "storage.http_common.headers",
@@ -5802,7 +5789,7 @@
     "council"
    ],
    "count": 14,
-   "refuse": "hand: rewritten by hand as whole entries"
+   "refuse": "literal: settings list key or ShareX field name, an identifier"
   },
   {
    "id": "storage.http_common.parameters",
@@ -5817,7 +5804,7 @@
     "council"
    ],
    "count": 7,
-   "refuse": "hand: rewritten by hand as whole entries"
+   "refuse": "literal: settings list key or ShareX field name, an identifier"
   },
   {
    "id": "storage.http_common.request_body",
@@ -6021,7 +6008,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "hand: rewritten by hand as whole entries",
+   "refuse": "literal: settings list key or ShareX field name, an identifier",
    "count": 14
   },
   {
@@ -6051,7 +6038,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "hand: rewritten by hand as whole entries",
+   "refuse": "literal: settings list key or ShareX field name, an identifier",
    "count": 14
   },
   {
@@ -6081,7 +6068,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "hand: rewritten by hand as whole entries",
+   "refuse": "literal: settings list key or ShareX field name, an identifier",
    "count": 14
   },
   {
@@ -6111,7 +6098,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "hand: rewritten by hand as whole entries",
+   "refuse": "literal: settings list key or ShareX field name, an identifier",
    "count": 14
   },
   {
@@ -6283,7 +6270,7 @@
     "council"
    ],
    "count": 14,
-   "refuse": "hand: rewritten by hand as whole entries"
+   "refuse": "literal: settings list key or ShareX field name, an identifier"
   },
   {
    "id": "storage.http_common.parameters",
@@ -6298,7 +6285,7 @@
     "council"
    ],
    "count": 7,
-   "refuse": "hand: rewritten by hand as whole entries"
+   "refuse": "literal: settings list key or ShareX field name, an identifier"
   },
   {
    "id": "storage.http_common.other_secret_values",
@@ -6372,7 +6359,7 @@
     "council",
     "glued"
    ],
-   "refuse": "hand: rewritten by hand as whole entries",
+   "refuse": "literal: settings list key or ShareX field name, an identifier",
    "count": 3
   },
   {
@@ -6577,7 +6564,7 @@
     "council"
    ],
    "count": 14,
-   "refuse": "hand: rewritten by hand as whole entries"
+   "refuse": "literal: settings list key or ShareX field name, an identifier"
   },
   {
    "id": "storage.http_common.parameters",
@@ -6592,7 +6579,7 @@
     "council"
    ],
    "count": 7,
-   "refuse": "hand: rewritten by hand as whole entries"
+   "refuse": "literal: settings list key or ShareX field name, an identifier"
   },
   {
    "id": "storage.http_common.sxcu_name_must_be_an",
@@ -6628,7 +6615,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "hand: rewritten by hand as whole entries",
+   "refuse": "literal: settings list key or ShareX field name, an identifier",
    "count": 7
   },
   {
@@ -6716,7 +6703,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "hand: rewritten by hand as whole entries",
+   "refuse": "literal: settings list key or ShareX field name, an identifier",
    "count": 14
   },
   {
@@ -6837,7 +6824,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "hand: rewritten by hand as whole entries",
+   "refuse": "literal: settings list key or ShareX field name, an identifier",
    "count": 14
   },
   {
@@ -6852,7 +6839,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "hand: rewritten by hand as whole entries",
+   "refuse": "literal: settings list key or ShareX field name, an identifier",
    "count": 14
   },
   {
@@ -6928,7 +6915,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "hand: rewritten by hand as whole entries",
+   "refuse": "literal: settings list key or ShareX field name, an identifier",
    "count": 14
   },
   {
@@ -7181,7 +7168,7 @@
     "council"
    ],
    "count": 14,
-   "refuse": "hand: rewritten by hand as whole entries"
+   "refuse": "literal: settings list key or ShareX field name, an identifier"
   },
   {
    "id": "storage.http_common.parameters",
@@ -7196,7 +7183,7 @@
     "council"
    ],
    "count": 7,
-   "refuse": "hand: rewritten by hand as whole entries"
+   "refuse": "literal: settings list key or ShareX field name, an identifier"
   },
   {
    "id": "storage.http_common.the_name_of_the_name",
@@ -7239,7 +7226,7 @@
     "council",
     "glued"
    ],
-   "refuse": "hand: rewritten by hand as whole entries",
+   "refuse": "literal: settings list key or ShareX field name, an identifier",
    "count": 3
   },
   {
@@ -7255,7 +7242,7 @@
     "council",
     "glued"
    ],
-   "refuse": "hand: rewritten by hand as whole entries",
+   "refuse": "literal: settings list key or ShareX field name, an identifier",
    "count": 3
   },
   {
