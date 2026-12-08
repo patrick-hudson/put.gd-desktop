@@ -343,7 +343,8 @@ rest of the selection uploads (#2428). It still counts toward Files in a batch.
 The reply lists it under `skipped` with its `path`, `code`
 (`destination_object_too_large` or `input_excessive`), `message`, `bytes` and
 `maximumObjectBytes`. The request's first operation carries `request.skipped`,
-`request.selected` (how many items the request named) and `request.leftOut`,
+`request.selected` (how many files the selection held after folders were expanded, a folder
+in zip mode counting as one) and `request.leftOut`,
 the sentence its notice and its History note use: "big.mov is 3.1 GB and Files
 accepts files up to 2 GB, so it wasn't sent." (several: "2 of these 5 files are
 too large for Files (up to 2 GB), so they weren't sent."). The notice is titled

@@ -586,9 +586,11 @@ that failed before storing one, a cancelled one while Include cancelled shows it
 never live activity without a file; Include cancelled alone doesn't make it
 "of". It is blank while a query
 loads and falls back to `12 matching items` when the category total is unknown.
-The day heading's count and the pager's "Items 1–7 of 7" count the same rows, so
-every number on the page agrees; those rows sit on the first page, so the page
-count stays by stored files.
+With no search or filter, the day heading's count and the pager's "Items 1–7 of 7"
+count the same rows, so every number on the page agrees; those rows sit on the
+first page, so the page count stays by stored files. While a search or filter
+narrows the page, the counts are of stored files only, even where a search shows
+such a row (a search for "Selected file").
 The sidebar shows each category's unfiltered total, All items with those rows; Failed uploads uses the error
 colour and hides a zero. Failed uploads lists and counts uploads that failed and
 uploads whose outcome is unknown, the same ones the tray's Failed uploads row

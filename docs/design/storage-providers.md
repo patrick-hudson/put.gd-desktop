@@ -341,8 +341,12 @@ recording's Upload, `putgd-cli` and MCP):
   never follows the link. When the linked destination itself refuses (its type, its size, an
   encrypted link, an album, or it can't take this upload at all), the whole request doesn't
   start, and the refusal gives the linked destination's own reason.
-- **Not linked.** A request holding any file the destination refuses, or copied text, uploads
-  nothing: it is refused as a whole before anything is sent.
+- **Not linked.** A request holding any file the destination refuses for its type, or copied
+  text, uploads nothing: it is refused as a whole before anything is sent.
+
+In both, a file of several that is too large for the destination itself (or for the Largest file
+limit) is left out and the rest upload, named once in the notice; only when every file is too
+large is the request refused ([file-manager-upload.md](file-manager-upload.md)).
 
 `FileUploads` holds the rule. `follow` returns the linked destination when the refusal is
 `destination_type_unsupported`, the link is usable for this upload's sharing and Encrypt choice

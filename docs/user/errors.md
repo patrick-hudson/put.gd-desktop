@@ -570,9 +570,10 @@ in **Failed uploads**:
   again from where it is now."
 - An empty clipboard, or one holding nothing put.gd uploads (`source_unsupported`), and empty
   copied text (`source_empty`).
-- Copied text, an image or a file over a limit (`input_excessive`): the message names the
-  limit, such as **Clipboard text limit**, **Largest file** or **Files in a batch**, and where to
-  raise it (Settings → Advanced → Resource limits).
+- Copied text, an image or a file over a limit (`input_excessive`). Most of these messages name
+  the limit, such as **Clipboard text limit**, **Largest file** or **Files in a batch**, and where
+  to raise it (Settings → Advanced → Resource limits); some read only "Clipboard text exceeds the
+  size limit." or "Too many files".
 - A file the destination's own rules refuse (`destination_object_too_large`,
   `destination_type_unsupported`), and too little disk space to queue it
   (`disk_space_insufficient`).
@@ -586,7 +587,8 @@ failed after the upload started are still failures.
 
 History keeps every such request as a muted row whose state is **Didn't start**, with the
 reason and no **Retry**: "Copied text", "Copied file", "Copied files" or "Copied image" for
-**Upload clipboard**, "Selected file" or "Selected files" for a selection. These rows count
+**Upload clipboard** once put.gd has read what was copied ("Clipboard capture" when the clipboard
+was empty or couldn't be read), "Selected file" or "Selected files" for a selection. These rows count
 toward **All items** and the day's count like every other row. For agents the error keeps its
 code, with `details.ruleRefusal` `true` and `details.cause`; a refused selection's error also
 names its History row in `details.operationId` once that row is saved.
