@@ -256,3 +256,26 @@ settings.settings_window.order_restored	Was " The previous destination order is 
 settings.settings_window.retry_saving_when_ready	Was " Select Retry saving when ready. …" appended to the error; the separating space stays in code, English unchanged.
 settings.settings_window.before_moving_to_r2	Hand rewrite of "Before moving to Cloudflare R2: " + reason; English unchanged.
 settings.settings_window.connection_failed	Hand rewrite of "Connection failed: " + message; English unchanged.
+settings.settings_window.original_test_failed	Hand rewrite of "Connection test failed for the original destination settings. " + message; English unchanged.
+settings.settings_window.reply_began	Was " The reply began: " + excerpt appended; the separating space stays in code, English unchanged.
+settings.settings_window.host_key_trusted	Hand rewrite of "Host key " + fingerprint + " trusted. …"; English unchanged.
+settings.settings_window.sftp_folder_created	Hand rewrite of "Folder " + path + " created. …"; English unchanged.
+settings.settings_window.test_imgur	Hand rewrite of "Connection successful. The test image uploaded through " + browser + ", …"; English unchanged.
+settings.settings_window.test_catbox	Hand rewrite of "Connection successful. " + service + " answers." + " Nothing was uploaded."; English unchanged.
+settings.settings_window.test_catbox_userhash	Hand rewrite of "Connection successful. " + service + " answers." + " A userhash is stored." + " Nothing was uploaded."; English unchanged.
+settings.settings_window.encrypted_unavailable	Hand rewrite of "Encrypted links aren't available: " + reason; English unchanged.
+settings.settings_window.changes_save_automatically	Was " Changes save automatically." appended; the separating space stays in code, English unchanged.
+settings.settings_window.path_hotkey	Hand rewrite of "Hotkeys → " + actionLabel; English unchanged.
+settings.settings_window.path_action_output	Hand rewrite of pageName + " → " + actionLabel + " output"; English unchanged.
+settings.settings_window.path_capture_output	Hand rewrite of pageName + " → Capture output"; English unchanged.
+settings.settings_window.path_setting	Hand rewrite of pageName + " → " + label; English unchanged.
+settings.settings_window.path_raw	Hand rewrite of "Settings → " + path; English unchanged.
+settings.settings_window.destination_entry	Hand rewrite of "Destinations → “" + label + "”"; English unchanged.
+settings.settings_window.destination_entry_new	Hand rewrite of "Destinations → “" + label + "”" + " (new)"; English unchanged.
+settings.settings_window.destination_entry_removed	Hand rewrite of "Destinations → “" + label + "” (removed)"; English unchanged.
+settings.settings_window.reload_discards	Hand rewrite of "Reload settings …:\n• " + edits.join("\n• "); the bullets stay in code, English unchanged.
+settings.settings_window.hotkey_not_changed	Hand rewrite of "Hotkey wasn't changed: …: " + message; English unchanged.
+settings.settings_window.encrypted_not_changed	Hand rewrite of "Encrypted links wasn't changed: …: " + message; English unchanged.
+settings.settings_window.encrypted_not_confirmed	Hand rewrite of "Encrypted links couldn't be confirmed as saved: " + message; English unchanged.
+settings.settings_window.encrypted_not_saved_shown	Hand rewrite of "Encrypted links wasn't saved. " + shown; English unchanged.
+settings.settings_window.encrypted_not_saved_reason	Hand rewrite of "Encrypted links wasn't saved: " + reason; English unchanged.

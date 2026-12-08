@@ -7287,3 +7287,173 @@ context = "Destination test progress for Catbox or Litterbox. service is the hos
 text = "Connection failed: %{reason}"
 params = {reason = "string"}
 context = "Proton Drive destination: account status when connecting failed. reason is the error message."
+
+[settings.settings_window.browser_failed_proton]
+text = "Couldn't open the default browser for Proton sign-in."
+context = "Proton Drive destination: account status when the browser couldn't open."
+
+[settings.settings_window.setup_result_gone]
+text = "This setup result is no longer available. The action wasn't repeated."
+context = "Error when a finished setup job's result was already taken."
+
+[settings.settings_window.original_test_succeeded]
+text = "Connection test succeeded for the original destination settings. Test again to check the current settings."
+context = "Destination test result when the settings changed during the test."
+
+[settings.settings_window.account_changed_while_loading]
+text = "Account details changed while loading. Refresh the original destination to continue."
+context = "Proton Drive destination setup error."
+
+[settings.settings_window.account_connected_folders]
+text = "Account connected. Folders loaded."
+context = "Proton Drive destination setup result."
+
+[settings.settings_window.folders_loaded]
+text = "Folders loaded."
+context = "Proton Drive destination setup result."
+
+[settings.settings_window.setup_for_original]
+text = "Setup completed for the original destination. Refresh that destination before applying its result."
+context = "Destination setup result when another destination is shown now."
+
+[settings.settings_window.test_uguu]
+text = "Connection successful. The server answers as Uguu. Nothing was uploaded."
+context = "Destination test result for Uguu."
+
+[settings.settings_window.test_account_folder]
+text = "Connection successful. Account and selected folder are accessible. Upload and sharing were not tested."
+context = "Destination test result for an account and folder check."
+
+[settings.settings_window.test_no_deletion_url]
+text = "Connection successful. Test upload and link work. The test file stays on the server because no deletion URL was returned."
+context = "Custom uploader test result."
+
+[settings.settings_window.test_deletion_other_host]
+text = "Connection successful. Test upload and link work. The test file stays on the server because the deletion URL was on another host than the Request URL."
+context = "Custom uploader test result."
+
+[settings.settings_window.test_deletion_unusable]
+text = "Connection successful. Test upload and link work. The test file stays on the server because the deletion URL wasn't usable."
+context = "Custom uploader test result."
+
+[settings.settings_window.test_upload_cleanup]
+text = "Connection successful. Test upload and cleanup passed."
+context = "Destination test result when sharing wasn't tested."
+
+[settings.settings_window.test_upload_link_cleanup]
+text = "Connection successful. Test upload, link and cleanup passed."
+context = "Destination test result."
+
+[settings.settings_window.original_test_failed]
+text = "Connection test failed for the original destination settings. %{reason}"
+params = {reason = "string"}
+context = "Destination test result when the settings changed during the test. reason is the error message."
+
+[settings.settings_window.reply_began]
+text = "The reply began: %{excerpt}"
+params = {excerpt = "code"}
+context = "Custom uploader test error: the first part of the server's reply, after the error."
+
+[settings.settings_window.host_key_trusted]
+text = "Host key %{fingerprint} trusted. Test again to finish checking the destination."
+params = {fingerprint = "code"}
+context = "SFTP destination setup result."
+
+[settings.settings_window.sftp_folder_created]
+text = "Folder %{path} created. Test again to check uploads there."
+params = {path = "path"}
+context = "SFTP destination setup result."
+
+[settings.settings_window.test_imgur]
+text = "Connection successful. The test image uploaded through %{browser}, its link served it back, and it was deleted with its album."
+params = {browser = "string"}
+context = "Imgur destination test result. browser is the browser's name."
+
+[settings.settings_window.test_catbox]
+text = "Connection successful. %{service} answers. Nothing was uploaded."
+params = {service = "string"}
+context = "Catbox or Litterbox destination test result. service is Catbox or Litterbox."
+
+[settings.settings_window.test_catbox_userhash]
+text = "Connection successful. %{service} answers. A userhash is stored. Nothing was uploaded."
+params = {service = "string"}
+context = "Catbox destination test result when a userhash is stored. service is Catbox."
+
+[settings.settings_window.encrypted_unavailable]
+text = "Encrypted links aren't available: %{reason}"
+params = {reason = "string"}
+context = "Destination test: what the encrypted-page check found, after the test result. reason is a sentence."
+
+[settings.settings_window.changes_save_automatically]
+text = "Changes save automatically."
+context = "Destination setup result: sentence after the result."
+
+[settings.settings_window.path_hotkey]
+text = "Hotkeys → %{action}"
+params = {action = "string"}
+context = "Unsaved changes list: a hotkey. action is its label."
+
+[settings.settings_window.path_action_output]
+text = "%{page} → %{action} output"
+params = {page = "string", action = "string"}
+context = "Unsaved changes list: an action's capture output. page is the page's name, action the action's label."
+
+[settings.settings_window.path_capture_output]
+text = "%{page} → Capture output"
+params = {page = "string"}
+context = "Unsaved changes list: the capture output defaults. page is the page's name."
+
+[settings.settings_window.path_setting]
+text = "%{page} → %{setting}"
+params = {page = "string", setting = "string"}
+context = "Unsaved changes list: a setting. page is the page's name, setting its label."
+
+[settings.settings_window.path_raw]
+text = "Settings → %{path}"
+params = {path = "code"}
+context = "Unsaved changes list: a setting with no label, by its path parts joined with ›."
+
+[settings.settings_window.destination_entry]
+text = "Destinations → “%{name}”"
+params = {name = "string"}
+context = "Unsaved changes list: a changed destination."
+
+[settings.settings_window.destination_entry_new]
+text = "Destinations → “%{name}” (new)"
+params = {name = "string"}
+context = "Unsaved changes list: a new destination."
+
+[settings.settings_window.destination_entry_removed]
+text = "Destinations → “%{name}” (removed)"
+params = {name = "string"}
+context = "Unsaved changes list: a removed destination."
+
+[settings.settings_window.reload_discards]
+text = "Reload settings from the configuration file?\n\nThese unsaved changes will be discarded:\n%{changes}"
+params = {changes = "string"}
+context = "Reload confirmation. changes is a bulleted list, one change per line."
+
+[settings.settings_window.hotkey_not_changed]
+text = "Hotkey wasn't changed: Settings couldn't read a change made elsewhere: %{reason}"
+params = {reason = "string"}
+context = "Agent error."
+
+[settings.settings_window.encrypted_not_changed]
+text = "Encrypted links wasn't changed: Settings couldn't read a change made elsewhere: %{reason}"
+params = {reason = "string"}
+context = "Agent error."
+
+[settings.settings_window.encrypted_not_confirmed]
+text = "Encrypted links couldn't be confirmed as saved: %{reason}"
+params = {reason = "string"}
+context = "Agent error."
+
+[settings.settings_window.encrypted_not_saved_shown]
+text = "Encrypted links wasn't saved. %{shown}"
+params = {shown = "string"}
+context = "Agent error. shown is the error the page shows, a sentence."
+
+[settings.settings_window.encrypted_not_saved_reason]
+text = "Encrypted links wasn't saved: %{reason}"
+params = {reason = "string"}
+context = "Agent error."

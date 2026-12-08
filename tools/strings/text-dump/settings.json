@@ -491,6 +491,8 @@
   "settings.settings_window.accepted_revision": "Accepted revision",
   "settings.settings_window.access_key_id": "Access key ID",
   "settings.settings_window.account": "Account",
+  "settings.settings_window.account_changed_while_loading": "Account details changed while loading. Refresh the original destination to continue.",
+  "settings.settings_window.account_connected_folders": "Account connected. Folders loaded.",
   "settings.settings_window.account_id": "Account ID",
   "settings.settings_window.account_id_jurisdiction_bucket_save": "Account ID, Jurisdiction and Bucket save together once all three are valid.",
   "settings.settings_window.action_is_inspect_set_clear": "action is inspect, set, clear, restore or check.",
@@ -541,6 +543,7 @@
   "settings.settings_window.backdrop_color_put_gd": "Backdrop color — put.gd",
   "settings.settings_window.before_uploading": "Before uploading",
   "settings.settings_window.browse": "Browse…",
+  "settings.settings_window.browser_failed_proton": "Couldn't open the default browser for Proton sign-in.",
   "settings.settings_window.bucket_2": "Bucket",
   "settings.settings_window.bucket_3": "Bucket default",
   "settings.settings_window.bucket_in_hostname": "Bucket in hostname",
@@ -795,6 +798,7 @@
   "settings.settings_window.folder_name": "Folder name",
   "settings.settings_window.folders": "Folders",
   "settings.settings_window.folders_by_type": "Different folders by file type",
+  "settings.settings_window.folders_loaded": "Folders loaded.",
   "settings.settings_window.format_random_file_names_uuid": "Format for random file names (default: UUID, 36 characters). Random characters makes shorter names using lowercase letters plus any options below. Shorter names collide sooner.",
   "settings.settings_window.frame_rate": "Frame rate",
   "settings.settings_window.frames_per_second_recordings_30": "Frames per second for new recordings (default: 30). 60 fps is smoother but takes about twice the conversion and encoding work. put.gd steps down to 30 or 15 fps if your system falls behind.",
@@ -1002,6 +1006,7 @@
   "settings.settings_window.optional": "Optional.",
   "settings.settings_window.optional_https_base_url_copied": "Optional HTTPS base URL for copied links, such as a CDN or custom domain. Leave empty to use the destination's default URL. Doesn't make private files public.",
   "settings.settings_window.optional_password_future_proton_share": "Optional password for future Proton share links. Select Store link password to save it in your keychain. Select Use no link password to stop password-protecting future links.",
+  "settings.settings_window.original_test_succeeded": "Connection test succeeded for the original destination settings. Test again to check the current settings.",
   "settings.settings_window.other_channel": "Other channel",
   "settings.settings_window.other_files": "Other files",
   "settings.settings_window.other_s3_compatible": "Other S3-compatible",
@@ -1185,6 +1190,8 @@
   "settings.settings_window.settings_reloaded_from_file": "Settings reloaded from file.",
   "settings.settings_window.settings_status": "Settings status",
   "settings.settings_window.settings_without_credentials": "settings without credentials",
+  "settings.settings_window.setup_for_original": "Setup completed for the original destination. Refresh that destination before applying its result.",
+  "settings.settings_window.setup_result_gone": "This setup result is no longer available. The action wasn't repeated.",
   "settings.settings_window.sftp_test_tip": "Test connection, host key, sign-in, folder, upload, link, and cleanup",
   "settings.settings_window.sftp_your_own_server": "SFTP · Your own server",
   "settings.settings_window.shadow": "Shadow",
@@ -1254,10 +1261,17 @@
   "settings.settings_window.system_keychain": "System keychain",
   "settings.settings_window.takes_about_1_second_per": "Takes about 1 second per capture (default: off) and can miss small or low-contrast text. It checks screenshots, clipboard images and PNG or JPEG files before they upload, but not recordings or images from Capture region & edit.",
   "settings.settings_window.tesseract_built_in": "Tesseract (built-in)",
+  "settings.settings_window.test_account_folder": "Connection successful. Account and selected folder are accessible. Upload and sharing were not tested.",
   "settings.settings_window.test_application_key_upload_link": "Test application key, upload, link, cleanup, and large-file start",
+  "settings.settings_window.test_deletion_other_host": "Connection successful. Test upload and link work. The test file stays on the server because the deletion URL was on another host than the Request URL.",
+  "settings.settings_window.test_deletion_unusable": "Connection successful. Test upload and link work. The test file stays on the server because the deletion URL wasn't usable.",
+  "settings.settings_window.test_no_deletion_url": "Connection successful. Test upload and link work. The test file stays on the server because no deletion URL was returned.",
   "settings.settings_window.test_service_account_upload_link": "Test service account, upload, link access, cleanup, and resumable upload",
+  "settings.settings_window.test_uguu": "Connection successful. The server answers as Uguu. Nothing was uploaded.",
+  "settings.settings_window.test_upload_cleanup": "Connection successful. Test upload and cleanup passed.",
   "settings.settings_window.test_upload_link": "Test upload and link",
   "settings.settings_window.test_upload_link_access_cleanup": "Test upload, link access, and cleanup. Expiring links must work while unsigned access is denied.",
+  "settings.settings_window.test_upload_link_cleanup": "Connection successful. Test upload, link and cleanup passed.",
   "settings.settings_window.test_upload_link_couldnt_start": "Test upload and link couldn't start.",
   "settings.settings_window.test_upload_link_is_already": "Test upload and link is already starting.",
   "settings.settings_window.testing_upload_link_cleanup": "Testing upload, link and cleanup…",
@@ -5974,6 +5988,22 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Account connected. Folders loaded.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.account_connected_folders",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Account details changed while loading. Refresh the original destination to continue.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.account_changed_while_loading",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Add a backdrop, padding, rounded corners, and a shadow around screenshots.",
    "occurrence": 1,
    "count": 1,
@@ -7266,10 +7296,74 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Connection successful. Account and selected folder are accessible. Upload and sharing were not tested.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.test_account_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Connection successful. Test upload and cleanup passed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.test_upload_cleanup",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Connection successful. Test upload and link work. The test file stays on the server because no deletion URL was returned.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.test_no_deletion_url",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Connection successful. Test upload and link work. The test file stays on the server because the deletion URL was on another host than the Request URL.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.test_deletion_other_host",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Connection successful. Test upload and link work. The test file stays on the server because the deletion URL wasn't usable.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.test_deletion_unusable",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Connection successful. Test upload, link and cleanup passed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.test_upload_link_cleanup",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Connection successful. The server answers as Uguu. Nothing was uploaded.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.test_uguu",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Connection test",
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.connection_test",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Connection test succeeded for the original destination settings. Test again to check the current settings.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "settings.settings_window.original_test_succeeded",
    "qt": {}
   },
   {
@@ -7398,6 +7492,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.couldnt_open_the_config_file",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Couldn't open the default browser for Proton sign-in.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.browser_failed_proton",
    "qt": {}
   },
   {
@@ -8595,6 +8697,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.folders",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Folders loaded.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.folders_loaded",
    "qt": {}
   },
   {
@@ -12083,6 +12193,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Setup completed for the original destination. Refresh that destination before applying its result.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.setup_for_original",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Shadow",
    "occurrence": 1,
    "count": 1,
@@ -12833,6 +12951,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.session_only",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "This setup result is no longer available. The action wasn't repeated.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.setup_result_gone",
    "qt": {}
   },
   {

@@ -3632,6 +3632,7 @@ void SettingsWindow::updateCaptureInheritance(){
   const bool actionUpload=!profile->currentData().toString().isEmpty();profile->setEnabled(!inherit);Ui::setLocked(profile,inherit);sharing->setEnabled(!inherit&&actionUpload);Ui::setLocked(sharing,inherit&&actionUpload);for(auto* control:{profile,sharing})control->setMinimumHeight(qMax(Ui::scaled(Ui::Metric::control),control->sizeHint().height()));
   sharing->setItemText(sharing->findData("default"),defaultLabel(profile));
   const auto inherited=[inherit,name](const QString& label,QComboBox* combo){return !inherit?label:name=="record"?putgd::strings::settings::settings_window::inherited_from_region(label,combo->currentText()):putgd::strings::settings::settings_window::inherited_from_default(label,combo->currentText());};
+  profile->setProperty("settingName",putgd::strings::settings::settings_window::action_destination(actionLabel(name)));sharing->setProperty("settingName",putgd::strings::settings::settings_window::action_sharing(actionLabel(name)));
   profile->setAccessibleName(inherited(putgd::strings::settings::settings_window::action_destination(actionLabel(name)),profile));sharing->setAccessibleName(inherited(putgd::strings::settings::settings_window::action_sharing(actionLabel(name)),sharing));
   // The status line feeds view state and agents; the row's summary shows it.
   describe(captureStatus_[name],actionUpload);captureStatus_[name]->hide();
@@ -5101,7 +5102,7 @@ void SettingsWindow::retryProtonBrowser(){
 }
 void SettingsWindow::protonBrowserFinished(const QString& id,const QJsonObject& result){
  if(pendingProtonSetup_.isEmpty()||pendingProtonSetup_!=id)return;
- protonBrowserOpening_=false;const bool failed=!result["opened"].toBool();protonBrowserRetry_->setEnabled(true);protonBrowserRetry_->setVisible(failed);sizeProtonAccountButtons();if(failed)protonAccount_->setText("Couldn't open the default browser for Proton sign-in.");
+ protonBrowserOpening_=false;const bool failed=!result["opened"].toBool();protonBrowserRetry_->setEnabled(true);protonBrowserRetry_->setVisible(failed);sizeProtonAccountButtons();if(failed)protonAccount_->setText(putgd::strings::settings::settings_window::browser_failed_proton());
 }
 void SettingsWindow::pollSetup(){
  if(setupPollActive_||setupJobs_.isEmpty()){if(setupJobs_.isEmpty())setupTimer_->stop();return;}
@@ -5126,7 +5127,7 @@ void SettingsWindow::pollSetup(){
    if(pendingProtonSetup_==id){pendingProtonUrl_.clear();pendingProtonSetup_.clear();protonBrowserOpening_=false;protonBrowserRetry_->hide();sizeProtonAccountButtons();}
    const bool sftpClearDone=job["sftpClear"].toString()=="true";
    setupJobs_.removeAt(index);updateSetupButton();if(setupJobs_.isEmpty())setupTimer_->stop();
-   if(e)e.message="This setup result is no longer available. The action wasn't repeated.";
+   if(e)e.message=putgd::strings::settings::settings_window::setup_result_gone();
    else{const auto error=data["error"].toObject();e={error["code"].toString(),error["message"].toString(),error["details"].toObject()};}
    // A test is for the shown destination while its connection is the one tested, the rule
    // its row follows: a rename or a reorder during the test keeps it current (#1692).
@@ -5151,9 +5152,9 @@ void SettingsWindow::pollSetup(){
     if(!sftpPanel_->offeredFingerprint().isEmpty())e.message=e.code=="ssh_trusted_key_changed"?putgd::strings::settings::settings_window::the_servers_host_key_changed():putgd::strings::settings::settings_window::put_gd_doesnt_know_servers();}
    // #2118: how the last Test of each destination ended, for ui.encryptedLinks inspect.
    if(job["kind"]=="testDestination"){QJsonObject outcome{{"state",e?"failed":"passed"},{"fingerprint",job["fingerprint"]}};if(e){outcome["code"]=e.code;outcome["message"]=e.message;}else if(data["result"].toObject().contains("encrypt"))outcome["encrypt"]=data["result"].toObject()["encrypt"].toObject()["state"];testOutcomes_.insert(job["profileId"].toString(),outcome);}
-   if(e){if(job["kind"]=="testDestination"&&!currentTest)e.message="Connection test failed for the original destination settings. "+e.message;
+   if(e){if(job["kind"]=="testDestination"&&!currentTest)e.message=putgd::strings::settings::settings_window::original_test_failed(e.message);
     // A custom uploader's test shows the start of a reply it could not read, so the Response fields can be fixed.
-    if(const auto excerpt=data["result"].toObject()["replyExcerpt"].toString();!excerpt.isEmpty())e.message+=" The reply began: "+excerpt;
+    if(const auto excerpt=data["result"].toObject()["replyExcerpt"].toString();!excerpt.isEmpty())e.message+=QLatin1Char(' ')+putgd::strings::settings::settings_window::reply_began(excerpt);
     status(e);if(data["kind"]=="connectAccount"&&data["profileId"]==profileId_->text())protonAccount_->setText(putgd::strings::settings::settings_window::connection_failed(e.message));}else {
     if(data["kind"]=="storeCredentials"&&data["profileId"]==profileId_->text()&&providerType_->currentData()==CustomUploaderPanel::provider()){clearCurrentCredentialInputs();uploader_->setNotice({});}
     if(data["kind"]=="storeCredentials"&&data["profileId"]==profileId_->text()&&providerType_->currentData()==SftpPanel::provider()&&!sftpClearDone)clearCurrentCredentialInputs();
@@ -5168,30 +5169,31 @@ void SettingsWindow::pollSetup(){
      const bool shown=data["profileId"]==profileId_->text()&&providerType_->currentData()==SftpPanel::provider();
      if(kind=="inspectAccount"){if(shown)sftpPanel_->setResolved(result["line"].toString());emit viewStateChanged();return;}
      // The resident recorded the key in the destination; the reloaded form shows it.
-     if(kind=="trustHostKey"){if(shown)sftpPanel_->clearOffers();setupFeedback("Host key "+result["fingerprint"].toString()+" trusted. Test again to finish checking the destination.",true);emit viewStateChanged();return;}
-     if(kind=="createFolder"){if(shown)sftpPanel_->clearOffers();setupFeedback("Folder "+result["path"].toString()+" created. Test again to check uploads there.",true);emit viewStateChanged();return;}
+     if(kind=="trustHostKey"){if(shown)sftpPanel_->clearOffers();setupFeedback(putgd::strings::settings::settings_window::host_key_trusted(result["fingerprint"].toString()),true);emit viewStateChanged();return;}
+     if(kind=="createFolder"){if(shown)sftpPanel_->clearOffers();setupFeedback(putgd::strings::settings::settings_window::sftp_folder_created(result["path"].toString()),true);emit viewStateChanged();return;}
      if(kind=="testDestination"&&shown)sftpPanel_->clearOffers();
-     if(kind=="testDestination"&&!result["summary"].toString().isEmpty()){setupFeedback(currentTest?result["summary"].toString():"Connection test succeeded for the original destination settings. Test again to check the current settings.",true);emit viewStateChanged();return;}
+     if(kind=="testDestination"&&!result["summary"].toString().isEmpty()){setupFeedback(currentTest?result["summary"].toString():putgd::strings::settings::settings_window::original_test_succeeded(),true);emit viewStateChanged();return;}
     }
     if(kind=="connectAccount"||kind=="inspectAccount"){
      const auto revision=job["revision"].toString();
-     if(conflict_||(!revision.isEmpty()&&revision!=settings_.revision())||!applyProtonAccountResult(data["profileId"].toString(),result,kind=="connectAccount")){Ui::feedback(plain(status_),"Account details changed while loading. Refresh the original destination to continue.",true);emit viewStateChanged();return;}
+     if(conflict_||(!revision.isEmpty()&&revision!=settings_.revision())||!applyProtonAccountResult(data["profileId"].toString(),result,kind=="connectAccount")){Ui::feedback(plain(status_),putgd::strings::settings::settings_window::account_changed_while_loading(),true);emit viewStateChanged();return;}
      requestedFolders_.insert(data["profileId"].toString()+"/"+result["accountRootUid"].toString());
-     if(kind=="connectAccount")setupFeedback("Account connected. Folders loaded.",true);else{Ui::success(plain(status_),"Folders loaded.");Ui::feedback(plain(destinationStatus_),{});}emit viewStateChanged();
+     if(kind=="connectAccount")setupFeedback(putgd::strings::settings::settings_window::account_connected_folders(),true);else{Ui::success(plain(status_),putgd::strings::settings::settings_window::folders_loaded());Ui::feedback(plain(destinationStatus_),{});}emit viewStateChanged();
      if(data["profileId"]!=profileId_->text()&&destinationPage_->isVisible())activateDestinations();
      return;
     }
-    if(QStringList{"createFolder","storeSharePassword"}.contains(kind)&&(data["profileId"]!=profileId_->text()||providerType_->currentData()!="proton-drive"||conflict_)){Ui::feedback(plain(status_),"Setup completed for the original destination. Refresh that destination before applying its result.",true);emit viewStateChanged();return;}
+    if(QStringList{"createFolder","storeSharePassword"}.contains(kind)&&(data["profileId"]!=profileId_->text()||providerType_->currentData()!="proton-drive"||conflict_)){Ui::feedback(plain(status_),putgd::strings::settings::settings_window::setup_for_original(),true);emit viewStateChanged();return;}
 
     if(kind=="createFolder"){protonAccountUid_=result["accountRootUid"].toString();addProtonFolder(protonFolder_,result["uid"].toString(),result["name"].toString());protonFolder_->setCurrentIndex(protonFolder_->count()-1);dirty();queueEdit(protonFolder_);}
     else if(kind=="storeSharePassword"){auto profiles=draft_["profiles"].toArray();if(profileIndex_>=0&&profileIndex_<profiles.size()){auto p=profiles[profileIndex_].toObject();auto s=p["settings"].toObject();s["sharePasswordReference"]=result["reference"];p["settings"]=s;profiles[profileIndex_]=p;draft_["profiles"]=profiles;dirty();queueEdit(protonFolder_);}}
-    if(kind=="testDestination")setupFeedback(currentTest?(result["service"]=="Imgur"||(result.contains("linkAfterDelete")&&result.contains("browser"))?"Connection successful. The test image uploaded through "+ImgurPanel::browserLabel(result["browser"].toObject())+", its link served it back, and it was deleted with its album.":result["service"]=="Uguu"&&result["uguu"].toBool()?"Connection successful. The server answers as Uguu. Nothing was uploaded.":(result["service"]=="Catbox"||result["service"]=="Litterbox")&&result.contains("uploaded")&&!result["uploaded"].toBool()?"Connection successful. "+result["service"].toString()+" answers."+(result["userhash"]=="format_ok"?QStringLiteral(" A userhash is stored."):QString())+" Nothing was uploaded.":result["testScope"]=="account-folder"?"Connection successful. Account and selected folder are accessible. Upload and sharing were not tested.":result["cleanupStatus"]=="unsupported"?(result["deletionLeftOut"].toString().isEmpty()?"Connection successful. Test upload and link work. The test file stays on the server because no deletion URL was returned.":result["deletionLeftOut"]=="other_host"?"Connection successful. Test upload and link work. The test file stays on the server because the deletion URL was on another host than the Request URL.":"Connection successful. Test upload and link work. The test file stays on the server because the deletion URL wasn't usable."):(result.contains("shareTested")&&!result["shareTested"].toBool())?"Connection successful. Test upload and cleanup passed.":"Connection successful. Test upload, link and cleanup passed."):"Connection test succeeded for the original destination settings. Test again to check the current settings.",true);
+    const QString testText=kind!="testDestination"?QString{}:currentTest?(result["service"]=="Imgur"||(result.contains("linkAfterDelete")&&result.contains("browser"))?putgd::strings::settings::settings_window::test_imgur(ImgurPanel::browserLabel(result["browser"].toObject())):result["service"]=="Uguu"&&result["uguu"].toBool()?putgd::strings::settings::settings_window::test_uguu():(result["service"]=="Catbox"||result["service"]=="Litterbox")&&result.contains("uploaded")&&!result["uploaded"].toBool()?(result["userhash"]=="format_ok"?putgd::strings::settings::settings_window::test_catbox_userhash(result["service"].toString()):putgd::strings::settings::settings_window::test_catbox(result["service"].toString())):result["testScope"]=="account-folder"?putgd::strings::settings::settings_window::test_account_folder():result["cleanupStatus"]=="unsupported"?(result["deletionLeftOut"].toString().isEmpty()?putgd::strings::settings::settings_window::test_no_deletion_url():result["deletionLeftOut"]=="other_host"?putgd::strings::settings::settings_window::test_deletion_other_host():putgd::strings::settings::settings_window::test_deletion_unusable()):(result.contains("shareTested")&&!result["shareTested"].toBool())?putgd::strings::settings::settings_window::test_upload_cleanup():putgd::strings::settings::settings_window::test_upload_link_cleanup()):putgd::strings::settings::settings_window::original_test_succeeded();
+    if(kind=="testDestination")setupFeedback(testText,true);
     // #2079: what the encrypted-page check found, after the test's own result.
     if(kind=="testDestination"&&currentTest&&result.contains("encrypt")){const auto encrypt=result["encrypt"].toObject();
-     const auto note=encrypt["state"]=="passed"?putgd::strings::settings::settings_window::encrypted_links_work_here():"Encrypted links aren't available: "+encrypt["reason"].toString();
-     setupFeedback(plain(destinationStatus_)->text()+" "+note,true);loadEncryptPanel(true);}
+     const auto note=encrypt["state"]=="passed"?putgd::strings::settings::settings_window::encrypted_links_work_here():putgd::strings::settings::settings_window::encrypted_unavailable(encrypt["reason"].toString());
+     plain(destinationStatus_);setupFeedback(testText+QLatin1Char(' ')+note,true);loadEncryptPanel(true);}
     else if(kind=="testDestination"){}
-    else{static const QHash<QString,QString> results{{"storeCredentials",putgd::strings::settings::settings_window::credentials_stored()},{"unlockCredentials",putgd::strings::settings::settings_window::saved_credentials_unlocked()},{"createFolder",putgd::strings::settings::settings_window::folder_created()},{"storeSharePassword",putgd::strings::settings::settings_window::link_password_stored()},{"storeEncryptPassphrase",putgd::strings::settings::settings_window::encrypted_links_passphrase_saved()},{"unlockEncryptPassphrase",putgd::strings::settings::settings_window::encrypted_links_passphrase_unlocked()}};setupFeedback(results.value(kind,putgd::strings::settings::settings_window::done())+(QStringList{"createFolder","storeSharePassword"}.contains(kind)&&dirty_?" Changes save automatically.":""),true);}
+    else{static const QHash<QString,QString> results{{"storeCredentials",putgd::strings::settings::settings_window::credentials_stored()},{"unlockCredentials",putgd::strings::settings::settings_window::saved_credentials_unlocked()},{"createFolder",putgd::strings::settings::settings_window::folder_created()},{"storeSharePassword",putgd::strings::settings::settings_window::link_password_stored()},{"storeEncryptPassphrase",putgd::strings::settings::settings_window::encrypted_links_passphrase_saved()},{"unlockEncryptPassphrase",putgd::strings::settings::settings_window::encrypted_links_passphrase_unlocked()}};setupFeedback(results.value(kind,putgd::strings::settings::settings_window::done())+(QStringList{"createFolder","storeSharePassword"}.contains(kind)&&dirty_?QLatin1Char(' ')+putgd::strings::settings::settings_window::changes_save_automatically():QString()),true);}
    }
    emit viewStateChanged();
   }else{
@@ -5225,16 +5227,16 @@ QStringList SettingsWindow::draftEdits()const{
  const auto draft=candidate();auto base=baseDocument_.isEmpty()?settings_.document():baseDocument_;if(base.isEmpty())base=Settings::defaults();
  // Settings controls by their bound path; their accessible names are the visible labels.
  QHash<QString,QString> names;QList<QWidget*> controls=findChildren<QWidget*>();if(destinationPage_)controls+=destinationPage_->findChildren<QWidget*>();
- for(auto* control:std::as_const(controls)){const auto path=control->property("configPath").toString();if(path.isEmpty()||path.contains("{profile}")||names.contains(path)||(qobject_cast<QLineEdit*>(control)&&qobject_cast<QComboBox*>(control->parentWidget())))continue;auto name=qobject_cast<QAbstractButton*>(control)?qobject_cast<QAbstractButton*>(control)->text():control->accessibleName();name=name.section(':',0,0);if(!name.isEmpty())names.insert(path,name);}
+ for(auto* control:std::as_const(controls)){const auto path=control->property("configPath").toString();if(path.isEmpty()||path.contains("{profile}")||names.contains(path)||(qobject_cast<QLineEdit*>(control)&&qobject_cast<QComboBox*>(control->parentWidget())))continue;auto name=control->property("settingName").toString();if(name.isEmpty())name=qobject_cast<QAbstractButton*>(control)?qobject_cast<QAbstractButton*>(control)->text():control->accessibleName();if(!name.isEmpty())names.insert(path,name);}
  const auto describe=[&](const QString& path)->QString{
   const auto parts=path.split('/',Qt::SkipEmptyParts);const auto group=parts.value(0);
-  if(group=="actions"&&parts.size()>2&&parts[2]=="shortcut")return "Hotkeys → "+actionLabel(parts[1]);
-  if(group=="actions")return pageName(settingPage(path))+" → "+actionLabel(parts.value(1))+" output";
-  if(group=="captureDefaults")return pageName(settingPage(path))+" → Capture output";
+  if(group=="actions"&&parts.size()>2&&parts[2]=="shortcut")return putgd::strings::settings::settings_window::path_hotkey(actionLabel(parts[1]));
+  if(group=="actions")return putgd::strings::settings::settings_window::path_action_output(pageName(settingPage(path)),actionLabel(parts.value(1)));
+  if(group=="captureDefaults")return putgd::strings::settings::settings_window::path_capture_output(pageName(settingPage(path)));
   for(auto prefix=path;!prefix.isEmpty();prefix=prefix.left(qMax(0,int(prefix.lastIndexOf('/'))))){
-   if(names.contains(prefix))return pageName(settingPage(path))+" → "+names.value(prefix);
+   if(names.contains(prefix))return putgd::strings::settings::settings_window::path_setting(pageName(settingPage(path)),names.value(prefix));
   }
-  return "Settings → "+parts.join(" › ");
+  return putgd::strings::settings::settings_window::path_raw(parts.join(" › "));
  };
  // Leaf differences, outside the destination list.
  std::function<void(const QJsonValue&,const QJsonValue&,const QString&)> compare=[&](const QJsonValue& now,const QJsonValue& before,const QString& path){
@@ -5247,15 +5249,15 @@ QStringList SettingsWindow::draftEdits()const{
  // Destinations by name: new, changed, removed, reordered.
  const auto now=draft["profiles"].toArray(),before=base["profiles"].toArray();QStringList nowIds,beforeIds;QHash<QString,QJsonObject> previous;
  for(const auto& value:before){const auto profile=value.toObject();beforeIds.append(profile["id"].toString());previous.insert(profile["id"].toString(),profile);}
- for(const auto& value:now){const auto profile=value.toObject();const auto id=profile["id"].toString();nowIds.append(id);const QString label="Destinations → “"+profile["label"].toString()+"”";if(!previous.contains(id))add(label+" (new)");else if(previous.value(id)!=profile)add(label);}
- for(const auto& id:beforeIds)if(!nowIds.contains(id))add("Destinations → “"+previous.value(id)["label"].toString()+"” (removed)");
+ for(const auto& value:now){const auto profile=value.toObject();const auto id=profile["id"].toString();nowIds.append(id);if(!previous.contains(id))add(putgd::strings::settings::settings_window::destination_entry_new(profile["label"].toString()));else if(previous.value(id)!=profile)add(putgd::strings::settings::settings_window::destination_entry(profile["label"].toString()));}
+ for(const auto& id:beforeIds)if(!nowIds.contains(id))add(putgd::strings::settings::settings_window::destination_entry_removed(previous.value(id)["label"].toString()));
  QStringList kept;for(const auto& id:nowIds)if(beforeIds.contains(id))kept.append(id);QStringList was;for(const auto& id:beforeIds)if(nowIds.contains(id))was.append(id);if(kept!=was)add(putgd::strings::settings::settings_window::destinations_order());
  if(hasCredentialInputs())add(putgd::strings::settings::settings_window::credentials_typed_but_stored());
  return edits;
 }
 void SettingsWindow::reloadFromFile(){
  const auto edits=draftEdits();
- const QString text=edits.isEmpty()?putgd::strings::settings::settings_window::reload_settings_from_the_configuration_2():"Reload settings from the configuration file?\n\nThese unsaved changes will be discarded:\n• "+edits.join("\n• ");
+ const QString text=edits.isEmpty()?putgd::strings::settings::settings_window::reload_settings_from_the_configuration_2():putgd::strings::settings::settings_window::reload_discards("• "+edits.join("\n• "));
  if(!Ui::confirm(this,putgd::strings::settings::settings_window::reload_settings_from_file_put(),text,putgd::strings::settings::settings_window::reload_from_file_2(),!edits.isEmpty()))return;
  resetDraft(true);
 }
@@ -5377,7 +5379,7 @@ void SettingsWindow::hotkeysCommand(const QJsonObject& params,std::function<void
   const QString expectedShortcut=action=="clear"?QString{}:QKeySequence::fromString(params["shortcut"].toString(),QKeySequence::PortableText).toString(QKeySequence::PortableText);
   settings_.whenCurrent([g=QPointer<SettingsWindow>(this),action,hotkeyAction,shortcut=params["shortcut"].toString(),expectedShortcut,reply=std::move(reply)](Error error)mutable{
    if(!g){reply({"ui_view_closed",putgd::strings::settings::settings_window::open_settings_before_driving_hotkeys(),{}},{});return;}
-   if(error){reply({"settings_not_saved","Hotkey wasn't changed: Settings couldn't read a change made elsewhere: "+error.message,{}},{});return;}
+   if(error){reply({"settings_not_saved",putgd::strings::settings::settings_window::hotkey_not_changed(error.message),{}},{});return;}
    if(g->autosaveBlocked_||g->conflict_){reply(g->actionSaveError(),g->shortcuts_->inspectState());return;}
    auto afterEdit=[g,hotkeyAction,expectedShortcut,reply=std::move(reply)](Error editError,bool needsSave)mutable{
     if(!g){reply({"ui_view_closed",putgd::strings::settings::settings_window::settings_closed_updating_the_hotkey(),{}},{});return;}
@@ -5455,7 +5457,7 @@ void SettingsWindow::encryptedLinksCommand(const QJsonObject& params,std::functi
  // copy, a mode change would be saved against the old revision and refused as a conflict.
  // The destination shown now is the one meant, even if reading the change selects another.
  auto command=params;
- if(command["profileId"].toString().isEmpty()&&destinationPage_&&destinationPage_->isVisible()){if(profileIndex_<0){reply({"profile_not_found","Select a destination first.",{}},{});return;}command["profileId"]=profileId_->text();}
+ if(command["profileId"].toString().isEmpty()&&destinationPage_&&destinationPage_->isVisible()){if(profileIndex_<0){reply({"profile_not_found",putgd::strings::settings::settings_window::select_destination_first(),{}},{});return;}command["profileId"]=profileId_->text();}
  // The whole command, the wait included, answers within the resident's 10 s deadline
  // (UiProcessController): an answer after it would fail the window as ui_protocol, so a later one is
  // dropped and the resident answers with its own timeout.
@@ -5466,17 +5468,17 @@ void SettingsWindow::encryptedLinksCommand(const QJsonObject& params,std::functi
   auto reply=std::exchange(*pending,{});if(!reply)return;
   if(started.elapsed()>=8000){reply(unread,{});return;}
   // The change couldn't be read: nothing is driven from the stale copy.
-  if(error){reply({"settings_not_saved","Encrypted links wasn't changed: Settings couldn't read a change made elsewhere: "+error.message,{}},{});return;}
-  if(!g){reply({"ui_view_closed","Open Destinations before driving it.",{}},{});return;}
+  if(error){reply({"settings_not_saved",putgd::strings::settings::settings_window::encrypted_not_changed(error.message),{}},{});return;}
+  if(!g){reply({"ui_view_closed",putgd::strings::settings::settings_window::open_destinations_first(),{}},{});return;}
   g->driveEncryptedLinks(command,std::move(reply),int(8000-started.elapsed()));
  });
 }
 void SettingsWindow::driveEncryptedLinks(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply,int budgetMs){
- if(!destinationPage_||!destinationPage_->isVisible()){reply({"ui_view_closed","Open Destinations before driving it.",{}},{});return;}
- if(QApplication::activeModalWidget()){reply({"control_unavailable","That control isn't shown or can't be used for this destination right now.",{}},{});return;}
+ if(!destinationPage_||!destinationPage_->isVisible()){reply({"ui_view_closed",putgd::strings::settings::settings_window::open_destinations_first(),{}},{});return;}
+ if(QApplication::activeModalWidget()){reply({"control_unavailable",putgd::strings::settings::settings_window::control_unavailable(),{}},{});return;}
  const auto requested=params["profileId"].toString();
- if(!requested.isEmpty()&&requested!=profileId_->text()){const int index=profile_->findData(requested);if(index<0){reply({"profile_not_found","No destination has this ID.",{}},{});return;}profile_->setCurrentIndex(index);}
- if(profileIndex_<0||!encryptPanel_){reply({"profile_not_found","Select a destination first.",{}},{});return;}
+ if(!requested.isEmpty()&&requested!=profileId_->text()){const int index=profile_->findData(requested);if(index<0){reply({"profile_not_found",putgd::strings::settings::settings_window::no_destination_has_this_id(),{}},{});return;}profile_->setCurrentIndex(index);}
+ if(profileIndex_<0||!encryptPanel_){reply({"profile_not_found",putgd::strings::settings::settings_window::select_destination_first(),{}},{});return;}
  const auto action=params["action"].toString();
  // #2118: test answers once the resident took or refused it (beginSetup's request).
  if(action=="test"){if(encryptTestReply_){reply({"setup_busy",putgd::strings::settings::settings_window::test_upload_link_is_already(),{}},{});return;}encryptTestReply_=reply;encryptTestFor_=profileId_->text();}
@@ -5518,10 +5520,10 @@ void SettingsWindow::settleEncryptWaits(quint64 expired){
   const bool saved=savedEncryptMode(wait.profileId)==wait.mode&&!pending;
   if(saved&&wait.confirmed&&!wait.confirmError){}
   else if(saved&&!wait.confirmed&&wait.serial!=expired)done=false;
-  else if(wait.confirmError)error={"settings_not_saved","Encrypted links couldn't be confirmed as saved: "+wait.confirmError.message,{}};
-  else if(conflict_||autosaveBlocked_){const auto shown=status_->property("feedbackTone")=="error"?status_->text():QString();error={"settings_not_saved",shown.isEmpty()?putgd::strings::settings::settings_window::encrypted_links_wasnt_saved_settings():"Encrypted links wasn't saved. "+shown,{}};}
+  else if(wait.confirmError)error={"settings_not_saved",putgd::strings::settings::settings_window::encrypted_not_confirmed(wait.confirmError.message),{}};
+  else if(conflict_||autosaveBlocked_){const auto shown=status_->property("feedbackTone")=="error"?status_->text():QString();error={"settings_not_saved",shown.isEmpty()?putgd::strings::settings::settings_window::encrypted_links_wasnt_saved_settings():putgd::strings::settings::settings_window::encrypted_not_saved_shown(shown),{}};}
   else if(!pending&&!saved){QString reason;for(auto it=notSaved_.cbegin();it!=notSaved_.cend();++it)if(it.key().section('|',0,0)==wait.profileId)reason=it.value();
-   error={"settings_not_saved",reason.isEmpty()?putgd::strings::settings::settings_window::encrypted_links_wasnt_saved_it():"Encrypted links wasn't saved: "+reason,{}};}
+   error={"settings_not_saved",reason.isEmpty()?putgd::strings::settings::settings_window::encrypted_links_wasnt_saved_it():putgd::strings::settings::settings_window::encrypted_not_saved_reason(reason),{}};}
   else if(wait.serial==expired)error={"settings_not_saved",putgd::strings::settings::settings_window::encrypted_links_isnt_saved_yet(),{{"pending",true}}};
   else done=false;
   if(!done){++i;continue;}
