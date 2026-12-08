@@ -4,7 +4,7 @@
   "distributionReady": true,
   "published": true,
   "distributionRequirement": "Retain public availability of this current corresponding-source transport and deliver the current application source and catalog beside installers. Earlier SDK/Crypto/Bun transports remain historical.",
-  "helperSha256": "148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b",
+  "helperSha256": "70691af4ff69ef193e144033cbe239c4af99637b1ef96ddff8f336019353be22",
   "sourcePins": {
     "sdk": "792634361d6f8c5f0f7b7bd83b28bd7ddde459a0",
     "crypto": "68b93b7d2cadd043cd08203710af382706ed1458",
@@ -19,13 +19,16 @@
     "bunOfflineSourceReplayVerified": true,
     "openpgpPreferredJsExactRebuildVerified": true,
     "openpgpModifiedCompiledRoundtripVerified": true,
-    "nativeBunRelinkVerified": true,
+    "nativeBunRelinkVerified": false,
     "argon2WasmRebuildVerified": true,
-    "finalPackageAcceptanceVerified": true,
-    "nativeCompiledHelperSourceSelectionVerified": true,
+    "finalPackageAcceptanceVerified": false,
+    "nativeCompiledHelperSourceSelectionVerified": false,
     "argon2ModifiedCompiledCryptoVerified": true
   },
-  "openGates": [],
+  "openGates": [
+    "Fresh Bun 1.4.5 native modification/relink verification for this helper (70691af4ff69); the retained receipt describes helper 148d4c6234bb",
+    "Fresh final-helper desktop functional/resource and actual package acceptance (P6) for this helper (70691af4ff69); the retained receipt describes helper 148d4c6234bb"
+  ],
   "artifacts": [
     {
       "filename": "putgd-proton-build-controls.tar.gz",
@@ -110,12 +113,12 @@
       {
         "source": "tools/proton/runtime.ts",
         "destination": "build-source/runtime.ts",
-        "sha256": "9043956179f53cb0fbeea3ae631f55b34c1a0d2ae9327e78898f033c76394fa1"
+        "sha256": "c26f3751176d3083a6d8edfdbd21efe46f4a3e6b8f81d017bed0fdb3a261c457"
       },
       {
         "source": "tools/proton/runtime.test.ts",
         "destination": "build-source/runtime.test.ts",
-        "sha256": "9fefb5374ae6b249e232d59db7c43830716dc73b0804dfe5d3de74b2699adb51"
+        "sha256": "b054272714cf09f6cfc19c8284977d563826c225fdb9e5a7b7d8d299a62b69f7"
       },
       {
         "source": "tools/proton/protocol.ts",
@@ -130,17 +133,17 @@
       {
         "source": "tools/proton/account.ts",
         "destination": "build-source/account.ts",
-        "sha256": "d9c0803de37604c6e1a287a9590ac69fd27dbdcf4a933f2c17c9ff505be05018"
+        "sha256": "b9488da7462404a4cfb43e658266c33535393d2d332461e9657d938afa177b05"
       },
       {
         "source": "tools/proton/crypto-cache.ts",
         "destination": "build-source/crypto-cache.ts",
-        "sha256": "309443fcc79cb8368446b75f17f3e92ff1e71701d11de299db11690299b62378"
+        "sha256": "eb2e15476e6dd3964eed0135870a4f05815d22dd4a089307a73e4f94c7603e72"
       },
       {
         "source": "tools/proton/crypto-cache.test.ts",
         "destination": "build-source/crypto-cache.test.ts",
-        "sha256": "3aafad815c917def328be1ed6b6d1f1b4c9c4bee596b0a0eb9b29c404d047593"
+        "sha256": "091b860bf25e3a1de68eb65a202a7e1d23bc7876d7dae057b706cd96fa3186a8"
       },
       {
         "source": "tools/proton/stdout.ts",

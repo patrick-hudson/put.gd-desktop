@@ -906,3 +906,61 @@ The rebuilt helper is
 `6ad0fbc08dcf81f374826adeffd028dbde9ef3bd33edbcee584fd756614dad4b`.
 `SOURCES.json` binds it and its overlay sources. Its native relink proof and
 desktop/resource acceptance (#2317) are at the top of this file.
+
+## Reads beside the connection choice, the upload's answer and the link (2026-12-08)
+
+Three changes, measured first by the 2026-12-08 baseline (helper 148d4c62 on d69):
+
+- **Reads join the connection choice.** A cold helper's `GET /core/v4/users` and
+  `GET /drive/v2/shares/my-files` waited for the six-connection race on
+  `GET /core/v4/addresses`, a whole round behind it. A GET that arrives while the
+  first choice is open is now sent on every candidate too and answered from the
+  winner's stream; anything else still waits. The pinned account client makes one
+  refresh for any number of requests refused with the same token
+  (`ApiClient.refreshSessionIfPossible` shares one refresh in flight and skips it
+  when the refused token is no longer current; `Credentials.setSessionInfo` holds the
+  new token before it saves it), so a joined read's 401 is handed on like any other.
+- **The link's first read starts when the upload completes.** With `linkFollows`,
+  the share's first ownership read starts as the upload completes, on its own
+  cancellation; only the share of that receipt takes it, any other request drops
+  it, an early answer is read again as before, and a failed one is made again by
+  the share. `RequestCache.fresh` counts overlapping fresh reads.
+- **The read after a new link goes beside the link's request** (its own commit; a
+  decision for the campaign owner). For a new link on a file just uploaded, the
+  second ownership read starts when `POST /drive/shares/:id/urls` is sent. An early,
+  unknown or failed answer is read again after the link; every other share reads
+  after its change.
+
+`runtime.test.ts` and `crypto-cache.test.ts` add 11 tests (5, 3 and 1, 2): joined
+reads answered from the winner and sent on every candidate, a POST sent once after
+the choice, no winner, a failed stream on the winner, a cancelled joined read, a
+first 401 with two joined reads making one refresh through the pinned `ApiClient`
+and `Credentials`; the read started at upload completion, dropped by another
+request, early or failed; overlapping fresh reads; the link listener and the read
+beside the link with its fallbacks. 90 helper tests pass in provisioning on d69
+(79 before), each commit's tree passes on its own, and each new test failed on the
+code before its change.
+
+Live check on d69 with the lab session, the helper from source under a
+metadata-only trace (method, path shape, milliseconds), the old (148d4c62 sources)
+and new helper alternating, a new `--session` helper per publish with a 50 ms pause
+between the upload's answer and the share request: 16 of 16 publishes uploaded,
+shared and revoked. Milliseconds, mean (range), n=4 each:
+
+| | 64 KiB old | 64 KiB new | 360 KB old | 360 KB new |
+| --- | --- | --- | --- | --- |
+| users / My files start after addresses start | 483 (465–516) | 5 / 9 | 487 (468–504) | 5 / 8 |
+| spawn to warm answer | 1079 (1045–1141) | 912 (883–937) | 1088 (1066–1122) | 992 (901–1258) |
+| pre-link read start after the share request | +3 (1–5) | −43 (−44…−43) | +2 (1–2) | −43 (−44…−43) |
+| post-link read start after the urls POST start | 231 (204–255) | 1 (1–1) | 219 (175–237) | 1 (0–1) |
+| share request to answer | 949 (921–985) | 702 (662–758) | 933 (878–990) | 783 (641–1161) |
+
+Each link made exactly two reads of the file in both helpers (a third read seen in
+two new-helper traces was the revoke's, started in the same millisecond as the
+share's answer). This is a sanity check, not the before/after benchmark.
+
+The rebuilt helper is
+`70691af4ff69ef193e144033cbe239c4af99637b1ef96ddff8f336019353be22`, reproduced by
+provisioning on d69 (the first two changes alone: `bedc910c…`, then `2fab8c81…`).
+`SOURCES.json` binds it and its overlay sources; its native relink proof and
+desktop/resource acceptance are open gates.
