@@ -181,7 +181,13 @@ def holding(lock, session, owner, purpose, minutes=LOCK_MINUTES, heartbeat=True,
         raise LabFailure(f'The {lock.host} Proton session is held by {holder.get("owner")} '
                          f'({holder.get("session")}); tell your coordinator and try again later')
     else:
-        acquired = finishing and OUTSTANDING in (state.get('blocked') or '')
+        blocked = state.get('blocked') or ''
+        running = re.search(r'PID (\d+)', blocked) if blocked.startswith(SWEEP_RUNNING) else None
+        if running and Path(f'/proc/{running[1]}').exists():
+            # That sweep may still be refreshing the session: nothing else may use it until it exits.
+            raise LabFailure(f'A link sweep (PID {running[1]}) is still running on the {lock.host} session; '
+                             'wait for it to exit')
+        acquired = finishing and OUTSTANDING in blocked
         lock.heartbeat(session)  # clears a blocked reason
         lock.extend(session, minutes)
     stop = threading.Event()
@@ -707,7 +713,7 @@ class SweepLeftRunning(LabFailure):
     """The sweep's Bun process outlived its time and may still be using the session."""
 
 
-SWEEP_RUNNING = 'link sweep still running, wait for its PID to exit'
+SWEEP_RUNNING = 'link sweep still running'
 
 
 def guarded_sweep(progress, *args, **options):
@@ -878,9 +884,11 @@ def sweep(layout, registry, tree, owner, older_than=LINK_AGE_HOURS, revoke=True,
     registry = require_registry(layout)
     registry['linkSweep'] = {'runtime': str(tree)}
     registry['lastLinkSweep'] = record
-    write_registry(layout, registry)
-    if left_running:
-        raise left_running  # as itself: the caller keeps the Proton lock held and blocked
+    try:
+        write_registry(layout, registry)
+    finally:
+        if left_running:
+            raise left_running  # as itself, even if recording failed: the caller keeps the lock blocked
     if not listing.get('ok'):
         raise LabFailure(f'The link sweep failed: {listing.get("error")}')
     if revoke and not listing.get('accountMatches'):

@@ -872,6 +872,7 @@ class LinkSweep(LendTest):
 
     def test_a_sweep_process_that_does_not_exit_keeps_the_lock_held_and_blocked(self):
         hung = Sweep(self, [])
+        hung.pid = os.getpid()  # a process that is still alive
         hung.wait = mock.Mock(side_effect=subprocess.TimeoutExpired('bun', proton.SWEEP_SECONDS))
         with self.assertRaises(proton.SweepLeftRunning):
             self.sweep(hung)
@@ -879,6 +880,9 @@ class LinkSweep(LendTest):
         self.assertEqual(state['lock']['session'], 'local_sweeper')
         self.assertIn(proton.SWEEP_RUNNING, state['blocked'])
         self.assertEqual(len(list(proton.ACCOUNT_LOCKS.glob('*.lock'))), 1)  # still naming that process
+        # Not even the same session may use the session again while that process lives.
+        with self.assertRaisesRegex(proton.LabFailure, 'still running'):
+            self.lend(session='local_sweeper')
 
 
 class CommandLine(LendTest):
