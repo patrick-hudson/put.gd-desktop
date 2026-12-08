@@ -37,8 +37,10 @@ bool Operation::advance(OperationState to) {
 // #2436: a put.gd page (an encrypted link or an album) opens safely only over https, or over http on this computer, the
 // encrypted-link check's own rule (EncryptCheck.cpp): on plain http anyone on the network path could replace the page.
 bool OperationItem::safePageLink(const QString& url) {
- const QUrl link(url);
- return link.scheme()==QLatin1String("https")||(link.scheme()==QLatin1String("http")&&QStringList{"localhost","127.0.0.1","::1"}.contains(link.host()));
+ const QUrl link(url,QUrl::StrictMode);
+ if(!link.isValid()||link.isRelative()||link.host().isEmpty())return false;
+ const auto scheme=link.scheme().toLower();
+ return scheme==QLatin1String("https")||(scheme==QLatin1String("http")&&QStringList{"localhost","127.0.0.1","::1"}.contains(link.host().toLower()));
 }
 bool OperationItem::linkAvailable() const {return uploadStatus=="uploaded"&&!receipt.directUrl.isEmpty()&&(!encrypted()||!encrypt.value("key").toString().isEmpty())&&(!(encrypted()||isPage())||safePageLink(receipt.directUrl))&&!QStringList{"pending","unknown","revoked","private","failed","changed"}.contains(shareStatus)&&!QStringList{"removed","already_missing","changed","hidden_version_retained"}.contains(remoteStatus);}
 bool OperationItem::shareableRemote(const QString& remote) {return remote.isEmpty()||remote=="present"||remote=="not_requested";}
@@ -84,10 +86,13 @@ QJsonObject Operation::publicJson() const {
   item["artifact"]=artifact;
   item.remove("uploadJournal");
   // An encrypted item's private files stay private too.
-  if(item.contains("encrypt")){auto encrypt=item["encrypt"].toObject();auto page=encrypt["page"].toObject();page.remove("path");encrypt["page"]=page;
+  // #2436: a key leaves put.gd only inside a link that is safe to give out (link()), never on its own.
+  if(item.contains("encrypt")){auto encrypt=item["encrypt"].toObject();encrypt.remove("key");auto page=encrypt["page"].toObject();page.remove("path");encrypt["page"]=page;
    if(encrypt.contains("data")){auto data=encrypt["data"].toObject();auto file=data["artifact"].toObject();file.remove("path");data["artifact"]=file;data.remove("uploadJournal");encrypt["data"]=data;}
    item["encrypt"]=encrypt;}
   if(item.contains("page"))item["page"]=OperationItem::publicPage(item["page"].toObject());
+  // #2436: a page link that isn't safe to give out isn't shown either.
+  if((items[index].encrypted()||items[index].isPage())&&!OperationItem::safePageLink(items[index].receipt.directUrl)){auto receipt=item["receipt"].toObject();receipt.remove("directUrl");item["receipt"]=receipt;}
   array[index]=item;
  }
  result["items"]=array;

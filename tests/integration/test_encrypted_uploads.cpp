@@ -54,7 +54,8 @@ public:
   });
  }
  void stat(const StorageReceipt& r,std::function<void(StatResult)> cb) override {storage.stat(r,cb);}
- void reconcile(const UploadRequest& r,std::function<void(StatResult)> cb) override {storage.reconcile(r,cb);}
+ // A reconciled upload answers with this destination's own link, as its upload would have.
+ void reconcile(const UploadRequest& r,std::function<void(StatResult)> cb) override {storage.reconcile(r,[this,r,cb](StatResult stat){if(stat.status=="own")stat.receipt.directUrl=linkBase+r.candidate;cb(stat);});}
  void remove(const DeleteRequest& r,DurableCheckpoint d,std::function<void(DeleteResult)> cb) override {storage.remove(r,d,cb);}
  QByteArray file(const QString& name) const {QMutexLocker lock(&mutex);return files.value(name);}
  int count() const {QMutexLocker lock(&mutex);return int(files.size());}
@@ -756,6 +757,41 @@ private slots:
   QVERIFY(record["link"].toString().isEmpty());
   // What was uploaded stays in History, with its key forgotten, as Forget key leaves it (Delete stays offered there).
   QVERIFY(!record.isEmpty());QVERIFY(record["encrypt"].toObject()["keyForgotten"].toBool());
+ }
+ // #2436: a key leaves put.gd only inside a link safe to give out. The operation as agents see it never carries the bare
+ // key, and History's replies to the window and agents keep neither the key nor a page address that isn't safe, also for
+ // a record saved before this check (its stored link rewritten to plain http here). Delete still has its receipt.
+ void keysAndUnsafePageLinksStayOutOfClientReplies(){
+  Fixture f({{"mode","on"}});PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto op=f.upload("a secret","secret.txt");const auto item=op.items.first();QVERIFY(item.linkAvailable());
+  const auto key=item.encrypt["key"].toString();QVERIFY(!key.isEmpty());
+  QVERIFY(!QJsonDocument(op.publicJson()).toJson().contains(key.toUtf8()));
+  HistoryService history(*f.operations);
+  const auto detail=[&]{QJsonObject out;bool done=false;history.detail(item.artifact.id,[&](Error,QJsonObject d){out=d;done=true;});(void)waitFor([&]{return done;},10000);return out;};
+  auto shown=detail();QVERIFY(shown["link"].toString().endsWith("#"+key));QVERIFY(!shown["encrypt"].toObject().contains("key"));
+  // An older record whose saved link is plain http elsewhere: no link, no key, no address in what clients get.
+  HistoryStore journal(f.operations->databasePath());
+  {auto doc=journal.operation(op.id).toJson();auto items=doc["items"].toArray();auto entry=items[0].toObject();auto receipt=entry["receipt"].toObject();
+   receipt["directUrl"]=QStringLiteral("http://files.example.invalid/f/")+entry["candidate"].toString();entry["receipt"]=receipt;items[0]=entry;doc["items"]=items;
+   QVERIFY(!journal.saveOperation(Operation::fromJson(doc)));}
+  shown=detail();
+  QVERIFY(shown["link"].toString().isEmpty());QVERIFY(!shown["linkAvailable"].toBool());
+  const auto text=QJsonDocument(shown).toJson(QJsonDocument::Compact);
+  QVERIFY2(!text.contains(key.toUtf8())&&!text.contains("http://files.example.invalid"),text.constData());
+  // The store keeps the receipt Delete needs.
+  QVERIFY(journal.detail(item.artifact.id)["receipt"].toObject()["directUrl"].toString().startsWith("http://files.example.invalid"));
+ }
+ // A Retry that finds an earlier upload landed (reconciled as its own) applies the same rule as a fresh upload.
+ void reconciledUploadOnPlainHttpGivesNoLink(){
+  Fixture f({{"mode","on"}});f.provider->linkBase=QStringLiteral("http://files.example.invalid/f/");f.provider->storage.loseReply=true;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto op=f.upload("a secret","secret.txt");QCOMPARE(op.items.first().uploadStatus,QString("unknown"));
+  f.provider->storage.loseReply=false;
+  bool done=false;f.operations->retry(op.id,[&](Error,QJsonObject){done=true;});PUTGD_TRY_VERIFY(done);
+  HistoryStore journal(f.operations->databasePath());
+  PUTGD_TRY_VERIFY(!journal.operation(op.id).active()&&f.operations->diagnostics()["activeOperations"].toInt()==0);
+  const auto item=journal.operation(op.id).items.first();
+  QCOMPARE(item.uploadStatus,QString("uploaded"));QVERIFY(!item.linkAvailable());QVERIFY(item.encrypt["key"].toString().isEmpty());QCOMPARE(item.error.code,QString("page_link_insecure"));
+  for(const auto& t:f.source.copiedTexts)QVERIFY2(!t.contains("#v1."),qPrintable(t));
  }
  // An encrypted request that encrypting can't take is never sent unencrypted: it fails before anything
  // goes out, and Retry keeps it encrypted (#2079, the design's limits).

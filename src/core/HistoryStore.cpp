@@ -258,6 +258,8 @@ Error HistoryStore::refreshLink(const QString& id,const StorageReceipt& before,c
  if(!beginWrite())return sqlError();
  Error e;const auto current=detail(id,&e);
  if(e||!current["linkRefreshable"].toBool()||current["receipt"].toObject()!=before.toJson()) {db_.rollback();return e?e:Error{"link_changed","The saved link changed. Select it again.",{}};}
+ // #2436: a renewed link for a put.gd page (encrypted link or album) must be safe to give out too; the saved one stays.
+ if((current["encrypt"].toObject()["status"]==QLatin1String("encrypted")||!current["page"].toObject().isEmpty())&&!OperationItem::safePageLink(after.directUrl)){db_.rollback();return {"page_link_insecure","The destination answered with a plain http link, so put.gd kept the saved link: on plain http anyone on the network path could replace the page.",{}};}
  auto a=before.objectReference,b=after.objectReference;a.remove("linkExpiresAt");b.remove("linkExpiresAt");
  const auto expiry=QDateTime::fromString(after.objectReference["linkExpiresAt"].toString(),Qt::ISODateWithMs);
  if(after.validate()||after.directUrl.isEmpty()||!expiry.isValid()||expiry<=QDateTime::currentDateTimeUtc()||a!=b||before.destination.toJson()!=after.destination.toJson()||before.publicationId!=after.publicationId||before.concurrencyToken!=after.concurrencyToken){db_.rollback();return {"link_identity_changed","The refreshed link didn't match the uploaded file.",{}};}
