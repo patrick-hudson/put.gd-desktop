@@ -286,7 +286,7 @@ private:
                 if (!e && page.large) {
                     uncertain = false;
                     if (!visible && signedIn(destination_.settings)) return Sent::SignIn;
-                    error = {"imgur_sign_in_required", "Imgur takes images this large only from a signed-in account. Choose Signed in for this destination in Settings → Destinations → Imgur, or upload a smaller image.", {}};
+                    error = {"imgur_sign_in_required", "Imgur takes images this large only from a signed-in account. Choose Signed in for this destination in Destinations → Imgur, or upload a smaller image.", {}};
                     return Sent::Failed;
                 }
                 if (!e && page.text.contains("can't upload that type of file", Qt::CaseInsensitive)) { uncertain = false; error = {"destination_type_unsupported", "Imgur doesn't accept this type of file.", {}}; return Sent::Failed; }
@@ -387,7 +387,7 @@ private:
             session = std::move(restricted);
             if (!session->navigate(upload_page(), error) || !waitReady(*session, page, error)) return Sent::Failed;
             // The new session must still be signed in: a signed-in destination never uploads anonymously.
-            if (!page.authed) { error = {"imgur_sign_in_required", "Imgur's sign-in didn't stay in put.gd's browser profile, so the image wasn't uploaded. Select Sign in in Settings → Destinations → Imgur, then upload again.", {}}; return Sent::Failed; }
+            if (!page.authed) { error = {"imgur_sign_in_required", "Imgur's sign-in didn't stay in put.gd's browser profile, so the image wasn't uploaded. Select Sign in in Destinations → Imgur, then upload again.", {}}; return Sent::Failed; }
             const auto outcome = send(*session, path, bytes, false, out, error, uncertain);
             if (outcome == Sent::Challenge) return handOff(session, Sent::Challenge, path, bytes, out, error, uncertain, albums);
             return outcome == Sent::SignIn ? (error = {"imgur_sign_in_required", "Imgur still asks to sign in for this image.", {}}, Sent::Failed) : outcome;
@@ -642,7 +642,7 @@ private:
         if (!session->navigate(upload_page(), error) || !waitReady(*session, page, error) ) { finish(session); return result; }
         if (signedIn(destination_.settings) && !page.authed) {
             finish(session);
-            error = {"imgur_sign_in_required", "This Imgur destination uploads to your account, but put.gd's browser profile isn't signed in. Select Sign in in Settings → Destinations → Imgur.", {}};
+            error = {"imgur_sign_in_required", "This Imgur destination uploads to your account, but put.gd's browser profile isn't signed in. Select Sign in in Destinations → Imgur.", {}};
             return result;
         }
         const auto png = syntheticPng();

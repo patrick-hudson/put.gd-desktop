@@ -493,17 +493,17 @@ Browser choose(const QJsonObject& settings, const QProcessEnvironment& env, Erro
         const auto wrapped = snapBehindWrapper(explicitPath);
         const QString chosen = wrapped.isEmpty() ? explicitPath : wrapped;
         const QFileInfo info(chosen);
-        if (!info.isFile() || !info.isExecutable()) { error = {"imgur_browser_missing", "The browser set for Imgur uploads isn't there any more. Choose another in Settings → Destinations → Imgur.", {}}; return {}; }
+        if (!info.isFile() || !info.isExecutable()) { error = {"imgur_browser_missing", "The browser set for Imgur uploads isn't there any more. Choose another in Destinations → Imgur.", {}}; return {}; }
         Browser b{info.fileName(), chosen, snapName(chosen), kindOf(chosen)};
         if (b.kind == Kind::None && wanted != "auto") b.kind = wanted == "firefox" ? Kind::Firefox : Kind::Chromium;
-        if (b.kind == Kind::None) { error = {"imgur_browser_missing", "put.gd can't tell which kind of browser the program set for Imgur uploads is. Choose Chromium or Firefox in Settings → Destinations → Imgur.", {}}; return {}; }
+        if (b.kind == Kind::None) { error = {"imgur_browser_missing", "put.gd can't tell which kind of browser the program set for Imgur uploads is. Choose Chromium or Firefox in Destinations → Imgur.", {}}; return {}; }
         return b;
     }
     for (const auto& b : detect(env))
         if (wanted == "auto" || kindName(b.kind) == wanted) return b;
     error = {"imgur_browser_missing", wanted == "auto"
         ? QStringLiteral("Imgur uploads need Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed from your distribution or as a Snap. Install one, or choose another destination.")
-        : QStringLiteral("The browser chosen for Imgur uploads isn't installed. Choose another in Settings → Destinations → Imgur."), {}};
+        : QStringLiteral("The browser chosen for Imgur uploads isn't installed. Choose another in Destinations → Imgur."), {}};
     return {};
 }
 QString signInProfile(const Browser& browser, const QString& profileId, const QProcessEnvironment& env) {
