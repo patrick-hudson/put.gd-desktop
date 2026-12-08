@@ -30,9 +30,15 @@ test('account response hooks synchronize crypto server time using official heade
             [{ 'x-pm-date': 'Sun, 11 Oct 2026 06:00:00 GMT', date: 'Mon, 12 Oct 2026 06:00:00 GMT' }, '2026-10-11T06:00:00.000Z'],
             [{ date: 'invalid' }, '2026-10-11T06:00:00.000Z'],
         ]) {
-            for (const hook of hooks) await hook(new Request('https://synthetic.invalid'), {}, new Response(null, { headers }), {});
+            for (const hook of hooks) await hook({ request: new Request('https://synthetic.invalid'), options: {}, response: new Response(null, { headers }), state: {} });
             assert.equal(serverTime().toISOString(), expected);
         }
+        let refused = false;
+        const refusing = accountResponseHooks(() => { refused = true; throw new Error('requirement_refused'); });
+        assert.throws(() => {
+            for (const hook of refusing) hook({ request: new Request('https://synthetic.invalid'), options: {}, response: new Response(null, { headers: { 'x-pm-drive-platform-requirements': 'required=99.0.0' } }), state: {} });
+        }, /requirement_refused/);
+        assert.equal(refused, true);
         console.log('server-time-hooks-passed');`;
     const child = Bun.spawn([process.execPath, '--eval', script], {
         cwd: import.meta.dir, stdout: 'pipe', stderr: 'pipe',

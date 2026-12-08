@@ -16,7 +16,7 @@ SOURCE_PATHS = ['cli/src/credentials/credentials.ts', 'cli/src/credentials/const
                 'cli/src/credentials/interface.ts', 'cli/src/config.ts', 'cli/src/clientUid.ts',
                 'cli/src/api/httpClient.ts', 'cli/src/api/driveAccountAdapter.ts', 'cli/src/api/apiRequirements.ts',
                 'cli/src/api/serverTimeHook.ts',
-                'incubating/account/js/src', 'config/js/patches/@protontech%2Fcrypto@2.0.0.patch', 'LICENSE.md']
+                'incubating/account/js/src', 'config/js/patches/@protontech%2Fcrypto@2.2.0.patch', 'LICENSE.md']
 
 def run(args, cwd, capture=False):
     return subprocess.run(args, cwd=cwd, check=True, text=True,
@@ -166,6 +166,21 @@ def main():
                'export * from "openpgp/lightweight";', 'export * from "openpgp";')
     patch_once(work / 'node_modules/@protontech/crypto/src/pmcrypto/pmcrypto.d.ts',
                '} from "openpgp/lightweight";', '} from "openpgp";')
+    patch_once(work / 'node_modules/@protontech/crypto/src/pmcrypto/utils.ts',
+               '    const transformedStream: WebStream<Uint8Array<ArrayBuffer>> =\n        new ReadableStream<Uint8Array<ArrayBuffer>>({',
+               '    const transformedStream = new ReadableStream<Uint8Array<ArrayBuffer>>({')
+    patch_once(work / 'node_modules/@protontech/crypto/src/pmcrypto/utils.ts',
+               '            cancel() {\n                return reader.cancel();\n            },\n        });',
+               '            cancel() {\n                return reader.cancel();\n            },\n        }) as WebStream<Uint8Array<ArrayBuffer>>;')
+    patch_once(work / 'node_modules/@protontech/crypto/src/pmcrypto/utils.ts',
+               '    const transformedStream: WebStream<string> = new ReadableStream<string>({',
+               '    const transformedStream = new ReadableStream<string>({')
+    patch_once(work / 'node_modules/@protontech/crypto/src/pmcrypto/utils.ts',
+               '        cancel() {\n            return reader.cancel();\n        },\n    });',
+               '        cancel() {\n            return reader.cancel();\n        },\n    }) as WebStream<string>;')
+    patch_once(work / 'node_modules/@protontech/crypto/src/proxy/endpoint/api.ts',
+               '                            controller.enqueue(await unsafeSHA1(binaryDataStream));\n                            controller.close();\n                        }\n                    })',
+               '                            controller.enqueue(await unsafeSHA1(binaryDataStream));\n                            controller.close();\n                        }\n                    }) as WebStream<Uint8Array<ArrayBuffer>>')
     crypto_folder = work / 'node_modules/@protontech/crypto'
     crypto_inputs = list((crypto_folder / 'src').rglob('*')) + [crypto_folder / name for name in ['package.json', 'LICENSE', 'SOURCE-README.md']]
     crypto_override['sha256'] = {path.relative_to(crypto_folder).as_posix(): sha256(path) for path in sorted(crypto_inputs) if path.is_file()}

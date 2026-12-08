@@ -1,3 +1,47 @@
+# SDK 0.25.0 / ky 2.2.0 (#592)
+
+The helper now uses official Proton Drive JavaScript SDK **0.25.0** (upstream tag
+`js/v0.25.0`, commit `792634361d6f8c5f0f7b7bd83b28bd7ddde459a0`) and **ky 2.2.0**
+(required by upstream `cli` and `incubating/account/js` at this pin). Proton
+Crypto stays at **2.2.0**, OpenPGP at **6.3.1** and Bun at **1.4.5**.
+
+- **API and patch adaptations.** Upstream `incubating/account/js` and `cli` moved
+  from `ky` 1.x to `ky` 2.x (`AfterResponseHook` now receives `{ request, options,
+  response, state }` as a single object argument, and `HTTPError.data` holds the
+  parsed error body). `accountResponseHooks` in `account.ts` and its test in
+  `runtime.test.ts` adopt the `ky` 2.x object signature, and `runtime.test.ts`
+  also covers `x-pm-drive-platform-requirements` refusal through that hook.
+  `provision_runtime.py` now copies and applies the full official
+  `config/js/patches/@protontech%2Fcrypto@2.2.0.patch`, including its three
+  `WebStream` type casts, so `tsc --noEmit` passes with zero errors.
+  `cli/src/credentials/*` is unchanged, so `tools/lab/secret_bridge/proton.ts`
+  requires no API change.
+- **Deterministic build, tests and search-scope guard.** On d69, repeated clean
+  provisions reproduce helper SHA-256
+  `0c7ff1a70164b55d582474f4dbdc7fe3b899b0a3fb2d99ee57cc30e9d68b0cd2`. All 79 Bun
+  tests (610 assertions), `tsc --noEmit` (0 errors), the compiled `--version`
+  check (`js@0.25.0`, Bun `1.4.5`), 12 no-account stdio cases, 3 session cases
+  and the 1,048,337-byte stdout regression pass. `search_import_graph` confirms
+  only `src/search/sdkCapabilities.ts` (2,697 bytes) and type-only `types.ts` (0
+  bytes) enter the output; no search engine, vendor WASM or `@boltffi/runtime`
+  code is bundled.
+- **Live Proton verification.** Under d69's Proton lock, helper `0c7ff1a70164`
+  inspected the lab account, created the isolated folder
+  `putgd-lab-d69-025-20261208T004521Z`, and in one `--session` process ran `warm`,
+  `checkName` (`absent`), `upload` of a synthetic PNG with `linkFollows: true`
+  (3 progress events, exact node/revision receipt), `share` `create` (`shared`,
+  `linkAvailable: true`, service-confirmed `expiresAt`), `share` `inspect`
+  (`shared`), `share` `revoke` (`revoked`), `share` `inspect` (`private`),
+  `checkName` (`present`), `stat` (`own`) and `reconcile` (`own`). The lab
+  profile's existing `proton_lab.py check` passed before and after, and the Proton
+  lock was released cleanly. No session material or capability URL was printed or
+  retained.
+- **Open gates.** Native Bun 1.4.5 modification/relink proof and P6 physical
+  desktop/resource and package acceptance remain open for helper `0c7ff1a70164`
+  in `notices/SOURCES.json`.
+
+The records below are historical and do not establish current acceptance.
+
 # Helper 6ad0fbc0: native relink and P6 (#2317)
 
 #2314's link password fix changed the helper to
