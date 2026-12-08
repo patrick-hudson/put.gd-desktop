@@ -2276,7 +2276,7 @@ void SettingsWindow::showTextEngineStatus(){
  if(!ortAvailable){
   warnings.append(QStringLiteral("ONNX Runtime isn't installed on this system. ")+ort["hint"].toString(QStringLiteral("Install libonnxruntime1.21 (Debian), libonnxruntime1.23 (Ubuntu), onnxruntime (Fedora, Arch), or use the put.gd AppImage.")));
  }else if(modelState==QLatin1String("unsafe")){
-  warnings.append(QStringLiteral("The model folder contains a symbolic link or unsafe path. Check ~/.local/share/putgd/models/paddleocr."));
+  warnings.append(QStringLiteral("The model folder contains a symbolic link or unsafe path. Check %1.").arg(paddleModel::displayDirectory()));
  }else if(dlState==QLatin1String("failed")&&!download["error"].toObject()["message"].toString().isEmpty()){
   warnings.append(QStringLiteral("Download failed: ")+endSentence(download["error"].toObject()["message"].toString()));
  }
@@ -3586,9 +3586,10 @@ void SettingsWindow::startPaddleModelDownload(){
  showTextEngineStatus();
  settings_.request("text.downloadModel",{},this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject){
   if(!g)return;
-  g->paddleDownloadStarting_=false;
-  if(error){g->paddleTransientNotice_=endSentence(error.message);g->showTextEngineStatus();return;}
-  g->settings_.refreshSnapshot([g](Error){if(g)g->showTextLanguages();});
+  if(error){g->paddleDownloadStarting_=false;g->paddleTransientNotice_=endSentence(error.message);g->showTextEngineStatus();return;}
+  // Starting… holds until the refreshed status says the download is running (or already ended), so a quick
+  // switch away and back meanwhile can't read the old idle state and ask again.
+  g->settings_.refreshSnapshot([g](Error){if(!g)return;g->paddleDownloadStarting_=false;g->showTextLanguages();});
  });
 }
 void SettingsWindow::maybeAutoDownloadPaddleModel(){

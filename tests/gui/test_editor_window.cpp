@@ -1,6 +1,7 @@
 // The editor window never uploads without an explicit action, and uploads what the user cropped to.
 #include "ui/EditorWindow.h"
 #include "ui/SensitivePrompt.h"
+#include "core/PaddleModel.h"
 #include "ui/FileDialog.h"
 #include "ui/Theme.h"
 #include "ui/BlurRadius.h"
@@ -267,7 +268,7 @@ private slots:
    {"model_missing","The PaddleOCR model isn't downloaded yet. Download it in Settings → Text & redaction, or switch to Tesseract."},
    {"model_outdated","An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract."},
    {"model_corrupt","The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract."},
-   {"model_unsafe","The PaddleOCR model folder failed safety checks. Check ~/.local/share/putgd/models/paddleocr, or switch to Tesseract."},
+   {"model_unsafe",QStringLiteral("The PaddleOCR model folder failed safety checks. Check %1, or switch to Tesseract.").arg(paddleModel::displayDirectory())},
    {"unavailable","Text recognition is not available."}};
   for(const auto& [reason,line]:lines){
    QCOMPARE(sensitiveReasonText(reason),line);

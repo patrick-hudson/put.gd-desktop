@@ -1,6 +1,7 @@
 #include "SensitivePrompt.h"
 #include "Ui.h"
 #include "Theme.h"
+#include "core/PaddleModel.h"
 #include <QCursor>
 #include <algorithm>
 #include <QGuiApplication>
@@ -34,7 +35,7 @@ QString sensitiveReasonText(const QString& reason){
  if(reason=="model_missing")return QStringLiteral("The PaddleOCR model isn't downloaded yet. Download it in Settings → Text & redaction, or switch to Tesseract.");
  if(reason=="model_outdated")return QStringLiteral("An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract.");
  if(reason=="model_corrupt")return QStringLiteral("The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract.");
- if(reason=="model_unsafe")return QStringLiteral("The PaddleOCR model folder failed safety checks. Check ~/.local/share/putgd/models/paddleocr, or switch to Tesseract.");
+ if(reason=="model_unsafe")return QStringLiteral("The PaddleOCR model folder failed safety checks. Check %1, or switch to Tesseract.").arg(paddleModel::displayDirectory());
  if(reason=="unavailable")return QStringLiteral("Text recognition is not available.");
  return QStringLiteral("Text recognition failed.");
 }

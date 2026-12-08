@@ -203,7 +203,7 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
       :status.state==QLatin1String("corrupt")
       ?QStringLiteral("The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract.")
       :status.state==QLatin1String("unsafe")
-      ?QStringLiteral("The PaddleOCR model folder failed safety checks. Check ~/.local/share/putgd/models/paddleocr, or switch to Tesseract.")
+      ?QStringLiteral("The PaddleOCR model folder failed safety checks. Check %1, or switch to Tesseract.").arg(paddleModel::displayDirectory(effectiveModelDir.isEmpty()?paddleModel::defaultDirectory():effectiveModelDir))
       :QStringLiteral("PaddleOCR model is not downloaded. Download it in Settings → Text & redaction, or switch to Tesseract.");
     }else{
      error.message=QStringLiteral("PaddleOCR could not start. Check that ONNX Runtime is installed (")+paddleModel::ortInstallHint()+QStringLiteral("), or switch to Tesseract.");

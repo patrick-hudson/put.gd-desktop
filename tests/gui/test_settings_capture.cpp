@@ -520,6 +520,30 @@ private slots:
    QCOMPARE(action->text(),QString("Download model"));QVERIFY(action->isEnabled());
   }
   {
+   // Switching away and back while the status after the request is still on its way asks only once, even when
+   // that download has already failed.
+   PaddleSwitch paddle("",true,fails);QVERIFY(paddle.refreshed());
+   auto window=open(paddle);QVERIFY(window);
+   auto* engine=window->findChild<QComboBox*>("textRecognitionEngine");QVERIFY(engine);
+   paddle.fixture.client.replyDelayMs["ui.snapshot"]=1500;
+   engine->setCurrentIndex(engine->findData("paddle"));
+   PUTGD_TRY_COMPARE(paddle.requests,1);
+   PUTGD_TRY_COMPARE(paddle.download()["state"].toString(),QString("failed"));
+   engine->setCurrentIndex(engine->findData("tesseract"));engine->setCurrentIndex(engine->findData("paddle"));
+   paddle.fixture.client.replyDelayMs.clear();QVERIFY(paddle.refreshed());
+   PUTGD_COMPARE_STEADY(paddle.requests,1,500);
+  }
+  {
+   // PaddleOCR saved from outside Settings (an agent, putgd-cli or another window) is not a choice made here.
+   PaddleSwitch paddle("",true,waits);QVERIFY(paddle.refreshed());
+   auto window=open(paddle);QVERIFY(window);
+   auto* engine=window->findChild<QComboBox*>("textRecognitionEngine");QVERIFY(engine);
+   auto doc=paddle.service.document();auto prefs=doc["preferences"].toObject();prefs["textRecognitionEngine"]="paddle";doc["preferences"]=prefs;
+   QVERIFY(paddle.service.save(doc,paddle.service.revision()));QVERIFY(paddle.refreshed());
+   PUTGD_TRY_COMPARE(engine->currentData().toString(),QString("paddle"));
+   PUTGD_COMPARE_STEADY(paddle.requests,0,500);
+  }
+  {
    // PaddleOCR already chosen: opening Settings and refreshing start nothing.
    PaddleSwitch paddle("paddle",true,waits);QVERIFY(paddle.refreshed());
    auto window=open(paddle);QVERIFY(window);

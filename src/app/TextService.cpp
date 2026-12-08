@@ -100,7 +100,7 @@ QJsonObject TextService::capabilities(const QHash<QString,Error>& sourceErrors,c
     {{QStringLiteral("engine"),QStringLiteral("paddle")},{QStringLiteral("reason"),QStringLiteral("ort_missing")}}};
   }else if(modelState==QLatin1String("unsafe")){
    paddleError={QStringLiteral("engine_unavailable"),
-    QStringLiteral("The PaddleOCR model folder failed safety checks. Check ~/.local/share/putgd/models/paddleocr, or switch to Tesseract."),
+    QStringLiteral("The PaddleOCR model folder failed safety checks. Check %1, or switch to Tesseract.").arg(paddleModel::displayDirectory(ocrModels_?ocrModels_->modelDirectory():paddleModel::defaultDirectory())),
     {{QStringLiteral("engine"),QStringLiteral("paddle")},{QStringLiteral("reason"),QStringLiteral("model_unsafe")}}};
   }else if(modelState==QLatin1String("corrupt")){
    const QString modelError=paddle["model"].toObject()["error"].toString();

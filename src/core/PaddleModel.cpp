@@ -546,6 +546,13 @@ QString defaultDirectory() {
  return QDir::cleanPath(QDir::homePath() + QStringLiteral("/.local/share/putgd/models/paddleocr"));
 }
 
+QString displayDirectory(const QString& directory) {
+ const QString home = QDir::cleanPath(QDir::homePath());
+ const QString path = QDir::cleanPath(directory);
+ if (home.size() > 1 && path.startsWith(home + QLatin1Char('/'))) return QStringLiteral("~") + path.mid(home.size());
+ return path;
+}
+
 bool isOwnedAndPrivate(unsigned int uid, unsigned int gid, unsigned int mode) {
 #ifndef Q_OS_LINUX
  Q_UNUSED(uid);
