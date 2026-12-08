@@ -1,0 +1,4 @@
+# settings: catalog ids whose English has no single baseline literal, or differs from it (tools/strings/check_identical.py).
+# id<TAB>why
+settings.error_log.clear_resolved	Demonstration entry the catalog's own tests use; no source literal.
+settings.memory.limit	Demonstration entry the catalog's own tests use; no source literal.

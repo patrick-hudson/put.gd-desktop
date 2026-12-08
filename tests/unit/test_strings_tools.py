@@ -6,7 +6,9 @@ missing plural form, two entries one C macro) shows people broken text or fails 
 consumer's build far from the cause; outputs that differ between runs rebuild the whole
 tree and make en.cat's fingerprint useless. The non-Qt consumers must fill a placeholder
 once, as the C++ lookup does. migrate.py rewrites source files by file + text +
-occurrence, so it must stop, not guess, when an occurrence could name another literal.
+occurrence, so it must stop, not guess, when an occurrence could name another literal,
+and leave every glued, plural or self-parsed site to a person. check_identical.py is
+the migration's proof that no English changed.
 """
 import hashlib
 import importlib.util
@@ -21,6 +23,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/strings"))
+import check_identical  # noqa: E402
 import generate  # noqa: E402
 import migrate  # noqa: E402
 
@@ -226,6 +229,26 @@ void Fixture::show(QLabel* a, QLabel* b, int n) {
 }
 '''
 
+# One site of each kind --plan proposes, and each kind it leaves to a person.
+SITES = '''#include "ui/Fixture.h"
+#include <QLabel>
+
+void Fixture::sites(QLabel* a, const Item& item, int n, bool paused) {
+    a->setText(QStringLiteral("Couldn't save %1: %2.").arg(item.path(), m_reason));
+    a->setText(QString("%2 of %1 sent").arg(total).arg(item.size()));
+    a->setToolTip(paused ? QStringLiteral("Resume recording") : tr("Pause recording"));
+    error = {QStringLiteral("save_failed"), QStringLiteral("Couldn't save the picture.")};
+    a->setText(QStringLiteral("Uploaded ") + item.name());
+    a->setText(QStringLiteral("%1 %2 waiting").arg(n).arg(n == 1 ? "file" : "files"));
+    a->setText(QStringLiteral("Cleared %1 item(s) from History").arg(n));
+    if (a->text() == QStringLiteral("Paused recording")) return;
+    a->setText(QStringLiteral("Step %1 of %2").arg(n, 2, 10, QLatin1Char('0')).arg(total));
+    a->setText(QStringLiteral("Saved to the folder").toUpper());
+    static const char* label = "Saved to the folder";
+    a->setText(QStringLiteral("%1 copied to clipboard").arg(item.name()));
+}
+'''
+
 
 class Migrate(unittest.TestCase):
     def setUp(self):
@@ -240,8 +263,10 @@ class Migrate(unittest.TestCase):
         (self.root / "src/strings/en/ui.toml").write_text("", encoding="utf-8")
         self.inventory = self.root / "tools/strings/inventory.json"
 
-    def run_migrate(self, mode):
-        return migrate.main(["--" + mode, "--root", str(self.root), "--base", "src"])
+    def run_migrate(self, mode, *paths):
+        if mode in ("plan", "rebase"):
+            return migrate.main(["--" + mode, *(paths or ["src"]), "--root", str(self.root)])
+        return migrate.main(["--" + mode, "--root", str(self.root)])
 
     def entries(self):
         return json.loads(self.inventory.read_text())["entries"]
@@ -251,19 +276,30 @@ class Migrate(unittest.TestCase):
         planned = self.entries()
         self.assertEqual(sorted((e["text"], e["occurrence"], e["count"]) for e in planned),
                          [("Open the folder", 1, 1), ("Upload finished", 1, 2), ("Upload finished", 2, 2)])
-        self.assertEqual(len({e["id"] for e in planned}), 3)
+        # The same text in one file shares an id; ids are area.<file stem>.<slug>.
+        self.assertEqual(sorted({e["id"] for e in planned}), ["ui.fixture.open_the_folder", "ui.fixture.upload_finished"])
         self.assertEqual(self.run_migrate("check"), 0)
         self.assertEqual(self.run_migrate("apply"), 0)
-        ids = {(e["text"], e["occurrence"]): "putgd::strings::" + e["id"].replace(".", "::") + "()" for e in planned}
         source = self.source.read_text()
-        self.assertIn(f'a->setText({ids["Upload finished", 1]});', source)
-        self.assertIn(f'b->setText({ids["Upload finished", 2]});', source)
-        self.assertIn(f'a->setToolTip({ids["Open the folder", 1]});', source)
+        self.assertIn("a->setText(putgd::strings::ui::fixture::upload_finished());", source)
+        self.assertIn("b->setText(putgd::strings::ui::fixture::upload_finished());", source)
+        self.assertIn("a->setToolTip(putgd::strings::ui::fixture::open_the_folder());", source)
         self.assertIn('"Upload finished in the log"', source)
         self.assertIn('#include "ui/Fixture.h"\n#include "putgd/strings/ui.h"\n', source)
         catalog = generate.load(self.root / "src/strings/en")
-        self.assertEqual(sorted(e.text for e in catalog), ["Open the folder", "Upload finished", "Upload finished"])
+        self.assertEqual(sorted(e.text for e in catalog), ["Open the folder", "Upload finished"])
         self.assertEqual(self.entries(), [])
+        dump = json.loads((self.root / "tools/strings/text-dump/ui.json").read_text())
+        self.assertEqual(dump["ids"], {"ui.fixture.open_the_folder": "Open the folder",
+                                       "ui.fixture.upload_finished": "Upload finished"})
+        self.assertEqual(len(dump["sources"]), 3)
+
+    def test_ids_are_stable_across_runs(self):
+        self.run_migrate("plan")
+        first = self.entries()
+        self.inventory.unlink()
+        self.run_migrate("plan")
+        self.assertEqual(self.entries(), first)
 
     def test_stops_when_an_occurrence_could_name_another_literal(self):
         self.run_migrate("plan")
@@ -283,11 +319,78 @@ class Migrate(unittest.TestCase):
         self.assertEqual({k: after[k] for k in before}, before)
         self.assertIn(("Copy the link", 1), after)
 
-    def test_refuses_text_with_qt_placeholders(self):
-        self.source.write_text(FIXTURE.replace('"Open the folder"', '"Open %1 in the folder"'), encoding="utf-8")
-        self.run_migrate("plan")
-        self.assertEqual(self.run_migrate("apply"), 1)
-        self.assertIn('"Open %1 in the folder"', self.source.read_text())
+    def plan_sites(self):
+        self.source.write_text(SITES, encoding="utf-8")
+        self.assertEqual(self.run_migrate("plan", "src/ui/Fixture.cpp"), 0)
+        return {(e["text"], e["occurrence"]): e for e in self.entries()}
+
+    def test_plan_names_placeholders_and_refuses_what_needs_a_person(self):
+        planned = self.plan_sites()
+        saved = planned["Couldn't save %1: %2.", 1]
+        self.assertEqual(saved["english"], "Couldn't save %{path}: %{reason}.")
+        self.assertEqual([(p["name"], p["expr"], p["qt"]) for p in saved["params"]],
+                         [("path", "item.path()", "%1"), ("reason", "m_reason", "%2")])
+        sent = planned["%2 of %1 sent", 1]
+        # .arg() fills the lowest number first: %1 is total, %2 the size.
+        self.assertEqual(sent["english"], "%{size} of %{total} sent")
+        self.assertEqual([(p["name"], p["type"]) for p in sent["params"]], [("total", "int"), ("size", "int")])
+        for text in ("Couldn't save %1: %2.", "%2 of %1 sent", "Resume recording", "Pause recording",
+                     "Couldn't save the picture.", "%1 copied to clipboard"):
+            self.assertNotIn("refuse", planned[text, 1], text)
+        refused = {text: planned[text, 1]["refuse"] for text in (
+            "Uploaded ", "file", "%1 %2 waiting", "Cleared %1 item(s) from History", "Paused recording", "Step %1 of %2")}
+        self.assertIn("glued", refused["Uploaded "])
+        self.assertIn("glued", refused["file"])
+        self.assertIn("plural", refused["%1 %2 waiting"])
+        self.assertIn("plural", planned["%1 %2 waiting", 1]["flags"])
+        self.assertIn("plural", refused["Cleared %1 item(s) from History"])
+        self.assertIn("compared", refused["Paused recording"])
+        self.assertIn("field width", refused["Step %1 of %2"])
+        self.assertIn("re-cased", planned["Saved to the folder", 1]["refuse"])
+        self.assertIn("char string", planned["Saved to the folder", 2]["refuse"])
+        self.assertNotIn(("save_failed", 1), planned)
+
+    def test_apply_turns_arg_chains_into_one_call_and_leaves_the_rest(self):
+        self.plan_sites()
+        self.assertEqual(self.run_migrate("apply"), 0)
+        source = self.source.read_text()
+        self.assertIn("a->setText(putgd::strings::ui::fixture::couldnt_save_path_reason(item.path(), m_reason));", source)
+        self.assertIn("a->setText(putgd::strings::ui::fixture::size_of_total_sent(total, item.size()));", source)
+        self.assertIn("paused ? putgd::strings::ui::fixture::resume_recording() : "
+                      "putgd::strings::ui::fixture::pause_recording()", source)
+        self.assertIn("error = {QStringLiteral(\"save_failed\"), putgd::strings::ui::fixture::couldnt_save_the_picture()};",
+                      source)
+        for untouched in ('QStringLiteral("Uploaded ") + item.name()', '.arg(n == 1 ? "file" : "files")',
+                          'QStringLiteral("Paused recording")', 'static const char* label = "Saved to the folder";'):
+            self.assertIn(untouched, source)
+        entries = {e.id: e for e in generate.load(self.root / "src/strings/en")}
+        self.assertEqual(entries["ui.fixture.size_of_total_sent"].text, "%{size} of %{total} sent")
+        self.assertEqual(entries["ui.fixture.size_of_total_sent"].params, {"total": "int", "size": "int"})
+        left = self.entries()
+        self.assertTrue(left and all(e.get("refuse") for e in left))
+
+    def test_check_identical_proves_the_english_or_lists_it(self):
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.source.write_text(SITES, encoding="utf-8")
+        git = ["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        subprocess.run(git + ["add", "-A"], check=True)
+        subprocess.run(git + ["commit", "-q", "-m", "baseline"], check=True)
+        self.run_migrate("plan", "src/ui/Fixture.cpp")
+        self.run_migrate("apply")
+        report = check_identical.check(self.root, "HEAD", self.root / "src/strings/en")
+        self.assertEqual((report["differs"], report["missing"], report["unsourced"]), ([], [], []))
+        self.assertGreaterEqual(report["identical"], 6)
+        toml = self.root / "src/strings/en/ui.toml"
+        toml.write_text(toml.read_text().replace('"%{size} of %{total} sent"', '"%{size} of %{total} sent."')
+                        + '\n[ui.fixture.hand]\ntext = "Uploaded %{name}"\nparams = {name = "string"}\ncontext = "c"\n')
+        report = check_identical.check(self.root, "HEAD", self.root / "src/strings/en")
+        self.assertEqual([d["id"] for d in report["differs"]], ["ui.fixture.size_of_total_sent"])
+        self.assertEqual([d["id"] for d in report["unsourced"]], ["ui.fixture.hand"])
+        (self.root / "tools/strings/justified").mkdir()
+        (self.root / "tools/strings/justified/ui.tsv").write_text("ui.fixture.hand\tglued sentence made whole\n")
+        report = check_identical.check(self.root, "HEAD", self.root / "src/strings/en")
+        self.assertEqual(report["unsourced"], [])
+        self.assertEqual([j["id"] for j in report["justified"]], ["ui.fixture.hand"])
 
 
 if __name__ == "__main__":

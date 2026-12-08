@@ -1,0 +1,3 @@
+# filemanager: catalog ids whose English has no single baseline literal, or differs from it (tools/strings/check_identical.py).
+# id<TAB>why
+filemanager.menu.upload	Demonstration entry the catalog's own tests use; no source literal.

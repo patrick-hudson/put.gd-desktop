@@ -1,0 +1,5 @@
+# core: catalog ids whose English has no single baseline literal, or differs from it (tools/strings/check_identical.py).
+# id<TAB>why
+core.failure.coded	Demonstration entry the catalog's own tests use; no source literal.
+core.name.product	Demonstration entry the catalog's own tests use; no source literal.
+core.save.failed	Demonstration entry the catalog's own tests use; no source literal.
