@@ -75,13 +75,13 @@ On KDE Wayland the resident shows the crosshair at the key press too, before
 `putgd-region` has loaded, for the hotkeys that open a live selection: region, Edit &
 upload, Copy text and Copy image (not screenshot first). It maps a transparent overlay
 surface on every output from its own Wayland connection and sets the crosshair cursor
-shape on it (`wp_cursor_shape_v1`; without it the selector alone shows the crosshair).
+shape on it (`wp_cursor_shape_manager_v1`; without it the selector alone shows the crosshair).
 With `wp_viewporter` the surface is one pixel stretched over the output; without it, an
 output-sized transparent buffer. A drag begun on it reaches the selector with its real
-coordinates, as on Hyprland, and the surface keeps that drag until the release. A
-right-click on it cancels the selection. It takes no keyboard, so until the selector
-takes the keyboard, Escape goes to the focused window and cancels nothing. Once the
-pointer has left it for another surface for 100 ms with no drag under way, as when the
+coordinates, as on Hyprland; the surface keeps that drag and goes away at its release.
+A right-click on it, with no drag under way, cancels the selection. It takes no keyboard, so until the selector
+takes the keyboard, Escape goes to the focused window and cancels nothing. With no
+drag, once the pointer has left it for another surface for 100 ms, as when the
 selector maps above it, the surface goes away (a leave followed by an enter on another
 output's surface is the pointer crossing outputs), so the selector's closing frame and
 the capture are unchanged. The same press starts `putgd-region` before the operation is

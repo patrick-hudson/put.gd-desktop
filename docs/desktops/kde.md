@@ -29,8 +29,9 @@ neither the current nor a previous selection outline appears in the saved image.
 It never substitutes a screen picker for region selection.
 For a live selection's hotkey (region, Edit & upload, Copy text, Copy image; not
 screenshot first), the resident's press catcher (overlay layer namespace
-`putgd-region-catcher`) shows the crosshair from the press and keeps an early drag until
-its release (#2387). It goes away once the selector has had the pointer for 100 ms; see
+`putgd-region-catcher`) shows the crosshair from the press and keeps an early drag,
+going away at its release (#2387). Without a drag it goes away once the selector has had
+the pointer for 100 ms; see
 [architecture](../design/architecture.md). It needs `wp_cursor_shape_manager_v1`, which
 Plasma 6 has, and without it the selector alone shows the crosshair; `wp_viewporter`
 only lets its buffer be one pixel.
