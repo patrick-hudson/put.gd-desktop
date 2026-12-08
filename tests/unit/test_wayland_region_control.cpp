@@ -358,6 +358,42 @@ private slots:
   QCOMPARE(second.code,QString("busy_selecting"));QCOMPARE(secondReleases,1);QVERIFY(process.busy());QCOMPARE(firstReleases,0);
   process.discard(first);PUTGD_TRY_COMPARE(firstReleases,1);qunsetenv("PUTGD_TEST_KDE_REGION_HELPER");
  }
+ void prestartedHelperIsTakenOver() {
+  // Started at the hotkey: the selection that follows uses that process, which
+  // learns its nonce and generation only from the bootstrap sent now. Taken
+  // over both before and after its start was reported.
+  qputenv("PUTGD_TEST_KDE_REGION_HELPER","ok");WaylandRegionProcess process(QCoreApplication::applicationFilePath());
+  for(const bool settled:{false,true}) {
+   process.prestart();QVERIFY(process.prestarted());QVERIFY(!process.busy());
+   const auto early=process.prestartedProcessId();QVERIFY(early>0);
+   if(settled)putgd::test::settle(300);
+   QRectF selected;Error error;int replies=0;
+   process.start(frames(),[&](QRectF rectangle,Error e){selected=rectangle;error=e;++replies;});
+   QVERIFY(!process.prestarted());QCOMPARE(process.processId(),early);
+   PUTGD_TRY_COMPARE(replies,1);QVERIFY2(!error,qPrintable(error.message));QCOMPARE(selected,QRectF(-20,20,60,40));
+  }
+  qunsetenv("PUTGD_TEST_KDE_REGION_HELPER");
+ }
+ void frozenSelectionAndShutdownStopThePrestartedHelper() {
+  // Screenshot first hands its helper a memfd at spawn, so it starts its own;
+  // a helper nothing took over never outlives its owner.
+  qputenv("PUTGD_TEST_KDE_REGION_HELPER","ok");
+  {
+   WaylandRegionProcess process(QCoreApplication::applicationFilePath());
+   process.prestart();const auto early=process.prestartedProcessId();QVERIFY(early>0);
+   QList<CaptureFrame> layout{{"DP-1",QRectF(0,0,40,30),{},1,0,{}}};auto pixels=layout;
+   pixels[0].pixels=QImage(40,30,QImage::Format_RGB32);pixels[0].pixels.fill(Qt::red);pixels[0].nativeRect=QRect(0,0,40,30);
+   Error error;int replies=0;
+   process.start(layout,[&](QRectF,Error e){error=e;++replies;},{},pixels);
+   QVERIFY(!process.prestarted());QVERIFY(process.processId()!=early);
+   PUTGD_TRY_VERIFY(::kill(pid_t(early),0)!=0);
+   PUTGD_TRY_COMPARE(replies,1);
+  }
+  qint64 left=0;
+  {WaylandRegionProcess process(QCoreApplication::applicationFilePath());process.prestart();left=process.prestartedProcessId();QVERIFY(left>0);}
+  qunsetenv("PUTGD_TEST_KDE_REGION_HELPER");
+  QCOMPARE(::kill(pid_t(left),0),-1);
+ }
  void missingHelperFailsOnce() {
   WaylandRegionProcess process("/does-not-exist-putgd-region");int callbacks=0;
   process.start(frames(),[&](QRectF r,Error e){QVERIFY(r.isEmpty());QCOMPARE(e.code,QString("capture_start_failed"));++callbacks;});

@@ -18,6 +18,7 @@ void BudgieSourceAdapter::queryVisibility(std::function<void(bool)> reply){
 bool BudgieSourceAdapter::ownAppId(const QString& appId){return putgdAppId(appId);}
 BudgieSourceAdapter::BudgieSourceAdapter(QObject* parent):WaylandCaptureAdapter(parent){
  connect(&shortcuts_,&BudgieShortcuts::changed,this,&BudgieSourceAdapter::capabilitiesChanged);
+ connect(&shortcuts_,&BudgieShortcuts::activated,this,&BudgieSourceAdapter::prestartSelector);
  connect(&shortcuts_,&BudgieShortcuts::activated,this,&BudgieSourceAdapter::actionRequested);
 }
 BudgieSourceAdapter::~BudgieSourceAdapter(){shutdownCapture();}

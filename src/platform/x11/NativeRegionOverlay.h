@@ -27,7 +27,8 @@ public:
  // a 4-core i5 (#1063). This does it on a worker; until it ends, frames draw
  // the outline without the hint and size pills, which follow when it does.
  // Call once after QGuiApplication; join the thread before it is destroyed.
- [[nodiscard]] static std::thread preloadFonts();
+ // fontconfig: a warmFontconfig() worker, joined first on the new worker.
+ [[nodiscard]] static std::thread preloadFonts(std::thread fontconfig={});
  // How long selection waits for another client's grab, such as an open
  // menu's, to end before it explains why it cannot start (#341).
  static constexpr int grabWaitMs=3000,grabRetryMs=50;

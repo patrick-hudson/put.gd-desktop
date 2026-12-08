@@ -23,6 +23,7 @@ HyprlandSourceAdapter::HyprlandSourceAdapter(QObject* parent):WaylandCaptureAdap
  connect(&catcherUnclaimed_,&QTimer::timeout,this,[this]{if(!region_.busy()){catcher_.stop();region_.disarmPointerRelay();}});
  connect(&shortcuts_,&ShortcutBackend::activated,this,[this](const QString& action){
   if((action=="region"||SourceAdapter::regionOnly(action))&&!region_.busy()&&!region_.cleanupRequired()){catchEarlyPress(layout());if(catcher_.running())catcherUnclaimed_.start();}
+  prestartSelector(action);
  });
  connect(&shortcuts_,&ShortcutBackend::activated,this,&HyprlandSourceAdapter::actionRequested);
  connect(&region_,&WaylandRegionProcess::ended,this,[this]{catcherUnclaimed_.stop();catcher_.stop();});

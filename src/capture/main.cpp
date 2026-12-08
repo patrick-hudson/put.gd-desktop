@@ -8,6 +8,7 @@
 #include "platform/x11/CaptureArtifactLease.h"
 #include "ipc/StdioDevice.h"
 #include "ui/Theme.h"
+#include "ui/FontconfigWarmup.h"
 #include "core/BuildInfo.h"
 #include "core/ImageFormat.h"
 #include <QApplication>
@@ -119,6 +120,9 @@ int main(int argc,char** argv){
   return QCoreApplication::exec();
  }
  putgd::UiControlPipes handles;if(!handles.valid())return 2;
+ // Fontconfig loads beside Qt's start-up; the pill font's preload below waits for it.
+ std::thread fontconfig=putgd::warmFontconfig();
+ const auto joinFontconfig=qScopeGuard([&]{if(fontconfig.joinable())fontconfig.join();});
  // This X11 helper paints native overlays and a compact instruction badge. Avoid initializing
  // GTK/style plugins on every screenshot; the separate
  // settings/history process keeps its native fonts and dialogs. Leave cursor,
@@ -129,7 +133,7 @@ int main(int argc,char** argv){
  QApplication app(argc,argv);app.setQuitOnLastWindowClosed(false);QCoreApplication::setOrganizationName("putgd");QCoreApplication::setApplicationName("putgd-capture");QCoreApplication::setApplicationVersion(putgd::buildVersion());
  // Load the pill font while this process connects to X and waits for
  // bootstrap and preview; the outline never waits for it (#1063).
- std::thread fonts=putgd::NativeRegionOverlay::preloadFonts();
+ std::thread fonts=putgd::NativeRegionOverlay::preloadFonts(std::move(fontconfig));
  const auto joinFonts=qScopeGuard([&]{fonts.join();});
  putgd::StdioDevice pipes(handles.input(),handles.output());if(!pipes.isOpen())return 2;putgd::CaptureControl control(pipes);
  putgd::X11NativeSnapshot native;putgd::X11Capture resolver;putgd::X11SourceAdapter source(nullptr,true);

@@ -44,6 +44,15 @@ public:
  Ticket prepare(const QList<CaptureFrame>&,QString outcome,QJsonObject appearance,std::function<void(Error)> terminal,std::function<void()> released);
  void begin(const Ticket&,std::function<void(QRectF,Error)>);
  void discard(const Ticket&);
+ // At the hotkey, ahead of the operation that will ask for a live selector: the
+ // helper loads Qt and connects to the compositor while the resident accepts
+ // the work. It is told nothing until the next live start() or prepare() (no
+ // frozen pixels) takes it over and sends its bootstrap, nonce and generation
+ // included. Unclaimed after prestartMs, it is stopped.
+ void prestart();
+ static constexpr int prestartMs=3000;
+ bool prestarted() const { return prestarted_!=nullptr; }
+ qint64 prestartedProcessId() const { return prestarted_?prestarted_->processId():0; }
  void cancel(Error={"cancelled","Region selection cancelled",{}});
  // Permanently stop this request owner without calling into its dying caller.
  void shutdown();
@@ -86,6 +95,9 @@ private:
  void flushMove();
  QProcess* process_=nullptr; CaptureControl* control_=nullptr;
  QTimer deadline_,stopDeadline_;
+ // A helper started at the hotkey that no selection has taken yet.
+ QProcess* prestarted_=nullptr; bool prestartedRunning_=false; QTimer prestartExpiry_;
+ void dropPrestarted(bool wait=false);
  std::function<void(QRectF,Error)> reply_;
  Error failure_; QJsonObject lastExit_;
  HelperOutput output_{"putgd-region",logCapture()};

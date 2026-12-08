@@ -6,6 +6,7 @@
 #include "ipc/StdioDevice.h"
 #include "ui/Theme.h"
 #include "ui/CountdownPill.h"
+#include "ui/FontconfigWarmup.h"
 #include "platform/CountdownProcess.h"
 #include "core/Settings.h"
 #include "core/BuildInfo.h"
@@ -56,6 +57,9 @@ int main(int argc,char** argv) {
   if(!numeric||countdownSeconds<1||!putgd::Settings::captureDelayChoices().contains(countdownSeconds)) return 2;
  }
  putgd::UiControlPipes handles; if(!countdownMode&&!handles.valid()) return 2;
+ // Fontconfig loads beside Qt's start-up; the pill font's preload below waits for it.
+ std::thread fontconfig=countdownMode?std::thread{}:putgd::warmFontconfig();
+ const auto joinFontconfig=qScopeGuard([&]{if(fontconfig.joinable())fontconfig.join();});
  // This helper paints its own surfaces and pills from the app theme. Plasma's
  // platform theme would load KDE Frameworks, Qt Quick and Mesa on every region
  // press, 90 ms of the hotkey on Kubuntu's native package, for one thing the
@@ -97,7 +101,7 @@ int main(int argc,char** argv) {
  }
  // Load the pill font while this process waits for its bootstrap; a surface does
  // not wait for it to map.
- std::thread fonts=putgd::LayerShellRegionOverlay::preloadFonts();
+ std::thread fonts=putgd::LayerShellRegionOverlay::preloadFonts(std::move(fontconfig));
  const auto joinFonts=qScopeGuard([&]{fonts.join();});
  app.setDesktopFileName("putgd-region");
  QCoreApplication::setOrganizationName("putgd"); QCoreApplication::setApplicationName("putgd-region");

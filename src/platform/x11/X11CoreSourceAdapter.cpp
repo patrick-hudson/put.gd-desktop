@@ -11,7 +11,7 @@ X11CoreSourceAdapter::X11CoreSourceAdapter(QObject* parent,QString helperPath):Q
   if(helper_.crosshairHeld())helper_.cancel();
  });connect(&shortcuts_,&X11Shortcuts::pressed,this,[this](const QString& action){
   // First thing at the press, before logging, settings, freezing or the helper's load.
-  crosshairHeld_=(action=="region"||action=="edit"||SourceAdapter::regionOnly(action))&&!regionScreenshotFirst_&&helper_.holdCrosshair();
+  crosshairHeld_=SourceAdapter::selectsRegion(action)&&!regionScreenshotFirst_&&helper_.holdCrosshair();
  });connect(&shortcuts_,&X11Shortcuts::activated,this,[this](const QString& action){
   emit actionRequested(action);
   if(std::exchange(crosshairHeld_,false))helper_.releaseUnclaimedCrosshair();
