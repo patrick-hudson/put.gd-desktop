@@ -231,8 +231,9 @@ private slots:
   auto* editor=settings->shortcutEditor();QVERIFY(editor);QVERIFY(!editor->isVisible());
   QList<QWidget*> rows;for(auto* row:editor->findChildren<QWidget*>())if(row->property("preferenceRow").toBool()&&row->objectName().startsWith("shortcutRow"))rows<<row;
   QVERIFY(rows.size()>=6);
-  // The stacking each row has when it first paints.
-  struct FirstPaint:QObject{QHash<QObject*,bool> stacked;bool eventFilter(QObject* o,QEvent* e)override{if(e->type()==QEvent::Paint&&!stacked.contains(o))stacked.insert(o,o->property("stacked").toBool());return false;}} firstPaint;
+  // How each row is arranged when it first paints: stacked, or its key not to the right of its caption.
+  struct FirstPaint:QObject{QHash<QObject*,bool> stacked;bool eventFilter(QObject* o,QEvent* e)override{if(e->type()==QEvent::Paint&&!stacked.contains(o)){auto* row=static_cast<QWidget*>(o);auto* caption=row->findChild<QLabel*>(row->objectName().replace("shortcutRow","shortcutCaption"));auto* key=row->findChild<QPushButton*>("record"+row->objectName().mid(QString("shortcutRow").size())+"Shortcut");
+   stacked.insert(o,row->property("stacked").toBool()||!caption||!key||key->mapTo(row,QPoint(0,0)).x()<=caption->geometry().right());}return false;}} firstPaint;
   for(auto* row:std::as_const(rows))row->installEventFilter(&firstPaint);
   auto* rail=window.findChild<QListWidget*>("settingsNavigation");QVERIFY(rail);int hotkeys=-1;for(int i=0;i<rail->count();++i)if(rail->item(i)->text()=="Hotkeys")hotkeys=i;QVERIFY(hotkeys>=0);
   rail->setCurrentRow(hotkeys);

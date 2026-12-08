@@ -655,8 +655,9 @@ ShortcutEditor::ShortcutEditor(QWidget* parent) : QWidget(parent) {
    r->group = group.title;
 
    auto* rowWidget = new HotkeyRow(card);
+   // Rows keep their layout while a chord is being entered (§11); finishRecording's refresh applies it.
    rowWidget->widthChanged = [this, action] {
-    if (auto* row = rows_.value(action)) applyStacking(row);
+    if (auto* row = rows_.value(action); row && recordingAction_.isEmpty()) applyStacking(row);
    };
    r->wrapper = rowWidget;
    r->wrapper->setProperty("preferenceRow", true);
