@@ -99,7 +99,28 @@ source markers. Its exact source commit is the pinned Bun 1.4.4 commit; this
 proof does not substitute that marked native executable for the production Bun.
 
 
+## Bun 1.4.5 run for helper 51b50c9c (#2459)
+
+On 2026-12-08 the run below was repeated for helper `51b50c9c` (#2459's reads
+beside other requests and the exit wait for a token refresh) in the same
+Toolbx, with the same toolchain and steps. The transport
+`proton-sources-0.25.0-crypto2.2.0-bun1.4.5` was downloaded again from the
+release's public URLs, and both parts, the combined archive and all six packets
+matched `../notices/SOURCES.json`. Bun built fresh from source in about 14
+minutes, with four C/C++ jobs and two Rust jobs and no resume. The compilers and
+the marker patch match the 148d4c62 run byte for byte. The source-built Bun
+reports the same `--version` and `--revision`, alongside the three markers. The
+helper relinked from the current overlay calls both native markers and compiles
+and runs TinyCC code. The run passed 104 helper tests (963 assertions), 12
+compiled stdio cases, 3 session cases, the 1,048,337-byte stdout drain and the
+modified Argon/OpenPGP fixture. See [the receipt](evidence/native-proof-51b50c9c.json).
+Its archive is kept on aurora, and the superseded 148d4c62 archive is retired
+(#1504); see [retention.json](evidence/retention.json).
+
 ## Bun 1.4.5 run for helper 148d4c62 (#592, #2378)
+
+This run's raw proof archive is retired: it is deleted from aurora once the
+51b50c9c receipt is bound (#1504). Its committed receipt stays.
 
 On 2026-12-08 the run below was repeated for helper `148d4c62` (#2378's SDK
 0.25.0 and ky 2.2.0 update) in the same Toolbx, with the same toolchain and
@@ -113,9 +134,7 @@ byte for byte. The source-built Bun reports the same `--version` and
 overlay calls both native markers and compiles and runs TinyCC code. The run
 passed 79 helper tests (617 assertions), 12 compiled stdio cases, 3 session
 cases, the 1,048,337-byte stdout drain and the modified Argon/OpenPGP fixture.
-See [the receipt](evidence/native-proof-148d4c62.json). Its archive is kept on
-aurora, and the superseded 6ad0fbc0 archive is retired (#1504); see
-[retention.json](evidence/retention.json).
+See [the receipt](evidence/native-proof-148d4c62.json).
 
 ## Bun 1.4.5 run for helper 6ad0fbc0 (#2317)
 
@@ -200,18 +219,31 @@ killed while it refreshes the account's session loses the account). Count the
 call is not inside a window. Keep its JSON with the run and record in the
 receipt how long it waited and `heldWhileWaiting` (the kept helper's peak RSS
 and PSS): that is what put.gd holds right after an upload, reported beside the
-idle windows rather than counted in them. A driver that cannot run it waits at
+idle windows rather than counted in them. When the last Proton action is a
+History revoke, as in the drivers' revoke-all, the helper ends with it, so the
+wait finds none and `heldWhileWaiting` is 0. A driver that cannot run it waits at
 least 95 seconds after the last Proton action instead, and says so in its
 receipt. The observer `tests/performance/bench_ui_process.py`, the saved
 evidence and `evidence/p6/replay.py` stay as they are, as do the windows' gates
 (one process, no helper, 40 MiB RSS and PSS, CPU below 0.5% of one core, no
 swap, at least 300 seconds).
 
+Before taking the quiet lease for the wait, the settle and the windows, check
+that the one-minute load is below 1, that no compiler, build tool or test
+runner (`cc1plus`, `clang`, `gcc`, `rustc`, `cmake`, `ninja`, `ctest`) is running
+and that no put.gd process other than the resident is there (the evidence
+record's `drivers/pre_quiet.py`). Wait for that, checking again every 30
+seconds for up to 6 minutes, with the resident left running: put.gd's own
+just-finished functional run keeps the load above 1 for about a minute. A lease
+stops only work that starts after it, not a build already running.
+
 The P6 drivers of record are not in this repository: #2025's
 `drivers/proton_accept.py` and `drivers/idle.py` (evidence record
-`2026-11-25-proton-helper-7fc568ce`), whose method #2322 and #2378 reused. Two of
-their checks assume the helper ends with its operation and need this change
-before they run against a build that keeps helpers:
+`2026-11-25-proton-helper-7fc568ce`), whose method #2322 and #2378 reused;
+#2459's copies, with the changes below, are in the evidence record
+`2026-12-08-proton-helper-51b50c9c`. Two of their checks assume the helper ends
+with its operation and need this change before they run against a build that
+keeps helpers:
 
 - `proton_accept.py` passes an upload case only when `helpers_gone(15)` finds
   no `putgd-proton-runtime` process within 15 seconds of the operation's end.
@@ -220,9 +252,12 @@ before they run against a build that keeps helpers:
   `putgd-proton-runtime` process left is counted in `keptHelpers` (at most one
   per account), and record `keptHelpers`. Keep the 15-second check after a
   History action (share, inspect, revoke) and a setup action: those take the
-  kept helper, or end it first, and it ends with them. The driver's
-  `providerDiagnostics` reads `diagnostics.providers`, which does not exist;
-  the provider's counts are under `diagnostics.storage["proton-drive"]`.
+  kept helper, or end it first, and it ends with them. After a cancel during
+  the countdown or the region choice, make the same kept-helper check, not "no
+  helper": the cancel hands an earlier upload's kept helper back to be kept, and
+  it can stay for 90 seconds. The driver's `providerDiagnostics` reads
+  `diagnostics.providers`, which does not exist; the provider's counts are
+  under `diagnostics.storage["proton-drive"]`.
 - `idle.py` starts its windows 180 seconds after the UI exit, which follows the
   last Proton case, so it already waits a kept helper out by time alone. Run
   the wait above before that settle anyway, so a helper that is still kept, for
@@ -231,9 +266,11 @@ before they run against a build that keeps helpers:
 ## Historical desktop/resource acceptance (helper 9fd4d72f)
 
 This section and its receipt describe an earlier helper, not the current helper
-`148d4c62`. The current desktop/resource and package acceptance (P6) for `148d4c62`
-is [desktop-resource-148d4c62.json](evidence/desktop-resource-148d4c62.json) (#592, #2378),
-bound in `../notices/SOURCES.json`.
+`51b50c9c`. The current desktop/resource and package acceptance (P6) for `51b50c9c`
+is [desktop-resource-51b50c9c.json](evidence/desktop-resource-51b50c9c.json) (#2459),
+bound in `../notices/SOURCES.json`. The P6 receipts of helper `148d4c62`
+([desktop-resource-148d4c62.json](evidence/desktop-resource-148d4c62.json), #592,
+#2378) and earlier helpers are history.
 
 The [receipt](evidence/desktop-resource-current.json) records live Proton
 upload, share-link inspection and revocation on Cinnamon/X11 (m74),

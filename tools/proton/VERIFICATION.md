@@ -1,13 +1,111 @@
+# Helper 51b50c9c: native relink and P6 (#2459)
+
+#2459's helper changes (reads joining the first connection choice, the read
+beside the link and the wait for a token refresh before exit, at the end of this
+file) made the helper
+`51b50c9c8f4a6edc6952ba697ba44a449024a7ff3b09d0386d6b2b67b0acf09c`, which
+reopened the native relink and P6 gates. Both ran again on 2026-12-08, and
+`notices/SOURCES.json` has no open gate.
+
+**Native relink.** On aurora-amd's `putgd-build` Toolbx, at head `367a73c49`,
+from 21:46 to 22:08 UTC (15:46 to 16:08 US Central). The transport
+`proton-sources-0.25.0-crypto2.2.0-bun1.4.5` was downloaded again from the
+release's public URLs, and both parts, the joined archive and all six packets
+matched `SOURCES.json`. Bun 1.4.5 then built fresh from source (`-j4`, two Rust
+jobs, no resume) with the JavaScriptCore, TinyCC and Bun Rust marker patches:
+the compilation took 13 minutes 54 seconds and the whole native driver 14
+minutes 36 seconds (11 minutes 50 seconds for 148d4c62). The compilers and the
+marker patch (`0b6cf36d…`) match the 148d4c62 run byte for byte. The helper
+relinked from the current overlay with `--compile-executable-path` ran those
+markers and compiled and ran TinyCC code. It passed 104 helper tests (963
+assertions), 12 compiled stdio cases, 3 session cases, the full 1,048,337-byte
+stdout regression and the modified Argon/OpenPGP fixture. No account or service
+was used. The production helper is unchanged, and native byte identity is not
+claimed: the source-built Bun (`3a405012…`) and the proof helper (`f3d0f17d…`)
+differ from the 148d4c62 run's. The receipt is
+`native_relink/evidence/native-proof-51b50c9c.json`. Its archive
+(`proton-native-relink-51b5`, 88 members, verified by full readback) is kept on
+aurora. The superseded 148d4c62 archive (`proton-native-relink-148d`) is retired
+and is to be deleted after this pull request merges; it has not been deleted yet
+(#1504, `native_relink/evidence/retention.json`).
+
+**Desktop/resource and package acceptance (P6).** From 22:00 to 23:12 UTC
+(16:00 to 17:12 US Central). The packages are this pull request's CI packages,
+from CI run 48168289282 (`pull_request`, attempt 1), built from GitHub's test
+merge `b51d948a8` of `367a73c49` into nightly `c4652cbba`. They are not a build
+of the head alone and not a published nightly: their build identity is
+`26.1208.8371-dev+gb51d948a89c0`. They were installed on the physical Cinnamon
+X11 (m74), GNOME Wayland (f44, with the AppIndicator tray and `putgd@put.gd`
+version 28 active) and Plasma Wayland (k72) desktops, each under its desktop
+lock, Proton lock and quiet lease. The method is #2380's, including
+`link-password`, with the changes the kept helper needs (see "Running
+desktop/resource acceptance (P6) again" in `native_relink/README.md`): after an
+upload or a cancel, within 15 seconds `activeHelpers` is 0 and every helper
+process left is counted in `keptHelpers` (at most one); the kept-helper wait
+runs after the UI exit, before the 180-second settle; and every live link met
+during revoke-all was checked for HTTP 200, not only the first.
+
+| Host | Functional | Idle window 1 / 2 (resident RSS, CPU of one core) | Active |
+| --- | --- | --- | --- |
+| m74 | 27/27 | 10.7 MiB, 0.003% / 10.7 MiB, 0.007% | 4/4 |
+| f44 | 23/23 | 19.9 MiB, 0.000% / 19.9 MiB, 0.007% | 4/4 |
+| k72 | 27/27 | 10.8 MiB, 0.007% / 10.8 MiB, 0.010% | 4/4 |
+
+Each host checked the installed helper was `51b50c9c…` before it started. It
+then passed a normal UI exit (code 0), the kept-helper wait, a 180-second
+settle and two quiet idle windows of at least 300 seconds (one process, no swap,
+no helper, host load below 1). On m74 the first idle window was rejected for
+host load (peak 1.57, source not found; its resource gates passed) and the next
+two passed; the driver allows up to four windows to get two clean ones.
+`audit_assets.py --proton-ci` passed for all seven CI installers, each carrying
+helper `51b50c9c…` with Bun 1.4.5 and SDK `js@0.25.0`. It ran on d69 from a
+`git archive` of `367a73c49`; a wrapper answered only the auditor's
+`git rev-parse HEAD` with that archive's verified commit. After each run, putgd
+was put back at the host repository's newest package (`26.1208.8361~nightly`).
+The receipt is `native_relink/evidence/desktop-resource-51b50c9c.json`, with
+`native_relink/evidence/installers-51b50c9c.json` and the evidence record
+`2026-12-08-proton-helper-51b50c9c` (put.gd-evidence `9dc8a914`).
+
+Attempts that stopped, none for a product failure:
+
+- The first attempt on every host (`p10m1`, `p10f1`, `p10k1`) stopped after
+  cancels that worked: the old driver's check wanted no helper 40 seconds after
+  a cancel, but a cancel hands an earlier upload's kept helper back to be kept.
+  The reruns check that `activeHelpers` is 0 and at most one helper is kept.
+- k72 `p10k2` stopped once: another campaign's build, already running when the
+  quiet lease was taken, kept the load above 1. The attempt of record is
+  `p10k4`/`p10k5`.
+- f44 stopped twice for other sessions' work: other tests' processes overlapped
+  `p10f2`'s idle window (11 of 1,404 samples), and a build held the load at 6.6
+  when `p10f4` checked before its quiet lease. Once (`p10f6`), the harness's own
+  pre-check ended the run while the load from put.gd's own just-finished
+  functional run was still settling (1.85; 0.32 two minutes later); that check
+  now waits. The attempt of record is `p10f8`/`p10f9`.
+- m74's attempt of record is `p10m2`/`p10m3`.
+
+Across all attempts 201 links were made and all 201 were revoked (m74 44, f44
+92, k72 65).
+
+Not claimed: a stable release's acceptance, or what a kept helper holds right
+after an upload. On every host the last Proton action before the UI exit was a
+History revoke, which ends the helper with it, so the kept-helper wait found
+none (`heldWhileWaiting` 0); a planned extra 90-second observation after an
+upload was dropped before it ran. The installed packages keep their build-time
+catalog (`38341717…`) with its pending flags; acceptance is bound here, outside
+the tested bytes.
+
 # Kept helper between operations (2026-12-08, helper unchanged)
 
 The application now keeps a session's helper for 90 seconds after its last
 operation (`ProtonProvider::KeptHelperMs`, boot clock) instead of ending it; with
 the sensitive text check on, an upload to Proton Drive is warmed when it is
-invoked, not at enqueue. The helper binary is unchanged: it stays `148d4c62…`, so
-none of its own gates reopens (the native relink proof and the desktop
-acceptance bound to helper 148d4c62 below). The application's lifecycle for that
-helper has changed, the tests below are synthetic, and live account checks are a
-separate run. These rules are what the tests below hold the transport to:
+invoked, not at enqueue. That change left the helper binary alone: it was made
+and tested with `148d4c62…` and reopened none of its gates (the native relink
+proof and the desktop acceptance of helper 148d4c62 below). The current helper
+is `51b50c9c…`, from the helper changes at the end of this file; its native
+relink and P6 gates passed on 2026-12-08 (the section above). The application's
+lifecycle for the helper has changed, the tests below are synthetic, and live
+account checks are a separate run. These rules are what the tests below hold the transport to:
 
 - every use of a kept helper follows a `warm` request written to it after it was
   last kept, answered exactly `{"ok":true,"result":{}}`; a kept helper that said
@@ -145,8 +243,10 @@ busy loop.
 CPUs, the lab account through the real resident. Three variants were built from
 source: BASE from 597cde259 (before this campaign), CPP from 9fc9d03d6 (the kept
 helper, without the slow rule above), both with helper 148d4c62, and ALL,
-9fc9d03d6 with the helper sources of 054d7fcf3 (helper `f785a6e6…`, which is
-not on this branch; every ALL number below is from that changed helper).
+9fc9d03d6 with the helper sources of 054d7fcf3 (helper `f785a6e6…`, from the
+changes at the end of this file and current until the session exit fix there,
+which changed only how a session helper ends; every ALL number below is from
+`f785a6e6…`).
 Method: per round and variant, three resident launches on a private profile with
 links on: a 64 KiB PNG in a new resident, the same size and then a 360,000-byte
 file each 10 seconds after the previous link, and a 64 KiB PNG and a desktop
@@ -271,10 +371,11 @@ native_relink/README.md says how.
 
 **Realistic sizes (2026-12-08, d69, after the live run above).** Same host and
 method as the live resident run, with larger files and the text check off.
-BASE is 9a327ea79 (this branch's base), CPP is 6b4affa25 (this branch before
+BASE is 9a327ea79 (#2457's base), CPP is 6b4affa25 (#2457 before
 this record, the slow rule included), both with helper 148d4c62, and ALL is CPP
-with the helper sources of 054d7fcf3 (helper `f785a6e6…`, not on this branch;
-every ALL number below is from that changed helper). Eight rounds; per round
+with the helper sources of 054d7fcf3 (helper `f785a6e6…`, current until the
+session exit fix at the end of this file; every ALL number below is from
+`f785a6e6…`). Eight rounds; per round
 and variant one new resident uploads 3,000,000 bytes, a different 3,000,000-byte
 file 10 seconds after that link and 5,000,000 bytes (two blocks) 10 seconds
 after that, and a second new resident captures a synthetic noisy desktop
@@ -308,7 +409,7 @@ request took 3846.5 ms, the helper ended before the next invoke as the slow
 rule says, and the 5,000,000-byte upload started a new one.
 
 **A kept helper's upload against a new helper's (2026-12-08, d69).** Helper
-148d4c62, the one on this branch, driven directly without a resident. Each
+148d4c62, the one #2457 was built with, driven directly without a resident. Each
 round uploads 3,000,000 bytes (X) and then, after a pause from X's link answer,
 a second file (Y) either through a new helper (F) or through X's kept helper
 (K), alternating the order. Upload stage of Y, paired median K−F with a
@@ -334,14 +435,15 @@ bytes and 732 (F) and 646 (K) at 60 seconds, fast uploads included. The run
 cannot prove zero difference: its intervals cannot exclude the earlier apparent
 penalties of about 0.7 and 2.1 seconds. 160 of 160 uploads were shared and
 revoked, and 120 of 120 helpers ended by themselves with status 0. The slow
-transfer mode is tracked as #2456; this branch neither causes nor changes it.
+transfer mode is tracked as #2456; #2457 neither causes nor changes it.
 
 # Helper 148d4c62: native relink and P6 (#592, #2378)
 
 #2378 updated `@protontech/drive-sdk` to 0.25.0 and `ky` to 2.2.0, changing the
 helper to `148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b`,
 which reopened the native relink and P6 gates. Both ran again on 2026-12-08,
-and `notices/SOURCES.json` has no open gate.
+and `notices/SOURCES.json` then had no open gate. The helpers since reopened
+both; for the current helper, `51b50c9c…`, both passed again (top of this file).
 
 **Native relink.** On aurora-amd's `putgd-build` Toolbx, the transport
 `proton-sources-0.25.0-crypto2.2.0-bun1.4.5` was downloaded again from the
@@ -442,7 +544,7 @@ Crypto stays at **2.2.0**, OpenPGP at **6.3.1** and Bun at **1.4.5**.
   [native_relink/evidence/source-publication-sdk025.json](native_relink/evidence/source-publication-sdk025.json).
 - **Gates closed.** Both the native Bun 1.4.5 modification/relink proof and P6
   physical desktop/resource and package acceptance for helper `148d4c6234bb`
-  passed and are bound in `notices/SOURCES.json`; see the top of this file.
+  passed and were bound in `notices/SOURCES.json`; see the section above.
 
 The records below are historical and do not establish current acceptance.
 
@@ -1243,4 +1345,319 @@ provisioning with the 12 stdio and 3 session cases.
 The rebuilt helper is
 `6ad0fbc08dcf81f374826adeffd028dbde9ef3bd33edbcee584fd756614dad4b`.
 `SOURCES.json` binds it and its overlay sources. Its native relink proof and
-desktop/resource acceptance (#2317) are at the top of this file.
+desktop/resource acceptance (#2317) are in "Helper 6ad0fbc0: native relink and
+P6 (#2317)" above.
+
+## Reads join the first connection choice (2026-12-08)
+
+A cold helper sent `GET /core/v4/users` and `GET /drive/v2/shares/my-files` a
+whole round after `GET /core/v4/addresses`, because every request waited for the
+six-connection race on the first read (2026-12-08 baseline, helper 148d4c62 on
+d69). A GET for the API origin that arrives while the first choice is open is now
+sent on every candidate too and answered from the winning connection's stream;
+anything that is not a GET still waits. No winner sends a joined read to the
+ordinary client; a joined read whose stream on the winner fails, or is answered
+421, 426 or 505, retires that connection and is sent once on the ordinary client;
+a cancelled one ends its streams at once. A cold start now sends each of its three
+reads on all six candidates, eighteen streams where there were six and then two,
+all with the same token.
+
+A joined read answered 401 is handed on like any other. In the pinned account
+client (`ApiClient.refreshSessionIfPossible`, upstream
+`incubating/account/js/src/apiClient.ts`, and `Credentials.setSessionInfo`, which
+holds a new token before it saves it), requests refused with the token that is
+still current share one refresh in flight, and a request refused with a token that
+has since been replaced is sent again without a refresh. A 401 that arrives after a
+refresh has failed can start another refresh with the same refresh token; that was
+so before this change. Joining makes a cold start's refusals arrive together,
+sharing one refresh, instead of a round later.
+
+`runtime.test.ts` adds 9 tests through the real `fastestConnectionFetch` with
+scripted connections: joined reads answered from the winner and sent on every
+candidate while a POST is sent once after the choice; no winner; a failed stream on
+the winner; a joined read cancelled before the choice; a first 401 with two joined
+reads making one refresh through the pinned `ApiClient` and `Credentials`; a joined
+read answered 421, 426 or 505 on the winner; one cancelled after the choice, before
+its own answer, which rejects with its abort and is not sent again; no candidate
+connecting before the choice times out (80 ms in the test), the first and joined
+reads each sent once on the ordinary client and every candidate stream ended; and a
+joined read still unanswered on the first winner when the second round replaces
+that connection, answered on the stream it was sent on. Each of the last four
+failed with the join broken the matching way (the status check ignored; the abort
+swallowed; the joined stream not tied to its own signal; no decision without a
+winner, which timed out; joined streams not ended with the race; the old connection
+destroyed instead of closed; a resend after the replacement) and passed restored;
+none found a defect. 88 helper tests pass in provisioning on m74 (79 before), and
+the 9 join tests passed 15 reruns each.
+
+Live check on d69 with the lab session, the helper from source under a
+metadata-only trace (method, path shape, milliseconds), the old (148d4c62 sources)
+and new helper alternating, a new `--session` helper per publish: 16 of 16
+publishes uploaded, shared and revoked. The new helper in that run also held the two
+changes below; neither touches the warm path these rows measure. Milliseconds, mean
+(range), n=4 each:
+
+| | 64 KiB old | 64 KiB new | 360 KB old | 360 KB new |
+| --- | --- | --- | --- | --- |
+| users / My files start after addresses start | 483 (465–516) | 5 / 9 | 487 (468–504) | 5 / 8 |
+| spawn to warm answer | 1079 (1045–1141) | 912 (883–937) | 1088 (1066–1122) | 992 (901–1258) |
+
+This is a sanity check, not the before/after benchmark.
+
+Two further changes were built, reviewed and set aside; they are kept on branch
+`perf/proton-helper-read-ahead-set-aside` (5fd265912). Starting the link's first
+ownership read when the upload completes would have saved about 50 ms per link. It
+was set aside because that read can begin a token refresh which is cut off when the
+application closes the helper's input and the process exits before the new token
+is saved, losing the account; because its answer was accepted for a share arriving
+up to 30 s later, so a change could be authorized by an old observation; and
+because a stalled started-ahead read could use up the share's whole deadline with
+no fallback. It stays set aside; do not build it again without answering these.
+
+The second, the ownership read after a new link sent beside the link's own request,
+was later taken by the owner's decision with its trade accepted; see the next
+section.
+
+The rebuilt helper is
+`bedc910c9fde2829da29763a0b3d1f117fc4939bb088766d1c5e6a5fd75f99dd`, provisioned
+on m74 before and after `SOURCES.json` was edited. `SOURCES.json` binds it and its
+overlay sources; its native relink proof and desktop/resource acceptance are open
+gates.
+
+## The post-link read beside the link's request (2026-12-08)
+
+Patrick, the project owner, decided on 2026-12-08 to take this change (H2 of the
+speed campaign) and to keep the read at upload completion (H1) set aside for the
+reasons above. For a new link on a file this helper has just uploaded, the ownership
+read that followed the link's answer is now sent while the link's own request
+(`POST /drive/shares/:id/urls`) is in flight. The trade he accepted: a change someone
+else makes to that file after that read and before the link's answer is not seen
+before the link is returned. The window is as long as the link's request takes; a
+slow request, or one sent again after a token refresh, makes it longer.
+
+It was rebuilt from 0dc745874 without anything of H1, with three tightenings:
+
+1. **Sent after the link's request, not before.** 0dc745874 started the read as the
+   request reached the HTTP client. The read now starts `AFTER_DISPATCH_MS` (25 ms)
+   later, the mechanism that already wraps the share's session key beside the
+   share's request. The 25 ms timer is a heuristic, not an acknowledgement from the
+   transport: the hook runs before the request is handed on, and the kept
+   connection reads the request's body before it opens its stream. In the pinned
+   account client nothing else waits in between (no hook runs before a request; a
+   refresh runs only after a 401 answer), and the connection was settled before the
+   share. In the live traces the read started 25-28 ms after the link POST's stream
+   opened, never before it. A stream-level hook exists only on the kept connection,
+   not on the ordinary client, so it would still need this timer behind it. The
+   hook fires once, is cleared on every exit from `share`, and a call not yet made
+   when the link answers is dropped.
+2. **Only a whole `own` answer stands.** The read beside the link replaces the read
+   after it only when it ended without an error and found the file this
+   publication's own. Any other answer (early, unknown, failed, missing, another
+   revision, renamed, moved, trashed), or none within one second of the link's
+   answer, is read again after the link with the existing re-read pauses. So on a
+   successful link, a verdict other than a clean `own` comes from a read made after
+   the link's answer; when the link fails no ownership read follows, as before.
+3. **Only where it applies.** Only `create` on a file this process has just uploaded
+   (the existing `justUploaded` test) reads beside the link. Inspect, revoke, a link
+   made for a file not uploaded just now, and a link the SDK updates without a new
+   link request read after their change. The read beside the link is stopped
+   (aborted) whenever it is not used, and stops holding the entity cache's `fresh`
+   window when it is stopped (see the bound below).
+
+In the pinned SDK (0.25.0, `internal/sharing/sharingManagement.ts`), the link's
+request is the last step of `shareNode` (`shareViaLink` → `createURLAccess`). Once it
+is sent, `shareNode` only waits for its answer and builds the result: it makes no
+entity-cache lookup and no further request in that window, so the read beside it,
+during which the entity cache answers nothing, cannot cost the SDK an extra request
+or a failure.
+
+`runtime.test.ts` adds 8 tests: the client hears the link's request once, 25 ms after
+it arrives, and nothing else, and a stopped hook drops a call not yet made; through
+that hook the read is sent at least 20 ms after the link's request and before its
+answer; a whole `own` beside the link stands and the share makes exactly the
+requests of the read after the link (two batched file reads); another revision,
+name, folder or trash beside the link is read again after it and the result equals
+the path before this change; early, missing and failed reads are read again after
+the link with their pauses, and one still early ends `unknown` as before; inspect,
+revoke and a link for an older file read after their change; the read never
+holds the cache past its share (when the link fails while it is in flight, the
+share waited for it then; since the bound below it is stopped and not waited for),
+and a later link request starts none; and, named for the trade, a change after the read beside
+the link and before the link's answer is not seen. Each failed on d136896a3's
+`runtime.ts` and `account.ts` and passes on this change. 96 helper tests pass (88
+before), three times in a row on d69 and in provisioning; `tsc --noEmit` is clean.
+
+The campaign's benchmark (2026-12-08 05:55-06:01 UTC, d69, traced source runs,
+12 same-round pairs per size) measured 0dc745874 against the same tree without it,
+both carrying H1: the share stage was 244 ms shorter at 64 KiB and 221 ms at 360 KB
+(paired medians; every one of the 24 pairs faster). Caveat: that variant started the
+read at the request with no delay, carried H1, and ran from source, not compiled.
+
+Live check on d69 with the lab session (06:55-06:57 UTC), d136896a3's sources and this
+change alternating from source under a metadata-only trace (method, path shape,
+milliseconds), a new `--session` helper per publish (warm, checkName, upload with
+`linkFollows`, 50 ms pause, share create, share revoke), 6 publishes per size and
+variant. All 24 ended absent, uploaded, shared and revoked. Milliseconds, mean /
+median (range):
+
+| | d136896a3 (n=12) | this change (n=12) |
+| --- | --- | --- |
+| share create, request to answer | 939.5 / 936.8 (891.5-997.1) | 766.3 / 748.0 (704.4-834.0) |
+| post-link read start after the link POST's start | 231.0 / 228.0 (192-275) | 26.1 / 26.0 (25-28) |
+| post-link read start after the link's answer | 1.2 / 1.0 (1-2) | -231.8 / -217.5 (-313 to -170) |
+| ownership reads per link | 2 in all 12 | 2 in all 12 |
+| requests during share create | 4 in all 12 | 4 in all 12 |
+
+The read never started before the link's POST. Paired by round, the share stage was
+189 ms shorter at 64 KiB (median 200, range 67-290) and 157 ms at 360 KB (median 169,
+range 93-210); the 25 ms wait accounts for part of the gap to the benchmark's
+figures. This is a sanity check, not a benchmark.
+
+The rebuilt helper is
+`fd5f45676a853f303d278b2726056adbca45e7ab07269f19c54e63b7a57a0228`, provisioned on
+d69 before and after `SOURCES.json` was edited. `SOURCES.json` binds it and its
+overlay sources (`runtime.ts`, `runtime.test.ts`, `account.ts`); its native relink
+proof and desktop/resource acceptance are open gates.
+
+### A bound on the read beside the link (review fix, 2026-12-08)
+
+Review found that the read beside the link shared the share request's lifetime with
+no bound of its own, and `share` waited for it on every path. A link refused while
+that read was stalled, or inside the SDK's retry delays, waited for it, and the
+request's deadline turned a known refusal into `request_timeout`; a link that
+succeeded while the read was stalled waited until the deadline instead of making the
+ordinary read after the link. Neither wait existed before this change, and a speed
+shortcut must fall back to the previous path, never add a way to fail.
+
+The read beside the link now has its own `AbortController` (combined with the
+request's), passed through `readFile`, `readDestination` and `readNodes` (only that
+plumbing was taken from the set-aside H1 commit b2c523fa3).
+
+- When the link's request fails, `shareNode` throws or the request is aborted, the
+  read is stopped and not waited for; the share returns exactly what d136896a3
+  returned for that failure, with no ownership read after it.
+- When the link has answered, the read is used if it has already ended as a clean
+  `own`. If it has not ended, the share waits at most `BESIDE_LINK_WAIT_MS` (1000 ms)
+  more and uses it if it ends as a clean `own` in that time; otherwise the read is
+  stopped and the ordinary read after the link (`ownershipAfterUpload`, with its
+  re-read pauses) is made, as d136896a3 does.
+- No path leaves an unhandled rejection (the read's promise maps every outcome to a
+  value), a timer (the bound's timer is cleared in a `finally`, the link hook in
+  `share`'s `finally`), the hook, or the entity cache's `fresh` state set after
+  `share` returns.
+
+The cache's `fresh` state: the pinned SDK checks a request's signal only before each
+attempt, and its retry waits (`waitSeconds`) ignore it, so a stopped read can stay
+pending for a whole retry delay. `RequestCache.fresh` was one boolean, so such a read
+ending later would have set the cache answering again while the read after the link
+was still in flight. `fresh` now counts the reads under way (the depth count from
+b2c523fa3, with its test) and takes the read's signal: a read stopped by its signal
+ends its hold on the cache at once, exactly once, and its own later end changes
+nothing. So a stopped read's `fresh` ends before the ordinary read after it starts,
+and cannot end that read's. A stopped read can still have a token refresh under way
+inside the account client; stopping the read does not cancel it, and in a `--session`
+process it completes and is saved while the process lives. That was noted in the code
+and left alone here; the next review fix (below) makes a session helper wait for it
+before it exits.
+
+Two review points were judged not to need code:
+
+1. *The read beside the link can start a token refresh that a deadline cuts off.* The
+   link's own request is sent 25 ms earlier with the same token, so an expired token
+   is met and refreshed by the link's request, as it was before this change.
+2. *The read shares the SDK's consecutive-429 counters with the link's request.* It
+   would take fifty consecutive refusals to matter.
+
+Tests: `runtime.test.ts` adds three and changes one. A link refused (permission
+denied by code 2011, HTTP 403, rate limited) while the read beside it never answers,
+even when stopped, returns the same result as without that read, in well under
+400 ms, with the read stopped; a link refused before the read is sent sends none. A
+link answered while the read beside it never answers waits the injected bound, stops
+that read, and the read after the link decides (`shared` or `changed`, equal to the
+path without the read beside it). A read beside the link that ends `own` within the
+bound after the link's answer is used with no further read and is not stopped; one
+ending past the bound is stopped and the read after the link decides. After each,
+the next request of the same process (a `stat`) makes a fresh read (the cache answers
+nothing during it) and the cache answers again afterwards. The test of a link that
+fails while the read is in flight now expects the share to answer without waiting
+for it. `crypto-cache.test.ts` adds b2c523fa3's overlapping-reads test and one for a
+stopped read. The bound is a parameter of `share`, so no test waits a real second.
+All six failed on 9e26e90a0's `runtime.ts` and `crypto-cache.ts` (the two stalled
+cases by timeout) and pass on this change. 101 helper tests pass (96 before) on d69,
+directly and in both provisionings; `tsc --noEmit` is clean;
+`tools/proton/test_redistribution.py` passes (15 tests); after a dev build,
+`ctest --preset dev -R 'proton|operations'` passes 4 of 4 with the new helper.
+
+Live check on d69 with the lab session (08:43-08:44 UTC), this change from source
+under the metadata-only trace, a new `--session` helper per publish (warm,
+checkName, upload with `linkFollows`, 50 ms pause, share create, share revoke), 4
+publishes per size. All 8 ended absent, uploaded, shared and revoked. Milliseconds,
+mean / median (range):
+
+| | 65,536 bytes (n=4) | 360,000 bytes (n=4) |
+| --- | --- | --- |
+| share create, request to answer | 812.1 / 813.4 (781.9-839.9) | 933.9 / 858.1 (830.4-1189.0) |
+| post-link read start after the link POST's start | 27.0 / 27.0 (26-28) | 30.2 / 30.0 (28-33) |
+| post-link read start after the link's answer | -203.8 / -199.0 (-262 to -155) | -261.0 / -212.0 (-446 to -174) |
+| ownership reads per link | 2 in all 4 | 2 in all 4 |
+| requests during share create | 4 in all 4 | 4 in all 4 |
+
+In every publish the read beside the link answered `own` before the link did and was
+used; none was stopped. This is a sanity check, not a benchmark.
+
+The rebuilt helper is
+`f785a6e6787bc99f004464381da4d7c70a4b48f4d33dd43551a5e79a3130a757`, provisioned on
+d69 before and after `SOURCES.json` was edited, with the same hash both times.
+`SOURCES.json` binds it and its changed overlay sources (`runtime.ts`,
+`runtime.test.ts`, `account.ts`, `crypto-cache.ts`, `crypto-cache.test.ts`); its native
+relink proof and desktop/resource acceptance are open gates.
+
+### A session helper finishes a token refresh before it exits (review fix, 2026-12-08)
+
+Review found a way the read beside the link could lose the account. The link's
+request passes with the current token; 25 ms later the read beside it is answered
+401 because the token expired in between, and the account client asks Proton for a
+new session, which replaces the refresh token. The link is then refused, `share`
+answers at once, the application closes the helper's input, and a `--session`
+helper exited as soon as its input ended, possibly before the new session reached
+the keychain. The keychain then held a refresh token Proton had already replaced,
+and the account had to be connected again. Before the read beside the link, a
+refused link started no read, so nothing was left running. It needs an expiry
+inside a 25 ms window, a refused link and the input ending within a few hundred
+milliseconds, but it costs the account's sign-in.
+
+The helper now makes its account client as `SessionApiClient` (account.ts), which
+records each promise returned by the pinned client's `refreshSessionIfPossible`,
+the call its own 401 handling makes, until that promise ends. The promise is made
+before the refresh request is sent, and ends only after `Credentials.setSessionInfo`
+has saved the new session, or after the refresh or the save failed; so the time
+between Proton's answer and the save, when only the client holds the new token, is
+covered. At the end of its input a `--session` helper (`endSession` in runtime.ts)
+waits until none is left, for at most `SESSION_SAVE_WAIT_MS`, 10 seconds, then
+exits. The application lets a helper whose input it closed end by itself for up to
+30 seconds (`Helper::finish`), so the helper ends by itself before that kill. With
+nothing under way the exit happens within the same call, with no timer and no wait,
+as before. `share` still answers at once and still stops the read; `--stdio`, a
+passed deadline (`timeout`) and every request's answer are unchanged. A kill still
+cuts a refresh off, as it always did: the application kills a helper three seconds
+(`KeptGraceMs`) after closing its input when another request is waiting for the
+account, and on quit.
+
+Tests: `runtime.test.ts` adds three, with the pinned `ApiClient` and `Credentials`
+and a scripted service. A link refused 40 ms after its request while the read beside
+it is answered 401, its refresh answered after 30 ms and the new session's save
+taking 300 ms: the share answers in under 250 ms with the read stopped, the session's
+end does not exit until the save has finished, and the saved session holds the new
+tokens. A refresh never answered: the exit comes at the injected bound (60 ms), not
+before. Nothing under way: the exit happens within the call. The first two fail when
+refreshes are not recorded (the exit as it was before this fix); the third fails when
+the exit always waits one timer turn. 104 helper tests pass (101 before) on m74,
+directly three times and in both provisionings; `tsc --noEmit` is clean.
+
+The rebuilt helper is
+`51b50c9c8f4a6edc6952ba697ba44a449024a7ff3b09d0386d6b2b67b0acf09c`, provisioned on
+m74 before and after `SOURCES.json` was edited, with the same hash both times.
+`SOURCES.json` binds it and its changed overlay sources (`runtime.ts`,
+`runtime.test.ts`, `account.ts`). Its native relink proof and desktop/resource
+acceptance passed on 2026-12-08 and are bound there too; see "Helper 51b50c9c:
+native relink and P6 (#2459)" at the top of this file.

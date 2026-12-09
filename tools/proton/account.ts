@@ -88,7 +88,17 @@ export class SharedAccountReads implements JsonReads {
     onTransfer: ((host: string) => void) | undefined;
     // Called when a request that creates a share is made.
     onShareCreate: (() => void) | undefined;
+    private onLinkCreate: (() => void) | undefined;
+    private linkSent: ReturnType<typeof setTimeout> | undefined;
     constructor(private readonly inner: JsonReads) {}
+    // Calls `sent` once, when the request that creates a share's link is on its way: `afterMs`
+    // after it reaches this client. Between here and its HTTP/2 stream there is no wait of its
+    // own (no hook before the request, and the connection was settled before the share), so the
+    // stream is open by then. Called without `sent`, it stops listening and drops a call not yet made.
+    afterLinkRequest(sent?: () => void, afterMs = AFTER_DISPATCH_MS) {
+        clearTimeout(this.linkSent); this.linkSent = undefined;
+        this.onLinkCreate = sent && (() => { this.onLinkCreate = undefined; this.linkSent = setTimeout(sent, afterMs); });
+    }
     private transfer(url: string) {
         try { this.onTransfer?.(new URL(url).host); } catch { /* Never part of the transfer. */ }
     }
@@ -100,6 +110,7 @@ export class SharedAccountReads implements JsonReads {
         // A file small enough for one request travels as that request's body.
         if (options.body !== undefined && options.json === undefined && options.method !== 'GET') this.transfer(options.url);
         if (options.method === 'POST' && this.onShareCreate && /\/drive\/volumes\/[^/]+\/shares$/.test(new URL(options.url).pathname)) this.onShareCreate();
+        if (options.method === 'POST' && this.onLinkCreate && /\/drive\/shares\/[^/]+\/urls$/.test(new URL(options.url).pathname)) this.onLinkCreate();
         const path = options.method === 'GET' ? new URL(options.url).pathname : '';
         const myFiles = path.endsWith('/drive/v2/shares/my-files');
         if (!myFiles && (this.rootShare === undefined || !path.endsWith('/drive/shares/' + this.rootShare))) return this.inner.fetchJson(options);
@@ -284,6 +295,19 @@ export function keepUserDataAcrossRefresh(credentials: SessionEvents): (addresse
 // HTTP/2 connections and is sent on each of them; the connection that answers first is kept,
 // the others are closed, and every later request to that origin is a stream on the kept one.
 // Only a GET is sent more than once: it changes nothing however often the service sees it.
+// A GET that arrives while that first choice is still open joins it: it is sent on every
+// candidate too, and answered from the winning connection's stream once the choice is made
+// (a cold session's user and My files reads then travel beside the first read instead of a
+// round after it). A cold start therefore sends each of its three reads on all six
+// candidates, eighteen streams where there were six and then two, all with the same token.
+// Anything that is not a GET waits for the choice. A joined read answered 401 is handed on
+// like any other. In the pinned account client (`ApiClient.refreshSessionIfPossible`, and
+// `Credentials`, which holds a new token before it saves it), requests refused with the token
+// that is still current share one refresh in flight, and a request refused with a token that
+// has since been replaced is sent again without a refresh. A 401 that arrives after a refresh
+// has failed can start another refresh with the same refresh token; that was so before reads
+// joined the choice. Joining makes a cold start's refusals arrive together, sharing one
+// refresh, instead of a round later.
 //
 // This is a shortcut and never a requirement. Requests to other origins go to the ordinary
 // client. So does everything else, for the rest of the process, as soon as anything is not
@@ -291,6 +315,8 @@ export function keepUserDataAcrossRefresh(credentials: SessionEvents): (addresse
 // API answer, or a request on the kept connection fails. A request that failed there is sent
 // again on the ordinary client when that is safe: a GET, or one the service says it never
 // processed. Any other failure is reported as the ordinary client reports a lost connection.
+// A joined read follows the same rules: no winner, and it goes to the ordinary client; its
+// stream on the winner failed, and it is sent again there.
 export type Connect = (origin: string) => http2.ClientHttp2Session;
 type ConnectionOptions = { candidates?: number; chooseWithinMs?: number; pingEveryMs?: number; connect?: Connect };
 
@@ -398,13 +424,29 @@ export function fastestConnectionFetch(origin: string, direct: typeof fetch, opt
         session.on('goaway', (_code: number, lastStream: number) => { if (Number.isInteger(lastStream)) shutDownAfter.set(session, lastStream); over(); });
     };
     type Won = { session: http2.ClientHttp2Session; response: Response; answerMs: number };
+    // A GET joined to an open choice: its stream on each candidate connection.
+    type Joined = { session: http2.ClientHttp2Session; answer: Promise<Response> }[];
     // Sends one GET on each of `count` new connections. The first answer `accept` takes wins:
     // its connection is returned open and every other one is closed. Undefined when none won.
-    const race = (request: Request, count: number, accept: (response: Response, answerMs: number) => boolean, signal?: AbortSignal) =>
-        new Promise<Won | undefined>(resolve => {
-            const sessions: (http2.ClientHttp2Session | undefined)[] = [], races: AbortController[] = [];
+    // While none has won, `join` sends another GET on every candidate still open; its streams
+    // on the others end with their connections.
+    const race = (request: Request, count: number, accept: (response: Response, answerMs: number) => boolean, signal?: AbortSignal) => {
+        const sessions: (http2.ClientHttp2Session | undefined)[] = [], races: AbortController[] = [];
+        let done = false;
+        const join = (joining: Request): Joined | undefined => {
+            if (done) return undefined;
+            const read = outgoing(joining), joined: Joined = [];
+            sessions.forEach((session, index) => {
+                if (!session || session.closed || session.destroyed) return;
+                const answer = send(session, read, undefined, AbortSignal.any([races[index].signal, joining.signal]));
+                answer.catch(() => {});
+                joined.push({ session, answer });
+            });
+            return joined;
+        };
+        const result = new Promise<Won | undefined>(resolve => {
             const read = outgoing(request);
-            let pending = count, done = false;
+            let pending = count;
             const settle = (won?: Won) => {
                 if (done) return;
                 done = true; clearTimeout(timer); signal?.removeEventListener('abort', cancelled);
@@ -433,6 +475,8 @@ export function fastestConnectionFetch(origin: string, direct: typeof fetch, opt
                 }, out);
             }
         });
+        return { result, join };
+    };
     // A first connection that is not on a fast backend is replaced, once, by one that is, if a
     // second round finds one. The first keeps carrying requests meanwhile, and ends when its own
     // are done. Once the caller is about to change something (`settle`) nothing is replaced: a
@@ -443,7 +487,7 @@ export function fastestConnectionFetch(origin: string, direct: typeof fetch, opt
         try {
             session.ping((error, roundTrip) => {
                 if (error || settled || kept !== session || first.answerMs - roundTrip <= SLOW_ANSWER_MS) return;
-                void race(request, candidates, (response, answerMs) => response.status === 200 && answerMs - roundTrip <= SLOW_ANSWER_MS).then(better => {
+                void race(request, candidates, (response, answerMs) => response.status === 200 && answerMs - roundTrip <= SLOW_ANSWER_MS).result.then(better => {
                     if (!better) return;
                     if (settled || kept !== session) { better.session.destroy(); return; }
                     keep(better.session);
@@ -452,30 +496,9 @@ export function fastestConnectionFetch(origin: string, direct: typeof fetch, opt
             });
         } catch { /* It stays as chosen. */ }
     };
-    // The first GET decides. An ordinary API answer is a 200, or a 401 for an expired token;
-    // anything else leaves the origin to the ordinary client, which is asked the same GET.
-    const choose = async (request: Request, signal: AbortSignal): Promise<Response> => {
-        let decided!: () => void;
-        choosing = new Promise<void>(resolve => { decided = resolve; });
-        const again = request.clone();
-        let won: Won | undefined;
-        try { won = await race(request, candidates, response => response.status === 200 || response.status === 401, signal); }
-        finally { if (won) keep(won.session); else kept = null; decided(); }
-        if (signal.aborted) { if (won) { abandon(won.session); won.session.destroy(); } throw abortError(signal); }
-        if (!won) return direct(request, { signal });
-        improve(won, again);
-        return won.response;
-    };
-    const chosen = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
-        // A request for anywhere else is handed on as it came, its body untouched.
-        let elsewhere = true;
-        try { elsewhere = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url).origin !== origin; }
-        catch { /* The ordinary client says what is wrong with it. */ }
-        if (elsewhere) return direct(input, init);
-        const request = new Request(input as RequestInfo, init);
-        if (choosing) await choosing;
+    // A request on the kept connection, or on the ordinary client when there is none.
+    const onKept = async (request: Request): Promise<Response> => {
         const signal = request.signal;
-        if (kept === undefined && request.method === 'GET') return choose(request, signal);
         const session = kept;
         if (!session || session.closed || session.destroyed) return direct(request, { signal });
         const stream = outgoing(request);
@@ -493,6 +516,69 @@ export function fastestConnectionFetch(origin: string, direct: typeof fetch, opt
             if (request.method === 'GET' || error.unprocessed) return ordinary();
             throw error;
         }
+    };
+    // A GET that joined the choice is answered from its stream on the winning connection. No
+    // winner: the ordinary client is asked. That stream failed or was refused: the connection
+    // is retired, as after any failure on it, and the ordinary client is asked.
+    const answerJoined = async (request: Request, joined: Joined, decision: Promise<Won | undefined>): Promise<Response> => {
+        const signal = request.signal;
+        if (signal.aborted) throw abortError(signal);
+        const won = await new Promise<Won | undefined>(resolve => {
+            const aborted = () => resolve(undefined);
+            signal.addEventListener('abort', aborted, { once: true });
+            void decision.then(chosen => { signal.removeEventListener('abort', aborted); resolve(chosen); });
+        });
+        if (signal.aborted) throw abortError(signal);
+        if (!won) return direct(request, { signal });
+        const mine = joined.find(stream => stream.session === won.session);
+        if (!mine) return onKept(request);
+        try {
+            const response = await mine.answer;
+            if (![421, 426, 505].includes(response.status)) return response;
+        } catch (error) {
+            if (!(error instanceof StreamFailure)) throw error;
+        }
+        abandon(won.session);
+        return direct(request, { signal });
+    };
+    // Set while the first choice is open: joins a GET to it.
+    let joinChoice: ((request: Request) => Promise<Response> | undefined) | undefined;
+    // The first GET decides. An ordinary API answer is a 200, or a 401 for an expired token;
+    // anything else leaves the origin to the ordinary client, which is asked the same GET.
+    const choose = async (request: Request, signal: AbortSignal): Promise<Response> => {
+        let decided!: (won: Won | undefined) => void;
+        const decision = new Promise<Won | undefined>(resolve => { decided = resolve; });
+        choosing = decision.then(() => {});
+        const again = request.clone();
+        const racing = race(request, candidates, response => response.status === 200 || response.status === 401, signal);
+        joinChoice = joining => { const joined = racing.join(joining); return joined && answerJoined(joining, joined, decision); };
+        let won: Won | undefined;
+        try { won = await racing.result; }
+        finally {
+            joinChoice = undefined;
+            if (won && !signal.aborted) keep(won.session); else { won?.session.destroy(); kept = null; }
+            decided(kept ? won : undefined);
+        }
+        if (signal.aborted) throw abortError(signal);
+        if (!won) return direct(request, { signal });
+        improve(won, again);
+        return won.response;
+    };
+    const chosen = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+        // A request for anywhere else is handed on as it came, its body untouched.
+        let elsewhere = true;
+        try { elsewhere = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url).origin !== origin; }
+        catch { /* The ordinary client says what is wrong with it. */ }
+        if (elsewhere) return direct(input, init);
+        const request = new Request(input as RequestInfo, init);
+        if (choosing) {
+            // A read joins an open choice; anything else waits for it.
+            const joined = request.method === 'GET' ? joinChoice?.(request) : undefined;
+            if (joined) return joined;
+            await choosing;
+        }
+        if (kept === undefined && request.method === 'GET') return choose(request, request.signal);
+        return onKept(request);
     }) as ChosenConnectionFetch;
     chosen.settle = () => { settled = true; };
     return chosen;
@@ -509,6 +595,40 @@ export function useFastestApiConnection(): void {
     if (['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy'].some(name => process.env[name])) return;
     apiFetch = fastestConnectionFetch(API_ORIGIN, globalThis.fetch.bind(globalThis));
     globalThis.fetch = apiFetch;
+}
+// Proton replaces a session's refresh token when it answers a refresh, and the account client
+// saves the new session after that answer: `Credentials.setSessionInfo` holds the new token, then
+// saves it. The promise the pinned client returns for a refresh (`refreshSessionIfPossible`,
+// which the client's own 401 hook calls through `this`) ends only once that save has ended or
+// failed, so each one is kept here until then, from before its request is sent. A process that
+// ends by itself waits for them (`sessionSaved`): ended between the answer and the save, it
+// would lose the account.
+const refreshes = new Set<Promise<boolean>>();
+export class SessionApiClient extends ApiClient {
+    override refreshSessionIfPossible(rejectedAccessToken?: string): Promise<boolean> {
+        const refresh = super.refreshSessionIfPossible(rejectedAccessToken), ended = () => { refreshes.delete(refresh); };
+        refreshes.add(refresh);
+        refresh.then(ended, ended);
+        return refresh;
+    }
+}
+// How long a process that ends by itself waits for a refresh and its save. The app lets a helper
+// whose input it closed end by itself for up to 30 s, and kills it after 3 s only when another
+// request is waiting for the account (`Helper::finish` and `retire` in ProtonProvider.cpp).
+export const SESSION_SAVE_WAIT_MS = 10000;
+// Ends once no refresh is under way or waiting for its save, or after `boundMs`. With none, there
+// is nothing to wait for: undefined, at once.
+export function sessionSaved(boundMs = SESSION_SAVE_WAIT_MS): Promise<void> | undefined {
+    if (!refreshes.size) return undefined;
+    return new Promise(resolve => {
+        const timer = setTimeout(resolve, boundMs);
+        // A refresh started while others end is waited for too.
+        const check = () => {
+            if (refreshes.size) void Promise.allSettled([...refreshes]).then(check);
+            else { clearTimeout(timer); resolve(); }
+        };
+        check();
+    });
 }
 // The signed-in account: its session from the keychain and the API client that refreshes it.
 export async function openAccount(request: JsonObject) {
@@ -532,7 +652,7 @@ export async function openAccount(request: JsonObject) {
     }, logger);
     const userDataKept = keepUserDataAcrossRefresh(credentials);
     const requirementFailure = () => { throw new ProtocolError('unsupported_request'); };
-    const apiClient = new ApiClient({ baseUrl: 'drive-api.proton.me', appVersion: APP_VERSION, credentials, logger,
+    const apiClient = new SessionApiClient({ baseUrl: 'drive-api.proton.me', appVersion: APP_VERSION, credentials, logger,
         headers: { 'x-pm-drive-sdk-version': SDK_VERSION }, afterResponseHooks: accountResponseHooks(requirementFailure) });
     let account;
     try {
@@ -573,13 +693,15 @@ export async function openClient(opened: Awaited<ReturnType<typeof openAccount>>
         featureFlagProvider: { isEnabled: async flag => flag === FeatureFlags.DriveSmallFileUpload } });
     const drawLinkPassword = linkPasswordAhead(sdk, link);
     return { sdk, auth: account.auth, accountReferenceExists: opened.referenceExists(),
-        fresh: <R>(read: () => Promise<R>) => entities.fresh(read), warm: opened.warm, modulusAhead: opened.modulusAhead,
+        fresh: <R>(read: () => Promise<R>, signal?: AbortSignal) => entities.fresh(read, signal), warm: opened.warm, modulusAhead: opened.modulusAhead,
         // Hears of each request that carries a file's bytes, with the host it goes to.
         watchTransfers: (seen?: (host: string) => void) => { http.onTransfer = seen; },
         // Starts the next link's password work (see LinkAhead and linkPreparation).
         prepareLink: () => preparation.start(drawLinkPassword),
         // While a link is being made, its share's session key is wrapped beside the share's request.
         linkBeingMade: (making: boolean) => { http.onShareCreate = making ? () => setTimeout(() => pgp.wrapAhead(), AFTER_DISPATCH_MS) : undefined; },
+        // Hears once of the request that creates a link, once it is on its way.
+        linkRequested: (sent?: () => void) => { http.afterLinkRequest(sent); },
         linkPrepared: () => link.prepared,
         // Ends a preparation no link used: nothing of it is kept, and none still to come is made.
         linkUnused: preparation.unused,

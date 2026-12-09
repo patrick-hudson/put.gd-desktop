@@ -3,7 +3,7 @@ import { open } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { MemberRole, NodeType, NodeWithSameNameExistsValidationError, RateLimitedError, ServerError, ValidationError, type NodeEntity, type ProtonDriveClient } from '@protontech/drive-sdk';
-import { APP_VERSION, SDK_VERSION, SECRET_SERVICE, initialize, keychain, openAccount, openClient, privateDataDirectory } from './account';
+import { APP_VERSION, SDK_VERSION, SECRET_SERVICE, initialize, keychain, openAccount, openClient, privateDataDirectory, sessionSaved } from './account';
 import { MAX_REQUEST_BYTES, ProtocolError, classifyNode, configured, days, failure, hash, makeReceipt,
     name, object, parseRequest, publicationClientUid, receipt, reference, revisionWithoutMetadata, shareOutcome, connectAction, text, requestTimeout, type JsonObject } from './protocol';
 import { AccountApiError } from 'proton-drive-sdk-account';
@@ -70,22 +70,23 @@ export async function accountRoot(ctx: Context, request: JsonObject, configuredR
 }
 // One batched read from the service, never from this request's cache (see `fresh`).
 // A node the service does not return is absent from the result.
-async function readNodes(ctx: Context, uids: string[]): Promise<Map<string, NodeEntity>> {
+// A read stopped by its `signal` stops holding the cache at once, even while the SDK still waits.
+async function readNodes(ctx: Context, uids: string[], signal: AbortSignal = controller.signal): Promise<Map<string, NodeEntity>> {
     const nodes = new Map<string, NodeEntity>();
     await ctx.fresh(async () => {
-        for await (const node of ctx.sdk.iterateNodes([...new Set(uids)], controller.signal))
+        for await (const node of ctx.sdk.iterateNodes([...new Set(uids)], signal))
             if (!('missingUid' in node)) nodes.set(node.uid, node);
-    });
+    }, signal);
     return nodes;
 }
 // The configured folder, checked against the account, with any `further` nodes: one
 // batch for all of them instead of a request each.
-export async function readDestination(ctx: Context, request: JsonObject, further: string[] = []) {
+export async function readDestination(ctx: Context, request: JsonObject, further: string[] = [], signal: AbortSignal = controller.signal) {
     if (!ctx.auth.isLoggedIn()) throw new ProtocolError('authentication_required');
     const { accountRootUid, folderUid } = configured(request);
     ctx.warm();
     let nodes = new Map<string, NodeEntity>(), failed: unknown;
-    try { nodes = await readNodes(ctx, [accountRootUid, folderUid, ...further]); }
+    try { nodes = await readNodes(ctx, [accountRootUid, folderUid, ...further], signal); }
     catch (error) { failed = error; }
     // The service names My files, not the configured UID: another root is another account.
     const root = await accountRoot(ctx, request);
@@ -149,13 +150,13 @@ export async function checkName(ctx: Context, request: JsonObject) {
 // One read of the file a receipt names. `early` marks an answer the service gave without an error
 // that may only predate the upload: the file not returned at all, or returned with its own
 // revision and none of that revision's metadata (`revisionWithoutMetadata`).
-async function readFile(ctx: Context, request: JsonObject): Promise<{ checked: JsonObject; early: boolean }> {
+async function readFile(ctx: Context, request: JsonObject, signal: AbortSignal = controller.signal): Promise<{ checked: JsonObject; early: boolean }> {
     const proof = receipt(request), ref = proof.objectReference;
     try {
-        const node = (await readDestination(ctx, request, [ref.nodeUid])).nodes.get(ref.nodeUid);
+        const node = (await readDestination(ctx, request, [ref.nodeUid], signal)).nodes.get(ref.nodeUid);
         if (!node) {
             // An unanswered lookup is not absence. Only a complete folder list proves missing here.
-            for await (const uid of ctx.sdk.iterateFolderChildrenNodeUids(ref.folderUid, undefined, controller.signal))
+            for await (const uid of ctx.sdk.iterateFolderChildrenNodeUids(ref.folderUid, undefined, signal))
                 if (uid === ref.nodeUid) return { checked: status('unknown'), early: true };
             return { checked: status('missing'), early: true };
         }
@@ -201,6 +202,8 @@ const API_HOST = 'drive-api.proton.me';
 let uploadedHere: { key: string; nodeUid: string; revisionUid: string; publicationId: string; at: number } | undefined;
 export const REREAD_PAUSES_MS = [250, 500, 1000, 2000, 4000];
 const JUST_UPLOADED_MS = 30000;
+// How long a link's answer waits for the read beside its request before reading after it.
+export const BESIDE_LINK_WAIT_MS = 1000;
 async function ownershipAfterUpload(ctx: Context, request: JsonObject, justUploaded: boolean) {
     let { checked, early } = await readFile(ctx, request);
     if (!justUploaded) return checked;
@@ -292,7 +295,7 @@ export async function upload(ctx: Context, request: JsonObject): Promise<JsonObj
         }
     } finally { ctx.watchTransfers(); try { await uploadProgress.finish(); } finally { await file.close(); } }
 }
-export async function share(ctx: Context, request: JsonObject) {
+export async function share(ctx: Context, request: JsonObject, besideLinkWaitMs = BESIDE_LINK_WAIT_MS) {
     const proof = receipt(request), options = object(request.options);
     if (!['create', 'revoke', 'inspect'].includes(options.action)) throw new ProtocolError('invalid_request');
     const settings = proof.destination.settings;
@@ -318,6 +321,19 @@ export async function share(ctx: Context, request: JsonObject) {
         if (!customPassword) throw new ProtocolError('keychain_unavailable');
     }
     let modulusUnused = () => {};
+    // For a new link on a file just uploaded here, the read after the link is made once the
+    // link's own request is on its way, beside it, instead of after its answer. Only a read that
+    // ended without an error and found the file this publication's own stands for the read after
+    // the link; any other answer, or none within `besideLinkWaitMs` of the link's answer, is read
+    // again after the link, as for every other share. A link that fails waits for nothing: the
+    // read is stopped and no ownership read follows, as before. A read not used is stopped, and
+    // stops holding the entity cache (`fresh`) at once. A token refresh it started inside the
+    // account client is not stopped with it: it goes on after the share has answered, and a
+    // `--session` process whose input ends meanwhile finishes it and saves the new session before
+    // it exits, for at most `SESSION_SAVE_WAIT_MS` (see `endSession`). A kill or a passed deadline
+    // still cuts it off, as it does any request. The trade: a change someone else makes while the
+    // link's request is in flight is not seen before the link is returned.
+    const beside: { read?: Promise<JsonObject | undefined>; stop?: AbortController } = {};
     try {
         const uid = proof.objectReference.nodeUid;
         let info;
@@ -327,19 +343,43 @@ export async function share(ctx: Context, request: JsonObject) {
             // A link prepared during the upload has its modulus already.
             if (options.action === 'create' && !(ctx.linkPrepared() && !customPassword)) modulusUnused = ctx.modulusAhead();
             ctx.linkBeingMade(options.action === 'create');
+            if (justUploaded) ctx.linkRequested(() => {
+                if (beside.read) return;
+                beside.stop = new AbortController();
+                beside.read = readFile(ctx, request, AbortSignal.any([controller.signal, beside.stop.signal]))
+                    .then(read => read.checked, () => undefined);
+            });
             info = options.action === 'revoke' ? await ctx.sdk.unshareNode(uid, { urlAccess: 'remove' }) :
                 await ctx.sdk.shareNode(uid, { urlAccess: { role: MemberRole.Viewer, customPassword,
                     expiration: expirationDays ? new Date(Date.now() + expirationDays * 86400000) : undefined } });
         }
         // URL is returned intact by the SDK, including its capability fragment. Never reconstruct it.
         const directUrl = info?.urlAccess?.url ?? '';
-        const after = await ownershipAfterUpload(ctx, request, justUploaded);
+        ctx.linkRequested();
+        const own = beside.read && await ownBesideLink(beside.read, besideLinkWaitMs);
+        // A read used has ended; one not used is stopped here.
+        if (own) beside.stop = undefined; else beside.stop?.abort();
+        const after = own ?? await ownershipAfterUpload(ctx, request, justUploaded);
         return { ...shareOutcome(proof, options.action, directUrl, after.status, info?.urlAccess?.expirationTime), error: after.error };
     } catch (error) {
         const result = shareOutcome(proof, options.action, '', 'unknown');
         result.error = deadlineExpired ? deadlineError() : serviceFailure(error, 'operation_unknown', ctx.auth.isLoggedIn());
         return result;
-    } finally { customPassword = undefined; modulusUnused(); ctx.linkBeingMade(false); ctx.linkUnused(); }
+    } finally {
+        // A read beside a link that failed, or one not used, is stopped and not waited for.
+        customPassword = undefined; modulusUnused(); ctx.linkBeingMade(false); ctx.linkRequested(); ctx.linkUnused();
+        beside.stop?.abort();
+    }
+}
+// The read beside a link's request, if it has ended, or ends within `waitMs`, as the file this
+// publication's own. `own` is only ever a whole answer: a failed read is `unknown`, an early one
+// `missing`, `unknown` or `foreign`.
+async function ownBesideLink(read: Promise<JsonObject | undefined>, waitMs: number): Promise<JsonObject | undefined> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        const checked = await Promise.race([read, new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), waitMs); })]);
+        return checked?.status === 'own' ? checked : undefined;
+    } finally { clearTimeout(timer); }
 }
 export async function createFolder(ctx: Context, request: JsonObject): Promise<JsonObject> {
     const folderName = name(request.options?.name ?? request.candidate);
@@ -485,6 +525,14 @@ async function timeout() {
     } else await writeFinal({ ok: false, error: deadlineError() });
     process.exit(0);
 }
+// Ends a `--session` process whose input has ended. A token refresh under way, or answered and
+// not yet saved, is finished first, for at most `boundMs` (see `sessionSaved`); with none, the
+// process ends at once, as it did before.
+export async function endSession(exit: (code: number) => void = code => process.exit(code), boundMs?: number) {
+    const saving = sessionSaved(boundMs);
+    if (saving) await saving;
+    exit(0);
+}
 // Reads, runs and answers one request. `wait` bounds the read; the request's own deadline
 // bounds the rest. A passed deadline answers and ends the process (see `timeout`).
 async function serve(read: () => Promise<JsonObject>, wait?: number) {
@@ -519,7 +567,7 @@ if (process.argv.length === 3 && process.argv[2] === '--version') {
             return request;
         });
     }
-    process.exit(0);
+    await endSession();
 } else {
     await writeFinal({ ok: false, error: failure('unsupported_request') }); process.exitCode = 2;
 }

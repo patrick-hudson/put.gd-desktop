@@ -7,9 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { MemberRole, NodeType, RevisionState, NodeWithSameNameExistsValidationError, RateLimitedError, ServerError, ValidationError, type NodeEntity } from '@protontech/drive-sdk';
-import { checkName, createFolder, destinationFolder, readDestination, inspectAccount, keychainFailure, sessionUnread, sharePasswordTarget, stat, upload, share, serviceFailure, transferHost, REREAD_PAUSES_MS } from './runtime';
+import { checkName, createFolder, destinationFolder, endSession, readDestination, inspectAccount, keychainFailure, sessionUnread, sharePasswordTarget, stat, upload, share, serviceFailure, transferHost, REREAD_PAUSES_MS } from './runtime';
 import { ProtocolError, makeReceipt, type JsonObject } from './protocol';
-import { LINK_AHEAD_MS, LinkAhead, LinkOpenPGP, SLOW_ANSWER_MS, SharedAccountReads, fastestConnectionFetch, keepUserDataAcrossRefresh, keychain, linkPasswordAhead, linkPreparation, saveToKeychain } from './account';
+import { RequestCache } from './crypto-cache';
+import { LINK_AHEAD_MS, LinkAhead, LinkOpenPGP, SLOW_ANSWER_MS, SessionApiClient, SharedAccountReads, fastestConnectionFetch, keepUserDataAcrossRefresh, keychain, linkPasswordAhead, linkPreparation, saveToKeychain, sessionSaved } from './account';
 import { initSharingModule } from '@protontech/drive-sdk/internal/sharing';
 import { Addresses } from 'proton-drive-sdk-account';
 import { Credentials } from './upstream/cli/src/credentials/credentials';
@@ -63,12 +64,14 @@ function folder(uid: string, parentUid?: string): NodeEntity {
 function context(options: { rootUid?: string; listedUids?: string[]; listThrows?: boolean; batchThrows?: boolean } = {}) {
     const calls: Call[] = [];
     let listCompleted = false, linkPrepared = false, settledBeforeChange = 0, transfers: ((host: string) => void) | undefined;
+    let linkSent: (() => void) | undefined;
     const ctx = { auth: { isLoggedIn: () => true }, fresh: (read: () => Promise<unknown>) => read(),
         warm: () => { calls.push({ method: 'warm', args: [] }); },
         modulusAhead: () => { calls.push({ method: 'modulus', args: [] }); return () => { calls.push({ method: 'modulus-unused', args: [] }); }; },
         watchTransfers: (seen?: (host: string) => void) => { transfers = seen; },
         prepareLink: () => { calls.push({ method: 'prepare-link', args: [] }); linkPrepared = true; },
         linkBeingMade: (making: boolean) => { calls.push({ method: 'link-being-made', args: [making] }); },
+        linkRequested: (sent?: () => void) => { linkSent = sent; },
         linkPrepared: () => linkPrepared,
         linkUnused: () => { calls.push({ method: 'link-unused', args: [] }); linkPrepared = false; },
         connectionSettled: () => { ++settledBeforeChange; }, sdk: {
@@ -104,7 +107,9 @@ function context(options: { rootUid?: string; listedUids?: string[]; listThrows?
         },
     } } as unknown as Context;
     return { ctx, calls, listCompleted: () => listCompleted, transfer: (host: string) => transfers?.(host), watching: () => !!transfers,
-        prepared: (value: boolean) => { linkPrepared = value; }, settledBeforeChange: () => settledBeforeChange };
+        prepared: (value: boolean) => { linkPrepared = value; }, settledBeforeChange: () => settledBeforeChange,
+        // What the HTTP client does once the request that creates a link is on its way.
+        linkSent: () => linkSent?.(), hearingLink: () => !!linkSent };
 }
 function statRequest(): JsonObject {
     const upload = { schemaVersion: 1, method: 'upload', destination: {
@@ -1138,7 +1143,8 @@ test('a read cancelled while the choice is under way keeps no connection', async
 });
 
 // A connection whose streams end as the test says, to exercise what a real service rarely does.
-function scriptedConnection(end: (stream: any, session: any) => void) {
+// `connects` false: a connection that never completes its handshake, its streams never answered.
+function scriptedConnection(end: (stream: any, session: any) => void, connects = true) {
     const listeners = (target: any) => { const map = new Map<string, ((...args: any[]) => void)[]>();
         target.on = target.once = (name: string, run: (...args: any[]) => void) => { map.set(name, [...(map.get(name) ?? []), run]); return target; };
         target.emit = (name: string, ...args: any[]) => { for (const run of map.get(name) ?? []) run(...args); }; return target; };
@@ -1146,11 +1152,12 @@ function scriptedConnection(end: (stream: any, session: any) => void) {
     const session: any = listeners({ closed: false, destroyed: false, destroy() { session.destroyed = true; }, close() { session.closed = true; },
         ping(done: (error: Error | null, ms: number) => void) { done(null, 0); },
         request(headers: Record<string, string>) {
-            const stream: any = listeners({ id: 2 * streams++ + 1, rstCode: 0, path: headers[':path'], close() {}, end() { queueMicrotask(() => end(stream, session)); } });
+            const stream: any = listeners({ id: 2 * streams++ + 1, rstCode: 0, path: headers[':path'], method: headers[':method'], headers,
+                cancelled: false, close() { stream.cancelled = true; }, end() { queueMicrotask(() => end(stream, session)); } });
             if (!headers[':method'] || headers[':method'] === 'GET') queueMicrotask(() => end(stream, session));
             return stream;
         } });
-    queueMicrotask(() => session.emit('connect'));
+    if (connects) queueMicrotask(() => session.emit('connect'));
     return session;
 }
 const answered = (stream: any) => { stream.emit('response', { ':status': 200 }); stream.emit('data', Buffer.from('{}')); stream.emit('end'); stream.emit('close'); };
@@ -1198,6 +1205,218 @@ test('a connection is not replaced once the caller is about to change something'
     const answered = early(untouched.origin + '/core/v4/users'); early.settle();
     await answered; await settle(SLOW_ANSWER_MS + 250);
     expect(untouched.sessions.length).toBe(2);
+});
+// Scripted connections, numbered as they are opened, that answer each stream after the delay
+// `answer` gives it, with its status, or lose it.
+function timedConnections(answer: (connection: number, stream: any) => { ms: number; status?: number; lost?: boolean; body?: unknown }) {
+    const seen: { connection: number; method: string; path: string; at: number; stream: any }[] = [];
+    let opened = 0;
+    const started = performance.now();
+    const connect = () => {
+        const connection = ++opened;
+        return scriptedConnection((stream, session) => {
+            seen.push({ connection, method: stream.method, path: stream.path, at: performance.now() - started, stream });
+            const { ms, status = 200, lost, body } = answer(connection, stream);
+            setTimeout(() => {
+                // A connection destroyed meanwhile ends its streams unanswered; one closed gracefully still answers them.
+                if (lost || session.destroyed) { stream.emit('close'); return; }
+                stream.emit('response', { ':status': status, 'x-connection': String(connection), 'content-type': 'application/json' });
+                stream.emit('data', Buffer.from(JSON.stringify(body ?? { connection, path: stream.path })));
+                stream.emit('end'); stream.emit('close');
+            }, ms);
+        });
+    };
+    return { connect, seen, sent: (path: string) => seen.filter(request => request.path === path), opened: () => opened };
+}
+const SYNTHETIC = 'http://synthetic.invalid';
+test('reads that arrive while the first choice is open join it and get the winner\'s answers; a change waits for it', async () => {
+    const service = timedConnections(connection => ({ ms: connection === 2 ? 40 : 150 }));
+    const { direct, calls } = directStub();
+    const api = fastestConnectionFetch(SYNTHETIC, direct, { candidates: 3, connect: service.connect });
+    const first = api(SYNTHETIC + '/core/v4/addresses');
+    const users = api(SYNTHETIC + '/core/v4/users'), myFiles = api(SYNTHETIC + '/drive/v2/shares/my-files');
+    const posted = api(SYNTHETIC + '/drive/v2/volumes/v/links', { method: 'POST', body: '{"LinkIDs":["a"]}' });
+    const answers = await Promise.all([first, users, myFiles, posted]);
+    expect(answers.map(connectionOf)).toEqual([2, 2, 2, 2]);
+    expect(await answers[1].json()).toEqual({ connection: 2, path: '/core/v4/users' });
+    expect(await answers[2].json()).toEqual({ connection: 2, path: '/drive/v2/shares/my-files' });
+    // Each read was sent on every candidate beside the first, not after the choice.
+    for (const path of ['/core/v4/users', '/drive/v2/shares/my-files']) {
+        const sent = service.sent(path);
+        expect(sent.map(request => request.connection).sort()).toEqual([1, 2, 3]);
+        expect(sent.every(request => request.method === 'GET' && request.at < 30)).toBe(true);
+    }
+    // The change was sent once, on the winner, after the choice.
+    const change = service.sent('/drive/v2/volumes/v/links');
+    expect(change.map(request => [request.connection, request.method])).toEqual([[2, 'POST']]);
+    expect(change[0].at).toBeGreaterThanOrEqual(35);
+    // Every stream on the losing connections, the joined ones included, ended with them.
+    expect(service.seen.filter(request => request.connection !== 2).every(request => request.stream.cancelled)).toBe(true);
+    // A read made after the choice is sent once, on the kept connection.
+    expect(connectionOf(await api(SYNTHETIC + '/core/v4/users'))).toBe(2);
+    expect(service.sent('/core/v4/users').length).toBe(4);
+    expect(service.opened()).toBe(3); expect(calls).toEqual([]);
+});
+test('reads that joined a choice nobody won go to the ordinary client, once each', async () => {
+    const service = timedConnections(() => ({ ms: 10, status: 503 }));
+    const { direct, calls } = directStub();
+    const api = fastestConnectionFetch(SYNTHETIC, direct, { candidates: 2, connect: service.connect });
+    const paths = ['/core/v4/addresses', '/core/v4/users', '/drive/v2/shares/my-files'];
+    const answers = await Promise.all(paths.map(path => api(SYNTHETIC + path)));
+    for (const answer of answers) expect(await answer.text()).toBe('direct');
+    expect(calls.sort()).toEqual(paths.map(path => 'GET ' + path).sort());
+    expect(service.sent('/core/v4/users').length).toBe(2);
+});
+test('a joined read whose stream on the winner fails is sent again on the ordinary client', async () => {
+    const service = timedConnections((connection, stream) => ({ ms: connection === 1 ? 10 : 80, lost: connection === 1 && stream.path === '/core/v4/users' }));
+    const { direct, calls } = directStub();
+    const api = fastestConnectionFetch(SYNTHETIC, direct, { candidates: 2, connect: service.connect });
+    const [first, users, myFiles] = await Promise.all(['/core/v4/addresses', '/core/v4/users', '/drive/v2/shares/my-files'].map(path => api(SYNTHETIC + path)));
+    expect(connectionOf(first)).toBe(1); expect(connectionOf(myFiles)).toBe(1);
+    expect(await users.text()).toBe('direct');
+    expect(service.sent('/core/v4/users').length).toBe(2);
+    expect(calls).toEqual(['GET /core/v4/users']);
+    // The failure retired the connection, as any failure on it does.
+    expect(await (await api(SYNTHETIC + '/drive/v2/volumes/v/links', { method: 'POST', body: '{}' })).text()).toBe('direct');
+});
+test('a joined read cancelled before the choice ends at once, its streams with it', async () => {
+    const service = timedConnections(connection => ({ ms: connection === 1 ? 100 : 160 }));
+    const { direct, calls } = directStub();
+    const api = fastestConnectionFetch(SYNTHETIC, direct, { candidates: 2, connect: service.connect });
+    const first = api(SYNTHETIC + '/core/v4/addresses');
+    const controller = new AbortController();
+    const users = api(SYNTHETIC + '/core/v4/users', { signal: controller.signal });
+    const myFiles = api(SYNTHETIC + '/drive/v2/shares/my-files');
+    const started = performance.now();
+    setTimeout(() => controller.abort(), 10);
+    let failure: unknown;
+    try { await users; } catch (error) { failure = error; }
+    expect((failure as Error)?.name).toBe('AbortError');
+    expect(performance.now() - started).toBeLessThan(60);
+    const sent = service.sent('/core/v4/users');
+    expect(sent.length).toBe(2); expect(sent.every(request => request.stream.cancelled)).toBe(true);
+    // The others are not touched by it.
+    expect(connectionOf(await first)).toBe(1); expect(connectionOf(await myFiles)).toBe(1);
+    expect(calls).toEqual([]);
+});
+test('a joined read the winner answers 421, 426 or 505 retires that connection and is sent once on the ordinary client', async () => {
+    for (const refusal of [421, 426, 505]) {
+        const service = timedConnections((connection, stream) => ({ ms: connection === 1 ? (stream.path === '/core/v4/users' ? 20 : 10) : 80,
+            status: connection === 1 && stream.path === '/core/v4/users' ? refusal : 200 }));
+        const { direct, calls } = directStub();
+        const api = fastestConnectionFetch(SYNTHETIC, direct, { candidates: 2, connect: service.connect });
+        const [first, users, myFiles] = await Promise.all(['/core/v4/addresses', '/core/v4/users', '/drive/v2/shares/my-files'].map(path => api(SYNTHETIC + path)));
+        expect(connectionOf(first)).toBe(1); expect(connectionOf(myFiles)).toBe(1);
+        expect(users.status).toBe(200); expect(await users.text()).toBe('direct');
+        // Sent beside the first read on both candidates, then once more, on the ordinary client, and nowhere else.
+        expect(service.sent('/core/v4/users').map(request => request.connection).sort()).toEqual([1, 2]);
+        expect(calls).toEqual(['GET /core/v4/users']);
+        // The refusal retired the connection: what follows goes to the ordinary client.
+        expect(await (await api(SYNTHETIC + '/drive/v2/volumes/v/links', { method: 'POST', body: '{}' })).text()).toBe('direct');
+        expect(service.sent('/drive/v2/volumes/v/links')).toEqual([]);
+        expect(service.opened()).toBe(2);
+    }
+});
+test('a joined read cancelled after the choice, before its own answer, rejects with the abort and is not sent again', async () => {
+    const service = timedConnections((connection, stream) => ({ ms: connection === 1 ? (stream.path === '/core/v4/users' ? 300 : 10) : 400 }));
+    const { direct, calls } = directStub();
+    const api = fastestConnectionFetch(SYNTHETIC, direct, { candidates: 2, connect: service.connect });
+    const controller = new AbortController();
+    const first = api(SYNTHETIC + '/core/v4/addresses');
+    const users = api(SYNTHETIC + '/core/v4/users', { signal: controller.signal });
+    // The choice is made at once; the joined read's own answer is still far off.
+    expect(connectionOf(await first)).toBe(1);
+    const reason = new DOMException('synthetic cancel', 'AbortError');
+    const cancelledAt = performance.now();
+    controller.abort(reason);
+    let failure: unknown;
+    try { await users; } catch (error) { failure = error; }
+    expect(failure).toBe(reason);
+    expect(performance.now() - cancelledAt).toBeLessThan(50);
+    // Its stream on the winner was ended, nothing was sent again, and the kept connection carries on.
+    const sent = service.sent('/core/v4/users');
+    expect(sent.map(request => request.connection).sort()).toEqual([1, 2]);
+    expect(sent.every(request => request.stream.cancelled)).toBe(true);
+    await settle(350);
+    expect(service.sent('/core/v4/users').length).toBe(2); expect(calls).toEqual([]);
+    expect(connectionOf(await api(SYNTHETIC + '/drive/v2/shares/my-files'))).toBe(1);
+});
+test('when no candidate connects before the choice times out, the first and joined reads each go to the ordinary client once', async () => {
+    const streams: any[] = [];
+    let opened = 0;
+    const { direct, calls } = directStub();
+    const api = fastestConnectionFetch(SYNTHETIC, direct, { candidates: 2, chooseWithinMs: 80,
+        connect: () => { ++opened; return scriptedConnection(stream => { streams.push(stream); }, false); } });
+    const started = performance.now();
+    const paths = ['/core/v4/addresses', '/core/v4/users', '/drive/v2/shares/my-files'];
+    const answers = await Promise.all(paths.map(path => api(SYNTHETIC + path)));
+    const took = performance.now() - started;
+    for (const answer of answers) expect(await answer.text()).toBe('direct');
+    // The timer decided, and nobody waited past it.
+    expect(took).toBeGreaterThanOrEqual(75); expect(took).toBeLessThan(400);
+    expect(calls.sort()).toEqual(paths.map(path => 'GET ' + path).sort());
+    // Every read was sent on both silent candidates, and every one of those streams was ended.
+    expect(streams.map(stream => stream.path).sort()).toEqual([...paths, ...paths].sort());
+    expect(streams.every(stream => stream.cancelled)).toBe(true);
+    // The ordinary client carries the origin from now on; no new choice is begun.
+    expect(await (await api(SYNTHETIC + '/core/v4/users')).text()).toBe('direct');
+    expect(opened).toBe(2); expect(calls.length).toBe(4);
+});
+test('a joined read still unanswered on the first winner when a faster connection replaces it is answered on the stream it was sent on', async () => {
+    // Connection 1 wins the first round slowly; the second round's connection 3 is fast. The
+    // joined read's answer on connection 1 arrives long after connection 3 has taken over.
+    const service = timedConnections((connection, stream) => ({
+        ms: connection === 1 ? (stream.path === '/core/v4/users' ? 450 : SLOW_ANSWER_MS + 60) : connection === 2 ? 2000 : connection === 3 ? 5 : 40 }));
+    const { direct, calls } = directStub();
+    const api = fastestConnectionFetch(SYNTHETIC, direct, { candidates: 2, connect: service.connect });
+    const first = api(SYNTHETIC + '/core/v4/addresses'), users = api(SYNTHETIC + '/core/v4/users');
+    expect(connectionOf(await first)).toBe(1);
+    await settle(80);
+    // Replaced: a new read goes to connection 3 while the joined read is still out on connection 1.
+    expect(connectionOf(await api(SYNTHETIC + '/drive/v2/shares/my-files'))).toBe(3);
+    expect(service.opened()).toBe(4);
+    const answer = await users;
+    expect(connectionOf(answer)).toBe(1);
+    expect(await answer.json()).toEqual({ connection: 1, path: '/core/v4/users' });
+    // Sent only as it joined the first round, on its two candidates, never again.
+    expect(service.sent('/core/v4/users').map(request => request.connection).sort()).toEqual([1, 2]);
+    expect(service.sent('/core/v4/users').find(request => request.connection === 1)!.stream.cancelled).toBe(false);
+    expect(calls).toEqual([]);
+    expect(connectionOf(await api(SYNTHETIC + '/core/v4/users'))).toBe(3);
+});
+test('a first answer of 401 with two joined reads refreshes the session once, and each read is answered after it', async () => {
+    let refreshes = 0;
+    const service = timedConnections((connection, stream) => {
+        if (stream.path === '/auth/v4/refresh') {
+            ++refreshes;
+            return { ms: 5, body: { Code: 1000, UID: 'synthetic-uid', AccessToken: 'synthetic-new', RefreshToken: 'synthetic-new-refresh' } };
+        }
+        return { ms: connection === 1 ? 10 : 60, status: stream.headers.authorization === 'Bearer synthetic-new' ? 200 : 401 };
+    });
+    const { direct, calls } = directStub();
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = fastestConnectionFetch(SYNTHETIC, direct, { candidates: 2, connect: service.connect });
+    try {
+        let saved = 0, removed = 0;
+        const logger = { debug() {}, info() {}, warn() {}, error() {} };
+        // The pinned account code: its credentials and its API client with the refresh hook.
+        const credentials = new Credentials({ remove: async () => { ++removed; }, save: async () => { ++saved; },
+            load: async () => ({ userKeyPassword: 'synthetic-key', session: { uid: 'synthetic-uid', accessToken: 'synthetic-expired', refreshToken: 'synthetic-refresh' } }) } as any, logger as any);
+        await credentials.load();
+        const client = new ApiClient({ baseUrl: SYNTHETIC, appVersion: 'external-drive-put_gd@0.1.1-alpha', credentials, logger });
+        const answers = await Promise.all(['/core/v4/addresses', '/core/v4/users', '/drive/v2/shares/my-files']
+            .map(path => client.authenticatedRequest.get(SYNTHETIC + path, { retry: 0, throwHttpErrors: false })));
+        expect(answers.map(answer => answer.status)).toEqual([200, 200, 200]);
+        expect(refreshes).toBe(1); expect(saved).toBe(1); expect(removed).toBe(0);
+        expect(credentials.accessToken).toBe('synthetic-new'); expect(credentials.isLoggedIn()).toBe(true);
+        // Both joined reads were refused on every candidate with the old token, then read once with the new one.
+        for (const path of ['/core/v4/users', '/drive/v2/shares/my-files']) {
+            const sent = service.sent(path);
+            expect(sent.filter(request => request.stream.headers.authorization === 'Bearer synthetic-expired').length).toBe(2);
+            expect(sent.filter(request => request.stream.headers.authorization === 'Bearer synthetic-new').map(request => request.connection)).toEqual([1]);
+        }
+        expect(calls).toEqual([]);
+    } finally { globalThis.fetch = originalFetch; }
 });
 test('a file this process just uploaded is read again until the service shows it, and another revision is believed at once', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'putgd-reread-'));
@@ -1272,6 +1491,351 @@ test('a file this process just uploaded is read again until the service shows it
         expect((await share(run.stub.ctx, other)).status).not.toBe('shared');
         expect(run.fileReads()).toBe(1);
     } finally { REREAD_PAUSES_MS.splice(0, REREAD_PAUSES_MS.length, ...pauses); await rm(directory, { recursive: true, force: true }); }
+});
+// A file this process has just uploaded and the share that makes its link. `answers` says what
+// each read of the file finds from the moment the link's request is made (the read before the
+// link always finds the file whole): 'own', an answer that may predate the upload ('early':
+// the revision without its metadata; 'missing': not returned, the folder listing complete),
+// a failed read, or a change ('other-revision', 'renamed', 'moved', 'trashed'). The last answer
+// repeats. `sent` says whether the SDK sends a link request (it does not when it updates a
+// link the file already has). The reads numbered in `stalls` are never answered, even when
+// stopped; `readMsOf` delays a numbered read. The entity cache is the helper's own, holding an
+// entry that answers whenever no read holds it.
+type FileAnswer = 'own' | 'early' | 'missing' | 'failed' | 'other-revision' | 'renamed' | 'moved' | 'trashed';
+async function shareJustUploaded(answers: FileAnswer[], options: { sent?: boolean; publicationId?: string; action?: string;
+    client?: SharedAccountReads; linkAnswer?: () => Promise<unknown>; readMs?: number; stalls?: number[];
+    readMsOf?: Record<number, number>; waitMs?: number; onRead?: (read: number, signal: AbortSignal) => Promise<unknown> } = {}) {
+    const directory = await mkdtemp(join(tmpdir(), 'putgd-beside-'));
+    const path = join(directory, 'synthetic.bin'), data = Buffer.alloc(32, 112);
+    await writeFile(path, data, { mode: 0o600 });
+    const sha256 = createHash('sha256').update(data).digest('hex');
+    const stub = sharingContext();
+    const sdk = stub.ctx.sdk as any, whole = sdk.getNode, batch = sdk.iterateNodes;
+    const events: string[] = [], at: Record<string, number> = {};
+    let linking = false, reads = 0;
+    const signals: AbortSignal[] = [];
+    // Reads the entity cache must not answer, as `fresh` marks them; none may hold it past the share.
+    const cache = new RequestCache<string>();
+    await cache.setEntity('probe', 'cached');
+    const cacheAnswers = () => cache.getEntity('probe').then(() => true, () => false);
+    (stub.ctx as any).fresh = (read: () => Promise<unknown>, signal?: AbortSignal) => cache.fresh(read, signal);
+    // The real client hook: the SDK's link request goes through it (see SharedAccountReads).
+    if (options.client) (stub.ctx as any).linkRequested = (sent?: () => void) => options.client!.afterLinkRequest(sent);
+    const answer = () => answers[Math.min(reads - 1, answers.length - 1)];
+    sdk.iterateNodes = async function* (uids: string[], signal: AbortSignal) {
+        if (linking && uids.includes('file-node')) {
+            at['read ' + ++reads] ??= performance.now();
+            signals[reads - 1] = signal;
+            if (options.stalls?.includes(reads)) { events.push('read ' + reads + ' stalls'); await new Promise(() => {}); }
+            const readMs = options.readMsOf?.[reads] ?? options.readMs;
+            if (readMs) await settle(readMs);
+            await options.onRead?.(reads, signal);
+            if (answer() === 'failed') { events.push('read ' + reads); throw new ServerError('synthetic-private-provider-detail'); }
+        }
+        yield* batch.call(sdk, uids, signal);
+    };
+    sdk.getNode = async (uid: string) => {
+        const node = await whole(uid);
+        if (uid === 'folder') return node;
+        const own = { ...node, activeRevision: { ...node.activeRevision, claimedSize: data.length, claimedAdditionalMetadata: { putgd: { publicationId: 'publication', sha256 } } } };
+        if (!linking) return own;
+        events.push('read ' + reads);
+        switch (answer()) {
+        case 'early': return { ...node, activeRevision: { uid: node.activeRevision.uid, state: node.activeRevision.state, contentAuthor: node.activeRevision.contentAuthor } };
+        case 'missing': throw new Error('Synthetic node the batch does not return');
+        case 'other-revision': return { ...own, activeRevision: { ...own.activeRevision, uid: 'someone-elses-revision' } };
+        case 'renamed': return { ...own, name: { ok: true, value: 'renamed.png' } };
+        case 'moved': return { ...own, parentUid: 'another-folder' };
+        case 'trashed': return { ...own, trashTime: new Date(0) };
+        default: return own;
+        }
+    };
+    // A complete listing of the folder, without the file.
+    sdk.iterateFolderChildrenNodeUids = async function* () {};
+    sdk.getFileUploader = async () => ({ uploadFromStream: async (stream: ReadableStream) => {
+        const reader = stream.getReader(); while (!(await reader.read()).done) {}
+        return { completion: async () => ({ nodeUid: 'file-node', nodeRevisionUid: 'file-revision' }) };
+    } });
+    const change = async () => {
+        linking = true;
+        events.push('link sent');
+        if (options.client) {
+            at.link = performance.now();
+            await options.client.fetchJson({ url: 'https://drive-api.proton.me/drive/shares/s/urls', method: 'POST', json: {} } as any);
+        } else {
+            if (options.sent ?? true) stub.linkSent();
+            await (options.linkAnswer ?? (() => settle(20)))();
+        }
+        events.push('link answered');
+        return { urlAccess: { url: options.action === 'revoke' ? '' : 'https://synthetic.invalid/share#capability' } };
+    };
+    sdk.shareNode = async () => { stub.calls.push({ method: 'share', args: [] }); return change(); };
+    sdk.unshareNode = async () => { stub.calls.push({ method: 'unshare', args: [] }); return change(); };
+    sdk.getSharingInfo = async () => { stub.calls.push({ method: 'sharing-info', args: [] }); return change(); };
+    try {
+        const uploaded = await upload(stub.ctx, { ...statRequest(), method: 'upload', condition: 'absent', linkFollows: true,
+            publicationId: options.publicationId ?? 'publication', artifact: { path, bytes: data.length, mime: 'application/octet-stream', sha256 } });
+        expect(uploaded.status).toBe('uploaded');
+    } finally { await rm(directory, { recursive: true, force: true }); }
+    const request = { ...stub.request, options: { ...stub.request.options, action: options.action ?? 'create' },
+        receipt: { ...stub.request.receipt, objectReference: { ...stub.request.receipt.objectReference, sha256 } } };
+    stub.calls.length = 0;
+    const started = performance.now();
+    const result = await share(stub.ctx, request, options.waitMs);
+    const elapsed = performance.now() - started;
+    const freshAtAnswer = await cacheAnswers() ? 0 : 1;
+    return { result, events, at, stub, request, calls: stub.calls.map(call => call.method), reads: () => reads, freshAtAnswer,
+        elapsed, signals, cacheAnswers };
+}
+test('the request that creates a link is heard once, after it is on its way, and nothing else is', async () => {
+    const reads = new SharedAccountReads({ fetchBlob: async () => new Response('blob'), fetchJson: async () => new Response('{}') } as any);
+    const seen: string[] = [];
+    reads.afterLinkRequest(() => { seen.push('link'); }, 30);
+    await reads.fetchJson({ url: 'https://drive-api.proton.me/drive/volumes/v/shares', method: 'POST', json: {} } as any);
+    await reads.fetchJson({ url: 'https://drive-api.proton.me/drive/shares/s/urls', method: 'GET' } as any);
+    await reads.fetchJson({ url: 'https://drive-api.proton.me/drive/shares/s/urls/u', method: 'PUT', json: {} } as any);
+    await settle(45);
+    expect(seen).toEqual([]);
+    await reads.fetchJson({ url: 'https://drive-api.proton.me/drive/shares/s/urls', method: 'POST', json: {} } as any);
+    // Not as the request reaches the client: once it is on its way.
+    await settle(10); expect(seen).toEqual([]);
+    await settle(35); expect(seen).toEqual(['link']);
+    // Once only: a second link request (another link, or the same one sent again) is not heard.
+    await reads.fetchJson({ url: 'https://drive-api.proton.me/drive/shares/s/urls', method: 'POST', json: {} } as any);
+    await settle(45); expect(seen).toEqual(['link']);
+    // Stopping drops a call not yet made, and nothing is heard after it.
+    reads.afterLinkRequest(() => { seen.push('dropped'); }, 30);
+    await reads.fetchJson({ url: 'https://drive-api.proton.me/drive/shares/s/urls', method: 'POST', json: {} } as any);
+    reads.afterLinkRequest();
+    await reads.fetchJson({ url: 'https://drive-api.proton.me/drive/shares/s/urls', method: 'POST', json: {} } as any);
+    await settle(45); expect(seen).toEqual(['link']);
+});
+test('the read beside a new link is sent after the link\'s request, never before it', async () => {
+    // The link's request takes 80 ms to answer on a client that hears it as the helper's does.
+    const client = new SharedAccountReads({ fetchBlob: async () => new Response('blob'), fetchJson: async () => { await settle(80); return new Response('{}'); } } as any);
+    const run = await shareJustUploaded(['own'], { client });
+    expect(run.result.status).toBe('shared');
+    expect(run.events).toEqual(['link sent', 'read 1', 'link answered']);
+    // Sent once the link's request is on its way (25 ms after it reached the client), before its answer.
+    expect(run.at['read 1'] - run.at.link).toBeGreaterThanOrEqual(20);
+    expect(run.reads()).toBe(1);
+});
+test('a new link on a file just uploaded reads the file beside the link\'s request, making the same requests as the read after it', async () => {
+    const beside = await shareJustUploaded(['own']);
+    expect(beside.result.status).toBe('shared'); expect(beside.result.receipt.directUrl).toContain('#capability');
+    expect(beside.events).toEqual(['link sent', 'read 1', 'link answered']);
+    // Today's path: the SDK makes no link request, so the read is made after the link's answer.
+    const after = await shareJustUploaded(['own'], { sent: false });
+    expect(after.events).toEqual(['link sent', 'link answered', 'read 1']);
+    // The same answer, and exactly the same requests: two batched reads of the file, nothing more.
+    expect(beside.result).toEqual(after.result);
+    expect([...beside.calls].sort()).toEqual([...after.calls].sort());
+    expect(beside.calls.filter(call => call === 'nodes').length).toBe(2);
+    expect(beside.reads()).toBe(1); expect(beside.freshAtAnswer).toBe(0);
+});
+test('a read beside the link that finds another revision, name, folder or trash is not believed: the read after the link decides, as before this change', async () => {
+    for (const change of ['other-revision', 'renamed', 'moved', 'trashed'] as const) {
+        // Changed beside the link and whole after it: the read after it stands, as it always did.
+        let run = await shareJustUploaded([change, 'own']);
+        expect(run.events).toEqual(['link sent', 'read 1', 'link answered', 'read 2']);
+        expect(run.result.status).toBe('shared');
+        expect(run.result).toEqual((await shareJustUploaded(['own'], { sent: false })).result);
+        // Changed beside the link and after it: changed, no link, as before this change.
+        run = await shareJustUploaded([change]);
+        expect(run.events).toEqual(['link sent', 'read 1', 'link answered', 'read 2']);
+        expect(run.result.status).toBe('changed'); expect(run.result.receipt.directUrl).toBe('');
+        expect(run.result).toEqual((await shareJustUploaded([change], { sent: false })).result);
+    }
+});
+test('a read beside the link that may predate the upload, or that failed, is made again after the link with its pauses', async () => {
+    const pauses = [...REREAD_PAUSES_MS];
+    REREAD_PAUSES_MS.fill(1);
+    try {
+        for (const unclear of ['early', 'missing', 'failed'] as const) {
+            const run = await shareJustUploaded([unclear, 'own']);
+            expect(run.events.slice(0, 4)).toEqual(['link sent', 'read 1', 'link answered', 'read 2']);
+            expect(run.result.status).toBe('shared'); expect(run.result.error).toEqual({});
+            expect(run.result).toEqual((await shareJustUploaded(['own'], { sent: false })).result);
+        }
+        // Still early after every pause: unknown and no link, as before this change.
+        const run = await shareJustUploaded(['early']);
+        expect(run.result.status).toBe('unknown'); expect(run.result.receipt.directUrl).toBe('');
+        expect(run.reads()).toBe(2 + REREAD_PAUSES_MS.length);
+        expect(run.result).toEqual((await shareJustUploaded(['early'], { sent: false })).result);
+    } finally { REREAD_PAUSES_MS.splice(0, REREAD_PAUSES_MS.length, ...pauses); }
+});
+test('inspect, revoke and a link for a file not uploaded just now read after their change, never beside it', async () => {
+    const cases: [string, { action?: string; publicationId?: string }][] = [
+        ['inspect', { action: 'inspect' }], ['revoke', { action: 'revoke' }], ['older file', { publicationId: 'an-earlier-publication' }]];
+    for (const [, options] of cases) {
+        const run = await shareJustUploaded(['own'], options);
+        expect(run.events).toEqual(['link sent', 'link answered', 'read 1']);
+        expect(run.stub.hearingLink()).toBe(false);
+    }
+    // Only the new link on the file just uploaded reads beside its request.
+    expect((await shareJustUploaded(['own'])).events).toEqual(['link sent', 'read 1', 'link answered']);
+});
+test('the read beside the link never outlives its share, and no later link request starts one', async () => {
+    const client = new SharedAccountReads({ fetchBlob: async () => new Response('blob'), fetchJson: async () => { await settle(60); return new Response('{}'); } } as any);
+    const run = await shareJustUploaded(['own'], { client });
+    expect(run.reads()).toBe(1); expect(run.stub.hearingLink()).toBe(false);
+    // A later link request (for any file) is not heard.
+    await client.fetchJson({ url: 'https://drive-api.proton.me/drive/shares/other/urls', method: 'POST', json: {} } as any);
+    run.stub.linkSent();
+    await settle(60); expect(run.reads()).toBe(1);
+    // The link fails while the read beside it is in flight: the share answers without waiting for that read, which is stopped.
+    const failed = await shareJustUploaded(['own'], { readMs: 40, linkAnswer: async () => { await settle(30); throw new ServerError('synthetic-private-provider-detail'); } });
+    expect(failed.result.status).toBe('unknown'); expect(failed.result.receipt.directUrl).toBe('');
+    expect(failed.events).toEqual(['link sent']); expect(failed.signals[0].aborted).toBe(true);
+    expect(failed.freshAtAnswer).toBe(0); expect(failed.stub.hearingLink()).toBe(false);
+});
+// What the next request of the same process meets after a share: its read is fresh (the cache
+// answers nothing while it runs) and the cache answers again once it has ended.
+async function nextRequestReadsFresh(run: Awaited<ReturnType<typeof shareJustUploaded>>) {
+    const sdk = run.stub.ctx.sdk as any, batch = sdk.iterateNodes;
+    let answeredDuring: boolean | undefined;
+    sdk.iterateNodes = async function* (uids: string[], signal: AbortSignal) {
+        answeredDuring = await run.cacheAnswers();
+        yield* batch.call(sdk, uids, signal);
+    };
+    const checked = await stat(run.stub.ctx, { ...run.request, method: 'stat' });
+    expect(answeredDuring).toBe(false);
+    expect(await run.cacheAnswers()).toBe(true);
+    return checked;
+}
+test('a link refused while the read beside it never answers returns the refusal at once, as before, and stops the read', async () => {
+    for (const refusal of [() => new ValidationError('synthetic-private-provider-detail', 2011), () => Object.assign(new ServerError('synthetic-private-provider-detail'), { statusCode: 403 }),
+        () => new RateLimitedError('synthetic-private-provider-detail')]) {
+        const linkAnswer = async () => { await settle(40); throw refusal(); };
+        const run = await shareJustUploaded(['own'], { stalls: [1], linkAnswer });
+        // The same answer as without the read beside the link (d136896a3's path), and no ownership read after the refusal.
+        const before = await shareJustUploaded(['own'], { sent: false, linkAnswer });
+        expect(run.result).toEqual(before.result);
+        expect(run.result.status).toBe('unknown'); expect(run.result.receipt.directUrl).toBe('');
+        expect(run.result.error.code).not.toBe('request_timeout'); expect(run.result.error.code).toBe(before.result.error.code);
+        expect(before.reads()).toBe(0); expect(run.reads()).toBe(1);
+        // Promptly: the refusal comes after 40 ms; the request's deadline is minutes away.
+        expect(run.elapsed).toBeLessThan(400);
+        expect(run.signals[0].aborted).toBe(true);
+        expect(run.freshAtAnswer).toBe(0); expect(run.stub.hearingLink()).toBe(false);
+        expect((await nextRequestReadsFresh(run)).status).toBe('own');
+    }
+    // The link's request is refused before the read beside it is sent: that read is never sent, and nothing waits.
+    const client = new SharedAccountReads({ fetchBlob: async () => new Response('blob'),
+        fetchJson: async () => { throw Object.assign(new ServerError('synthetic-private-provider-detail'), { statusCode: 403 }); } } as any);
+    const early = await shareJustUploaded(['own'], { client });
+    expect(early.result.error.code).toBe('permission_denied'); expect(early.reads()).toBe(0);
+    await settle(40); expect(early.reads()).toBe(0); expect(early.freshAtAnswer).toBe(0);
+});
+// The pinned account code with the helper's client: a read with the expired token is answered
+// 401, a refresh is answered by `refreshAnswer`, and the new session's save takes `saveMs`.
+function refreshingAccount(refreshAnswer: () => Promise<Response>, saveMs: number) {
+    const saved: { token: string; at: number }[] = [];
+    let refreshes = 0;
+    const fetch = (async (input: Parameters<typeof globalThis.fetch>[0], init?: Parameters<typeof globalThis.fetch>[1]) => {
+        const request = new Request(input as RequestInfo, init);
+        if (new URL(request.url).pathname === '/auth/v4/refresh') { ++refreshes; return refreshAnswer(); }
+        return Response.json({}, { status: request.headers.get('authorization') === 'Bearer synthetic-new' ? 200 : 401 });
+    }) as typeof globalThis.fetch;
+    const logger = { debug() {}, info() {}, warn() {}, error() {} };
+    const credentials = new Credentials({ remove: async () => {},
+        save: async (snapshot: any) => { await settle(saveMs); saved.push({ token: snapshot.session.accessToken, at: performance.now() }); },
+        load: async () => ({ userKeyPassword: 'synthetic-key', session: { uid: 'synthetic-uid', accessToken: 'synthetic-expired', refreshToken: 'synthetic-refresh' } }) } as any, logger as any);
+    const client = () => new SessionApiClient({ baseUrl: SYNTHETIC, appVersion: 'external-drive-put_gd@0.1.1-alpha', credentials, logger });
+    return { fetch, credentials, client, saved, refreshes: () => refreshes };
+}
+const refreshed = () => Response.json({ Code: 1000, UID: 'synthetic-uid', AccessToken: 'synthetic-new', RefreshToken: 'synthetic-new-refresh' });
+test('a refresh the read beside a refused link started is saved before the session ends at the end of its input', async () => {
+    const account = refreshingAccount(async () => { await settle(30); return refreshed(); }, 300);
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = account.fetch;
+    try {
+        await account.credentials.load();
+        const client = account.client();
+        // The read beside the link is answered 401 at once, and the client starts a refresh; the link is refused 40 ms later.
+        const onRead = (read: number, signal: AbortSignal) => client.authenticatedRequest.get(SYNTHETIC + '/drive/v2/volumes/v/links', { signal, retry: 0, throwHttpErrors: false });
+        const linkAnswer = async () => { await settle(40); throw new ValidationError('synthetic-private-provider-detail', 2011); };
+        const run = await shareJustUploaded(['own'], { onRead, linkAnswer });
+        // The share still answers at once, without waiting for the refresh or its save, and the read is stopped.
+        expect(run.result.status).toBe('unknown'); expect(run.result.receipt.directUrl).toBe('');
+        expect(run.elapsed).toBeLessThan(250); expect(run.signals[0].aborted).toBe(true);
+        expect(account.refreshes()).toBe(1); expect(account.saved).toEqual([]);
+        // The input ends now: the process ends only once the refreshed session is saved.
+        let exitedAt: number | undefined;
+        const ending = endSession(() => { exitedAt = performance.now(); });
+        expect(exitedAt).toBeUndefined();
+        await ending;
+        expect(account.saved.map(save => save.token)).toEqual(['synthetic-new']);
+        expect(exitedAt).toBeGreaterThanOrEqual(account.saved[0].at);
+        expect(account.credentials.accessToken).toBe('synthetic-new'); expect(account.credentials.refreshToken).toBe('synthetic-new-refresh');
+        expect(sessionSaved()).toBeUndefined();
+    } finally { globalThis.fetch = originalFetch; }
+});
+test('a session whose refresh is not answered ends at the bound', async () => {
+    let answer: (response: Response) => void = () => {};
+    const account = refreshingAccount(() => new Promise(resolve => { answer = resolve; }), 0);
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = account.fetch;
+    try {
+        await account.credentials.load();
+        const read = account.client().authenticatedRequest.get(SYNTHETIC + '/drive/v2/volumes/v/links', { retry: 0, throwHttpErrors: false });
+        while (!account.refreshes()) await settle(1);
+        const started = performance.now();
+        let exitedAt: number | undefined;
+        const ending = endSession(() => { exitedAt = performance.now(); }, 60);
+        await settle(30); expect(exitedAt).toBeUndefined();
+        await ending;
+        expect(exitedAt! - started).toBeGreaterThanOrEqual(55); expect(exitedAt! - started).toBeLessThan(200);
+        expect(account.saved).toEqual([]);
+        // Answered after all (a failure here): the refresh is over and nothing is waited for any more.
+        answer(Response.json({ Code: 0 }, { status: 503 }));
+        expect((await read).status).toBe(401);
+        expect(sessionSaved()).toBeUndefined();
+    } finally { globalThis.fetch = originalFetch; }
+});
+test('a session with no refresh under way ends at once, within the call', () => {
+    let exited = false;
+    void endSession(() => { exited = true; });
+    expect(exited).toBe(true);
+});
+test('a link answered while the read beside it never answers waits the bound, stops that read, and the read after the link decides', async () => {
+    for (const [after, status] of [['own', 'shared'], ['other-revision', 'changed']] as const) {
+        const run = await shareJustUploaded(['own', after], { stalls: [1], waitMs: 80, linkAnswer: () => settle(40) });
+        expect(run.events).toEqual(['link sent', 'read 1 stalls', 'link answered', 'read 2']);
+        expect(run.result.status).toBe(status);
+        expect(run.result).toEqual((await shareJustUploaded([after], { sent: false })).result);
+        // After the bound, not at once and not at the request's deadline.
+        expect(run.at['read 2'] - run.at['read 1']).toBeGreaterThanOrEqual(40 + 70);
+        expect(run.elapsed).toBeLessThan(600);
+        expect(run.signals[0].aborted).toBe(true); expect(run.signals[1].aborted).toBe(false);
+        expect(run.freshAtAnswer).toBe(0); expect(run.stub.hearingLink()).toBe(false);
+        expect((await nextRequestReadsFresh(run)).status).toBe(after === 'own' ? 'own' : 'foreign');
+    }
+});
+test('a read beside the link that ends as the file\'s own within the bound after the link\'s answer is used; one ending later is stopped and read again', async () => {
+    // Ends 60 ms after the link's answer, inside an 200 ms bound: used, and no further read.
+    let run = await shareJustUploaded(['own'], { readMsOf: { 1: 100 }, waitMs: 200, linkAnswer: () => settle(40) });
+    expect(run.events).toEqual(['link sent', 'link answered', 'read 1']);
+    expect(run.result.status).toBe('shared'); expect(run.reads()).toBe(1);
+    expect(run.result).toEqual((await shareJustUploaded(['own'], { sent: false })).result);
+    expect(run.signals[0].aborted).toBe(false);
+    expect(run.freshAtAnswer).toBe(0);
+    expect((await nextRequestReadsFresh(run)).status).toBe('own');
+    // Ends past a 30 ms bound: stopped, not believed, and the read after the link decides.
+    run = await shareJustUploaded(['own', 'other-revision'], { readMsOf: { 1: 150 }, waitMs: 30, linkAnswer: () => settle(40) });
+    expect(run.result.status).toBe('changed'); expect(run.reads()).toBe(2);
+    expect(run.signals[0].aborted).toBe(true);
+    expect(run.freshAtAnswer).toBe(0);
+    expect((await nextRequestReadsFresh(run)).status).toBe('foreign');
+});
+test('accepted trade: a change made after the read beside the link and before the link\'s answer is not seen before the link is returned', async () => {
+    // The read beside the link finds the file whole; someone replaces it before the link answers.
+    const run = await shareJustUploaded(['own', 'other-revision'], { linkAnswer: () => settle(20) });
+    expect(run.events).toEqual(['link sent', 'read 1', 'link answered']);
+    expect(run.result.status).toBe('shared'); expect(run.result.receipt.directUrl).toContain('#capability');
+    // Before this change the read after the link saw it, and no link was returned.
+    const before = await shareJustUploaded(['other-revision'], { sent: false });
+    expect(before.result.status).toBe('changed');
 });
 test('a keychain exchange the service refused is made again before the refusal is believed (#1418)', async () => {
     const pauses = [1, 1, 1];

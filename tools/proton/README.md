@@ -71,8 +71,9 @@ A link with a share password of the user's own, a file over 4 MiB, a link asked
 for more than ten seconds after its preparation, and a preparation that failed
 are computed in line, as before. A preparation ends with the request after the
 upload, whatever that request is, and nothing of it is stored. The link itself
-is then four requests in sequence: the ownership read, the share, the link and
-the second ownership read.
+is then four requests: the ownership read, the share and the link in sequence,
+and the second ownership read, which is sent while the link's request is in
+flight (see the reads below).
 
 An upload's answer names the storage host its blocks went to (`transferHost`),
 and an upload request may name one (`transferHostHint`). The application keeps
@@ -92,8 +93,20 @@ network round trip on all of them, and a compiled `fetch` gives no say in which
 pooled connection carries a request. The helper therefore sends its first GET
 to the API on six new HTTP/2 connections at once, keeps the one that answers
 first, closes the others, and sends every later API request as a stream on the
-kept one. If that first answer took more than 0.1 s beyond the connection's
-ping, a second round of six looks for a faster connection in the background and
+kept one. A GET that arrives while that choice is still open joins it: it is
+sent on every candidate too, and answered from the winning connection's stream
+once the choice is made, so a cold session reads the user and My files beside
+the first read instead of a round after it. Any other request waits for the
+choice. A cold start thus sends each of its three reads on all six
+connections, eighteen streams where there were six and then two, all with the
+same token. A joined GET answered 401 is handed on like any other: in the
+pinned account client, requests refused with the token that is still current
+share one refresh in flight, and one refused with a token that has since been
+replaced is sent again without a refresh. A 401 after a failed refresh can
+start another refresh with the same refresh token, as it could before reads
+joined the choice; joining makes a cold start's refusals arrive together and
+share one refresh instead of arriving a round later. If the first answer took
+more than 0.1 s beyond the connection's ping, a second round of six looks for a faster connection in the background and
 replaces the first if it finds one, until a request is about to change
 something: from then on the kept connection stays, so a change and the reads
 that follow it reach one backend. Only a GET is ever sent more than once.
@@ -103,10 +116,32 @@ answers within four seconds, when the first answer is not a 200 or a 401, when
 a proxy is configured in the environment, or when a request on the kept
 connection fails. A failed GET, and a request the service says it never acted
 on, is sent again on the ordinary client; any other failure is reported as a
-lost connection is. File blocks go to Proton's storage hosts through the
+lost connection is. A joined GET goes to the ordinary client when no candidate
+wins, and again there when its stream on the winner fails or is answered 421,
+426 or 505; a cancelled one ends its streams at once. File blocks go to Proton's storage hosts through the
 ordinary client as before. An idle kept connection is pinged every 20 seconds.
 
-Sharing reads the file before and after the link is made. For a file this
+Sharing reads the file before the link is made and again after it. For a new
+link on a file this process has just uploaded, the second read is sent while
+the link's own request (`POST /drive/shares/:id/urls`) is in flight, 25 ms after
+that request reaches the HTTP client, instead of after the link's answer. It is
+believed only when it ended without an error and found the file this
+publication's own. When the link was created and that read was not a clean
+`own` (one that may predate the upload, one that cannot tell whose the file is,
+a failed read, or another revision, name, folder or trash), or did not answer
+within one second of the link's answer, it is stopped and the file is read again
+after the link's answer, as for every other share, and that read decides. When
+the link's request fails, the read beside it is stopped and not waited for, and
+the share answers with that failure as before, with no ownership read after it.
+A token refresh that read started goes on after the share has answered; a
+session helper whose input ends meanwhile finishes it and saves the new session
+before it exits, waiting at most 10 seconds.
+The trade: a change someone else makes to the file after
+that read and before the link's answer is not seen before the link is returned.
+That window is as long as the link's request takes, so a slow or retried
+request makes it longer. Inspect, revoke, a link for a file not uploaded just
+now, and a link the SDK updates without a new link request read after their
+change. For a file this
 process uploaded within the last thirty seconds, a read that may predate the
 upload is made again before it is believed: one the service answered without
 an error and that either did not return the file (the pinned SDK also leaves
@@ -309,7 +344,10 @@ cache: each one is a batched service read of the account root, the configured
 folder and, for stat and sharing, the file, during which the cache answers
 nothing. The SDK reuses what that read returned for its own parent and key
 lookups, which were a request each before. Sharing still reads the file from
-the service before and after the mutation. The user and address keys load
+the service before and after the mutation; for a new link on a file just
+uploaded, the read after it is sent while the link's request is in flight. The
+read beside the link overlaps none of the SDK's own cache lookups: once that
+request is sent, the pinned SDK only waits for its answer. The user and address keys load
 beside the first Drive read, and a new link's SRP modulus beside the share's
 creation, or beside the upload when the link was prepared there. One 64 KiB publish made 38 requests before these changes and makes
 20 with them from three `--stdio` helpers.
@@ -319,7 +357,9 @@ expirationDays,passwordReference}`. The caller persists its mutation checkpoint
 before launching. Create uses viewer access and preserves the SDK URL intact.
 Revoke removes URL access only. Changed identity/revision rejects mutation.
 After SDK sharing/inspection, ownership is checked again through fresh server
-reads. Changed or unknown ownership suppresses the returned URL; there is no
+reads (for a new link on a file just uploaded, one sent while the link's request
+is in flight, and read again after the link unless it found the file whole and
+this publication's own within one second of the link's answer). Changed or unknown ownership suppresses the returned URL; there is no
 rollback touching other member shares. Expired URL access returns private with
 `linkAvailable:false`. Only active, unexpired URL access is returned as usable.
 Create and inspect results carry the service-confirmed `expiresAt` (ISO 8601 UTC)
