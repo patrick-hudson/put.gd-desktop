@@ -2,6 +2,7 @@
 #include <QString>
 #include <QStringList>
 #include <utility>
+#include "putgd/strings/core.h"
 namespace putgd::destinationrules {
 // Every image type put.gd knows: what an uploader set to take Images only takes (HttpUploaderProvider),
 // and what "images" means where a destination's accepted types are named (FileUploads::typePhrase).
@@ -34,6 +35,6 @@ inline QString typePhrase(const QStringList& acceptedTypes) {
 }
 // R, the recovery sentence: "Choose where other uploads go in Destinations → Imgur, then upload again."
 inline QString otherUploadsRecovery(const QString& name) {
-    return QStringLiteral("Choose where other uploads go in Destinations → %1, then upload again.").arg(name.left(120));
+    return putgd::strings::core::image_types::choose_where_other_uploads_go(name.left(120));
 }
 }

@@ -8,7 +8,11 @@
 #include <QMap>
 #include <QStringList>
 #include <optional>
+#include "putgd/strings/core.h"
 namespace putgd {
+// The sentence that gives a destination's size limit: "Catbox accepts .mp4 files up to 200 MB." An empty
+// label says "This destination"; an empty extension says "files", for the limit every file has.
+QString acceptsUpTo(const QString& label,const QString& extension,qint64 limit);
 struct ProviderCapabilities {
  bool conditionalCreate=false,conditionalReplace=false,conditionalDelete=false,versionAddressing=false,stat=false,remove=false;
  bool urls=false;
@@ -50,11 +54,11 @@ struct ProviderCapabilities {
  // when it can (the destination's Test check still decides). encryptSplit: the two-file form
  // also works, a page and its data file side by side under one public Link address, which
  // per-file presigned or authorized links can't give.
- QString encryptUnavailable=QStringLiteral("This destination type doesn't support encrypted links.");
+ QString encryptUnavailable=putgd::strings::core::storage_provider::destination_type_doesnt_support_encrypted();
  bool encryptSplit=false;
  // Share as one page (#2179): why this destination type can never show a put.gd page, in one sentence; empty
  // when it can (the destination's Test check still decides). Separate from encryptUnavailable, which is about encryption.
- QString pageUnavailable=QStringLiteral("This destination type can't show put.gd albums.");
+ QString pageUnavailable=putgd::strings::core::storage_provider::destination_type_cant_show_put();
  // Whether a recorded object can be deleted without risking another object.
  bool safeRemoval() const {return remove&&!deletionEffect.isEmpty()&&(referenceDelete||(stat&&(conditionalDelete||versionAddressing)));}
  QJsonObject toJson() const;
@@ -137,13 +141,13 @@ class StorageProvider {
 public:
  virtual ~StorageProvider()=default;
  // Explicit user action only: never called by refreshLink or background history reads.
- virtual void unlockLinkCredentials(const StorageReceipt&,std::function<void(Error)> reply) {reply({"link_refresh_unsupported","No saved link credentials are available",{}});}
+ virtual void unlockLinkCredentials(const StorageReceipt&,std::function<void(Error)> reply) {reply({"link_refresh_unsupported",putgd::strings::core::storage_provider::no_saved_link_credentials_are(),{}});}
  // Copy Link's renewal of an expiring link. A provider whose renewal runs in a helper
  // kills it when `kill` is set (quit, #1602) and answers unknown: the recorded link stays.
  virtual void refreshLinkForCopy(const StorageReceipt& receipt,std::shared_ptr<std::atomic_bool> /*kill*/,std::function<void(StatResult)> reply) {refreshLink(receipt,std::move(reply));}
  // Explicit copy-time renewal. Implementations use only this saved receipt and cached credentials.
  virtual void refreshLink(const StorageReceipt& receipt,std::function<void(StatResult)> reply) {
-  reply({"unknown",receipt,{"link_refresh_unsupported","This provider cannot refresh an expiring link",{}}});
+  reply({"unknown",receipt,{"link_refresh_unsupported",putgd::strings::core::storage_provider::provider_cannot_refresh_an_expiring(),{}}});
  }
  // True when uploads reliably report preparing/uploading/finalizing phases.
  // Such uploads become active only upon uploading/finalizing; telemetry remains optional.
@@ -173,7 +177,7 @@ public:
  // an error to refuse acceptance when required destination binding cannot be established.
  virtual Error bindAcceptedDestination(Destination&) const { return {}; }
  virtual void share(const ShareRequest& request,DurableCheckpoint,std::function<void(ShareResult)> reply) {
-  reply({"unsupported",request.receipt,{}, {"sharing_unsupported","This provider cannot create or revoke share links",{}}});
+  reply({"unsupported",request.receipt,{}, {"sharing_unsupported",putgd::strings::core::storage_provider::provider_cannot_create_revoke_share(),{}}});
  }
  // Bounded non-secret resource counters only; no settings, payloads or credentials.
  virtual QJsonObject diagnostics() const { return {}; }

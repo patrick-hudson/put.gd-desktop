@@ -2,6 +2,7 @@
 #include "ByteSize.h"
 #include <QJsonArray>
 #include <cmath>
+#include "putgd/strings/core.h"
 namespace putgd {
 namespace {
 constexpr qint64 maxProgressBytes=9007199254740991LL; // Exact JSON/SDK integer range.
@@ -64,26 +65,34 @@ qint64 ProviderCapabilities::maximumBytesFor(const QString& fileName) const {
   if(it.value()>0&&matches({it.key()},extension)&&(limit<=0||it.value()<limit))limit=it.value();
  return limit;
 }
+QString acceptsUpTo(const QString& label,const QString& extension,qint64 limit){
+ namespace text=strings::core::destination_rules;
+ const auto amount=ByteSize::fileSummary(limit);
+ if(label.isEmpty())return extension.isEmpty()?text::unnamed_accepts(amount):text::unnamed_accepts_type(extension,amount);
+ return extension.isEmpty()?text::accepts(label,amount):text::accepts_type(label,extension,amount);
+}
 Error ProviderCapabilities::fileProblem(const QString& fileName,qint64 bytes,const QString& label) const {
+ namespace text=strings::core::destination_rules;
  const auto extension=extensionOf(fileName);
- const auto who=label.isEmpty()?QStringLiteral("This destination"):label;
- const auto kind=extension.isEmpty()?QStringLiteral("files without an extension"):"."+extension+" files";
- if(matches(refusedTypes,extension)||(!acceptedTypes.isEmpty()&&!matches(acceptedTypes,extension)))
-  return {"destination_type_unsupported",who+" doesn't accept "+kind+".",{{"extension",extension}}};
+ if(matches(refusedTypes,extension)||(!acceptedTypes.isEmpty()&&!matches(acceptedTypes,extension))){
+  const auto refusal=label.isEmpty()?(extension.isEmpty()?text::unnamed_refuses_bare():text::unnamed_refuses_type(extension))
+                                    :(extension.isEmpty()?text::refuses_bare(label):text::refuses_type(label,extension));
+  return {"destination_type_unsupported",refusal,{{"extension",extension}}};
+ }
  const auto limit=maximumBytesFor(fileName);
  if(limit>0&&bytes>limit){
   // Name the type only when its own limit is the one that applies.
   const bool typed=limit!=maximumObjectBytes;
-  return {"destination_object_too_large",QStringLiteral("This file is %1. %2 accepts %3up to %4.").arg(ByteSize::fileSummary(bytes),who,typed?kind+" ":QStringLiteral("files "),ByteSize::fileSummary(limit)),
+  return {"destination_object_too_large",text::sentences(text::file_is(ByteSize::fileSummary(bytes)),acceptsUpTo(label,typed?extension:QString(),limit)),
           {{"bytes",double(bytes)},{"maximumObjectBytes",double(limit)}}};
  }
  return {};
 }
 void ProviderRegistry::add(const QString& id,std::shared_ptr<StorageProvider> p) {providers_.insert(id,std::move(p));}
 std::shared_ptr<StorageProvider> ProviderRegistry::find(const QString& id) const {return providers_.value(id);}
-Error ProviderRegistry::validate(const QString& id,const QJsonObject& s) const {auto p=find(id); return p?p->validateSettings(s):Error{"provider_unavailable","This destination provider isn't available in this build of put.gd.",{}};}
-Error ProviderRegistry::validateStored(const QString& id,const QJsonObject& s) const {auto p=find(id); return p?p->validateStoredSettings(s):Error{"provider_unavailable","This destination provider isn't available in this build of put.gd.",{}};}
-Error ProviderRegistry::validateCredentials(const QString& id,const QJsonObject& reference) const {auto p=find(id);return p?p->validateCredentials(reference):Error{"provider_unavailable","This destination provider isn't available in this build of put.gd.",{}};}
+Error ProviderRegistry::validate(const QString& id,const QJsonObject& s) const {auto p=find(id); return p?p->validateSettings(s):Error{"provider_unavailable",putgd::strings::core::storage_provider::destination_provider_isnt_available_in(),{}};}
+Error ProviderRegistry::validateStored(const QString& id,const QJsonObject& s) const {auto p=find(id); return p?p->validateStoredSettings(s):Error{"provider_unavailable",putgd::strings::core::storage_provider::destination_provider_isnt_available_in(),{}};}
+Error ProviderRegistry::validateCredentials(const QString& id,const QJsonObject& reference) const {auto p=find(id);return p?p->validateCredentials(reference):Error{"provider_unavailable",putgd::strings::core::storage_provider::destination_provider_isnt_available_in(),{}};}
 QJsonObject ProviderRegistry::capabilities() const {QJsonObject o; for(auto it=providers_.cbegin();it!=providers_.cend();++it) o[it.key()]=it.value()->capabilities({}).toJson();return o;}
 QJsonObject ProviderRegistry::diagnostics() const {QJsonObject o; for(auto it=providers_.cbegin();it!=providers_.cend();++it) o[it.key()]=it.value()->diagnostics();return o;}
 }

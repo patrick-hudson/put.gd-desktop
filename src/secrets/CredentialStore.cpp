@@ -7,6 +7,7 @@
 #include <memory>
 #if defined(Q_OS_LINUX)
 #include <dlfcn.h>
+#include "putgd/strings/core.h"
 #endif
 namespace putgd {
 namespace {
@@ -50,27 +51,27 @@ Error storeError(QKeychain::Job* job) {
     // A locked keychain can answer "not found" too, so the message offers both ways out.
     if (job->error() == QKeychain::EntryNotFound)
         return {"credential_store_unavailable",
-                "Couldn't find the saved credentials in the system keychain. Unlock it; if they're still missing, enter them again in Destinations, or use credentials for this session.",
+                putgd::strings::core::credential_store::couldnt_find_the_saved_credentials(),
                 QJsonObject{{"missing", true}}};
     return {denied ? "credential_access_denied" : "credential_store_unavailable",
-            "Couldn't access the system keychain. Unlock it, or use credentials for this session.", {}};
+            putgd::strings::core::credential_store::couldnt_access_the_system_keychain(), {}};
 }
 Error validCredentials(const Credentials& value) {
     if (!value.values.isEmpty()) {
         // Named values of a custom HTTP uploader: no key pair beside them.
         qsizetype total = 0;
         for (auto it = value.values.cbegin(); it != value.values.cend(); ++it) {
-            if (it.key().isEmpty() || it.key().size() > 300 || it.value().size() > 65536) return {"credential_invalid", "A stored value is too long", {}};
+            if (it.key().isEmpty() || it.key().size() > 300 || it.value().size() > 65536) return {"credential_invalid", putgd::strings::core::credential_store::a_stored_value_is_too(), {}};
             total += it.key().size() + it.value().size();
         }
-        if (!value.accessKey.isEmpty() || !value.secretKey.isEmpty() || !value.sessionToken.isEmpty()) return {"credential_invalid", "Named values are stored without an access key", {}};
+        if (!value.accessKey.isEmpty() || !value.secretKey.isEmpty() || !value.sessionToken.isEmpty()) return {"credential_invalid", putgd::strings::core::credential_store::named_values_are_stored_without(), {}};
         if (value.values.size() > maximumNamedValues || total > maximumNamedValueChars)
-            return {"credential_invalid", "This destination's secret values can't be over 128 KB together, including names.", {}};
+            return {"credential_invalid", putgd::strings::core::credential_store::destinations_secret_values_cant_be(), {}};
         return {};
     }
     if (value.accessKey.isEmpty() || value.secretKey.isEmpty() || value.accessKey.size() > 4096 ||
         value.secretKey.size() > 4096 || value.sessionToken.size() > 16384)
-        return {"credential_invalid", "Provide an access key and secret key", {}};
+        return {"credential_invalid", putgd::strings::core::credential_store::provide_an_access_key_secret(), {}};
     return {};
 }
 QByteArray encode(const Credentials& value) {
@@ -146,7 +147,7 @@ void CredentialStore::startNextKeychain(const QString& key) {
 }
 void CredentialStore::unlock(const QString& profile, const QJsonObject& reference, std::function<void(Error)> reply) {
     if (reference["mode"] != "keychain" || cacheKey(profile, reference).isEmpty()) {
-        reply({"credential_setup_required", "No keychain credentials are saved for this destination. Save them to the keychain, or use credentials for this session.", {}});
+        reply({"credential_setup_required", putgd::strings::core::credential_store::no_keychain_credentials_are_saved(), {}});
         return;
     }
     const auto key = cacheKey(profile, reference);
@@ -161,7 +162,7 @@ void CredentialStore::unlock(const QString& profile, const QJsonObject& referenc
             QMutexLocker lock(&mutex_);
             if (erased_.value(key) != erasedBefore) {
                 lock.unlock();
-                reply({"credential_setup_required", "These credentials were removed while put.gd was reading them", {}});
+                reply({"credential_setup_required", putgd::strings::core::credential_store::these_credentials_were_removed_put(), {}});
                 done();
                 return;
             }
@@ -185,7 +186,7 @@ void CredentialStore::unlock(const QString& profile, const QJsonObject& referenc
                 QMutexLocker lock(&mutex_);
                 if (erased_.value(key) != erasedBefore) {
                     lock.unlock();
-                    finish({"credential_setup_required", "These credentials were removed while put.gd was reading them", {}});
+                    finish({"credential_setup_required", putgd::strings::core::credential_store::these_credentials_were_removed_put(), {}});
                     return;
                 }
             }
@@ -205,7 +206,7 @@ void CredentialStore::save(const QString& profile, const QJsonObject& reference,
         return;
     }
     if (reference["mode"] != "keychain" || cacheKey(profile, reference).isEmpty()) {
-        reply({"credential_setup_required", "Choose Save to keychain or Use for this session first.", {}});
+        reply({"credential_setup_required", putgd::strings::core::credential_store::choose_save_to_keychain_use(), {}});
         return;
     }
     const auto key = cacheKey(profile, reference);
@@ -220,7 +221,7 @@ void CredentialStore::save(const QString& profile, const QJsonObject& reference,
             QMutexLocker lock(&mutex_);
             if (erased_.value(key) != erasedBefore) {
                 lock.unlock();
-                reply({"credential_setup_required", "These credentials were removed while put.gd was saving them",
+                reply({"credential_setup_required", putgd::strings::core::credential_store::these_credentials_were_removed_put_2(),
                        {{"durableWriteCommitted", false}}});
                 done();
                 return;
@@ -240,7 +241,7 @@ void CredentialStore::save(const QString& profile, const QJsonObject& reference,
                       if (erased_.value(key) != erasedBefore) {
                           const bool eraseQueued = pendingErases_.value(key) > 0;
                           lock.unlock();
-                          reply({"credential_setup_required", "These credentials were removed while put.gd was saving them",
+                          reply({"credential_setup_required", putgd::strings::core::credential_store::these_credentials_were_removed_put_2(),
                                  {{"durableWriteCommitted", true}, {"eraseQueued", eraseQueued}}});
                           done();
                           return;
@@ -261,7 +262,7 @@ void CredentialStore::updateIfGeneration(const QString& profile, const QJsonObje
     }
     const auto key = cacheKey(profile, reference);
     if (key.isEmpty()) {
-        reply({"credential_setup_required", "Choose Save to keychain or Use for this session first.", {}}, 0);
+        reply({"credential_setup_required", putgd::strings::core::credential_store::choose_save_to_keychain_use(), {}}, 0);
         return;
     }
     if (reference["mode"] == "session") {
@@ -269,7 +270,7 @@ void CredentialStore::updateIfGeneration(const QString& profile, const QJsonObje
         const auto it = cache_.constFind(key);
         if (it == cache_.cend() || it->generation != expectedGeneration) {
             lock.unlock();
-            reply({"credential_stale", "Credentials changed before the refreshed session could be saved.",
+            reply({"credential_stale", putgd::strings::core::credential_store::credentials_changed_before_the_refreshed(),
                    {{"durableWriteCommitted", false}}}, 0);
             return;
         }
@@ -281,7 +282,7 @@ void CredentialStore::updateIfGeneration(const QString& profile, const QJsonObje
         return;
     }
     if (reference["mode"] != "keychain") {
-        reply({"credential_setup_required", "Choose Save to keychain or Use for this session first.", {}}, 0);
+        reply({"credential_setup_required", putgd::strings::core::credential_store::choose_save_to_keychain_use(), {}}, 0);
         return;
     }
     const auto name = reference["reference"].toString();
@@ -291,7 +292,7 @@ void CredentialStore::updateIfGeneration(const QString& profile, const QJsonObje
         const auto it = cache_.constFind(key);
         if (it == cache_.cend() || it->generation != expectedGeneration) {
             lock.unlock();
-            reply({"credential_stale", "Credentials changed before the refreshed session could be saved.",
+            reply({"credential_stale", putgd::strings::core::credential_store::credentials_changed_before_the_refreshed(),
                    {{"durableWriteCommitted", false}}}, 0);
             return;
         }
@@ -303,7 +304,7 @@ void CredentialStore::updateIfGeneration(const QString& profile, const QJsonObje
             const auto it = cache_.constFind(key);
             if (erased_.value(key) != erasedBefore || it == cache_.cend() || it->generation != expectedGeneration) {
                 lock.unlock();
-                reply({"credential_stale", "Credentials changed before the refreshed session could be saved.",
+                reply({"credential_stale", putgd::strings::core::credential_store::credentials_changed_before_the_refreshed(),
                        {{"durableWriteCommitted", false}}}, 0);
                 done();
                 return;
@@ -325,7 +326,7 @@ void CredentialStore::updateIfGeneration(const QString& profile, const QJsonObje
                           const bool eraseQueued = pendingErases_.value(key) > 0;
                           lock.unlock();
                           reply({"credential_stale",
-                                 "The system keychain was updated, but cached credentials changed before the update could be committed.",
+                                 putgd::strings::core::credential_store::the_system_keychain_was_updated(),
                                  {{"durableWriteCommitted", true}, {"eraseQueued", eraseQueued}}}, 0);
                           done();
                           return;
@@ -357,7 +358,7 @@ void CredentialStore::write(const QString& name, const QByteArray& bytes, const 
             QMutexLocker lock(&mutex_);
             if (erased_.value(key) != erasedBefore) {
                 lock.unlock();
-                reply({"credential_setup_required", "These credentials were removed while put.gd was saving them",
+                reply({"credential_setup_required", putgd::strings::core::credential_store::these_credentials_were_removed_put_2(),
                        {{"durableWriteCommitted", false}}});
                 return;
             }
@@ -365,7 +366,7 @@ void CredentialStore::write(const QString& name, const QByteArray& bytes, const 
                 const auto it = cache_.constFind(key);
                 if (it == cache_.cend() || it->generation != *expectedGeneration) {
                     lock.unlock();
-                    reply({"credential_stale", "Credentials changed before the refreshed session could be saved.",
+                    reply({"credential_stale", putgd::strings::core::credential_store::credentials_changed_before_the_refreshed(),
                            {{"durableWriteCommitted", false}}});
                     return;
                 }
@@ -380,7 +381,7 @@ void CredentialStore::write(const QString& name, const QByteArray& bytes, const 
 void CredentialStore::erase(const QString& profile, const QJsonObject& reference, std::function<void(Error)> reply) {
     const auto key = cacheKey(profile, reference);
     if (key.isEmpty()) {
-        reply({"credential_setup_required", "No stored credentials are selected.", {}});
+        reply({"credential_setup_required", putgd::strings::core::credential_store::no_stored_credentials_are_selected(), {}});
         return;
     }
     forget(profile, reference);

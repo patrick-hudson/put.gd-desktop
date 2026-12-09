@@ -40,3 +40,2325 @@ context = "The end of a list of three or more items joined with \"or\": start is
 text = "%{start}, %{next}"
 params = {start = "string", next = "string"}
 context = "Joins the earlier items of a list of three or more: start is the items so far, next the one after them."
+
+[core.artifact_store.a_queued_files_saved_details]
+text = "A queued file's saved details are invalid."
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.batch_is_over_the_largest]
+text = "This batch is over the Largest batch limit of %{max_batch_bytes}."
+params = {max_batch_bytes = "string"}
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.cannot_encode_image]
+text = "Cannot encode image"
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.cannot_read_source_file]
+text = "Cannot read source file"
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.cannot_read_the_folder_archive]
+text = "Cannot read the folder archive"
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.cannot_store_the_video_preview]
+text = "Cannot store the video preview"
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.couldnt_create_put_gds_queue]
+text = "Couldn't create put.gd's private queue folder."
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.couldnt_finish_preparing_the_upload]
+text = "Couldn't finish preparing the upload batch."
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.couldnt_finish_saving_the_queued]
+text = "Couldn't finish saving the queued file."
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.couldnt_read_the_saved_upload]
+text = "Couldn't read the saved upload batch details."
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.couldnt_read_the_source_file]
+text = "Couldn't read the source file."
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.couldnt_remove_the_queued_files]
+text = "Couldn't remove the queued files."
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.couldnt_save_a_copy_of]
+text = "Couldn't save a copy of this file for upload."
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.couldnt_save_the_upload_batch]
+text = "Couldn't save the upload batch details."
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.couldnt_write_the_queued_file]
+text = "Couldn't write the queued file."
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.enough_free_disk_space_needs]
+text = "Not enough free disk space. This needs %{required}, and %{available} is available in put.gd's data folder (%{free_bytes} free, with %{reserve_bytes} kept free for the system). Free up space and try again."
+params = {required = "string", available = "string", free_bytes = "string", reserve_bytes = "string"}
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.file_exceeds_the_upload_size]
+text = "This file exceeds the upload size limits."
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.file_is_expected_destination_accepts]
+text = "This file is %{expected}. This destination accepts files up to %{maximum_object_bytes}."
+params = {expected = "string", maximum_object_bytes = "string"}
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.invalid_operation_id]
+text = "Invalid operation ID"
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.left_is_bytes_destination_accepts]
+text = "%{left} is %{bytes}. This destination accepts files up to %{maximum_object_bytes}."
+params = {left = "string", bytes = "string", maximum_object_bytes = "string"}
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.left_is_bytes_the_largest]
+text = "%{left} is %{bytes}. The Largest file limit is %{max_file_bytes}."
+params = {left = "string", bytes = "string", max_file_bytes = "string"}
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.left_is_size_the_largest]
+text = "%{left} is %{size}. The Largest file limit is %{max_file_bytes}."
+params = {left = "string", size = "string", max_file_bytes = "string"}
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.left_was_moved_deleted_after]
+text = "%{left} was moved or deleted after it was copied. Copy it again from where it is now."
+params = {left = "string"}
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.put_gds_saved_copy_of]
+text = "put.gd's saved copy of this file is missing."
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.put_gds_saved_copy_of_2]
+text = "put.gd's saved copy of this file changed."
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.queued_files_would_pass_the]
+text = "Queued files would pass the Space for queued files limit of %{pending_artifact_bytes}."
+params = {pending_artifact_bytes = "string"}
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.source_is_an_accessible_regular]
+text = "Source is not an accessible regular file"
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.the_copied_text_is_empty]
+text = "The copied text is empty."
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.the_copied_text_is_size]
+text = "The copied text is %{size}, over the Clipboard text limit of %{clipboard_text_bytes}. Raise the limit in Settings → Advanced → Resource limits."
+params = {size = "string", clipboard_text_bytes = "string"}
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.the_file_is_empty]
+text = "The file is empty."
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.the_image_is_larger_than]
+text = "The image is larger than the Largest image or Largest image size limit. Raise them in Settings → Advanced → Resource limits."
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.the_saved_upload_batch_details]
+text = "The saved upload batch details are invalid."
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.these_are_more_than_max]
+one = "These are more than %{max_files} file (the Files in a batch limit). Upload fewer at a time, or raise the limit in Settings → Advanced → Resource limits."
+other = "These are more than %{max_files} files (the Files in a batch limit). Upload fewer at a time, or raise the limit in Settings → Advanced → Resource limits."
+count = "max_files"
+params = {max_files = "int"}
+context = "Error when more files are chosen than the Files in a batch limit allows: max_files is that limit."
+
+[core.artifact_store.unsupported_recording_type]
+text = "Unsupported recording type"
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.artifact_store.unsupported_source]
+text = "Unsupported source"
+context = "Message text from src/core/ArtifactStore.cpp."
+
+[core.capture_style.a_color_must_be_rrggbb]
+text = "A color must be #rrggbb."
+context = "Message text from src/core/CaptureStyle.cpp."
+
+[core.capture_style.amber]
+text = "Amber"
+context = "User text from src/core/CaptureStyle.cpp."
+
+[core.capture_style.capture_style_is_an_object]
+text = "Capture style is an object with enabled (true or false) and optional backdrop, padding, corners and shadow."
+context = "Message text from src/core/CaptureStyle.cpp."
+
+[core.capture_style.choose]
+text = "Choose true or false."
+context = "Message text from src/core/CaptureStyle.cpp."
+
+[core.capture_style.choose_a_picture_a_picture]
+text = "Choose a picture for a picture backdrop."
+context = "Message text from src/core/CaptureStyle.cpp."
+
+[core.capture_style.clear]
+text = "Clear"
+context = "User text from src/core/CaptureStyle.cpp."
+
+[core.capture_style.graphite]
+text = "Graphite"
+context = "User text from src/core/CaptureStyle.cpp."
+
+[core.capture_style.padding_is_small_medium_large]
+text = "Padding is small, medium or large."
+context = "Message text from src/core/CaptureStyle.cpp."
+
+[core.capture_style.paper]
+text = "Paper"
+context = "User text from src/core/CaptureStyle.cpp."
+
+[core.capture_style.the_backdrop_is_an_object]
+text = "The backdrop is an object with kind (color, gradient, picture or none), optional color and colorEnd (#rrggbb), and picture (an absolute path) for kind picture."
+context = "Message text from src/core/CaptureStyle.cpp."
+
+[core.capture_style.the_backdrop_is_color_gradient]
+text = "The backdrop is color, gradient, picture or none."
+context = "Message text from src/core/CaptureStyle.cpp."
+
+[core.capture_style.the_backdrop_picture_is_an]
+text = "The backdrop picture is an absolute path of at most 4,096 characters."
+context = "Message text from src/core/CaptureStyle.cpp."
+
+[core.clipboard_payload.couldnt_read_the_image_from]
+text = "Couldn't read the image from the clipboard."
+context = "Message text from src/core/ClipboardPayload.cpp."
+
+[core.clipboard_payload.the_clipboard_contains_a_link]
+text = "The clipboard contains a link that isn't a local file."
+context = "Message text from src/core/ClipboardPayload.cpp."
+
+[core.clipboard_payload.the_clipboard_image_exceeds_the]
+text = "The clipboard image exceeds the image size limit."
+context = "Message text from src/core/ClipboardPayload.cpp."
+
+[core.clipboard_payload.the_clipboard_is_empty_holds]
+text = "The clipboard is empty or holds something put.gd can't upload."
+context = "Message text from src/core/ClipboardPayload.cpp."
+
+[core.clipboard_payload.the_clipboard_text_exceeds_the]
+text = "The clipboard text exceeds the text size limit."
+context = "Message text from src/core/ClipboardPayload.cpp."
+
+[core.clipboard_payload.too_many_files]
+text = "Too many files"
+context = "Message text from src/core/ClipboardPayload.cpp."
+
+[core.command_text.capture_delay_none]
+text = "Capture delay: none"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.capture_delay_seconds_s]
+text = "Capture delay: %{seconds}s"
+params = {seconds = "int"}
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.capture_delay_seconds_seconds]
+text = "Capture delay: %{seconds} seconds"
+params = {seconds = "int"}
+context = "User text from src/core/CommandText.cpp."
+
+[core.command_text.captures_have_no_output]
+text = "Captures have no output"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.captures_save_locally]
+text = "Captures save locally"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.choose_a_destination]
+text = "Choose a destination"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.encoding_the_recording]
+text = "Encoding the recording"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.hotkeys_capture_at_once]
+text = "Hotkeys capture at once"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.mixed_outputs]
+text = "Mixed outputs"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.none]
+text = "None"
+context = "User text from src/core/CommandText.cpp."
+
+[core.command_text.nothing_is_saved_uploaded]
+text = "Nothing is saved or uploaded"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.ready_to_record]
+text = "Ready to record"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.recording]
+text = "Recording"
+context = "User text from src/core/CommandText.cpp."
+
+[core.command_text.recording_paused]
+text = "Recording paused"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.reviewing_the_recording]
+text = "Reviewing the recording"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.save_when_you_choose]
+text = "Save when you choose"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.saves_locally]
+text = "Saves locally"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.saving_a_copy_of_the]
+text = "Saving a copy of the recording"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.seconds_seconds]
+text = "%{seconds} seconds"
+params = {seconds = "int"}
+context = "User text from src/core/CommandText.cpp."
+
+[core.command_text.setting_up_the_recording]
+text = "Setting up the recording"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.shared_link]
+text = "Shared link"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.stopping_the_recording]
+text = "Stopping the recording"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.private_upload]
+text = "Private upload"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.upload_only]
+text = "Upload only"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.upload_when_you_choose]
+text = "Upload when you choose"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.uploads_right_away]
+text = "Uploads right away"
+context = "Message text from src/core/CommandText.cpp."
+
+[core.command_text.waits_seconds_seconds_first]
+text = "Waits %{seconds} seconds first"
+params = {seconds = "int"}
+context = "User text from src/core/CommandText.cpp."
+
+[core.credential_store.a_stored_value_is_too]
+text = "A stored value is too long"
+context = "Message text from src/secrets/CredentialStore.cpp."
+
+[core.credential_store.choose_save_to_keychain_use]
+text = "Choose Save to keychain or Use for this session first."
+context = "Message text from src/secrets/CredentialStore.cpp."
+
+[core.credential_store.couldnt_access_the_system_keychain]
+text = "Couldn't access the system keychain. Unlock it, or use credentials for this session."
+context = "Message text from src/secrets/CredentialStore.cpp."
+
+[core.credential_store.couldnt_find_the_saved_credentials]
+text = "Couldn't find the saved credentials in the system keychain. Unlock it; if they're still missing, enter them again in Destinations, or use credentials for this session."
+context = "Message text from src/secrets/CredentialStore.cpp."
+
+[core.credential_store.credentials_changed_before_the_refreshed]
+text = "Credentials changed before the refreshed session could be saved."
+context = "Message text from src/secrets/CredentialStore.cpp."
+
+[core.credential_store.destinations_secret_values_cant_be]
+text = "This destination's secret values can't be over 128 KB together, including names."
+context = "Message text from src/secrets/CredentialStore.cpp."
+
+[core.credential_store.named_values_are_stored_without]
+text = "Named values are stored without an access key"
+context = "Message text from src/secrets/CredentialStore.cpp."
+
+[core.credential_store.no_keychain_credentials_are_saved]
+text = "No keychain credentials are saved for this destination. Save them to the keychain, or use credentials for this session."
+context = "Message text from src/secrets/CredentialStore.cpp."
+
+[core.credential_store.no_stored_credentials_are_selected]
+text = "No stored credentials are selected."
+context = "Message text from src/secrets/CredentialStore.cpp."
+
+[core.credential_store.provide_an_access_key_secret]
+text = "Provide an access key and secret key"
+context = "Message text from src/secrets/CredentialStore.cpp."
+
+[core.credential_store.the_system_keychain_was_updated]
+text = "The system keychain was updated, but cached credentials changed before the update could be committed."
+context = "Message text from src/secrets/CredentialStore.cpp."
+
+[core.credential_store.these_credentials_were_removed_put]
+text = "These credentials were removed while put.gd was reading them"
+context = "Message text from src/secrets/CredentialStore.cpp."
+
+[core.credential_store.these_credentials_were_removed_put_2]
+text = "These credentials were removed while put.gd was saving them"
+context = "Message text from src/secrets/CredentialStore.cpp."
+
+[core.editor_job.another_decision_capture_is_still]
+text = "Another decision for this capture is still being answered"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.capture_isnt_waiting_that_sensitive]
+text = "This capture isn't waiting for that sensitive text decision."
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.couldnt_save_the_image_editing]
+text = "Couldn't save the image for editing. Check free disk space and try again."
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.earlier_copies_are_still_being]
+text = "Earlier copies are still being delivered to the clipboard"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.edit_discarded_the_upload_didnt]
+text = "Edit discarded. The upload didn't start."
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.image_is_too_large_to]
+text = "This image is too large to edit. Use a smaller copy."
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.put_gd_couldnt_check_the]
+text = "put.gd couldn't check the capture for sensitive text in time, so it wasn't uploaded"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.reports_cant_be_saved_here]
+text = "Reports can't be saved here"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_capture_is_still_being]
+text = "The capture is still being checked for sensitive text"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_clipboard_is_available]
+text = "The clipboard is not available"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_edit_was_already_submitted]
+text = "The edit was already submitted or discarded"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_edited_image_could_be]
+text = "The edited image could not be prepared"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_edited_image_the_clipboard]
+text = "The edited image for the clipboard is missing"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_edited_image_the_clipboard_2]
+text = "The edited image for the clipboard is not private"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_editor_closed_before_answering]
+text = "The editor closed before answering"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_editor_did_answer_command]
+text = "The editor did not answer this command in time"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_editor_returned_an_image]
+text = "The editor returned an image that is not a sanitized PNG"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_editor_window_is_still]
+text = "The editor window is still opening"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_editors_report_could_be]
+text = "The editor's report could not be read"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_editors_staging_is_available]
+text = "The editor's private staging is not available"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_image_could_be_opened]
+text = "The image could not be opened for editing"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_image_editor_closed_with]
+text = "The image editor closed with an error after handing off the image. The upload didn't start."
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_image_editor_could_start]
+text = "The image editor could not start"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_image_editor_did_respond]
+text = "The image editor did not respond in time"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_image_editor_is_available]
+text = "The image editor is not available on this platform"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_image_editor_stopped_before]
+text = "The image editor stopped before handing off an image"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_original_image_is_no]
+text = "The original image is no longer available"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_previous_copy_is_still]
+text = "The previous copy is still being delivered to the clipboard"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.the_previous_report_is_still]
+text = "The previous report is still being saved"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.too_many_editor_commands_are]
+text = "Too many editor commands are waiting"
+context = "Message text from src/core/EditorJob.cpp."
+
+[core.editor_job.upload]
+text = "Upload"
+context = "User text from src/core/EditorJob.cpp."
+
+[core.encrypt_job.a_plain_page_has_no]
+text = "A plain page has no passphrase."
+context = "Message text from src/core/EncryptJob.cpp."
+
+[core.encrypt_job.couldnt_build_the_page_because]
+text = "Couldn't build the page because putgd-cli is missing from this installation."
+context = "Message text from src/core/EncryptJob.cpp."
+
+[core.encrypt_job.couldnt_create_the_encrypted_files]
+text = "Couldn't create the encrypted file's working copy."
+context = "Message text from src/core/EncryptJob.cpp."
+
+[core.encrypt_job.couldnt_create_the_pages_working]
+text = "Couldn't create the page's working copy."
+context = "Message text from src/core/EncryptJob.cpp."
+
+[core.encrypt_job.couldnt_encrypt_the_file_because]
+text = "Couldn't encrypt the file because putgd-cli stopped unexpectedly."
+context = "Message text from src/core/EncryptJob.cpp."
+
+[core.encrypt_job.couldnt_encrypt_the_file_because_2]
+text = "Couldn't encrypt the file because putgd-cli is missing from this installation."
+context = "Message text from src/core/EncryptJob.cpp."
+
+[core.encrypt_job.couldnt_start_putgd_cli_to]
+text = "Couldn't start putgd-cli to encrypt the file."
+context = "Message text from src/core/EncryptJob.cpp."
+
+[core.encrypt_job.encryption_took_too_so_the]
+text = "Encryption took too long, so the upload didn't start."
+context = "Message text from src/core/EncryptJob.cpp."
+
+[core.encrypt_job.encryption_was_cancelled_so_the]
+text = "Encryption was cancelled, so the upload didn't start."
+context = "Message text from src/core/EncryptJob.cpp."
+
+[core.encrypt_job.put_gd_album]
+text = "put.gd album"
+context = "Message text from src/core/EncryptJob.cpp."
+
+[core.encrypt_job.putgd_cli_returned_no_usable]
+text = "putgd-cli returned no usable key."
+context = "Message text from src/core/EncryptJob.cpp."
+
+[core.encrypt_job.the_encrypted_file_didnt_match]
+text = "The encrypted file didn't match what putgd-cli reported, so the upload didn't start."
+context = "Message text from src/core/EncryptJob.cpp."
+
+[core.encrypt_job.the_page_didnt_match_what]
+text = "The page didn't match what putgd-cli reported, so the upload didn't start."
+context = "Message text from src/core/EncryptJob.cpp."
+
+[core.folder_zip.cancelled]
+text = "Cancelled"
+context = "Message text from src/core/FolderZip.cpp."
+
+[core.folder_zip.cannot_create_the_archive_folder]
+text = "Cannot create the archive for %{folder_name}"
+params = {folder_name = "string"}
+context = "Message text from src/core/FolderZip.cpp."
+
+[core.folder_zip.cannot_read_name_code]
+text = "Cannot read %{name}: %{code}"
+params = {name = "string", code = "string"}
+context = "Message text from src/core/FolderZip.cpp."
+
+[core.folder_zip.cannot_start_compression]
+text = "Cannot start compression"
+context = "Message text from src/core/FolderZip.cpp."
+
+[core.folder_zip.cannot_write_the_archive_folder]
+text = "Cannot write the archive for %{folder_name}"
+params = {folder_name = "string"}
+context = "Message text from src/core/FolderZip.cpp."
+
+[core.folder_zip.cannot_zip_folder]
+text = "Cannot zip %{folder}"
+params = {folder = "string"}
+context = "Message text from src/core/FolderZip.cpp."
+
+[core.folder_zip.compression_failed]
+text = "Compression failed"
+context = "Message text from src/core/FolderZip.cpp."
+
+[core.folder_zip.display_has_a_name_that]
+text = "%{display} has a name that is not valid UTF-8"
+params = {display = "string"}
+context = "Message text from src/core/FolderZip.cpp."
+
+[core.folder_zip.display_is_a_folder]
+text = "%{display} is not a folder"
+params = {display = "string"}
+context = "Message text from src/core/FolderZip.cpp."
+
+[core.folder_zip.left_has_a_backslash_in]
+text = "%{left} has a backslash in its name, which a zip archive can't hold portably"
+params = {left = "string"}
+context = "Message text from src/core/FolderZip.cpp."
+
+[core.folder_zip.left_has_a_name_that]
+text = "%{left} has a name that is not valid UTF-8"
+params = {left = "string"}
+context = "Message text from src/core/FolderZip.cpp."
+
+[core.folder_zip.left_has_a_path_too]
+text = "%{left} has a path too long for a zip archive"
+params = {left = "string"}
+context = "Message text from src/core/FolderZip.cpp."
+
+[core.folder_zip.name_changed_put_gd_was]
+text = "%{name} changed while put.gd was zipping it. Try again."
+params = {name = "string"}
+context = "Message text from src/core/FolderZip.cpp."
+
+[core.history_store.a_newer_deletion_of_file]
+text = "A newer deletion of this file took over. Check its entry in History."
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.an_earlier_deletion_of_file]
+text = "An earlier deletion of this file saved its progress. Select Retry deletion in History instead."
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.couldnt_read_save_history_free]
+text = "Couldn't read or save History. Free up disk space and try again."
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.couldnt_update_the_history_database]
+text = "Couldn't update the History database to the new format. Your earlier records were kept."
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.deletion_found]
+text = "Deletion not found"
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.editing_was_interrupted_the_upload]
+text = "Editing was interrupted. The upload didn't start."
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.history_counts_take_at_most]
+text = "History counts take at most 64 days"
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.history_database_was_created_by]
+text = "This History database was created by a newer version of put.gd."
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.history_page_must_be_between]
+text = "History page must be between 1 and 200 records"
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.history_record_found]
+text = "History record not found"
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.incomplete_error_log_entry]
+text = "Incomplete error log entry"
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.incomplete_share_link_record]
+text = "Incomplete share link record."
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.interrupted_preparing_input_start_the]
+text = "Interrupted while preparing input. Start the action again."
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.invalid_recent_activity_limit]
+text = "Invalid recent activity limit"
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.item_is_no_longer_in]
+text = "This item is no longer in History."
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.item_isnt_an_encrypted_link]
+text = "This item isn't an encrypted link."
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.operation_found]
+text = "Operation not found"
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.recording_was_interrupted_the_upload]
+text = "Recording was interrupted. The upload didn't start."
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.share_link_request_found]
+text = "Share link request not found."
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.text_recognition_was_interrupted_nothing]
+text = "Text recognition was interrupted. Nothing was copied."
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.that_error_log_entry_no]
+text = "That error log entry no longer exists"
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.the_destination_answered_with_a]
+text = "The destination answered with a plain http link, so put.gd kept the saved link: on plain http anyone on the network path could replace the page."
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.the_destinations_saved_link_uses]
+text = "The destination's saved link uses plain http, so put.gd forgot this encrypted link's key: on plain http anyone on the network path could replace the page. What was uploaded can't be opened; Delete removes it."
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.the_refreshed_link_didnt_match]
+text = "The refreshed link didn't match the uploaded file."
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.the_saved_link_changed_select]
+text = "The saved link changed. Select it again."
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.history_store.uploaded_file_record_found]
+text = "Uploaded file record not found."
+context = "Message text from src/core/HistoryStore.cpp."
+
+[core.image_job.couldnt_process_image]
+text = "Couldn't process this image."
+context = "Message text from src/core/ImageJob.cpp."
+
+[core.image_job.image_could_be_decoded]
+text = "Image could not be decoded"
+context = "Message text from src/core/ImageJob.cpp."
+
+[core.image_job.image_processing_cancelled]
+text = "Image processing cancelled"
+context = "Message text from src/core/ImageJob.cpp."
+
+[core.image_job.image_processing_timed_out]
+text = "Image processing timed out"
+context = "Message text from src/core/ImageJob.cpp."
+
+[core.image_job.the_image_exceeds_the_image]
+text = "The image exceeds the image size limit."
+context = "Message text from src/core/ImageJob.cpp."
+
+[core.image_types.choose_where_other_uploads_go]
+text = "Choose where other uploads go in Destinations → %{left}, then upload again."
+params = {left = "string"}
+context = "Message text from src/core/ImageTypes.h."
+
+[core.link_format.encrypted_file]
+text = "Encrypted file"
+context = "Message text from src/core/LinkFormat.cpp."
+
+[core.local_archive.couldnt_save_a_local_copy]
+text = "Couldn't save a local copy. Check the folder, then select Retry local save."
+context = "Message text from src/core/LocalArchive.cpp."
+
+[core.log.couldnt_finish_clearing_the_logs]
+text = "Couldn't finish clearing the logs. Try again."
+context = "Message text from src/core/Log.cpp."
+
+[core.log.logging_is_running_in_process]
+text = "Logging is not running in this process"
+context = "Message text from src/core/Log.cpp."
+
+[core.ort_loader.candidate_invalid_ortapibase]
+text = "%{candidate}: invalid OrtApiBase"
+params = {candidate = "string"}
+context = "Message text from src/ocr/OrtLoader.cpp."
+
+[core.ort_loader.candidate_missing_ortgetapibase]
+text = "%{candidate}: missing OrtGetApiBase"
+params = {candidate = "string"}
+context = "Message text from src/ocr/OrtLoader.cpp."
+
+[core.ort_loader.candidate_onnx_runtime_ver_does]
+text = "%{candidate}: ONNX Runtime %{ver} does not support C API v%{k_ort_api_version}"
+params = {candidate = "string", ver = "string", k_ort_api_version = "string"}
+context = "Message text from src/ocr/OrtLoader.cpp."
+
+[core.paddle_model.another_paddleocr_model_operation_is]
+text = "Another PaddleOCR model operation is already running."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.couldnt_acquire_the_paddleocr_model]
+text = "Couldn't acquire the PaddleOCR model reader fence."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.couldnt_all_files_in_the]
+text = "Couldn't delete all files in the PaddleOCR model folder."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.couldnt_create_the_paddleocr_model]
+text = "Couldn't create the PaddleOCR model folder."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.couldnt_inspect_the_paddleocr_model]
+text = "Couldn't inspect the PaddleOCR model folder."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.couldnt_lock_the_paddleocr_model]
+text = "Couldn't lock the PaddleOCR model folder."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.couldnt_open_the_filesystem_root]
+text = "Couldn't open the filesystem root."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.couldnt_open_the_paddleocr_model]
+text = "Couldn't open the PaddleOCR model folder."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.couldnt_open_the_paddleocr_model_2]
+text = "Couldn't open the PaddleOCR model reader lock file."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.couldnt_open_the_paddleocr_model_3]
+text = "Couldn't open the PaddleOCR model lock file."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.install_libonnxruntime1_21_debian_libonnxruntime1]
+text = "Install libonnxruntime1.21 (Debian), libonnxruntime1.23 (Ubuntu), onnxruntime (Fedora, Arch), or use the put.gd AppImage."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.model_lock_must_be_held]
+text = "Model lock must be held before acquiring the reader fence."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.model_operation_cancelled]
+text = "Model operation cancelled."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.paddleocr_model_management_is_only]
+text = "PaddleOCR model management is only available on Linux."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.paddleocr_model_removal_is_only]
+text = "PaddleOCR model removal is only available on Linux."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.paddleocr_text_recognition_is_currently]
+text = "PaddleOCR text recognition is currently reading the model pack; try again in a moment."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.refused_to_a_model_folder]
+text = "Refused to delete a model folder with unsafe ownership or permissions."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.refused_to_a_symbolic_link]
+text = "Refused to delete a symbolic link or non-directory at the model path."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.refused_to_follow_a_symbolic]
+text = "Refused to follow a symbolic link at the model reader lock file."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.refused_to_follow_a_symbolic_2]
+text = "Refused to follow a symbolic link at the model lock file."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.refused_to_the_paddleocr_model]
+text = "Refused to delete the PaddleOCR model folder because it contains unexpected files (%{unexpected})."
+params = {unexpected = "string"}
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.the_paddleocr_model_folder]
+text = "the PaddleOCR model folder"
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.the_paddleocr_model_folder_failed]
+text = "The PaddleOCR model folder failed safety and ownership checks."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.the_paddleocr_model_folder_path]
+text = "The PaddleOCR model folder path is not valid."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.the_paddleocr_model_folder_path_2]
+text = "The PaddleOCR model folder path contains a symbolic link or non-directory."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.the_paddleocr_model_lock_changed]
+text = "The PaddleOCR model lock changed while acquiring it."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.the_paddleocr_model_lock_file]
+text = "The PaddleOCR model lock file failed ownership checks."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.the_paddleocr_model_parent_folder]
+text = "The PaddleOCR model parent folder failed safety and ownership checks."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.the_paddleocr_model_parent_folder_2]
+text = "The PaddleOCR model parent folder failed safety checks."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.the_paddleocr_model_reader_lock]
+text = "The PaddleOCR model reader lock file failed ownership checks."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.paddle_model.the_paddleocr_model_reader_lock_2]
+text = "The PaddleOCR model reader lock changed while acquiring it."
+context = "Message text from src/core/PaddleModel.cpp."
+
+[core.poster_job.the_video_exceeds_the_preview]
+text = "The video exceeds the preview limits"
+context = "Message text from src/core/PosterJob.cpp."
+
+[core.poster_job.the_video_preview_could_be]
+text = "The video preview could not be made"
+context = "Message text from src/core/PosterJob.cpp."
+
+[core.poster_job.video_preview_cancelled]
+text = "Video preview cancelled"
+context = "Message text from src/core/PosterJob.cpp."
+
+[core.poster_job.video_preview_timed_out]
+text = "Video preview timed out"
+context = "Message text from src/core/PosterJob.cpp."
+
+[core.poster_job.video_previews_need_the_putgd]
+text = "Video previews need the putgd-record helper. Reinstall put.gd."
+context = "Message text from src/core/PosterJob.cpp."
+
+[core.qr_image.file_has_no_link_to]
+text = "This file has no link to show as a QR code"
+context = "Message text from src/core/QrImage.cpp."
+
+[core.qr_image.file_is_so_it_has]
+text = "This file is private, so it has no link for a QR code"
+context = "Message text from src/core/QrImage.cpp."
+
+[core.qr_image.link_has_expired_cannot_be]
+text = "This link has expired and cannot be refreshed"
+context = "Message text from src/core/QrImage.cpp."
+
+[core.qr_image.link_is_too_a_qr]
+text = "This link is too long for a QR code"
+context = "Message text from src/core/QrImage.cpp."
+
+[core.qr_image.link_was_revoked]
+text = "This link was revoked"
+context = "Message text from src/core/QrImage.cpp."
+
+[core.qr_image.the_uploaded_file_was_removed]
+text = "The uploaded file was removed"
+context = "Message text from src/core/QrImage.cpp."
+
+[core.qr_image.there_is_no_link_to]
+text = "There is no link to put in a QR code"
+context = "Message text from src/core/QrImage.cpp."
+
+[core.recording_model.a_cut_must_overlap_the]
+text = "A cut must overlap the clip"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.a_mask_must_be_an]
+text = "A mask must be an object"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.a_mask_must_be_at]
+text = "A mask must be at least 2 by 2 pixels"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.a_mask_needs_rect_x]
+text = "A mask needs rect [x, y, width, height] with positive size"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.a_recording_target_must_be]
+text = "A recording target must be an object"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.a_region_rect_is_x]
+text = "A region rect is [x, y, width, height] with positive size"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.adaptivefps_must_be_a_boolean]
+text = "adaptiveFps must be a boolean"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.addcut_takes_start_end]
+text = "addCut takes start and end"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.addmask_takes_a_mask]
+text = "addMask takes a mask"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.audio_microphone_must_be_a]
+text = "audio.microphone must be a boolean"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.audio_microphonedevice_is_the_name]
+text = "audio.microphoneDevice is the name of an input device, at most 256 characters"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.audio_sources_can_only_be]
+text = "Audio sources can only be changed before recording starts. This recording is %{name}."
+params = {name = "string"}
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.audio_system_must_be_a]
+text = "audio.system must be a boolean"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.audio_takes_system_microphone_booleans]
+text = "audio takes system and microphone booleans and an optional microphoneDevice"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.cannot_command_a_recording_that]
+text = "Cannot %{command} a recording that is %{name}"
+params = {command = "string", name = "string"}
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.clickhighlights_must_be_a_boolean]
+text = "clickHighlights must be a boolean"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.codec_is_valid_format]
+text = "Codec is not valid for this format"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.cut_commands_need_a_cutid]
+text = "Cut commands need a cutId"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.cut_start_end_must_be]
+text = "Cut start/end must be microseconds with end after start"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.desktop_region_targets_take_no]
+text = "Desktop and region targets take no identity"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.each_command_must_be_an]
+text = "Each command must be an object"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.edit_op_must_be_settrim]
+text = "Edit op must be setTrim, resetTrim, addMask, updateMask, removeMask, addCut, updateCut, removeCut, undo or redo"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.format_must_be_mp4_webm]
+text = "Format must be mp4, webm, gif or webp"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.fps_must_be_an_integer]
+text = "fps must be an integer from 1 to 60"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.gif_webp_are_silent_formats]
+text = "GIF and WebP are silent formats, so audio can't be included."
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.mask_commands_need_a_maskid]
+text = "Mask commands need a maskId"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.mask_kind_must_be_blur]
+text = "Mask kind must be blur or solid"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.mask_rect_must_lie_inside]
+text = "Mask rect must lie inside the output canvas"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.mask_start_end_must_be]
+text = "Mask start/end must be microseconds within the clip with end after start"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.mask_strength_must_be_2]
+text = "Mask strength must be 2 to 64"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.maxedge_must_be_an_integer]
+text = "maxEdge must be an integer from 16 to 8192"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.no_cut_has_id]
+text = "No cut has this id"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.no_mask_has_id]
+text = "No mask has this id"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.only_region_targets_take_a]
+text = "Only region targets take a rect"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.resettrim_takes_no_fields]
+text = "resetTrim takes no fields"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.send_1_to_100_edit]
+text = "Send 1 to 100 edit commands"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.settrim_takes_start_end]
+text = "setTrim takes start and end"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.target_identity_must_be_a]
+text = "Target identity must be a nonempty string"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.target_kind_must_be_monitor]
+text = "Target kind must be monitor, desktop, region or window"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.the_cuts_would_leave_less]
+text = "The cuts would leave less than one frame in the clip"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.the_recording_helper_cannot_command]
+text = "The recording helper cannot %{command} while %{phase}"
+params = {command = "string", phase = "string"}
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.the_trimmed_clip_has_no]
+text = "The trimmed clip has no frames."
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.the_trimmed_clip_must_contain]
+text = "The trimmed clip must contain at least one frame"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.there_is_no_edit_history]
+text = "There is no edit history to step"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.there_is_nothing_to_redo]
+text = "There is nothing to redo"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.there_is_nothing_to_undo]
+text = "There is nothing to undo"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.to_upper_exports_are_limited]
+text = "%{to_upper} exports are limited to %{animation_max_us} s. Trim or cut the clip to %{animation_max_us} s or less."
+params = {to_upper = "string", animation_max_us = "int"}
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.to_upper_exports_are_limited_2]
+text = "%{to_upper} exports are limited to %{animation_max_edge} px. Set maxEdge to %{animation_max_edge} or less."
+params = {to_upper = "string", animation_max_edge = "int"}
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.trim_end_must_be_microseconds]
+text = "Trim end must be microseconds within the clip or null"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.trim_start_must_be_microseconds]
+text = "Trim start must be microseconds within the clip"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.undo_redo_are_sent_alone]
+text = "undo and redo are sent alone and take no fields"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.unknown_mask_field]
+text = "Unknown mask field"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.unknown_recording_command]
+text = "Unknown recording command"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.unknown_recording_configuration_field]
+text = "Unknown recording configuration field"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.unknown_recording_helper_command]
+text = "Unknown recording helper command"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.unknown_recording_target_field]
+text = "Unknown recording target field"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.you_can_add_at_most]
+text = "You can add at most 64 covers"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.recording_model.you_can_add_at_most_2]
+text = "You can add at most 64 cuts"
+context = "Message text from src/core/RecordingModel.cpp."
+
+[core.sanitized_png.the_editor_returned_an_image]
+text = "The editor returned an image that is not a sanitized PNG"
+context = "Message text from src/core/SanitizedPng.cpp."
+
+[core.sensitive_text.covered_text]
+text = "Covered %{text}."
+params = {text = "string"}
+context = "Message text from src/core/SensitiveText.cpp."
+
+[core.settings.a_pattern_is_longer_than]
+text = "A pattern is longer than %{max_redact_pattern_length} characters"
+params = {max_redact_pattern_length = "int"}
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.action_fields_profile_references_are]
+text = "Action fields or profile references are invalid."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.add_ctrl_alt_meta_to]
+text = "Add Ctrl, Alt or Meta to %{key_text}."
+params = {key_text = "string"}
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.albums]
+text = "Albums"
+context = "User text from src/core/Settings.cpp."
+
+[core.settings.animated_duration_must_be_1]
+text = "Animated export duration must be 1 to 86400 seconds."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.animated_size_must_be_16]
+text = "Animated export size must be 16 to 16384 pixels."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.appearance_takes_theme_system_dark]
+text = "Appearance takes theme (system, dark or light). Accent must be null and overrides must be {\"dark\": {}, \"light\": {}} until custom colors are supported."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.archive_settings_require_an_absolute]
+text = "Archive settings require an absolute default folder and four category overrides."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.capture_desktop]
+text = "Capture desktop"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.capture_monitor]
+text = "Capture monitor"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.capture_region]
+text = "Capture region"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.capture_region_edit]
+text = "Capture region & edit"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.capture_region_encrypted]
+text = "Capture region (encrypted)"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.capture_scrolling_region]
+text = "Capture scrolling region"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.capture_scrolling_region_edit]
+text = "Capture scrolling region & edit"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.capture_scrolling_region_edit_only]
+text = "Capture scrolling region & edit only takes a hotkey. It uses the Capture region & edit output."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.capture_window]
+text = "Capture window"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.choose]
+text = "Choose true or false."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.choose_0_3_5_10]
+text = "Choose 0, 3, 5 or 10 seconds for the capture delay."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.choose_2000_to_60000_pixels]
+text = "Choose 2000 to 60000 pixels."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.choose_30_60_frames_per]
+text = "Choose 30 or 60 frames per second for recordings."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.choose_a_valid_output_destination]
+text = "Choose a valid default output and destination."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.choose_each_link_list_upload]
+text = "Choose each_link or list for upload clipboard behavior."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.choose_link_markdown_html_the]
+text = "Choose link, markdown or html for the copied link format."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.choose_live_screenshot_first_region]
+text = "Choose live or screenshot_first for region selection."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.choose_off_on_on_with]
+text = "Choose Off, On or On with a passphrase for Encrypted links."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.choose_save_to_keychain_use]
+text = "Choose Save to keychain or Use for this session."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.choose_share_publication]
+text = "Choose default, share or private publication."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.choose_tesseract_paddle_the_text]
+text = "Choose tesseract or paddle for the text recognition engine."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.choose_uuid_string_random_names]
+text = "Choose uuid or string random names."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.choose_zip_files_folders_uploaded]
+text = "Choose zip or files for folders uploaded from a file manager."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.click_highlights_in_recordings_are]
+text = "Click highlights in recordings are true or false."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.configuration_has_missing_unsupported_fields]
+text = "Configuration has missing or unsupported fields."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.copy_image_from_region]
+text = "Copy image from region"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.copy_image_only_takes_a]
+text = "Copy image only takes a hotkey and has no upload or local output."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.copy_text]
+text = "Copy text"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.copy_text_from_region]
+text = "Copy text from region"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.copy_text_only_takes_a]
+text = "Copy text only takes a hotkey and has no upload or local output."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.copy_to_clipboard]
+text = "Copy to clipboard"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.define_exactly_region_window_desktop]
+text = "Define exactly region, window, desktop, clipboard, and optional edit, monitor, record, repeat, text, copyimage, scrolledit, regionencrypted, uploadfiles, uploadencrypted, album and albumimages actions."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.delaying_hotkey_captures_is]
+text = "Delaying hotkey captures is true or false."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.desktop]
+text = "Desktop"
+context = "User text from src/core/Settings.cpp."
+
+[core.settings.destination_type_cant_encrypt_links]
+text = "This destination type can't encrypt links. Set Encrypted links to Off."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.diagnostics_preferences_hold_debuglogging_an]
+text = "Diagnostics preferences hold debugLogging (true or false) and an optional absolute packageFolder."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.each_profile_must_be_an]
+text = "Each profile must be an object."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.filename_templates_must_be_nonempty]
+text = "Filename templates must be nonempty strings."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.folder_overrides_must_be_null]
+text = "Folder overrides must be null or absolute paths."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.hotkeys_must_contain_one_valid]
+text = "Hotkeys must contain one valid key combination."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.inherited_actions_need_capture_defaults]
+text = "Inherited actions need capture defaults and no separate output values."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.log_retention_is_1_to]
+text = "Log retention is 1 to 365 days."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.make_an_album]
+text = "Make an album"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.make_an_album_from_images]
+text = "Make an album from images…"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.monitor]
+text = "Monitor"
+context = "User text from src/core/Settings.cpp."
+
+[core.settings.notifications_launch_at_login_must]
+text = "Notifications and launch at login must be booleans."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.other_uploads_go_to_must]
+text = "Other uploads go to must name another saved destination."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.other_uploads_go_to_must_2]
+text = "Other uploads go to must name a destination that doesn't send its own uploads elsewhere."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.pattern_index_problem]
+text = "Pattern %{index}: %{problem}"
+params = {index = "int", problem = "string"}
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.profile_fields_identifiers_are_invalid]
+text = "Profile fields or identifiers are invalid."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.profile_identifiers_must_be_unique]
+text = "Profile identifiers must be unique."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.profiles_must_be_an_array]
+text = "Profiles must be an array of at most 32 destinations."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.provider_validation_is_unavailable]
+text = "Provider validation is unavailable."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.put_gd_development_destination]
+text = "put.gd development destination"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.random_name_character_choices_are]
+text = "Random name character choices are true or false."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.random_names_are_4_to]
+text = "Random names are 4 to 64 characters long."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.recent_editor_colors_are_up]
+text = "Recent editor colors are up to 6 lowercase #rrggbb values."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.record_screen]
+text = "Record screen"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.repeat_last_region]
+text = "Repeat last region"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.repeat_last_region_only_takes]
+text = "Repeat last region only takes a hotkey. It uses the Capture region output."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.resource_limit_fields_are_incomplete]
+text = "Resource limit fields are incomplete."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.resource_limits_must_be_positive]
+text = "Resource limits must be positive bounded integers."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.retention_limits_are_invalid_to]
+text = "Retention limits are invalid. To turn off automatic expiry, change Keep history for to Forever (null in the configuration file)."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.screen_capture]
+text = "Screen capture"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.scrolling_region]
+text = "Scrolling region"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.text_recognition_languages_are_one]
+text = "Text recognition languages are one to three different Tesseract language identifiers, such as eng or chi_sim."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.that_key]
+text = "that key"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.that_key_cant_be_a]
+text = "That key can't be a hotkey."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.the_encrypted_links_passphrase_needs]
+text = "The Encrypted links passphrase needs its own keychain reference, not the destination's."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.the_encrypted_links_passphrase_needs_2]
+text = "The Encrypted links passphrase needs its own keychain reference, not another destination's."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.the_file_manager_menu_setting]
+text = "The file manager menu setting must be true or false."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.the_order_must_be_a]
+text = "The order must be a list of destination IDs."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.the_order_must_list_every]
+text = "The order must list every destination ID exactly once."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.the_pending_image_budget_must]
+text = "The pending image budget must be a positive bounded integer."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.the_recording_microphone_must_be]
+text = "The recording microphone must be an input device name of at most 256 characters. Leave it empty for System default."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.the_recording_microphone_toggle_is]
+text = "The recording microphone toggle is true or false."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.unhinged_mode_is]
+text = "Unhinged mode is true or false."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.unlocking_saved_credentials_at_startup]
+text = "Unlocking saved credentials at startup must be true or false."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.unsupported_configuration_version]
+text = "Unsupported configuration version."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.updates_hold_an_optional_check]
+text = "Updates hold an optional check (true or false) and channel (build, stable or nightly)."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.upload]
+text = "Upload"
+context = "User text from src/core/Settings.cpp."
+
+[core.settings.upload_clipboard]
+text = "Upload clipboard"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.upload_encrypted_files]
+text = "Upload encrypted files…"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.upload_files]
+text = "Upload files…"
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.upload_naming_collision_policy_is]
+text = "Upload naming or collision policy is invalid."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.upload_naming_contains_an_unsupported]
+text = "Upload naming contains an unsupported field."
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings.window]
+text = "Window"
+context = "User text from src/core/Settings.cpp."
+
+[core.settings.word_index_problem]
+text = "Word %{index}: %{problem}"
+params = {index = "int", problem = "string"}
+context = "Message text from src/core/Settings.cpp."
+
+[core.settings_service.another_process_is_saving_settings]
+text = "Another process is saving settings. Try again."
+context = "Message text from src/core/SettingsService.cpp."
+
+[core.settings_service.cannot_read_the_configuration_file]
+text = "Cannot read the configuration file."
+context = "Message text from src/core/SettingsService.cpp."
+
+[core.settings_service.choose_restore_a_configuration_in]
+text = "Choose or restore a configuration in setup."
+context = "Message text from src/core/SettingsService.cpp."
+
+[core.settings_service.configuration_must_be_a_valid]
+text = "Configuration must be a valid JSON object."
+context = "Message text from src/core/SettingsService.cpp."
+
+[core.settings_service.couldnt_create_put_gds_configuration]
+text = "Couldn't create put.gd's configuration folder."
+context = "Message text from src/core/SettingsService.cpp."
+
+[core.settings_service.couldnt_lock_the_configuration_file]
+text = "Couldn't lock the configuration file for saving. Check folder permissions."
+context = "Message text from src/core/SettingsService.cpp."
+
+[core.settings_service.couldnt_save_settings_your_earlier]
+text = "Couldn't save settings. Your earlier settings were kept."
+context = "Message text from src/core/SettingsService.cpp."
+
+[core.settings_service.settings_changed_elsewhere_reload_them]
+text = "Settings changed elsewhere. Reload them before saving."
+context = "Message text from src/core/SettingsService.cpp."
+
+[core.source_adapter.delayed_capture_is_available_on]
+text = "Delayed capture is not available on this desktop"
+context = "Message text from src/core/SourceAdapter.h."
+
+[core.source_adapter.the_compositor_refuses_screen_capture]
+text = "The compositor refuses screen capture to put.gd"
+context = "Message text from src/core/SourceAdapter.h."
+
+[core.source_adapter.the_monitor_layout_changed_since]
+text = "The monitor layout changed since the last region capture. Capture a region again."
+context = "Message text from src/core/SourceAdapter.h."
+
+[core.source_adapter.the_screen_was_locked_when]
+text = "The screen was locked when the capture delay ended, so nothing was captured."
+context = "Message text from src/core/SourceAdapter.h."
+
+[core.source_adapter.there_is_no_region_to]
+text = "There is no region to repeat yet. Capture a region first."
+context = "Message text from src/core/SourceAdapter.h."
+
+[core.storage_provider.destination_provider_isnt_available_in]
+text = "This destination provider isn't available in this build of put.gd."
+context = "Message text from src/core/StorageProvider.cpp."
+
+[core.storage_provider.destination_type_cant_show_put]
+text = "This destination type can't show put.gd albums."
+context = "Message text from src/core/StorageProvider.h."
+
+[core.storage_provider.destination_type_doesnt_support_encrypted]
+text = "This destination type doesn't support encrypted links."
+context = "Message text from src/core/StorageProvider.h."
+
+[core.storage_provider.no_saved_link_credentials_are]
+text = "No saved link credentials are available"
+context = "Message text from src/core/StorageProvider.h."
+
+[core.storage_provider.provider_cannot_create_revoke_share]
+text = "This provider cannot create or revoke share links"
+context = "Message text from src/core/StorageProvider.h."
+
+[core.storage_provider.provider_cannot_refresh_an_expiring]
+text = "This provider cannot refresh an expiring link"
+context = "Message text from src/core/StorageProvider.h."
+
+[core.storage_receipt.the_destination_returned_an_incomplete]
+text = "The destination returned an incomplete upload receipt."
+context = "Message text from src/core/StorageReceipt.cpp."
+
+[core.text_job.an_older_paddleocr_model_pack]
+text = "An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract."
+context = "Message text from src/core/TextJob.cpp."
+
+[core.text_job.paddleocr_model_is_downloaded_download]
+text = "PaddleOCR model is not downloaded. Download it in Settings → Text & redaction, or switch to Tesseract."
+context = "Message text from src/core/TextJob.cpp."
+
+[core.text_job.paddleocrs_model_pack_does_support]
+text = "PaddleOCR's model pack does not support this language. Switch to Tesseract for other languages."
+context = "Message text from src/core/TextJob.cpp."
+
+[core.text_job.the_paddleocr_model_files_are]
+text = "The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract."
+context = "Message text from src/core/TextJob.cpp."
+
+[core.text_job.the_paddleocr_model_folder_failed]
+text = "The PaddleOCR model folder failed safety checks. Check %{effective_model_dir}, or switch to Tesseract."
+params = {effective_model_dir = "string"}
+context = "Message text from src/core/TextJob.cpp."
+
+[core.text_job_protocol.a_pattern_has_a_line]
+text = "A pattern has a line break"
+context = "Message text from src/core/TextJobProtocol.cpp."
+
+[core.text_job_protocol.a_pattern_is_empty]
+text = "A pattern is empty"
+context = "Message text from src/core/TextJobProtocol.cpp."
+
+[core.text_job_protocol.a_pattern_is_longer_than]
+text = "A pattern is longer than %{max_redact_pattern_length} characters"
+params = {max_redact_pattern_length = "int"}
+context = "Message text from src/core/TextJobProtocol.cpp."
+
+[core.text_job_protocol.an_entry_has_a_line]
+text = "An entry has a line break"
+context = "Message text from src/core/TextJobProtocol.cpp."
+
+[core.text_job_protocol.an_entry_is_empty]
+text = "An entry is empty"
+context = "Message text from src/core/TextJobProtocol.cpp."
+
+[core.text_job_protocol.an_entry_is_longer_than]
+text = "An entry is longer than %{max_redact_term_length} characters"
+params = {max_redact_term_length = "int"}
+context = "Message text from src/core/TextJobProtocol.cpp."
+
+[core.text_job_protocol.an_entry_needs_a_letter]
+text = "An entry needs a letter or digit"
+context = "Message text from src/core/TextJobProtocol.cpp."
+
+[core.text_job_protocol.pattern_does_compile_error_string]
+text = "This pattern does not compile: %{error_string} at offset %{pattern_error_offset}"
+params = {error_string = "string", pattern_error_offset = "int"}
+context = "Message text from src/core/TextJobProtocol.cpp."
+
+[core.text_job_protocol.pattern_matches_empty_text]
+text = "This pattern matches empty text"
+context = "Message text from src/core/TextJobProtocol.cpp."
+
+[core.text_job_protocol.text_recognition_cancelled]
+text = "Text recognition cancelled"
+context = "Message text from src/core/TextJobProtocol.cpp."
+
+[core.text_job_protocol.text_recognition_could_read_the]
+text = "Text recognition could not read the image or write its result"
+context = "Message text from src/core/TextJobProtocol.cpp."
+
+[core.text_job_protocol.text_recognition_data_language_is]
+text = "Text recognition data for this language is not installed"
+context = "Message text from src/core/TextJobProtocol.cpp."
+
+[core.text_job_protocol.text_recognition_failed]
+text = "Text recognition failed"
+context = "Message text from src/core/TextJobProtocol.cpp."
+
+[core.text_job_protocol.text_recognition_isnt_available_because]
+text = "Text recognition isn't available because this system can't confine the recognition helper."
+context = "Message text from src/core/TextJobProtocol.cpp."
+
+[core.text_job_protocol.text_recognition_needs_the_putgd]
+text = "Text recognition needs the putgd-ocr helper. Reinstall put.gd"
+context = "Message text from src/core/TextJobProtocol.cpp."
+
+[core.text_job_protocol.text_recognition_needs_the_tesseract]
+text = "Text recognition needs the Tesseract English data. Install tesseract-ocr-eng (Debian, Ubuntu, Mint), tesseract-langpack-eng (Fedora) or tesseract-data-eng (Arch)"
+context = "Message text from src/core/TextJobProtocol.cpp."
+
+[core.text_job_protocol.text_recognition_timed_out]
+text = "Text recognition timed out"
+context = "Message text from src/core/TextJobProtocol.cpp."
+
+[core.text_job_protocol.the_image_is_too_large]
+text = "The image is too large for text recognition"
+context = "Message text from src/core/TextJobProtocol.cpp."
+
+[core.text_job_protocol.the_text_recognition_helper_does]
+text = "The text recognition helper does not match this build of put.gd"
+context = "Message text from src/core/TextJobProtocol.cpp."
+
+[core.update.invalid_release_file]
+text = "Invalid release file"
+context = "Message text from src/core/Update.cpp."
+
+[core.update.the_update_channel_is_stable]
+text = "The update channel is stable or nightly"
+context = "Message text from src/core/Update.cpp."
+
+[core.update.the_update_feed_is_a]
+text = "The update feed is not a JSON object"
+context = "Message text from src/core/Update.cpp."
+
+[core.update.the_update_feed_is_another]
+text = "The update feed is for another channel"
+context = "Message text from src/core/Update.cpp."
+
+[core.update.the_update_feed_names_an]
+text = "The update feed names an invalid version for its channel"
+context = "Message text from src/core/Update.cpp."
+
+[core.update.the_update_feed_uses_an]
+text = "The update feed uses an unknown schema"
+context = "Message text from src/core/Update.cpp."
+
+[core.update.the_update_feeds_release_is]
+text = "The update feed's release is neither an object nor null"
+context = "Message text from src/core/Update.cpp."
+
+[core.update.the_update_feeds_tag_does]
+text = "The update feed's tag does not match its version"
+context = "Message text from src/core/Update.cpp."
+
+[core.upload_naming.a_filename_cant_be_empty]
+text = "A filename can't be empty or contain path separators or control characters."
+context = "Message text from src/core/UploadNaming.cpp."
+
+[core.upload_naming.a_filename_contains_an_unknown]
+text = "A filename template contains an unknown or unclosed token"
+context = "Message text from src/core/UploadNaming.cpp."
+
+[core.upload_naming.a_filename_contains_an_unmatched]
+text = "A filename template contains an unmatched closing brace"
+context = "Message text from src/core/UploadNaming.cpp."
+
+[core.command_text.local_only]
+text = "Local only"
+context = "Output words for captures that are only saved locally, in the tray's Capture output submenu, the status band and its popup."
+
+[core.command_text.private_upload_unavailable]
+text = "Private upload unavailable"
+context = "Output mode words when an action asks for a private upload its destination can't make. Shown before \" · <destination>\"."
+
+[core.command_text.output]
+text = "%{mode} · %{destination}"
+params = {mode = "string", destination = "string"}
+context = "One action's output: mode is the mode words (\"Shared link\", \"Private upload\"), destination the destination's name."
+
+[core.command_text.output_with_local_copy]
+text = "%{mode} · %{destination} + local copy"
+params = {mode = "string", destination = "string"}
+context = "One action's output when put.gd also keeps a local copy: mode is the mode words, destination the destination's name."
+
+[core.command_text.outcome]
+text = "%{timing} · %{output}"
+params = {timing = "string", output = "string"}
+context = "What one action does: timing (\"Uploads right away\") then its output words (core.command_text.output)."
+
+[core.command_text.outcome_no_local_copy]
+text = "%{timing} · %{output} · No local copy"
+params = {timing = "string", output = "string"}
+context = "What one action does when it uploads and keeps no local copy: timing, then its output words."
+
+[core.command_text.row]
+text = "%{actions}: %{outcome}"
+params = {actions = "string", outcome = "string"}
+context = "A row of the output popup: actions is one action name, or several joined with \" · \"; outcome is what they do."
+
+[core.command_text.default_row]
+text = "Default: %{output}"
+params = {output = "string"}
+context = "First row of the output popup when some actions differ from the default: the default's output words."
+
+[core.command_text.default_no_local_copy]
+text = "Default: %{output} · No local copy"
+params = {output = "string"}
+context = "First row of the output popup when some actions differ and the default uploads without a local copy."
+
+[core.command_text.all_actions]
+text = "All actions: %{output}"
+params = {output = "string"}
+context = "Only first row of the output popup when every action uses the default: its output words."
+
+[core.command_text.all_actions_no_local_copy]
+text = "All actions: %{output} · No local copy"
+params = {output = "string"}
+context = "Only first row of the output popup when every action uploads to the default without a local copy."
+
+[core.command_text.capture_output]
+text = "Capture output: %{output}"
+params = {output = "string"}
+context = "The main window's status band control: the default output words."
+
+[core.command_text.tray_output]
+text = "Output: %{mode}"
+params = {mode = "string"}
+context = "The tray's Capture output row, kept short for narrow tray menus: mode is the mode words (\"Shared link\", \"Local only\")."
+
+[core.command_text.tray_mixed]
+text = "Output: mixed"
+context = "The tray's Capture output row when actions go to different outputs."
+
+[core.command_text.tray_none]
+text = "Output: none"
+context = "The tray's Capture output row when captures are neither saved nor uploaded."
+
+[core.command_text.tray_no_destination]
+text = "Output: no destination"
+context = "The tray's Capture output row when captures upload but no destination is chosen."
+
+[core.command_text.tray_unavailable]
+text = "Output: unavailable"
+context = "The tray's Capture output row when the default asks for a private upload its destination can't make."
+
+[core.byte_size.kb]
+text = "%{amount} KB"
+params = {amount = "string"}
+context = "A size in kilobytes (1024 bytes), as put.gd shows every size: amount is the number, already formatted."
+
+[core.byte_size.mb]
+text = "%{amount} MB"
+params = {amount = "string"}
+context = "A size in megabytes (1024 KB): amount is the number, already formatted."
+
+[core.byte_size.gb]
+text = "%{amount} GB"
+params = {amount = "string"}
+context = "A size in gigabytes (1024 MB): amount is the number, already formatted."
+
+[core.byte_size.tb]
+text = "%{amount} TB"
+params = {amount = "string"}
+context = "A size in terabytes (1024 GB): amount is the number, already formatted."
+
+[core.byte_size.pb]
+text = "%{amount} PB"
+params = {amount = "string"}
+context = "A size in petabytes (1024 TB): amount is the number, already formatted."
+
+[core.byte_size.eb]
+text = "%{amount} EB"
+params = {amount = "string"}
+context = "A size in exabytes (1024 PB): amount is the number, already formatted."
+
+[core.byte_size.zero_kb]
+text = "0 KB"
+context = "An empty file's size."
+
+[core.byte_size.zero_mb]
+text = "0 MB"
+context = "No space at all, in a space requirement."
+
+[core.byte_size.under_tenth_kb]
+text = "<0.1 KB"
+context = "A size above zero but under a tenth of a kilobyte."
+
+[core.byte_size.under_hundredth_mb]
+text = "<0.01 MB"
+context = "A size above zero but under a hundredth of a megabyte."
+
+[core.sensitive_text.card]
+one = "a card number"
+other = "%{count} card numbers"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text found in a capture, in a list joined with \"and\" (\"Found an email address and 2 phone numbers\"). one has no number: it reads as a single item."
+
+[core.sensitive_text.card_counted]
+one = "%{count} card number"
+other = "%{count} card numbers"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text covered in a capture, always with its number, in a list joined with \"and\" (\"Covered 1 email address and 2 phone numbers.\")."
+
+[core.sensitive_text.key]
+one = "a key or token"
+other = "%{count} keys or tokens"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text found in a capture, in a list joined with \"and\" (\"Found an email address and 2 phone numbers\"). one has no number: it reads as a single item."
+
+[core.sensitive_text.key_counted]
+one = "%{count} key or token"
+other = "%{count} keys or tokens"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text covered in a capture, always with its number, in a list joined with \"and\" (\"Covered 1 email address and 2 phone numbers.\")."
+
+[core.sensitive_text.email]
+one = "an email address"
+other = "%{count} email addresses"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text found in a capture, in a list joined with \"and\" (\"Found an email address and 2 phone numbers\"). one has no number: it reads as a single item."
+
+[core.sensitive_text.email_counted]
+one = "%{count} email address"
+other = "%{count} email addresses"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text covered in a capture, always with its number, in a list joined with \"and\" (\"Covered 1 email address and 2 phone numbers.\")."
+
+[core.sensitive_text.phone]
+one = "a phone number"
+other = "%{count} phone numbers"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text found in a capture, in a list joined with \"and\" (\"Found an email address and 2 phone numbers\"). one has no number: it reads as a single item."
+
+[core.sensitive_text.phone_counted]
+one = "%{count} phone number"
+other = "%{count} phone numbers"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text covered in a capture, always with its number, in a list joined with \"and\" (\"Covered 1 email address and 2 phone numbers.\")."
+
+[core.sensitive_text.ip]
+one = "an IP address"
+other = "%{count} IP addresses"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text found in a capture, in a list joined with \"and\" (\"Found an email address and 2 phone numbers\"). one has no number: it reads as a single item."
+
+[core.sensitive_text.ip_counted]
+one = "%{count} IP address"
+other = "%{count} IP addresses"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text covered in a capture, always with its number, in a list joined with \"and\" (\"Covered 1 email address and 2 phone numbers.\")."
+
+[core.sensitive_text.list]
+one = "an entry from your redaction list"
+other = "%{count} entries from your redaction list"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text found in a capture, in a list joined with \"and\" (\"Found an email address and 2 phone numbers\"). one has no number: it reads as a single item."
+
+[core.sensitive_text.list_counted]
+one = "%{count} entry from your redaction list"
+other = "%{count} entries from your redaction list"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text covered in a capture, always with its number, in a list joined with \"and\" (\"Covered 1 email address and 2 phone numbers.\")."
+
+[core.sensitive_text.qr_otp]
+one = "a 2FA QR code"
+other = "%{count} 2FA QR codes"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text found in a capture, in a list joined with \"and\" (\"Found an email address and 2 phone numbers\"). one has no number: it reads as a single item."
+
+[core.sensitive_text.qr_otp_counted]
+one = "%{count} 2FA QR code"
+other = "%{count} 2FA QR codes"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text covered in a capture, always with its number, in a list joined with \"and\" (\"Covered 1 email address and 2 phone numbers.\")."
+
+[core.sensitive_text.qr_wifi]
+one = "a Wi-Fi QR code"
+other = "%{count} Wi-Fi QR codes"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text found in a capture, in a list joined with \"and\" (\"Found an email address and 2 phone numbers\"). one has no number: it reads as a single item."
+
+[core.sensitive_text.qr_wifi_counted]
+one = "%{count} Wi-Fi QR code"
+other = "%{count} Wi-Fi QR codes"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text covered in a capture, always with its number, in a list joined with \"and\" (\"Covered 1 email address and 2 phone numbers.\")."
+
+[core.sensitive_text.qr_key]
+one = "a QR code with a key"
+other = "%{count} QR codes with keys"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text found in a capture, in a list joined with \"and\" (\"Found an email address and 2 phone numbers\"). one has no number: it reads as a single item."
+
+[core.sensitive_text.qr_key_counted]
+one = "%{count} QR code with a key"
+other = "%{count} QR codes with keys"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text covered in a capture, always with its number, in a list joined with \"and\" (\"Covered 1 email address and 2 phone numbers.\")."
+
+[core.sensitive_text.name]
+text = "your username or name"
+context = "Sensitive text found in a capture: the user's own username or real name, in a list joined with \"and\"."
+
+[core.destination_rules.sentences]
+text = "%{first} %{second}"
+params = {first = "string", second = "string"}
+context = "Two whole sentences of one refusal, side by side: first says the file's size, second the destination's limit."
+
+[core.destination_rules.file_is]
+text = "This file is %{size}."
+params = {size = "string"}
+context = "A file's size, before the sentence that gives a destination's limit (core.destination_rules.accepts)."
+
+[core.destination_rules.file_may_be]
+text = "This file may be about %{size}."
+params = {size = "string"}
+context = "A file's estimated size, before the sentence that gives a destination's limit."
+
+[core.destination_rules.subject_is]
+text = "%{subject} is %{size}."
+params = {subject = "string", size = "string"}
+context = "A file's size, before the sentence that gives a destination's limit. subject is a whole phrase from another entry that names the file: \"This clip\", \"This image\"."
+
+[core.destination_rules.subject_may_be]
+text = "%{subject} may be about %{size}."
+params = {subject = "string", size = "string"}
+context = "A file's estimated size, before the sentence that gives a destination's limit. subject names the file: \"This clip\"."
+
+[core.destination_rules.accepts]
+text = "%{destination} accepts files up to %{limit}."
+params = {destination = "string", limit = "string"}
+context = "A destination's size limit for every file: destination is the destination's name (\"Catbox\")."
+
+[core.destination_rules.accepts_type]
+text = "%{destination} accepts .%{extension} files up to %{limit}."
+params = {destination = "string", extension = "code", limit = "string"}
+context = "A destination's size limit for one file type: destination is its name, extension the type without the dot (\"mp4\")."
+
+[core.destination_rules.unnamed_accepts]
+text = "This destination accepts files up to %{limit}."
+params = {limit = "string"}
+context = "The size limit of a destination with no name to show, for every file."
+
+[core.destination_rules.unnamed_accepts_type]
+text = "This destination accepts .%{extension} files up to %{limit}."
+params = {extension = "code", limit = "string"}
+context = "The size limit of a destination with no name to show, for one file type (extension without the dot)."
+
+[core.destination_rules.refuses_type]
+text = "%{destination} doesn't accept .%{extension} files."
+params = {destination = "string", extension = "code"}
+context = "A destination that refuses a file type: destination is its name, extension the type without the dot."
+
+[core.destination_rules.refuses_bare]
+text = "%{destination} doesn't accept files without an extension."
+params = {destination = "string"}
+context = "A destination that refuses files whose names have no extension: destination is its name."
+
+[core.destination_rules.unnamed_refuses_type]
+text = "This destination doesn't accept .%{extension} files."
+params = {extension = "code"}
+context = "A destination with no name to show that refuses a file type (extension without the dot)."
+
+[core.destination_rules.unnamed_refuses_bare]
+text = "This destination doesn't accept files without an extension."
+context = "A destination with no name to show that refuses files whose names have no extension."
+
+[core.destination_rules.refuses_bin]
+text = "%{destination} doesn't accept .bin files, and encrypted, a file over 64 MB uploads its data as a .bin file beside its page."
+params = {destination = "string"}
+context = "Why a large file can't be encrypted for this destination: destination is its name."
+
+[core.destination_rules.unnamed_refuses_bin]
+text = "This destination doesn't accept .bin files, and encrypted, a file over 64 MB uploads its data as a .bin file beside its page."
+context = "Why a large file can't be encrypted for a destination with no name to show."
+
+[core.destination_rules.refuses_html]
+text = "%{destination} doesn't accept .html files, and encrypted, this file uploads as a .html page."
+params = {destination = "string"}
+context = "Why a file can't be encrypted for this destination: destination is its name."
+
+[core.destination_rules.unnamed_refuses_html]
+text = "This destination doesn't accept .html files, and encrypted, this file uploads as a .html page."
+context = "Why a file can't be encrypted for a destination with no name to show."
+
+[core.destination_rules.data_up_to]
+text = "Encrypted, this file's data uploads beside its page as a file of up to %{size}."
+params = {size = "string"}
+context = "Before a destination's size limit: the largest data file encrypting this file could make."
+
+[core.destination_rules.data_sized]
+text = "Encrypted, this file's data uploads beside its page as a %{size} file."
+params = {size = "string"}
+context = "Before a destination's size limit: the data file encrypting this file makes, with its size."
+
+[core.destination_rules.split_page_sized]
+text = "Encrypted, this file uploads as a %{size} page, with its data in a file beside it."
+params = {size = "string"}
+context = "Before a destination's size limit: the page of a large encrypted file, whose data goes in a file beside it."
+
+[core.destination_rules.page_up_to]
+text = "Encrypted, this file uploads as a page of up to %{size}."
+params = {size = "string"}
+context = "Before a destination's size limit: the largest page encrypting this file could make."
+
+[core.destination_rules.page_sized]
+text = "Encrypted, this file uploads as a %{size} page."
+params = {size = "string"}
+context = "Before a destination's size limit: the page encrypting this file makes, with its size."
+
+[core.artifact_store.folder_totals_destination_limit]
+text = "%{name} (folder) totals %{size}. This destination accepts files up to %{limit}."
+params = {name = "string", size = "string", limit = "string"}
+context = "A folder too large to upload zipped: name is the folder's name, size the size of its files."
+
+[core.artifact_store.folder_totals_file_limit]
+text = "%{name} (folder) totals %{size}. The Largest file limit is %{limit}."
+params = {name = "string", size = "string", limit = "string"}
+context = "A folder over the Largest file limit in Settings: name is the folder's name, size the size of its files."
+
+[core.artifact_store.folder_totals_batch_limit]
+text = "%{name} (folder) totals %{size}. This batch would pass the Largest batch limit of %{limit}."
+params = {name = "string", size = "string", limit = "string"}
+context = "A folder that would take the batch over the Largest batch limit in Settings: name is the folder's name."
+
+[core.artifact_store.folder_zips_destination_limit]
+text = "%{name} (folder) can zip to up to %{size}. This destination accepts files up to %{limit}."
+params = {name = "string", size = "string", limit = "string"}
+context = "A folder whose zip archive could be too large for the destination: size is the archive's largest possible size."
+
+[core.artifact_store.folder_zips_file_limit]
+text = "%{name} (folder) can zip to up to %{size}. The Largest file limit is %{limit}."
+params = {name = "string", size = "string", limit = "string"}
+context = "A folder whose zip archive could pass the Largest file limit in Settings: size is the archive's largest possible size."
+
+[core.artifact_store.file_over_file_limit]
+text = "This file is %{size}. The Largest file limit is %{limit}. Raise it in Settings → Advanced → Resource limits."
+params = {size = "string", limit = "string"}
+context = "A file over the Largest file limit in Settings, with where to raise it."
+
+[core.text_job_protocol.no_text_found]
+text = "No text found"
+context = "Copy text notification when the region held no readable text or codes."
+
+[core.text_job_protocol.not_copied_clipboard_changed]
+text = "Text not copied because your clipboard changed"
+context = "Copy text notification when something else was copied while text was being read."
+
+[core.text_job_protocol.copy_failed]
+text = "Couldn't copy the text"
+context = "Copy text notification when the clipboard didn't take the text."
+
+[core.text_job_protocol.copied_characters]
+one = "Copied %{count} character"
+other = "Copied %{count} characters"
+count = "count"
+params = {count = "int"}
+context = "Copy text notification: how many characters of text were copied."
+
+[core.text_job_protocol.copied_codes]
+one = "Copied %{count} code"
+other = "Copied %{count} codes"
+count = "count"
+params = {count = "int"}
+context = "Copy text notification: how many QR codes or barcodes were read and copied."
+
+[core.text_job_protocol.copied_both]
+text = "Copied %{characters} and %{codes}"
+params = {characters = "string", codes = "string"}
+context = "Copy text notification when both text and codes were copied: characters is core.text_job_protocol.characters, codes core.text_job_protocol.codes."
+
+[core.text_job_protocol.characters]
+one = "%{count} character"
+other = "%{count} characters"
+count = "count"
+params = {count = "int"}
+context = "A number of characters of copied text, inside core.text_job_protocol.copied_both."
+
+[core.text_job_protocol.codes]
+one = "%{count} code"
+other = "%{count} codes"
+count = "count"
+params = {count = "int"}
+context = "A number of QR codes or barcodes read, inside core.text_job_protocol.copied_both."
+
+[core.text_job_protocol.with_missing_language]
+text = "%{message} (%{language} data is missing)"
+params = {message = "string", language = "string"}
+context = "A Copy text notification when one language's recognition data isn't installed: message is the notification, language the language's name."
+
+[core.text_job_protocol.with_missing_languages]
+text = "%{message} (%{languages} data are missing)"
+params = {message = "string", languages = "string"}
+context = "A Copy text notification when several languages' recognition data isn't installed: languages is their names joined with \"and\"."
+
+[core.text_job_protocol.with_truncation]
+text = "%{message}\nThe text was cut at a size or time limit."
+params = {message = "string"}
+context = "A Copy text notification when recognition stopped early: message is the notification, then a second line."
+
+[core.text_job_protocol.still_running]
+text = "Text recognition is still running"
+context = "Error when Copy text starts while an earlier recognition is still running."
+
+[core.settings.action_only_takes_hotkey]
+text = "%{action} only takes a hotkey."
+params = {action = "string"}
+context = "Configuration error for an action that has nothing to set but its hotkey: action is the action's full name (\"Upload files…\")."
+
+[core.settings.byte_limits_invalid]
+text = "File, batch and queued-file limits must be a positive size up to 1 TB, \"auto\" or null for no limit."
+context = "Configuration error for a size limit under Settings → Advanced → Resource limits. auto and null are configuration values, not words to translate."
+
+[core.settings.log_storage_invalid]
+text = "Log storage is 1 MB to 1 GB."
+context = "Configuration error for the log storage limit."
+
+[core.settings.quick_redact_words_invalid]
+text = "Quick redact words are an array of at most 200 entries, each one word or phrase of 1 to 100 characters on one line."
+context = "Configuration error for the Quick redact word list."
+
+[core.settings.quick_redact_patterns_invalid]
+text = "Quick redact patterns are an array of at most 50 regular expressions of up to 500 characters each."
+context = "Configuration error for the Quick redact pattern list."
+
+[core.settings.sensitive_text_check_invalid]
+text = "The sensitive text check must be an object with enabled (true or false) and kinds, with each of email, phone, ip, card, key, name and list set to off, warn or redact. An older categories list (one to seven of those names) may stay beside it."
+context = "Configuration error for the sensitive text check. The lower-case words are configuration keys and values, not words to translate."
+
+[core.settings_service.configuration_too_large]
+text = "Configuration exceeds the 1 MB limit."
+context = "Error when the configuration file is larger than put.gd reads."
+
+[core.ort_loader.candidate_error]
+text = "%{library}: %{error}"
+params = {library = "path", error = "string"}
+context = "Why one ONNX Runtime library couldn't be loaded, for diagnostics: library is its path, error the system loader's own message."
+
+[core.ort_loader.candidate_dlopen_failed]
+text = "%{library}: dlopen failed"
+params = {library = "path"}
+context = "Diagnostics when the system loader gave no reason an ONNX Runtime library couldn't be loaded. dlopen is the system call's name."
+
+[core.update.base_url_invalid]
+text = "%{variable} must be an https URL, or http on a loopback address"
+params = {variable = "code"}
+context = "Error when an environment variable that overrides the update server holds a bad address: variable is its name."
+
+[core.text_job.paddleocr_could_not_start]
+text = "PaddleOCR could not start. Check that ONNX Runtime is installed (%{hint}), or switch to Tesseract."
+params = {hint = "string"}
+context = "Error when PaddleOCR text recognition can't load ONNX Runtime: hint is core.paddle_model's list of packages to install."

@@ -15,6 +15,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <zlib.h>
+#include "putgd/strings/core.h"
 namespace putgd {
 namespace {
 // Local header + ZIP64 extra (sizes), central record + ZIP64 extra (sizes, offset),
@@ -25,8 +26,8 @@ void put32(QByteArray& out,quint32 value) {put16(out,value&0xffff);put16(out,val
 void put64(QByteArray& out,quint64 value) {put32(out,quint32(value));put32(out,quint32(value>>32));}
 bool deflateStart(z_stream& z) {z={};return deflateInit2(&z,Z_DEFAULT_COMPRESSION,Z_DEFLATED,-MAX_WBITS,8,Z_DEFAULT_STRATEGY)==Z_OK;}
 QString shown(const QByteArray& name) {return QString::fromUtf8(name.endsWith('/')?name.chopped(1):name);}
-Error unreadable(const QString& name,int code) {return {"source_unavailable",QStringLiteral("Cannot read %1: %2").arg(name,QString::fromLocal8Bit(std::strerror(code))),{}};}
-Error changed(const QString& name) {return {"source_changed",QStringLiteral("%1 changed while put.gd was zipping it. Try again.").arg(name),{}};}
+Error unreadable(const QString& name,int code) {return {"source_unavailable",putgd::strings::core::folder_zip::cannot_read_name_code(name, QString::fromLocal8Bit(std::strerror(code))),{}};}
+Error changed(const QString& name) {return {"source_changed",putgd::strings::core::folder_zip::name_changed_put_gd_was(name),{}};}
 // DOS date (high half) and time (low half) in local time, clamped to 1980-2107.
 quint32 dosTime(time_t seconds) {
  tm local{};if(!localtime_r(&seconds,&local)||local.tm_year<80)return (1u<<5|1u)<<16;
@@ -39,16 +40,16 @@ struct Descriptor {int fd=-1;~Descriptor(){if(fd>=0)::close(fd);}};
 // Visits the folder, then everything under it, parents first and in directory order.
 // One open directory per level: memory and descriptors follow depth, not entry count.
 // A zip separates folders with '/' only; extractors elsewhere read '\\' as one too.
-Error backslash(const QString& name) {return {"source_unsupported",QStringLiteral("%1 has a backslash in its name, which a zip archive can't hold portably").arg(name.left(255)),{}};}
+Error backslash(const QString& name) {return {"source_unsupported",putgd::strings::core::folder_zip::left_has_a_backslash_in(name.left(255)),{}};}
 Error walk(const QString& folder,const std::function<Error(const Entry&)>& visit) {
  const QFileInfo info(folder);const auto leaf=QFile::encodeName(info.fileName());const auto display=info.fileName();
- if(leaf.isEmpty())return {"source_unsupported",QStringLiteral("Cannot zip %1").arg(folder),{}};
+ if(leaf.isEmpty())return {"source_unsupported",putgd::strings::core::folder_zip::cannot_zip_folder(folder),{}};
  if(leaf.contains('\\'))return backslash(display);
  Descriptor parent;parent.fd=::open(QFile::encodeName(info.absolutePath()).constData(),O_PATH|O_DIRECTORY|O_CLOEXEC);
  Entry top;top.parent=parent.fd;top.leaf=leaf.constData();top.directory=true;
  if(parent.fd<0||fstatat(parent.fd,leaf.constData(),&top.info,AT_SYMLINK_NOFOLLOW)!=0)return unreadable(display,errno);
- if(!S_ISDIR(top.info.st_mode))return {"source_unavailable",QStringLiteral("%1 is not a folder").arg(display),{}};
- QByteArray raw=leaf+'/';if(!raw.isValidUtf8())return {"source_unsupported",QStringLiteral("%1 has a name that is not valid UTF-8").arg(display),{}};top.name=raw;
+ if(!S_ISDIR(top.info.st_mode))return {"source_unavailable",putgd::strings::core::folder_zip::display_is_a_folder(display),{}};
+ QByteArray raw=leaf+'/';if(!raw.isValidUtf8())return {"source_unsupported",putgd::strings::core::folder_zip::display_has_a_name_that(display),{}};top.name=raw;
  if(auto e=visit(top))return e;
  std::vector<std::pair<std::unique_ptr<DIR,DirectoryClose>,int>> stack;
  const int first=openat(parent.fd,leaf.constData(),O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);DIR* opened=first<0?nullptr:fdopendir(first);
@@ -65,10 +66,10 @@ Error walk(const QString& folder,const std::function<Error(const Entry&)>& visit
   entry.directory=S_ISDIR(entry.info.st_mode);if(!entry.directory&&!S_ISREG(entry.info.st_mode))continue;
   const auto path=raw+item->d_name+(entry.directory?"/":"");
   // Invalid UTF-8 would become U+FFFD, and two distinct names could collide in the archive.
-  if(!path.isValidUtf8())return {"source_unsupported",QStringLiteral("%1 has a name that is not valid UTF-8").arg(shown(path).left(255)),{}};
+  if(!path.isValidUtf8())return {"source_unsupported",putgd::strings::core::folder_zip::left_has_a_name_that(shown(path).left(255)),{}};
   entry.name=path;
   if(std::strchr(item->d_name,'\\'))return backslash(shown(entry.name));
-  if(entry.name.size()>0xffff)return {"source_unsupported",QStringLiteral("%1 has a path too long for a zip archive").arg(shown(entry.name).left(255)),{}};
+  if(entry.name.size()>0xffff)return {"source_unsupported",putgd::strings::core::folder_zip::left_has_a_path_too(shown(entry.name).left(255)),{}};
   if(auto e=visit(entry))return e;
   if(!entry.directory)continue;
   const int fd=openat(entry.parent,item->d_name,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);DIR* child=fd<0?nullptr:fdopendir(fd);
@@ -107,7 +108,7 @@ struct Sink {
 
 FolderZip::Plan FolderZip::plan(const QString& folder) {
  Plan plan;plan.folder=QDir::cleanPath(QFileInfo(folder).absoluteFilePath());plan.archiveName=QFileInfo(plan.folder).fileName()+".zip";
- z_stream z;if(!deflateStart(z)) {plan.error={"artifact_io","Cannot start compression",{}};return plan;}
+ z_stream z;if(!deflateStart(z)) {plan.error={"artifact_io",putgd::strings::core::folder_zip::cannot_start_compression(),{}};return plan;}
  qint64 data=0,central=0,local=0;
  plan.error=walk(plan.folder,[&](const Entry& entry)->Error {
   ++plan.entries;local+=localFixed+entry.name.size();central+=centralFixed+entry.name.size();
@@ -131,15 +132,15 @@ Error FolderZip::write(const Plan& plan,const QString& output,const std::functio
   ~Files(){if(spill.fd>=0) {::close(spill.fd);::unlink(spillPath.constData());}if(out.fd>=0) {::close(out.fd);if(!keep)::unlink(outPath.constData());}}
  } files{out,spill,outputPath,spillPath};
  out.fd=::open(outputPath.constData(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC,0600);
- if(out.fd<0)return {"artifact_io",QStringLiteral("Cannot create the archive for %1").arg(folderName),{}};
+ if(out.fd<0)return {"artifact_io",putgd::strings::core::folder_zip::cannot_create_the_archive_folder(folderName),{}};
  spill.fd=::open(spillPath.constData(),O_RDWR|O_CREAT|O_EXCL|O_CLOEXEC,0600);
- if(spill.fd<0)return {"artifact_io",QStringLiteral("Cannot create the archive for %1").arg(folderName),{}};
- z_stream z;if(!deflateStart(z))return {"artifact_io","Cannot start compression",{}};
+ if(spill.fd<0)return {"artifact_io",putgd::strings::core::folder_zip::cannot_create_the_archive_folder(folderName),{}};
+ z_stream z;if(!deflateStart(z))return {"artifact_io",putgd::strings::core::folder_zip::cannot_start_compression(),{}};
  const std::unique_ptr<z_stream,int(*)(z_stream*)> stream(&z,deflateEnd);
  // Fixed buffers: the read buffer doubles as the 1 MiB probe; the probe's deflate
  // output is kept so a file that fits the probe is not deflated twice.
  std::vector<char> input(probeBytes),probe(deflateBound(&z,probeBytes)),deflated(sinkBytes);
- const Error writeFailed{"artifact_io",QStringLiteral("Cannot write the archive for %1").arg(folderName),{}};
+ const Error writeFailed{"artifact_io",putgd::strings::core::folder_zip::cannot_write_the_archive_folder(folderName),{}};
  const qint64 directoryBudget=plan.peakBytes-plan.finalBound;qint64 entries=0;
  // Whatever the walk finds now, the archive stays within the bound the checks and the
  // disk reservation used: a source that grew fails here instead of overrunning them.
@@ -149,7 +150,7 @@ Error FolderZip::write(const Plan& plan,const QString& output,const std::functio
  };
  auto stopped=[&]{return cancelled&&cancelled();};
  const auto walked=walk(plan.folder,[&](const Entry& entry)->Error {
-  if(stopped())return {"cancelled","Cancelled",{}};
+  if(stopped())return {"cancelled",putgd::strings::core::folder_zip::cancelled(),{}};
   struct stat info=entry.info;Descriptor source;
   if(!entry.directory) {
    source.fd=openat(entry.parent,entry.leaf,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_NOCTTY|O_CLOEXEC);
@@ -164,7 +165,7 @@ Error FolderZip::write(const Plan& plan,const QString& output,const std::functio
    read=readFull(source.fd,input.data(),probeBytes);if(read<0)return unreadable(shown(entry.name),errno);
    crc=crc32(0,reinterpret_cast<const Bytef*>(input.data()),uInt(read));ended=read<probeBytes;
    deflateReset(&z);z.next_in=reinterpret_cast<Bytef*>(input.data());z.avail_in=uInt(read);z.next_out=reinterpret_cast<Bytef*>(probe.data());z.avail_out=uInt(probe.size());
-   if(deflate(&z,Z_FINISH)!=Z_STREAM_END)return {"artifact_io","Compression failed",{}};
+   if(deflate(&z,Z_FINISH)!=Z_STREAM_END)return {"artifact_io",putgd::strings::core::folder_zip::compression_failed(),{}};
    probed=qint64(z.total_out);store=read==0||probed>=read;
   }
   const qint64 header=out.offset;const quint32 when=dosTime(info.st_mtime);const quint16 method=store?0:8;
@@ -184,7 +185,7 @@ Error FolderZip::write(const Plan& plan,const QString& output,const std::functio
    const auto n=readFull(source.fd,input.data(),probeBytes);if(n<0)return n;
    crc=crc32(crc,reinterpret_cast<const Bytef*>(input.data()),uInt(n));read+=n;ended=n<probeBytes;return n;
   };
-  auto failed=[&](qint64 n)->Error {return n==-2?Error{"cancelled","Cancelled",{}}:unreadable(shown(entry.name),errno);};
+  auto failed=[&](qint64 n)->Error {return n==-2?Error{"cancelled",putgd::strings::core::folder_zip::cancelled(),{}}:unreadable(shown(entry.name),errno);};
   if(!entry.directory&&store) {
    if(auto e=append(input.data(),read))return e;
    while(!ended) {const auto n=next();if(n<0)return failed(n);if(auto e=append(input.data(),n))return e;}
@@ -196,7 +197,7 @@ Error FolderZip::write(const Plan& plan,const QString& output,const std::functio
     z.next_in=reinterpret_cast<Bytef*>(input.data());z.avail_in=uInt(size);int status=Z_OK;
     do {
      z.next_out=reinterpret_cast<Bytef*>(deflated.data());z.avail_out=uInt(deflated.size());
-     status=deflate(&z,flush);if(status==Z_STREAM_ERROR)return {"artifact_io","Compression failed",{}};
+     status=deflate(&z,flush);if(status==Z_STREAM_ERROR)return {"artifact_io",putgd::strings::core::folder_zip::compression_failed(),{}};
      if(auto e=append(deflated.data(),qint64(deflated.size()-z.avail_out)))return e;
     } while(flush==Z_FINISH?status!=Z_STREAM_END:z.avail_out==0);
     return {};
@@ -222,7 +223,7 @@ Error FolderZip::write(const Plan& plan,const QString& output,const std::functio
   ++entries;return {};
  });
  if(walked)return walked;
- if(stopped())return {"cancelled","Cancelled",{}};
+ if(stopped())return {"cancelled",putgd::strings::core::folder_zip::cancelled(),{}};
  // Append the spilled central directory, then the ZIP64 and classic end records.
  const qint64 directory=out.offset,directoryBytes=spill.offset;
  if(!spill.flush()||::lseek(spill.fd,0,SEEK_SET)!=0)return writeFailed;

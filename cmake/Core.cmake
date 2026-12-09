@@ -3,13 +3,13 @@
 add_library(putgd_log STATIC src/core/Log.cpp src/core/RunMarker.cpp src/core/CrashRecord.cpp)
 set_target_properties(putgd_log PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(putgd_log PUBLIC src)
-target_link_libraries(putgd_log PUBLIC Qt6::Core putgd_build_options)
+target_link_libraries(putgd_log PUBLIC Qt6::Core putgd_build_options putgd_strings)
 # The text-job contract (#1428): Qt Core only, so the putgd-ocr helper links it
 # without putgd_core, which brings Qt GUI and Qt SQL.
 add_library(putgd_text_protocol STATIC src/core/TextJobProtocol.cpp)
 set_target_properties(putgd_text_protocol PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(putgd_text_protocol PUBLIC src)
-target_link_libraries(putgd_text_protocol PUBLIC Qt6::Core putgd_build_options)
+target_link_libraries(putgd_text_protocol PUBLIC Qt6::Core putgd_build_options putgd_strings)
 # The child half of that contract: the handshake and the two memfds for one job.
 # putgd-ocr and the test fixture helper link it; it runs no engine.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -21,7 +21,7 @@ endif()
 add_library(putgd_capture_style STATIC src/core/CaptureStyle.cpp)
 set_target_properties(putgd_capture_style PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(putgd_capture_style PUBLIC src)
-target_link_libraries(putgd_capture_style PUBLIC Qt6::Core putgd_build_options)
+target_link_libraries(putgd_capture_style PUBLIC Qt6::Core putgd_build_options putgd_strings)
 # Drawing it: Qt GUI painting and the backdrop picture's decoding, linked only by putgd-ui
 # (the editor, Settings and the image-job child), never by the resident.
 add_library(putgd_capture_style_render STATIC src/core/CaptureStyleRender.cpp)

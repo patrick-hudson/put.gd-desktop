@@ -1,5 +1,3 @@
 # core: catalog ids whose English has no single baseline literal, or differs from it (tools/strings/check_identical.py).
 # id<TAB>why
-core.failure.coded	Demonstration entry the catalog's own tests use; no source literal.
-core.name.product	Demonstration entry the catalog's own tests use; no source literal.
-core.save.failed	Demonstration entry the catalog's own tests use; no source literal.
+core.artifact_store.these_are_more_than_max	A real plural: a Files in a batch limit of 1 now reads "more than 1 file" instead of "more than 1 files"; every other limit reads as before.

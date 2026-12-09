@@ -8,6 +8,7 @@
 #include <QStringList>
 #include <functional>
 #include <optional>
+#include "putgd/strings/core.h"
 namespace putgd {
 struct CopyPayload { QString kind,text;QStringList files;QByteArray encodedImage; };
 // Calls originate on the session thread. Acquire/copy callbacks may arrive on any
@@ -45,7 +46,7 @@ public:
  // on screen: {} at expiry, cancelled when the user dismissed it or the
  // acquisition was cancelled, or why this desktop cannot show one. It reads no
  // pixels and freezes no target.
- virtual void countdown(int,std::function<void(Error)> reply) { reply({"delay_unavailable","Delayed capture is not available on this desktop",{}}); }
+ virtual void countdown(int,std::function<void(Error)> reply) { reply({"delay_unavailable",putgd::strings::core::source_adapter::delayed_capture_is_available_on(),{}}); }
  // Whether the session's screen is locked now. A desktop with no way to tell
  // answers false; its capture path then decides.
  virtual void sessionLocked(std::function<void(bool)> reply) { reply(false); }
@@ -59,10 +60,10 @@ public:
    });
   });
  }
- static Error lockedError() { return {"session_locked","The screen was locked when the capture delay ended, so nothing was captured.",{}}; }
+ static Error lockedError() { return {"session_locked",putgd::strings::core::source_adapter::the_screen_was_locked_when(),{}}; }
  // Repeat last region (#1363): refusals shared by every adapter.
- static Error noLastRegion() { return {"repeat_unavailable","There is no region to repeat yet. Capture a region first.",{}}; }
- static Error lastRegionLayoutChanged() { return {"repeat_layout_changed","The monitor layout changed since the last region capture. Capture a region again.",{}}; }
+ static Error noLastRegion() { return {"repeat_unavailable",putgd::strings::core::source_adapter::there_is_no_region_to(),{}}; }
+ static Error lastRegionLayoutChanged() { return {"repeat_layout_changed",putgd::strings::core::source_adapter::the_monitor_layout_changed_since(),{}}; }
  // A capture the compositor is already known to refuse: the adapter reports
  // the source unavailable with code capture_permission (KWin: no restricted
  // entry for this executable, or a refusal already seen). The operation then
@@ -72,7 +73,7 @@ public:
   const auto entry=capabilities.value(QLatin1String("capture")).toObject().value(source).toObject();
   if(entry.value(QLatin1String("available")).toBool(true)||entry.value(QLatin1String("code")).toString()!=QLatin1String("capture_permission"))return {};
   const auto message=entry.value(QLatin1String("error")).toString();
-  return {QStringLiteral("capture_permission"),message.isEmpty()?QStringLiteral("The compositor refuses screen capture to put.gd"):message,{}};
+  return {QStringLiteral("capture_permission"),message.isEmpty()?putgd::strings::core::source_adapter::the_compositor_refuses_screen_capture():message,{}};
  }
  virtual quint64 clipboardRevision() const=0;
  virtual QJsonObject capabilities() const=0;
