@@ -741,3 +741,23 @@ tools/mcp/share_mcp/server.py	805e86a8cbf628e38e4c45612c005a504009e79a	ui.settin
 tools/mcp/share_mcp/server.py	c2388815545e8be32e2a06e5f50eb66a476470d7	the helper's command-line error (argparse), not returned to agents; the helper's own text stays English beside its tool descriptions
 tools/mcp/share_mcp/server.py	335340041b023568c20f1b81b107382785ac2a28	the MCP server's instructions, which stay English in Python like the tool descriptions
 tools/mcp/share_mcp/server.py	3aef7971aef9193502afc485ea8818a4c67edc4a	the helper's --help description (argparse); the helper's own text stays English beside its tool descriptions
+# integration fixes: files no work list covered (identities)
+src/app/file-manager-folio-upload.sh	e4d7113cdac1c7c43dd631eac69042816f996a7c	shell code and the desktop-entry marker the script is recognised by, not prose: 'hash $actual $1'
+src/app/file-manager-folio-upload.sh	98dc664d35446fe2fad03f14c6f967820d47e4ae	shell code and the desktop-entry marker the script is recognised by, not prose: '# X-putgd-Managed=true'
+src/cli/Zsync.cpp	7c6d3a0f414d58065aa0925f402b1eabe696f243	zsync control-file field names, and range_invalid details.reason values (diagnostic detail, the code carries the meaning): 'Recompress'
+src/cli/Zsync.cpp	9525ae1781bb71fc767a9bab4b6f299ac5cc8c5d	zsync control-file field names, and range_invalid details.reason values (diagnostic detail, the code carries the meaning): 'Safe'
+src/cli/Zsync.cpp	c0f4d848cdf9f791e40590723a7688c91533cd32	zsync control-file field names, and range_invalid details.reason values (diagnostic detail, the code carries the meaning): 'bytes after the range'
+src/cli/Zsync.cpp	425bcc38111acbcc4b0a2c3d5176a2ccba1bc314	zsync control-file field names, and range_invalid details.reason values (diagnostic detail, the code carries the meaning): 'no part boundary'
+src/cli/Zsync.cpp	7b2d339281e3b6779eab4afc355a88a5b1364989	zsync control-file field names, and range_invalid details.reason values (diagnostic detail, the code carries the meaning): 'bad part boundary'
+src/cli/Zsync.cpp	434cd4bb5e067a638bb2618f4566a03f9c4e9b0c	zsync control-file field names, and range_invalid details.reason values (diagnostic detail, the code carries the meaning): 'part headers too long'
+src/ocr/CodeReader.cpp	a73df6abd2369e74e6729fd3673d453eb9b5a8c9	ZXing format names the reader matches, identities: 'QR Code Model 1'
+src/ocr/CodeReader.cpp	4c09ceede4cd9a7d9e4c816b12d1b174cae3a5aa	ZXing format names the reader matches, identities: 'QR Code Model 2'
+src/ocr/CodeReader.cpp	98af202585cdb752335c5fc5fd38a3a4da1e5098	ZXing format names the reader matches, identities: 'Aztec Code'
+src/ocr/CodeReader.cpp	2ec8d23638fed3ab426162c94210823c7b59d4d8	ZXing format names the reader matches, identities: 'Aztec Rune'
+src/ocr/Confinement.cpp	b0efa2c89a1fbaabdb8f20fa059aae50372d1b48	#error text for a build on another architecture, read by whoever builds, never shown by put.gd: "putgd-ocr's seccomp filter is written for x86_64, the only p"
+src/ocr/EmojiData.cpp	e7e70372ead5a9f6dc9115bd334dc5458b96b168	an environment variable name and assembler directives: 'PUTGD_EMOJI_TEMPLATES names the template file'
+src/ocr/EmojiData.cpp	600d88aa93204caa08e3e576a6b6df3077a34db3	an environment variable name and assembler directives: '.section .rodata.putgd_emoji,"a",@progbits\n.balign 4096\n.glo'
+src/ocr/EmojiData.cpp	e253bf1b31c515ff860d8468709a27a296202a74	an environment variable name and assembler directives: '"\n.globl putgd_emoji_templates_end\n.hidden putgd_emoji_templ'
+src/ui/PanelTone.cpp	a797e30923ac1be590300ce6b08e63b4e6dc6688	kdeglobals/plasmarc group names and a D-Bus signal name: 'Theme'
+src/ui/PanelTone.cpp	6c03ee54ad3a51fc92a1d69943e99667847705b6	kdeglobals/plasmarc group names and a D-Bus signal name: 'Notify'
+src/ui/TrayMenuSettle.cpp	ab2e26dd8b8868a3969cb3321e0c983c0d9d67d4	a kwinrc group name: 'Plugins'

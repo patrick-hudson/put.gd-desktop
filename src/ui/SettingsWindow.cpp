@@ -585,9 +585,7 @@ private:
 // What a chooser that could not open says, before what stays as it was.
 // An exception's Remove button names its action mid-sentence: one whole entry per routed action.
 QString removeExceptionName(const QString& action){
- namespace remove=putgd::strings::settings::settings_window::remove_exception_for;
- static const QHash<QString,QString(*)()> names{{"region",&remove::region},{"window",&remove::window},{"monitor",&remove::monitor},{"desktop",&remove::desktop},
-  {"scroll",&remove::scroll},{"edit",&remove::edit},{"record",&remove::record},{"clipboard",&remove::clipboard}};
+ static const QHash<QString,QString(*)()> names{{"region",[]{return putgd::strings::settings::settings_window::remove_exception_for::region();}},{"window",[]{return putgd::strings::settings::settings_window::remove_exception_for::window();}},{"monitor",[]{return putgd::strings::settings::settings_window::remove_exception_for::monitor();}},{"desktop",[]{return putgd::strings::settings::settings_window::remove_exception_for::desktop();}},{"scroll",[]{return putgd::strings::settings::settings_window::remove_exception_for::scroll();}},{"edit",[]{return putgd::strings::settings::settings_window::remove_exception_for::edit();}},{"record",[]{return putgd::strings::settings::settings_window::remove_exception_for::record();}},{"clipboard",[]{return putgd::strings::settings::settings_window::remove_exception_for::clipboard();}}};
  if(const auto name=names.value(action))return name();
  return putgd::strings::settings::settings_window::remove_exception(Settings::actionLabel(action));
 }
