@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cmath>
 #include <utility>
+#include "putgd/strings/resident.h"
 
 namespace putgd {
 namespace {
@@ -38,12 +39,10 @@ Error diskSpaceError(const ArtifactStore::DiskBudget& disk) {
     const qint64 needed = disk.reserveBytes + disk.reservedBytes + 3 * RecordingService::minimumBudgetBytes;
     const qint64 shortfall = std::max<qint64>(1, needed - disk.freeBytes);
     return {"disk_space_insufficient",
-            QStringLiteral("Not enough free disk space to record. %1 is free, put.gd reserves %2 for the system, and a recording needs %3 more. Free up at least %4 and try again.")
-                .arg(ArtifactStore::sizeText(disk.freeBytes), ArtifactStore::sizeText(disk.reserveBytes + disk.reservedBytes),
-                     ArtifactStore::sizeText(3 * RecordingService::minimumBudgetBytes), ArtifactStore::sizeText(shortfall)),
+            putgd::strings::resident::recording_service::enough_free_disk_space_to(ArtifactStore::sizeText(disk.freeBytes), ArtifactStore::sizeText(disk.reserveBytes + disk.reservedBytes), ArtifactStore::sizeText(3 * RecordingService::minimumBudgetBytes), ArtifactStore::sizeText(shortfall)),
             {{"freeBytes", double(disk.freeBytes)}, {"reserveBytes", double(disk.reserveBytes)}, {"reservedBytes", double(disk.reservedBytes)},
              {"availableBytes", double(disk.available())}, {"requiredBytes", double(3 * RecordingService::minimumBudgetBytes)},
-             {"shortfallBytes", double(shortfall)}, {"hint", "Free up space in put.gd's data folder, then record again"}}};
+             {"shortfallBytes", double(shortfall)}, {"hint", putgd::strings::resident::recording_service::free_up_space_in_put()}}};
 }
 QString clockText(qint64 us) {
     const qint64 seconds = us / 1000000;
@@ -76,7 +75,7 @@ RecordingService::RecordingService(QString stagingRoot, Host host, QObject* pare
         // cannot be finished; it is ended rather than left hanging.
         const int silent = silence_.interval();
         logging::warning(logRecording(), "Recording helper stopped responding", {{"operationId", session_->op.id}, {"state", recording::stateName(session_->state)}, {"silentMs", silent}, {"pid", double(backend_->processId(session_->op.id))}});
-        fail(stalledStart(*session_, {"recording_helper_unresponsive", "The recording helper stopped responding, so the recording could not be kept", {{"step", recording::stateName(session_->state)}, {"silentMs", silent}}}));
+        fail(stalledStart(*session_, {"recording_helper_unresponsive", putgd::strings::resident::recording_service::the_recording_helper_stopped_responding(), {{"step", recording::stateName(session_->state)}, {"silentMs", silent}}}));
     });
 }
 Error RecordingService::stalledStart(const Session& s, Error error) {
@@ -86,8 +85,8 @@ Error RecordingService::stalledStart(const Session& s, Error error) {
     auto details = error.details;
     details["reason"] = s.startDaemonGone ? "pipewire_stopped" : "source_failed";
     details["sourceError"] = s.startTrouble;
-    return {"recording_start_failed", s.startDaemonGone ? QStringLiteral("PipeWire stopped while the recording was starting. Try again.")
-                                                        : QStringLiteral("The screen stream ended while the recording was starting. Try again."), details};
+    return {"recording_start_failed", s.startDaemonGone ? putgd::strings::resident::recording_service::pipewire_stopped_the_recording_was()
+                                                        : putgd::strings::resident::recording_service::the_screen_stream_ended_the(), details};
 }
 bool RecordingService::watched(RecordingState state) {
     return state == RecordingState::Starting || state == RecordingState::Recording || state == RecordingState::Paused || state == RecordingState::Stopping;
@@ -179,24 +178,22 @@ void RecordingService::stoppedOnBudget(Session& s, const QJsonObject& observed) 
             details["reserveBytes"] = double(disk.reserveBytes + disk.reservedBytes);
             details["availableBytes"] = double(disk.available());
         }
-        details["hint"] = "Free up space in put.gd's data folder before the next recording";
+        details["hint"] = putgd::strings::resident::recording_service::free_up_space_in_put_2();
         details["message"] = disk.freeBytes >= 0
-            ? QStringLiteral("Recording stopped at %1 because the disk is nearly full. Free up disk space before recording again (%2 free, %3 reserved, %4 recording limit). The clip so far is ready for review.")
-                  .arg(at, ArtifactStore::sizeText(disk.freeBytes), ArtifactStore::sizeText(disk.reserveBytes + disk.reservedBytes), budget)
-            : QStringLiteral("Recording stopped at %1 because the disk is nearly full. Free up disk space before recording again (%2 recording limit). The clip so far is ready for review.").arg(at, budget);
+            ? putgd::strings::resident::recording_service::recording_stopped_at_at_because(at, ArtifactStore::sizeText(disk.freeBytes), ArtifactStore::sizeText(disk.reserveBytes + disk.reservedBytes), budget)
+            : putgd::strings::resident::recording_service::recording_stopped_at_at_because_2(at, budget);
         if (liveDiskStop) {
             // Keep the triggering sample, even if another writer releases space
             // while EOS drains. It is the reason we stopped, not the byte cap.
             for (const auto* key : {"freeBytes", "reserveBytes", "availableBytes", "requiredBytes", "finalizationReserveBytes", "clipBytes"})
                 if (observed.value(key).isDouble()) details[key] = observed.value(key);
-            details["hint"] = "Free up space in put.gd's data folder before exporting or recording again";
+            details["hint"] = putgd::strings::resident::recording_service::free_up_space_in_put_3();
             details["message"] = QStringLiteral("Recording stopped at %1 because free disk space ran low. Free up disk space before exporting or recording again (%2 free, %3 reserved, %4 needed to finish and copy the clip). The clip so far is kept for private review.")
                 .arg(at, ArtifactStore::sizeText(details.value("freeBytes").toInteger()), ArtifactStore::sizeText(details.value("reserveBytes").toInteger()), ArtifactStore::sizeText(details.value("requiredBytes").toInteger()));
         }
     } else {
-        details["hint"] = "Raise Largest file in Settings → Advanced → Resource limits to record longer.";
-        details["message"] = QStringLiteral("Recording stopped at %1 because it reached the Largest file limit (%2, stopping at %3 to leave room to finish). Raise Largest file in Settings → Advanced → Resource limits to record longer. The clip so far is ready for review.")
-                                 .arg(at, ArtifactStore::sizeText(maxFile), budget);
+        details["hint"] = putgd::strings::resident::recording_service::raise_largest_file_in_settings();
+        details["message"] = putgd::strings::resident::recording_service::recording_stopped_at_at_because_4(at, ArtifactStore::sizeText(maxFile), budget);
     }
     s.stopDetails = details;
     logging::warning(logRecording(), "Recording stopped on its budget", {{"operationId", s.op.id}, {"stop", details}});
@@ -231,7 +228,7 @@ QJsonObject RecordingService::withMicrophone(QJsonObject capabilities, const QJs
     if (available) audio["microphoneDevice"] = microphones["device"];
     else {
         audio["microphoneReason"] = supported ? microphones["reason"].toString("no_microphone") : QStringLiteral("microphone_elements_missing");
-        audio["microphoneMessage"] = supported ? microphones["message"].toString("No microphone is available.") : QStringLiteral("Microphone recording is not available on this installation.");
+        audio["microphoneMessage"] = supported ? microphones["message"].toString(putgd::strings::resident::recording_service::no_microphone_is_available()) : putgd::strings::resident::recording_service::microphone_recording_is_available_on();
     }
     capabilities["audio"] = audio;
     return capabilities;
@@ -358,7 +355,7 @@ void RecordingService::cancelActive(JsonReply reply) {
     s.op.cancelled = true;
     s.op.advance(OperationState::Cancelled);
     s.op.phase = "cancelled";
-    s.op.error = {"cancelled", "Recording cancelled.", {}};
+    s.op.error = {"cancelled", putgd::strings::resident::recording_service::recording_cancelled(), {}};
     host_.finish(s.op);
     emit changed(s.op.id);
     if (reply) reply({}, {{"recordingId", s.op.id}, {"operationId", s.op.id}, {"state", "cancelled"}});
@@ -384,7 +381,7 @@ void RecordingService::handleEvent(const QJsonObject& event) {
     } else if (kind == "stopped" && (s.state == RecordingState::Recording || s.state == RecordingState::Paused || s.state == RecordingState::Stopping)) {
         // The helper stopped on its own (budget, source loss) with a reviewable clip.
         qint64 duration = 0;
-        if (!integer(event["durationUs"], 1, recording::maximumClipUs, &duration)) { fail({"recording_failed", "The recording ended without a usable clip", {}}); return; }
+        if (!integer(event["durationUs"], 1, recording::maximumClipUs, &duration)) { fail({"recording_failed", putgd::strings::resident::recording_service::the_recording_ended_without_a(), {}}); return; }
         s.duration = duration;
         s.edit = {}; s.history = {};
         s.captureStopped = true;
@@ -404,7 +401,7 @@ void RecordingService::handleEvent(const QJsonObject& event) {
         emit changed(s.op.id);
     } else if (kind == "failed") {
         auto error = event["error"].toObject();
-        fail({error["code"].toString("recording_failed"), error["message"].toString("The recording helper failed"), error["details"].toObject()});
+        fail({error["code"].toString("recording_failed"), error["message"].toString(putgd::strings::resident::recording_service::the_recording_helper_failed()), error["details"].toObject()});
     } else if (kind == "started" && (s.state == RecordingState::Ready || s.state == RecordingState::Starting)) {
         // The user pressed Record on the helper's control bar.
         noteCaptured(s, event, true);
@@ -488,9 +485,9 @@ void RecordingService::handleEvent(const QJsonObject& event) {
         QJsonObject answer;
         if (integer(event["proposal"], 1, 1LL << 52, &proposal)) answer["proposal"] = double(proposal);
         Error refusal;
-        if (s.state != RecordingState::Reviewing) refusal = {"recording_state", "An export is running, so the change wasn't applied", {}};
-        else if (!integer(event["revision"], 1, 1LL << 52, &revision) || !event["commands"].isArray()) refusal = invalid("The edit proposal is malformed");
-        else if (quint64(revision) != s.edit.revision) refusal = {"recording_stale", "The edits changed before this change arrived, so it wasn't applied", {{"currentRevision", double(s.edit.revision)}}};
+        if (s.state != RecordingState::Reviewing) refusal = {"recording_state", putgd::strings::resident::recording_service::an_is_running_so_the(), {}};
+        else if (!integer(event["revision"], 1, 1LL << 52, &revision) || !event["commands"].isArray()) refusal = invalid(putgd::strings::resident::recording_service::the_edit_proposal_is_malformed());
+        else if (quint64(revision) != s.edit.revision) refusal = {"recording_stale", putgd::strings::resident::recording_service::the_edits_changed_before_change(), {{"currentRevision", double(s.edit.revision)}}};
         else if (auto error = recording::applyEditCommands(s.edit, event["commands"].toArray(), s.duration, s.canvas, s.config.fps, &s.history)) refusal = error;
         else { host_.observe(s.op); emit changed(s.op.id); }
         if (refusal) answer["refused"] = QJsonObject{{"code", refusal.code}, {"message", refusal.message}, {"revision", double(revision)}};
@@ -525,15 +522,15 @@ void RecordingService::handleEvent(const QJsonObject& event) {
         };
         // An upload exports the output the window showed when Upload was pressed.
         const auto shown = event["config"].toObject();
-        if (s.state == RecordingState::Exporting) refused({"recording_state", "Another export is running, so this one didn't start. Try again when it finishes.", {}}, {});
+        if (s.state == RecordingState::Exporting) refused({"recording_state", putgd::strings::resident::recording_service::another_is_running_so_one(), {}}, {});
         else if (kind == "uploadRequested" && !shown.isEmpty() && outputChoice(shown) != outputChoice(s.config.toJson()))
-            refused({"recording_config", "Upload didn't start because format or audio changed. Select Upload again.", {}}, {});
+            refused({"recording_config", putgd::strings::resident::recording_service::upload_didnt_start_because_format(), {}}, {});
         else if (kind == "retryExportRequested") retryExport(refused, refused);
         else exportTo(kind == "uploadRequested" ? "upload" : "saveCopy", params, refused, refused);
     }
 }
 void RecordingService::command(const QString& command, const QJsonObject& params, JsonReply reply) {
-    if (stopping_) { reply({"session_unavailable", "put.gd is shutting down.", {}}, {}); return; }
+    if (stopping_) { reply({"session_unavailable", putgd::strings::resident::recording_service::put_gd_is_shutting_down(), {}}, {}); return; }
     QPointer<RecordingService> self(this);
     if (command == "capabilities") {
         backend_->refreshCapabilities([self, reply] {
@@ -547,7 +544,7 @@ void RecordingService::command(const QString& command, const QJsonObject& params
     }
     if (command == "microphones") {
         // #1364: the inputs to choose from; `device` asks about one by name.
-        if (params.contains("device") && !recording::validMicrophoneDevice(params["device"])) { reply(invalid("device is the name of an input device"), {}); return; }
+        if (params.contains("device") && !recording::validMicrophoneDevice(params["device"])) { reply(invalid(putgd::strings::resident::recording_service::device_is_the_name_of()), {}); return; }
         const QString device = params.contains("device") ? params["device"].toString() : host_.settings().recordingMicrophoneDevice;
         backend_->refreshCapabilities([self, reply, device] {
             if (!self || self->stopping_) return;
@@ -557,7 +554,7 @@ void RecordingService::command(const QString& command, const QJsonObject& params
                 QMetaObject::invokeMethod(self, [self, reply, error, microphones, supported]() mutable {
                     if (!self || self->stopping_) return;
                     if (error) { reply(error, {}); return; }
-                    if (!supported) { microphones["available"] = false; microphones["reason"] = "microphone_elements_missing"; microphones["message"] = "Microphone recording is not available on this installation."; microphones.remove("device"); }
+                    if (!supported) { microphones["available"] = false; microphones["reason"] = "microphone_elements_missing"; microphones["message"] = putgd::strings::resident::recording_service::microphone_recording_is_available_on(); microphones.remove("device"); }
                     reply({}, microphones);
                 }, Qt::QueuedConnection);
             });
@@ -565,7 +562,7 @@ void RecordingService::command(const QString& command, const QJsonObject& params
         return;
     }
     if (command == "windows") {
-        if (!windows_) { reply({"recording_unsupported", "This desktop does not list windows for recording; a window target without an identity records the focused window", {}}, {}); return; }
+        if (!windows_) { reply({"recording_unsupported", putgd::strings::resident::recording_service::desktop_does_list_windows_recording(), {}}, {}); return; }
         windows_->listWindows([self, reply](Error error, QJsonObject result) {
             if (!self || self->stopping_) return;
             if (error) { reply(error, {}); return; }
@@ -593,7 +590,7 @@ void RecordingService::command(const QString& command, const QJsonObject& params
             // unavailable and the recording goes on without narration.
             if (!params["audio"].toObject()["microphone"].toBool() || remembered) { self->prepareSession(params, reply, remembered); return; }
             if (!self->backend_->capabilities()["audio"].toObject()["microphone"].toBool() && self->backend_->capabilities()["available"].toBool()) {
-                reply({"recording_unsupported", "Microphone recording is not supported here", {{"field", "audio.microphone"}, {"reason", "microphone_elements_missing"}}}, {});
+                reply({"recording_unsupported", putgd::strings::resident::recording_service::microphone_recording_is_supported_here(), {{"field", "audio.microphone"}, {"reason", "microphone_elements_missing"}}}, {});
                 return;
             }
             self->backend_->microphones(self->microphoneDevice(params), [self, reply, params](Error, QJsonObject microphones) {
@@ -601,7 +598,7 @@ void RecordingService::command(const QString& command, const QJsonObject& params
                 QMetaObject::invokeMethod(self, [self, reply, params, microphones] {
                     if (!self || self->stopping_) return;
                     if (!microphones["available"].toBool() && self->backend_->capabilities()["available"].toBool()) {
-                        reply({"recording_unsupported", microphones["message"].toString("No microphone is available."), {{"field", "audio.microphone"}, {"reason", microphones["reason"].toString("no_microphone")}}}, {});
+                        reply({"recording_unsupported", microphones["message"].toString(putgd::strings::resident::recording_service::no_microphone_is_available()), {{"field", "audio.microphone"}, {"reason", microphones["reason"].toString("no_microphone")}}}, {});
                         return;
                     }
                     self->prepareSession(params, reply, false);
@@ -613,7 +610,7 @@ void RecordingService::command(const QString& command, const QJsonObject& params
     commandSession(command, params, std::move(reply));
 }
 void RecordingService::startCapture(const QString& id, JsonReply reply) {
-    if (!session_ || session_->op.id != id) { reply({"recording_missing", "The recording session has ended.", {}}, {}); return; }
+    if (!session_ || session_->op.id != id) { reply({"recording_missing", putgd::strings::resident::recording_service::the_recording_session_has_ended(), {}}, {}); return; }
     auto& s = *session_;
     backend_->control(s.op.id, "start", {}, marshal(s.generation, [this, reply](Error error, QJsonObject result) {
         auto& s = *session_;
@@ -638,7 +635,7 @@ QJsonObject RecordingService::clickCapability() const {
             capability["available"] = false;
             capability["targets"] = QJsonArray{};
             capability["reason"] = "pointer_position_unavailable";
-            capability["message"] = "This desktop doesn't report pointer position for recordings, so click highlights aren't available.";
+            capability["message"] = putgd::strings::resident::recording_service::desktop_doesnt_report_pointer_position();
         }
         return capability;
     }
@@ -646,7 +643,7 @@ QJsonObject RecordingService::clickCapability() const {
     const auto probed = backend_->capabilities()["clickHighlights"].toObject();
     if (!probed.isEmpty()) return probed;
     return {{"available", false}, {"route", "none"}, {"drawnBy", "recorder"}, {"targets", QJsonArray{}}, {"reason", "click_route_missing"},
-            {"message", "This desktop doesn't report mouse clicks to put.gd, so click highlights aren't available."}};
+            {"message", putgd::strings::resident::recording_service::desktop_doesnt_report_mouse_clicks()}};
 }
 void RecordingService::watchClicks(Session& s, std::function<void()> then) {
     // Once per recording: a watch that failed is not asked again at the next transition or resume.
@@ -696,7 +693,7 @@ void RecordingService::unwatchClicks() {
     clicks_->unwatchClicks();
 }
 void RecordingService::prepareSession(const QJsonObject& params, JsonReply reply, bool remembered) {
-    if (session_) { reply({"recording_active", "A recording is already running. Stop or cancel it first.", {{"recordingId", session_->op.id}}}, {}); return; }
+    if (session_) { reply({"recording_active", putgd::strings::resident::recording_service::a_recording_is_already_running(), {{"recordingId", session_->op.id}}}, {}); return; }
     {
         Session s;
         if (auto error = recording::parseTarget(params["target"], s.target)) { reply(error, {}); return; }
@@ -710,20 +707,20 @@ void RecordingService::prepareSession(const QJsonObject& params, JsonReply reply
             const auto hint = caps["hint"].toString();
             QJsonObject details{{"reason", caps["reason"].toString()}};
             if (!hint.isEmpty()) details["hint"] = hint;
-            reply({"recording_unavailable", message.isEmpty() ? QStringLiteral("Screen recording is not available on this installation") : hint.isEmpty() ? message : message + ' ' + hint, details}, {});
+            reply({"recording_unavailable", message.isEmpty() ? putgd::strings::resident::recording_service::screen_recording_is_available_on() : hint.isEmpty() ? message : message + ' ' + hint, details}, {});
             return;
         }
-        if (!caps["targets"].toArray().contains(s.target.kind)) { reply({"recording_unsupported", caps["targetReasons"].toObject()[s.target.kind].toString(QStringLiteral("This recording source isn't supported on this desktop.")), {{"kind", s.target.kind}}}, {}); return; }
-        if (!caps["formats"].toArray().contains(s.config.format)) { reply({"recording_unsupported", "This output format is not supported here", {{"format", s.config.format}}}, {}); return; }
-        if (!s.config.codec.isEmpty() && !caps["codecs"].toObject()[s.config.format].toArray().contains(s.config.codec)) { reply({"recording_unsupported", "This codec is not supported here", {{"codec", s.config.codec}}}, {}); return; }
-        if (s.config.audio.system && !caps["audio"].toObject()["system"].toBool()) { reply({"recording_unsupported", "System audio capture is not supported here", {{"field", "audio.system"}}}, {}); return; }
+        if (!caps["targets"].toArray().contains(s.target.kind)) { reply({"recording_unsupported", caps["targetReasons"].toObject()[s.target.kind].toString(putgd::strings::resident::recording_service::recording_source_isnt_supported_on()), {{"kind", s.target.kind}}}, {}); return; }
+        if (!caps["formats"].toArray().contains(s.config.format)) { reply({"recording_unsupported", putgd::strings::resident::recording_service::output_format_is_supported_here(), {{"format", s.config.format}}}, {}); return; }
+        if (!s.config.codec.isEmpty() && !caps["codecs"].toObject()[s.config.format].toArray().contains(s.config.codec)) { reply({"recording_unsupported", putgd::strings::resident::recording_service::codec_is_supported_here(), {{"codec", s.config.codec}}}, {}); return; }
+        if (s.config.audio.system && !caps["audio"].toObject()["system"].toBool()) { reply({"recording_unsupported", putgd::strings::resident::recording_service::system_audio_capture_is_supported(), {{"field", "audio.system"}}}, {}); return; }
         if (s.config.clickHighlights) {
             const auto clicks = clickCapability();
             const bool here = clicks["available"].toBool();
             if (!here || !clicks["targets"].toArray().contains(s.target.kind)) {
                 if (!remembered) {
-                    reply({"recording_unsupported", here ? clicks["targetReasons"].toObject()[s.target.kind].toString(QStringLiteral("Click highlights are not available for a %1 recording on this desktop").arg(s.target.kind))
-                                                         : clicks["message"].toString("Click highlights are not available on this desktop"),
+                    reply({"recording_unsupported", here ? clicks["targetReasons"].toObject()[s.target.kind].toString(putgd::strings::resident::recording_service::click_highlights_are_available_a(s.target.kind))
+                                                         : clicks["message"].toString(putgd::strings::resident::recording_service::click_highlights_are_available_on()),
                            {{"field", "clickHighlights"}, {"reason", here ? QStringLiteral("click_target_unsupported") : clicks["reason"].toString("click_route_missing")}}}, {});
                     return;
                 }
@@ -758,7 +755,7 @@ void RecordingService::prepareSession(const QJsonObject& params, JsonReply reply
         s.op.phase = "preparing";
         s.staging = stagingRoot_ + "/" + s.op.id;
         if (!QDir().mkpath(s.staging) || !QFile::setPermissions(s.staging, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner)) {
-            s.op.error = {"recording_io", "Couldn't create the temporary recording folder.", {}};
+            s.op.error = {"recording_io", putgd::strings::resident::recording_service::couldnt_create_the_temporary_recording(), {}};
             s.op.advance(OperationState::Failed);
             host_.finish(s.op);
             reply(s.op.error, {});
@@ -770,7 +767,7 @@ void RecordingService::prepareSession(const QJsonObject& params, JsonReply reply
         const auto generation = s.generation;
         QPointer<RecordingService> guard(this);
         host_.persist(s.op, [guard, generation, reply](Error error) {
-            if (!guard || guard->stopping_ || !guard->session_ || guard->session_->generation != generation) { if (!error) reply({"recording_state", "The recording ended before it started.", {}}, {}); else reply(error, {}); return; }
+            if (!guard || guard->stopping_ || !guard->session_ || guard->session_->generation != generation) { if (!error) reply({"recording_state", putgd::strings::resident::recording_service::the_recording_ended_before_it(), {}}, {}); else reply(error, {}); return; }
             auto& s = *guard->session_;
             if (error) { guard->fail(error); reply(error, {}); return; }
             guard->host_.observe(s.op);
@@ -798,9 +795,9 @@ void RecordingService::resolveWindow(quint64 generation) {
             if (s.target.identity.isEmpty() ? window["active"].toBool() : window["identity"].toString() == s.target.identity) { chosen = window; break; }
         }
         if (chosen.isEmpty()) {
-            if (!s.target.identity.isEmpty()) { fail({"recording_target", "No external window has this identity; recording.windows lists them", {{"identity", s.target.identity}}}); return; }
-            fail({"recording_target", result["activeExcluded"].toBool() ? "put.gd's own windows are not recorded; focus another window or pass its identity from recording.windows"
-                                                                         : "No external window has focus; focus one or pass its identity from recording.windows",
+            if (!s.target.identity.isEmpty()) { fail({"recording_target", putgd::strings::resident::recording_service::no_external_window_has_identity(), {{"identity", s.target.identity}}}); return; }
+            fail({"recording_target", result["activeExcluded"].toBool() ? putgd::strings::resident::recording_service::put_gds_own_windows_are()
+                                                                         : putgd::strings::resident::recording_service::no_external_window_has_focus(),
                   {{"reason", result["activeExcluded"].toBool() ? "own_window" : "no_active_window"}}});
             return;
         }
@@ -835,8 +832,8 @@ void RecordingService::beginPrepare(quint64 generation) {
             if (s.state != RecordingState::Preparing || s.selector != "shell" || s.selection != token) return;
             s.selector.clear();
             QRect rect;
-            if (!error && !rectFrom(result["rect"], rect)) error = {"capture_geometry", "The desktop shell returned an invalid selection", {}};
-            if (error) { fail(error.code == "cancelled" ? Error{"cancelled", "Region selection cancelled.", {}} : error); return; }
+            if (!error && !rectFrom(result["rect"], rect)) error = {"capture_geometry", putgd::strings::resident::recording_service::the_desktop_shell_returned_an(), {}};
+            if (error) { fail(error.code == "cancelled" ? Error{"cancelled", putgd::strings::resident::recording_service::region_selection_cancelled(), {}} : error); return; }
             s.target.rect = rect;
             prepareBackend(s.generation);
         }));
@@ -890,9 +887,9 @@ void RecordingService::prepared(Error error, const QJsonObject& result) {
     transition(s, RecordingState::Ready);
 }
 void RecordingService::commandSession(const QString& command, const QJsonObject& params, JsonReply reply) {
-    if (!session_) { reply({"recording_unavailable", "No recording is active", {}}, {}); return; }
+    if (!session_) { reply({"recording_unavailable", putgd::strings::resident::recording_service::no_recording_is_active(), {}}, {}); return; }
     const auto id = params["id"].toString();
-    if (id != session_->op.id) { reply({"recording_unavailable", "No active recording has this ID", {{"recordingId", id}}}, {}); return; }
+    if (id != session_->op.id) { reply({"recording_unavailable", putgd::strings::resident::recording_service::no_active_recording_has_id(), {{"recordingId", id}}}, {}); return; }
     auto& s = *session_;
     if (command == "inspect") { reply({}, publicJson(s)); return; }
     // A stop after the recording already stopped itself (its budget, #213) is
@@ -903,8 +900,8 @@ void RecordingService::commandSession(const QString& command, const QJsonObject&
     if (command == "select") {
         // Drives the open selector as a drag would: the rectangle is the region.
         QRect rect;
-        if (!rectFrom(params["rect"], rect)) { reply(invalid("select takes rect [x, y, width, height] with a positive size"), {}); return; }
-        if (s.selector.isEmpty()) { reply({"recording_state", "No region selection is open", {{"state", recording::stateName(s.state)}}}, {}); return; }
+        if (!rectFrom(params["rect"], rect)) { reply(invalid(putgd::strings::resident::recording_service::select_takes_rect_x_y()), {}); return; }
+        if (s.selector.isEmpty()) { reply({"recording_state", putgd::strings::resident::recording_service::no_region_selection_is_open(), {{"state", recording::stateName(s.state)}}}, {}); return; }
         if (s.selector == "shell") {
             ++s.selection;
             s.selector.clear();
@@ -923,7 +920,7 @@ void RecordingService::commandSession(const QString& command, const QJsonObject&
         // The bar's audio toggles, for an agent: only while the bar offers them. The helper answers with
         // what it will record; its configChanged and progress events have brought the session up to date
         // by then.
-        if (s.state != RecordingState::Ready) { reply({"recording_state", "The audio sources can be changed only while the recording is ready", {{"state", recording::stateName(s.state)}}}, {}); return; }
+        if (s.state != RecordingState::Ready) { reply({"recording_state", putgd::strings::resident::recording_service::the_audio_sources_can_be(), {{"state", recording::stateName(s.state)}}}, {}); return; }
         QJsonObject forwarded;
         for (const auto* key : {"system", "microphone"}) if (params[key].isBool()) forwarded[key] = params[key].toBool();
         backend_->control(s.op.id, "audio", forwarded, marshal(s.generation, [this, reply](Error error, QJsonObject) { reply(error, error ? QJsonObject{} : publicJson(*session_)); }));
@@ -939,7 +936,7 @@ void RecordingService::commandSession(const QString& command, const QJsonObject&
         // Duplicate requests are acknowledged with the current state; a different
         // request while one is in flight is refused rather than queued.
         if (s.pending == command) { reply({}, publicJson(s)); return; }
-        if (!s.pending.isEmpty()) { reply({"recording_busy", "Another recording command is still being acknowledged", {{"pending", s.pending}}}, {}); return; }
+        if (!s.pending.isEmpty()) { reply({"recording_busy", putgd::strings::resident::recording_service::another_recording_command_is_still(), {{"pending", s.pending}}}, {}); return; }
         s.pending = command;
         if (command == "start") transition(s, RecordingState::Starting), s.pending = command, s.startTrouble.clear(), s.startDaemonGone = false;
         if (command == "stop") transition(s, RecordingState::Stopping), s.pending = command;
@@ -971,7 +968,7 @@ void RecordingService::commandSession(const QString& command, const QJsonObject&
             else if (command == "resume") transition(s, RecordingState::Recording);
             else {
                 qint64 duration = 0;
-                if (!integer(result["durationUs"], 1, recording::maximumClipUs, &duration)) { fail({"recording_failed", "The recording ended without a usable clip", {}}); reply({"recording_failed", "The recording ended without a usable clip", {}}, {}); return; }
+                if (!integer(result["durationUs"], 1, recording::maximumClipUs, &duration)) { fail({"recording_failed", putgd::strings::resident::recording_service::the_recording_ended_without_a(), {}}); reply({"recording_failed", putgd::strings::resident::recording_service::the_recording_ended_without_a(), {}}, {}); return; }
                 s.duration = duration;
                 s.edit = {}; s.history = {};
                 s.captureStopped = true;
@@ -989,8 +986,8 @@ void RecordingService::commandSession(const QString& command, const QJsonObject&
     }
     if (command == "edit") {
         qint64 revision = 0;
-        if (!integer(params["revision"], 1, 1LL << 52, &revision) || !params["commands"].isArray()) { reply(invalid("edit takes the current revision and 1 to 100 commands"), {}); return; }
-        if (quint64(revision) != s.edit.revision) { reply({"recording_stale", "The edit revision moved; inspect and retry", {{"currentRevision", double(s.edit.revision)}}}, {}); return; }
+        if (!integer(params["revision"], 1, 1LL << 52, &revision) || !params["commands"].isArray()) { reply(invalid(putgd::strings::resident::recording_service::edit_takes_the_current_revision()), {}); return; }
+        if (quint64(revision) != s.edit.revision) { reply({"recording_stale", putgd::strings::resident::recording_service::the_edit_revision_moved_inspect(), {{"currentRevision", double(s.edit.revision)}}}, {}); return; }
         if (auto error = recording::applyEditCommands(s.edit, params["commands"].toArray(), s.duration, s.canvas, s.config.fps, &s.history)) { reply(error, {}); return; }
         pushEdit(s);
         host_.observe(s.op);
@@ -1000,7 +997,7 @@ void RecordingService::commandSession(const QString& command, const QJsonObject&
     }
     if (command == "preview") {
         qint64 time = 0, maxEdge = 1024;
-        if (!integer(params["time"], 0, std::max<qint64>(0, s.duration - 1), &time) || (params.contains("maxEdge") && !integer(params["maxEdge"], 64, 1600, &maxEdge))) { reply(invalid("preview takes a clip time in microseconds and an optional maxEdge of 64 to 1600"), {}); return; }
+        if (!integer(params["time"], 0, std::max<qint64>(0, s.duration - 1), &time) || (params.contains("maxEdge") && !integer(params["maxEdge"], 64, 1600, &maxEdge))) { reply(invalid(putgd::strings::resident::recording_service::preview_takes_a_clip_time()), {}); return; }
         const auto edit = s.edit;
         // #1613: kept means inside the trim and outside every cut; output time is the kept-span map's.
         const recording::KeptSpans kept(s.edit, s.duration);
@@ -1037,7 +1034,7 @@ void RecordingService::commandSession(const QString& command, const QJsonObject&
         auto forwarded = params;
         forwarded.remove("id");
         const bool inspect = forwarded["action"].toString() == "inspect";
-        if (s.state == RecordingState::Exporting && !inspect) { reply({"recording_state", "The review controls are disabled while an export runs", {{"state", recording::stateName(s.state)}}}, {}); return; }
+        if (s.state == RecordingState::Exporting && !inspect) { reply({"recording_state", putgd::strings::resident::recording_service::the_review_controls_are_disabled(), {{"state", recording::stateName(s.state)}}}, {}); return; }
         const auto generation = s.generation;
         auto answer = [this, reply](Error error, QJsonObject result) {
             if (error) { reply(error, {}); return; }
@@ -1055,14 +1052,14 @@ void RecordingService::commandSession(const QString& command, const QJsonObject&
             for (const auto& value : proposals) {
                 const auto number = quint64(value.toDouble());
                 const auto outcome = session_->proposalOutcomes.constFind(number);
-                if (outcome == session_->proposalOutcomes.constEnd()) { answer({"recording_state", "The edit was not answered", {{"proposal", double(number)}}}, {}); return; }
+                if (outcome == session_->proposalOutcomes.constEnd()) { answer({"recording_state", putgd::strings::resident::recording_service::the_edit_was_answered(), {{"proposal", double(number)}}}, {}); return; }
                 if (outcome->isEmpty()) continue;
                 const auto code = (*outcome)["code"].toString();
                 answer({code.isEmpty() ? QStringLiteral("recording_refused") : code, (*outcome)["message"].toString(), {{"revision", (*outcome)["revision"]}, {"proposal", double(number)}}}, {});
                 return;
             }
             QMetaObject::invokeMethod(this, [this, answer, generation, proposals] {
-                if (!session_ || session_->generation != generation) { answer({"recording_unavailable", "The recording ended", {}}, {}); return; }
+                if (!session_ || session_->generation != generation) { answer({"recording_unavailable", putgd::strings::resident::recording_service::the_recording_ended(), {}}, {}); return; }
                 backend_->control(session_->op.id, "review", {{"action", "inspect"}}, marshal(generation, [answer, proposals](Error error, QJsonObject state) {
                     if (!error && !proposals.isEmpty()) state["proposals"] = proposals;
                     answer(error, state);
@@ -1072,24 +1069,24 @@ void RecordingService::commandSession(const QString& command, const QJsonObject&
         return;
     }
     if (command == "saveCopy" || command == "upload") { exportTo(command, params, reply); return; }
-    reply({"unknown_method", "Unknown recording command", {}}, {});
+    reply({"unknown_method", putgd::strings::resident::recording_service::unknown_recording_command(), {}}, {});
 }
 void RecordingService::retryExport(JsonReply reply, JsonReply done) {
     auto& s = *session_;
     if (s.state != RecordingState::Reviewing || s.lastExport.value("status") != "failed" || s.lastExportRequest.isEmpty()) {
-        reply({"recording_state", "There is no failed export to retry", {}}, {});
+        reply({"recording_state", putgd::strings::resident::recording_service::there_is_no_failed_to(), {}}, {});
         return;
     }
     // An upload is retried at the revision that failed, never at a later edit.
     auto params = s.lastExportRequest;
     if (s.lastExport["command"] == "upload") {
         if (quint64(params["revision"].toDouble()) != s.edit.revision) {
-            reply({"recording_stale", "Your edits changed since the upload failed, so the upload didn't start. Select Upload to upload the updated clip.", {{"currentRevision", double(s.edit.revision)}}}, {});
+            reply({"recording_stale", putgd::strings::resident::recording_service::your_edits_changed_since_the(), {{"currentRevision", double(s.edit.revision)}}}, {});
             return;
         }
     } else params["revision"] = double(s.edit.revision);
     if (outputChoice(params["config"].toObject()) != outputChoice(s.config.toJson())) {
-        reply({"recording_config", s.lastExport["command"] == "upload" ? QStringLiteral("Format or audio changed since the upload failed, so the upload didn't start. Select Upload again.") : QStringLiteral("Format or audio changed since the export failed. Select Save a copy… again."), {}}, {});
+        reply({"recording_config", s.lastExport["command"] == "upload" ? putgd::strings::resident::recording_service::format_audio_changed_since_the() : putgd::strings::resident::recording_service::format_audio_changed_since_the_2(), {}}, {});
         return;
     }
     exportTo(s.lastExport["command"].toString(), params, std::move(reply), std::move(done));
@@ -1097,7 +1094,7 @@ void RecordingService::retryExport(JsonReply reply, JsonReply done) {
 void RecordingService::exportTo(const QString& command, const QJsonObject& params, JsonReply reply, JsonReply done) {
     auto& s = *session_;
     // Past its deadline the helper may still be exporting: no second export until its late result.
-    if (s.helperExporting) { reply({"recording_state", "An export is still finishing. Try again when it's done.", {}}, {}); return; }
+    if (s.helperExporting) { reply({"recording_state", putgd::strings::resident::recording_service::an_is_still_finishing_again(), {}}, {}); return; }
     const auto settings = s.op.settings;
     QString destination;
     bool overwrite = false;
@@ -1105,14 +1102,14 @@ void RecordingService::exportTo(const QString& command, const QJsonObject& param
         destination = params["path"].toString();
         overwrite = params["overwrite"].toBool();
         if (!QDir::isAbsolutePath(destination) || !destination.endsWith("." + s.config.extension(), Qt::CaseInsensitive)) { reply(invalid("saveCopy needs an absolute path ending in ." + s.config.extension()), {}); return; }
-        if (QFileInfo::exists(destination) && !overwrite) { reply({"file_exists", "The file already exists; pass overwrite to replace it", {}}, {}); return; }
+        if (QFileInfo::exists(destination) && !overwrite) { reply({"file_exists", putgd::strings::resident::recording_service::the_file_already_exists_pass(), {}}, {}); return; }
     } else {
         qint64 revision = 0;
-        if (!integer(params["revision"], 1, 1LL << 52, &revision)) { reply(invalid("upload takes the edit revision it was reviewed at"), {}); return; }
+        if (!integer(params["revision"], 1, 1LL << 52, &revision)) { reply(invalid(putgd::strings::resident::recording_service::upload_takes_the_edit_revision()), {}); return; }
         // An upload exports exactly the revision it was started at, or nothing.
-        if (quint64(revision) != s.edit.revision) { reply({"recording_stale", "Your edits changed, so the upload didn't start. Check your edits, then select Upload again.", {{"currentRevision", double(s.edit.revision)}}}, {}); return; }
-        if (params.contains("encrypt") && !params["encrypt"].isBool()) { reply(invalid("encrypt is true or false"), {}); return; }
-        if (params.contains("profileId") && (!params["profileId"].isString() || params["profileId"].toString().isEmpty() || params["profileId"].toString().size() > 128)) { reply(invalid("profileId names a saved destination"), {}); return; }
+        if (quint64(revision) != s.edit.revision) { reply({"recording_stale", putgd::strings::resident::recording_service::your_edits_changed_so_the(), {{"currentRevision", double(s.edit.revision)}}}, {}); return; }
+        if (params.contains("encrypt") && !params["encrypt"].isBool()) { reply(invalid(putgd::strings::resident::recording_service::encrypt_is()), {}); return; }
+        if (params.contains("profileId") && (!params["profileId"].isString() || params["profileId"].toString().isEmpty() || params["profileId"].toString().size() > 128)) { reply(invalid(putgd::strings::resident::recording_service::profileid_names_a_saved_destination()), {}); return; }
     }
     // #2079: the upload is admitted with one Encrypt choice, fixed now: the request's own (the
     // review's toggle is left as the user set it), else the toggle's as the window shows it. It is
@@ -1172,12 +1169,12 @@ void RecordingService::exportTo(const QString& command, const QJsonObject& param
             transition(s, RecordingState::Reviewing);
             if (done) done(cause, {});
         };
-        if (!error && (!file.isFile() || file.size() < 1)) error = {"recording_export_failed", "The export produced no file", {}};
-        if (!error && file.size() > maximum) error = {"input_excessive", "The exported clip exceeds the Largest file limit. Trim it, change format, or raise Largest file in Settings → Advanced → Resource limits.", {{"bytes", double(file.size())}, {"limit", double(maximum)}}};
+        if (!error && (!file.isFile() || file.size() < 1)) error = {"recording_export_failed", putgd::strings::resident::recording_service::the_produced_no_file(), {}};
+        if (!error && file.size() > maximum) error = {"input_excessive", putgd::strings::resident::recording_service::the_exported_clip_exceeds_the(), {{"bytes", double(file.size())}, {"limit", double(maximum)}}};
         if (error) { failed(error); return; }
         if (command == "saveCopy") {
             if (overwrite && QFileInfo::exists(destination)) QFile::remove(destination);
-            if (!QFile::copy(output, destination)) { failed({"local_save_failed", "Cannot write the copy", {{"path", destination}}}); return; }
+            if (!QFile::copy(output, destination)) { failed({"local_save_failed", putgd::strings::resident::recording_service::cannot_write_the_copy(), {{"path", destination}}}); return; }
             QFile::setPermissions(destination, QFile::ReadOwner | QFile::WriteOwner);
             QFile::remove(output);
             s.lastExport["status"] = "saved";
@@ -1217,7 +1214,7 @@ void RecordingService::exportTo(const QString& command, const QJsonObject& param
         // Another saved destination chosen in the review (or by recording.upload's profileId): the operation
         // goes there, with its route and History record, before it is admitted.
         if (!profileId.isEmpty() && profileId != op.destination.profileId) {
-            if (!host_.rebind) { keep({"destination_unavailable", "This upload can't go to another destination.", {{"profileId", profileId}}}); return; }
+            if (!host_.rebind) { keep({"destination_unavailable", putgd::strings::resident::recording_service::upload_cant_go_to_another(), {{"profileId", profileId}}}); return; }
             const auto from = op.destination.profileId;
             const bool following = host_.follow && host_.followed && host_.follow(op, uploadName, file.size(), requestedEncrypt.toBool()) == profileId;
             if (auto refusal = host_.rebind(op, profileId)) { keep(refusal); return; }

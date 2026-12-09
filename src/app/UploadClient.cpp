@@ -57,8 +57,8 @@ QJsonObject request(const QString& socketPath,const QString& method,const QJsonO
  if(frame.size()>SessionProtocol::maximumRequest){error={"request_too_large","Request exceeds 1 MiB",{}};return {};}
  const auto exchange=exchangeLocalSession(socketPath,frame,SessionProtocol::deadlineMs(method),SessionProtocol::maximumResponse);
  const auto unknown=[&](Error e){if(exchange.sent)e.details["outcomeUnknown"]=true;return e;};
- if(!exchange.connected||exchange.errorCode=="transport_failed"){error=unknown({"client_unavailable","Cannot exchange a complete response with the resident",{}});return {};}
- if(exchange.errorCode=="activation_timeout"){error=unknown({"client_timeout","Resident request exceeded its deadline",{}});return {};}
+ if(!exchange.connected||exchange.errorCode=="transport_failed"){error=unknown({"client_unavailable",putgd::strings::resident::upload_client::cannot_exchange_a_complete_response(),{}});return {};}
+ if(exchange.errorCode=="activation_timeout"){error=unknown({"client_timeout",putgd::strings::resident::upload_client::resident_request_exceeded_its_deadline(),{}});return {};}
  QJsonObject result;
  if(!exchange.errorCode.isEmpty()||!SessionProtocol::decodeReply(exchange.response,wireId,error,result)){error=SessionProtocol::invalidResponse(exchange.sent);return {};}
  return result;
@@ -145,7 +145,7 @@ void notify(const QString& title,const QString& body,bool failure){
   if(server.type()==QDBusMessage::ReplyMessage&&!server.arguments().isEmpty()&&putgd::notifications::failuresTransient(server.arguments().constFirst().toString()))hints.insert("transient",true);
  }
  // A default action: clicking the notice then reports ActionInvoked, which ends the client's wait.
- call.setArguments({QStringLiteral("put.gd"),uint(0),icon,title.left(512),body.left(4096),QStringList{"default","Dismiss"},hints,failure?0:10000});
+ call.setArguments({QStringLiteral("put.gd"),uint(0),icon,title.left(512),body.left(4096),QStringList{"default",putgd::strings::resident::upload_client::dismiss()},hints,failure?0:10000});
  // Subscribed before Notify: a close that comes at once is delivered once the loop runs.
  QEventLoop loop;NotificationWait held(loop);
  bus.connect("org.freedesktop.Notifications","/org/freedesktop/Notifications","org.freedesktop.Notifications","NotificationClosed",&held,SLOT(closed(uint,uint)));
@@ -156,10 +156,10 @@ void notify(const QString& title,const QString& body,bool failure){
  QTimer::singleShot(noticeHoldMs,&loop,&QEventLoop::quit);
  loop.exec();
 }
-void refuse(const QString& body){notify(QStringLiteral("Upload didn't start"),body,true);}
+void refuse(const QString& body){notify(putgd::strings::resident::upload_client::upload_didnt_start(),body,true);}
 // After the resident accepted the files it may have got further than reading them,
 // so these never say the upload didn't start.
-void unconfirmed(const QString& body){notify(QStringLiteral("Upload status unknown"),body,true);}
+void unconfirmed(const QString& body){notify(putgd::strings::resident::upload_client::upload_status_unknown(),body,true);}
 
 // Leaving the file manager's .service: re-exec under a scope of our own. The
 // re-executed client reports that it started through an inherited pipe, so a
@@ -390,7 +390,7 @@ QJsonObject sendUpload(const Requester& send,const QJsonObject& params,Error& er
   // Nothing was uploaded whatever happened to this question, so it is a definite "didn't start".
   if(error){error.details.remove("outcomeUnknown");return {};}
   // Only a resident that says it takes encrypt (and refuses an untested destination up front) gets the files.
-  if(!capabilities["uploadFiles"].toObject()["encrypt"].toBool()){error={"resident_outdated",QStringLiteral("put.gd was updated. Quit put.gd and open it again, then try again."),{}};return {};}
+  if(!capabilities["uploadFiles"].toObject()["encrypt"].toBool()){error={"resident_outdated",putgd::strings::resident::upload_client::put_gd_was_updated_quit(),{}};return {};}
  }
  return send("upload.files",params,error);
 }
@@ -550,14 +550,14 @@ int run(int argc,char** argv){
  int fakeArgc=1;char* fakeArgv[]={argv[0],nullptr};
  QCoreApplication application(fakeArgc,fakeArgv);
  QCoreApplication::setOrganizationName("putgd");QCoreApplication::setApplicationName("putgd");
- if(arguments.isEmpty()){refuse(QStringLiteral("No files were selected."));return 2;}
+ if(arguments.isEmpty()){refuse(putgd::strings::resident::upload_client::no_files_were_selected());return 2;}
  if(!resolution.unresolved.isEmpty()){
   const auto listed=[](const QStringList& items){
    QStringList names;for(const auto& item:items.mid(0,8))names.append(noticeName(item));
    return names.join(", ")+(items.size()>8?QStringLiteral(" and %1 more").arg(items.size()-8):QString());
   };
   auto others=resolution.unresolved;for(const auto& item:resolution.needingGio)others.removeOne(item);
-  const auto noPath=QStringLiteral("Couldn't read these items because they have no local path: %1").arg(listed(others));
+  const auto noPath=putgd::strings::resident::upload_client::couldnt_read_these_items_because(listed(others));
   if(resolution.needingGio.isEmpty())refuse(noPath);
   else refuse(QStringLiteral("Couldn't resolve these locations because gio isn't available: %1. Install gio, or upload from the file's own folder.%2").arg(listed(resolution.needingGio),others.isEmpty()?QString():"\n"+noPath));
   return 1;
@@ -566,10 +566,10 @@ int run(int argc,char** argv){
  // The destination's own passphrase setting applies; the resident refuses rather than send them unencrypted.
  if(encrypt)params["encrypt"]=QJsonObject{{"enabled",true}};
  if(QJsonDocument(params).toJson(QJsonDocument::Compact).size()>requestBudget){
-  refuse(QStringLiteral("Too many items were selected at once (%1). Select fewer, or upload their folder instead.").arg(resolution.paths.size()));return 1;
+  refuse(putgd::strings::resident::upload_client::too_many_items_were_selected(resolution.paths.size()));return 1;
  }
- if(appImage&&(appImagePath.isEmpty()||!QFileInfo(appImagePath).isFile())){refuse(QStringLiteral("Couldn't find the put.gd AppImage. Start put.gd once, then try again."));return 1;}
- if(!ensureResident(appImage,appImagePath)){refuse(QStringLiteral("put.gd didn't start. Open it from your applications menu, then try again."));return 1;}
+ if(appImage&&(appImagePath.isEmpty()||!QFileInfo(appImagePath).isFile())){refuse(putgd::strings::resident::upload_client::couldnt_find_the_put_gd());return 1;}
+ if(!ensureResident(appImage,appImagePath)){refuse(putgd::strings::resident::upload_client::put_gd_didnt_start_open());return 1;}
  // initializing is a refusal before any operation exists, so it is safe to resend.
  const QDeadlineTimer ready(startDeadlineMs);
  Error error;QJsonObject accepted;
@@ -583,7 +583,7 @@ int run(int argc,char** argv){
  if(isRuleRefusal(error))return 1;
  if(error){
   const auto fuseGone=unreachableOverFuse(error.details["files"].toArray(),qEnvironmentVariable("XDG_RUNTIME_DIR"));
-  if(residentLacksUpload(error.code,[]{Error probe;request("upload.files",{},probe);return probe.code;}))refuse(QStringLiteral("put.gd was just updated. Select Quit put.gd in the tray menu or the main window, or log out and back in, then try again."));
+  if(residentLacksUpload(error.code,[]{Error probe;request("upload.files",{},probe);return probe.code;}))refuse(putgd::strings::resident::upload_client::put_gd_was_just_updated());
   // #2119: a resident without capabilities.uploadFiles.encrypt never receives an encrypted upload.
   else if(error.code=="resident_outdated")refuse(error.message);
   else if(!fuseGone.isEmpty()){
@@ -591,9 +591,9 @@ int run(int argc,char** argv){
    const bool others=error.details["files"].toArray().size()>fuseGone.size();
    refuse(QStringLiteral("Couldn't reach these network items (%1). The share may be disconnected, or gvfsd-fuse stopped. Reconnect it, or log out and back in, then try again.%2").arg(fuseGone.mid(0,8).join(", "),others?"\n"+error.message:QString()));
   }
-  else if(error.details["outcomeUnknown"].toBool())notify(QStringLiteral("Upload status unknown"),QStringLiteral("put.gd didn't confirm the upload. Check History before trying again."),true);
-  else if(error.code=="client_unavailable"||error.code=="client_timeout")refuse(QStringLiteral("put.gd isn't responding. Try again in a moment."));
-  else if(error.code=="initializing")refuse(QStringLiteral("put.gd is still starting. Try again in a moment."));
+  else if(error.details["outcomeUnknown"].toBool())notify(putgd::strings::resident::upload_client::upload_status_unknown(),putgd::strings::resident::upload_client::put_gd_didnt_confirm_the(),true);
+  else if(error.code=="client_unavailable"||error.code=="client_timeout")refuse(putgd::strings::resident::upload_client::put_gd_isnt_responding_again());
+  else if(error.code=="initializing")refuse(putgd::strings::resident::upload_client::put_gd_is_still_starting());
   else refuse(error.message.isEmpty()?error.code:error.message);
   return 1;
  }
@@ -607,14 +607,14 @@ int run(int argc,char** argv){
   Error inspectError;const auto operation=request("operation.inspect",{{"id",id}},inspectError);
   if(inspectError){
    if(inspectError.code=="client_unavailable"||inspectError.code=="client_timeout"||inspectError.code=="operation_not_found")
-    unconfirmed(QStringLiteral("put.gd stopped responding before it confirmed the upload. Check History before trying again."));
+    unconfirmed(putgd::strings::resident::upload_client::put_gd_stopped_responding_before());
    else unconfirmed(inspectError.message.isEmpty()?inspectError.code:inspectError.message);
    return 1;
   }
   const auto state=operation["state"].toString();
   if(state=="accepted"||state=="acquiring"){sleepMs(pollIntervalMs);continue;}
   // The resident announces a failed operation itself; an interrupted one it doesn't.
-  if(state=="interrupted"){notify(QStringLiteral("Upload interrupted"),QStringLiteral("put.gd stopped before the upload finished. Check History, then try again."),true);return 1;}
+  if(state=="interrupted"){notify(putgd::strings::resident::upload_client::upload_interrupted(),putgd::strings::resident::upload_client::put_gd_stopped_before_the(),true);return 1;}
   if(state=="failed"||state=="cancelled")result=1;
   break;
  }
@@ -622,3 +622,4 @@ int run(int argc,char** argv){
 }
 }
 #include "UploadClient.moc"
+#include "putgd/strings/resident.h"

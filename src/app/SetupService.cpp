@@ -5,10 +5,11 @@
 #include <QPointer>
 #include <QUuid>
 #include <optional>
+#include "putgd/strings/resident.h"
 
 namespace putgd {
 namespace {
-Error invalid() {return {"invalid_request","Invalid setup fields or parameter types",{}};}
+Error invalid() {return {"invalid_request",putgd::strings::resident::setup_service::invalid_setup_fields_parameter_types(),{}};}
 bool validInput(const QString& kind,const QJsonObject& input) {
  // An SFTP folder path may be up to 4096 bytes (#1871); Proton's folder name keeps its own 255 below.
  if(kind=="createFolder"){
@@ -76,16 +77,16 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
  if(!QStringList{"storeCredentials","unlockCredentials","testDestination","connectAccount","inspectAccount","createFolder","storeSharePassword","signOut","trustHostKey","storeEncryptPassphrase","unlockEncryptPassphrase"}.contains(kind)||!validInput(kind,input)) {reply(invalid(),{});return;}
  const auto metadata=settings_.metadata();
  if(expectedRevision!=settings_.revision()||expectedRevision!=metadata["observedRevision"].toString()) {
-  reply({"config_conflict","Settings changed elsewhere. Save or reload before continuing.",{}},{});return;
+  reply({"config_conflict",putgd::strings::resident::setup_service::settings_changed_elsewhere_save_reload(),{}},{});return;
  }
  if(!metadata["validation"].toObject()["ok"].toBool()) {
-  reply({"config_invalid","Fix the settings error before continuing.",{}},{});return;
+  reply({"config_invalid",putgd::strings::resident::setup_service::fix_the_settings_error_before(),{}},{});return;
  }
  const auto profiles=settings_.snapshot().profiles;
- if(!profiles.contains(profileId)) {reply({"profile_not_found","Save the destination first.",{}},{});return;}
+ if(!profiles.contains(profileId)) {reply({"profile_not_found",putgd::strings::resident::setup_service::save_the_destination_first(),{}},{});return;}
  const auto profile=profiles[profileId];const auto reference=profile["credentials"].toObject();
  if(kind=="createFolder"&&profile["provider"]!="sftp"&&input["name"].toString().size()>255){reply(invalid(),{});return;}
- if(kind=="signOut"&&profile["provider"]!="google-drive"&&profile["provider"]!="dropbox"&&!input.isEmpty()){reply({"invalid_request","Only Google Drive and Dropbox destinations support sign-out options.",{}},{});return;}
+ if(kind=="signOut"&&profile["provider"]!="google-drive"&&profile["provider"]!="dropbox"&&!input.isEmpty()){reply({"invalid_request",putgd::strings::resident::setup_service::only_google_drive_dropbox_destinations(),{}},{});return;}
  const auto key=activeKey(profileId,kind);
  // Destinations can share one keychain entry: a store (or Clear) reads, merges and writes it
  // whole, so only one at a time per entry, from the read through the write (#1890).
@@ -97,7 +98,7 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
  // destinations sharing one keychain reference serialize sign-out and detachment (#2346).
  const auto entry=encryptKind?(encryptReference["mode"]=="keychain"&&!encryptReference["reference"].toString().isEmpty()?"keychain:"+encryptReference["reference"].toString():QString())
   :(kind=="storeCredentials"||kind=="unlockCredentials"||kind=="signOut"||kind=="connectAccount")&&reference["mode"]=="keychain"&&!reference["reference"].toString().isEmpty()?"keychain:"+reference["reference"].toString():QString();
- if(active_.contains(key)||(!entry.isEmpty()&&active_.contains(entry))||(!startupUnlocking_&&active_.size()-entrySlots_.size()>=32)) {reply({"setup_busy","Another setup step is already running. Wait for it to finish.",{}},{});return;}
+ if(active_.contains(key)||(!entry.isEmpty()&&active_.contains(entry))||(!startupUnlocking_&&active_.size()-entrySlots_.size()>=32)) {reply({"setup_busy",putgd::strings::resident::setup_service::another_setup_step_is_already(),{}},{});return;}
  // Whether put.gd ever saved to this keychain entry: only such a save marks it (#1890).
  const bool storedBefore=kind=="storeCredentials"&&!entry.isEmpty()&&status_&&status_->keychainSaved(reference["reference"].toString());
  const auto id=QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -122,7 +123,7 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
  emit changed(id);
  if(!guarded)return;
  if((kind=="testDestination"&&providerSetup_)||QStringList{"connectAccount","inspectAccount","createFolder","storeSharePassword","signOut","trustHostKey"}.contains(kind)) {
-  if(!providerSetup_){complete({"setup_unsupported","Account setup is unavailable",{}});return;}
+  if(!providerSetup_){complete({"setup_unsupported",putgd::strings::resident::setup_service::account_setup_is_unavailable(),{}});return;}
   const Destination destination{profile["provider"].toString(),profileId,expectedRevision,profile["settings"].toObject(),reference};
   auto finish=[context=completion_,id](Error error,QJsonObject result){
    std::lock_guard lock(context->mutex);if(auto* owner=context->owner)QMetaObject::invokeMethod(owner,[owner,id,error,result]{owner->finish(id,error,result);},Qt::QueuedConnection);
@@ -134,13 +135,13 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
  }else if(kind=="storeEncryptPassphrase"||kind=="unlockEncryptPassphrase") {
   // #2079: kept like any other secret, in its own entry beside the destination's keys.
   const auto passphraseReference=profile["encrypt"].toObject()["passphraseCredentials"].toObject();
-  if(passphraseReference.isEmpty()){complete({"encrypt_passphrase_unset","Choose On with a passphrase for Encrypted links on this destination first.",{}});return;}
+  if(passphraseReference.isEmpty()){complete({"encrypt_passphrase_unset",putgd::strings::resident::setup_service::choose_on_with_a_passphrase(),{}});return;}
   if(kind=="storeEncryptPassphrase"){Credentials value;value.values.insert("passphrase",input["passphrase"].toString());credentials_.save(encryptPassphraseId(profileId),passphraseReference,std::move(value),complete);}
   else credentials_.unlock(encryptPassphraseId(profileId),passphraseReference,complete);
  }else if(kind=="storeCredentials") {
   QStringList names;
   const bool named=namedCredentials_&&!namedCredentials_(profile,{},&names);
-  if(named!=input.contains("values")) {complete({"credential_invalid",named?"This destination stores named values, not an access key":"This destination stores an access key and secret key",{}});return;}
+  if(named!=input.contains("values")) {complete({"credential_invalid",named?putgd::strings::resident::setup_service::destination_stores_named_values_an():putgd::strings::resident::setup_service::destination_stores_an_access_key(),{}});return;}
   Credentials value;
   if(named) {
    QMap<QString,QString> typed;const auto values=input["values"].toObject();
@@ -178,20 +179,20 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
     std::shared_ptr<std::atomic_bool> cancelled;
     void run(std::optional<Credentials> base,int retriesLeft) {
      if(!service)return;
-     if(cancelled&&cancelled->load()){complete({"cancelled","Cancelled. Credentials weren't changed.",{}});return;}
+     if(cancelled&&cancelled->load()){complete({"cancelled",putgd::strings::resident::setup_service::cancelled_credentials_werent_changed(),{}});return;}
      Credentials merged;
      if(const auto missing=merge(base,merged);!missing.isEmpty()){
-      complete({"credential_incomplete","Enter all required secrets for this destination, or select Unlock saved credentials first.",{{"missing",QJsonArray::fromStringList(missing)}}});
+      complete({"credential_incomplete",putgd::strings::resident::setup_service::enter_all_required_secrets_destination(),{{"missing",QJsonArray::fromStringList(missing)}}});
       return;
      }
-     if(merged.values.isEmpty()){complete({"credential_invalid","This destination has no secret values to store",{}});return;}
+     if(merged.values.isEmpty()){complete({"credential_invalid",putgd::strings::resident::setup_service::destination_has_no_secret_values(),{}});return;}
      if(!base){store->save(profileId,reference,std::move(merged),complete);return;}
      auto self=shared_from_this();
      store->updateIfGeneration(profileId,reference,base->generation,std::move(merged),
       [self=std::move(self),retriesLeft](Error e,quint64){
        if(!self->service)return;
        if(!e){self->complete({});return;}
-       if(self->cancelled&&self->cancelled->load()&&!e.details["durableWriteCommitted"].toBool()){self->complete({"cancelled","Cancelled. Credentials weren't changed.",{}});return;}
+       if(self->cancelled&&self->cancelled->load()&&!e.details["durableWriteCommitted"].toBool()){self->complete({"cancelled",putgd::strings::resident::setup_service::cancelled_credentials_werent_changed(),{}});return;}
        if(e.code==QLatin1String("credential_stale")&&!e.details["durableWriteCommitted"].toBool()&&retriesLeft>0){
         if(const auto latest=self->store->cached(self->profileId,self->reference)){
          self->run(latest,retriesLeft-1);
@@ -213,16 +214,16 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
     credentials_.unlock(profileId,reference,[guarded,profileId,reference,merge,untyped,complete,storedBefore,oauthProvider,dropbox,commitOAuth,cancelled=cancellations_.value(id)](Error error){
      if(!guarded)return;
      // setup.cancel while the entry was being read: nothing is written.
-     if(cancelled&&cancelled->load()){complete({"cancelled","Cancelled. Credentials weren't changed.",{}});return;}
+     if(cancelled&&cancelled->load()){complete({"cancelled",putgd::strings::resident::setup_service::cancelled_credentials_werent_changed(),{}});return;}
      // No saved entry yet: nothing to keep. A keychain that still holds the entry locked (after a
      // dismissed prompt) can also answer "not found", so that counts only while put.gd never
      // stored credentials for this destination.
      if(error&&(!error.details["missing"].toBool()||storedBefore)) {
       complete({"credential_incomplete",dropbox
-       ?QStringLiteral("Select Unlock saved credentials first so storing an App key doesn't erase your saved Dropbox sign-in. Credentials weren't changed.")
+       ?putgd::strings::resident::setup_service::select_unlock_saved_credentials_first()
        :oauthProvider
-       ?QStringLiteral("Select Unlock saved credentials first so storing an OAuth client doesn't erase your saved Google Drive sign-in. Credentials weren't changed.")
-       :QStringLiteral("Select Unlock saved credentials first, or enter both the password and the key passphrase so storing one doesn't erase the other. Credentials weren't changed."),
+       ?putgd::strings::resident::setup_service::select_unlock_saved_credentials_first_2()
+       :putgd::strings::resident::setup_service::select_unlock_saved_credentials_first_3(),
        {{"missing",QJsonArray::fromStringList(untyped)}}});
       return;
      }
@@ -234,15 +235,15 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
     return;
    }
    if(oauthProvider){commitOAuth(cached);return;}
-   if(const auto missing=merge(cached,value);!missing.isEmpty()) {complete({"credential_incomplete","Enter all required secrets for this destination, or select Unlock saved credentials first.",{{"missing",QJsonArray::fromStringList(missing)}}});return;}
-   if(value.values.isEmpty()) {complete({"credential_invalid","This destination has no secret values to store",{}});return;}
+   if(const auto missing=merge(cached,value);!missing.isEmpty()) {complete({"credential_incomplete",putgd::strings::resident::setup_service::enter_all_required_secrets_destination(),{{"missing",QJsonArray::fromStringList(missing)}}});return;}
+   if(value.values.isEmpty()) {complete({"credential_invalid",putgd::strings::resident::setup_service::destination_has_no_secret_values(),{}});return;}
   }else value={input["accessKey"].toString(),input["secretKey"].toString(),input["sessionToken"].toString()};
   // A provider that binds a key pair to where it was given keeps that binding beside it.
   if(!named&&credentialBinding_)if(const auto bound=credentialBinding_(profile);!bound.isEmpty())value.sessionToken=bound;
   credentials_.save(profileId,reference,std::move(value),complete);
  }else if(kind=="unlockCredentials")credentials_.unlock(profileId,reference,complete);
  else if(tester_)tester_(profileId,profile,complete);
- else complete({"test_unsupported","This resident has no destination test",{}});
+ else complete({"test_unsupported",putgd::strings::resident::setup_service::resident_has_no_destination_test(),{}});
 }
 QStringList SetupService::unlockSavedCredentials() {
  QStringList started;
@@ -267,9 +268,9 @@ QStringList SetupService::unlockSavedCredentials() {
  return started;
 }
 void SetupService::credentialHint(const QString& profileId,const QString& expectedRevision,JsonReply reply) {
- if(expectedRevision!=settings_.revision()){reply({"config_conflict","Settings changed elsewhere. Reload before continuing.",{}},{});return;}
+ if(expectedRevision!=settings_.revision()){reply({"config_conflict",putgd::strings::resident::setup_service::settings_changed_elsewhere_reload_before(),{}},{});return;}
  const auto profiles=settings_.snapshot().profiles;
- if(!profiles.contains(profileId)){reply({"profile_not_found","This destination is not saved yet",{}},{});return;}
+ if(!profiles.contains(profileId)){reply({"profile_not_found",putgd::strings::resident::setup_service::destination_is_saved_yet(),{}},{});return;}
  const auto profile=profiles[profileId];const auto reference=profile["credentials"].toObject();
  // A UI hint never unlocks or reads the OS secret store. Explicit credential
  // setup already owns that consent, and only this bounded hint leaves its cache.
@@ -292,27 +293,27 @@ void SetupService::credentialHint(const QString& profileId,const QString& expect
 void SetupService::revealCredentialSecret(const QString& profileId,const QString& expectedRevision,JsonReply reply) {
  const auto metadata=settings_.metadata();
  if(expectedRevision!=settings_.revision()||expectedRevision!=metadata["observedRevision"].toString()){
-  reply({"config_conflict","Settings changed elsewhere. Reload before continuing.",{}},{});return;
+  reply({"config_conflict",putgd::strings::resident::setup_service::settings_changed_elsewhere_reload_before(),{}},{});return;
  }
  if(!metadata["validation"].toObject()["ok"].toBool()){
-  reply({"config_invalid","Fix the settings error before viewing credentials.",{}},{});return;
+  reply({"config_invalid",putgd::strings::resident::setup_service::fix_the_settings_error_before_2(),{}},{});return;
  }
  const auto profiles=settings_.snapshot().profiles;
- if(!profiles.contains(profileId)){reply({"profile_not_found","Save the destination before showing credentials",{}},{});return;}
+ if(!profiles.contains(profileId)){reply({"profile_not_found",putgd::strings::resident::setup_service::save_the_destination_before_showing(),{}},{});return;}
  const auto profile=profiles[profileId];
- if(profile["provider"]!="s3"&&profile["provider"]!="backblaze-b2"&&profile["provider"]!="cloudflare-r2"){reply({"setup_unsupported","This destination has no stored secret key",{}},{});return;}
+ if(profile["provider"]!="s3"&&profile["provider"]!="backblaze-b2"&&profile["provider"]!="cloudflare-r2"){reply({"setup_unsupported",putgd::strings::resident::setup_service::destination_has_no_stored_secret(),{}},{});return;}
  const auto cached=credentials_.cached(profileId,profile["credentials"].toObject());
- if(!cached){reply({"credential_setup_required","Select Unlock saved credentials first, or enter credentials and select Use for this session.",{}},{});return;}
+ if(!cached){reply({"credential_setup_required",putgd::strings::resident::setup_service::select_unlock_saved_credentials_first_4(),{}},{});return;}
  reply({},{{"secretKey",cached->secretKey}});
 }
 void SetupService::inspect(const QString& id,JsonReply reply) {
  const auto found=jobs_.constFind(id);
- if(found==jobs_.cend()) {reply({"setup_not_found","Setup job is no longer available in this resident",{}},{});return;}
+ if(found==jobs_.cend()) {reply({"setup_not_found",putgd::strings::resident::setup_service::setup_job_is_no_longer(),{}},{});return;}
  reply({},*found);
 }
 void SetupService::cancel(const QString& id,JsonReply reply) {
  const auto found=jobs_.constFind(id);
- if(found==jobs_.cend()){reply({"setup_not_found","Setup job is no longer available in this resident",{}},{});return;}
+ if(found==jobs_.cend()){reply({"setup_not_found",putgd::strings::resident::setup_service::setup_job_is_no_longer(),{}},{});return;}
  const auto flag=cancellations_.value(id);
  if((*found)["state"]!="running"||!flag){reply({},{{"cancelRequested",false}});return;}
  flag->store(true);reply({},{{"cancelRequested",true}});
@@ -330,7 +331,7 @@ void SetupService::finish(const QString& id,Error error,QJsonObject result) {
   // The check runs only on the connection this Test checked: one saved since it began is untested.
   const auto started=testStarts_.constFind(id);
   if(status_&&profiles.contains(profileId)&&started!=testStarts_.cend()&&(destinationcheck::fingerprint(profiles.value(profileId))!=started->fingerprint||status_->credentialRevision(profileId)!=started->credentialRevision))
-   result["encrypt"]=QJsonObject{{"state","untested"},{"reason",QStringLiteral("The destination changed during the test. Test again.")}};
+   result["encrypt"]=QJsonObject{{"state","untested"},{"reason",putgd::strings::resident::setup_service::the_destination_changed_during_the()}};
   else if(profiles.contains(profileId)) {
    encryptChecking_.insert(id);
    auto event=*found;event["event"]=QJsonObject{{"step","encrypt"},{"status","running"}};*found=event;emit changed(id);
@@ -343,7 +344,7 @@ void SetupService::finish(const QString& id,Error error,QJsonObject result) {
     const bool cancelled=encrypt.value("state")=="cancelled"||(flag&&flag->load());
     if(cancelled)encrypt["state"]=QStringLiteral("cancelled");
     if(!encrypt.isEmpty())result["encrypt"]=encrypt;
-    guarded->finish(id,cancelled?Error{"cancelled","The connection test passed, but the encrypted-link check was cancelled. Test again to check encrypted links.",{{"connectionPassed",true}}}:Error{},result);
+    guarded->finish(id,cancelled?Error{"cancelled",putgd::strings::resident::setup_service::the_connection_test_passed_but(),{{"connectionPassed",true}}}:Error{},result);
     guarded->encryptChecking_.remove(id);
    });
    return;

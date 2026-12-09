@@ -19,6 +19,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "putgd/strings/resident.h"
 #endif
 
 namespace putgd {
@@ -236,7 +237,7 @@ QJsonObject FalseAlarmReports::compose(const QJsonObject& helper,const QJsonObje
   &&helper.value("recognition").isObject()&&helper.value("findings").isArray()&&helper.value("words").isObject()&&helper.value("codes").isArray();
  const auto image=helper.value("image").toObject();
  shaped=shaped&&whole(image.value("width"),1,1000000)&&whole(image.value("height"),1,1000000);
- if(!shaped){error={"edit_output_invalid","The editor's report is not in the expected form",{}};return {};}
+ if(!shaped){error={"edit_output_invalid",putgd::strings::resident::false_alarm_reports::the_editors_report_is_in(),{}};return {};}
  QList<int> remap;const auto words=cleanWords(helper.value("words").toObject(),remap);
  QJsonArray codes;
  for(const auto& value:helper.value("codes").toArray()){if(codes.size()>=64)break;const auto c=value.toObject();const auto b=box(c.value("box"));if(QStringList{"otp","wifi","key"}.contains(c.value("kind").toString())&&!b.isUndefined())codes.append(QJsonObject{{"kind",c.value("kind")},{"box",b}});}
@@ -253,19 +254,19 @@ QJsonObject FalseAlarmReports::compose(const QJsonObject& helper,const QJsonObje
 FalseAlarmReports::FalseAlarmReports(QString directory):directory_(std::move(directory)){}
 FalseAlarmReports::Saved FalseAlarmReports::save(const QByteArray& original,const QString& originalSuffix,const QByteArray& covered,QJsonObject report,Error& error,const QDateTime& now) const {
  Saved saved;
- if(original.isEmpty()||(originalSuffix!="png"&&originalSuffix!="jpg")){error={"invalid_request","A false-alarm report needs the original image",{}};return saved;}
+ if(original.isEmpty()||(originalSuffix!="png"&&originalSuffix!="jpg")){error={"invalid_request",putgd::strings::resident::false_alarm_reports::a_alarm_report_needs_the(),{}};return saved;}
  std::lock_guard guard(lock());
- if(!ownedFolder(directory_)){error={"false_alarm_unavailable","Couldn't save the report: the diagnostics folder isn't available.",{}};return saved;}
+ if(!ownedFolder(directory_)){error={"false_alarm_unavailable",putgd::strings::resident::false_alarm_reports::couldnt_save_the_report_the(),{}};return saved;}
  const auto stamp=now.toUTC().toString(QStringLiteral("yyyyMMdd'T'HHmmsszzz"));
  QString name;
  for(int attempt=0;attempt<16&&name.isEmpty();++attempt){
   const auto candidate=QStringLiteral("putgd-false-alarm-%1Z-%2").arg(stamp).arg(QRandomGenerator::system()->generate(),8,16,QLatin1Char('0'));
   if(!QFileInfo::exists(QDir(directory_).filePath(candidate))&&!QFileInfo::exists(QDir(directory_).filePath("."+candidate)))name=candidate;
  }
- if(name.isEmpty()){error={"false_alarm_unavailable","Couldn't save the report. Try again.",{}};return saved;}
+ if(name.isEmpty()){error={"false_alarm_unavailable",putgd::strings::resident::false_alarm_reports::couldnt_save_the_report_again(),{}};return saved;}
  // Written under a hidden name, then renamed: a list or a package never sees half a report.
  const auto partial=QDir(directory_).filePath("."+name),final=QDir(directory_).filePath(name);
- if(!QDir().mkdir(partial)||!QFile::setPermissions(partial,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner)){error={"false_alarm_unavailable","Couldn't save the report. Check free disk space and try again.",{}};return saved;}
+ if(!QDir().mkdir(partial)||!QFile::setPermissions(partial,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner)){error={"false_alarm_unavailable",putgd::strings::resident::false_alarm_reports::couldnt_save_the_report_check(),{}};return saved;}
  const auto originalName=QStringLiteral("original.")+originalSuffix;
  QJsonArray files{QJsonObject{{"name",originalName},{"bytes",double(original.size())},{"sha256",sha256(original)}}};
  if(!covered.isEmpty())files.append(QJsonObject{{"name","covered.png"},{"bytes",double(covered.size())},{"sha256",sha256(covered)}});
@@ -274,7 +275,7 @@ FalseAlarmReports::Saved FalseAlarmReports::save(const QByteArray& original,cons
  const auto json=QJsonDocument(report).toJson(QJsonDocument::Compact);
  const bool ok=writePrivate(QDir(partial).filePath(originalName),original)&&(covered.isEmpty()||writePrivate(QDir(partial).filePath("covered.png"),covered))
   &&writePrivate(QDir(partial).filePath("report.json"),json)&&QDir().rename(partial,final);
- if(!ok){removeReport(partial);error={"false_alarm_write_failed","Couldn't save the report. Check free disk space and try again.",{}};return saved;}
+ if(!ok){removeReport(partial);error={"false_alarm_write_failed",putgd::strings::resident::false_alarm_reports::couldnt_save_the_report_check(),{}};return saved;}
  saved.name=name;saved.path=final;saved.bytes=original.size()+covered.size()+json.size();
  saved.pruned=[&]{
   // Retention as for the logs, with the lock already held.

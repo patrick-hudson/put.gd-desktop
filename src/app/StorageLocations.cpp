@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include "putgd/strings/resident.h"
 #endif
 namespace putgd {
 namespace {
@@ -28,7 +29,7 @@ bool move(const QString& from,const QString& to) {
  return !present(to)&&QDir().rename(from,to);
 #endif
 }
-Error interrupted() {return {"storage_migration_interrupted","Moving put.gd's files was interrupted. It will resume the next time put.gd starts.",{}};}
+Error interrupted() {return {"storage_migration_interrupted",putgd::strings::resident::storage_locations::moving_put_gds_files_was(),{}};}
 // A journal lock in a tree about to move must be stale: a live owner is an
 // earlier put.gd still running from it. Releasing a stale lock removes the file.
 Error releaseStaleJournal(const QString& root) {
@@ -47,13 +48,13 @@ Error finish(const QString& root,QJsonObject& report,const StorageLocations::Mov
   const auto from=staging+"/"+name,to=root+"/"+name;
   if(present(to)){conflicts.append(name);continue;}
   if(hook&&!hook(from,to))return interrupted();
-  if(!move(from,to))return {"storage_migration_failed","Couldn't move put.gd's files into their new folder. Remaining files stay staged and moving resumes at the next start.",{{"from",from},{"to",to}}};
+  if(!move(from,to))return {"storage_migration_failed",putgd::strings::resident::storage_locations::couldnt_move_put_gds_files(),{{"from",from},{"to",to}}};
  }
  report["state"]="migrated";
  QFile::setPermissions(root,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
  if(!conflicts.isEmpty()) {report["state"]="conflict";report["stagingPath"]=staging;report["conflicts"]=conflicts;return {};}
  if(hook&&!hook(staging,{}))return interrupted();
- if(!QDir().rmdir(staging))return {"storage_migration_failed","Cannot remove the emptied staging folder",{{"path",staging}}};
+ if(!QDir().rmdir(staging))return {"storage_migration_failed",putgd::strings::resident::storage_locations::cannot_remove_the_emptied_staging(),{{"path",staging}}};
  return {};
 }
 // Returns the root to use. Markers identify a root already used by this layout.
@@ -87,7 +88,7 @@ StorageLocations StorageLocations::prepare() {
 }
 StorageLocations StorageLocations::prepare(const QString& genericConfig,const QString& genericData,const MoveHook& hook) {
  StorageLocations result;
- if(genericConfig.isEmpty()||genericData.isEmpty()) {result.error={"storage_unavailable","Cannot resolve the put.gd configuration and data folders",{}};return result;}
+ if(genericConfig.isEmpty()||genericData.isEmpty()) {result.error={"storage_unavailable",putgd::strings::resident::storage_locations::cannot_resolve_the_put_gd(),{}};return result;}
  const auto config=QDir::cleanPath(genericConfig+"/putgd"),data=QDir::cleanPath(genericData+"/putgd");
  result.configRoot=config;result.dataRoot=data;
  QJsonObject configReport{{"path",config},{"state","current"}},dataReport{{"path",data},{"state","current"}};
@@ -95,7 +96,7 @@ StorageLocations StorageLocations::prepare(const QString& genericConfig,const QS
  if(pending(config)||pending(data)) {
   // The resident's own journal lock serializes concurrent starts and refuses a
   // running resident of this layout; it is released before the journal opens.
-  if(!QDir().mkpath(data)) {result.error={"storage_unavailable","Cannot create the put.gd data folder",{{"path",data}}};return result;}
+  if(!QDir().mkpath(data)) {result.error={"storage_unavailable",putgd::strings::resident::storage_locations::cannot_create_the_put_gd(),{{"path",data}}};return result;}
   QLockFile owner(data+"/resident.lock");owner.setStaleLockTime(0);
   if(!owner.tryLock(5000)) {result.error=journalLockFailure(owner,"storage_busy",data+"/resident.lock",{{"path",data}});return result;}
   // Caller-supplied generic locations may share one root; migrate it once.
@@ -114,6 +115,6 @@ Error StorageLocations::journalLockBusy(const QString& code,const QString& lockP
 Error StorageLocations::journalLockFailure(const QLockFile& lock,const QString& code,const QString& lockPath,const QJsonObject& details) {
  if(lock.error()==QLockFile::LockFailedError)return journalLockBusy(code,lockPath,details);
  auto fields=details;fields["lockPath"]=QDir::toNativeSeparators(lockPath);
- return {"storage_unavailable","Cannot create the journal lock file",fields};
+ return {"storage_unavailable",putgd::strings::resident::storage_locations::cannot_create_the_journal_lock(),fields};
 }
 }

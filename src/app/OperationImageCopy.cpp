@@ -13,11 +13,12 @@
 #include <QThread>
 #include <QUuid>
 #include <cstring>
+#include "putgd/strings/resident.h"
 
 namespace putgd {
 namespace {
 constexpr int imageCopyRecords=32;
-Error unreadableSelection(){return {"capture_failed","The selected region delivered no image",{}};}
+Error unreadableSelection(){return {"capture_failed",putgd::strings::resident::operation_image_copy::the_selected_region_delivered_no(),{}};}
 // The pixels alone: a fresh image with no text chunks, colour profile or pixel
 // ratio of its source, written as a PNG.
 QByteArray sanitizedPng(ClipboardPayload& payload,const ResourceLimits& limits,Error& error,QSize& size) {
@@ -28,20 +29,20 @@ QByteArray sanitizedPng(ClipboardPayload& payload,const ResourceLimits& limits,E
   // Detection off: Qt 6.4.2 and 6.8.2 load every image plugin otherwise.
   QImageReader reader(&buffer,"png");reader.setAutoDetectImageFormat(false);
   const auto declared=reader.size();
-  if(declared.isValid()&&qint64(declared.width())*declared.height()>limits.imagePixels){error={"input_excessive","The selected region exceeds the image size limit.",{}};return {};}
+  if(declared.isValid()&&qint64(declared.width())*declared.height()>limits.imagePixels){error={"input_excessive",putgd::strings::resident::operation_image_copy::the_selected_region_exceeds_the(),{}};return {};}
   image=reader.read();
  }
  else if(!payload.bytes.isEmpty()&&payload.bytes.startsWith("\xff\xd8\xff"))image=ImageJob().decode(std::exchange(payload.bytes,{}),limits,error);
  if(error)return {};
  if(image.isNull()){error=unreadableSelection();return {};}
- if(qint64(image.width())*image.height()>limits.imagePixels||image.sizeInBytes()>limits.imageBytes){error={"input_excessive","The selected region exceeds the image size limit.",{}};return {};}
+ if(qint64(image.width())*image.height()>limits.imagePixels||image.sizeInBytes()>limits.imageBytes){error={"input_excessive",putgd::strings::resident::operation_image_copy::the_selected_region_exceeds_the(),{}};return {};}
  const auto format=image.hasAlphaChannel()?QImage::Format_ARGB32:QImage::Format_RGB32;
  const QImage pixels=image.convertToFormat(format);image={};
  QImage clean(pixels.size(),format);
- if(pixels.isNull()||clean.isNull()){error={"input_excessive","There isn't enough memory to copy this image.",{}};return {};}
+ if(pixels.isNull()||clean.isNull()){error={"input_excessive",putgd::strings::resident::operation_image_copy::there_isnt_enough_memory_to(),{}};return {};}
  for(int y=0;y<pixels.height();++y)std::memcpy(clean.scanLine(y),pixels.constScanLine(y),size_t(pixels.width())*4);
  QByteArray png;QBuffer out(&png);out.open(QIODevice::WriteOnly);
- if(!clean.save(&out,"PNG")){error={"encoding_failed","Couldn't encode the image.",{}};return {};}
+ if(!clean.save(&out,"PNG")){error={"encoding_failed",putgd::strings::resident::operation_image_copy::couldnt_encode_the_image(),{}};return {};}
  size=clean.size();return png;
 }
 }
@@ -51,24 +52,24 @@ Error OperationService::imageCopySourceError() const {
  // An adapter that reports no capture table is asked at acquisition instead.
  if(!report["capture"].isObject())return {};
  const auto entry=report["capture"].toObject().value(Settings::imageCopyActionName());
- if(!entry.isObject())return {"source_unsupported","Copy image from region isn't available on this desktop yet.",{}};
+ if(!entry.isObject())return {"source_unsupported",putgd::strings::resident::operation_image_copy::copy_image_from_region_isnt(),{}};
  const auto status=entry.toObject();if(status.value("available").toBool())return {};
  const auto reported=status.value("error");const auto object=reported.toObject();
  const auto message=reported.isString()?reported.toString():object.value("message").toString();
- return {status.value("code").toString(object.value("code").toString("source_unavailable")),message.isEmpty()?QStringLiteral("This desktop can't select a region"):message,{}};
+ return {status.value("code").toString(object.value("code").toString("source_unavailable")),message.isEmpty()?putgd::strings::resident::operation_image_copy::desktop_cant_select_a_region():message,{}};
 }
 
 void OperationService::copyRegionImage(const QJsonObject& options,JsonReply reply) {
  const auto delayValue=options.value("delaySeconds");
- if((!options.isEmpty()&&!(options.size()==1&&options.contains("delaySeconds")))||(!delayValue.isUndefined()&&(!delayValue.isDouble()||delayValue.toDouble()!=delayValue.toInt()||!Settings::captureDelayChoices().contains(delayValue.toInt())))){reply({"invalid_request","The copyimage action takes delaySeconds 0, 3, 5 or 10",{}},{});return;}
+ if((!options.isEmpty()&&!(options.size()==1&&options.contains("delaySeconds")))||(!delayValue.isUndefined()&&(!delayValue.isDouble()||delayValue.toDouble()!=delayValue.toInt()||!Settings::captureDelayChoices().contains(delayValue.toInt())))){reply({"invalid_request",putgd::strings::resident::operation_image_copy::the_copyimage_action_takes_delayseconds(),{}},{});return;}
  if(!ready_){reply(notReadyError(),{});return;}
- if(imageCopy_){reply({"copy_image_busy","Copy image is already selecting a region. Finish or cancel it first.",{{"operationId",imageCopy_->op.id}}},{});return;}
+ if(imageCopy_){reply({"copy_image_busy",putgd::strings::resident::operation_image_copy::copy_image_is_already_selecting(),{{"operationId",imageCopy_->op.id}}},{});return;}
  // A desktop that cannot select a region says why; nothing else is read in its place.
  if(auto unavailable=imageCopySourceError()){reply(unavailable,{});return;}
- if(scroll_&&scroll_->active()){reply({"scroll_active","A scrolling capture is already running. Stop or cancel it first.",{{"operationId",scroll_->activeId()}}},{});return;}
- if(!selectingId_.isEmpty()){reply({"busy_selecting","Another capture selection or countdown is already in progress. Finish or cancel it first.",{}},{});return;}
+ if(scroll_&&scroll_->active()){reply({"scroll_active",putgd::strings::resident::operation_image_copy::a_scrolling_capture_is_already(),{{"operationId",scroll_->activeId()}}},{});return;}
+ if(!selectingId_.isEmpty()){reply({"busy_selecting",putgd::strings::resident::operation_image_copy::another_capture_selection_countdown_is(),{}},{});return;}
  const auto snapshot=settings_.snapshot();
- if(active_.size()>=snapshot.limits.pendingOperations+snapshot.limits.concurrentUploads){reply({"queue_full","Too many actions are in progress. Wait for some to finish, or raise Queued actions in Settings → Advanced → Resource limits.",{}},{});return;}
+ if(active_.size()>=snapshot.limits.pendingOperations+snapshot.limits.concurrentUploads){reply({"queue_full",putgd::strings::resident::operation_image_copy::too_many_actions_are_in(),{}},{});return;}
  Operation op;op.id=QUuid::createUuid().toString(QUuid::WithoutBraces);op.action=Settings::imageCopyActionName();op.settings=snapshot;op.settingsRevision=settings_.revision();
  op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);op.destination={};
  // An explicit copy from the moment it is asked for: it takes the ticket and the
@@ -97,15 +98,15 @@ void OperationService::copyRegionImage(const QJsonObject& options,JsonReply repl
   if(QThread::currentThread()==owner->thread())release();else QMetaObject::invokeMethod(owner.data(),std::move(release),Qt::QueuedConnection);
  };
  // The adapter's own action: a region selected as Capture region selects it, never remembered for Repeat.
- const auto action=Settings::imageCopyActionName();const bool screenshotFirst=snapshot.regionSelectionMode=="screenshot_first";const QString outcome=QStringLiteral("Copies image");
+ const auto action=Settings::imageCopyActionName();const bool screenshotFirst=snapshot.regionSelectionMode=="screenshot_first";const QString outcome=putgd::strings::resident::operation_image_copy::copies_image();
  source_.setCaptureOutcome(outcome);source_.setRegionScreenshotFirst(screenshotFirst);
  SourceAdapter::PreparedAcquisition prepared;
  if(delay>0&&screenshotFirst) {
   // The countdown runs first and the screen is frozen when it ends, as for a capture.
   prepared=[owner,id,action,delay,screenshotFirst,outcome,early,released](const ResourceLimits& limits,std::function<void(PayloadResult)> done) {
-   if(!owner){done({{},{"source_unavailable","Capture stopped because put.gd is shutting down.",{}}});return;}
+   if(!owner){done({{},{"source_unavailable",putgd::strings::resident::operation_image_copy::capture_stopped_because_put_gd(),{}}});return;}
    owner->source_.delayed(delay,[owner,id,action,screenshotFirst,outcome,early,released,limits,done=std::move(done)](Error error) mutable {
-    if(!owner||owner->stopping_||!owner->imageCopy_||owner->imageCopy_->op.id!=id||owner->imageCopy_->cancel->load()){done({{},{"cancelled","Capture cancelled",{}}});return;}
+    if(!owner||owner->stopping_||!owner->imageCopy_||owner->imageCopy_->op.id!=id||owner->imageCopy_->cancel->load()){done({{},{"cancelled",putgd::strings::resident::operation_image_copy::capture_cancelled(),{}}});return;}
     if(error){done({{},std::move(error)});return;}
     owner->source_.setCaptureOutcome(outcome);owner->source_.setRegionScreenshotFirst(screenshotFirst);owner->source_.setCaptureDelay(0);
     owner->preparedOwners_.insert(id);

@@ -10,6 +10,7 @@
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QJsonArray>
+#include "putgd/strings/resident.h"
 namespace putgd::FileUploads {
 namespace {
 QString size(qint64 bytes){return ArtifactStore::sizeText(bytes);}
@@ -21,14 +22,14 @@ Route resolve(const Settings& settings,const QString& requested){
  const auto defaults=settings.document["captureDefaults"].toObject();
  route.publicationMode=defaults["publicationMode"].toString("default");
  if(!requested.isEmpty()){
-  if(!settings.profiles.contains(requested))route.error={"profile_not_found","No destination has this ID",{{"profileId",requested}}};
+  if(!settings.profiles.contains(requested))route.error={"profile_not_found",putgd::strings::resident::file_uploads::no_destination_has_id(),{{"profileId",requested}}};
   else route.profileId=requested;
   return route;
  }
  // captureDefaults.profileId may be null even when its destination is upload.
  if(defaults["destination"]=="upload"&&defaults["profileId"].isString()&&settings.profiles.contains(defaults["profileId"].toString())){route.profileId=defaults["profileId"].toString();return route;}
  if(settings.profiles.size()==1){route.profileId=settings.profiles.cbegin().key();return route;}
- route.error={"destination_required",settings.profiles.isEmpty()?QStringLiteral("No upload destination is set up. Add one in Destinations, then try again."):QStringLiteral("Choose a default destination in Settings → Save & share, then try again."),{{"destinations",int(settings.profiles.size())}}};
+ route.error={"destination_required",settings.profiles.isEmpty()?putgd::strings::resident::file_uploads::no_upload_destination_is_set():putgd::strings::resident::file_uploads::choose_a_destination_in_settings(),{{"destinations",int(settings.profiles.size())}}};
  return route;
 }
 QJsonObject routedDocument(const Settings& settings,const Route& route){
@@ -39,7 +40,7 @@ QJsonObject routedDocument(const Settings& settings,const Route& route){
 Error matchInstallation(const QString& requested,const QString& resident){
  if(requested==resident)return {};
  const auto name=[](const QString& value){return value=="appimage"?QStringLiteral("the AppImage"):QStringLiteral("the installed package");};
- return {"installation_mismatch",QStringLiteral("put.gd is already running from %1. Quit it first from the tray menu or window, or use that installation's menu entry.").arg(name(resident)),{{"resident",resident},{"requested",requested}}};
+ return {"installation_mismatch",putgd::strings::resident::file_uploads::put_gd_is_already_running(name(resident)),{{"resident",resident},{"requested",requested}}};
 }
 Selection select(const QStringList& paths,const Settings& settings,const QString& action,const FileRule& destination,qint64 diskAvailable){
  ArtifactStore::DiskBudget disk;disk.freeBytes=diskAvailable;
@@ -142,7 +143,7 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
   // Up, so freeing this much is always enough.
   const auto shortfall=result.diskBytes+disk.reserveBytes+disk.reservedBytes-disk.freeBytes;
   const qint64 step=shortfall>=ByteSize::GiB?ByteSize::GiB/100:ByteSize::MiB;
-  result.error={"disk_space_insufficient",QStringLiteral("Not enough free disk space. This upload needs %1. The disk with put.gd's data folder has %2 free, and put.gd reserves %3. Free up at least %4 and try again.").arg(ByteSize::fileSummary(result.diskBytes),ByteSize::fileSummary(disk.freeBytes),kept,ByteSize::summary((shortfall+step-1)/step*step)),{{"requiredBytes",double(result.diskBytes)},{"availableBytes",double(diskAvailable)},{"freeBytes",double(disk.freeBytes)},{"reserveBytes",double(disk.reserveBytes)},{"reservedBytes",double(disk.reservedBytes)}}};
+  result.error={"disk_space_insufficient",putgd::strings::resident::file_uploads::enough_free_disk_space_upload(ByteSize::fileSummary(result.diskBytes), ByteSize::fileSummary(disk.freeBytes), kept, ByteSize::summary((shortfall+step-1)/step*step)),{{"requiredBytes",double(result.diskBytes)},{"availableBytes",double(diskAvailable)},{"freeBytes",double(disk.freeBytes)},{"reserveBytes",double(disk.reserveBytes)},{"reservedBytes",double(disk.reservedBytes)}}};
  }
  if(!problems.isEmpty()){
   const auto more=problems.size()>listed.size()?QStringLiteral("\n… and %1 more").arg(problems.size()-listed.size()):QString();
@@ -185,14 +186,14 @@ Error unusable(const Settings& settings,const ProviderRegistry& providers,const 
  const auto name=label(settings,profileId);
  auto plain=policy;plain.encrypt=false;
  if(policy.encrypt&&candidate(settings,providers,plain,profileId))
-  return {"destination_unavailable",QStringLiteral("%1 can't take encrypted uploads. Turn off Encrypt or choose another destination.").arg(name),{{"profileId",profileId}}};
+  return {"destination_unavailable",putgd::strings::resident::file_uploads::name_cant_take_encrypted_uploads(name),{{"profileId",profileId}}};
  plain.publicationMode=QStringLiteral("share");
  if(candidate(settings,providers,plain,profileId))
-  return {"destination_unavailable",QStringLiteral("%1 doesn't support private uploads. Choose another destination.").arg(name),{{"profileId",profileId}}};
+  return {"destination_unavailable",putgd::strings::resident::file_uploads::name_doesnt_support_uploads_choose(name),{{"profileId",profileId}}};
  // Where to fix it, as OperationService's destinationPage names it (#2421): "Destinations → <name>", or Destinations.
  const auto own=settings.profiles.value(profileId).value("label").toString().trimmed();
  const auto page=own.isEmpty()?QStringLiteral("Destinations"):QStringLiteral("Destinations → %1").arg(own);
- return {"destination_unavailable",QStringLiteral("%1 can't take uploads right now. Check it in %2.").arg(name,page),{{"profileId",profileId}}};
+ return {"destination_unavailable",putgd::strings::resident::file_uploads::name_cant_take_uploads_right(name, page),{{"profileId",profileId}}};
 }
 std::optional<Candidate> candidate(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QString& profileId){
  if(!settings.profiles.contains(profileId))return std::nullopt;
@@ -290,7 +291,7 @@ std::optional<Candidate> follow(const Settings& settings,const ProviderRegistry&
  // Encrypted and over the inline limit, it goes as a page with a data file beside it, which the link's links must serve
  // together (CodeRabbit). An unknown size (a recording before its export) is checked once it is known.
  if(policy.encrypt&&!upTo&&file.second>policy.encryptInlineBytes&&!servesSplit(found->caps)){
-  if(linkRefusal)*linkRefusal={"destination_unavailable",QStringLiteral("%1 can't serve an encrypted file this large, which uploads as a page with its data in a file beside it.").arg(found->label.left(120)),{{"profileId",found->profileId}}};
+  if(linkRefusal)*linkRefusal={"destination_unavailable",putgd::strings::resident::file_uploads::left_cant_serve_an_encrypted(found->label.left(120)),{{"profileId",found->profileId}}};
   return std::nullopt;
  }
  return found;
@@ -406,9 +407,9 @@ QString leftOut(const Settings& settings,const QString& profileId,const QJsonArr
  if(skipped.size()==1){
   const auto entry=skipped.first().toObject();const auto name=nameOf(entry);
   const auto bytes=qint64(entry.value("bytes").toDouble()),limit=qint64(entry.value("maximumObjectBytes").toDouble());
-  if(entry.value("code").toString()=="input_excessive")return QStringLiteral("%1 is %2, over the Largest file limit of %3, so it wasn't sent.").arg(name,ByteSize::fileSummary(bytes),ByteSize::fileSummary(limit));
-  if(entry.value("encrypted").toBool()||limit<=0)return QStringLiteral("%1 is too large for %2, so it wasn't sent.").arg(name,own);
-  return QStringLiteral("%1 is %2 and %3 accepts files up to %4, so it wasn't sent.").arg(name,ByteSize::fileSummary(bytes),own,ByteSize::fileSummary(limit));
+  if(entry.value("code").toString()=="input_excessive")return putgd::strings::resident::file_uploads::name_is_bytes_over_the(name, ByteSize::fileSummary(bytes), ByteSize::fileSummary(limit));
+  if(entry.value("encrypted").toBool()||limit<=0)return putgd::strings::resident::file_uploads::name_is_too_large_own(name, own);
+  return putgd::strings::resident::file_uploads::name_is_bytes_own_accepts(name, ByteSize::fileSummary(bytes), own, ByteSize::fileSummary(limit));
  }
  // Several: by the one limit they share when they share it, else by name.
  qint64 limit=-1;bool shared=true;QStringList names;
@@ -455,7 +456,7 @@ QJsonObject describe(const Settings& settings,const ProviderRegistry& providers,
  const auto mode=provider?resolvedMode(*provider,destination,publicationMode):publicationMode;
  const bool links=commandtext::givesLinks(settings.profiles.value(candidate.profileId));
  const auto name=candidate.label.left(120);
- const auto summary=mode=="private"?QStringLiteral("Private upload to %1").arg(name):links?QStringLiteral("Upload to %1 · Shared link").arg(name):QStringLiteral("Upload to %1").arg(name);
+ const auto summary=mode=="private"?putgd::strings::resident::file_uploads::upload_to_name(name):links?putgd::strings::resident::file_uploads::upload_to_name_shared_link(name):putgd::strings::resident::file_uploads::upload_to_name_2(name);
  return {{"profileId",candidate.profileId},{"label",name},{"fileRules",destinationrules::toJson(candidate.caps)},{"summary",summary},{"sharingMode",mode},{"links",links}};
 }
 }

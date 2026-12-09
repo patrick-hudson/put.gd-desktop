@@ -5,6 +5,7 @@
 #include <QJsonDocument>
 #include <QPointer>
 #include <QUuid>
+#include "putgd/strings/resident.h"
 
 namespace putgd {
 namespace {
@@ -40,7 +41,7 @@ HelperSupervisor::~HelperSupervisor() {
     stopDeadline_.stop();
     probeDeadline_.stop();
     if (probe_) { probe_->disconnect(this); probe_->kill(); probe_->waitForFinished(1000); }
-    const auto closing = fault(HelperFault::Closed, "put.gd is shutting down.");
+    const auto closing = fault(HelperFault::Closed, putgd::strings::resident::helper_supervisor::put_gd_is_shutting_down());
     if (child_) {
         if (child_->control) child_->control->stop();
         // The helper's pipe closes with it: nothing more is captured or injected.
@@ -236,8 +237,8 @@ void HelperSupervisor::receive(quint64 generation, const QString& type, const QJ
         if (found == child_->outstanding.end() || !payload["ok"].isBool()) { failChild(generation, fault(HelperFault::Protocol, the() + " answered an unknown request")); return; }
         // Checked while the request is still outstanding, so failChild() answers its caller.
         const bool ok = payload["ok"].toBool();
-        if (ok && (payload.size() != 6 || !payload["result"].isObject())) { failChild(generation, fault(HelperFault::Protocol, "Malformed helper result")); return; }
-        if (!ok && (payload.size() != 8 || !payload["code"].isString() || !payload["message"].isString() || !payload["details"].isObject())) { failChild(generation, fault(HelperFault::Protocol, "Malformed helper error")); return; }
+        if (ok && (payload.size() != 6 || !payload["result"].isObject())) { failChild(generation, fault(HelperFault::Protocol, putgd::strings::resident::helper_supervisor::malformed_helper_result())); return; }
+        if (!ok && (payload.size() != 8 || !payload["code"].isString() || !payload["message"].isString() || !payload["details"].isObject())) { failChild(generation, fault(HelperFault::Protocol, putgd::strings::resident::helper_supervisor::malformed_helper_error())); return; }
         auto reply = std::move(*found);
         child_->outstanding.erase(found);
         if (ok) reply({}, payload["result"].toObject());

@@ -21,6 +21,7 @@
 #include <mutex>
 #include <future>
 #include <optional>
+#include "putgd/strings/resident.h"
 namespace putgd {
 using JsonReply=std::function<void(Error,QJsonObject)>;
 class FalseAlarmReports;
@@ -402,7 +403,7 @@ public:
  bool destinationTestsReady() const {return destinationTestsReady_.load();}
  // Why the journal is not ready: the error that stopped its recovery (kept while the recovery is retried), or "initializing" while the
  // first attempt is still running. Every reply to a call that needs the journal carries this, never a bare wait message (#1576).
- Error notReadyError() const {return ready_?Error{}:startupError_?startupError_:Error{"initializing","Wait for resident journal recovery",{}};}
+ Error notReadyError() const {return ready_?Error{}:startupError_?startupError_:Error{"initializing",putgd::strings::resident::operation_service::wait_resident_journal_recovery(),{}};}
  // Tests shorten the pause before a failed recovery is retried.
  void setRecoveryRetryForTesting(int ms) {recoveryRetryMs_=ms;}
  // Ask the idle gate to return freed heap once current work drains (#1149): a

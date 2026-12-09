@@ -3,6 +3,7 @@
 #include "core/Log.h"
 #include <QMap>
 #include <QPointer>
+#include "putgd/strings/resident.h"
 
 namespace putgd {
 struct OperationService::PendingCopy {
@@ -231,7 +232,7 @@ void OperationService::recordUploadCopy(const std::shared_ptr<UploadCopy>& state
   // A link was available and no copy of it was refused or failed, so none was
   // ever queued. That is a defect, reported as such rather than as a quiet
   // "nothing to copy" (#478).
-  state->error={"copy_not_attempted","A link was created, but it wasn't copied automatically. Copy it from History.",{}};op.copyStatus="failed";
+  state->error={"copy_not_attempted",putgd::strings::resident::operation_clipboard::a_link_was_created_but(),{}};op.copyStatus="failed";
   logging::warning(logOperation(),"Automatic copy not attempted",{{"operationId",op.id},{"action",op.action},{"behavior",op.settings.uploadClipboardBehavior},{"links",state->links.size()}});
  }
  if(state->error)op.error=state->error;
@@ -303,9 +304,9 @@ void OperationService::pumpCopies() {
   }
   const auto before=owner->source_.clipboardRevision();
   if(error){complete(error,before);return;}
-  if(request->eligible&&!request->eligible()){complete({"copy_suppressed","Wasn't copied because your clipboard changed, another copy started or the action was cancelled.",{}},before);return;}
+  if(request->eligible&&!request->eligible()){complete({"copy_suppressed",putgd::strings::resident::operation_clipboard::wasnt_copied_because_your_clipboard(),{}},before);return;}
   const auto payload=request->payload();
-  if(payload.kind=="text"&&payload.text.isEmpty()){complete({"copy_no_result","No successful links to copy",{}},before);return;}
+  if(payload.kind=="text"&&payload.text.isEmpty()){complete({"copy_no_result",putgd::strings::resident::operation_clipboard::no_successful_links_to_copy(),{}},before);return;}
   request->nativeStarted=true;
   owner->source_.copy(payload,[complete,before](Error error){complete(error,before);});
  };
