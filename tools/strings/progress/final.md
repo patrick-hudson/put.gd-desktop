@@ -9,7 +9,7 @@ integration fixes, on nightly ac785af31). Builder: aurora-amd, `putgd-build` Too
 
 | # | Step | State |
 | --- | --- | --- |
-| 1 | Prove the pre-rebase tree (full build, render both schemes, pixel + text compare with render-ac785af31) | 6c082ecec failed: 3 regressions, fixed; re-proof pending |
+| 1 | Prove the pre-rebase tree (full build, render both schemes, pixel + text compare with render-ac785af31) | done: 7d366eaea 0 pixels, only justified text |
 | 2 | Window titles: topic entries + `core.window.title` | done (build check pending) |
 | 3 | Widget-text check narrowed, ENFORCE on | done |
 | 4 | Remaining sentence surgery | done: 1 fixed, rest legacy-listed (build check pending) |
@@ -41,6 +41,14 @@ or from the catalog fixture:
 Also restored: SettingsWindow's "Waiting for destination setup…" notice is set only when it changed (nightly's
 set-if-changed; the branch re-sent the feedback on every flush).
 The narrowed widget-text check (step 3) allows these reads, so no workaround is needed.
+
+Re-proof, 7d366eaea (the pre-rebase head: 6c082ecec + steps 2–4 + the three fixes; same tree, incremental build
+rc=0; render `/var/home/patrick/work/strings-final-logs/render-7d366eaea`, every shard rc=0):
+`compare_renders.py render-ac785af31 render-7d366eaea`: 760 images and 670 text dumps compared, **0 images differ**,
+0 missing, 0 new, 342 strings changed, all justified: 336 × "1 selected files" → "1 selected file"
+(history.window.selected_files), 4 × "a arrow" → "an arrow" (editor.editor_canvas.insert_places_arrow), 2 × "a ellipse"
+→ "an ellipse" (insert_places_ellipse). Output: `tools/strings/progress/final-evidence/compare-7d366eaea-vs-ac785af31.txt`
+(JSON on aurora `strings-final-logs/compare-7d366eaea.json`). This also proves steps 2–4 changed nothing visible.
 
 ## 2. Window titles
 - The 64 entries that held "<topic> — put.gd" now hold the topic only. Ids ending `_put_gd`/`_put` became
