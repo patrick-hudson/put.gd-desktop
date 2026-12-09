@@ -120,6 +120,14 @@ private:
         environment.remove("PUTGD_STRINGS_DIR");
         // As the resident starts its helpers: their Qt warnings go to stderr, which it collects.
         environment.insert("QT_FORCE_STDERR_LOGGING", "1");
+        // The child's fallback warning runs in a static initializer (`early`), and qCWarning
+        // builds Qt's logging registry, which reads Qt's dynamically initialized hash seed.
+        // ASan's strict_init_order reports any initializer that reads another module's such
+        // global, even one already initialized: with an ASan-built Qt (the CI sanitizer image)
+        // that fails every fallback row. libQt6Core is a DT_NEEDED library, so the loader
+        // runs its initializers before this executable's and the read is safe. The plain
+        // check stays on and still reports a global read before its own initializer ran.
+        if (environment.contains("ASAN_OPTIONS")) environment.insert("ASAN_OPTIONS", environment.value("ASAN_OPTIONS") + ":strict_init_order=0");
         if (!stringsDir.isEmpty()) environment.insert("PUTGD_STRINGS_DIR", stringsDir);
         process.setProcessEnvironment(environment);
         process.start(program, logFolder.isEmpty() ? QStringList{"--child"} : QStringList{"--child", logFolder});
