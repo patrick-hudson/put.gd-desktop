@@ -1,3 +1,137 @@
 # Prose literals that stay outside the catalog (src/strings/en/), checked by tests/ci/test_strings.py.
 # One per line: path<TAB>sha1 of the literal's text<TAB>why it stays. An entry that matches no
 # literal any more fails the check, so delete it with the literal.
+# resident, core, encrypt and cli areas
+src/app/DiagnosticsBundle.cpp	287622369617a9b2dac63a5efd5de73216d03038	coredumpctl output or log record text read back, never shown
+src/app/DiagnosticsBundle.cpp	56939ead4700df7d5e2d472a9c3b634ac7ce19bb	coredumpctl output or log record text read back, never shown
+src/app/DiagnosticsBundle.cpp	cdc830e81c15acb6f17dcbca57a39e8f8093b3b7	coredumpctl output or log record text read back, never shown
+src/app/ErrorLog.cpp	eb9df2d051d9d6b5204be355d5c29f2013840fe3	a destination type's brand name
+src/app/FileManagerIntegration.cpp	2c51f2a5cd7357e5cbffff7fa2196f0e81940a1e	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	74f40741c804fa3aba2f2182de2d2bedf460eed7	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	322444d3bb52c341f429ca0454f292dc242f315b	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	6ce6c512ea433a7fc5c8841628e7696cd0ff7f2b	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	19adc47be34bed86af37b8e8dc882af424402561	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	0cca27f7bd4de0e8551ad39a4579e9262b22bf02	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	ec069fce9fddede04e6bd126fd72a46ab8ccd587	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	4681fec4c900ae445179adcf14ec61ec116e13f6	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	7aa1786c6bf45ee6e3e3a02a9e9530e259846676	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	f51a597f6059fa2d6e952d0478dc625a10a38c95	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	e18b8a0dfe162850de83f0ad38ec8bade1a00064	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	c1b9df8725f60ddabcfad8d9c8d5c971fc5d7b05	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	c3cc09be409f1b0ab064e44cafcd7d66ecd4b4f4	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	275f167942db7fe6ec063fdecfcf7eb9cc05e1cb	log text (a logging::info message)
+src/app/FileManagerIntegration.cpp	c57a61214aabfcc58e0a98f716a209e36eab2b64	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	62fb7d0249e4ec9f77c9e070dada43285400fe91	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	864701bdfd611410d42d5809f13c37aadde317e9	log text (a logging::info message)
+src/app/FileManagerIntegration.cpp	1d2fcf2ad1ab4c53fa5a399aed877207ab2334b8	log text (a logging::info message)
+src/app/FileManagerIntegration.cpp	5ed01c43f6aab22d4725537f55eb190bf6c51950	log text (a logging::info message)
+src/app/FileManagerIntegration.cpp	fe1f3f0432df49e752b342651a4544704be40e18	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/HistoryService.cpp	0a7dab767435fe940a1e7fc8699c551a5f344ff8	legacy read of stored English: records saved before details.cleanup existed
+src/app/LocalServer.cpp	772a4bcb6564702a3954bd84a80b8688f24e0663	Settings page keys agents pass to ui.settingsPage, identifiers
+src/app/LocalServer.cpp	4bed336194a9a5c86b6a734f03b3570d2aae1a68	Settings page keys agents pass to ui.settingsPage, identifiers
+src/app/LocalServer.cpp	c3328c39b0e29f78e9ff45db674248b1d245887d	Settings page keys agents pass to ui.settingsPage, identifiers
+src/app/LocalServer.cpp	90c93523ff95f6469ea7fab8ffa47ed0ddc9bc0c	Settings page keys agents pass to ui.settingsPage, identifiers
+src/app/LocalServer.cpp	4d064726954a17487f94e931f5b157b733ec22ed	Settings page keys agents pass to ui.settingsPage, identifiers
+src/app/LocalServer.cpp	805e86a8cbf628e38e4c45612c005a504009e79a	Settings page keys agents pass to ui.settingsPage, identifiers
+src/app/LoginStartup.cpp	0c5cc6226f3d14d3188cb826379bf3cfdd8fe515	desktop entry content or file marker put.gd writes and recognizes byte for byte
+src/app/LoginStartup.cpp	7e07759c1b077c48db8ca706f270962e48dba8ed	desktop entry content or file marker put.gd writes and recognizes byte for byte
+src/app/LoginStartup.cpp	6bbabb285c68e6b4200dd30e5aa5cfc7a59feddc	desktop entry content or file marker put.gd writes and recognizes byte for byte
+src/app/LoginStartup.cpp	5788b6a8d9a3858ba64bac687cce955581e6f03b	desktop entry content or file marker put.gd writes and recognizes byte for byte
+src/app/LoginStartup.cpp	61fa8ebe84e0f62f13ecf283772019944ae75438	desktop entry content or file marker put.gd writes and recognizes byte for byte
+src/app/LoginStartup.cpp	7512671d9f63aceda0705c83040a3bd381995c27	desktop entry content or file marker put.gd writes and recognizes byte for byte
+src/app/RecordingHelperBackend.cpp	0e1b940eeddc12e3f93c9606729f57449c52f85d	the helper's name in log lines
+src/app/ScrollHelperBackend.cpp	0c18480fb433bd0f221d4eba2295f2d76a24acb2	the helper's name in log lines
+src/app/ScrollHelperBackend.cpp	11fa9de39fe17e0671805b8e16fbcb19d2e2725c	the helper's name in log lines
+src/app/UpdateService.cpp	c7bdb9c3f3418ed1e2746d640a42dc17b683fa52	shell code
+src/app/UploadClient.cpp	4f229fc13e9816e29dc91767f269666a51cc950c	gio output read back
+src/app/appimage-login-start.sh	ea7e00621f5644588862c2861153896c72410095	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	3e2df0eda753b9e9a9e71bbeb38390f04c4d2d4a	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	3b978eeb9e0c90cd043451ae9b6ac2dacea41fe1	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	5fe25ce2c9e295598631484ed700e0c131b1a103	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	98dc664d35446fe2fad03f14c6f967820d47e4ae	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	00a81c7aa4ee86325a2c1860909d681735506f46	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	20463be367f6e5463ba97c9290c8c7f43bb0618a	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	7e19d80df3a224802c843fd0322168e5ff88a9a2	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	a12dd0334ad755cdab717d90b9f826c8fd82308c	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	3f2829e8796a6332091edc9c711c5e380bd03ca9	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	0abaede805bd41673bc2a4aa610cffed26767dfd	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	7736215c06402610b9b7ea451ecc92407313754d	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	1db4fa8a093da3f99e7f5b67f9235962eed75d70	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	a92aedd5507af00484ec9c069a6635182d8e6d38	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	b15afc3a0c95d68790b7c6c00956ca0a8d799192	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	1068a65bc7fdb95abc5392addc92bcec3b911805	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	50693a8d22aca82667f2da9da59979015bc168ad	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	710dda0b5037572409ccf1424cc62e1c5d8feddf	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	12f3fd73af54c07b74543bf7244f1de1c5e849cb	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	a9bd34668d1b39c3e4a8c1b0a05539ddd0889694	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	3b978eeb9e0c90cd043451ae9b6ac2dacea41fe1	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	76f49d071b095697a6a00cba7d3f35b15509354d	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	5fe25ce2c9e295598631484ed700e0c131b1a103	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	8ff39f9ad31af2bac46c6265141f0d29dc1e9102	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	8e8d4b23018feea9bd9febf64464296a92a7d76d	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	1cc31abe60b07d0edfa03c0cd914aa3c3d0160cb	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	ddab5e38285b9f6107f82fdd19500385a2433916	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	ce06dfba4cbe5963485986076a3df777a4c52dd4	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	98dc664d35446fe2fad03f14c6f967820d47e4ae	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	9bc8bb2cc02e62ac1470f1dd75ce058a98ba942e	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	bcf44141705b5b70e636be5a84fb6c76f2da851e	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	546b645075e07acacf5acaf5569dd6b94a062c2a	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	f422e43a74db50f6c3e8ad96b0e76eb00f81dc3e	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	7e19d80df3a224802c843fd0322168e5ff88a9a2	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-script.sh	98dc664d35446fe2fad03f14c6f967820d47e4ae	file marker or notification hint put.gd's script writes as is
+src/app/file-manager-script.sh	1308df8b4013a3c25f9e7b678ead6597ad45a820	file marker or notification hint put.gd's script writes as is
+src/cli/Minisign.cpp	6cd06668835ddb2df4214b8d2eb23443c4e9342d	minisign signature file syntax read back
+src/cli/Minisign.cpp	a7a8ec8699f7971ef4d455f4234c64547e89d0dd	minisign signature file syntax read back
+src/cli/Minisign.cpp	d4d49d2b49d41ccbbcd0ee9f931a41939f3df017	minisign signature file syntax read back
+src/cli/UpdateCheck.cpp	cdd1c1e59cf294578241e52a856693409b98e7d2	Qt network error enum name, an identifier
+src/core/EditorJob.cpp	26f9fdb371b9c28a1903c62e45d7692389416490	helper process name in log lines
+src/core/HistoryStore.cpp	0667f445e1c393cc876f06129e7ad8764069890c	SQL
+src/core/HistoryStore.cpp	15c336a4fa475c76d3add61aa51946c8d8618c33	SQL
+src/core/HistoryStore.cpp	f1b4a3acbc5ca73d5748c50285214c9d769b50a1	SQL
+src/core/HistoryStore.cpp	c475f0dfa6e5822f8cc8d5a9d39b0c3dc21d6a0e	SQL
+src/core/HistoryStore.cpp	0414dbd35cf257d498b4480d24fa1e18b3f74b9d	SQL
+src/core/HistoryStore.cpp	f8d69eda143360add99e720d63239c482ce4a308	SQL
+src/core/HistoryStore.cpp	c3bbc43a42393293c6ad0d65e38299b50b2341a2	SQL
+src/core/HistoryStore.cpp	63737d05ebadb491c3dbca2d9083ebf5d1068682	SQL
+src/core/HistoryStore.cpp	6bbddbb0f0244c2364e7d9c42a89f260966d1856	SQL
+src/core/HistoryStore.cpp	60a0832d371788edab87c91d568d03d5b77623d3	SQL
+src/core/HistoryStore.cpp	ba5a4913e479aa838fce0b2c8e72d43db2c998aa	SQL
+src/core/HistoryStore.cpp	fc0455e39ea25cb6c472dd552e3979d18ef1d388	SQL
+src/core/HistoryStore.cpp	c7424dc749565a8dca4bd44218832f4fac788b99	SQL
+src/core/HistoryStore.cpp	fa838f93b457e3e3a984ebf57a86c1671df34b86	SQL
+src/core/HistoryStore.cpp	f3b7b441f3d020431c6ac8e0b47dfb39e62e56ba	SQL
+src/core/ImageFormat.h	7f861bdb5a1bb0acb76b1fcd449d8f845c63bdab	PNG file signature bytes
+src/core/LinkFormat.cpp	07af735ff86ff8c5568a1cbf98d378981499146e	HTML link markup copied as the link format
+src/core/LinkFormat.cpp	3f09418f427a2cf7f3003bd06230ed2442ce09d3	HTML link markup copied as the link format
+src/core/Log.cpp	4a3d782617e3b8fd18862608eb2a663d01c2dec0	log text, a log filter rule or the crash record marker read back from the log
+src/core/Log.cpp	3ae0ddcd77b1a2e0dd4b94791d9beb45ebccdf47	log text, a log filter rule or the crash record marker read back from the log
+src/core/Log.cpp	f603c165b0e731e149c7d6404277a450c075405e	log text, a log filter rule or the crash record marker read back from the log
+src/core/Log.cpp	2a2ab65f6b7ceda3c4d51f1830f514e4db0ba914	log text, a log filter rule or the crash record marker read back from the log
+src/core/Log.cpp	edc2c8a0773bcae22af6b46d3499592761e99e11	log text, a log filter rule or the crash record marker read back from the log
+src/core/Log.cpp	868482b00e9433ffb5b900856dcaba152dc08884	log text, a log filter rule or the crash record marker read back from the log
+src/core/Log.cpp	25450aa903ba2511a1cd7a07cb0dbfcfcbe9160d	log text, a log filter rule or the crash record marker read back from the log
+src/core/Log.cpp	4597e060939db2f539b24fd225b1d2915faed98d	log text, a log filter rule or the crash record marker read back from the log
+src/core/Log.cpp	11786650b0c389dd1bf49e0e752118e6e95d3538	log text, a log filter rule or the crash record marker read back from the log
+src/core/PaddleModelManifest.h	116eb450b18eae83eadc591a6677e442c3d35824	model pack name, a brand
+src/core/RecordingModel.h	b8b67adc836e1d7596b6e273ba9eb27d12167811	recording bar window title, an identity compositor rules match (translate=false)
+src/core/SystemUpdates.cpp	232bb0ecd3d4b1e8d811980781a133604c89c392	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	4827ea22716a74aaf8bbe499fc314bb93f73c65e	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	530bae18dc3ef87d29898f180f4ae3bbbde67e2f	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	d90a8fa1d99cbe088691e6caf12a5027bb4c7dd6	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	d11e4d663904d7e6e92f0cce0c75be8ba07bbe9b	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	ffb32cdf6c5f264a83467bd04f48030494a0df4f	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	4c87dcbad7913200ace05e56d2a3b86ddb515d3a	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	1b3cad2bcaa3f7084aad6aa3717a94baa0988b75	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	2dab3c4edea455f9aa02454d5cfb457edf522bf7	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	b9591ff0e00b1d0c91c3df9b3cf05b99b30ffbf7	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	2eedf0ee93e77e9271ef4a6aefc06bd286534b6f	a shell command the user runs, or a desktop application's own name
+src/encrypt/EncryptCrypto.cpp	c59385d614096b39e026a35d1fe2f88861d08f24	key derivation label, part of the encryption format
+src/encrypt/EncryptCrypto.cpp	d7ceb47f1939992bffb0fde48b53d5dd7509447a	key derivation label, part of the encryption format
+src/encrypt/EncryptPage.cpp	c91192e7dc4ec1d1ff3e9cf9dfa937d262f64afa	HTML, CSP or a static_assert message in the encrypted page format
+src/encrypt/EncryptPage.cpp	e529f8a895359c7beb5433f791cbea9d17eba70b	HTML, CSP or a static_assert message in the encrypted page format
+src/encrypt/EncryptPage.cpp	d52732f1f34448e862b7ef1af31cea99798cdc09	HTML, CSP or a static_assert message in the encrypted page format
+src/encrypt/EncryptPage.cpp	0541931d2851ae3129c9e401237ec173b5bedb59	HTML, CSP or a static_assert message in the encrypted page format
+src/encrypt/EncryptPage.cpp	e567d420f457499470f64b7e3010d87d2372eb5b	HTML, CSP or a static_assert message in the encrypted page format
+src/encrypt/EncryptPage.cpp	4fbeb78ffa15c531b25c94472b9d80f65ba68bee	HTML, CSP or a static_assert message in the encrypted page format
+src/main.cpp	9a7ed16d9953b9d867eb611ee85936e0ced9a9d2	output format around a catalog message, or the version line
+src/main.cpp	3f46a4f77a7a003aaa6eb7f76d60e35229228d86	output format around a catalog message, or the version line

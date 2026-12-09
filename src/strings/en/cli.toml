@@ -663,3 +663,12 @@ context = "putgd-cli's model download command: an option it doesn't take, as typ
 [cli.main.page_usage]
 text = "Usage: putgd-cli page share ID[:CAPTION]... [--title T] [--profile ID] [--encrypt [--passphrase-file FILE]], or putgd-cli page inspect ID"
 context = "putgd-cli page's usage line. Commands, options and the upper-case value names are typed as is."
+
+[cli.update_install.no_release_yet]
+text = "There's no %{channel} release yet"
+params = {channel = "code"}
+context = "putgd-cli update install refusal for a channel switch: channel is stable or nightly."
+
+[cli.ocr_model_download.simulated_publication_failure]
+text = "Simulated publication failure before atomic swap."
+context = "Error a test build option forces while installing the PaddleOCR model, to test recovery."

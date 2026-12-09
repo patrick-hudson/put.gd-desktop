@@ -66,24 +66,22 @@ qint64 ProviderCapabilities::maximumBytesFor(const QString& fileName) const {
  return limit;
 }
 QString acceptsUpTo(const QString& label,const QString& extension,qint64 limit){
- namespace text=strings::core::destination_rules;
  const auto amount=ByteSize::fileSummary(limit);
- if(label.isEmpty())return extension.isEmpty()?text::unnamed_accepts(amount):text::unnamed_accepts_type(extension,amount);
- return extension.isEmpty()?text::accepts(label,amount):text::accepts_type(label,extension,amount);
+ if(label.isEmpty())return extension.isEmpty()?strings::core::destination_rules::unnamed_accepts(amount):strings::core::destination_rules::unnamed_accepts_type(extension,amount);
+ return extension.isEmpty()?strings::core::destination_rules::accepts(label,amount):strings::core::destination_rules::accepts_type(label,extension,amount);
 }
 Error ProviderCapabilities::fileProblem(const QString& fileName,qint64 bytes,const QString& label) const {
- namespace text=strings::core::destination_rules;
  const auto extension=extensionOf(fileName);
  if(matches(refusedTypes,extension)||(!acceptedTypes.isEmpty()&&!matches(acceptedTypes,extension))){
-  const auto refusal=label.isEmpty()?(extension.isEmpty()?text::unnamed_refuses_bare():text::unnamed_refuses_type(extension))
-                                    :(extension.isEmpty()?text::refuses_bare(label):text::refuses_type(label,extension));
+  const auto refusal=label.isEmpty()?(extension.isEmpty()?strings::core::destination_rules::unnamed_refuses_bare():strings::core::destination_rules::unnamed_refuses_type(extension))
+                                    :(extension.isEmpty()?strings::core::destination_rules::refuses_bare(label):strings::core::destination_rules::refuses_type(label,extension));
   return {"destination_type_unsupported",refusal,{{"extension",extension}}};
  }
  const auto limit=maximumBytesFor(fileName);
  if(limit>0&&bytes>limit){
   // Name the type only when its own limit is the one that applies.
   const bool typed=limit!=maximumObjectBytes;
-  return {"destination_object_too_large",text::sentences(text::file_is(ByteSize::fileSummary(bytes)),acceptsUpTo(label,typed?extension:QString(),limit)),
+  return {"destination_object_too_large",strings::core::destination_rules::sentences(strings::core::destination_rules::file_is(ByteSize::fileSummary(bytes)),acceptsUpTo(label,typed?extension:QString(),limit)),
           {{"bytes",double(bytes)},{"maximumObjectBytes",double(limit)}}};
  }
  return {};

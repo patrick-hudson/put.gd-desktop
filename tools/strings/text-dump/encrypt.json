@@ -9,6 +9,7 @@
   "encrypt.encrypt_crypto.key_derivation_failed": "key derivation failed",
   "encrypt.encrypt_crypto.link_is_incomplete_damaged": "This link is incomplete or damaged.",
   "encrypt.encrypt_crypto.link_needs_its_passphrase": "This link needs its passphrase.",
+  "encrypt.encrypt_crypto.no_random_bytes": "no random bytes",
   "encrypt.encrypt_crypto.that_passphrase_doesnt_open_link": "That passphrase doesn't open this link.",
   "encrypt.encrypt_crypto.the_file_is_too_large": "the file is too large",
   "encrypt.encrypt_crypto.the_file_name_is_too": "the file name is too long",
@@ -129,6 +130,14 @@
    "occurrence": 2,
    "count": 2,
    "id": "encrypt.encrypt_crypto.key_derivation_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "text": "no random bytes",
+   "occurrence": 1,
+   "count": 2,
+   "id": "encrypt.encrypt_crypto.no_random_bytes",
    "qt": {}
   },
   {

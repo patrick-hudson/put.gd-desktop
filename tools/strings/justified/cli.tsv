@@ -1,0 +1,13 @@
+# cli: catalog ids whose English has no single baseline literal, or differs from it (tools/strings/check_identical.py).
+# id<TAB>why
+cli.session_client.request_too_large	Written with MiB or TiB and turned into MB or TB by ByteSize::labels at run time; the catalog holds the text shown, so the English is unchanged.
+cli.ocr_model_download.download_failed_http	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+cli.ocr_model_download.download_failed_network	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+cli.ocr_model_download.unknown_option	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+cli.update_install.download_failed	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+cli.update_install.no_channel_permalink	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+cli.update_install.signature_invalid	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+cli.update_install.switch_older	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+cli.update_install.unknown_option	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+cli.update_install.zsync_failed	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+cli.update_install.no_release_yet	Glued sentence written as a whole entry; its English reads as before.

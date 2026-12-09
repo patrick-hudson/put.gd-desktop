@@ -101,7 +101,7 @@ QJsonObject installUpdate(const update::Build& build,const InstallOptions& optio
  progress("checking",{},0,0);
  const auto check=fetchUpdate(build,options.channel,error);if(error)return {};
  if(switching) {
-  if(!check["latest"].isString()){error={"update_no_release","There's no "+options.channel+" release yet",{{"channel",options.channel}}};return {};}
+  if(!check["latest"].isString()){error={"update_no_release",putgd::strings::cli::update_install::no_release_yet(options.channel),{{"channel",options.channel}}};return {};}
   const auto order=update::compareVersions(check["latest"].toString(),build.version);
   if(order&&*order<0&&!options.allowOlder){
    error={"update_switch_older",putgd::strings::cli::update_install::switch_older(options.channel,check["latest"].toString(),build.version),{{"latest",check["latest"]},{"current",build.version}}};return {};

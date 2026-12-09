@@ -1,0 +1,4 @@
+# encrypt: catalog ids whose English has no single baseline literal, or differs from it (tools/strings/check_identical.py).
+# id<TAB>why
+encrypt.encrypt_crypto.failed	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+encrypt.encrypt_job_main.page_request_invalid	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.

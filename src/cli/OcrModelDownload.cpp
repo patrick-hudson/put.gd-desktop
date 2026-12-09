@@ -435,7 +435,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
 
  if (options.failPublicationForTesting) {
   paddleModel::cleanStaleStagingLocked(lock, pack);
-  error = {QStringLiteral("ocr_model_io"), QStringLiteral("Simulated publication failure before atomic swap."), {}};
+  error = {QStringLiteral("ocr_model_io"), putgd::strings::cli::ocr_model_download::simulated_publication_failure(), {}};
   return {};
  }
 

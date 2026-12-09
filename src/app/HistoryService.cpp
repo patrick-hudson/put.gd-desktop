@@ -353,19 +353,18 @@ namespace {
 // deletion that ended unsupported_safe_removal or version_retained can also be removed from History only
 // after a warning (#1763); any other may still be reaching the file.
 QString readdedMessage(const QString& status,const QString& found,bool credentials,const Error& checkError) {
- namespace text=strings::resident::history_service;
  const bool wayOut=status=="unsupported_safe_removal"||status=="version_retained";
  // Whole sentences, one after another.
- QStringList sentences{credentials?text::started_other_credentials():text::started_before_removal()};
- if(found=="own")sentences<<text::file_still_there();
+ QStringList sentences{credentials?strings::resident::history_service::started_other_credentials():strings::resident::history_service::started_before_removal()};
+ if(found=="own")sentences<<strings::resident::history_service::file_still_there();
  else if(found=="unknown"){
   // Legacy: the check's own message, inside parentheses without its full stop, until it has a clause form.
   auto reason=checkError.message.trimmed();while(reason.endsWith('.'))reason.chop(1);
-  sentences<<(reason.isEmpty()?text::not_checked():text::not_checked_because(reason));
- }else sentences<<(wayOut?text::check_or_remove():text::check_file());
- if(credentials)sentences<<text::restore_credentials();
- if(wayOut&&(found=="own"||found=="unknown"))sentences<<text::also_remove_from_history();
- auto out=sentences.value(0);for(qsizetype i=1;i<sentences.size();++i)out=text::sentences(out,sentences[i]);
+  sentences<<(reason.isEmpty()?strings::resident::history_service::not_checked():strings::resident::history_service::not_checked_because(reason));
+ }else sentences<<(wayOut?strings::resident::history_service::check_or_remove():strings::resident::history_service::check_file());
+ if(credentials)sentences<<strings::resident::history_service::restore_credentials();
+ if(wayOut&&(found=="own"||found=="unknown"))sentences<<strings::resident::history_service::also_remove_from_history();
+ auto out=sentences.value(0);for(qsizetype i=1;i<sentences.size();++i)out=strings::resident::history_service::sentences(out,sentences[i]);
  return out;
 }
 Error destinationRemovedError(const QString& historyId) {

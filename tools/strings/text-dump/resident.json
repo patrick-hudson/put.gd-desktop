@@ -43,6 +43,8 @@
   "resident.encrypt_check.couldnt_open_the_test_pages": "Couldn't open the test page's link.",
   "resident.encrypt_check.couldnt_write_the_test_page": "Couldn't write the test page.",
   "resident.encrypt_check.destination_gives_no_link_an": "This destination gives no link for an upload.",
+  "resident.encrypt_check.html_served_as": "The destination serves .html files as %{type}, so browsers won't open put.gd's encrypted links or albums.",
+  "resident.encrypt_check.test_page_http_status": "The test page's link answered HTTP %{status}.",
   "resident.encrypt_check.the_destination_changed_the_test": "The destination changed the test page's bytes, so put.gd's encrypted links and albums can't open there.",
   "resident.encrypt_check.the_destination_makes_browsers_download": "The destination makes browsers download .html files instead of opening them.",
   "resident.encrypt_check.the_destinations_settings_revision_is": "The destination's settings revision is missing.",
@@ -94,18 +96,31 @@
   "resident.file_manager_integration.couldnt_read_cosmic_files_context": "Couldn't read COSMIC Files context actions. Left the file unchanged.",
   "resident.file_manager_integration.couldnt_update_cosmic_files_context": "Couldn't update COSMIC Files context actions.",
   "resident.file_manager_integration.couldnt_watch_appimage_being_deleted": "Couldn't watch for this AppImage being deleted, so its file manager menu entries may stay behind if you remove it. Selecting one later cleans them up.",
+  "resident.file_manager_integration.encrypted_menu_label": "Upload encrypted with put.gd",
+  "resident.file_manager_integration.encrypted_script_name": "Upload encrypted with put.gd",
   "resident.file_manager_integration.file_manager_integration_needs_absolute": "File manager integration needs absolute XDG directories",
   "resident.file_manager_integration.file_manager_integration_needs_an": "File manager integration needs an accessible AppImage file",
+  "resident.file_manager_integration.menu_label": "Upload with put.gd",
+  "resident.file_manager_integration.script_name": "Upload with put.gd",
   "resident.file_manager_integration.the_appimage_discovery_script_is": "The AppImage discovery script is missing",
   "resident.file_manager_integration.the_file_manager_launcher_is": "The file manager launcher is missing",
   "resident.file_manager_integration.the_file_manager_launcher_is_2": "The file manager launcher is not managed by put.gd",
   "resident.file_manager_integration.the_file_managers_encrypted_entry": "The file manager's encrypted-entry marker isn't a file put.gd can replace",
   "resident.file_manager_integration.the_file_managers_images_only": "The file manager's images-only marker isn't a file put.gd can replace",
+  "resident.file_uploads.another_saved_destination": "another saved destination",
+  "resident.file_uploads.because_no_albums": "can't show albums",
+  "resident.file_uploads.because_no_copied_text": "doesn't accept copied text",
+  "resident.file_uploads.because_no_encrypted_links": "can't make encrypted links",
+  "resident.file_uploads.because_no_files": "doesn't accept these files",
   "resident.file_uploads.cant_be_read": "can't be read",
+  "resident.file_uploads.cant_take_this_upload": "%{destination} can't take this upload.",
   "resident.file_uploads.choose_a_destination_in_settings": "Choose a default destination in Settings → Save & share, then try again.",
   "resident.file_uploads.contains_no_files_to_upload": "contains no files to upload",
+  "resident.file_uploads.destination_changed": "Destination changed to %{to} because %{from} %{reason}.",
+  "resident.file_uploads.doesnt_support_private_uploads": "%{name} doesn't support private uploads.",
   "resident.file_uploads.enough_free_disk_space_upload": "Not enough free disk space. This upload needs %{disk_bytes}. The disk with put.gd's data folder has %{free_bytes} free, and put.gd reserves %{kept}. Free up at least %{step} and try again.",
   "resident.file_uploads.exceeds_the_files_in_a": "exceeds the Files in a batch limit of %{max_files}",
+  "resident.file_uploads.files_without_extension": "files without an extension",
   "resident.file_uploads.folder_could_zip_to_bound": "folder could zip to %{bound} (this destination's limit is %{object_limit})",
   "resident.file_uploads.folder_could_zip_to_bound_2": "folder could zip to %{bound} (exceeds the Largest file limit of %{max_file_bytes})",
   "resident.file_uploads.folder_has_more_than_max": "folder has more than %{max_files} files (the Files in a batch limit). Upload it as a .zip, or raise the limit in Settings → Advanced → Resource limits.",
@@ -114,6 +129,7 @@
   "resident.file_uploads.is_empty": "is empty",
   "resident.file_uploads.is_size_destinations_limit_is": "is %{size} (this destination's limit is %{object_limit})",
   "resident.file_uploads.is_size_exceeds_the_largest": "is %{size} (exceeds the Largest file limit of %{max_file_bytes})",
+  "resident.file_uploads.kept_for_system": "%{reserve} for the system",
   "resident.file_uploads.left_cant_serve_an_encrypted": "%{left} can't serve an encrypted file this large, which uploads as a page with its data in a file beside it.",
   "resident.file_uploads.name_cant_take_encrypted_uploads": "%{name} can't take encrypted uploads. Turn off Encrypt or choose another destination.",
   "resident.file_uploads.name_contains_a_control_character": "name contains a control character, newline, or backslash",
@@ -121,16 +137,24 @@
   "resident.file_uploads.name_is_bytes_over_the": "%{name} is %{bytes}, over the Largest file limit of %{limit}, so it wasn't sent.",
   "resident.file_uploads.name_is_bytes_own_accepts": "%{name} is %{bytes} and %{own} accepts files up to %{limit}, so it wasn't sent.",
   "resident.file_uploads.name_is_too_large_own": "%{name} is too large for %{own}, so it wasn't sent.",
+  "resident.file_uploads.neither_takes_files": "Neither %{first} nor %{second} accepts %{files}.",
   "resident.file_uploads.no_destination_has_id": "No destination has this ID",
   "resident.file_uploads.no_longer_exists": "no longer exists",
   "resident.file_uploads.no_upload_destination_is_set": "No upload destination is set up. Add one in Destinations, then try again.",
+  "resident.file_uploads.problem_line": "%{name}: %{reason}",
+  "resident.file_uploads.refuses_files": "%{destination} doesn't accept %{files}.",
+  "resident.file_uploads.some_of_these_files": "%{count} of these %{total} files (%{names})",
+  "resident.file_uploads.these_files": "these %{count} files (%{names})",
+  "resident.file_uploads.these_files_too_large": "These %{count} files are too large for %{destination} (up to %{limit}).",
   "resident.file_uploads.totals_batch_exceeds_the_largest": "totals %{batch} (exceeds the Largest batch limit of %{max_batch_bytes})",
+  "resident.file_uploads.two_and_more": "%{first}, %{second} and %{count} more",
   "resident.file_uploads.upload_to_name": "Private upload to %{name}",
   "resident.file_uploads.upload_to_name_2": "Upload to %{name}",
   "resident.file_uploads.upload_to_name_shared_link": "Upload to %{name} · Shared link",
   "resident.helper_supervisor.malformed_helper_error": "Malformed helper error",
   "resident.helper_supervisor.malformed_helper_result": "Malformed helper result",
   "resident.helper_supervisor.put_gd_is_shutting_down": "put.gd is shutting down.",
+  "resident.helper_supervisor.unexpected_ready_frame": "Unexpected ready frame",
   "resident.history_service.a_deletion_of_file_is": "A deletion of this file is already running or didn't finish. Check its status in History.",
   "resident.history_service.a_previous_share_link_change": "A previous share link change is still pending or unconfirmed. Wait for it or inspect the link before changing it again.",
   "resident.history_service.albums_cant_go_in_an": "Albums can't go in an album.",
@@ -150,6 +174,7 @@
   "resident.history_service.driver_progress_a_version": "Driver progress requires a version",
   "resident.history_service.duplicate_history_id": "Duplicate history ID",
   "resident.history_service.entry_has_no_file": "This entry has no file.",
+  "resident.history_service.file_still_there": "The file is still at the destination. Open Advanced file details for its exact name and version, delete it there yourself, then select Retry deletion to confirm it is gone.",
   "resident.history_service.files_destination_used_credentials_one": "This file's destination used credentials for one session only. Enter them again in Destinations.",
   "resident.history_service.files_destination_was_removed_add": "This file's destination was removed. Add a destination for the same %{name} account and folder to unlock its credentials.",
   "resident.history_service.files_destination_was_removed_add_2": "This file's destination was removed. Add a destination for the same %{name} account and folder to manage its share link.",
@@ -204,6 +229,7 @@
   "resident.local_server.logs_cleared_but_the_alarm": "Logs cleared, but the false-alarm reports folder isn't put.gd's own folder, so its reports weren't deleted.",
   "resident.local_server.no_destination_has_id": "No destination has this ID.",
   "resident.local_server.no_user_runtime_directory": "No user runtime directory",
+  "resident.local_server.report_folders_left": "Logs cleared, but %{count} false-alarm report folder(s) couldn't be deleted.",
   "resident.local_server.reports_cant_be_saved_here": "Reports can't be saved here",
   "resident.local_server.request_must_be_a_json": "Request must be a JSON object",
   "resident.local_server.request_schemaversion_must_be_1": "Request schemaVersion must be 1",
@@ -256,6 +282,7 @@
   "resident.main.destination_is_unavailable": "This destination is unavailable.",
   "resident.main.hotkey_recording_is_unavailable_in": "Hotkey recording is unavailable in this session.",
   "resident.main.imgur_has_no_setup_step": "Imgur has no setup step of this kind",
+  "resident.main.launcher_error": "%{code}: %{message}",
   "resident.main.no_put_gd_installed_gnome": "no put.gd-installed GNOME extension copy was found.",
   "resident.main.provider_has_no_account_setup": "This provider has no account setup",
   "resident.main.put_gd_is_reading_its": "put.gd is reading its saved credentials",
@@ -272,6 +299,7 @@
   "resident.main.the_test_file_may_be_2": "The test file may not be reachable, may still be in Google Drive, or the resumable upload check didn't complete. Check Google Drive and test again.",
   "resident.main.the_test_file_may_be_3": "The test file may not be reachable or may still be in your Dropbox App folder. Check Dropbox and test again.",
   "resident.main.the_test_image_may_have": "The test image may not have uploaded or may still be on Imgur. Check its link and test again.",
+  "resident.main.ui_incompatible": "The installed UI version does not match the running app. Restart put.gd after pending uploads finish.",
   "resident.main.unknown_shortcut_control_action": "Unknown shortcut control action.",
   "resident.ocr_model_service.cancel_the_active_model_download": "Cancel the active model download before deleting the model.",
   "resident.ocr_model_service.couldnt_start_the_paddleocr_model": "Couldn't start the PaddleOCR model downloader.",
@@ -303,6 +331,7 @@
   "resident.operation_service.a_recording_is_already_running": "A recording is already running. Stop or cancel it before editing.",
   "resident.operation_service.a_recording_is_already_running_2": "A recording is already running. Stop or cancel it first.",
   "resident.operation_service.a_scrolling_capture_is_already": "A scrolling capture is already running. Stop or cancel it first.",
+  "resident.operation_service.add_album_destination": "Add a destination that can show albums, such as S3 or WebDAV, in Destinations.",
   "resident.operation_service.album_wasnt_checked_sensitive_text": "This album wasn't checked for sensitive text, so it can't be retried. Select Edit album to share it again.",
   "resident.operation_service.albums_passphrase_came_with_its": "This album's passphrase came with its request and isn't kept, so it can't be built again. Select Edit album to share it again.",
   "resident.operation_service.allow_s3_abortmultipartupload_put_gds": "Allow s3:AbortMultipartUpload for put.gd's access key, or add a lifecycle rule to the bucket that aborts incomplete multipart uploads after a few days.",
@@ -311,6 +340,7 @@
   "resident.operation_service.an_image_edit_is_already_2": "An image edit is already open. Finish or cancel it first.",
   "resident.operation_service.an_image_editor_sensitive_text": "An image editor or sensitive-text check is active. Finish it before deleting the model.",
   "resident.operation_service.another_capture_selection_countdown_is": "Another capture selection or countdown is already in progress. Finish or cancel it first.",
+  "resident.operation_service.because_no_private_uploads": "doesn't support private uploads",
   "resident.operation_service.cancelled_checking_an_unused_file": "Cancelled while checking for an unused file name. Select Retry upload to try again.",
   "resident.operation_service.cannot_create_the_journal_lock": "Cannot create the journal lock file",
   "resident.operation_service.cannot_read_image_file": "Cannot read this image file",
@@ -319,11 +349,13 @@
   "resident.operation_service.capture_isnt_set_to_upload": "This capture isn't set to upload, so it can't go to another destination. Choose a destination in Settings → Save & share.",
   "resident.operation_service.capture_scrolling_region_edit_takes": "Capture scrolling region & edit takes no parameters",
   "resident.operation_service.capture_stopped_because_put_gd": "Capture stopped because put.gd is shutting down.",
+  "resident.operation_service.captures": "captures",
   "resident.operation_service.captures_route_cant_change_so": "This capture's route can't change, so it can't go to another destination.",
   "resident.operation_service.capturestyle_is_an_edit_of": "captureStyle is true or false, for an edit of a file",
   "resident.operation_service.check_that_put_gds_account": "Check that put.gd's account may cancel uploads at the destination.",
   "resident.operation_service.checking_the_local_file_took": "Checking the local file took too long.",
   "resident.operation_service.choice_is_redact_upload_edit": "choice is redact_upload, edit, upload or cancel",
+  "resident.operation_service.copied_text_and_other_files": "copied text and other files",
   "resident.operation_service.copies_text": "Copies text",
   "resident.operation_service.copy_image_needs_a_local": "Copy image needs a local copy of this image. Turn on Keep a local copy in Settings → Save & share for future captures.",
   "resident.operation_service.copy_image_operation_has_already": "This Copy image operation has already ended",
@@ -363,11 +395,13 @@
   "resident.operation_service.destination_doesnt_support_uploads_change": "This destination doesn't support private uploads. Change Sharing or Destination in Settings → Save & share.",
   "resident.operation_service.destination_is_unavailable": "This destination is unavailable.",
   "resident.operation_service.destination_is_unavailable_restore_access": "Destination is unavailable. Restore access to it in Destinations.",
+  "resident.operation_service.destinations": "Destinations",
   "resident.operation_service.destinations_label": "Destinations → %{label}",
   "resident.operation_service.edit_sources_are_region_window": "Edit sources are region, window, desktop, clipboard, or file with an absolute path",
   "resident.operation_service.encrypt_can_change_once_the": "Encrypt can change once the editor is open. Select Open in editor, or start the capture with Encrypt on.",
   "resident.operation_service.encrypt_can_change_once_the_2": "Encrypt can change once the recording is in review.",
   "resident.operation_service.encrypt_cant_change_an_runs": "Encrypt can't change while an export runs.",
+  "resident.operation_service.encrypt_check_failed": "%{destination} didn't pass the encrypted-page check: %{reason} Fix that, then select Test upload and link in %{page}.",
   "resident.operation_service.encrypt_is": "encrypt is true or false",
   "resident.operation_service.encrypted_files_open_only_from": "Encrypted files open only from their link, and Sharing is set to Private upload. Change Sharing in Settings → Save & share, or turn off Encrypt to upload it privately.",
   "resident.operation_service.encrypted_files_open_only_from_2": "Encrypted files open only from their link, and Sharing is set to Private upload. Change Sharing in Settings → Save & share, or select Upload with put.gd instead.",
@@ -377,7 +411,9 @@
   "resident.operation_service.every_generated_file_name_was": "Every generated file name was already taken at the destination.",
   "resident.operation_service.file_is_already_being_saved": "This file is already being saved or uploaded.",
   "resident.operation_service.file_is_too_large_to": "This file is too large to encrypt (2 GB limit). Turn off Encrypt to upload it as an ordinary link.",
+  "resident.operation_service.file_moved": "%{name} was moved or deleted. Select it again from where it is now.",
   "resident.operation_service.file_of_files": "File %{index} of %{count}: %{file_name}",
+  "resident.operation_service.files_moved": "%{count} files were moved or deleted (%{names}). Select them again from where they are now.",
   "resident.operation_service.files_over_64_mb_are": "Files over 64 MB are encrypted as a page and a data file beside it, which this destination's links can't serve. Turn off Encrypt to upload it as an ordinary link.",
   "resident.operation_service.from_takes_some_of_these": "%{from} takes some of these files, and the others go to %{profile_id}. Upload them with Upload files… to send each where it goes.",
   "resident.operation_service.give_put_gds_b2_application": "Give put.gd's B2 application key writeFiles, or cancel the unfinished large file in the Backblaze web console.",
@@ -389,7 +425,11 @@
   "resident.operation_service.image_is_too_large_to": "This image is too large to copy to the clipboard.",
   "resident.operation_service.image_wasnt_copied_because_your": "Image wasn't copied because your clipboard changed or another copy started.",
   "resident.operation_service.invalid_scroll_action_parameters": "Invalid scroll action parameters",
+  "resident.operation_service.item_changed": "Item %{index} (%{name}) changed after you selected Share, so the upload didn't start. Select Edit album to fix it.",
+  "resident.operation_service.item_copy_unreadable": "Item %{index} (%{name}) has no copy left: the album's copy of it couldn't be read.",
   "resident.operation_service.item_has_no_available_link": "This item has no available link.",
+  "resident.operation_service.item_no_copy": "Item %{index} (%{name}) has no copy left on this computer, so the upload didn't start. Select Edit album to fix it.",
+  "resident.operation_service.item_of": "Item %{index} of %{count}: %{name}",
   "resident.operation_service.link_wasnt_copied_because_another": "Link wasn't copied because another copy or action started.",
   "resident.operation_service.memory_queued_images_is_full": "Memory for queued images is full. Wait for current images to finish, or raise Memory for queued images in Settings → Advanced → Resource limits.",
   "resident.operation_service.multiple_files_in_batch_map": "Multiple files in this batch map to the same name at the destination. Rename them and try again.",
@@ -408,6 +448,7 @@
   "resident.operation_service.opens_the_image_editor": "Opens the image editor",
   "resident.operation_service.operation_has_no_sensitive_text": "This operation has no sensitive text warning waiting, and no editor that check opened",
   "resident.operation_service.operation_is_waiting_a_sensitive": "This operation is not waiting for a sensitive text decision",
+  "resident.operation_service.other_files": "other files",
   "resident.operation_service.other_previews_are_still_loading": "Other previews are still loading. Select the item again in a moment.",
   "resident.operation_service.own_doesnt_support_uploads": "%{own} doesn't support private uploads.",
   "resident.operation_service.own_encrypts_with_a_passphrase": "%{own} encrypts with a passphrase, and %{link}, where its encrypted uploads go, doesn't. Turn on a passphrase for Encrypted links in Destinations → %{link}, or upload without encryption.",
@@ -418,6 +459,7 @@
   "resident.operation_service.put_gd_is_closing_so": "put.gd is closing, so the report wasn't saved.",
   "resident.operation_service.put_gd_is_shutting_down": "put.gd is shutting down.",
   "resident.operation_service.qr_code_wasnt_copied_because": "QR code wasn't copied because your clipboard changed or another copy started.",
+  "resident.operation_service.recordings": "MP4 and WebM recordings",
   "resident.operation_service.reports_cant_be_saved_here": "Reports can't be saved here",
   "resident.operation_service.retry_didnt_start_left_message": "Retry didn't start. %{left}: %{message}",
   "resident.operation_service.save_to_the_local_archive": "Save to the local archive",
@@ -431,6 +473,7 @@
   "resident.operation_service.sign_in_to_google_drive": "Sign in to Google Drive again if needed; unfinished resumable upload sessions expire automatically after a week.",
   "resident.operation_service.synthetic_failure_keeping_the_redacted": "Synthetic failure while keeping the redacted copy.",
   "resident.operation_service.synthetic_readback_failure": "Synthetic readback failure",
+  "resident.operation_service.takes_files_only": "%{destination} takes %{types} files only, so %{what} can't upload.",
   "resident.operation_service.temporary_files_are_being_cleared": "Temporary files are being cleared. Wait a moment and try again.",
   "resident.operation_service.text_recognition_is_currently_running": "Text recognition is currently running. Wait for it to finish before deleting the model.",
   "resident.operation_service.text_recognition_method_is_built": "This text recognition method is not built yet",
@@ -465,6 +508,8 @@
   "resident.operation_service.the_stored_file_is_no": "The stored file is no longer available",
   "resident.operation_service.the_text_action_takes_delayseconds": "The text action takes delaySeconds 0, 3, 5 or 10",
   "resident.operation_service.thumbnails_are_turned_off_raise": "Thumbnails are turned off. Raise Thumbnail cache in Settings → Advanced → Resource limits to turn them on.",
+  "resident.operation_service.too_large_to_edit_kept": "Too large to edit (%{width} × %{height} px), so it was kept without editing.",
+  "resident.operation_service.too_large_to_edit_sent": "Too large to edit (%{width} × %{height} px), so it was sent without editing.",
   "resident.operation_service.too_many_actions_are_in": "Too many actions are in progress. Wait for some to finish, or raise Queued actions in Settings → Advanced → Resource limits.",
   "resident.operation_service.unknown_sharing_action": "Unknown sharing action",
   "resident.operation_service.upload_cancelled_before_it_started": "Upload cancelled before it started. Select Retry upload to try again.",
@@ -479,11 +524,13 @@
   "resident.operation_service.upload_was_interrupted_before_it": "Upload was interrupted before it finished. Select Retry upload in History.",
   "resident.operation_service.uploaded_the_destination_chosen_in": "Not uploaded: the destination chosen in the editor couldn't take it (%{message}). It was kept on this computer.",
   "resident.operation_service.uploads_passphrase_came_with_the": "This upload's passphrase came with the request and isn't kept, so it can't be encrypted now. Upload the file again with its passphrase.",
+  "resident.operation_service.uploads_right_away_to": "Uploads right away to %{destination} · %{mode}",
   "resident.operation_service.wait_action_to_finish_before": "Wait for this action to finish before copying its result.",
   "resident.operation_service.wait_resident_journal_recovery": "Wait for resident journal recovery",
   "resident.page_service.album_holds_content_limit_over": "This album holds %{content}, %{limit} over the %{limit_2} limit. Remove an item, or share it on its own.",
   "resident.page_service.album_is_already_being_shared": "This album is already being shared. Wait a moment, then check it.",
   "resident.page_service.an_album_row_names_an": "An album row names an image copy put.gd doesn't have. Add the image again.",
+  "resident.page_service.cant_show_album": "%{destination} can't show an album: %{reason}",
   "resident.page_service.choose_a_destination_the_album": "Choose a destination for the album, or add one in Destinations.",
   "resident.page_service.couldnt_save_the_unfinished_album": "Couldn't save the unfinished album. Check free disk space and try again.",
   "resident.page_service.history_entry_isnt_an_album": "This History entry isn't an album.",
@@ -549,6 +596,7 @@
   "resident.recording_service.region_selection_cancelled": "Region selection cancelled.",
   "resident.recording_service.screen_recording_is_available_on": "Screen recording is not available on this installation",
   "resident.recording_service.select_takes_rect_x_y": "select takes rect [x, y, width, height] with a positive size",
+  "resident.recording_service.stopped_disk_low": "Recording stopped at %{at} because free disk space ran low. Free up disk space before exporting or recording again (%{free} free, %{reserved} reserved, %{needed} needed to finish and copy the clip). The clip so far is kept for private review.",
   "resident.recording_service.system_audio_capture_is_supported": "System audio capture is not supported here",
   "resident.recording_service.the_audio_sources_can_be": "The audio sources can be changed only while the recording is ready",
   "resident.recording_service.the_desktop_shell_returned_an": "The desktop shell returned an invalid selection",
@@ -681,6 +729,7 @@
   "resident.upload_client.put_gd_stopped_responding_before": "put.gd stopped responding before it confirmed the upload. Check History before trying again.",
   "resident.upload_client.put_gd_was_just_updated": "put.gd was just updated. Select Quit put.gd in the tray menu or the main window, or log out and back in, then try again.",
   "resident.upload_client.put_gd_was_updated_quit": "put.gd was updated. Quit put.gd and open it again, then try again.",
+  "resident.upload_client.request_too_large": "Request exceeds 1 MiB",
   "resident.upload_client.resident_request_exceeded_its_deadline": "Resident request exceeded its deadline",
   "resident.upload_client.too_many_items_were_selected": "Too many items were selected at once (%{size}). Select fewer, or upload their folder instead.",
   "resident.upload_client.upload_didnt_start": "Upload didn't start",
@@ -1068,6 +1117,16 @@
   },
   {
    "file": "src/app/EncryptCheck.cpp",
+   "text": "The destination serves .html files as %1, so browsers won't open put.gd's encrypted links or albums.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.encrypt_check.html_served_as",
+   "qt": {
+    "type": "%1"
+   }
+  },
+  {
+   "file": "src/app/EncryptCheck.cpp",
    "text": "The destination's settings revision is missing.",
    "occurrence": 1,
    "count": 1,
@@ -1097,6 +1156,16 @@
    "count": 1,
    "id": "resident.encrypt_check.the_test_page_didnt_upload",
    "qt": {}
+  },
+  {
+   "file": "src/app/EncryptCheck.cpp",
+   "text": "The test page's link answered HTTP %1.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.encrypt_check.test_page_http_status",
+   "qt": {
+    "status": "%1"
+   }
   },
   {
    "file": "src/app/EncryptCheck.cpp",
@@ -1603,6 +1672,38 @@
    "qt": {}
   },
   {
+   "file": "src/app/FileManagerIntegration.cpp",
+   "text": "Upload encrypted with put.gd",
+   "occurrence": 1,
+   "count": 2,
+   "id": "resident.file_manager_integration.encrypted_menu_label",
+   "qt": {}
+  },
+  {
+   "file": "src/app/FileManagerIntegration.cpp",
+   "text": "Upload encrypted with put.gd",
+   "occurrence": 1,
+   "count": 2,
+   "id": "resident.file_manager_integration.encrypted_script_name",
+   "qt": {}
+  },
+  {
+   "file": "src/app/FileManagerIntegration.cpp",
+   "text": "Upload with put.gd",
+   "occurrence": 1,
+   "count": 2,
+   "id": "resident.file_manager_integration.menu_label",
+   "qt": {}
+  },
+  {
+   "file": "src/app/FileManagerIntegration.cpp",
+   "text": "Upload with put.gd",
+   "occurrence": 1,
+   "count": 2,
+   "id": "resident.file_manager_integration.script_name",
+   "qt": {}
+  },
+  {
    "file": "src/app/FileUploads.cpp",
    "text": "%1 can't serve an encrypted file this large, which uploads as a page with its data in a file beside it.",
    "occurrence": 1,
@@ -1624,12 +1725,43 @@
   },
   {
    "file": "src/app/FileUploads.cpp",
+   "text": "%1 can't take this upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.cant_take_this_upload",
+   "qt": {
+    "destination": "%1"
+   }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "%1 doesn't accept %2.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.refuses_files",
+   "qt": {
+    "destination": "%1",
+    "files": "%2"
+   }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
    "text": "%1 doesn't support private uploads. Choose another destination.",
    "occurrence": 1,
    "count": 1,
    "id": "resident.file_uploads.name_doesnt_support_uploads_choose",
    "qt": {
     "name": "%1"
+   }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "%1 for the system",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.kept_for_system",
+   "qt": {
+    "reserve": "%1"
    }
   },
   {
@@ -1670,11 +1802,89 @@
   },
   {
    "file": "src/app/FileUploads.cpp",
+   "text": "%1 of these %2 files (%3)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.some_of_these_files",
+   "qt": {
+    "count": "%1",
+    "total": "%2",
+    "names": "%3"
+   }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "%1, %2 and %3 more",
+   "occurrence": 1,
+   "count": 2,
+   "id": "resident.file_uploads.two_and_more",
+   "qt": {
+    "first": "%1",
+    "second": "%2",
+    "count": "%3"
+   }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "%1: %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.problem_line",
+   "qt": {
+    "name": "%1",
+    "reason": "%2"
+   }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "%1: %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.main.launcher_error",
+   "qt": {
+    "code": "%1",
+    "message": "%2"
+   }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
    "text": "Choose a default destination in Settings → Save & share, then try again.",
    "occurrence": 1,
    "count": 1,
    "id": "resident.file_uploads.choose_a_destination_in_settings",
    "qt": {}
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "Destination changed to %1 because %2 %3.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.destination_changed",
+   "qt": {
+    "to": "%1",
+    "from": "%2",
+    "reason": "%3"
+   }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "Destinations",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.operation_service.destinations",
+   "qt": {}
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "Neither %1 nor %2 accepts %3.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.neither_takes_files",
+   "qt": {
+    "first": "%1",
+    "second": "%2",
+    "files": "%3"
+   }
   },
   {
    "file": "src/app/FileUploads.cpp",
@@ -1717,6 +1927,18 @@
   },
   {
    "file": "src/app/FileUploads.cpp",
+   "text": "These %1 files are too large for %2 (up to %3).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.these_files_too_large",
+   "qt": {
+    "count": "%1",
+    "destination": "%2",
+    "limit": "%3"
+   }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
    "text": "Upload to %1",
    "occurrence": 1,
    "count": 1,
@@ -1737,6 +1959,14 @@
   },
   {
    "file": "src/app/FileUploads.cpp",
+   "text": "another saved destination",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.another_saved_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
    "text": "can't be read",
    "occurrence": 1,
    "count": 2,
@@ -1749,6 +1979,22 @@
    "occurrence": 2,
    "count": 2,
    "id": "resident.file_uploads.cant_be_read",
+   "qt": {}
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "can't make encrypted links",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.because_no_encrypted_links",
+   "qt": {}
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "can't show albums",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.because_no_albums",
    "qt": {}
   },
   {
@@ -1761,6 +2007,22 @@
   },
   {
    "file": "src/app/FileUploads.cpp",
+   "text": "doesn't accept copied text",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.because_no_copied_text",
+   "qt": {}
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "doesn't accept these files",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.because_no_files",
+   "qt": {}
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
    "text": "exceeds the Files in a batch limit of %1",
    "occurrence": 1,
    "count": 2,
@@ -1778,6 +2040,14 @@
    "qt": {
     "max_files": "%1"
    }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "files without an extension",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.files_without_extension",
+   "qt": {}
   },
   {
    "file": "src/app/FileUploads.cpp",
@@ -1875,6 +2145,17 @@
   },
   {
    "file": "src/app/FileUploads.cpp",
+   "text": "these %1 files (%2)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.these_files",
+   "qt": {
+    "count": "%1",
+    "names": "%2"
+   }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
    "text": "totals %1 (exceeds the Largest batch limit of %2)",
    "occurrence": 1,
    "count": 1,
@@ -1898,6 +2179,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "resident.helper_supervisor.malformed_helper_result",
+   "qt": {}
+  },
+  {
+   "file": "src/app/HelperSupervisor.cpp",
+   "text": "Unexpected ready frame",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.helper_supervisor.unexpected_ready_frame",
    "qt": {}
   },
   {
@@ -2194,6 +2483,14 @@
    "occurrence": 2,
    "count": 2,
    "id": "resident.history_service.the_file_exists_pass_overwrite",
+   "qt": {}
+  },
+  {
+   "file": "src/app/HistoryService.cpp",
+   "text": "The file is still at the destination. Open Advanced file details for its exact name and version, delete it there yourself, then select Retry deletion to confirm it is gone.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.history_service.file_still_there",
    "qt": {}
   },
   {
@@ -2540,6 +2837,16 @@
   },
   {
    "file": "src/app/LocalServer.cpp",
+   "text": "Logs cleared, but %1 false-alarm report folder(s) couldn't be deleted.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.local_server.report_folders_left",
+   "qt": {
+    "count": "%1"
+   }
+  },
+  {
+   "file": "src/app/LocalServer.cpp",
    "text": "Logs cleared, but the false-alarm reports folder isn't put.gd's own folder, so its reports weren't deleted.",
    "occurrence": 1,
    "count": 1,
@@ -2576,6 +2883,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "resident.local_server.reports_cant_be_saved_here",
+   "qt": {}
+  },
+  {
+   "file": "src/app/LocalServer.cpp",
+   "text": "Request exceeds 1 MiB",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.upload_client.request_too_large",
    "qt": {}
   },
   {
@@ -3449,12 +3764,34 @@
   },
   {
    "file": "src/app/OperationService.cpp",
+   "text": "%1 didn't pass the encrypted-page check: %2 Fix that, then select Test upload and link in %3.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.operation_service.encrypt_check_failed",
+   "qt": {
+    "destination": "%1",
+    "reason": "%2",
+    "page": "%3"
+   }
+  },
+  {
+   "file": "src/app/OperationService.cpp",
    "text": "%1 doesn't support private uploads.",
    "occurrence": 1,
    "count": 1,
    "id": "resident.operation_service.own_doesnt_support_uploads",
    "qt": {
     "own": "%1"
+   }
+  },
+  {
+   "file": "src/app/OperationService.cpp",
+   "text": "%1 doesn't support private uploads.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.doesnt_support_private_uploads",
+   "qt": {
+    "name": "%1"
    }
   },
   {
@@ -3466,6 +3803,17 @@
    "qt": {
     "own": "%1",
     "link": "%2"
+   }
+  },
+  {
+   "file": "src/app/OperationService.cpp",
+   "text": "%1 files were moved or deleted (%2). Select them again from where they are now.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.operation_service.files_moved",
+   "qt": {
+    "count": "%1",
+    "names": "%2"
    }
   },
   {
@@ -3503,6 +3851,18 @@
   },
   {
    "file": "src/app/OperationService.cpp",
+   "text": "%1 takes %2 files only, so %3 can't upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.operation_service.takes_files_only",
+   "qt": {
+    "destination": "%1",
+    "types": "%2",
+    "what": "%3"
+   }
+  },
+  {
+   "file": "src/app/OperationService.cpp",
    "text": "%1 takes some of these files, and the others go to %2. Upload them with Upload files… to send each where it goes.",
    "occurrence": 1,
    "count": 1,
@@ -3510,6 +3870,16 @@
    "qt": {
     "from": "%1",
     "profile_id": "%2"
+   }
+  },
+  {
+   "file": "src/app/OperationService.cpp",
+   "text": "%1 was moved or deleted. Select it again from where it is now.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.operation_service.file_moved",
+   "qt": {
+    "name": "%1"
    }
   },
   {
@@ -3582,6 +3952,14 @@
    "occurrence": 5,
    "count": 5,
    "id": "resident.operation_service.a_scrolling_capture_is_already",
+   "qt": {}
+  },
+  {
+   "file": "src/app/OperationService.cpp",
+   "text": "Add a destination that can show albums, such as S3 or WebDAV, in Destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.operation_service.add_album_destination",
    "qt": {}
   },
   {
@@ -4292,10 +4670,63 @@
   },
   {
    "file": "src/app/OperationService.cpp",
+   "text": "Item %1 (%2) changed after you selected Share, so the upload didn't start. Select Edit album to fix it.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "resident.operation_service.item_changed",
+   "qt": {
+    "index": "%1",
+    "name": "%2"
+   }
+  },
+  {
+   "file": "src/app/OperationService.cpp",
+   "text": "Item %1 (%2) has no copy left on this computer, so the upload didn't start. Select Edit album to fix it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.operation_service.item_no_copy",
+   "qt": {
+    "index": "%1",
+    "name": "%2"
+   }
+  },
+  {
+   "file": "src/app/OperationService.cpp",
+   "text": "Item %1 (%2) has no copy left: the album's copy of it couldn't be read.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.operation_service.item_copy_unreadable",
+   "qt": {
+    "index": "%1",
+    "name": "%2"
+   }
+  },
+  {
+   "file": "src/app/OperationService.cpp",
+   "text": "Item %1 of %2: %3",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.operation_service.item_of",
+   "qt": {
+    "index": "%1",
+    "count": "%2",
+    "name": "%3"
+   }
+  },
+  {
+   "file": "src/app/OperationService.cpp",
    "text": "Link wasn't copied because another copy or action started.",
    "occurrence": 1,
    "count": 1,
    "id": "resident.operation_service.link_wasnt_copied_because_another",
+   "qt": {}
+  },
+  {
+   "file": "src/app/OperationService.cpp",
+   "text": "MP4 and WebM recordings",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.operation_service.recordings",
    "qt": {}
   },
   {
@@ -5241,6 +5672,28 @@
   },
   {
    "file": "src/app/OperationService.cpp",
+   "text": "Too large to edit (%1 × %2 px), so it was kept without editing.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.operation_service.too_large_to_edit_kept",
+   "qt": {
+    "width": "%1",
+    "height": "%2"
+   }
+  },
+  {
+   "file": "src/app/OperationService.cpp",
+   "text": "Too large to edit (%1 × %2 px), so it was sent without editing.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.operation_service.too_large_to_edit_sent",
+   "qt": {
+    "width": "%1",
+    "height": "%2"
+   }
+  },
+  {
+   "file": "src/app/OperationService.cpp",
    "text": "Too many actions are in progress. Wait for some to finish, or raise Queued actions in Settings → Advanced → Resource limits.",
    "occurrence": 1,
    "count": 10,
@@ -5429,6 +5882,17 @@
   },
   {
    "file": "src/app/OperationService.cpp",
+   "text": "Uploads right away to %1 · %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.operation_service.uploads_right_away_to",
+   "qt": {
+    "destination": "%1",
+    "mode": "%2"
+   }
+  },
+  {
+   "file": "src/app/OperationService.cpp",
    "text": "Wait for this action to finish before copying its result.",
    "occurrence": 1,
    "count": 1,
@@ -5445,10 +5909,26 @@
   },
   {
    "file": "src/app/OperationService.cpp",
+   "text": "captures",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.operation_service.captures",
+   "qt": {}
+  },
+  {
+   "file": "src/app/OperationService.cpp",
    "text": "choice is redact_upload, edit, upload or cancel",
    "occurrence": 1,
    "count": 1,
    "id": "resident.operation_service.choice_is_redact_upload_edit",
+   "qt": {}
+  },
+  {
+   "file": "src/app/OperationService.cpp",
+   "text": "copied text and other files",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.operation_service.copied_text_and_other_files",
    "qt": {}
   },
   {
@@ -5473,6 +5953,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "resident.operation_service.encrypt_is",
+   "qt": {}
+  },
+  {
+   "file": "src/app/OperationService.cpp",
+   "text": "other files",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.operation_service.other_files",
    "qt": {}
   },
   {
@@ -5506,6 +5994,25 @@
    "count": 1,
    "id": "resident.operation_service.wait_resident_journal_recovery",
    "qt": {}
+  },
+  {
+   "file": "src/app/OperationService.h",
+   "text": "doesn't support private uploads",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.operation_service.because_no_private_uploads",
+   "qt": {}
+  },
+  {
+   "file": "src/app/PageService.cpp",
+   "text": "%1 can't show an album: %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.page_service.cant_show_album",
+   "qt": {
+    "destination": "%1",
+    "reason": "%2"
+   }
   },
   {
    "file": "src/app/PageService.cpp",
@@ -5927,6 +6434,19 @@
    "count": 1,
    "id": "resident.recording_service.recording_cancelled",
    "qt": {}
+  },
+  {
+   "file": "src/app/RecordingService.cpp",
+   "text": "Recording stopped at %1 because free disk space ran low. Free up disk space before exporting or recording again (%2 free, %3 reserved, %4 needed to finish and copy the clip). The clip so far is kept for private review.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.recording_service.stopped_disk_low",
+   "qt": {
+    "at": "%1",
+    "free": "%2",
+    "reserved": "%3",
+    "needed": "%4"
+   }
   },
   {
    "file": "src/app/RecordingService.cpp",
@@ -6966,6 +7486,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "resident.ui_process_controller.the_installed_ui_version_does",
+   "qt": {}
+  },
+  {
+   "file": "src/app/UiProcessController.cpp",
+   "text": "The installed UI version does not match the running app. Restart put.gd after pending uploads finish.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.main.ui_incompatible",
    "qt": {}
   },
   {

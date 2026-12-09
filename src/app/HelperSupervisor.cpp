@@ -52,25 +52,24 @@ HelperSupervisor::~HelperSupervisor() {
 }
 // A message naming this helper, whole for each kind of helper (the catalog has no noun to glue in).
 QString HelperSupervisor::text(HelperText message, const QString& command) const {
-    namespace s = strings::resident::helper_supervisor;
     const bool scroll = policy_.kind == HelperKind::Scroll;
     switch (message) {
-    case HelperText::NoAnswer: return scroll ? s::scroll_no_answer() : s::recording_no_answer();
-    case HelperText::Flooded: return scroll ? s::scroll_flooded() : s::recording_flooded();
-    case HelperText::BrokeProtocol: return scroll ? s::scroll_broke_protocol() : s::recording_broke_protocol();
-    case HelperText::CannotBootstrap: return scroll ? s::scroll_cannot_bootstrap() : s::recording_cannot_bootstrap();
-    case HelperText::NotStarted: return scroll ? s::scroll_not_started() : s::recording_not_started();
-    case HelperText::CannotSendAppearance: return scroll ? s::scroll_cannot_send_appearance() : s::recording_cannot_send_appearance();
-    case HelperText::NoSession: return scroll ? s::scroll_no_session() : s::recording_no_session();
-    case HelperText::NotRunning: return scroll ? s::scroll_not_running() : s::recording_not_running();
-    case HelperText::CannotSendCommand: return scroll ? s::scroll_cannot_send_command() : s::recording_cannot_send_command();
-    case HelperText::CommandNoAnswer: return scroll ? s::scroll_command_no_answer(command) : s::recording_command_no_answer(command);
-    case HelperText::ForeignEnvelope: return scroll ? s::scroll_foreign_envelope() : s::recording_foreign_envelope();
-    case HelperText::BuildMismatch: return scroll ? s::scroll_build_mismatch() : s::recording_build_mismatch();
-    case HelperText::SpokeBeforeReady: return scroll ? s::scroll_spoke_before_ready() : s::recording_spoke_before_ready();
-    case HelperText::UnknownRequest: return scroll ? s::scroll_unknown_request() : s::recording_unknown_request();
-    case HelperText::UnexpectedFrame: return scroll ? s::scroll_unexpected_frame() : s::recording_unexpected_frame();
-    case HelperText::Stopped: return scroll ? s::scroll_stopped() : s::recording_stopped();
+    case HelperText::NoAnswer: return scroll ? strings::resident::helper_supervisor::scroll_no_answer() : strings::resident::helper_supervisor::recording_no_answer();
+    case HelperText::Flooded: return scroll ? strings::resident::helper_supervisor::scroll_flooded() : strings::resident::helper_supervisor::recording_flooded();
+    case HelperText::BrokeProtocol: return scroll ? strings::resident::helper_supervisor::scroll_broke_protocol() : strings::resident::helper_supervisor::recording_broke_protocol();
+    case HelperText::CannotBootstrap: return scroll ? strings::resident::helper_supervisor::scroll_cannot_bootstrap() : strings::resident::helper_supervisor::recording_cannot_bootstrap();
+    case HelperText::NotStarted: return scroll ? strings::resident::helper_supervisor::scroll_not_started() : strings::resident::helper_supervisor::recording_not_started();
+    case HelperText::CannotSendAppearance: return scroll ? strings::resident::helper_supervisor::scroll_cannot_send_appearance() : strings::resident::helper_supervisor::recording_cannot_send_appearance();
+    case HelperText::NoSession: return scroll ? strings::resident::helper_supervisor::scroll_no_session() : strings::resident::helper_supervisor::recording_no_session();
+    case HelperText::NotRunning: return scroll ? strings::resident::helper_supervisor::scroll_not_running() : strings::resident::helper_supervisor::recording_not_running();
+    case HelperText::CannotSendCommand: return scroll ? strings::resident::helper_supervisor::scroll_cannot_send_command() : strings::resident::helper_supervisor::recording_cannot_send_command();
+    case HelperText::CommandNoAnswer: return scroll ? strings::resident::helper_supervisor::scroll_command_no_answer(command) : strings::resident::helper_supervisor::recording_command_no_answer(command);
+    case HelperText::ForeignEnvelope: return scroll ? strings::resident::helper_supervisor::scroll_foreign_envelope() : strings::resident::helper_supervisor::recording_foreign_envelope();
+    case HelperText::BuildMismatch: return scroll ? strings::resident::helper_supervisor::scroll_build_mismatch() : strings::resident::helper_supervisor::recording_build_mismatch();
+    case HelperText::SpokeBeforeReady: return scroll ? strings::resident::helper_supervisor::scroll_spoke_before_ready() : strings::resident::helper_supervisor::recording_spoke_before_ready();
+    case HelperText::UnknownRequest: return scroll ? strings::resident::helper_supervisor::scroll_unknown_request() : strings::resident::helper_supervisor::recording_unknown_request();
+    case HelperText::UnexpectedFrame: return scroll ? strings::resident::helper_supervisor::scroll_unexpected_frame() : strings::resident::helper_supervisor::recording_unexpected_frame();
+    case HelperText::Stopped: return scroll ? strings::resident::helper_supervisor::scroll_stopped() : strings::resident::helper_supervisor::recording_stopped();
     }
     return {};
 }

@@ -339,16 +339,15 @@ QString copyText(const TextResult& result){
  return out.join('\n');
 }
 QString notification(const TextResult& result,const QString& copyStatus,const QStringList& missing){
- namespace text=strings::core::text_job_protocol;
  const auto characters=textjob::characters(result.text);const int codes=result.textCodes();QString message;
- if(!characters&&!codes)message=text::no_text_found();
- else if(copyStatus=="suppressed")return text::not_copied_clipboard_changed();
- else if(copyStatus!="copied")return text::copy_failed();
- else if(characters&&codes)message=text::copied_both(text::characters(characters),text::codes(codes));
- else message=characters?text::copied_characters(characters):text::copied_codes(codes);
- if(missing.size()==1)message=text::with_missing_language(message,missing.first());
- else if(!missing.isEmpty())message=text::with_missing_languages(message,strings::list(missing,strings::Conjunction::And));
- if(result.truncated)message=text::with_truncation(message);
+ if(!characters&&!codes)message=strings::core::text_job_protocol::no_text_found();
+ else if(copyStatus=="suppressed")return strings::core::text_job_protocol::not_copied_clipboard_changed();
+ else if(copyStatus!="copied")return strings::core::text_job_protocol::copy_failed();
+ else if(characters&&codes)message=strings::core::text_job_protocol::copied_both(strings::core::text_job_protocol::characters(characters),strings::core::text_job_protocol::codes(codes));
+ else message=characters?strings::core::text_job_protocol::copied_characters(characters):strings::core::text_job_protocol::copied_codes(codes);
+ if(missing.size()==1)message=strings::core::text_job_protocol::with_missing_language(message,missing.first());
+ else if(!missing.isEmpty())message=strings::core::text_job_protocol::with_missing_languages(message,strings::list(missing,strings::Conjunction::And));
+ if(result.truncated)message=strings::core::text_job_protocol::with_truncation(message);
  return message;
 }
 bool validLanguage(const QString& identifier){

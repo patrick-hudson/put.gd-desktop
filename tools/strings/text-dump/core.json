@@ -36,6 +36,11 @@
   "core.artifact_store.these_are_more_than_max": "These are more than %{max_files} files (the Files in a batch limit). Upload fewer at a time, or raise the limit in Settings → Advanced → Resource limits.",
   "core.artifact_store.unsupported_recording_type": "Unsupported recording type",
   "core.artifact_store.unsupported_source": "Unsupported source",
+  "core.byte_size.kb": "%{amount} KB",
+  "core.byte_size.under_hundredth_mb": "<0.01 MB",
+  "core.byte_size.under_tenth_kb": "<0.1 KB",
+  "core.byte_size.zero_kb": "0 KB",
+  "core.byte_size.zero_mb": "0 MB",
   "core.capture_style.a_color_must_be_rrggbb": "A color must be #rrggbb.",
   "core.capture_style.amber": "Amber",
   "core.capture_style.capture_style_is_an_object": "Capture style is an object with enabled (true or false) and optional backdrop, padding, corners and shadow.",
@@ -62,14 +67,17 @@
   "core.command_text.choose_a_destination": "Choose a destination",
   "core.command_text.encoding_the_recording": "Encoding the recording",
   "core.command_text.hotkeys_capture_at_once": "Hotkeys capture at once",
+  "core.command_text.local_only": "Local only",
   "core.command_text.mixed_outputs": "Mixed outputs",
   "core.command_text.none": "None",
   "core.command_text.nothing_is_saved_uploaded": "Nothing is saved or uploaded",
   "core.command_text.private_upload": "Private upload",
+  "core.command_text.private_upload_unavailable": "Private upload unavailable",
   "core.command_text.ready_to_record": "Ready to record",
   "core.command_text.recording": "Recording",
   "core.command_text.recording_paused": "Recording paused",
   "core.command_text.reviewing_the_recording": "Reviewing the recording",
+  "core.command_text.row": "%{actions}: %{outcome}",
   "core.command_text.save_when_you_choose": "Save when you choose",
   "core.command_text.saves_locally": "Saves locally",
   "core.command_text.saving_a_copy_of_the": "Saving a copy of the recording",
@@ -94,6 +102,13 @@
   "core.credential_store.the_system_keychain_was_updated": "The system keychain was updated, but cached credentials changed before the update could be committed.",
   "core.credential_store.these_credentials_were_removed_put": "These credentials were removed while put.gd was reading them",
   "core.credential_store.these_credentials_were_removed_put_2": "These credentials were removed while put.gd was saving them",
+  "core.destination_rules.data_sized": "Encrypted, this file's data uploads beside its page as a %{size} file.",
+  "core.destination_rules.data_up_to": "Encrypted, this file's data uploads beside its page as a file of up to %{size}.",
+  "core.destination_rules.page_sized": "Encrypted, this file uploads as a %{size} page.",
+  "core.destination_rules.page_up_to": "Encrypted, this file uploads as a page of up to %{size}.",
+  "core.destination_rules.refuses_bin": "%{destination} doesn't accept .bin files, and encrypted, a file over 64 MB uploads its data as a .bin file beside its page.",
+  "core.destination_rules.refuses_html": "%{destination} doesn't accept .html files, and encrypted, this file uploads as a .html page.",
+  "core.destination_rules.split_page_sized": "Encrypted, this file uploads as a %{size} page, with its data in a file beside it.",
   "core.editor_job.another_decision_capture_is_still": "Another decision for this capture is still being answered",
   "core.editor_job.capture_isnt_waiting_that_sensitive": "This capture isn't waiting for that sensitive text decision.",
   "core.editor_job.couldnt_save_the_image_editing": "Couldn't save the image for editing. Check free disk space and try again.",
@@ -187,6 +202,7 @@
   "core.local_archive.couldnt_save_a_local_copy": "Couldn't save a local copy. Check the folder, then select Retry local save.",
   "core.log.couldnt_finish_clearing_the_logs": "Couldn't finish clearing the logs. Try again.",
   "core.log.logging_is_running_in_process": "Logging is not running in this process",
+  "core.ort_loader.candidate_error": "%{library}: %{error}",
   "core.ort_loader.candidate_invalid_ortapibase": "%{candidate}: invalid OrtApiBase",
   "core.ort_loader.candidate_missing_ortgetapibase": "%{candidate}: missing OrtGetApiBase",
   "core.ort_loader.candidate_onnx_runtime_ver_does": "%{candidate}: ONNX Runtime %{ver} does not support C API v%{k_ort_api_version}",
@@ -293,6 +309,7 @@
   "core.recording_model.you_can_add_at_most_2": "You can add at most 64 cuts",
   "core.sanitized_png.the_editor_returned_an_image": "The editor returned an image that is not a sanitized PNG",
   "core.sensitive_text.covered_text": "Covered %{text}.",
+  "core.sensitive_text.name": "your username or name",
   "core.settings.a_pattern_is_longer_than": "A pattern is longer than %{max_redact_pattern_length} characters",
   "core.settings.action_fields_profile_references_are": "Action fields or profile references are invalid.",
   "core.settings.add_ctrl_alt_meta_to": "Add Ctrl, Alt or Meta to %{key_text}.",
@@ -355,6 +372,8 @@
   "core.settings.profiles_must_be_an_array": "Profiles must be an array of at most 32 destinations.",
   "core.settings.provider_validation_is_unavailable": "Provider validation is unavailable.",
   "core.settings.put_gd_development_destination": "put.gd development destination",
+  "core.settings.quick_redact_patterns_invalid": "Quick redact patterns are an array of at most 50 regular expressions of up to 500 characters each.",
+  "core.settings.quick_redact_words_invalid": "Quick redact words are an array of at most 200 entries, each one word or phrase of 1 to 100 characters on one line.",
   "core.settings.random_name_character_choices_are": "Random name character choices are true or false.",
   "core.settings.random_names_are_4_to": "Random names are 4 to 64 characters long.",
   "core.settings.recent_editor_colors_are_up": "Recent editor colors are up to 6 lowercase #rrggbb values.",
@@ -366,6 +385,7 @@
   "core.settings.retention_limits_are_invalid_to": "Retention limits are invalid. To turn off automatic expiry, change Keep history for to Forever (null in the configuration file).",
   "core.settings.screen_capture": "Screen capture",
   "core.settings.scrolling_region": "Scrolling region",
+  "core.settings.sensitive_text_check_invalid": "The sensitive text check must be an object with enabled (true or false) and kinds, with each of email, phone, ip, card, key, name and list set to off, warn or redact. An older categories list (one to seven of those names) may stay beside it.",
   "core.settings.text_recognition_languages_are_one": "Text recognition languages are one to three different Tesseract language identifiers, such as eng or chi_sim.",
   "core.settings.that_key": "that key",
   "core.settings.that_key_cant_be_a": "That key can't be a hotkey.",
@@ -421,8 +441,13 @@
   "core.text_job_protocol.an_entry_is_empty": "An entry is empty",
   "core.text_job_protocol.an_entry_is_longer_than": "An entry is longer than %{max_redact_term_length} characters",
   "core.text_job_protocol.an_entry_needs_a_letter": "An entry needs a letter or digit",
+  "core.text_job_protocol.copied_both": "Copied %{characters} and %{codes}",
+  "core.text_job_protocol.copy_failed": "Couldn't copy the text",
+  "core.text_job_protocol.no_text_found": "No text found",
+  "core.text_job_protocol.not_copied_clipboard_changed": "Text not copied because your clipboard changed",
   "core.text_job_protocol.pattern_does_compile_error_string": "This pattern does not compile: %{error_string} at offset %{pattern_error_offset}",
   "core.text_job_protocol.pattern_matches_empty_text": "This pattern matches empty text",
+  "core.text_job_protocol.still_running": "Text recognition is still running",
   "core.text_job_protocol.text_recognition_cancelled": "Text recognition cancelled",
   "core.text_job_protocol.text_recognition_could_read_the": "Text recognition could not read the image or write its result",
   "core.text_job_protocol.text_recognition_data_language_is": "Text recognition data for this language is not installed",
@@ -446,6 +471,28 @@
   "core.upload_naming.a_filename_contains_an_unmatched": "A filename template contains an unmatched closing brace"
  },
  "sources": [
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "%1: %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.row",
+   "qt": {
+    "actions": "%1",
+    "outcome": "%2"
+   }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "%1: %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.ort_loader.candidate_error",
+   "qt": {
+    "library": "%1",
+    "error": "%2"
+   }
+  },
   {
    "file": "src/core/ArtifactStore.cpp",
    "text": "%1 is %2. The Largest file limit is %3.",
@@ -786,6 +833,48 @@
    "qt": {}
   },
   {
+   "file": "src/core/ByteSize.h",
+   "text": "%1 KB",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.byte_size.kb",
+   "qt": {
+    "amount": "%1"
+   }
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "text": "0 KB",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.byte_size.zero_kb",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "text": "0 MB",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.byte_size.zero_mb",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "text": "<0.01 MB",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.byte_size.under_hundredth_mb",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "text": "<0.1 KB",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.byte_size.under_tenth_kb",
+   "qt": {}
+  },
+  {
    "file": "src/core/CaptureStyle.cpp",
    "text": "A color must be #rrggbb.",
    "occurrence": 1,
@@ -1033,6 +1122,14 @@
   },
   {
    "file": "src/core/CommandText.cpp",
+   "text": "Local only",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.command_text.local_only",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
    "text": "Mixed outputs",
    "occurrence": 1,
    "count": 1,
@@ -1061,6 +1158,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "core.command_text.private_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Private upload unavailable",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.private_upload_unavailable",
    "qt": {}
   },
   {
@@ -1199,6 +1304,76 @@
    "id": "core.command_text.waits_seconds_seconds_first",
    "qt": {
     "seconds": "%1"
+   }
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "text": "%1 doesn't accept .bin files, and encrypted, a file over 64 MB uploads its data as a .bin file beside its page.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.destination_rules.refuses_bin",
+   "qt": {
+    "destination": "%1"
+   }
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "text": "%1 doesn't accept .html files, and encrypted, this file uploads as a .html page.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.destination_rules.refuses_html",
+   "qt": {
+    "destination": "%1"
+   }
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "text": "Encrypted, this file uploads as a %1 page, with its data in a file beside it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.destination_rules.split_page_sized",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "text": "Encrypted, this file uploads as a %1 page.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.destination_rules.page_sized",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "text": "Encrypted, this file uploads as a page of up to %1.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.destination_rules.page_up_to",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "text": "Encrypted, this file's data uploads beside its page as a %1 file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.destination_rules.data_sized",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "text": "Encrypted, this file's data uploads beside its page as a file of up to %1.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.destination_rules.data_up_to",
+   "qt": {
+    "size": "%1"
    }
   },
   {
@@ -2957,6 +3132,14 @@
    }
   },
   {
+   "file": "src/core/SensitiveText.cpp",
+   "text": "your username or name",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.sensitive_text.name",
+   "qt": {}
+  },
+  {
    "file": "src/core/Settings.cpp",
    "text": "A pattern is longer than %1 characters",
    "occurrence": 1,
@@ -3501,6 +3684,22 @@
   },
   {
    "file": "src/core/Settings.cpp",
+   "text": "Quick redact patterns are an array of at most 50 regular expressions of up to 500 characters each.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.quick_redact_patterns_invalid",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Quick redact words are an array of at most 200 entries, each one word or phrase of 1 to 100 characters on one line.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.quick_redact_words_invalid",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
    "text": "Random name character choices are true or false.",
    "occurrence": 1,
    "count": 1,
@@ -3673,6 +3872,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "core.settings.the_recording_microphone_toggle_is",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "The sensitive text check must be an object with enabled (true or false) and kinds, with each of email, phone, ip, card, key, name and list set to off, warn or redact. An older categories list (one to seven of those names) may stay beside it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.sensitive_text_check_invalid",
    "qt": {}
   },
   {
@@ -4102,6 +4309,41 @@
   },
   {
    "file": "src/core/TextJobProtocol.cpp",
+   "text": "Copied %1 and %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.copied_both",
+   "qt": {
+    "characters": "%1",
+    "codes": "%2"
+   }
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "Couldn't copy the text",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.copy_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "No text found",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.no_text_found",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "Text not copied because your clipboard changed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.not_copied_clipboard_changed",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
    "text": "Text recognition cancelled",
    "occurrence": 1,
    "count": 1,
@@ -4197,6 +4439,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "core.text_job_protocol.pattern_matches_empty_text",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.h",
+   "text": "Text recognition is still running",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.still_running",
    "qt": {}
   },
   {

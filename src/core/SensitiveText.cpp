@@ -1,23 +1,28 @@
 #include "SensitiveText.h"
 #include "core/StringsList.h"
-#include <QHash>
 #include <QStringList>
 #include "putgd/strings/core.h"
 
 namespace putgd {
 QString describeSensitive(const QList<QPair<QString,int>>& found,bool counted){
- namespace text=strings::core::sensitive_text;
  // Each kind as a whole plural entry: without counted, one item reads "a card number".
- using Phrase=QString(*)(qint64);
- static const QHash<QString,QPair<Phrase,Phrase>> phrases{
-  {"card",{text::card,text::card_counted}},{"key",{text::key,text::key_counted}},{"email",{text::email,text::email_counted}},
-  {"phone",{text::phone,text::phone_counted}},{"ip",{text::ip,text::ip_counted}},{"list",{text::list,text::list_counted}},
-  {"qr_otp",{text::qr_otp,text::qr_otp_counted}},{"qr_wifi",{text::qr_wifi,text::qr_wifi_counted}},{"qr_key",{text::qr_key,text::qr_key_counted}}};
+ const auto phrase=[counted](const QString& category,int count)->QString{
+  if(category=="card")return counted?strings::core::sensitive_text::card_counted(count):strings::core::sensitive_text::card(count);
+  if(category=="key")return counted?strings::core::sensitive_text::key_counted(count):strings::core::sensitive_text::key(count);
+  if(category=="email")return counted?strings::core::sensitive_text::email_counted(count):strings::core::sensitive_text::email(count);
+  if(category=="phone")return counted?strings::core::sensitive_text::phone_counted(count):strings::core::sensitive_text::phone(count);
+  if(category=="ip")return counted?strings::core::sensitive_text::ip_counted(count):strings::core::sensitive_text::ip(count);
+  if(category=="list")return counted?strings::core::sensitive_text::list_counted(count):strings::core::sensitive_text::list(count);
+  if(category=="qr_otp")return counted?strings::core::sensitive_text::qr_otp_counted(count):strings::core::sensitive_text::qr_otp(count);
+  if(category=="qr_wifi")return counted?strings::core::sensitive_text::qr_wifi_counted(count):strings::core::sensitive_text::qr_wifi(count);
+  if(category=="qr_key")return counted?strings::core::sensitive_text::qr_key_counted(count):strings::core::sensitive_text::qr_key(count);
+  return {};
+ };
  QStringList parts;
  for(const auto& [category,count]:found){
   if(count<1)continue;
-  if(category=="name")parts<<text::name();
-  else if(const auto phrase=phrases.find(category);phrase!=phrases.end())parts<<(counted?phrase->second:phrase->first)(count);
+  if(category=="name")parts<<strings::core::sensitive_text::name();
+  else if(const auto text=phrase(category,count);!text.isEmpty())parts<<text;
  }
  return strings::list(parts,strings::Conjunction::And);
 }

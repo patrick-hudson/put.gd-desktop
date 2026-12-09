@@ -56,6 +56,7 @@
   "cli.main.page_share_encrypt_the_album": "page share: encrypt the album",
   "cli.main.page_share_the_albums_title": "page share: the album's title (one line, at most 120 characters)",
   "cli.main.page_share_the_destination_the": "page share: the destination (default: the capture destination)",
+  "cli.main.page_usage": "Usage: putgd-cli page share ID[:CAPTION]... [--title T] [--profile ID] [--encrypt [--passphrase-file FILE]], or putgd-cli page inspect ID",
   "cli.main.parameters_must_be_a_json": "Parameters must be a JSON object",
   "cli.main.passphrase_file_needs_encrypt": "--passphrase-file needs --encrypt",
   "cli.main.profile_copy_link_need_upload": "--profile and --copy-link need --upload",
@@ -88,6 +89,7 @@
   "cli.ocr_model_download.couldnt_publish_the_verified_paddleocr": "Couldn't publish the verified PaddleOCR model pack.",
   "cli.ocr_model_download.couldnt_write_file_name_to": "Couldn't write %{file_name} to disk. Check free disk space and try again.",
   "cli.ocr_model_download.couldnt_write_pack_ownership_marker": "Couldn't write pack ownership marker in staging.",
+  "cli.ocr_model_download.download_failed": "Couldn't download %{file}: %{error}.",
   "cli.ocr_model_download.downloaded_file_name_exceeded_its": "Downloaded %{file_name} exceeded its expected size. Nothing was installed.",
   "cli.ocr_model_download.downloaded_file_name_was_truncated": "Downloaded %{file_name} was truncated (%{bytes} of %{bytes_2} bytes). Nothing was installed.",
   "cli.ocr_model_download.downloading_file_name_timed_out": "Downloading %{file_name} timed out. Check your network connection and try again.",
@@ -100,6 +102,7 @@
   "cli.ocr_model_download.refused_to_overwrite_unexpected_file": "Refused to overwrite unexpected file (%{unexpected}) in the PaddleOCR model folder.",
   "cli.ocr_model_download.refused_to_replace_an_unsafe": "Refused to replace an unsafe path at the PaddleOCR model folder.",
   "cli.ocr_model_download.sha_256_verification_failed_file": "SHA-256 verification failed for %{file_name}. Nothing was installed.",
+  "cli.ocr_model_download.simulated_publication_failure": "Simulated publication failure before atomic swap.",
   "cli.ocr_model_download.the_paddleocr_model_folder_failed": "The PaddleOCR model folder failed safety and ownership checks.",
   "cli.ocr_model_download.the_paddleocr_model_folder_failed_2": "The PaddleOCR model folder failed safety checks.",
   "cli.session_client.couldnt_reach_put_gd_the": "Couldn't reach put.gd, or the connection to it closed.",
@@ -131,8 +134,10 @@
   "cli.update_install.cannot_write_the_download_beside": "Cannot write the download beside the AppImage",
   "cli.update_install.couldnt_create_a_temporary_folder": "Couldn't create a temporary folder beside the AppImage.",
   "cli.update_install.couldnt_remove_an_earlier_updates": "Couldn't remove an earlier update's temporary folder.",
+  "cli.update_install.http_status": "HTTP %{status}",
   "cli.update_install.installing_another_channels_version_is": "Installing another channel's version is a channel switch, which must be asked for",
   "cli.update_install.is_the_newest_version_on": "This is the newest version on the channel",
+  "cli.update_install.larger_than_release": "larger than the release says",
   "cli.update_install.method_is_zsync_download": "method is auto, zsync or download",
   "cli.update_install.method_state_take_a_value": "--method and --state take a value",
   "cli.update_install.only_appimage_builds_install_updates": "Only AppImage builds install updates themselves",
@@ -587,6 +592,17 @@
   },
   {
    "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Couldn't download %1: %2.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.download_failed",
+   "qt": {
+    "file": "%1",
+    "error": "%2"
+   }
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
    "text": "Couldn't finalize verified %1 in staging.",
    "occurrence": 1,
    "count": 1,
@@ -675,6 +691,16 @@
    "id": "cli.ocr_model_download.downloading_file_name_timed_out",
    "qt": {
     "file_name": "%1"
+   }
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "HTTP %1",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.http_status",
+   "qt": {
+    "status": "%1"
    }
   },
   {
@@ -794,6 +820,14 @@
    "qt": {
     "file_name": "%1"
    }
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Simulated publication failure before atomic swap.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.simulated_publication_failure",
+   "qt": {}
   },
   {
    "file": "src/cli/OcrModelDownload.cpp",
@@ -1093,6 +1127,14 @@
   },
   {
    "file": "src/cli/UpdateInstall.cpp",
+   "text": "larger than the release says",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.larger_than_release",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
    "text": "method is auto, zsync or download",
    "occurrence": 1,
    "count": 1,
@@ -1313,6 +1355,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "cli.main.command",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "Usage: putgd-cli page share ID[:CAPTION]... [--title T] [--profile ID] [--encrypt [--passphrase-file FILE]], or putgd-cli page inspect ID",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.page_usage",
    "qt": {}
   },
   {

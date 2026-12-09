@@ -4084,14 +4084,13 @@ void OperationService::announceIncompleteUploads(QJsonObject& outcome,bool autom
  for(const auto& id:notice["profiles"].toArray()){const auto label=snapshot.profiles.value(id.toString()).value("label").toString();if(!label.isEmpty()&&!labels.contains(label))labels<<label;}
  for(const auto& bucket:notice["buckets"].toArray())buckets<<bucket.toString();
  const int count=notice["count"].toInt();const auto bytes=qint64(notice["bytes"].toDouble());
- namespace text=strings::resident::operation_service;
  const auto joined=[](const QStringList& items){auto out=items.value(0);for(qsizetype i=1;i<items.size();++i)out=strings::core::list::middle(out,items[i]);return out;};
  // The uploads, then where they are and how much they hold, each a noun phrase around the last.
- auto uploads=text::incomplete_uploads(count);
- if(buckets.size()==1)uploads=text::uploads_in_bucket(uploads,buckets[0]);
- else if(buckets.size()>1)uploads=text::uploads_in_buckets(uploads,buckets.size(),joined(buckets));
- else if(!labels.isEmpty())uploads=text::uploads_at(uploads,joined(labels));
- if(bytes>0)uploads=text::uploads_up_to(uploads,ArtifactStore::sizeText(bytes));
+ auto uploads=strings::resident::operation_service::incomplete_uploads(count);
+ if(buckets.size()==1)uploads=strings::resident::operation_service::uploads_in_bucket(uploads,buckets[0]);
+ else if(buckets.size()>1)uploads=strings::resident::operation_service::uploads_in_buckets(uploads,buckets.size(),joined(buckets));
+ else if(!labels.isEmpty())uploads=strings::resident::operation_service::uploads_at(uploads,joined(labels));
+ if(bytes>0)uploads=strings::resident::operation_service::uploads_up_to(uploads,ArtifactStore::sizeText(bytes));
  // Legacy: the destination's own message, ended as a sentence; storage messages don't all end with a full stop.
  auto reason=notice.value("error").toObject().value("message").toString();if(!reason.isEmpty()&&!reason.endsWith('.'))reason+='.';
  const auto providers=notice.value("providers").toArray();
@@ -4111,9 +4110,9 @@ void OperationService::announceIncompleteUploads(QJsonObject& outcome,bool autom
  notice["hint"]=hint;notice["labels"]=QJsonArray::fromStringList(labels);notice["notified"]=automatic;notice["at"]=outcome["finished"];
  // S3's own words for a refused abort already name the permission and the lifecycle rule.
  // AbortMultipartUpload is S3's API action name, the same in every language.
- const auto kept=count==1?text::its_parts_keep_storage(hint):text::their_parts_keep_storage(hint);
- const auto advice=reason.contains("AbortMultipartUpload")?reason:reason.isEmpty()?kept:text::reason_then(reason,kept);
- notice["message"]=automatic?text::automatic_cleanup_left(uploads,advice):text::cleanup_left(uploads,advice);
+ const auto kept=count==1?strings::resident::operation_service::its_parts_keep_storage(hint):strings::resident::operation_service::their_parts_keep_storage(hint);
+ const auto advice=reason.contains("AbortMultipartUpload")?reason:reason.isEmpty()?kept:strings::resident::operation_service::reason_then(reason,kept);
+ notice["message"]=automatic?strings::resident::operation_service::automatic_cleanup_left(uploads,advice):strings::resident::operation_service::cleanup_left(uploads,advice);
  outcome["incompleteUploadNotice"]=notice;lastIncompleteNotice_=notice;
  logging::warning(logOperation(),"Incomplete uploads left at the destination",{{"trigger",automatic?"automatic":"manual"},{"count",count},{"bytes",double(bytes)},{"providers",notice["providers"]}});
  // A manual pass answers its caller (the History window says it); only an automatic one notifies.
