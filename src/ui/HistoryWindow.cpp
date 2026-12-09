@@ -154,7 +154,9 @@ QString editAsNewTip(){return strings::history::window::opens_a_copy_of_album();
 QString withoutNextStep(const QJsonObject& record,const QString& text){
  const auto action=HistoryModel::isPage(record)?HistoryModel::pageRecovery(record):QString();if(action.isEmpty())return text;
  // An album that failed before albums were called that says "Select Edit page" (council 2026-12-02).
- auto at=text.lastIndexOf(" Select "+action+" ");if(at<0&&action==QLatin1String("Edit album"))at=text.lastIndexOf(QStringLiteral(" Select Edit page "));
+ // Legacy: the stored page error (OperationService's English) names its next step; until it carries the step
+ // apart, the row cuts it off by finding the action's words in it.
+ auto at=text.lastIndexOf(" Select "+action+" ");if(at<0&&HistoryModel::pageRecoveryAction(record)==HistoryModel::RowAction::EditAlbum)at=text.lastIndexOf(QStringLiteral(" Select Edit page "));
  return at<0||text.indexOf(" · ",at)>=0?text:text.left(at);
 }
 // #2179: a failed page's cause in a few words, for a gallery tile too narrow for its whole first clause:
