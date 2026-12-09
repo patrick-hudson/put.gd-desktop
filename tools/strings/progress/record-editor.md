@@ -59,3 +59,12 @@ unused.
    `Overlays.cpp` time label, `ReviewPanel.cpp` time fields (user-typed text).
 6. `RecordSession.cpp` `exporting_to_upper` re-cases the format id (`mp4` → `MP4`), an identity, not
    catalog text.
+
+## Verified (aurora-amd, putgd-build Toolbx, full dev build at 07279dbf1)
+
+- Build rc=0; ctest 196/196 passed (`-j4`); contracts release, proton, lab, observer, evidence rc=0;
+  surface pytest 569 passed, 1 skipped.
+- `compare_renders.py` against `render-ac785af31`: 760 images and 670 text dumps, 0 images differ; 6 text
+  changes, all the canvas summary's "Insert places an arrow/an ellipse" (justified above).
+- `tests/ci/test_strings.py` passes in report mode; with ENFORCE on, my files list no prose outside the
+  catalog and no unused id (only the widget-text change detection in open question 5).
