@@ -1,0 +1,428 @@
+{
+ "version": 1,
+ "area": "packaging",
+ "commit": "ac785af31b5668aebb483122b191766aaadb90a7",
+ "summary": {
+  "rows": 6,
+  "categories": {
+   "message": 1,
+   "user": 5
+  },
+  "flags": {
+   "council": 5
+  },
+  "excluded": 6,
+  "unanchored": 39
+ },
+ "rows": [
+  {
+   "file": "packaging/appimage/AppRun",
+   "line": 188,
+   "occurrence": 1,
+   "text": "put.gd screen recorder",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "opus r2: \"put.gd AppImage capture\", `:205` \"put.gd AppImage screen recorder\" — `Name=` inside printf desktop-entry templates, filed `ident`; `:186` \"put.gd screen recorder\" filed `name`. On KDE these names appear in the task manager, the window swit",
+    "sol r2: \"put.gd screen recorder\" — human desktop-entry name passed to `icon_entry()` and written into `Name=%s` at line 164 — **user** with the brand preserved, currently `name`. This is separate from the restricted-permission desktop-entry names a"
+   ]
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "line": 194,
+   "occurrence": 1,
+   "text": "The put.gd AppImage needs Plasma 6: native KDE capture uses kbuildsycoca6, which this desktop lacks. Use Plasma 6, or install the put.gd DEB package.",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "line": 194,
+   "occurrence": 1,
+   "text": "put.gd can't start",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "line": 198,
+   "occurrence": 1,
+   "text": "[Desktop Entry]\\nType=Application\\nName=put.gd AppImage capture\\nExec=\"%s\"\\nIcon=putgd\\nNoDisplay=true\\nX-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2\\nX-PutGD-AppImage-Owner=%s\\n",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "line": 210,
+   "occurrence": 1,
+   "text": "put.gd could not register native KDE capture permission.",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "packaging/linux/icons/render.cpp",
+   "line": 17,
+   "occurrence": 1,
+   "text": "Invalid application icon SVG\n",
+   "category": "message",
+   "flags": []
+  }
+ ],
+ "excluded": [
+  {
+   "file": "packaging/appimage/AppRun",
+   "line": 56,
+   "occurrence": 1,
+   "text": "$1 == want && /x86-64/ { found = 1 } END { exit !found }",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "line": 166,
+   "occurrence": 1,
+   "text": "[Desktop Entry]\\nType=Application\\nName=%s\\nExec=\"%s\"\\nIcon=%s\\nNoDisplay=true\\nStartupWMClass=%s\\nX-PutGD-AppImage-Owner=%s\\n",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "line": 206,
+   "occurrence": 1,
+   "text": "[Desktop Entry]\\nType=Application\\nName=put.gd AppImage screen recorder\\nExec=\"%s\"\\nIcon=putgd\\nNoDisplay=true\\nX-KDE-Wayland-Interfaces=zkde_screencast_unstable_v1,org_kde_kwin_fake_input\\nX-PutGD-AppImage-Owner=%s\\n",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "line": 222,
+   "occurrence": 1,
+   "text": "kill -TERM \"$child\" 2>/dev/null || :; wait \"$child\" || :; exit 143",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "line": 223,
+   "occurrence": 1,
+   "text": "kill -TERM \"$child\" 2>/dev/null || :; wait \"$child\" || :; exit 130",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "packaging/linux/icons/render.cpp",
+   "line": 30,
+   "occurrence": 1,
+   "text": "Could not write application icon at ",
+   "category": "dev",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "notes": [
+    "gemini r1: `\"Invalid application icon SVG\\n\"`, `\"Could not write application icon at \"` — build-time icon generator tool, not shipped — `dev`"
+   ],
+   "scanner": "message"
+  }
+ ],
+ "unanchored": [
+  {
+   "file": "packaging/appimage/AppRun",
+   "oldLine": 34,
+   "text": "Dismiss",
+   "category": "user",
+   "kind": "council"
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "oldLine": 34,
+   "text": "— `Dismiss`, an unquoted notification action label passed to busctl. Missing fro",
+   "category": "user",
+   "kind": "council"
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "oldLine": 34,
+   "text": "— `Dismiss`, an unquoted notification action label passed to busctl. Missing fro",
+   "category": "user",
+   "kind": "council"
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "oldLine": 188,
+   "text": "— `'put.gd screen recorder'` — desktop-entry `Name=` for `putgd-record.desktop` ",
+   "category": "user",
+   "kind": "council"
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "oldLine": 188,
+   "text": "— `'put.gd screen recorder'` — desktop-entry `Name=` for `putgd-record.desktop` ",
+   "category": "user",
+   "kind": "council"
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "oldLine": 196,
+   "text": "— `Name=put.gd AppImage capture` and `Name=put.gd AppImage screen recorder` insi",
+   "category": "user",
+   "kind": "council"
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "oldLine": 196,
+   "text": "— `Name=put.gd AppImage capture` and `Name=put.gd AppImage screen recorder` insi",
+   "category": "user",
+   "kind": "council"
+  },
+  {
+   "file": "packaging/appimage/putgd.desktop",
+   "oldLine": 3,
+   "text": "put.gd",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/appimage/putgd.desktop",
+   "oldLine": 4,
+   "text": "Capture and share screen regions and clipboard content",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/install.sh",
+   "oldLine": 14,
+   "text": "Install put.gd for x86_64 Linux...",
+   "category": "cli",
+   "kind": "council"
+  },
+  {
+   "file": "packaging/install.sh",
+   "oldLine": 14,
+   "text": "Run the Omarchy system update now? [y/N] ",
+   "category": "cli",
+   "kind": "council"
+  },
+  {
+   "file": "packaging/linux/app.desktop.in",
+   "oldLine": 3,
+   "text": "put.gd",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/app.desktop.in",
+   "oldLine": 4,
+   "text": "Capture and share screen regions and clipboard content",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/filemanager/file-manager-action-encrypted.desktop",
+   "oldLine": 9,
+   "text": "Upload encrypted with put.gd",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/filemanager/file-manager-action.desktop",
+   "oldLine": 6,
+   "text": "Upload with put.gd",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/filemanager/folio-manifest.json",
+   "oldLine": 6,
+   "text": "Upload with put.gd",
+   "category": "user",
+   "kind": "json"
+  },
+  {
+   "file": "packaging/linux/filemanager/folio-manifest.json",
+   "oldLine": 12,
+   "text": "Upload encrypted with put.gd",
+   "category": "user",
+   "kind": "json"
+  },
+  {
+   "file": "packaging/linux/filemanager/kio-servicemenu.desktop",
+   "oldLine": 12,
+   "text": "Upload with put.gd",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/filemanager/kio-servicemenu.desktop",
+   "oldLine": 17,
+   "text": "Upload encrypted with put.gd",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/filemanager/putgd-upload-encrypted.contract",
+   "oldLine": 4,
+   "text": "Upload encrypted with put.gd",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/filemanager/putgd-upload-encrypted.contract",
+   "oldLine": 5,
+   "text": "Upload the selected items as encrypted links with put.gd",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/filemanager/putgd-upload-encrypted.nemo_action",
+   "oldLine": 8,
+   "text": "Upload encrypted with put.gd",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/filemanager/putgd-upload-encrypted.nemo_action",
+   "oldLine": 9,
+   "text": "Upload the selected items as encrypted links with put.gd",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/filemanager/putgd-upload.contract",
+   "oldLine": 4,
+   "text": "Upload with put.gd",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/filemanager/putgd-upload.contract",
+   "oldLine": 5,
+   "text": "Upload the selected items with put.gd",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/filemanager/putgd-upload.nemo_action",
+   "oldLine": 4,
+   "text": "Upload with put.gd",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/filemanager/putgd-upload.nemo_action",
+   "oldLine": 5,
+   "text": "Upload the selected items with put.gd",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/filemanager/thunar-sendto-encrypted.desktop",
+   "oldLine": 6,
+   "text": "Upload encrypted with put.gd",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/filemanager/thunar-sendto.desktop",
+   "oldLine": 8,
+   "text": "Upload with put.gd",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/gd.put.Putgd.metainfo.xml.in",
+   "oldLine": 8,
+   "text": "put.gd",
+   "category": "user",
+   "kind": "xml"
+  },
+  {
+   "file": "packaging/linux/gd.put.Putgd.metainfo.xml.in",
+   "oldLine": 9,
+   "text": "Capture and share screen regions and clipboard content",
+   "category": "user",
+   "kind": "xml"
+  },
+  {
+   "file": "packaging/linux/gd.put.Putgd.metainfo.xml.in",
+   "oldLine": 11,
+   "text": "put.gd",
+   "category": "user",
+   "kind": "xml"
+  },
+  {
+   "file": "packaging/linux/gd.put.Putgd.metainfo.xml.in",
+   "oldLine": 14,
+   "text": "A native Linux sharing app. Hit a hotkey and grab a region, a window, the desktop, the clipboard or a screen recording. The public link is on your clipboard as soon as the upload finishes.",
+   "category": "user",
+   "kind": "xml"
+  },
+  {
+   "file": "packaging/linux/gd.put.Putgd.metainfo.xml.in",
+   "oldLine": 19,
+   "text": "put.gd uploads straight to your own S3-compatible bucket or Proton Drive, with no middleman and no telemetry. It runs on GNOME, KDE Plasma and Cinnamon, on Wayland and X11.",
+   "category": "user",
+   "kind": "xml"
+  },
+  {
+   "file": "packaging/linux/libputgd-caja.caja-extension",
+   "oldLine": 2,
+   "text": "put.gd",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/libputgd-caja.caja-extension",
+   "oldLine": 3,
+   "text": "Adds \"Upload with put.gd\" and \"Upload encrypted with put.gd\" to the right-click menu of files and folders",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/putgd-ui.desktop",
+   "oldLine": 3,
+   "text": "put.gd",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/record.desktop.in",
+   "oldLine": 3,
+   "text": "put.gd screen recorder",
+   "category": "user",
+   "kind": "desktop"
+  },
+  {
+   "file": "packaging/linux/record.desktop.in",
+   "oldLine": 4,
+   "text": "Screen recording helper launched by put.gd",
+   "category": "user",
+   "kind": "desktop"
+  }
+ ]
+}

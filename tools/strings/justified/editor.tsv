@@ -1,0 +1,94 @@
+# editor: catalog ids whose English has no single baseline literal, or differs from it (tools/strings/check_identical.py).
+# id<TAB>why
+editor.editor_canvas.pan_help	Hand rewrite: the canvas summary glued sentences with leading spaces; each sentence is an entry, joined by a space in code; English unchanged.
+editor.editor_canvas.crop_area_summary	Hand rewrite: the canvas summary glued sentences with leading spaces; each sentence is an entry, joined by a space in code; English unchanged.
+editor.editor_canvas.crop_affected_text	Hand rewrite: the canvas summary glued sentences with leading spaces; each sentence is an entry, joined by a space in code; English unchanged.
+editor.editor_canvas.shape_selected_summary	Hand rewrite: the canvas summary glued sentences with leading spaces; each sentence is an entry, joined by a space in code; English unchanged.
+editor.editor_canvas.marks_none_selected	Hand rewrite: a manual plural ("1 mark, none selected." beside "%1 marks, none selected.") made one one/other plural; English unchanged.
+editor.editor_canvas.next_step_is_number	Hand rewrite: the canvas summary glued sentences with leading spaces; each sentence is an entry, joined by a space in code; English unchanged.
+editor.editor_canvas.cycle_marks_help	Hand rewrite: the canvas summary glued sentences with leading spaces; each sentence is an entry, joined by a space in code; English unchanged.
+editor.editor_canvas.insert_places_redaction	Hand rewrite: " Insert places a %1 in the middle." with the kind label re-cased by toLower() (sentence surgery) made one sentence per kind; English unchanged.
+editor.editor_canvas.insert_places_blur	Hand rewrite: " Insert places a %1 in the middle." with the kind label re-cased by toLower() (sentence surgery) made one sentence per kind; English unchanged.
+editor.editor_canvas.insert_places_arrow	Hand rewrite: " Insert places a %1 in the middle." with the kind label re-cased by toLower() (sentence surgery) made one sentence per kind. It read "Insert places a arrow in the middle."; the whole sentence now takes "an".
+editor.editor_canvas.insert_places_rectangle	Hand rewrite: " Insert places a %1 in the middle." with the kind label re-cased by toLower() (sentence surgery) made one sentence per kind; English unchanged.
+editor.editor_canvas.insert_places_highlight	Hand rewrite: " Insert places a %1 in the middle." with the kind label re-cased by toLower() (sentence surgery) made one sentence per kind; English unchanged.
+editor.editor_canvas.insert_places_text_label	Hand rewrite: " Insert places a %1 in the middle." with the kind label re-cased by toLower() (sentence surgery) made one sentence per kind; English unchanged.
+editor.editor_canvas.insert_places_step	Hand rewrite: " Insert places a %1 in the middle." with the kind label re-cased by toLower() (sentence surgery) made one sentence per kind; English unchanged.
+editor.editor_canvas.insert_places_pen_stroke	Hand rewrite: " Insert places a %1 in the middle." with the kind label re-cased by toLower() (sentence surgery) made one sentence per kind; English unchanged.
+editor.editor_canvas.insert_places_ellipse	Hand rewrite: " Insert places a %1 in the middle." with the kind label re-cased by toLower() (sentence surgery) made one sentence per kind. It read "Insert places a ellipse in the middle."; the whole sentence now takes "an".
+editor.editor_canvas.insert_places_line	Hand rewrite: " Insert places a %1 in the middle." with the kind label re-cased by toLower() (sentence surgery) made one sentence per kind; English unchanged.
+editor.editor_canvas.insert_places_mark	Hand rewrite: " Insert places a %1 in the middle." with the kind label re-cased by toLower() (sentence surgery) made one sentence per kind; English unchanged.
+editor.editor_canvas.crop_cuts_text_select_affected	Hand rewrite: the banner text + ". Select affected text…" glued; one whole entry per banner; English unchanged.
+editor.editor_canvas.saved_image_cuts_text_select_affected	Hand rewrite: the banner text + ". Select affected text…" glued; one whole entry per banner; English unchanged.
+editor.editor_canvas.image_anchor	Hand rewrite: "…px.%3" with an optional sentence passed to .arg() made two entries; English unchanged.
+editor.editor_canvas.image_anchor_clipped	Hand rewrite: "…px.%3" with an optional sentence passed to .arg() made two entries; English unchanged.
+editor.editor_commands.arrows_use_from_and_to_points	Hand rewrite: a name or op glued to a fragment made one whole entry per name; English unchanged.
+editor.editor_commands.lines_use_from_and_to_points	Hand rewrite: a name or op glued to a fragment made one whole entry per name; English unchanged.
+editor.editor_commands.arrows_need_from_and_to_points	Hand rewrite: a name or op glued to a fragment made one whole entry per name; English unchanged.
+editor.editor_commands.lines_need_from_and_to_points	Hand rewrite: a name or op glued to a fragment made one whole entry per name; English unchanged.
+editor.editor_commands.preset_must_be	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+editor.editor_commands.undo_has_no_fields	Hand rewrite: a name or op glued to a fragment made one whole entry per name; English unchanged.
+editor.editor_commands.redo_has_no_fields	Hand rewrite: a name or op glued to a fragment made one whole entry per name; English unchanged.
+editor.editor_commands.nothing_to_undo	Hand rewrite: a name or op glued to a fragment made one whole entry per name; English unchanged.
+editor.editor_commands.nothing_to_redo	Hand rewrite: a name or op glued to a fragment made one whole entry per name; English unchanged.
+editor.image_editor.couldnt_copy_the_image	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+editor.image_editor.couldnt_save_the_copy	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+editor.editor_window.color_named	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+editor.editor_window.color_name_hex	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+editor.editor_window.recent_custom_color	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+editor.editor_window.padding_small	Hand rewrite: "Padding: " + the size label re-cased by toLower() (sentence surgery) made one entry per size; English unchanged.
+editor.editor_window.padding_medium	Hand rewrite: "Padding: " + the size label re-cased by toLower() (sentence surgery) made one entry per size; English unchanged.
+editor.editor_window.padding_large	Hand rewrite: "Padding: " + the size label re-cased by toLower() (sentence surgery) made one entry per size; English unchanged.
+editor.editor_window.px_unit	Hand rewrite: the " px" suffix is now a space and a unit entry; English unchanged.
+editor.editor_window.upload_to	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+editor.editor_window.size_backdrop_unreadable	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+editor.editor_window.private_upload	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+editor.editor_window.upload_only	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+editor.editor_window.upload_summary_key	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+editor.editor_window.upload_edited_image_private	Hand rewrite: a fragment passed to .arg() or glued by + made one whole entry per case; English unchanged.
+editor.editor_window.upload_edited_image_shared_link	Hand rewrite: a fragment passed to .arg() or glued by + made one whole entry per case; English unchanged.
+editor.editor_window.upload_edited_image_without_link	Hand rewrite: a fragment passed to .arg() or glued by + made one whole entry per case; English unchanged.
+editor.editor_window.suggested_category	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+editor.editor_window.document_styled_edited	Hand rewrite: a fragment passed to .arg() or glued by + made one whole entry per case; English unchanged.
+editor.editor_window.document_styled_unchanged	Hand rewrite: a fragment passed to .arg() or glued by + made one whole entry per case; English unchanged.
+editor.editor_window.document_edited	Hand rewrite: a fragment passed to .arg() or glued by + made one whole entry per case; English unchanged.
+editor.editor_window.document_unchanged	Hand rewrite: a fragment passed to .arg() or glued by + made one whole entry per case; English unchanged.
+editor.editor_window.discard	Hand rewrite: the button compared its own text to decide (self-parse); it now keeps the state in a property; English unchanged.
+editor.editor_window.zoom_fit_to_window_help	Hand rewrite: a fragment passed to .arg() or glued by + made one whole entry per case; English unchanged.
+editor.editor_window.zoom_custom_help	Hand rewrite: a fragment passed to .arg() or glued by + made one whole entry per case; English unchanged.
+editor.editor_window.name_in_image_pixels	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+editor.editor_window.couldnt_copy_the_image	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+editor.editor_window.saved_name	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+editor.editor_window.earlier_copy_saved_name	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+editor.editor_window.path_couldnt_open_the_folder	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+editor.editor_window.problem_crop_then_upload	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+editor.editor_window.action_has_no_other_parameters	Hand rewrite: the action name + " has no other parameters" made one entry with a code param; English unchanged.
+editor.editor_window.tool_must_be	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+editor.editor_window.choose_the_step_tool_first	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+editor.editor_window.choose_the_crop_tool_first	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+editor.editor_window.action_must_be	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+editor.editor_window.code_kind_binary	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+editor.editor_window.couldnt_copy_the_text	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+editor.editor_window.select_words_to_copy	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+editor.editor_window.redacttext_takes_categories	Hand rewrite: an and-list passed to .arg() made one entry; the category ids come in through putgd::strings::list ("a, b and c", as the join did); English unchanged.
+editor.editor_window.redacttext_takes_categories_optional	Hand rewrite: the category error + ", with optional terms and patterns" made one entry; the ids come in through putgd::strings::list; English unchanged.
+editor.editor_window.redacttext_terms_count	Hand rewrite: "redactText %1 are 1 to %2 %3" with a key and a noun phrase passed in made one entry per key; English unchanged.
+editor.editor_window.redacttext_patterns_count	Hand rewrite: "redactText %1 are 1 to %2 %3" with a key and a noun phrase passed in made one entry per key; English unchanged.
+editor.editor_window.removed_suggested_redactions	Hand rewrite: a manual plural ("redaction"/"redactions" passed to .arg()) made one one/other plural; English unchanged.
+editor.editor_window.added_suggested_redactions	Hand rewrite: a manual plural ("redaction"/"redactions" passed to .arg()) made one one/other plural; English unchanged.
+editor.editor_window.pattern_skipped	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+editor.editor_window.skipped_my_username_lookup_timed_out	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+editor.editor_window.key_brackets	Hand rewrite: a key name the scanner filed as an identity; key names are user-facing labels; English unchanged.
+editor.editor_window.key_shift_arrows	Hand rewrite: a key name the scanner filed as an identity; key names are user-facing labels; English unchanged.
+editor.editor_window.key_ctrl_arrows	Hand rewrite: a key name the scanner filed as an identity; key names are user-facing labels; English unchanged.
+editor.editor_window.key_ctrl_shift_arrows	Hand rewrite: a key name the scanner filed as an identity; key names are user-facing labels; English unchanged.
+editor.editor_window.key_alt_arrows	Hand rewrite: a key name the scanner filed as an identity; key names are user-facing labels; English unchanged.
+editor.editor_window.key_alt_shift_arrows	Hand rewrite: a key name the scanner filed as an identity; key names are user-facing labels; English unchanged.
+editor.editor_window.key_shift_drag	Hand rewrite: a key name the scanner filed as an identity; key names are user-facing labels; English unchanged.
+editor.editor_window.key_ctrl_z	Hand rewrite: a key name the scanner filed as an identity; key names are user-facing labels; English unchanged.
+editor.editor_window.key_ctrl_shift_z	Hand rewrite: a key name the scanner filed as an identity; key names are user-facing labels; English unchanged.
+editor.editor_window.key_ctrl_shift_c	Hand rewrite: a key name the scanner filed as an identity; key names are user-facing labels; English unchanged.
+editor.editor_window.tool_key	Hand rewrite: a "%1 (%2)" format string made an entry; English unchanged.
+editor.editor_window.tool_key_detail	Hand rewrite: a "%1 (%2) — %3" format string made an entry; English unchanged.
+editor.editor_window.word_count	Hand rewrite of the Text panel's word count (QLocale().toString(words) glued to " word"/" words"): a real plural with a number param, grouped as before; English unchanged.
+editor.editor_window.character_count	Hand rewrite of Copy text's character count (QLocale().toString(characters) glued to " character"/" characters"): a real plural with a number param, grouped as before; English unchanged.

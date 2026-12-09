@@ -19,6 +19,7 @@
 #include <QTimer>
 #include <cmath>
 #include <unistd.h>
+#include "putgd/strings/record.h"
 #ifdef PUTGD_RECORD_LAYER_SHELL
 #include "platform/wayland/LayerShellRegionOverlay.h"
 #endif
@@ -120,7 +121,7 @@ RecordSession::RecordSession(QObject* parent) : QObject(parent), pipeline_(this)
                 error = previewFrame(workingClip_, {}, config_, 0, 64, resolved_.canvas, frame);
             }
             if (error || durationUs < 1) {
-                if (!error) error = {"recording_failed", "Couldn't finish saving the recording.", {}};
+                if (!error) error = {"recording_failed", putgd::strings::record::record_session::couldnt_finish_saving_the_recording(), {}};
                 if (!details.isEmpty()) {
                     // Keep a drain/decoder failure's actual diagnosis. Low space
                     // explains why we stopped, not necessarily why it failed.
@@ -149,7 +150,7 @@ void RecordSession::targetLost() {
     if (phase_ != HelperPhase::Ready && phase_ != HelperPhase::Starting) return;
     // Ready, nothing recorded yet: nothing is left to record.
     cancelLocal();
-    emit event({{"event", "failed"}, {"error", Error{"recording_target_closed", "The window closed before recording started", {}}.toJson()}});
+    emit event({{"event", "failed"}, {"error", Error{"recording_target_closed", putgd::strings::record::record_session::the_window_closed_before_recording(), {}}.toJson()}});
 }
 void RecordSession::sourceLost(const Error& error) {
     if (targetClosed_ || !pipeline_.running() || pipeline_.stopping()) return;
@@ -173,7 +174,7 @@ void RecordSession::endCapture(const QString& reason) {
         guard->bounds_.hideAll();
         if (guard->bar_) { if (!error && durationUs > 0) guard->bar_->setRetained(durationUs); guard->bar_->hide(); }
         guard->releaseAcquisition();
-        if (!error && (durationUs < 1 || !QFileInfo(guard->workingClip_).isFile())) error = {"recording_failed", "No usable recording was saved.", {}};
+        if (!error && (durationUs < 1 || !QFileInfo(guard->workingClip_).isFile())) error = {"recording_failed", putgd::strings::record::record_session::no_usable_recording_was_saved(), {}};
         if (error) { error.details["stopReason"] = reason; guard->enterPhase(HelperPhase::Failed); emit guard->event({{"event", "failed"}, {"error", error.toJson()}}); return; }
         guard->durationUs_ = durationUs;
         guard->enterPhase(HelperPhase::Recorded);
@@ -194,10 +195,10 @@ RecordSession::~RecordSession() {
 #endif
 }
 QString RecordSession::targetLabel() const {
-    if (target_.kind == "region") return QStringLiteral("Region %1×%2").arg(resolved_.canvas.width()).arg(resolved_.canvas.height());
-    if (target_.kind == "monitor") return QStringLiteral("Monitor %1").arg(target_.identity);
-    if (target_.kind == "window") return QStringLiteral("Window %1×%2").arg(resolved_.canvas.width()).arg(resolved_.canvas.height());
-    return QStringLiteral("Whole desktop");
+    if (target_.kind == "region") return putgd::strings::record::record_session::region_width_height(resolved_.canvas.width(), resolved_.canvas.height());
+    if (target_.kind == "monitor") return putgd::strings::record::record_session::monitor_identity(target_.identity);
+    if (target_.kind == "window") return putgd::strings::record::record_session::window_width_height(resolved_.canvas.width(), resolved_.canvas.height());
+    return putgd::strings::record::record_session::whole_desktop();
 }
 void RecordSession::enterPhase(HelperPhase phase) {
     if (phase_ == phase || phase_ == HelperPhase::Cancelled || (phase_ == HelperPhase::Failed && phase != HelperPhase::Cancelled)) return;
@@ -228,14 +229,14 @@ void RecordSession::command(const QString& command, const QJsonObject& params, R
     if (command == "cancel") { cancelLocal(); reply({}, {}); return; }
     if (command == "audio") {
         // recording.audio: the bar's two toggles, set as a click sets them, while the bar is at Ready.
-        if (!bar_) { reply({"recording_state", "Audio sources can only be changed before you select Record.", {}}, {}); return; }
+        if (!bar_) { reply({"recording_state", putgd::strings::record::record_session::audio_sources_can_only_be(), {}}, {}); return; }
         const bool system = params["system"].toBool(false), microphone = params["microphone"].toBool(false);
-        if ((system || microphone) && config_.silent()) { reply({"recording_unsupported", "GIF and WebP are silent", {{"field", "audio"}, {"reason", "silent_format"}}}, {}); return; }
-        if (system && !capabilities_["audio"].toObject()["system"].toBool()) { reply({"recording_unsupported", "System audio cannot be recorded here", {{"field", "audio.system"}}}, {}); return; }
+        if ((system || microphone) && config_.silent()) { reply({"recording_unsupported", putgd::strings::record::record_session::gif_webp_are_silent(), {{"field", "audio"}, {"reason", "silent_format"}}}, {}); return; }
+        if (system && !capabilities_["audio"].toObject()["system"].toBool()) { reply({"recording_unsupported", putgd::strings::record::record_session::system_audio_cannot_be_recorded(), {{"field", "audio.system"}}}, {}); return; }
         if (microphone) {
             // A microphone plugged in a moment ago counts: look now rather than at the next tick.
             followMicrophones();
-            if (!microphone_.available()) { reply({"recording_unsupported", microphone_.message.isEmpty() ? QStringLiteral("No microphone can be opened") : microphone_.message, {{"field", "audio.microphone"}, {"reason", microphone_.reason}}}, {}); return; }
+            if (!microphone_.available()) { reply({"recording_unsupported", microphone_.message.isEmpty() ? putgd::strings::record::record_session::no_microphone_can_be_opened() : microphone_.message, {{"field", "audio.microphone"}, {"reason", microphone_.reason}}}, {}); return; }
         }
         commandedAudio_ = true;
         bar_->chooseAudio(params["system"].isBool() ? std::optional<bool>(system) : std::nullopt, params["microphone"].isBool() ? std::optional<bool>(microphone) : std::nullopt);
@@ -245,7 +246,7 @@ void RecordSession::command(const QString& command, const QJsonObject& params, R
     }
     if (command == "setEdit") {
         RecordingEdit edit;
-        if (!parseEdit(params["edit"].toObject(), edit)) { reply({"invalid_request", "Invalid edit", {}}, {}); return; }
+        if (!parseEdit(params["edit"].toObject(), edit)) { reply({"invalid_request", putgd::strings::record::record_session::invalid_edit(), {}}, {}); return; }
         auto configJson = params["config"].toObject();
         for (const auto* key : {"mime", "budgetBytes"}) configJson.remove(key);
         RecordingConfig config;
@@ -265,7 +266,7 @@ void RecordSession::command(const QString& command, const QJsonObject& params, R
     if (command == "raise") {
         barHidden_ = false;
         if (bar_) { if (reviewing()) bar_->hide(); else { bar_->show(); bar_->raise(); } }
-        if (review_) review_->reopen(params["error"].toString(), params["retry"].toBool(true), params["export"].toObject());
+        if (review_) review_->reopen(params["error"].toString(), params["retry"].toBool(true), params["export"].toObject(), params["code"].toString(), params["namesStep"].toBool());
         reply({}, {});
         return;
     }
@@ -276,7 +277,7 @@ void RecordSession::command(const QString& command, const QJsonObject& params, R
         qint64 revision = 0;
         const QString path = params["path"].toString();
         if (!QDir::isAbsolutePath(path) || !integer(params["revision"], 1, 1LL << 52, &revision) || recording::parseConfig(json, config)) {
-            reply({"invalid_request", "Invalid saved-copy result", {}}, {}); return;
+            reply({"invalid_request", putgd::strings::record::record_session::invalid_saved_copy_result(), {}}, {}); return;
         }
         if (review_) review_->setSavedCopy(path, quint64(revision), config);
         reply({}, {});
@@ -298,7 +299,7 @@ void RecordSession::command(const QString& command, const QJsonObject& params, R
     }
     if (command == "review") {
         // #283: recording.review drives the review window as a user does.
-        if (!review_) { reply({"recording_state", "The review window is not open", {}}, {}); return; }
+        if (!review_) { reply({"recording_state", putgd::strings::record::record_session::the_review_window_is_open(), {}}, {}); return; }
         const auto result = review_->drive(params);
         if (!result.code.isEmpty()) reply({result.code, result.message, {}}, {});
         else reply({}, result.state);
@@ -312,7 +313,7 @@ void RecordSession::command(const QString& command, const QJsonObject& params, R
             // Off this output, or hidden by the application under it: no ring for this press, and nothing wrong.
             // Never reported at all (an output without a hardware cursor): the recording has no highlights, and says so.
             if (ever) reply({}, {});
-            else reply({"pointer_position_unavailable", "The compositor has reported no pointer position for this recording (labwc reports it only for an output with a hardware cursor), so clicks cannot be highlighted", {}}, {});
+            else reply({"pointer_position_unavailable", putgd::strings::record::record_session::the_compositor_has_reported_no(), {}}, {});
             return;
         }
         const QPointF inCanvas = QPointF(at) - (portalCrop_.isValid() ? QPointF(portalCrop_.topLeft()) : QPointF());
@@ -332,7 +333,7 @@ void RecordSession::command(const QString& command, const QJsonObject& params, R
     }
     if (command == "preview") { preview(params, std::move(reply)); return; }
     if (command == "export") { exportClip(params, std::move(reply)); return; }
-    reply({"unknown_method", "Unknown recording helper command", {}}, {});
+    reply({"unknown_method", putgd::strings::record::record_session::unknown_recording_helper_command(), {}}, {});
 }
 void RecordSession::noteCaptured() {
     audioCaptured_ = !pipeline_.audioEncoder().isEmpty();
@@ -444,7 +445,7 @@ void RecordSession::prepare(const QJsonObject& params, Reply reply) {
     if (auto e = recording::parseConfig(configJson, config)) { reply(e, {}); return; }
     config.budgetBytes = budget;
     const auto staging = params["staging"].toString();
-    if (staging.isEmpty() || !QFileInfo(staging).isDir()) { reply({"recording_io", "The staging directory is missing", {}}, {}); return; }
+    if (staging.isEmpty() || !QFileInfo(staging).isDir()) { reply({"recording_io", putgd::strings::record::record_session::the_staging_directory_is_missing(), {}}, {}); return; }
     enterPhase(HelperPhase::Preparing);
     id_ = params["id"].toString();
     target_ = target;
@@ -460,7 +461,7 @@ void RecordSession::prepare(const QJsonObject& params, Reply reply) {
     QString missing;
     if (!capabilities_["audio"].toObject()["microphone"].toBool() || !microphoneElements(&missing)) {
         microphone_.reason = QStringLiteral("microphone_elements_missing");
-        microphone_.message = QStringLiteral("Microphone recording is not available on this installation.");
+        microphone_.message = putgd::strings::record::record_session::microphone_recording_is_available_on();
     } else microphone_ = chooseMicrophone(listMicrophones(), config_.audio.microphoneDevice);
     debugLog(microphone_.available() ? "microphone: " + microphone_.device.id : "microphone: unavailable (" + microphone_.reason + ")");
     if (target_.kind == "region" && target_.rect.isEmpty()) { select(std::move(reply)); return; }
@@ -468,7 +469,7 @@ void RecordSession::prepare(const QJsonObject& params, Reply reply) {
 }
 void RecordSession::acquire(Reply reply) {
     // A cancel that arrived while the selector was closing opens nothing.
-    if (phase_ == HelperPhase::Cancelled) { reply({"cancelled", "Recording cancelled before the capture source opened.", {}}, {}); return; }
+    if (phase_ == HelperPhase::Cancelled) { reply({"cancelled", putgd::strings::record::record_session::recording_cancelled_before_the_capture(), {}}, {}); return; }
     const auto acquisition = capabilities_["acquisition"].toString();
     if (acquisition == "kde-screencast" || acquisition == "mutter-screencast") { prepareNative(std::move(reply)); return; }
     if (acquisition == "wlr-capture") { prepareImageCopy(std::move(reply)); return; }
@@ -485,7 +486,7 @@ void RecordSession::select(Reply reply) {
     QPointer<RecordSession> guard(this);
     auto cancelled = [guard, reply](const Error& error) {
         if (!guard) return;
-        reply(error.code == "cancelled" ? Error{"cancelled", "Region selection cancelled before recording started.", {}} : error, {});
+        reply(error.code == "cancelled" ? Error{"cancelled", putgd::strings::record::record_session::region_selection_cancelled_before_recording(), {}} : error, {});
     };
     const auto mode = surfaceMode();
     if (mode == SurfaceMode::X11) {
@@ -542,17 +543,17 @@ void RecordSession::select(Reply reply) {
     // GNOME's selector lives in the Shell extension: the resident asks it for the
     // rectangle before the helper starts, and says itself why it cannot (#131).
     // Without one there is no honest region.
-    reply({"region_unavailable", "This desktop has no region selector for recordings. Specify the region with target.rect.", {}}, {});
+    reply({"region_unavailable", putgd::strings::record::record_session::desktop_has_no_region_selector(), {}}, {});
 }
 void RecordSession::completeSelection(const QJsonObject& params, Reply reply) {
     const auto r = params["rect"].toArray();
     const QRect rect = r.size() == 4 ? QRect(r[0].toInt(), r[1].toInt(), r[2].toInt(), r[3].toInt()) : QRect();
-    if (rect.width() < 4 || rect.height() < 4) { reply({"invalid_request", "select takes a rectangle of at least 4 x 4 pixels", {}}, {}); return; }
+    if (rect.width() < 4 || rect.height() < 4) { reply({"invalid_request", putgd::strings::record::record_session::select_takes_a_rectangle_of(), {}}, {}); return; }
     if (selection_) { selection_->complete(rect); reply({}, {}); return; }
 #ifdef PUTGD_RECORD_LAYER_SHELL
     if (kdeSelection_) { kdeSelection_->select(QRectF(rect)); reply({}, {}); return; }
 #endif
-    reply({"recording_state", "No region selection is open", {}}, {});
+    reply({"recording_state", putgd::strings::record::record_session::no_region_selection_is_open(), {}}, {});
 }
 // Restore tokens live beside the resident's data (the helper inherits its
 // XDG directories): one per desktop and source class, replaced on every grant.
@@ -584,7 +585,7 @@ void RecordSession::preparePortal(Reply reply) {
     // explicit rectangle on the shared monitor (overlays cannot be placed on Wayland).
     const quint32 types = target_.kind == "window" ? PortalScreenCast::Window : PortalScreenCast::Monitor;
     const int offered = capabilities_["portal"].toObject()["sourceTypes"].toInt();
-    if (!(offered & int(types))) { reply({"recording_unsupported", "The portal does not offer this kind of screen cast", {{"kind", target_.kind}}}, {}); return; }
+    if (!(offered & int(types))) { reply({"recording_unsupported", putgd::strings::record::record_session::the_portal_does_offer_kind(), {{"kind", target_.kind}}}, {}); return; }
     QPointer<RecordSession> guard(this);
     const auto token = loadPortalToken();
     debugLog(token.isEmpty() ? QStringLiteral("portal: no restore token for %1").arg(portalTokenKey()) : QStringLiteral("portal: restoring %1").arg(portalTokenKey()));
@@ -612,7 +613,7 @@ void RecordSession::prepareNative(Reply reply) {
         if (acquisition == "mutter-screencast") {
             bool numeric = false;
             const quint64 id = target_.identity.toULongLong(&numeric);
-            if (!numeric) { reply({"recording_target", "A GNOME window identity is Mutter's window id", {{"identity", target_.identity}}}, {}); return; }
+            if (!numeric) { reply({"recording_target", putgd::strings::record::record_session::a_gnome_window_identity_is(), {{"identity", target_.identity}}}, {}); return; }
             mutter_.recordWindow(id, logical, [guard, reply, acquisition, logical](Error error, MutterScreenCast::Stream stream) {
                 if (!guard) return;
                 if (error) { reply(error, {}); return; }
@@ -675,12 +676,12 @@ void RecordSession::prepareImageCopy(Reply reply) {
         source.identity = target_.identity;
     } else if (target_.kind == "region") {
         for (QScreen* candidate : screens) if (candidate->geometry().contains(target_.rect)) screen = candidate;
-        if (!screen) { reply({"recording_unsupported", "A region recording must stay on one monitor. Select a region inside a single monitor.", {{"rect", rectJson(target_.rect)}}}, {}); return; }
+        if (!screen) { reply({"recording_unsupported", putgd::strings::record::record_session::a_region_recording_must_stay(), {{"rect", rectJson(target_.rect)}}}, {}); return; }
     } else if (target_.kind == "monitor") {
         for (QScreen* candidate : screens) if ((target_.identity.isEmpty() && candidate == QGuiApplication::primaryScreen()) || candidate->name() == target_.identity) screen = candidate;
-        if (!screen) { reply({"recording_target", "No monitor has this name", {{"identity", target_.identity}}}, {}); return; }
+        if (!screen) { reply({"recording_target", putgd::strings::record::record_session::no_monitor_has_name(), {{"identity", target_.identity}}}, {}); return; }
     } else if (target_.kind == "desktop") {
-        if (screens.size() != 1) { reply({"recording_unsupported", "Recording the whole desktop only covers one monitor here. Record a monitor instead.", {{"outputs", int(screens.size())}}}, {}); return; }
+        if (screens.size() != 1) { reply({"recording_unsupported", putgd::strings::record::record_session::recording_the_whole_desktop_only(), {{"outputs", int(screens.size())}}}, {}); return; }
         screen = screens.first();
     }
     if (screen) { source.identity = screen->name(); shared = screen->geometry(); }
@@ -721,7 +722,7 @@ void RecordSession::finishWayland(quint32 node, int fd, const QRect& shared, con
     resolved.rect = streamRect;
     if (source == "portal" && target_.kind == "region" && !target_.rect.isEmpty()) {
         const QRect inside = target_.rect.intersected(shared);
-        if (inside.width() < 2 || inside.height() < 2) { cancelLocal(); reply({"recording_target", "The region is not on the shared monitor", {{"shared", rectJson(shared)}}}, {}); return; }
+        if (inside.width() < 2 || inside.height() < 2) { cancelLocal(); reply({"recording_target", putgd::strings::record::record_session::the_region_is_on_the(), {{"shared", rectJson(shared)}}}, {}); return; }
         portalCrop_ = inside.translated(-shared.topLeft());
         portalCrop_.setWidth(portalCrop_.width() & ~1);
         portalCrop_.setHeight(portalCrop_.height() & ~1);
@@ -745,7 +746,7 @@ void RecordSession::finishWayland(quint32 node, int fd, const QRect& shared, con
 }
 void RecordSession::finishPrepare(Reply reply) {
     // A stream that opened after a cancel shows no ring and no bar.
-    if (phase_ == HelperPhase::Cancelled) { releaseAcquisition(); reply({"cancelled", "Recording cancelled before the capture source opened.", {}}, {}); return; }
+    if (phase_ == HelperPhase::Cancelled) { releaseAcquisition(); reply({"cancelled", putgd::strings::record::record_session::recording_cancelled_before_the_capture(), {}}, {}); return; }
     if (!portalTarget_) {
         ResolvedTarget resolved;
         if (auto e = resolveX11Target(target_, resolved)) { reply(e, {}); return; }
@@ -843,8 +844,8 @@ void RecordSession::finishPrepare(Reply reply) {
                {"audio", config_.audio.toJson()}, {"microphone", bar_->microphoneState()}});
 }
 void RecordSession::start(Reply reply) {
-    if (phase_ == HelperPhase::Starting) { reply({"recording_state", "Recording is already starting", {}}, {}); return; }
-    if (phase_ != HelperPhase::Ready) { reply({"recording_state", "The session already recorded", {}}, {}); return; }
+    if (phase_ == HelperPhase::Starting) { reply({"recording_state", putgd::strings::record::record_session::recording_is_already_starting(), {}}, {}); return; }
+    if (phase_ != HelperPhase::Ready) { reply({"recording_state", putgd::strings::record::record_session::the_session_already_recorded(), {}}, {}); return; }
     if (!bar_ || !bar_->handleWhileRecording()) { begin(std::move(reply)); return; }
     // The ready bar sits inside the area: shrink it to its handle (a hidden bar
     // stays hidden) and give the X server or compositor a moment to repaint, so
@@ -855,7 +856,7 @@ void RecordSession::start(Reply reply) {
     QPointer<RecordSession> guard(this);
     QTimer::singleShot(handleSettleMs, this, [guard, reply = std::move(reply)]() mutable {
         if (!guard) return;
-        if (guard->phase_ == HelperPhase::Cancelled) { reply({"cancelled", "Recording cancelled before it started.", {}}, {}); return; }
+        if (guard->phase_ == HelperPhase::Cancelled) { reply({"cancelled", putgd::strings::record::record_session::recording_cancelled_before_it_started(), {}}, {}); return; }
         guard->begin(std::move(reply));
     });
 }
@@ -891,7 +892,7 @@ void RecordSession::begin(Reply reply) {
     options.allCores = allCores_;
     options.encoders = available(videoEncoders);
     options.audioEncoders = available(audioEncoders);
-    if (options.encoders.isEmpty()) { enterPhase(HelperPhase::Ready); showBar("ready"); reply({"recording_unsupported", "No H.264 encoder is installed", {}}, {}); return; }
+    if (options.encoders.isEmpty()) { enterPhase(HelperPhase::Ready); showBar("ready"); reply({"recording_unsupported", putgd::strings::record::record_session::no_h_264_encoder_is(), {}}, {}); return; }
     if (auto e = pipeline_.start(options)) { enterPhase(HelperPhase::Ready); showBar("ready"); updateMicrophoneMonitor(); reply(e, {}); return; }
     enterPhase(HelperPhase::Recording);
     // From here the device is the pipeline's; the bar no longer follows the sound server's inputs.
@@ -905,7 +906,7 @@ void RecordSession::begin(Reply reply) {
     reply({}, pipeline_.status());
 }
 void RecordSession::stop(Reply reply) {
-    if (!pipeline_.running()) { reply({"recording_state", "Nothing is recording", {}}, {}); return; }
+    if (!pipeline_.running()) { reply({"recording_state", putgd::strings::record::record_session::nothing_is_recording(), {}}, {}); return; }
     enterPhase(HelperPhase::Stopping);
     showBar("stopping");
     QPointer<RecordSession> guard(this);
@@ -918,7 +919,7 @@ void RecordSession::stop(Reply reply) {
         guard->releaseAcquisition();
         // A second Stop refused while the first drains leaves the capture running.
         if (error) { if (!guard->pipeline_.running()) guard->enterPhase(HelperPhase::Failed); reply(error, {}); return; }
-        if (durationUs < 1 || !QFileInfo(guard->workingClip_).isFile()) { guard->enterPhase(HelperPhase::Failed); reply({"recording_failed", "No usable recording was saved.", {}}, {}); return; }
+        if (durationUs < 1 || !QFileInfo(guard->workingClip_).isFile()) { guard->enterPhase(HelperPhase::Failed); reply({"recording_failed", putgd::strings::record::record_session::no_usable_recording_was_saved(), {}}, {}); return; }
         guard->durationUs_ = durationUs;
         guard->enterPhase(HelperPhase::Recorded);
         guard->noteCaptured();
@@ -1022,22 +1023,22 @@ bool RecordSession::parseEdit(const QJsonObject& json, RecordingEdit& edit) cons
     return true;
 }
 void RecordSession::preview(const QJsonObject& params, Reply reply) {
-    if (phase_ != HelperPhase::Recorded) { reply({"recording_state", "Nothing to preview before stop", {}}, {}); return; }
+    if (phase_ != HelperPhase::Recorded) { reply({"recording_state", putgd::strings::record::record_session::nothing_to_preview_before_stop(), {}}, {}); return; }
     RecordingEdit edit;
     qint64 time = 0, maxEdge = 1024;
-    if (!parseEdit(params["edit"].toObject(), edit) || !integer(params["time"], 0, std::max<qint64>(0, durationUs_), &time) || !integer(params["maxEdge"], 16, 8192, &maxEdge)) { reply({"invalid_request", "Invalid preview request", {}}, {}); return; }
+    if (!parseEdit(params["edit"].toObject(), edit) || !integer(params["time"], 0, std::max<qint64>(0, durationUs_), &time) || !integer(params["maxEdge"], 16, 8192, &maxEdge)) { reply({"invalid_request", putgd::strings::record::record_session::invalid_preview_request(), {}}, {}); return; }
     QImage image;
     qint64 actual = 0;
     if (auto e = previewFrame(workingClip_, edit, config_, time, int(maxEdge), resolved_.canvas, image, &actual)) { reply(e, {}); return; }
     QByteArray png;
     QBuffer buffer(&png);
     buffer.open(QIODevice::WriteOnly);
-    if (!image.save(&buffer, "PNG")) { reply({"recording_export_failed", "Cannot encode the preview", {}}, {}); return; }
+    if (!image.save(&buffer, "PNG")) { reply({"recording_export_failed", putgd::strings::record::record_session::cannot_encode_the_preview(), {}}, {}); return; }
     reply({}, {{"png", QString::fromLatin1(png.toBase64())}, {"frameTimeUs", double(actual)}, {"width", image.width()}, {"height", image.height()}});
 }
 void RecordSession::exportClip(const QJsonObject& params, Reply reply) {
-    if (!reviewing()) { reply({"recording_state", "Nothing to export before stop", {}}, {}); return; }
-    if (exportThread_) { reply({"recording_busy", "An export is already running", {}}, {}); return; }
+    if (!reviewing()) { reply({"recording_state", putgd::strings::record::record_session::nothing_to_before_stop(), {}}, {}); return; }
+    if (exportThread_) { reply({"recording_busy", putgd::strings::record::record_session::an_is_already_running(), {}}, {}); return; }
     ExportRequest request;
     request.input = workingClip_;
     request.output = params["output"].toString();
@@ -1045,7 +1046,7 @@ void RecordSession::exportClip(const QJsonObject& params, Reply reply) {
     request.canvas = resolved_.canvas;
     auto configJson = params["config"].toObject();
     for (const auto* key : {"mime", "budgetBytes"}) configJson.remove(key);
-    if (!parseEdit(params["edit"].toObject(), request.edit) || request.output.isEmpty() || recording::parseConfig(configJson, request.config)) { reply({"invalid_request", "Invalid export request", {}}, {}); return; }
+    if (!parseEdit(params["edit"].toObject(), request.edit) || request.output.isEmpty() || recording::parseConfig(configJson, request.config)) { reply({"invalid_request", putgd::strings::record::record_session::invalid_request(), {{"namesStep", true}}}, {}); return; }
     // The clip's one track holds whatever was captured; an export keeps it or drops it whole.
     const bool keep = effectiveAudio(request.config, audioCaptured_, request.config.audio.any());
     request.config.audio.system = keep && capturedSystem_;
@@ -1068,7 +1069,7 @@ void RecordSession::exportClip(const QJsonObject& params, Reply reply) {
     });
     exportThread_ = thread;
     enterPhase(HelperPhase::Exporting);
-    if (review_) review_->setExporting(true, QStringLiteral("Exporting %1…").arg(request.config.format.toUpper()));
+    if (review_) review_->setExporting(true, putgd::strings::record::record_session::exporting_to_upper(request.config.format.toUpper()));
     connect(thread, &QThread::finished, this, [this, thread, result, error, request, reply] {
         thread->deleteLater();
         if (exportThread_ == thread) exportThread_ = nullptr;
@@ -1076,7 +1077,7 @@ void RecordSession::exportClip(const QJsonObject& params, Reply reply) {
         if (phase_ == HelperPhase::Exporting) enterPhase(HelperPhase::Recorded);
         // A failure is an error in the review's status row, kept until dismissed.
         if (review_) review_->setExporting(false, {});
-        if (review_ && *error) review_->showError(QStringLiteral("Export failed: %1").arg(error->message));
+        if (review_ && *error) review_->showExportError(error->message);
         if (*error) { QFile::remove(request.output); reply(*error, {}); return; }
         reply({}, {{"bytes", double(result->bytes)}, {"durationUs", double(result->durationUs)}, {"frames", result->frames}, {"videoEncoder", result->videoEncoder}, {"audioEncoder", result->audioEncoder}, {"size", sizeJson(result->size)}});
     });

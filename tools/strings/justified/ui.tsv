@@ -1,0 +1,86 @@
+# ui: catalog ids whose English has no single baseline literal, or differs from it (tools/strings/check_identical.py).
+# id<TAB>why
+ui.file_dialog.local_only_clause	New clause form of a FileDialog failure, for "Couldn't open the file chooser: %{reason}." (replaces lower-casing the sentence); English unchanged.
+ui.file_dialog.local_only_many_clause	New clause form of a FileDialog failure, for "Couldn't open the file chooser: %{reason}." (replaces lower-casing the sentence); English unchanged.
+ui.file_dialog.window_closed_clause	New clause form of a FileDialog failure, for "Couldn't open the file chooser: %{reason}." (replaces lower-casing the sentence); English unchanged.
+ui.main.allocation_policy_failed	The fputs literal without its trailing newline, which main.cpp now writes; English unchanged.
+ui.main_window.action_unavailable	Hand rewrite of names.value(kind) + " is unavailable on this desktop" + "."; English unchanged.
+ui.main_window.action_unavailable_with	Hand rewrite of names.value(kind) + " is unavailable on this desktop" + ": " + message; English unchanged.
+ui.main_window.choose_output_for	Hand rewrite of "Choose an output for " + list + "."; English unchanged. Local ", " join until a shared list helper lands.
+ui.main_window.chooser_failed	Hand rewrite of "Couldn't open the file chooser" + "."; English unchanged.
+ui.main_window.chooser_failed_with	Hand rewrite of "Couldn't open the file chooser: " + lower-cased error + "."; the reason is now FileDialog's clause form; English unchanged.
+ui.main_window.clipboard_unavailable	Hand rewrite of "Unavailable: " + gaps + " Upload files… in this button's menu…"; English unchanged.
+ui.main_window.copy_text_unavailable	Hand rewrite of "Copy text is unavailable" + "."; English unchanged.
+ui.main_window.copy_text_unavailable_with	Hand rewrite of "Copy text is unavailable" + ": " + message; English unchanged.
+ui.main_window.delay_description	Hand rewrite of tip + ". Scrolling capture and recording never wait."; English unchanged.
+ui.main_window.edit_unavailable	Hand rewrite of "Region capture unavailable: " + gaps + " Existing images can still be edited."; English unchanged.
+ui.main_window.help_item	Hand rewrite of label + ": " + explanation in How capture actions work; English unchanged.
+ui.main_window.help_item_copy_image	Hand rewrite of label + " (in Copy text's menu): " + the explanation with its line break replaced by ". "; English unchanged.
+ui.main_window.help_item_upload_files	Hand rewrite of label + " (in Upload clipboard's menu): " + explanation; English unchanged.
+ui.main_window.output_line	Hand rewrite of "\nOutput: " + output; the line break stays in code; English unchanged.
+ui.main_window.output_warning_description	Hand rewrite of message + " Opens Settings → Save & share."; English unchanged.
+ui.main_window.scrolling_unavailable	Hand rewrite of "Scrolling capture is unavailable: " + reason, also used for the region_unavailable literal; English unchanged.
+ui.main_window.text_unavailable	Hand rewrite of "Unavailable: " + gaps + " Copy image from region still works…"; English unchanged.
+ui.main_window.unavailable_reasons	Hand rewrite of "Unavailable: " + gaps; English unchanged.
+ui.main_window.unfinished_album	Real plural for "Unfinished album: %1 %2, …" with "item"/"items"; English unchanged.
+ui.main_window.update_name	Hand rewrite of "Update available: put.gd " + version; English unchanged.
+ui.main_window.update_tooltip	Hand rewrite of "Open Settings → General → Updates to view put.gd " + version; English unchanged.
+ui.main_window.version_name	Hand rewrite of "put.gd version " + version; English unchanged.
+ui.main_window.version_page	Hand rewrite of "Open the v" + version + " release on GitHub"; English unchanged.
+ui.page_composer.added	Real plural for "Added %1." with items(n); English unchanged.
+ui.page_composer.added_total	Real plural for "Added %1 (%2 total)." with items(n); English unchanged.
+ui.page_composer.adding_n_images	Real plural for the "Adding 1 image…" / "Adding %1 images…" ternary; English unchanged.
+ui.page_composer.busy_edit	Hand rewrite of "…then select %1 again." with "Edit album" as the arg; English unchanged.
+ui.page_composer.busy_edit_as_new	Hand rewrite of "…then select %1 again." with "Edit as new album" as the arg; English unchanged.
+ui.page_composer.changed_kept_then	Hand rewrite of "The album changed." + " Your edits are kept." + " " + then; English unchanged.
+ui.page_composer.changed_then	Hand rewrite of "The album changed." + " " + then; English unchanged.
+ui.page_composer.check_failed	Hand rewrite of name + " can't show an album."; English unchanged.
+ui.page_composer.check_failed_with	Hand rewrite of name + " can't show an album." + " " + why; English unchanged.
+ui.page_composer.choice.cant_show	Hand rewrite of name + " (…)" destination choice suffix; English unchanged.
+ui.page_composer.choice.check_failed	Hand rewrite of name + " (…)" destination choice suffix; English unchanged.
+ui.page_composer.choice.not_checked	Hand rewrite of name + " (…)" destination choice suffix; English unchanged.
+ui.page_composer.encrypt_state_reason	Hand rewrite of On/Off + ". " + reason; English unchanged.
+ui.page_composer.left_out.over_default_limit	Hand rewrite of "over the %1 album limit" with "64 MB" as the arg; English unchanged.
+ui.page_composer.list.more	Local list helper (names()): ", " join + " and " + last, or " and %1 more"; English unchanged. No shared list helper on the base.
+ui.page_composer.missing_no_copy	Real plural for the "1 item has no copy left." / "%1 items have no copy left." pair; English unchanged.
+ui.page_composer.not_added	Real plural for "Albums hold 50 items. %1 %2 added: %3." with "wasn't"/"weren't"; English unchanged.
+ui.page_composer.not_encrypted_private	Hand rewrite of "This album isn't encrypted. Anyone with the link can open it. " + facts; English unchanged.
+ui.page_composer.over_limit	Hand rewrite of "This album holds %1. %2 Removing %3 is enough.%4" with no recording clause; English unchanged.
+ui.page_composer.over_limit_recording	Hand rewrite of "This album holds %1. %2 Removing %3 is enough.%4" with " Or share the recording on its own."; English unchanged.
+ui.page_composer.over_limit_recordings	Hand rewrite of "This album holds %1. %2 Removing %3 is enough.%4" with " Or share the recordings on their own."; English unchanged.
+ui.page_composer.remove_items_question	Real plural for the "Remove this item?\nIts caption is lost." / "Remove %1 items?…" pair; English unchanged.
+ui.page_composer.remove_items_question_line	Real plural for the "Remove this item? Its caption is lost." / "Remove %1 items?…" pair; English unchanged.
+ui.page_composer.remove_named	Hand rewrite of "Remove " + name; English unchanged.
+ui.page_composer.row.drag_name	Hand rewrite of "Move up, "/"Move down, "/"Remove "/"Drag " + "item %1, %2"; English unchanged.
+ui.page_composer.row.move_down_name	Hand rewrite of "Move up, "/"Move down, "/"Remove "/"Drag " + "item %1, %2"; English unchanged.
+ui.page_composer.row.move_up_name	Hand rewrite of "Move up, "/"Move down, "/"Remove "/"Drag " + "item %1, %2"; English unchanged.
+ui.page_composer.row.remove_name	Hand rewrite of "Move up, "/"Move down, "/"Remove "/"Drag " + "item %1, %2"; English unchanged.
+ui.page_composer.row.retention	Real plural for "put.gd keeps uploaded files for %1 days…": a 1-day retention now reads "1 day", not "1 days". Other counts unchanged.
+ui.page_composer.title_from	Hand rewrite of title + " · from " + from; English unchanged.
+ui.page_composer.total_line	Real plural for items(n) + " · " + size; English unchanged.
+ui.page_composer.uploaded_encrypted	Real plural for "%1 was uploaded %2." / "%1 were uploaded %2 (%3)." with "encrypted"; English unchanged.
+ui.page_composer.uploaded_proton	Real plural for "%1 was uploaded %2." / "%1 were uploaded %2 (%3)." with "to Proton Drive"; English unchanged.
+ui.qr_code_window.file_name	Hand rewrite of name + " QR code.png"; English unchanged.
+ui.qr_code_window.file_name_link	Hand rewrite of "link" + " QR code.png" for an item with no name; English unchanged.
+ui.qr_code_window.title	Hand rewrite of "QR code: " + name + " — put.gd": the topic "QR code: %{name}", which core.window.title wraps; the window title is unchanged.
+ui.region_selection.entire_display	Hand rewrite of the region hint's glued pieces (context, " · Esc to cancel\n", help, "\nStart recording comes next") into whole lines; English unchanged.
+ui.region_selection.first_line	Hand rewrite of the region hint's glued pieces (context, " · Esc to cancel\n", help, "\nStart recording comes next") into whole lines; English unchanged.
+ui.region_selection.help_drag	Hand rewrite of the region hint's glued pieces (context, " · Esc to cancel\n", help, "\nStart recording comes next") into whole lines; English unchanged.
+ui.region_selection.help_drag_tab	Hand rewrite of the region hint's glued pieces (context, " · Esc to cancel\n", help, "\nStart recording comes next") into whole lines; English unchanged.
+ui.region_selection.help_tab	Hand rewrite of the region hint's glued pieces (context, " · Esc to cancel\n", help, "\nStart recording comes next") into whole lines; English unchanged.
+ui.region_selection.no_region	Hand rewrite of the region hint's glued pieces (context, " · Esc to cancel\n", help, "\nStart recording comes next") into whole lines; English unchanged.
+ui.region_selection.on_display	Hand rewrite of the region hint's glued pieces (context, " · Esc to cancel\n", help, "\nStart recording comes next") into whole lines; English unchanged.
+ui.region_selection.recording_next	Hand rewrite of the region hint's glued pieces (context, " · Esc to cancel\n", help, "\nStart recording comes next") into whole lines; English unchanged.
+ui.region_selection.region	Hand rewrite of the region hint's glued pieces (context, " · Esc to cancel\n", help, "\nStart recording comes next") into whole lines; English unchanged.
+ui.region_selection.size	Hand rewrite of the region hint's glued pieces (context, " · Esc to cancel\n", help, "\nStart recording comes next") into whole lines; English unchanged.
+ui.sensitive_prompt.album_not_shared	The " This album hasn't been shared yet." literal without its leading space; sentences are now joined with one space; English unchanged.
+ui.sensitive_prompt.file_redact	Hand rewrite of elided file name + " · Redact and upload or Upload anyway…"; English unchanged.
+ui.sensitive_prompt.file_upload	Hand rewrite of elided file name + " · Upload anyway…"; English unchanged.
+ui.sensitive_prompt.not_uploaded	The " It hasn't been uploaded." literal without its leading space; English unchanged.
+ui.sensitive_prompt.nothing_uploaded	The " Nothing has been uploaded yet." literal without its leading space; English unchanged.
+ui.too_large_prompt.save_failed	Hand rewrite of "Couldn't save the copy: " + error; English unchanged.
+ui.too_large_prompt.saved	Hand rewrite of "Saved " + file name; English unchanged.
+ui.too_large_prompt.summary_unchecked	Hand rewrite of the summary + " put.gd can't check an image this large for sensitive text."; English unchanged.
+ui.ui.explanation_shown	Hand rewrite of "Explanation shown. " + description; English unchanged.
+ui.ui.help_for	Hand rewrite of "Help for " + title; English unchanged.
+ui.ui.setting_description	Hand rewrite of title + ". " + description; English unchanged.

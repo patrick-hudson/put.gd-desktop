@@ -1,4 +1,5 @@
 #include "TextJob.h"
+#include "putgd/strings/core.h"
 #include "HelperFiles.h"
 #include "BuildInfo.h"
 #include "PaddleModel.h"
@@ -199,18 +200,18 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
      error.details[QStringLiteral("reason")]=status.state==QLatin1String("missing")?QStringLiteral("model_missing"):status.state==QLatin1String("unsafe")?QStringLiteral("model_unsafe")
       :status.error==QLatin1String("outdated_pack")?QStringLiteral("model_outdated"):QStringLiteral("model_corrupt");
      error.message=status.state==QLatin1String("corrupt")&&status.error==QLatin1String("outdated_pack")
-      ?QStringLiteral("An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract.")
+      ?putgd::strings::core::text_job::an_older_paddleocr_model_pack()
       :status.state==QLatin1String("corrupt")
-      ?QStringLiteral("The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract.")
+      ?putgd::strings::core::text_job::the_paddleocr_model_files_are()
       :status.state==QLatin1String("unsafe")
-      ?QStringLiteral("The PaddleOCR model folder failed safety checks. Check %1, or switch to Tesseract.").arg(paddleModel::displayDirectory(effectiveModelDir.isEmpty()?paddleModel::defaultDirectory():effectiveModelDir))
-      :QStringLiteral("PaddleOCR model is not downloaded. Download it in Settings → Text & redaction, or switch to Tesseract.");
+      ?putgd::strings::core::text_job::the_paddleocr_model_folder_failed(paddleModel::displayDirectory(effectiveModelDir.isEmpty()?paddleModel::defaultDirectory():effectiveModelDir))
+      :putgd::strings::core::text_job::paddleocr_model_is_downloaded_download();
     }else{
-     error.message=QStringLiteral("PaddleOCR could not start. Check that ONNX Runtime is installed (")+paddleModel::ortInstallHint()+QStringLiteral("), or switch to Tesseract.");
+     error.message=putgd::strings::core::text_job::paddleocr_could_not_start(paddleModel::ortInstallHint());
     }
    }else if(error.code==QLatin1String("language_unavailable")){
     error.details[QStringLiteral("engine")]=QStringLiteral("paddle");
-    error.message=QStringLiteral("PaddleOCR's model pack does not support this language. Switch to Tesseract for other languages.");
+    error.message=putgd::strings::core::text_job::paddleocrs_model_pack_does_support();
    }
   }
   return {};

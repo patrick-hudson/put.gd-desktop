@@ -1,0 +1,6705 @@
+{
+ "version": 1,
+ "area": "platform",
+ "commit": "ac785af31b5668aebb483122b191766aaadb90a7",
+ "summary": {
+  "rows": 710,
+  "categories": {
+   "message": 166,
+   "user": 544
+  },
+  "flags": {
+   "council": 4,
+   "glued": 41,
+   "selfparse": 3
+  },
+  "excluded": 50,
+  "unanchored": 1
+ },
+ "rows": [
+  {
+   "file": "src/capture/main.cpp",
+   "line": 105,
+   "occurrence": 1,
+   "text": "putgd-capture %s\n",
+   "category": "message",
+   "flags": [],
+   "call": "printf"
+  },
+  {
+   "file": "src/capture/main.cpp",
+   "line": 171,
+   "occurrence": 1,
+   "text": "The capture helper timed out",
+   "category": "user",
+   "flags": [],
+   "call": "stageError"
+  },
+  {
+   "file": "src/capture/main.cpp",
+   "line": 193,
+   "occurrence": 1,
+   "text": "Capture encoding failed",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/CountdownProcess.cpp",
+   "line": 9,
+   "occurrence": 1,
+   "text": "Couldn't show the capture countdown. Restart put.gd if this continues.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/CountdownProcess.cpp",
+   "line": 20,
+   "occurrence": 1,
+   "text": "Another capture countdown is running",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/CountdownProcess.cpp",
+   "line": 29,
+   "occurrence": 1,
+   "text": "Capture countdown cancelled",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/CountdownProcess.cpp",
+   "line": 32,
+   "occurrence": 1,
+   "text": "put.gd was updated while running. Quit and start it again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/Geometry.cpp",
+   "line": 8,
+   "occurrence": 1,
+   "text": "No valid capture selection",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/Geometry.cpp",
+   "line": 11,
+   "occurrence": 1,
+   "text": "Invalid monitor frame metadata",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/Geometry.cpp",
+   "line": 14,
+   "occurrence": 1,
+   "text": "Selection does not intersect an enabled monitor",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/Geometry.cpp",
+   "line": 20,
+   "occurrence": 1,
+   "text": "Capture exceeds image pixel limit",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/Geometry.cpp",
+   "line": 30,
+   "occurrence": 2,
+   "text": "Capture exceeds image pixel limit",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/Geometry.cpp",
+   "line": 31,
+   "occurrence": 1,
+   "text": "Cannot allocate capture image",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/SessionLock.h",
+   "line": 20,
+   "occurrence": 1,
+   "text": "The countdown was not on screen when the capture delay ended (a locked or blanked screen), so nothing was captured.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 103,
+   "occurrence": 1,
+   "text": "labwc's rc.xml is not well-formed XML (line %1): %2",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 104,
+   "occurrence": 1,
+   "text": "labwc's rc.xml has no root element to add mouse binds to",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 220,
+   "occurrence": 1,
+   "text": "Window recordings on labwc can't highlight clicks. labwc's window capture has no cursor source and reports no window geometry.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 224,
+   "occurrence": 1,
+   "text": "The session bus is unavailable, so labwc's mouse binds cannot reach put.gd.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 225,
+   "occurrence": 1,
+   "text": "This put.gd does not own org.putgd.App.Budgie on the session bus, so labwc's mouse binds cannot reach it.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 226,
+   "occurrence": 1,
+   "text": " does not exist, so put.gd cannot add the mouse binds that report clicks.",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 226,
+   "occurrence": 1,
+   "text": "labwc's configuration ",
+   "category": "message",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"labwc's configuration \" + rcPath_ + \" does not exist...\"`, `\"... cannot be written...\"`, `\"... is over 4 MB and can't be edited.\"`, `\"Cannot read/write labwc's configuration \" + rcPath_` — glued path-embedding error templates — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 227,
+   "occurrence": 1,
+   "text": " cannot be written, so put.gd cannot add the mouse binds that report clicks.",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 227,
+   "occurrence": 2,
+   "text": "labwc's configuration ",
+   "category": "message",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"labwc's configuration \" + rcPath_ + \" does not exist...\"`, `\"... cannot be written...\"`, `\"... is over 4 MB and can't be edited.\"`, `\"Cannot read/write labwc's configuration \" + rcPath_` — glued path-embedding error templates — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 228,
+   "occurrence": 1,
+   "text": "labwc is not running in this session.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 236,
+   "occurrence": 1,
+   "text": "Cannot read labwc's configuration ",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 237,
+   "occurrence": 1,
+   "text": " is over 4 MB and can't be edited.",
+   "category": "message",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"labwc's configuration \" + rcPath_ + \" does not exist...\"`, `\"... cannot be written...\"`, `\"... is over 4 MB and can't be edited.\"`, `\"Cannot read/write labwc's configuration \" + rcPath_` — glued path-embedding error templates — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 237,
+   "occurrence": 3,
+   "text": "labwc's configuration ",
+   "category": "message",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"labwc's configuration \" + rcPath_ + \" does not exist...\"`, `\"... cannot be written...\"`, `\"... is over 4 MB and can't be edited.\"`, `\"Cannot read/write labwc's configuration \" + rcPath_` — glued path-embedding error templates — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 245,
+   "occurrence": 1,
+   "text": "Cannot write labwc's configuration ",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 249,
+   "occurrence": 1,
+   "text": "Couldn't tell labwc to reload its configuration.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieShortcuts.cpp",
+   "line": 17,
+   "occurrence": 1,
+   "text": "D-Bus Interface",
+   "category": "user",
+   "flags": [],
+   "call": "Q_CLASSINFO"
+  },
+  {
+   "file": "src/platform/budgie/BudgieShortcuts.cpp",
+   "line": 23,
+   "occurrence": 1,
+   "text": "put.gd's hotkeys are paused while a hotkey is being recorded",
+   "category": "user",
+   "flags": [],
+   "call": "sendErrorReply"
+  },
+  {
+   "file": "src/platform/budgie/BudgieShortcuts.cpp",
+   "line": 24,
+   "occurrence": 1,
+   "text": "No put.gd hotkey is bound for this action",
+   "category": "user",
+   "flags": [],
+   "call": "sendErrorReply"
+  },
+  {
+   "file": "src/platform/budgie/BudgieShortcuts.cpp",
+   "line": 31,
+   "occurrence": 1,
+   "text": "The session bus is unavailable",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieShortcuts.cpp",
+   "line": 34,
+   "occurrence": 1,
+   "text": " on the session bus",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Cannot export \" + objectPath + \" on the session bus\"`, `service + \" is already owned on the session bus: \" + ...`, `\"Hotkeys are unavailable. \" + serviceError_ + \".\"`, `\"Hotkeys are unavailable. \" + reason + \". \" + portalReason + \".\"` — g"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/BudgieShortcuts.cpp",
+   "line": 34,
+   "occurrence": 1,
+   "text": "Cannot export ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Cannot export \" + objectPath + \" on the session bus\"`, `service + \" is already owned on the session bus: \" + ...`, `\"Hotkeys are unavailable. \" + serviceError_ + \".\"`, `\"Hotkeys are unavailable. \" + reason + \". \" + portalReason + \".\"` — g"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/BudgieShortcuts.cpp",
+   "line": 35,
+   "occurrence": 1,
+   "text": " is already owned on the session bus: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Cannot export \" + objectPath + \" on the session bus\"`, `service + \" is already owned on the session bus: \" + ...`, `\"Hotkeys are unavailable. \" + serviceError_ + \".\"`, `\"Hotkeys are unavailable. \" + reason + \". \" + portalReason + \".\"` — g"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/BudgieShortcuts.cpp",
+   "line": 50,
+   "occurrence": 1,
+   "text": "Hotkeys are unavailable. ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Cannot export \" + objectPath + \" on the session bus\"`, `service + \" is already owned on the session bus: \" + ...`, `\"Hotkeys are unavailable. \" + serviceError_ + \".\"`, `\"Hotkeys are unavailable. \" + reason + \". \" + portalReason + \".\"` — g",
+    "gemini r3: `\"Cannot export \" + objectPath + \" on the session bus\"`, `service + \" is already owned on the session bus: \" + ...`, `\"Hotkeys are unavailable. \" + serviceError_ + \".\"`, `\"Hotkeys are unavailable. \" + reason + \". \" + portalReason + \".\"` — g"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/BudgieShortcuts.cpp",
+   "line": 66,
+   "occurrence": 2,
+   "text": "Hotkeys are unavailable. ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Cannot export \" + objectPath + \" on the session bus\"`, `service + \" is already owned on the session bus: \" + ...`, `\"Hotkeys are unavailable. \" + serviceError_ + \".\"`, `\"Hotkeys are unavailable. \" + reason + \". \" + portalReason + \".\"` — g",
+    "gemini r3: `\"Cannot export \" + objectPath + \" on the session bus\"`, `service + \" is already owned on the session bus: \" + ...`, `\"Hotkeys are unavailable. \" + serviceError_ + \".\"`, `\"Hotkeys are unavailable. \" + reason + \". \" + portalReason + \".\"` — g"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/BudgieShortcuts.cpp",
+   "line": 83,
+   "occurrence": 1,
+   "text": "Budgie's shortcut backend isn't available.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieSourceAdapter.cpp",
+   "line": 9,
+   "occurrence": 1,
+   "text": "The screen is locked, blanked or not responding. Unlock it and try again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieSourceAdapter.cpp",
+   "line": 45,
+   "occurrence": 1,
+   "text": "This build has no region selector (requires LayerShellQt and Qt 6.5 or later).",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieSourceAdapter.cpp",
+   "line": 61,
+   "occurrence": 1,
+   "text": "No window is focused. Focus another app's window and capture again.",
+   "category": "message",
+   "flags": [
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/BudgieSourceAdapter.cpp",
+   "line": 62,
+   "occurrence": 1,
+   "text": "Window capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieSourceAdapter.cpp",
+   "line": 63,
+   "occurrence": 1,
+   "text": "put.gd can't capture its own window. Focus another app's window and capture again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieSourceAdapter.cpp",
+   "line": 65,
+   "occurrence": 2,
+   "text": "Window capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieSourceAdapter.cpp",
+   "line": 69,
+   "occurrence": 3,
+   "text": "Window capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieSourceAdapter.cpp",
+   "line": 71,
+   "occurrence": 4,
+   "text": "Window capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieSourceAdapter.cpp",
+   "line": 85,
+   "occurrence": 1,
+   "text": "The pointer is not over a monitor",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieSourceAdapter.cpp",
+   "line": 96,
+   "occurrence": 1,
+   "text": "Desktop capture cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieSourceAdapter.cpp",
+   "line": 100,
+   "occurrence": 2,
+   "text": "Desktop capture cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieSourceAdapter.cpp",
+   "line": 102,
+   "occurrence": 3,
+   "text": "Desktop capture cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/BudgieSourceAdapter.cpp",
+   "line": 104,
+   "occurrence": 1,
+   "text": "Display layout changed during capture.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "Capture region (encrypted)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "Capture scrolling region",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "Copy image from region",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "Copy text from region",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "Desktop capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "Make an album",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "Make an album from images…",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "Monitor capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "Record screen",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "Region capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "Region capture and edit",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "Repeat last region",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "Scrolling region capture and edit",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "Upload clipboard",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "Upload encrypted files…",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "Upload files…",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "Window capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 43,
+   "occurrence": 1,
+   "text": "dbus-send --session --type=method_call --dest=org.putgd.App.Budgie /org/putgd/App org.putgd.App.Budgie.Trigger string:",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 51,
+   "occurrence": 1,
+   "text": "@as []",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r2: `\"@as []\"` — GVariant empty string-array literal for `gsettings`, filed `user` — `ident`",
+    "sol r2: \"@as []\" — typed empty GVariant array serialization for gsettings — **ident**, currently `user`."
+   ]
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 55,
+   "occurrence": 1,
+   "text": "Budgie shortcuts support a single key combination.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 65,
+   "occurrence": 1,
+   "text": "This key has no Budgie shortcut name",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 117,
+   "occurrence": 1,
+   "text": "Cannot read ",
+   "category": "message",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Cannot read \" + path`, `\"rc.xml is not well-formed: \" + xml.errorString()`, `\"Budgie's labwc configuration \" + rc + \" does not exist\"` — glued path/error templates — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 118,
+   "occurrence": 1,
+   "text": "rc.xml is larger than 4 MB.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 128,
+   "occurrence": 1,
+   "text": "rc.xml is not well-formed: ",
+   "category": "message",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Cannot read \" + path`, `\"rc.xml is not well-formed: \" + xml.errorString()`, `\"Budgie's labwc configuration \" + rc + \" does not exist\"` — glued path/error templates — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 145,
+   "occurrence": 1,
+   "text": "gsettings did not answer within ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "reply",
+   "notes": [
+    "gemini r1: `\"gsettings did not answer within \" + ... + \" s\"` (`\" s\"` marked `ident`) — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 146,
+   "occurrence": 1,
+   "text": "Budgie's media-keys schema is not installed",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "reply"
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 147,
+   "occurrence": 1,
+   "text": " does not exist",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "reply",
+   "notes": [
+    "gemini r3: `\"Cannot read \" + path`, `\"rc.xml is not well-formed: \" + xml.errorString()`, `\"Budgie's labwc configuration \" + rc + \" does not exist\"` — glued path/error templates — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 147,
+   "occurrence": 1,
+   "text": "Budgie's labwc configuration ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "reply",
+   "notes": [
+    "gemini r3: `\"Cannot read \" + path`, `\"rc.xml is not well-formed: \" + xml.errorString()`, `\"Budgie's labwc configuration \" + rc + \" does not exist\"` — glued path/error templates — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 150,
+   "occurrence": 1,
+   "text": "gsettings is not installed",
+   "category": "user",
+   "flags": [],
+   "call": "reply"
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 160,
+   "occurrence": 2,
+   "text": " does not exist",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Cannot read \" + path`, `\"rc.xml is not well-formed: \" + xml.errorString()`, `\"Budgie's labwc configuration \" + rc + \" does not exist\"` — glued path/error templates — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 160,
+   "occurrence": 2,
+   "text": "Budgie's labwc configuration ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Cannot read \" + path`, `\"rc.xml is not well-formed: \" + xml.errorString()`, `\"Budgie's labwc configuration \" + rc + \" does not exist\"` — glued path/error templates — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 168,
+   "occurrence": 1,
+   "text": "Budgie's labwc bridge hasn't applied this hotkey yet.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 171,
+   "occurrence": 1,
+   "text": "Budgie's labwc bridge hasn't removed this hotkey yet.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 185,
+   "occurrence": 1,
+   "text": "gsettings could not start",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 195,
+   "occurrence": 1,
+   "text": "Replaced by a newer request.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 223,
+   "occurrence": 1,
+   "text": "Unknown hotkey action.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 224,
+   "occurrence": 1,
+   "text": "Stop recording before restoring a hotkey.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 235,
+   "occurrence": 2,
+   "text": "Unknown hotkey action.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 236,
+   "occurrence": 1,
+   "text": "Stop recording before clearing a hotkey.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 289,
+   "occurrence": 3,
+   "text": " does not exist",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Cannot read \" + path`, `\"rc.xml is not well-formed: \" + xml.errorString()`, `\"Budgie's labwc configuration \" + rc + \" does not exist\"` — glued path/error templates — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 289,
+   "occurrence": 3,
+   "text": "Budgie's labwc configuration ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Cannot read \" + path`, `\"rc.xml is not well-formed: \" + xml.errorString()`, `\"Budgie's labwc configuration \" + rc + \" does not exist\"` — glued path/error templates — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 300,
+   "occurrence": 1,
+   "text": "Budgie's shortcut bridge did not answer.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 367,
+   "occurrence": 1,
+   "text": "That key is already used by another shortcut.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 395,
+   "occurrence": 1,
+   "text": "Budgie did not accept updating that hotkey.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 406,
+   "occurrence": 1,
+   "text": "Budgie did not accept clearing that hotkey.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 483,
+   "occurrence": 1,
+   "text": "Budgie Control Center",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 486,
+   "occurrence": 2,
+   "text": "Budgie Control Center",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 487,
+   "occurrence": 1,
+   "text": "Budgie already uses this key",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 488,
+   "occurrence": 1,
+   "text": "Budgie's labwc bridge hasn't applied this hotkey yet. It starts 10 seconds after login.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 490,
+   "occurrence": 3,
+   "text": "Budgie Control Center",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 494,
+   "occurrence": 1,
+   "text": "rc.xml has no entry for this hotkey",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 518,
+   "occurrence": 1,
+   "text": "Budgie did not accept pausing put.gd's hotkeys.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 39,
+   "occurrence": 1,
+   "text": "GNOME capture needs the put.gd Shell extension, which is not running yet.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 40,
+   "occurrence": 1,
+   "text": "The put.gd GNOME Shell extension didn't complete the request.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 43,
+   "occurrence": 1,
+   "text": "The put.gd GNOME Shell extension returned an invalid reply.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 44,
+   "occurrence": 1,
+   "text": "The put.gd GNOME Shell extension reply exceeded the 256 KB limit.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 45,
+   "occurrence": 1,
+   "text": "The put.gd GNOME Shell extension reply isn't a JSON object.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 46,
+   "occurrence": 1,
+   "text": "The put.gd GNOME Shell extension request failed.",
+   "category": "message",
+   "flags": [],
+   "call": "toString"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 64,
+   "occurrence": 1,
+   "text": "GNOME capture requires a native GNOME Wayland session.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 65,
+   "occurrence": 1,
+   "text": "Another put.gd instance is already connected to GNOME Shell.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 88,
+   "occurrence": 1,
+   "text": "GNOME adapter closed",
+   "category": "user",
+   "flags": [],
+   "call": "cancelAll"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 89,
+   "occurrence": 2,
+   "text": "GNOME adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 105,
+   "occurrence": 1,
+   "text": "The put.gd GNOME Shell extension isn't available.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 109,
+   "occurrence": 1,
+   "text": "GNOME Shell connection changed",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 132,
+   "occurrence": 1,
+   "text": "GNOME Shell is unavailable on the session bus",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 134,
+   "occurrence": 1,
+   "text": "The put.gd GNOME Shell extension requires protocol 1 and GNOME Shell 50.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 156,
+   "occurrence": 1,
+   "text": "Update the put.gd GNOME Shell extension to use window capture while put.gd is open.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 168,
+   "occurrence": 1,
+   "text": "The put.gd GNOME Shell extension was disabled or GNOME Shell restarted.",
+   "category": "user",
+   "flags": [],
+   "call": "cancelAll"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 225,
+   "occurrence": 1,
+   "text": "The put.gd GNOME Shell extension returned an invalid capture request reply.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 241,
+   "occurrence": 3,
+   "text": "GNOME adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 247,
+   "occurrence": 1,
+   "text": "Update the put.gd GNOME extension to capture one monitor, repeat a region or delay a capture",
+   "category": "message",
+   "flags": [],
+   "call": "message:QStringLiteral"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 251,
+   "occurrence": 1,
+   "text": "Another capture countdown is running",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 256,
+   "occurrence": 1,
+   "text": "Capture countdown cancelled",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 257,
+   "occurrence": 1,
+   "text": "The put.gd GNOME Shell extension returned an invalid countdown reply.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 277,
+   "occurrence": 1,
+   "text": "GNOME capture request expired or was cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 311,
+   "occurrence": 1,
+   "text": "The put.gd GNOME Shell extension returned invalid or out-of-bounds transfer metadata.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 321,
+   "occurrence": 1,
+   "text": "GNOME transfer chunk is invalid",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 328,
+   "occurrence": 1,
+   "text": "GNOME transfer cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 341,
+   "occurrence": 1,
+   "text": "Recording a region on GNOME needs the put.gd Shell extension.",
+   "category": "message",
+   "flags": [],
+   "call": "message:QString"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 342,
+   "occurrence": 1,
+   "text": "Recording a region on GNOME needs the put.gd Shell extension with recording support",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 352,
+   "occurrence": 1,
+   "text": "The put.gd GNOME Shell extension returned an invalid selection.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 359,
+   "occurrence": 1,
+   "text": "Update the put.gd GNOME Shell extension to show recording frames.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 376,
+   "occurrence": 1,
+   "text": "Update the put.gd GNOME extension to record windows",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 378,
+   "occurrence": 1,
+   "text": "The put.gd GNOME Shell extension returned an invalid window list.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 395,
+   "occurrence": 1,
+   "text": "Update the put.gd GNOME extension to highlight clicks",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 402,
+   "occurrence": 1,
+   "text": "The GNOME extension cannot report clicks",
+   "category": "user",
+   "flags": [],
+   "call": "toString"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 460,
+   "occurrence": 2,
+   "text": "GNOME transfer cancelled.",
+   "category": "user",
+   "flags": [],
+   "call": "cancelAll"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 464,
+   "occurrence": 1,
+   "text": "The put.gd GNOME Shell extension can't write to the clipboard.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 466,
+   "occurrence": 1,
+   "text": "GNOME cannot copy this result type",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 470,
+   "occurrence": 1,
+   "text": "A newer action replaced this clipboard copy.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 479,
+   "occurrence": 1,
+   "text": "The put.gd GNOME extension isn't running.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 494,
+   "occurrence": 1,
+   "text": "put.gd's hotkeys are unavailable on GNOME.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 496,
+   "occurrence": 1,
+   "text": "Hotkey configuration changed. Try recording again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 506,
+   "occurrence": 1,
+   "text": "GNOME did not release all of put.gd's hotkeys.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 507,
+   "occurrence": 1,
+   "text": "A saved hotkey could not be restored.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 520,
+   "occurrence": 1,
+   "text": "GNOME capture needs the put.gd Shell extension.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 525,
+   "occurrence": 1,
+   "text": "Checking put.gd's GNOME extension.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 38,
+   "occurrence": 1,
+   "text": "Log out and back in once to finish setting up put.gd.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 147,
+   "occurrence": 1,
+   "text": "the AppImage's extension files are missing",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 150,
+   "occurrence": 1,
+   "text": "cannot create %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 157,
+   "occurrence": 2,
+   "text": "cannot create %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 167,
+   "occurrence": 1,
+   "text": "cannot copy %1",
+   "category": "user",
+   "flags": [],
+   "call": "abandon"
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 172,
+   "occurrence": 1,
+   "text": "cannot write %1",
+   "category": "user",
+   "flags": [],
+   "call": "abandon"
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 173,
+   "occurrence": 1,
+   "text": "cannot replace %1",
+   "category": "user",
+   "flags": [],
+   "call": "abandon"
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 176,
+   "occurrence": 2,
+   "text": "cannot write %1",
+   "category": "user",
+   "flags": [],
+   "call": "abandon"
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 183,
+   "occurrence": 1,
+   "text": "gsettings is not installed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 185,
+   "occurrence": 1,
+   "text": "gsettings exited with %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 189,
+   "occurrence": 1,
+   "text": "put.gd could not change GNOME's extension list (%1).",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "status",
+   "notes": [
+    "gemini r3: `\"put.gd could not change GNOME's extension list (%1).\"` wrapping lowercase `settingsReason` clauses (`:183,185`), `\"put.gd could not install its GNOME extension: %1.\"` wrapping lowercase `installCopy` clauses (`:147-176`), and `:446` `\"GNO"
+   ]
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 192,
+   "occurrence": 1,
+   "text": "put.gd could not install its GNOME extension: %1.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "status",
+   "notes": [
+    "gemini r3: `\"put.gd could not change GNOME's extension list (%1).\"` wrapping lowercase `settingsReason` clauses (`:183,185`), `\"put.gd could not install its GNOME extension: %1.\"` wrapping lowercase `installCopy` clauses (`:147-176`), and `:446` `\"GNO"
+   ]
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 204,
+   "occurrence": 1,
+   "text": "put.gd didn't change GNOME's extension list because it couldn't check which settings database GNOME uses. Start put.gd from your GNOME session.",
+   "category": "user",
+   "flags": [],
+   "call": "status"
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 280,
+   "occurrence": 1,
+   "text": "gsettings timed out",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 348,
+   "occurrence": 1,
+   "text": "Waiting for GNOME Shell.",
+   "category": "user",
+   "flags": [],
+   "call": "status"
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 352,
+   "occurrence": 1,
+   "text": "put.gd's GNOME extension requires GNOME 50. This session runs GNOME %1.",
+   "category": "user",
+   "flags": [],
+   "call": "status"
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 363,
+   "occurrence": 1,
+   "text": "cannot remove the old copy at %1",
+   "category": "user",
+   "flags": [],
+   "call": "installFailed"
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 370,
+   "occurrence": 1,
+   "text": "A copy of the put.gd extension that put.gd did not install is in %1. Remove it and start put.gd again, or turn that copy on yourself in the Extensions app.",
+   "category": "user",
+   "flags": [],
+   "call": "status"
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 375,
+   "occurrence": 1,
+   "text": "put.gd's GNOME extension is not installed. Reinstall the put.gd package.",
+   "category": "user",
+   "flags": [],
+   "call": "status"
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 379,
+   "occurrence": 1,
+   "text": "This system does not allow per-user GNOME extensions, so an AppImage can't add put.gd's. Ask your administrator to install the put.gd package.",
+   "category": "user",
+   "flags": [],
+   "call": "status"
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 397,
+   "occurrence": 1,
+   "text": "The put.gd extension installed on this system (version %1) is older than this AppImage's (version %2). Update the put.gd package to match.",
+   "category": "user",
+   "flags": [],
+   "call": "status"
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 406,
+   "occurrence": 1,
+   "text": "The put.gd extension is turned off. Turn it back on in the Extensions app to use capture.",
+   "category": "user",
+   "flags": [],
+   "call": "status"
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 414,
+   "occurrence": 1,
+   "text": "unexpected reply: %1",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 418,
+   "occurrence": 1,
+   "text": "unexpected reply",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 421,
+   "occurrence": 1,
+   "text": "GNOME's extension list is locked on this system, so put.gd can't turn its extension on.",
+   "category": "user",
+   "flags": [],
+   "call": "status"
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 429,
+   "occurrence": 1,
+   "text": "GNOME extensions are turned off for this account. Turn on Extensions in the Extensions app, and put.gd's extension will start too.",
+   "category": "user",
+   "flags": [],
+   "call": "status"
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 446,
+   "occurrence": 1,
+   "text": "GNOME Shell could not start the put.gd extension%1",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "status",
+   "notes": [
+    "gemini r3: `\"put.gd could not change GNOME's extension list (%1).\"` wrapping lowercase `settingsReason` clauses (`:183,185`), `\"put.gd could not install its GNOME extension: %1.\"` wrapping lowercase `installCopy` clauses (`:147-176`), and `:446` `\"GNO"
+   ]
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 450,
+   "occurrence": 1,
+   "text": "Waiting for GNOME Shell to start the put.gd extension.",
+   "category": "user",
+   "flags": [],
+   "call": "status"
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 457,
+   "occurrence": 1,
+   "text": "The copy in %1 was not installed by put.gd, so it was left alone.",
+   "category": "user",
+   "flags": [],
+   "call": "status"
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 468,
+   "occurrence": 2,
+   "text": "unexpected reply: %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 476,
+   "occurrence": 1,
+   "text": "put.gd couldn't remove its GNOME extension files from %1.",
+   "category": "user",
+   "flags": [],
+   "call": "status"
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 490,
+   "occurrence": 1,
+   "text": "The put.gd GNOME Shell extension was updated. Log out and back in once to load the new version.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/gnome/GnomeProtocol.cpp",
+   "line": 23,
+   "occurrence": 1,
+   "text": "Image exceeds the size limit.",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/gnome/GnomeProtocol.cpp",
+   "line": 29,
+   "occurrence": 1,
+   "text": "Couldn't decode the image from GNOME.",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/gnome/GnomeProtocol.cpp",
+   "line": 31,
+   "occurrence": 1,
+   "text": "Image dimensions exceed the size limit.",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/gnome/GnomeProtocol.cpp",
+   "line": 38,
+   "occurrence": 2,
+   "text": "Couldn't decode the image from GNOME.",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/gnome/GnomeProtocol.cpp",
+   "line": 44,
+   "occurrence": 1,
+   "text": "GNOME transfer identity, version, or length is invalid",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/gnome/GnomeProtocol.cpp",
+   "line": 47,
+   "occurrence": 1,
+   "text": "Captured image exceeds the size limit.",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/gnome/GnomeProtocol.cpp",
+   "line": 48,
+   "occurrence": 1,
+   "text": "GNOME capture frame count is invalid",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/gnome/GnomeProtocol.cpp",
+   "line": 52,
+   "occurrence": 1,
+   "text": "GNOME capture byte segments are invalid",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/gnome/GnomeProtocol.cpp",
+   "line": 54,
+   "occurrence": 1,
+   "text": "GNOME capture rectangles are invalid",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/gnome/GnomeProtocol.cpp",
+   "line": 56,
+   "occurrence": 1,
+   "text": "GNOME capture identity, density, or orientation is invalid",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/gnome/GnomeProtocol.cpp",
+   "line": 58,
+   "occurrence": 1,
+   "text": "Captured display frames exceed the image size limit.",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/gnome/GnomeProtocol.cpp",
+   "line": 61,
+   "occurrence": 1,
+   "text": "GNOME decoded dimensions do not match capture metadata",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/gnome/GnomeProtocol.cpp",
+   "line": 64,
+   "occurrence": 1,
+   "text": "GNOME selection or transfer coverage is invalid",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/gnome/GnomeProtocol.cpp",
+   "line": 71,
+   "occurrence": 1,
+   "text": "Clipboard file list exceeds the size limit.",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/gnome/GnomeProtocol.cpp",
+   "line": 76,
+   "occurrence": 1,
+   "text": "GNOME clipboard is empty",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/gnome/GnomeProtocol.cpp",
+   "line": 77,
+   "occurrence": 1,
+   "text": "Clipboard text exceeds the size limit.",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/gnome/GnomeProtocol.cpp",
+   "line": 80,
+   "occurrence": 1,
+   "text": "GNOME clipboard MIME type is unsupported",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandClicks.cpp",
+   "line": 39,
+   "occurrence": 1,
+   "text": "Hyprland's sockets are not reachable, so put.gd cannot watch clicks.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandClicks.cpp",
+   "line": 40,
+   "occurrence": 1,
+   "text": "This Hyprland session cannot run put.gd's Lua binds, so recordings cannot highlight clicks.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandClicks.cpp",
+   "line": 58,
+   "occurrence": 1,
+   "text": "_G.putgd_clicks = %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandClicks.cpp",
+   "line": 61,
+   "occurrence": 1,
+   "text": "; hl.bind(%1, function() local t = _G.putgd_clicks; if not t then return end; local p = hl.get_cursor_pos(); if p then hl.dispatch(hl.dsp.event(\"putgd-click \" .. t .. \" %2 \" .. p.x .. \" \" .. p.y)) end end, { non_consuming = true, ignore_mods = true, description = %3 })",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandClicks.cpp",
+   "line": 66,
+   "occurrence": 1,
+   "text": "_G.putgd_clicks = nil",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandClicks.cpp",
+   "line": 105,
+   "occurrence": 1,
+   "text": "Hyprland did not run put.gd's Lua bind, so recordings cannot highlight clicks here: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Hyprland did not run put.gd's Lua bind, so recordings cannot highlight clicks here: \" + text` — glued error template — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandClicks.h",
+   "line": 28,
+   "occurrence": 1,
+   "text": "put.gd: click highlight",
+   "category": "user",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "opus r2: + `HyprlandClicks.cpp:13` — \"put.gd: click highlight\" — the bind description is compared with `==` to find put.gd's own click binds — **selfparse / translate=false**"
+   ]
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandIpc.cpp",
+   "line": 53,
+   "occurrence": 1,
+   "text": "Hyprland's IPC socket refused the request: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "unavailable",
+   "notes": [
+    "gemini r3: `\"Hyprland's IPC socket refused the request: \" + strerror`, `\"Hyprland's IPC reply failed: \" + strerror`, `\"Cannot connect to Hyprland's IPC socket: \" + strerror` — glued error templates — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandIpc.cpp",
+   "line": 65,
+   "occurrence": 1,
+   "text": "Hyprland's IPC reply failed: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "unavailable",
+   "notes": [
+    "gemini r3: `\"Hyprland's IPC socket refused the request: \" + strerror`, `\"Hyprland's IPC reply failed: \" + strerror`, `\"Cannot connect to Hyprland's IPC socket: \" + strerror` — glued error templates — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandIpc.cpp",
+   "line": 68,
+   "occurrence": 1,
+   "text": "Hyprland's IPC reply exceeded the 8 MB limit.",
+   "category": "user",
+   "flags": [],
+   "call": "unavailable"
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandIpc.cpp",
+   "line": 97,
+   "occurrence": 1,
+   "text": "HYPRLAND_INSTANCE_SIGNATURE does not name a Hyprland session",
+   "category": "user",
+   "flags": [],
+   "call": "unavailable"
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandIpc.cpp",
+   "line": 106,
+   "occurrence": 1,
+   "text": "Cannot connect to Hyprland's IPC socket: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "unavailable",
+   "notes": [
+    "gemini r3: `\"Hyprland's IPC socket refused the request: \" + strerror`, `\"Hyprland's IPC reply failed: \" + strerror`, `\"Cannot connect to Hyprland's IPC socket: \" + strerror` — glued error templates — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandIpc.cpp",
+   "line": 114,
+   "occurrence": 1,
+   "text": "Hyprland did not answer its IPC socket in time",
+   "category": "user",
+   "flags": [],
+   "call": "unavailable"
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandIpc.cpp",
+   "line": 123,
+   "occurrence": 1,
+   "text": "Hyprland's reply is not JSON",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandIpc.cpp",
+   "line": 140,
+   "occurrence": 2,
+   "text": "HYPRLAND_INSTANCE_SIGNATURE does not name a Hyprland session",
+   "category": "user",
+   "flags": [],
+   "call": "unavailable"
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandIpc.cpp",
+   "line": 144,
+   "occurrence": 2,
+   "text": "Cannot connect to Hyprland's IPC socket: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "unavailable",
+   "notes": [
+    "gemini r3: `\"Hyprland's IPC socket refused the request: \" + strerror`, `\"Hyprland's IPC reply failed: \" + strerror`, `\"Cannot connect to Hyprland's IPC socket: \" + strerror` — glued error templates — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandIpc.cpp",
+   "line": 147,
+   "occurrence": 1,
+   "text": "Hyprland did not take the IPC request in time",
+   "category": "user",
+   "flags": [],
+   "call": "unavailable"
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandIpc.cpp",
+   "line": 149,
+   "occurrence": 1,
+   "text": "Hyprland's IPC socket refused the request",
+   "category": "user",
+   "flags": [],
+   "call": "unavailable"
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandIpc.cpp",
+   "line": 154,
+   "occurrence": 2,
+   "text": "Hyprland did not answer its IPC socket in time",
+   "category": "user",
+   "flags": [],
+   "call": "unavailable"
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandIpc.cpp",
+   "line": 156,
+   "occurrence": 1,
+   "text": "Hyprland's IPC reply failed",
+   "category": "user",
+   "flags": [],
+   "call": "unavailable"
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandIpc.cpp",
+   "line": 158,
+   "occurrence": 2,
+   "text": "Hyprland's IPC reply exceeded the 8 MB limit.",
+   "category": "user",
+   "flags": [],
+   "call": "unavailable"
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 20,
+   "occurrence": 1,
+   "text": "put.gd: ",
+   "category": "user",
+   "flags": [
+    "council",
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r2: `\"put.gd: \"` — visible prefix prepended to Hyprland shortcut descriptions (filed `ident`; also see Self-parse) — `user`",
+    "gemini r2: `ownDescription()` checks `text.startsWith(\"put.gd: \")` and reconciles binds by matching full rendered `description` (`\"put.gd: Region capture\"`, etc.) — translating labels or prefix breaks bind ownership detection — `selfparse`",
+    "opus r2: `description(action) = \"put.gd: \" + label` with label from the table at `:18–20` or `Settings::actionLabel`. It is the **identity** of put.gd's binds inside Hyprland: the code compares it against Hyprland's live bind list at `:251, :272–273"
+   ]
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 21,
+   "occurrence": 1,
+   "text": "Desktop capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 21,
+   "occurrence": 1,
+   "text": "Monitor capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 21,
+   "occurrence": 1,
+   "text": "Region capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 21,
+   "occurrence": 1,
+   "text": "Repeat last region",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 21,
+   "occurrence": 1,
+   "text": "Window capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "occurrence": 1,
+   "text": "Capture scrolling region",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "occurrence": 1,
+   "text": "Copy image from region",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "occurrence": 1,
+   "text": "Copy text from region",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "occurrence": 1,
+   "text": "Record screen",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "occurrence": 1,
+   "text": "Region capture and edit",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "occurrence": 1,
+   "text": "Scrolling region capture and edit",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "occurrence": 1,
+   "text": "Upload clipboard",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 23,
+   "occurrence": 1,
+   "text": "Capture region (encrypted)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 23,
+   "occurrence": 1,
+   "text": "Make an album",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 23,
+   "occurrence": 1,
+   "text": "Make an album from images…",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 23,
+   "occurrence": 1,
+   "text": "Upload encrypted files…",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 23,
+   "occurrence": 1,
+   "text": "Upload files…",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 56,
+   "occurrence": 1,
+   "text": "a Lua bind",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Hyprland refused reload: \" + ...`, `\"Hyprland did not run put.gd's Lua bind (...): \" + text`, `\"Hyprland refused the bind: \" + text`, `\"Hyprland already binds this key: \" + describeBind(...)` (which can interpolate `:53` `\"a Lua bind\"`) —"
+   ]
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 66,
+   "occurrence": 1,
+   "text": "The Hyprland shortcut protocol has not connected",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 72,
+   "occurrence": 1,
+   "text": "Cannot connect to the Wayland compositor for hotkeys",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 81,
+   "occurrence": 1,
+   "text": "The compositor did not answer the shortcut protocol query",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 82,
+   "occurrence": 1,
+   "text": "The compositor does not offer hyprland-global-shortcuts-v1",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 131,
+   "occurrence": 1,
+   "text": "The Wayland connection for hotkeys was lost",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 136,
+   "occurrence": 1,
+   "text": "Another client already registered put.gd's hotkeys (putgd:*) in this Hyprland session",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 162,
+   "occurrence": 1,
+   "text": "Hyprland hotkeys support a single key combination.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 165,
+   "occurrence": 1,
+   "text": "Keypad keys cannot be bound on Hyprland",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 174,
+   "occurrence": 1,
+   "text": "This key has no Hyprland key name",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 248,
+   "occurrence": 1,
+   "text": "hl.bind(%1, hl.dsp.global(%2), { description = %3 })",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 253,
+   "occurrence": 1,
+   "text": "hl.layer_rule({ match = { namespace = \"^putgd-(region-selector|region-catcher|record|capture-countdown)$\" }, no_anim = true })",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 379,
+   "occurrence": 1,
+   "text": "Hyprland refused reload: ",
+   "category": "message",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Hyprland refused reload: \" + ...`, `\"Hyprland did not run put.gd's Lua bind (...): \" + text`, `\"Hyprland refused the bind: \" + text`, `\"Hyprland already binds this key: \" + describeBind(...)` (which can interpolate `:53` `\"a Lua bind\"`) —"
+   ]
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 405,
+   "occurrence": 1,
+   "text": "put.gd's Hyprland binds did not clear after reload",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 432,
+   "occurrence": 1,
+   "text": "Hyprland did not run put.gd's Lua bind (a session on the legacy hyprland.conf parser has no put.gd hotkeys): ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 433,
+   "occurrence": 1,
+   "text": "Hyprland refused the bind: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "insert",
+   "notes": [
+    "gemini r3: `\"Hyprland refused reload: \" + ...`, `\"Hyprland did not run put.gd's Lua bind (...): \" + text`, `\"Hyprland refused the bind: \" + text`, `\"Hyprland already binds this key: \" + describeBind(...)` (which can interpolate `:53` `\"a Lua bind\"`) —"
+   ]
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 500,
+   "occurrence": 1,
+   "text": "Hyprland already binds this key: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Hyprland refused reload: \" + ...`, `\"Hyprland did not run put.gd's Lua bind (...): \" + text`, `\"Hyprland refused the bind: \" + text`, `\"Hyprland already binds this key: \" + describeBind(...)` (which can interpolate `:53` `\"a Lua bind\"`) —"
+   ]
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 505,
+   "occurrence": 1,
+   "text": "Hyprland's bind list does not show this hotkey",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandSourceAdapter.cpp",
+   "line": 14,
+   "occurrence": 1,
+   "text": "Focus another app's window and capture again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandSourceAdapter.cpp",
+   "line": 84,
+   "occurrence": 1,
+   "text": "hl.permission({ binary = %1, type = \"%2\", mode = \"allow\" })",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandSourceAdapter.cpp",
+   "line": 88,
+   "occurrence": 1,
+   "text": "Hyprland denied screen capture to put.gd. Allow it in your Hyprland configuration: ",
+   "category": "message",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Hyprland denied screen capture to put.gd. Allow it in your Hyprland configuration: \" + rule` — glued error template — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandSourceAdapter.cpp",
+   "line": 93,
+   "occurrence": 1,
+   "text": "Window capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandSourceAdapter.cpp",
+   "line": 104,
+   "occurrence": 2,
+   "text": "Window capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandSourceAdapter.cpp",
+   "line": 107,
+   "occurrence": 1,
+   "text": "The active window changed while it was being confirmed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandSourceAdapter.cpp",
+   "line": 116,
+   "occurrence": 1,
+   "text": "Desktop adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandSourceAdapter.cpp",
+   "line": 120,
+   "occurrence": 2,
+   "text": "Desktop adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandSourceAdapter.cpp",
+   "line": 145,
+   "occurrence": 1,
+   "text": "This build has no region selector (requires LayerShellQt and Qt 6.5 or later).",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandSourceAdapter.cpp",
+   "line": 167,
+   "occurrence": 3,
+   "text": "Window capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandSourceAdapter.cpp",
+   "line": 177,
+   "occurrence": 1,
+   "text": "Hyprland did not report the pointer position",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandSourceAdapter.cpp",
+   "line": 179,
+   "occurrence": 1,
+   "text": "The pointer is not over a monitor",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/ToplevelMapping.cpp",
+   "line": 61,
+   "occurrence": 1,
+   "text": "Cannot connect to the Wayland compositor to confirm the window",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/ToplevelMapping.cpp",
+   "line": 77,
+   "occurrence": 1,
+   "text": "The compositor did not answer while confirming the window",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/ToplevelMapping.cpp",
+   "line": 80,
+   "occurrence": 1,
+   "text": "The compositor does not offer %1",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/ToplevelMapping.cpp",
+   "line": 86,
+   "occurrence": 1,
+   "text": "The active window is not in the compositor's window list",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/ToplevelMapping.cpp",
+   "line": 93,
+   "occurrence": 2,
+   "text": "The compositor did not answer while confirming the window",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/hyprland/ToplevelMapping.cpp",
+   "line": 94,
+   "occurrence": 1,
+   "text": "Hyprland could not map the active window's capture handle",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinCapture.cpp",
+   "line": 43,
+   "occurrence": 1,
+   "text": "KWin screenshot service changed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinCapture.cpp",
+   "line": 49,
+   "occurrence": 1,
+   "text": "KWin ScreenShot2 service is unavailable",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinCapture.cpp",
+   "line": 49,
+   "occurrence": 1,
+   "text": "KWin screenshot permission is missing. Install the restricted KWin screenshot desktop entry matching this put.gd executable. Restart put.gd.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinCapture.cpp",
+   "line": 49,
+   "occurrence": 1,
+   "text": "ScreenShot2 version 4 or later is required",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinCapture.cpp",
+   "line": 62,
+   "occurrence": 1,
+   "text": "Cannot create screenshot transfer pipe",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinCapture.cpp",
+   "line": 67,
+   "occurrence": 1,
+   "text": "Capture decoding cancelled",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinCapture.cpp",
+   "line": 76,
+   "occurrence": 1,
+   "text": "KWin capture cancelled",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinCapture.cpp",
+   "line": 76,
+   "occurrence": 1,
+   "text": "KWin capture failed. Check desktop integration and try again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinCapture.cpp",
+   "line": 76,
+   "occurrence": 1,
+   "text": "KWin denied screenshot permission. Install the restricted KWin screenshot desktop entry matching this put.gd executable. Restart put.gd.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinCapture.cpp",
+   "line": 76,
+   "occurrence": 1,
+   "text": "The active window is no longer available.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinCapture.cpp",
+   "line": 81,
+   "occurrence": 1,
+   "text": "KWin capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinCapture.h",
+   "line": 24,
+   "occurrence": 1,
+   "text": "ScreenShot2 has not been probed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinClickEffect.cpp",
+   "line": 42,
+   "occurrence": 1,
+   "text": "KWin draws click rings on the screen, so window recordings don't include them.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinClickEffect.cpp",
+   "line": 43,
+   "occurrence": 1,
+   "text": "KWin draws click rings on the screen while recording. Window recordings don't include them.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinClickEffect.cpp",
+   "line": 44,
+   "occurrence": 1,
+   "text": "KWin or KGlobalAccel isn't on the session bus, so click highlights can't be turned on.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinClickEffect.cpp",
+   "line": 116,
+   "occurrence": 1,
+   "text": "KWin could not load its Mouse Click Animation effect.",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/platform/kde/KWinClickEffect.cpp",
+   "line": 117,
+   "occurrence": 1,
+   "text": "This KWin version doesn't report whether Mouse Click Animation is turned on, so put.gd left it unchanged.",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/platform/kde/KWinClickEffect.cpp",
+   "line": 128,
+   "occurrence": 1,
+   "text": "Couldn't turn on KWin's Mouse Click Animation effect through KGlobalAccel.",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/platform/kde/KWinClickEffect.cpp",
+   "line": 135,
+   "occurrence": 1,
+   "text": "KWin didn't respond, so click highlights couldn't be turned on.",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/platform/kde/KWinClickEffect.cpp",
+   "line": 139,
+   "occurrence": 2,
+   "text": "KWin could not load its Mouse Click Animation effect.",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/platform/kde/KWinTransfer.cpp",
+   "line": 9,
+   "occurrence": 1,
+   "text": "KWin returned invalid raw image metadata",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinTransfer.cpp",
+   "line": 14,
+   "occurrence": 1,
+   "text": "KWin image dimensions exceed the size limit.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinTransfer.cpp",
+   "line": 20,
+   "occurrence": 1,
+   "text": "KWin image exceeds the size limit.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinTransfer.cpp",
+   "line": 26,
+   "occurrence": 1,
+   "text": "KWin image transfer size didn't match its metadata.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinTransfer.cpp",
+   "line": 28,
+   "occurrence": 1,
+   "text": "Cannot allocate the KWin image",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinWindows.cpp",
+   "line": 42,
+   "occurrence": 1,
+   "text": "(function () {\n    const out = [];\n    const active = workspace.activeWindow;\n    for (const w of workspace.windowList()) {\n        if (!(w.normalWindow || w.dialog))\n            continue;\n        const g = w.frameGeometry;\n        out.push({identity: w.internalId.toString(), title: String(w.caption ?? ''), desktopFile: String(w.desktopFileName ?? ''),\n            resourceClass: String(w.resourceClass ?? ''), pid: Number(w.pid ?? 0),\n            rect: [Math.round(g.x), Math.round(g.y), Math.round(g.width), Math.round(g.height)],\n            active: w === active, minimized: Boolean(w.minimized)});\n    }\n    callDBus(%1, \"%2\", \"org.putgd.KWinWindows\", \"Windows\", %3, JSON.stringify(out));\n})();\n",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinWindows.cpp",
+   "line": 61,
+   "occurrence": 1,
+   "text": "(function () {\n    const p = workspace.cursorPos;\n    callDBus(%1, \"%2\", \"org.putgd.KWinWindows\", \"Windows\", %3, JSON.stringify([p.x, p.y]));\n})();\n",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinWindows.cpp",
+   "line": 106,
+   "occurrence": 1,
+   "text": "The session bus is unavailable",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinWindows.cpp",
+   "line": 108,
+   "occurrence": 1,
+   "text": "Cannot receive KWin's answer",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinWindows.cpp",
+   "line": 115,
+   "occurrence": 1,
+   "text": "Cannot write the KWin script",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinWindows.cpp",
+   "line": 120,
+   "occurrence": 1,
+   "text": "KWin did not list its windows",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinWindows.cpp",
+   "line": 128,
+   "occurrence": 1,
+   "text": "KWin refused the window-list script",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinWindows.cpp",
+   "line": 135,
+   "occurrence": 1,
+   "text": "KWin could not run the window-list script",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinWindows.cpp",
+   "line": 146,
+   "occurrence": 1,
+   "text": "KWin returned an invalid window list",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinWindows.cpp",
+   "line": 157,
+   "occurrence": 1,
+   "text": "KWin returned an invalid pointer position",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KWinWindows.h",
+   "line": 22,
+   "occurrence": 1,
+   "text": "D-Bus Interface",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "Q_CLASSINFO",
+   "notes": [
+    "gemini r2: `\"D-Bus Interface\"` inside `Q_CLASSINFO` filed `user` — `ident`",
+    "sol r2: \"D-Bus Interface\" — Qt `Q_CLASSINFO` metadata key for exporting the object — **ident**, currently `user`."
+   ]
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 176,
+   "occurrence": 1,
+   "text": "Hotkey configuration changed. Try recording again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 177,
+   "occurrence": 1,
+   "text": "KDE did not acknowledge pausing hotkeys.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 186,
+   "occurrence": 1,
+   "text": "Stop recording before restoring a hotkey.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 187,
+   "occurrence": 1,
+   "text": "Unknown hotkey action.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 188,
+   "occurrence": 1,
+   "text": "KDE's global shortcut service isn't responding.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 196,
+   "occurrence": 1,
+   "text": "Stop recording before clearing a hotkey.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 197,
+   "occurrence": 2,
+   "text": "Unknown hotkey action.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 198,
+   "occurrence": 2,
+   "text": "KDE's global shortcut service isn't responding.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 219,
+   "occurrence": 1,
+   "text": "Waiting for the compositor keyboard map and current layout",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 221,
+   "occurrence": 1,
+   "text": "Waiting for the compositor keyboard map and current layout.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 224,
+   "occurrence": 1,
+   "text": "Hotkey configuration changed.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 227,
+   "occurrence": 1,
+   "text": "Current KGlobalAccel shortcut API is unavailable",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 229,
+   "occurrence": 1,
+   "text": "KDE global shortcuts are unavailable.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 249,
+   "occurrence": 1,
+   "text": "A saved hotkey could not be restored.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 263,
+   "occurrence": 1,
+   "text": "System Settings",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 271,
+   "occurrence": 2,
+   "text": "Hotkey configuration changed.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 274,
+   "occurrence": 3,
+   "text": "KDE's global shortcut service isn't responding.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 289,
+   "occurrence": 2,
+   "text": "System Settings",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 292,
+   "occurrence": 1,
+   "text": "That key is already used by another shortcut.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 297,
+   "occurrence": 2,
+   "text": "A saved hotkey could not be restored.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 305,
+   "occurrence": 3,
+   "text": "Hotkey configuration changed.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 320,
+   "occurrence": 4,
+   "text": "Hotkey configuration changed.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 323,
+   "occurrence": 4,
+   "text": "KDE's global shortcut service isn't responding.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 330,
+   "occurrence": 5,
+   "text": "Hotkey configuration changed.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 335,
+   "occurrence": 3,
+   "text": "System Settings",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 337,
+   "occurrence": 5,
+   "text": "KDE's global shortcut service isn't responding.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 339,
+   "occurrence": 6,
+   "text": "KDE's global shortcut service isn't responding.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 349,
+   "occurrence": 6,
+   "text": "Hotkey configuration changed.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 352,
+   "occurrence": 7,
+   "text": "KDE's global shortcut service isn't responding.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 353,
+   "occurrence": 8,
+   "text": "KDE's global shortcut service isn't responding.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 361,
+   "occurrence": 7,
+   "text": "Hotkey configuration changed.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 363,
+   "occurrence": 9,
+   "text": "KDE's global shortcut service isn't responding.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 364,
+   "occurrence": 10,
+   "text": "KDE's global shortcut service isn't responding.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 399,
+   "occurrence": 4,
+   "text": "System Settings",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeShortcuts.cpp",
+   "line": 405,
+   "occurrence": 5,
+   "text": "System Settings",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 21,
+   "occurrence": 1,
+   "text": "The region helper exited without confirming overlay removal. Restart put.gd before capturing again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 23,
+   "occurrence": 1,
+   "text": "Capture exceeds the image size limit.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 23,
+   "occurrence": 1,
+   "text": "KWin provided no image",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 25,
+   "occurrence": 1,
+   "text": "Display layout changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 50,
+   "occurrence": 1,
+   "text": "This build has no region selector (requires LayerShellQt and Qt 6.5 or later).",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 68,
+   "occurrence": 1,
+   "text": "Desktop adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 71,
+   "occurrence": 1,
+   "text": "Region selection is already active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 72,
+   "occurrence": 1,
+   "text": "put.gd can't capture its own window. Focus another app's window and capture again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 81,
+   "occurrence": 1,
+   "text": "Window capture cancelled.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 91,
+   "occurrence": 2,
+   "text": "Window capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 100,
+   "occurrence": 1,
+   "text": "KWin did not report the pointer position",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 102,
+   "occurrence": 1,
+   "text": "The pointer is not over a monitor",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 107,
+   "occurrence": 1,
+   "text": "Monitor capture cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 121,
+   "occurrence": 2,
+   "text": "Desktop adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 125,
+   "occurrence": 3,
+   "text": "Desktop adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 129,
+   "occurrence": 2,
+   "text": "Region selection is already active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 130,
+   "occurrence": 1,
+   "text": "Display layout changed before capture started.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 146,
+   "occurrence": 3,
+   "text": "Region selection is already active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 180,
+   "occurrence": 4,
+   "text": "Desktop adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 181,
+   "occurrence": 1,
+   "text": "Prepared capture limits changed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 193,
+   "occurrence": 1,
+   "text": "KWin did not identify the captured window",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 200,
+   "occurrence": 1,
+   "text": "KWin could not verify the captured window identity",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 203,
+   "occurrence": 2,
+   "text": "put.gd can't capture its own window. Focus another app's window and capture again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 221,
+   "occurrence": 1,
+   "text": "Unknown capture action",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 224,
+   "occurrence": 2,
+   "text": "This build has no region selector (requires LayerShellQt and Qt 6.5 or later).",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 226,
+   "occurrence": 4,
+   "text": "Region selection is already active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 227,
+   "occurrence": 2,
+   "text": "Display layout changed before capture started.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 239,
+   "occurrence": 1,
+   "text": "Desktop capture cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 241,
+   "occurrence": 2,
+   "text": "Desktop capture cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 258,
+   "occurrence": 1,
+   "text": "The selection lies outside every output",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 261,
+   "occurrence": 3,
+   "text": "Desktop capture cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 270,
+   "occurrence": 4,
+   "text": "Desktop capture cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 274,
+   "occurrence": 5,
+   "text": "Desktop capture cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 276,
+   "occurrence": 2,
+   "text": "Display layout changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 298,
+   "occurrence": 1,
+   "text": "KWin returned a different capture output",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 300,
+   "occurrence": 1,
+   "text": "Captured monitor size doesn't match the current display layout.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 302,
+   "occurrence": 1,
+   "text": "Captured desktop exceeds the image pixel limit.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 303,
+   "occurrence": 1,
+   "text": "Captured desktop exceeds the image size limit.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 311,
+   "occurrence": 1,
+   "text": "Capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/kde/KdeSourceAdapter.cpp",
+   "line": 311,
+   "occurrence": 1,
+   "text": "Display layout changed during capture.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/AsyncFdReader.cpp",
+   "line": 9,
+   "occurrence": 1,
+   "text": "Invalid native transfer descriptor or bound",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/AsyncFdReader.cpp",
+   "line": 10,
+   "occurrence": 1,
+   "text": "Cannot configure nonblocking native transfer",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/AsyncFdReader.cpp",
+   "line": 12,
+   "occurrence": 1,
+   "text": "Transfer from the desktop timed out. Try again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/AsyncFdReader.cpp",
+   "line": 15,
+   "occurrence": 1,
+   "text": "Transfer from the desktop exceeded the expected size.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/AsyncFdReader.cpp",
+   "line": 16,
+   "occurrence": 1,
+   "text": "Native transfer cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/AsyncFdReader.cpp",
+   "line": 21,
+   "occurrence": 1,
+   "text": "Transfer from the desktop exceeded the size limit.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/AsyncFdReader.cpp",
+   "line": 22,
+   "occurrence": 1,
+   "text": "Native transfer descriptor failed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/CaptureSequence.h",
+   "line": 24,
+   "occurrence": 1,
+   "text": "Desktop capture cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/CaptureSequence.h",
+   "line": 27,
+   "occurrence": 2,
+   "text": "Desktop capture cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/CaptureSequence.h",
+   "line": 29,
+   "occurrence": 1,
+   "text": "Display layout changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/CaptureSequence.h",
+   "line": 47,
+   "occurrence": 3,
+   "text": "Desktop capture cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/CaptureSequence.h",
+   "line": 48,
+   "occurrence": 1,
+   "text": "Display layout changed during acquisition",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/CaptureSequence.h",
+   "line": 55,
+   "occurrence": 4,
+   "text": "Desktop capture cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/CaptureSequence.h",
+   "line": 57,
+   "occurrence": 2,
+   "text": "Display layout changed during acquisition",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/CursorOutputProbe.cpp",
+   "line": 12,
+   "occurrence": 1,
+   "text": "The compositor did not report which monitor the pointer is on",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/CursorOutputProbe.cpp",
+   "line": 119,
+   "occurrence": 1,
+   "text": "Monitor capture cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 59,
+   "occurrence": 1,
+   "text": "Native Wayland data control has not connected",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 64,
+   "occurrence": 1,
+   "text": "A native Wayland Core session or Qt Wayland platform is required",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 64,
+   "occurrence": 1,
+   "text": "Timed out waiting for the Wayland clipboard to confirm the copy.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 65,
+   "occurrence": 1,
+   "text": "Clipboard adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 69,
+   "occurrence": 1,
+   "text": "Cannot connect to the Wayland compositor",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 72,
+   "occurrence": 1,
+   "text": "Compositor lacks ext-data-control-v1, wlr-data-control or a usable seat",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 72,
+   "occurrence": 1,
+   "text": "Waiting for compositor clipboard ownership discovery",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 87,
+   "occurrence": 1,
+   "text": "Wayland clipboard connection closed. Restart put.gd if the session disconnected.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 141,
+   "occurrence": 1,
+   "text": "Data-control manager or seat was removed",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 150,
+   "occurrence": 1,
+   "text": "Clipboard changed before reading finished.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 151,
+   "occurrence": 1,
+   "text": "Clipboard changed before put.gd could copy the result.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 151,
+   "occurrence": 1,
+   "text": "Clipboard ownership changed before the result could be confirmed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 154,
+   "occurrence": 1,
+   "text": "The compositor ended the Wayland clipboard session.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 155,
+   "occurrence": 1,
+   "text": "Native Wayland data-control clipboard import is unavailable",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 156,
+   "occurrence": 1,
+   "text": "Clipboard upload queue is full. Wait for queued uploads to finish and try again.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 162,
+   "occurrence": 1,
+   "text": "Clipboard changed before reading started. Try uploading the clipboard again.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 162,
+   "occurrence": 1,
+   "text": "Data-control clipboard is unavailable",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 163,
+   "occurrence": 1,
+   "text": "Clipboard is empty.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 178,
+   "occurrence": 1,
+   "text": "Clipboard changed during image format discovery",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 183,
+   "occurrence": 1,
+   "text": "Clipboard changed before import",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 183,
+   "occurrence": 1,
+   "text": "Clipboard offers no supported local files, image, or text",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 184,
+   "occurrence": 1,
+   "text": "Cannot create a clipboard transfer pipe",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 197,
+   "occurrence": 1,
+   "text": "Clipboard image dimensions exceed the size limit.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 198,
+   "occurrence": 1,
+   "text": "Clipboard image could not be decoded",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 206,
+   "occurrence": 1,
+   "text": "Clipboard changed during decoding",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 209,
+   "occurrence": 1,
+   "text": "Clipboard import cancelled.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 209,
+   "occurrence": 2,
+   "text": "Clipboard import cancelled.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 224,
+   "occurrence": 1,
+   "text": "A newer action replaced this clipboard copy.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 227,
+   "occurrence": 1,
+   "text": "Clipboard changed or a newer action replaced this copy.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 228,
+   "occurrence": 1,
+   "text": "Wayland clipboard became unavailable before copying.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 236,
+   "occurrence": 1,
+   "text": "The compositor cancelled the clipboard copy.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 237,
+   "occurrence": 1,
+   "text": "Another clipboard copy is still waiting for confirmation.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 237,
+   "occurrence": 1,
+   "text": "Native Wayland data-control result copying is unavailable",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlClipboard.cpp",
+   "line": 241,
+   "occurrence": 1,
+   "text": "Unsupported native clipboard result type",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlSourceAdapter.cpp",
+   "line": 6,
+   "occurrence": 1,
+   "text": "Capture is not available on this desktop",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/DataControlSourceAdapter.cpp",
+   "line": 36,
+   "occurrence": 1,
+   "text": "Desktop adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 72,
+   "occurrence": 1,
+   "text": "Image copy capture has not connected",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 74,
+   "occurrence": 1,
+   "text": "Image capture closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 80,
+   "occurrence": 1,
+   "text": "Cannot connect to the Wayland compositor for image capture",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 101,
+   "occurrence": 1,
+   "text": "The Wayland compositor connection for image capture was lost",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 101,
+   "occurrence": 2,
+   "text": "The Wayland compositor connection for image capture was lost",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 152,
+   "occurrence": 1,
+   "text": " was withdrawn by the compositor",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `name + \" was withdrawn by the compositor\"` — glued protocol-withdrawal error (`concat=True`) — `message`"
+   ]
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 194,
+   "occurrence": 1,
+   "text": "Not connected to the Wayland compositor",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 195,
+   "occurrence": 1,
+   "text": "Waiting for the compositor's globals",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 196,
+   "occurrence": 1,
+   "text": "The compositor does not offer ext-image-copy-capture-v1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 197,
+   "occurrence": 1,
+   "text": "The compositor does not offer ext-output-image-capture-source-manager-v1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 198,
+   "occurrence": 1,
+   "text": "The compositor does not offer wl_shm",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 199,
+   "occurrence": 1,
+   "text": "Output capture needs wl_output version 4 for output names",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 199,
+   "occurrence": 1,
+   "text": "Waiting for compositor outputs",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 201,
+   "occurrence": 2,
+   "text": "Waiting for compositor outputs",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 205,
+   "occurrence": 2,
+   "text": "The compositor does not offer ext-image-copy-capture-v1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 206,
+   "occurrence": 1,
+   "text": "Window capture needs ext-foreign-toplevel-image-capture-source-manager-v1, which this compositor does not offer (labwc 0.20 or later and Mir 2.29 or later have it)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 207,
+   "occurrence": 1,
+   "text": "Window capture needs ext-foreign-toplevel-list-v1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 208,
+   "occurrence": 1,
+   "text": "Finding the active window needs zwlr-foreign-toplevel-management-v1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 241,
+   "occurrence": 1,
+   "text": "The window closed or is no longer listed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 245,
+   "occurrence": 1,
+   "text": "The output is no longer present",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 251,
+   "occurrence": 1,
+   "text": "The compositor did not deliver the frame in time",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 260,
+   "occurrence": 1,
+   "text": "The compositor stopped the capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 260,
+   "occurrence": 1,
+   "text": "The window closed during capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 271,
+   "occurrence": 1,
+   "text": "The compositor offers no 32-bit shared-memory capture format",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 273,
+   "occurrence": 1,
+   "text": "The compositor reported an empty capture buffer",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 274,
+   "occurrence": 1,
+   "text": "Capture exceeds the image size limit.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 276,
+   "occurrence": 2,
+   "text": "Capture exceeds the image size limit.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 281,
+   "occurrence": 1,
+   "text": "Cannot allocate the capture buffer",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 283,
+   "occurrence": 1,
+   "text": "Cannot map the capture buffer",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 304,
+   "occurrence": 2,
+   "text": "The compositor stopped the capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 304,
+   "occurrence": 2,
+   "text": "The window closed during capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 305,
+   "occurrence": 1,
+   "text": "The compositor could not copy the frame",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 315,
+   "occurrence": 1,
+   "text": "Cannot read the capture buffer",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 323,
+   "occurrence": 1,
+   "text": "Cannot turn the capture upright",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ImageCopyCapture.cpp",
+   "line": 361,
+   "occurrence": 1,
+   "text": "Image capture cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/LayerShellRegionOverlay.cpp",
+   "line": 40,
+   "occurrence": 1,
+   "text": "Capture region",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/platform/wayland/LayerShellRegionOverlay.cpp",
+   "line": 40,
+   "occurrence": 1,
+   "text": "Display %1",
+   "category": "user",
+   "flags": [],
+   "call": "describeRegion"
+  },
+  {
+   "file": "src/platform/wayland/LayerShellRegionOverlay.cpp",
+   "line": 40,
+   "occurrence": 1,
+   "text": "Recording region",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/platform/wayland/LayerShellRegionOverlay.cpp",
+   "line": 60,
+   "occurrence": 2,
+   "text": "Display %1",
+   "category": "user",
+   "flags": [],
+   "call": "describeRegion"
+  },
+  {
+   "file": "src/platform/wayland/LayerShellRegionOverlay.cpp",
+   "line": 103,
+   "occurrence": 1,
+   "text": "The compositor dismissed a selection surface",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/LayerShellRegionOverlay.cpp",
+   "line": 128,
+   "occurrence": 1,
+   "text": "This build has no region selector (requires LayerShellQt and Qt 6.5 or later).",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/LayerShellRegionOverlay.cpp",
+   "line": 130,
+   "occurrence": 1,
+   "text": "Display changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/LayerShellRegionOverlay.cpp",
+   "line": 130,
+   "occurrence": 2,
+   "text": "Display changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/LayerShellRegionOverlay.cpp",
+   "line": 133,
+   "occurrence": 1,
+   "text": "Capture output disappeared before selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/LayerShellRegionOverlay.cpp",
+   "line": 134,
+   "occurrence": 1,
+   "text": "Display density changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/LayerShellRegionOverlay.cpp",
+   "line": 134,
+   "occurrence": 1,
+   "text": "Display geometry changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/LayerShellRegionOverlay.cpp",
+   "line": 134,
+   "occurrence": 1,
+   "text": "Display rotation changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/LayerShellRegionOverlay.cpp",
+   "line": 134,
+   "occurrence": 1,
+   "text": "Display scale changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/LayerShellRegionOverlay.cpp",
+   "line": 144,
+   "occurrence": 1,
+   "text": "A selection surface is not on its output",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/LayerShellRegionOverlay.cpp",
+   "line": 211,
+   "occurrence": 1,
+   "text": "Qt has no native Wayland connection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/LayerShellRegionOverlay.h",
+   "line": 35,
+   "occurrence": 1,
+   "text": "Region selection cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/PlasmaDesktopFont.h",
+   "line": 40,
+   "occurrence": 1,
+   "text": "Noto Sans",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "first:QFont",
+   "notes": [
+    "gemini r2: `\"Noto Sans\"` — fallback `QFont` family name filed `user` — `ident`",
+    "sol r2: \"Noto Sans\" — fallback font family passed to `QFont`, not displayed copy — **ident**, currently `user`."
+   ]
+  },
+  {
+   "file": "src/platform/wayland/PortalGlobalShortcuts.cpp",
+   "line": 55,
+   "occurrence": 1,
+   "text": "The desktop portal offers no GlobalShortcuts interface",
+   "category": "user",
+   "flags": [],
+   "call": "reply"
+  },
+  {
+   "file": "src/platform/wayland/PortalGlobalShortcuts.cpp",
+   "line": 112,
+   "occurrence": 1,
+   "text": "The portal refused a GlobalShortcuts session",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/PortalGlobalShortcuts.cpp",
+   "line": 121,
+   "occurrence": 1,
+   "text": "Hotkeys were declined in your desktop's dialog.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/PortalGlobalShortcuts.cpp",
+   "line": 121,
+   "occurrence": 1,
+   "text": "The portal did not bind the hotkeys.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/PortalGlobalShortcuts.cpp",
+   "line": 130,
+   "occurrence": 1,
+   "text": "The portal did not report its hotkeys.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/PortalGlobalShortcuts.cpp",
+   "line": 200,
+   "occurrence": 1,
+   "text": "The portal did not report this hotkey",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/RegionProcess.cpp",
+   "line": 19,
+   "occurrence": 1,
+   "text": "The region helper could not complete selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/RegionProcess.cpp",
+   "line": 69,
+   "occurrence": 1,
+   "text": "The region helper exited without confirming overlay removal. Restart put.gd before capturing again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/RegionProcess.h",
+   "line": 58,
+   "occurrence": 1,
+   "text": "Region selection cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/RegionProtocol.cpp",
+   "line": 13,
+   "occurrence": 1,
+   "text": "The region helper returned invalid geometry",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/RegionProtocol.cpp",
+   "line": 88,
+   "occurrence": 1,
+   "text": "The frozen region frames are invalid",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/RegionProtocol.cpp",
+   "line": 108,
+   "occurrence": 1,
+   "text": "Cannot share the frozen frames with the region helper",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/RegionProtocol.cpp",
+   "line": 117,
+   "occurrence": 2,
+   "text": "Cannot share the frozen frames with the region helper",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ShortcutBackend.h",
+   "line": 28,
+   "occurrence": 1,
+   "text": "This desktop does not support restoring hotkeys.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ToplevelMatch.h",
+   "line": 20,
+   "occurrence": 1,
+   "text": "More than one window reports itself active",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ToplevelMatch.h",
+   "line": 20,
+   "occurrence": 1,
+   "text": "No window is active",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ToplevelMatch.h",
+   "line": 23,
+   "occurrence": 1,
+   "text": "More than one window matches the active window's app ID and title",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/ToplevelMatch.h",
+   "line": 23,
+   "occurrence": 1,
+   "text": "The active window has no capturable match",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/VirtualPointer.cpp",
+   "line": 46,
+   "occurrence": 1,
+   "text": "Cannot connect to the Wayland display",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/VirtualPointer.cpp",
+   "line": 51,
+   "occurrence": 1,
+   "text": "The Wayland connection failed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/VirtualPointer.cpp",
+   "line": 52,
+   "occurrence": 1,
+   "text": "The compositor does not offer zwlr_virtual_pointer_manager_v1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/VirtualPointer.cpp",
+   "line": 92,
+   "occurrence": 1,
+   "text": "The compositor has several outputs and none is named %1",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/VirtualPointer.cpp",
+   "line": 93,
+   "occurrence": 1,
+   "text": "zwlr_virtual_pointer_manager_v1 version 1 cannot map a pointer to one of several outputs",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/VirtualPointer.cpp",
+   "line": 98,
+   "occurrence": 1,
+   "text": "The compositor refused a virtual pointer",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 9,
+   "occurrence": 1,
+   "text": "The compositor provided no image",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 10,
+   "occurrence": 1,
+   "text": "Capture exceeds the image size limit.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 14,
+   "occurrence": 1,
+   "text": "The region helper exited without confirming overlay removal. Restart put.gd before capturing again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 16,
+   "occurrence": 1,
+   "text": "Display layout changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 30,
+   "occurrence": 1,
+   "text": "Desktop adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 31,
+   "occurrence": 1,
+   "text": "Region selection cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 34,
+   "occurrence": 1,
+   "text": "Region selection is already active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 40,
+   "occurrence": 1,
+   "text": "Window capture cancelled.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 45,
+   "occurrence": 2,
+   "text": "Window capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 59,
+   "occurrence": 1,
+   "text": "Monitor capture cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 73,
+   "occurrence": 2,
+   "text": "Desktop adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 77,
+   "occurrence": 3,
+   "text": "Desktop adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 81,
+   "occurrence": 2,
+   "text": "Region selection is already active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 82,
+   "occurrence": 1,
+   "text": "Display layout changed before capture started.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 105,
+   "occurrence": 3,
+   "text": "Region selection is already active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 111,
+   "occurrence": 2,
+   "text": "Region selection cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 127,
+   "occurrence": 4,
+   "text": "Desktop adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 128,
+   "occurrence": 1,
+   "text": "Prepared capture limits changed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 140,
+   "occurrence": 1,
+   "text": "Unknown capture action",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 142,
+   "occurrence": 3,
+   "text": "Region selection cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 145,
+   "occurrence": 1,
+   "text": "This build has no region selector (requires LayerShellQt and Qt 6.5 or later).",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 147,
+   "occurrence": 4,
+   "text": "Region selection is already active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 148,
+   "occurrence": 2,
+   "text": "Display layout changed before capture started.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 164,
+   "occurrence": 1,
+   "text": "The selection lies outside every output",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 167,
+   "occurrence": 1,
+   "text": "Desktop capture cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 176,
+   "occurrence": 2,
+   "text": "Desktop capture cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 180,
+   "occurrence": 3,
+   "text": "Desktop capture cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 182,
+   "occurrence": 2,
+   "text": "Display layout changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 201,
+   "occurrence": 1,
+   "text": "Captured monitor size doesn't match the current display layout.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 203,
+   "occurrence": 1,
+   "text": "Captured desktop exceeds the image size limit.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 210,
+   "occurrence": 1,
+   "text": "Capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandCaptureAdapter.cpp",
+   "line": 210,
+   "occurrence": 1,
+   "text": "Display layout changed during capture.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandOutputs.cpp",
+   "line": 40,
+   "occurrence": 1,
+   "text": "No valid monitor layout is available.",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/wayland/WaylandOutputs.cpp",
+   "line": 43,
+   "occurrence": 1,
+   "text": "Output names are missing, invalid, or duplicated",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/wayland/WaylandOutputs.cpp",
+   "line": 50,
+   "occurrence": 1,
+   "text": "Output geometry, scale, or transform is invalid",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/wayland/WaylandOutputs.cpp",
+   "line": 54,
+   "occurrence": 1,
+   "text": "Output density is outside supported bounds",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/platform/wayland/WaylandOutputs.cpp",
+   "line": 75,
+   "occurrence": 1,
+   "text": "Native output discovery has not connected",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandOutputs.cpp",
+   "line": 80,
+   "occurrence": 1,
+   "text": "Native output discovery is reserved for a Wayland Core session",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandOutputs.cpp",
+   "line": 85,
+   "occurrence": 1,
+   "text": "Native output connection is unavailable",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandOutputs.cpp",
+   "line": 86,
+   "occurrence": 1,
+   "text": "Compositor lacks named xdg-output support",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandOutputs.cpp",
+   "line": 87,
+   "occurrence": 1,
+   "text": "Compositor output protocol lacks wl_output v2 batch completion",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandOutputs.cpp",
+   "line": 88,
+   "occurrence": 1,
+   "text": "More than 16 monitors are connected, which exceeds the limit.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandOutputs.cpp",
+   "line": 89,
+   "occurrence": 1,
+   "text": "Waiting for compositor outputs",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandOutputs.cpp",
+   "line": 91,
+   "occurrence": 1,
+   "text": "Compositor output metadata is invalid",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandOutputs.cpp",
+   "line": 92,
+   "occurrence": 1,
+   "text": "Waiting for a completed compositor output batch",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandOutputs.cpp",
+   "line": 92,
+   "occurrence": 1,
+   "text": "Waiting for fresh native and logical output completion (xdg-output v2)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/wayland/WaylandOutputs.cpp",
+   "line": 237,
+   "occurrence": 1,
+   "text": "Cannot connect to the Wayland compositor for output discovery",
+   "category": "user",
+   "flags": [],
+   "call": "publish"
+  },
+  {
+   "file": "src/platform/wayland/region_main.cpp",
+   "line": 48,
+   "occurrence": 1,
+   "text": "putgd-region %s\n",
+   "category": "message",
+   "flags": [],
+   "call": "printf"
+  },
+  {
+   "file": "src/platform/x11/CaptureProcessController.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "The capture helper couldn't finish the capture.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/CaptureProcessController.cpp",
+   "line": 61,
+   "occurrence": 1,
+   "text": "Capture adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/CaptureProcessController.cpp",
+   "line": 152,
+   "occurrence": 1,
+   "text": "Capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/CaptureProcessController.cpp",
+   "line": 195,
+   "occurrence": 2,
+   "text": "Capture cancelled.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/CaptureProcessController.cpp",
+   "line": 230,
+   "occurrence": 1,
+   "text": "The capture helper returned invalid or out-of-bounds image metadata.",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CaptureProcessController.cpp",
+   "line": 231,
+   "occurrence": 1,
+   "text": "The capture helper's PNG is larger than its pixels allow",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CaptureProcessController.cpp",
+   "line": 232,
+   "occurrence": 1,
+   "text": "The temporary capture file is missing, replaced, or has the wrong size.",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CaptureProcessController.cpp",
+   "line": 233,
+   "occurrence": 1,
+   "text": "Couldn't open the temporary capture file.",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CaptureProcessController.cpp",
+   "line": 237,
+   "occurrence": 1,
+   "text": "Couldn't read the temporary capture file.",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CaptureProcessController.cpp",
+   "line": 238,
+   "occurrence": 1,
+   "text": "The temporary capture file failed its SHA-256 check.",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CaptureProcessController.cpp",
+   "line": 240,
+   "occurrence": 1,
+   "text": "The temporary capture file has no PNG header.",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CaptureProcessController.cpp",
+   "line": 241,
+   "occurrence": 1,
+   "text": "The temporary capture file's PNG is incomplete (missing IEND trailer).",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CaptureProcessController.cpp",
+   "line": 242,
+   "occurrence": 1,
+   "text": "The temporary capture file's PNG isn't 8-bit.",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CaptureProcessController.cpp",
+   "line": 246,
+   "occurrence": 1,
+   "text": "The temporary capture file's dimensions don't match its metadata.",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CaptureProcessController.cpp",
+   "line": 248,
+   "occurrence": 1,
+   "text": "The temporary capture file's PNG isn't 8-bit RGB or RGBA.",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CaptureProcessController.cpp",
+   "line": 252,
+   "occurrence": 1,
+   "text": "Cannot allocate the capture image within its limits",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CaptureProcessController.cpp",
+   "line": 253,
+   "occurrence": 1,
+   "text": "Couldn't decode the temporary capture file.",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CinnamonRegionCapture.cpp",
+   "line": 34,
+   "occurrence": 1,
+   "text": "Cinnamon did not finish the desktop capture",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/CinnamonRegionCapture.cpp",
+   "line": 63,
+   "occurrence": 1,
+   "text": "Capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/CinnamonRegionCapture.cpp",
+   "line": 68,
+   "occurrence": 1,
+   "text": "Captured desktop exceeds the image size limit.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/CinnamonRegionCapture.cpp",
+   "line": 71,
+   "occurrence": 1,
+   "text": "No enabled monitor is available",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/CinnamonRegionCapture.cpp",
+   "line": 72,
+   "occurrence": 1,
+   "text": "Cannot create a private Cinnamon capture directory",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/CinnamonRegionCapture.cpp",
+   "line": 78,
+   "occurrence": 1,
+   "text": "Cannot create a private Cinnamon capture file",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/CinnamonRegionCapture.cpp",
+   "line": 105,
+   "occurrence": 1,
+   "text": "Cinnamon native screenshot service is unavailable",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/CinnamonRegionCapture.cpp",
+   "line": 113,
+   "occurrence": 1,
+   "text": "Cannot read Cinnamon capture completion",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/CinnamonRegionCapture.cpp",
+   "line": 117,
+   "occurrence": 1,
+   "text": "Cinnamon capture completion events overflowed",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/CinnamonRegionCapture.cpp",
+   "line": 142,
+   "occurrence": 1,
+   "text": "Cannot open the Cinnamon PNG",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CinnamonRegionCapture.cpp",
+   "line": 144,
+   "occurrence": 1,
+   "text": "Cinnamon returned an empty or oversized PNG.",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CinnamonRegionCapture.cpp",
+   "line": 146,
+   "occurrence": 1,
+   "text": "Cinnamon returned a file without a PNG header",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CinnamonRegionCapture.cpp",
+   "line": 147,
+   "occurrence": 1,
+   "text": "Cinnamon returned an incomplete PNG",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CinnamonRegionCapture.cpp",
+   "line": 150,
+   "occurrence": 1,
+   "text": "Cinnamon returned an unsupported PNG sample depth",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CinnamonRegionCapture.cpp",
+   "line": 154,
+   "occurrence": 1,
+   "text": "Cinnamon's captured size doesn't match the current monitor layout.",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CinnamonRegionCapture.cpp",
+   "line": 156,
+   "occurrence": 1,
+   "text": "Cannot decode Cinnamon desktop capture",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/CinnamonRegionCapture.cpp",
+   "line": 157,
+   "occurrence": 1,
+   "text": "Cinnamon capture exceeds the image size limit.",
+   "category": "user",
+   "flags": [],
+   "call": "reject"
+  },
+  {
+   "file": "src/platform/x11/NativeRegionOverlay.cpp",
+   "line": 38,
+   "occurrence": 1,
+   "text": "Capture region",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/NativeRegionOverlay.cpp",
+   "line": 39,
+   "occurrence": 1,
+   "text": "Display %1",
+   "category": "user",
+   "flags": [],
+   "call": "regionDescription"
+  },
+  {
+   "file": "src/platform/x11/NativeRegionOverlay.cpp",
+   "line": 58,
+   "occurrence": 1,
+   "text": "Cannot initialize region selection",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/NativeRegionOverlay.cpp",
+   "line": 61,
+   "occurrence": 1,
+   "text": "Region selection couldn't start because an open menu or another app is holding the keyboard or mouse. Close it, then try again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/NativeRegionOverlay.cpp",
+   "line": 93,
+   "occurrence": 1,
+   "text": "Frozen frame dimensions disagree with monitor geometry",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/NativeRegionOverlay.cpp",
+   "line": 114,
+   "occurrence": 1,
+   "text": "Display changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/NativeRegionOverlay.cpp",
+   "line": 115,
+   "occurrence": 2,
+   "text": "Display changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/NativeRegionOverlay.cpp",
+   "line": 117,
+   "occurrence": 1,
+   "text": "Display geometry changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/NativeRegionOverlay.cpp",
+   "line": 118,
+   "occurrence": 1,
+   "text": "Display scale changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/NativeRegionOverlay.cpp",
+   "line": 119,
+   "occurrence": 1,
+   "text": "Display rotation changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/NativeRegionOverlay.h",
+   "line": 52,
+   "occurrence": 1,
+   "text": "Region selection cancelled",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Capture.cpp",
+   "line": 12,
+   "occurrence": 1,
+   "text": "The active window is unavailable or changed.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Capture.cpp",
+   "line": 43,
+   "occurrence": 1,
+   "text": "X11 capture requires the Qt xcb session backend",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Capture.cpp",
+   "line": 44,
+   "occurrence": 1,
+   "text": "RandR monitor discovery is unavailable",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Capture.cpp",
+   "line": 46,
+   "occurrence": 1,
+   "text": "Cannot discover enabled X11 outputs",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Capture.cpp",
+   "line": 54,
+   "occurrence": 1,
+   "text": "Qt and RandR monitor identities disagree",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Capture.cpp",
+   "line": 58,
+   "occurrence": 1,
+   "text": "Unsupported inconsistent monitor coordinate scaling",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Capture.cpp",
+   "line": 61,
+   "occurrence": 1,
+   "text": "No enabled monitors",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Capture.cpp",
+   "line": 81,
+   "occurrence": 1,
+   "text": "put.gd can't capture its own window. Focus another app's window and capture again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Capture.cpp",
+   "line": 84,
+   "occurrence": 2,
+   "text": "put.gd can't capture its own window. Focus another app's window and capture again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Capture.cpp",
+   "line": 97,
+   "occurrence": 1,
+   "text": "The pointer is not over a monitor",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Capture.cpp",
+   "line": 103,
+   "occurrence": 1,
+   "text": "Display layout changed during capture.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Capture.cpp",
+   "line": 104,
+   "occurrence": 2,
+   "text": "Display layout changed during capture.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Capture.cpp",
+   "line": 113,
+   "occurrence": 1,
+   "text": "Monitor disappeared before capture",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Capture.cpp",
+   "line": 118,
+   "occurrence": 1,
+   "text": "Native frame dimensions disagree with monitor geometry",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11CaptureResolution.cpp",
+   "line": 9,
+   "occurrence": 1,
+   "text": "The active window is unavailable or changed.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11CaptureResolution.cpp",
+   "line": 10,
+   "occurrence": 1,
+   "text": "Display layout or scale changed during capture.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 33,
+   "occurrence": 1,
+   "text": "Clipboard owner didn't respond in time. Copy the item again and retry.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 56,
+   "occurrence": 1,
+   "text": "Clipboard adapter is closing",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 58,
+   "occurrence": 1,
+   "text": "Clipboard upload queue is full. Wait for queued uploads to finish and try again.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 71,
+   "occurrence": 1,
+   "text": "X11 clipboard ownership monitoring is unavailable",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 72,
+   "occurrence": 1,
+   "text": "Clipboard changed before reading started. Try uploading the clipboard again.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 73,
+   "occurrence": 1,
+   "text": "Clipboard is empty.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 77,
+   "occurrence": 1,
+   "text": "Clipboard has no supported files, image, or text.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 94,
+   "occurrence": 1,
+   "text": "Clipboard changed before reading finished.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 95,
+   "occurrence": 1,
+   "text": "Clipboard owner rejected the requested data format",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 97,
+   "occurrence": 1,
+   "text": "X11 connection closed while reading the clipboard.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 104,
+   "occurrence": 1,
+   "text": "Cannot read the clipboard selection response",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 105,
+   "occurrence": 1,
+   "text": "Clipboard data exceeds the size limit.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 106,
+   "occurrence": 1,
+   "text": "Malformed incremental clipboard transfer",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 107,
+   "occurrence": 2,
+   "text": "Clipboard data exceeds the size limit.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 110,
+   "occurrence": 1,
+   "text": "Malformed clipboard target list",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 113,
+   "occurrence": 1,
+   "text": "Malformed clipboard data format",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 114,
+   "occurrence": 3,
+   "text": "Clipboard data exceeds the size limit.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 148,
+   "occurrence": 1,
+   "text": "Clipboard changed during image format discovery",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 161,
+   "occurrence": 2,
+   "text": "Clipboard changed before reading finished.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 172,
+   "occurrence": 1,
+   "text": "Clipboard image dimensions exceed the size limit.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 180,
+   "occurrence": 1,
+   "text": "Clipboard text exceeds the size limit.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 184,
+   "occurrence": 1,
+   "text": "Clipboard import cancelled.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 188,
+   "occurrence": 1,
+   "text": "Clipboard changed while reading it.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 197,
+   "occurrence": 2,
+   "text": "Clipboard import cancelled.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 198,
+   "occurrence": 3,
+   "text": "Clipboard import cancelled.",
+   "category": "user",
+   "flags": [],
+   "call": "failure"
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 213,
+   "occurrence": 1,
+   "text": "X11 clipboard is unavailable",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 220,
+   "occurrence": 1,
+   "text": "Clipboard image is not a PNG",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 223,
+   "occurrence": 1,
+   "text": "Clipboard file list exceeds the size limit.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 226,
+   "occurrence": 2,
+   "text": "Clipboard text exceeds the size limit.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 228,
+   "occurrence": 1,
+   "text": "Unsupported clipboard result type",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 229,
+   "occurrence": 1,
+   "text": "Clipboard result exceeds the size limit.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 236,
+   "occurrence": 1,
+   "text": "Cannot establish clipboard server time",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 237,
+   "occurrence": 1,
+   "text": "Clipboard changed before put.gd could copy the result.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 241,
+   "occurrence": 1,
+   "text": "Couldn't write to the X11 clipboard.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Clipboard.cpp",
+   "line": 243,
+   "occurrence": 1,
+   "text": "Clipboard changed before the copy could be confirmed.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11CoreSourceAdapter.cpp",
+   "line": 38,
+   "occurrence": 1,
+   "text": "Region selection is already active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11CoreSourceAdapter.cpp",
+   "line": 52,
+   "occurrence": 1,
+   "text": "Desktop adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11CoreSourceAdapter.cpp",
+   "line": 53,
+   "occurrence": 2,
+   "text": "Region selection is already active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11CoreSourceAdapter.cpp",
+   "line": 55,
+   "occurrence": 2,
+   "text": "Desktop adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11CoreSourceAdapter.cpp",
+   "line": 67,
+   "occurrence": 3,
+   "text": "Region selection is already active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11CoreSourceAdapter.cpp",
+   "line": 73,
+   "occurrence": 3,
+   "text": "Desktop adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11CoreSourceAdapter.cpp",
+   "line": 74,
+   "occurrence": 1,
+   "text": "Prepared capture limits changed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11NativeSnapshot.cpp",
+   "line": 17,
+   "occurrence": 1,
+   "text": "The active window is unavailable or changed.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11NativeSnapshot.cpp",
+   "line": 18,
+   "occurrence": 1,
+   "text": "Display layout or scale changed during capture.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11NativeSnapshot.cpp",
+   "line": 35,
+   "occurrence": 1,
+   "text": "Couldn't read X11 display scaling settings.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11NativeSnapshot.cpp",
+   "line": 46,
+   "occurrence": 1,
+   "text": "A native X11 session is unavailable",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11NativeSnapshot.cpp",
+   "line": 47,
+   "occurrence": 1,
+   "text": "RandR monitor discovery is unavailable",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11NativeSnapshot.cpp",
+   "line": 57,
+   "occurrence": 1,
+   "text": "No enabled monitors, or more than 64 monitors are connected.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11NativeSnapshot.cpp",
+   "line": 84,
+   "occurrence": 1,
+   "text": "Unsupported native capture action",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11NativeSnapshot.cpp",
+   "line": 91,
+   "occurrence": 1,
+   "text": "The pointer is not over a monitor",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11NativeSnapshot.cpp",
+   "line": 97,
+   "occurrence": 1,
+   "text": "put.gd can't capture its own window. Focus another app's window and capture again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11NativeSnapshot.cpp",
+   "line": 104,
+   "occurrence": 1,
+   "text": "Invalid frozen capture descriptor",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11NativeSnapshot.cpp",
+   "line": 108,
+   "occurrence": 1,
+   "text": "Invalid frozen monitor area",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11NativeSnapshot.cpp",
+   "line": 109,
+   "occurrence": 1,
+   "text": "Invalid frozen selection",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11NativeSnapshot.cpp",
+   "line": 111,
+   "occurrence": 1,
+   "text": "Invalid frozen selection layout",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11NativeSnapshot.cpp",
+   "line": 112,
+   "occurrence": 1,
+   "text": "Invalid frozen window identity",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11NativeSnapshot.cpp",
+   "line": 113,
+   "occurrence": 1,
+   "text": "Invalid frozen display descriptor",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11NativeSnapshot.cpp",
+   "line": 114,
+   "occurrence": 1,
+   "text": "Invalid display configuration identity",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11NativeSnapshot.cpp",
+   "line": 115,
+   "occurrence": 1,
+   "text": "Invalid scaling fingerprint",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11NativeSnapshot.cpp",
+   "line": 116,
+   "occurrence": 1,
+   "text": "Invalid frozen monitor identity",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Shortcuts.cpp",
+   "line": 113,
+   "occurrence": 1,
+   "text": "Hotkeys cannot be paused in this session.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Shortcuts.cpp",
+   "line": 120,
+   "occurrence": 1,
+   "text": "The desktop did not acknowledge pausing hotkeys.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Shortcuts.cpp",
+   "line": 124,
+   "occurrence": 1,
+   "text": "Hotkeys could not be restored.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11Shortcuts.cpp",
+   "line": 125,
+   "occurrence": 1,
+   "text": "A saved hotkey could not be restored.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 20,
+   "occurrence": 1,
+   "text": "Invalid region selection",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 22,
+   "occurrence": 1,
+   "text": "Capture exceeds image pixel limit",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 60,
+   "occurrence": 1,
+   "text": "Desktop adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 69,
+   "occurrence": 2,
+   "text": "Desktop adapter closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 74,
+   "occurrence": 1,
+   "text": "Region selection is already active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 75,
+   "occurrence": 1,
+   "text": "The combined monitor layout exceeds the image pixel limit.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 90,
+   "occurrence": 2,
+   "text": "Region selection is already active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 101,
+   "occurrence": 1,
+   "text": "Another capture countdown or selection is active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 105,
+   "occurrence": 1,
+   "text": "Capture countdown cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 113,
+   "occurrence": 2,
+   "text": "Capture countdown cancelled",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 124,
+   "occurrence": 1,
+   "text": "Region selection requires a region target",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 125,
+   "occurrence": 3,
+   "text": "Region selection is already active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 126,
+   "occurrence": 2,
+   "text": "The combined monitor layout exceeds the image pixel limit.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 134,
+   "occurrence": 1,
+   "text": "Capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 145,
+   "occurrence": 2,
+   "text": "Capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 152,
+   "occurrence": 4,
+   "text": "Region selection is already active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 172,
+   "occurrence": 3,
+   "text": "Capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 188,
+   "occurrence": 1,
+   "text": "Region selection expired or was already used.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 194,
+   "occurrence": 1,
+   "text": "Region selection target changed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 195,
+   "occurrence": 3,
+   "text": "The combined monitor layout exceeds the image pixel limit.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 208,
+   "occurrence": 4,
+   "text": "Capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 219,
+   "occurrence": 5,
+   "text": "Capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 229,
+   "occurrence": 6,
+   "text": "Capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 233,
+   "occurrence": 7,
+   "text": "Capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/platform/x11/X11SourceAdapter.cpp",
+   "line": 242,
+   "occurrence": 8,
+   "text": "Capture cancelled.",
+   "category": "user",
+   "flags": []
+  }
+ ],
+ "excluded": [
+  {
+   "file": "src/capture/main.cpp",
+   "line": 80,
+   "occurrence": 1,
+   "text": "Xcursor",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "cursorLibrary",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 115,
+   "occurrence": 1,
+   "text": "<mousebind button=\"%1\" action=\"Press\">%2<action name=\"Execute\" command=\"%3\" /></mousebind>",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 120,
+   "occurrence": 1,
+   "text": "D-Bus Interface",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "Q_CLASSINFO",
+   "notes": [
+    "gemini r2: , `src/platform/budgie/BudgieShortcuts.cpp:17` — `\"D-Bus Interface\"` inside `Q_CLASSINFO(\"D-Bus Interface\", ...)` filed `user` — `ident`",
+    "gemini r2: , `src/platform/budgie/BudgieShortcuts.cpp:17` — `\"D-Bus Interface\"` inside `Q_CLASSINFO(\"D-Bus Interface\", ...)` filed `user` — `ident`"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 129,
+   "occurrence": 1,
+   "text": "dbus-send --session --type=method_call --dest=org.putgd.App.Budgie /org/putgd/Clicks org.putgd.App.Budgie.Click uint32:%1",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 165,
+   "occurrence": 1,
+   "text": "<action name=\"Focus\" /><action name=\"Raise\" />",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 170,
+   "occurrence": 1,
+   "text": "<context name=\"%1\" putgd=\"%2\">",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "append",
+   "scanner": "user"
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 177,
+   "occurrence": 1,
+   "text": "Client",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "actions",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 180,
+   "occurrence": 2,
+   "text": "Client",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "context",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 185,
+   "occurrence": 1,
+   "text": "<default />",
+   "category": "ident",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"<default />\"` — labwc `rc.xml` XML element, still filed `user` in `map_r3.json` — `ident`"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/platform/budgie/BudgieClicks.cpp",
+   "line": 185,
+   "occurrence": 1,
+   "text": "<mouse putgd=\"%1\">",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 30,
+   "occurrence": 1,
+   "text": "Pause",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 96,
+   "occurrence": 1,
+   "text": "Hello",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "parse",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 97,
+   "occurrence": 2,
+   "text": "Hello",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "if",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 100,
+   "occurrence": 3,
+   "text": "Hello",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "sync",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 108,
+   "occurrence": 4,
+   "text": "Hello",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "parse",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 110,
+   "occurrence": 5,
+   "text": "Hello",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "if",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 110,
+   "occurrence": 6,
+   "text": "Hello",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "sync",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 118,
+   "occurrence": 1,
+   "text": "Action",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "disconnect",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 118,
+   "occurrence": 1,
+   "text": "Click",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "disconnect",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 119,
+   "occurrence": 1,
+   "text": "Pointer",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "disconnect",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 125,
+   "occurrence": 2,
+   "text": "Action",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "connect",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 133,
+   "occurrence": 7,
+   "text": "Hello",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "call",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 190,
+   "occurrence": 1,
+   "text": "Revision",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "sync",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 225,
+   "occurrence": 1,
+   "text": "Prepare",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "sync",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 235,
+   "occurrence": 1,
+   "text": "Preview",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "call",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 254,
+   "occurrence": 1,
+   "text": "Countdown",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "call",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 308,
+   "occurrence": 1,
+   "text": "Acquire",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "call",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 318,
+   "occurrence": 1,
+   "text": "Read",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "call",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 404,
+   "occurrence": 2,
+   "text": "Click",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "connect",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 411,
+   "occurrence": 3,
+   "text": "Click",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "disconnect",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 418,
+   "occurrence": 2,
+   "text": "Pointer",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "connect",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 428,
+   "occurrence": 3,
+   "text": "Pointer",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "disconnect",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 451,
+   "occurrence": 1,
+   "text": "Release",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "call",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeAdapter.cpp",
+   "line": 495,
+   "occurrence": 1,
+   "text": "Bind",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "call",
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "line": 255,
+   "occurrence": 1,
+   "text": "Environment",
+   "category": "ident",
+   "flags": [],
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandClicks.cpp",
+   "line": 133,
+   "occurrence": 1,
+   "text": "eval hl.unbind(",
+   "category": "ident",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "call": "request",
+   "notes": [
+    "gemini r2: , `src/platform/hyprland/HyprlandShortcuts.cpp:239,244`, `src/platform/hyprland/HyprlandSourceAdapter.cpp:84` — embedded Hyprland Lua IPC/config code (`\"; hl.bind(...)\"`, `\"eval hl.unbind(\"`, `\"hl.bind(...)\"`, `\"hl.layer_rule(...)\"`, `\"hl.p"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 26,
+   "occurrence": 1,
+   "text": "Pause",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 28,
+   "occurrence": 1,
+   "text": "Next",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 28,
+   "occurrence": 1,
+   "text": "Prior",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/hyprland/HyprlandSourceAdapter.cpp",
+   "line": 99,
+   "occurrence": 1,
+   "text": "put.gd's own window is active",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r3: `\"put.gd's own window is active\"` — internal `details[\"reason\"]` diagnostic field (while `Error.message` is `focusMessage`), filed `user` — `ident`"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/platform/kde/KWinCapture.cpp",
+   "line": 30,
+   "occurrence": 1,
+   "text": "[Desktop Entry]",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r2: `\"[Desktop Entry]\"` — `.desktop` INI section header filed `user` — `ident`"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/platform/kde/KWinCapture.cpp",
+   "line": 47,
+   "occurrence": 1,
+   "text": "Version",
+   "category": "ident",
+   "flags": [],
+   "scanner": "review"
+  },
+  {
+   "file": "src/platform/wayland/CursorOutputProbe.cpp",
+   "line": 78,
+   "occurrence": 1,
+   "text": "ext-image-copy-capture-v1 is not offered",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "unavailable",
+   "notes": [
+    "gemini r2: `\"ext-image-copy-capture-v1 is not offered\"`, `\"no seat\"`, `\"the seat has no pointer\"`, `\"no output reported the cursor\"`, `\"connection lost\"`, `\"cannot connect to the compositor\"` — internal diagnostic `details[\"reason\"]` strings (never `E"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/platform/wayland/CursorOutputProbe.cpp",
+   "line": 79,
+   "occurrence": 1,
+   "text": "no seat",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "unavailable",
+   "notes": [
+    "gemini r2: `\"ext-image-copy-capture-v1 is not offered\"`, `\"no seat\"`, `\"the seat has no pointer\"`, `\"no output reported the cursor\"`, `\"connection lost\"`, `\"cannot connect to the compositor\"` — internal diagnostic `details[\"reason\"]` strings (never `E"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/platform/wayland/CursorOutputProbe.cpp",
+   "line": 84,
+   "occurrence": 1,
+   "text": "the seat has no pointer",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "unavailable",
+   "notes": [
+    "gemini r2: `\"ext-image-copy-capture-v1 is not offered\"`, `\"no seat\"`, `\"the seat has no pointer\"`, `\"no output reported the cursor\"`, `\"connection lost\"`, `\"cannot connect to the compositor\"` — internal diagnostic `details[\"reason\"]` strings (never `E"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/platform/wayland/CursorOutputProbe.cpp",
+   "line": 104,
+   "occurrence": 1,
+   "text": "no output reported the cursor",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "unavailable",
+   "notes": [
+    "gemini r2: `\"ext-image-copy-capture-v1 is not offered\"`, `\"no seat\"`, `\"the seat has no pointer\"`, `\"no output reported the cursor\"`, `\"connection lost\"`, `\"cannot connect to the compositor\"` — internal diagnostic `details[\"reason\"]` strings (never `E"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/platform/wayland/CursorOutputProbe.cpp",
+   "line": 107,
+   "occurrence": 1,
+   "text": "connection lost",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "unavailable",
+   "notes": [
+    "gemini r2: `\"ext-image-copy-capture-v1 is not offered\"`, `\"no seat\"`, `\"the seat has no pointer\"`, `\"no output reported the cursor\"`, `\"connection lost\"`, `\"cannot connect to the compositor\"` — internal diagnostic `details[\"reason\"]` strings (never `E"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/platform/wayland/CursorOutputProbe.cpp",
+   "line": 110,
+   "occurrence": 2,
+   "text": "connection lost",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "unavailable",
+   "notes": [
+    "gemini r2: `\"ext-image-copy-capture-v1 is not offered\"`, `\"no seat\"`, `\"the seat has no pointer\"`, `\"no output reported the cursor\"`, `\"connection lost\"`, `\"cannot connect to the compositor\"` — internal diagnostic `details[\"reason\"]` strings (never `E"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/platform/wayland/CursorOutputProbe.cpp",
+   "line": 126,
+   "occurrence": 1,
+   "text": "cannot connect to the compositor",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "unavailable",
+   "notes": [
+    "gemini r2: `\"ext-image-copy-capture-v1 is not offered\"`, `\"no seat\"`, `\"the seat has no pointer\"`, `\"no output reported the cursor\"`, `\"connection lost\"`, `\"cannot connect to the compositor\"` — internal diagnostic `details[\"reason\"]` strings (never `E"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/platform/wayland/PortalGlobalShortcuts.cpp",
+   "line": 61,
+   "occurrence": 1,
+   "text": "Activated",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "connect",
+   "scanner": "review"
+  }
+ ],
+ "unanchored": [
+  {
+   "file": "src/platform/budgie/BudgieSourceAdapter.cpp",
+   "oldLine": 61,
+   "text": "No window",
+   "category": "message",
+   "kind": "cpp"
+  }
+ ]
+}

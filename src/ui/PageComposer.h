@@ -169,7 +169,7 @@ private:
  QJsonArray countedRows(QJsonArray* resolved) const;qint64 totalBytes() const;
  void clearAddStatus();
  // A question the window asks before acting (Discard draft…, Remove on a captioned row): true when accepted.
- bool ask(const QString& title,const QString& text,const QString& action);
+ bool ask(const QString& topic,const QString& text,const QString& action);
  UiSession& session_;
  Ui::WindowHeader* header_=nullptr;QVBoxLayout* top_=nullptr;
  QLineEdit* title_=nullptr;QLabel* keeps_=nullptr;

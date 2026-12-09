@@ -186,7 +186,6 @@ QString copyText(const TextResult&);
 // The notification of the Copy text action (behaviour 1.4): never recognized
 // text, a host name or code content. copyStatus is copied, suppressed or failed.
 QString notification(const TextResult&,const QString& copyStatus,const QStringList& missingLanguageNames={});
-inline constexpr char busyNotification[]="Text recognition is still running";
 
 // #1981: what the script check did. kept: the lines were read again in the
 // detected language and that reading was kept; discarded: read again, kept

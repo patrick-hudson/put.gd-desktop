@@ -1,4 +1,5 @@
 #include "ReviewWindow.h"
+#include "core/StringsList.h"
 #include "ClipExporter.h"
 #include "DebugLog.h"
 #include "Duration.h"
@@ -55,6 +56,8 @@
 #include <limits>
 #include <tuple>
 #include <utility>
+#include "putgd/strings/core.h"
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
@@ -82,7 +85,7 @@ int footerHeight(const QWidget* w) { return std::max(56, textControlHeight(w) + 
 int destinationMenuPadding() { return 6 + Ui::scaled(8) + 2; }
 // A destination that gives no links (an SFTP server without a Link address, #1871) never promises one.
 QString sharingName(const QString& mode, bool links) {
-    return mode == "private" ? QStringLiteral("Private upload") : mode == "local" ? QStringLiteral("Local only") : links ? QStringLiteral("Shared link") : QStringLiteral("Upload only");
+    return mode == "private" ? putgd::strings::record::review_window::upload() : mode == "local" ? putgd::strings::record::review_window::local_only() : links ? putgd::strings::record::review_window::shared_link() : putgd::strings::record::review_window::upload_only();
 }
 QString formatShort(const QString& format) {
     return format == "webm" ? QStringLiteral("WebM") : format == "webp" ? QStringLiteral("WebP") : format.toUpper();
@@ -107,7 +110,7 @@ public:
     QSize sizeHint() const override { return {fontMetrics().horizontalAdvance(text()) + destinationMenuPadding() + 12, textControlHeight(this)}; }
     QSize minimumSizeHint() const override {
         const auto suffix = property("sharingSuffix").toString();
-        const int name = std::min(fontMetrics().horizontalAdvance(property("destinationName").toString()), fontMetrics().horizontalAdvance(QStringLiteral("Project a…")));
+        const int name = std::min(fontMetrics().horizontalAdvance(property("destinationName").toString()), fontMetrics().horizontalAdvance(putgd::strings::record::review_window::project_a()));
         return {name + fontMetrics().horizontalAdvance(suffix) + destinationMenuPadding() + 12, textControlHeight(this)};
     }
 protected:
@@ -139,7 +142,7 @@ public:
         setFont(Ui::font(Ui::Type::caption));
         connect(&Theme::Notifier::instance(), &Theme::Notifier::changed, this, qOverload<>(&QWidget::update));
     }
-    static QString text() { return QStringLiteral("Preview is silent"); }
+    static QString text() { return putgd::strings::record::review_window::preview_is_silent(); }
     QSize sizeHint() const override { return {glyph() + 6 + fontMetrics().horizontalAdvance(text()) + 2, fontMetrics().height()}; }
     QSize minimumSizeHint() const override { return {glyph(), fontMetrics().height()}; }
 protected:
@@ -314,7 +317,7 @@ void FrameView::setPreviewError(const QString& message) {
 QString FrameView::previewErrorText() const {
     if (error_.isEmpty()) return {};
     // A frame still on screen is an earlier one: say which, as well as dimming it.
-    return frame_.isNull() ? error_ : error_ + QStringLiteral(" Showing an earlier frame (%1).").arg(durationText(timeUs_));
+    return frame_.isNull() ? error_ : putgd::strings::record::review_window::error_showing_an_earlier_frame(error_, durationText(timeUs_));
 }
 void FrameView::resizeEvent(QResizeEvent* e) { QWidget::resizeEvent(e); clampPan(); emit zoomChanged(); }
 void FrameView::setMasks(const QList<RecordingMask>& masks, const QString& selected) {
@@ -340,14 +343,13 @@ void FrameView::setMasks(const QList<RecordingMask>& masks, const QString& selec
     update();
 }
 void FrameView::announce() {
-    QString text = QStringLiteral("No cover selected.");
+    QString text = putgd::strings::record::review_window::no_cover_selected();
     for (const auto& m : std::as_const(masks_)) {
         if (m.id != selected_) continue;
-        text = QStringLiteral("%1 selected: %2 × %3 at %4, %5. Arrows move, Shift+arrows resize, Ctrl+arrows 10 px; Delete removes, Escape deselects.")
-            .arg(maskNames_->name(m)).arg(m.rect.width()).arg(m.rect.height()).arg(m.rect.x()).arg(m.rect.y());
+        text = putgd::strings::record::review_window::name_selected_width_height_at(maskNames_->name(m), m.rect.width(), m.rect.height(), m.rect.x(), m.rect.y());
         break;
     }
-    if (!armed_.isEmpty()) text = armed_ == "solid" ? QStringLiteral("Drag on the frame to place the redaction") : QStringLiteral("Drag on the frame to place the blur");
+    if (!armed_.isEmpty()) text = armed_ == "solid" ? putgd::strings::record::review_window::drag_on_the_frame_to() : putgd::strings::record::review_window::drag_on_the_frame_to_2();
     if (!error_.isEmpty()) text.prepend(error_ + QStringLiteral(". "));
     if (accessibleDescription() == text) return;
     setAccessibleDescription(text);
@@ -946,8 +948,8 @@ void FrameView::mouseReleaseEvent(QMouseEvent* e) {
 // ---- ReviewWindow ----
 
 QString ReviewWindow::audioName() const {
-    if (options_.microphoneRecorded) return options_.systemRecorded ? QStringLiteral("System audio and microphone") : QStringLiteral("Microphone");
-    return QStringLiteral("System audio");
+    if (options_.microphoneRecorded) return options_.systemRecorded ? putgd::strings::record::review_window::system_audio_microphone() : putgd::strings::record::review_window::microphone();
+    return putgd::strings::record::review_window::system_audio();
 }
 void ReviewWindow::applyAudio() {
     const bool keep = effectiveAudio(config_, options_.audioRecorded, audioIntent_);
@@ -956,16 +958,19 @@ void ReviewWindow::applyAudio() {
 }
 // What the export carries for sound, as the footer's format button says it.
 QString ReviewWindow::audioSummary() const {
-    if (config_.silent()) return QStringLiteral("no sound");
-    if (!options_.audioRecorded) return QStringLiteral("no audio recorded");
-    return effectiveAudio(config_, options_.audioRecorded, audioIntent_) ? QStringLiteral("with ") + audioName().toLower() : QStringLiteral("without audio");
+    if (config_.silent()) return putgd::strings::record::review_window::no_sound();
+    if (!options_.audioRecorded) return putgd::strings::record::review_window::no_audio_recorded();
+    if (!effectiveAudio(config_, options_.audioRecorded, audioIntent_)) return putgd::strings::record::review_window::without_audio();
+    // The clause forms of audioName(), for the footer's "MP4 · with microphone".
+    if (options_.microphoneRecorded) return options_.systemRecorded ? putgd::strings::record::review_window::with_system_audio_and_microphone() : putgd::strings::record::review_window::with_microphone();
+    return putgd::strings::record::review_window::with_system_audio();
 }
 
 ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config, QWidget* parent) : QWidget(parent, Qt::Window), options_(options), config_(config), frameTimer_(this) {
     audioIntent_ = config_.audio.any();
     applyAudio();
     setObjectName("putgd-review");
-    setWindowTitle("Review recording — put.gd");
+    setWindowTitle(putgd::strings::core::window::title(putgd::strings::record::review_window::review_recording_topic()));
     // The app's painted controls (#198: in the interface's scheme).
     Fonts::load();
     if (auto* app = qobject_cast<QApplication*>(QCoreApplication::instance())) Ui::apply(*app);
@@ -979,17 +984,17 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     // Title: "Review recording" · "Not uploaded".
     header_ = Ui::WindowHeader::install(this, frame, nullptr, Ui::WindowHeader::Density::Compact);
     header_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    header_->setAccessibleName("Review recording");
-    if (auto* brand = header_->findChild<Ui::ElidedLabel*>("brandName")) brand->setText(QStringLiteral("Review recording"));
+    header_->setAccessibleName(putgd::strings::record::review_window::review_recording());
+    if (auto* brand = header_->findChild<Ui::ElidedLabel*>("brandName")) brand->setText(putgd::strings::record::review_window::review_recording());
     auto* title = new QWidget(this);
     title->setObjectName("reviewTitle");
     auto* titleRow = new QHBoxLayout(title);
     titleRow->setContentsMargins(0, 0, 0, 0);
     titleRow->setSpacing(reviewSpace(Ui::Space::m));
-    auto* name = new QLabel(QStringLiteral("Review recording"), title);
+    auto* name = new QLabel(putgd::strings::record::review_window::review_recording(), title);
     name->setObjectName("reviewTitleName");
     name->setFont(Ui::font(Ui::Type::body, true));
-    auto* draft = new QLabel(QStringLiteral("Not uploaded"), title);
+    auto* draft = new QLabel(putgd::strings::record::review_window::uploaded(), title);
     draft->setObjectName("draftState");
     Ui::role(draft, "meta");
     titleRow->addWidget(name);
@@ -1022,30 +1027,30 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
         Ui::focusTooltips(button);
         return button;
     };
-    select_ = tool({}, "select", "Select", "Select (V)", toolRow_);
+    select_ = tool({}, "select", putgd::strings::record::review_window::select(), putgd::strings::record::review_window::select_v(), toolRow_);
     select_->setObjectName("toolSelect");
     select_->setCheckable(true);
-    cut_ = tool("Cut", "cut", "Cut", "Cut selected time (C)", toolRow_);
+    cut_ = tool(putgd::strings::record::review_window::cut(), "cut", putgd::strings::record::review_window::cut(), putgd::strings::record::review_window::cut_selected_time_c(), toolRow_);
     cut_->setObjectName("toolCut");
-    redact_ = tool("Redact", "redact", "Redact", "Redact an area for the selected time range, or the whole recording (X)", toolRow_);
+    redact_ = tool(putgd::strings::record::review_window::redact(), "redact", putgd::strings::record::review_window::redact(), putgd::strings::record::review_window::redact_an_area_the_selected(), toolRow_);
     redact_->setObjectName("toolRedact");
     redact_->setCheckable(true);
-    blur_ = tool("Blur", "blur", "Blur", "Blur an area for the selected time range, or the whole recording (B). Blurred text can sometimes be recovered.", toolRow_);
+    blur_ = tool(putgd::strings::record::review_window::blur(), "blur", putgd::strings::record::review_window::blur(), putgd::strings::record::review_window::blur_an_area_the_selected(), toolRow_);
     blur_->setObjectName("toolBlur");
     blur_->setCheckable(true);
-    undo_ = tool({}, "undo", "Undo", "Undo (Ctrl+Z)", toolRow_);
+    undo_ = tool({}, "undo", putgd::strings::record::review_window::undo(), putgd::strings::record::review_window::undo_ctrl_z(), toolRow_);
     undo_->setObjectName("toolUndo");
-    redo_ = tool({}, "redo", "Redo", "Redo (Ctrl+Shift+Z)", toolRow_);
+    redo_ = tool({}, "redo", putgd::strings::record::review_window::redo(), putgd::strings::record::review_window::redo_ctrl_shift_z(), toolRow_);
     redo_->setObjectName("toolRedo");
-    pictureZoom_ = tool("Fit · 100%", nullptr, "Picture zoom", "Zoom video", toolRow_);
+    pictureZoom_ = tool(putgd::strings::record::review_window::fit_100(), nullptr, putgd::strings::record::review_window::picture_zoom(), putgd::strings::record::review_window::zoom_video(), toolRow_);
     pictureZoom_->setObjectName("pictureZoom");
     pictureZoom_->setPopupMode(QToolButton::InstantPopup);
     auto* zoomMenu = new QMenu(pictureZoom_);
     zoomMenu->setObjectName("pictureZoomMenu");
-    auto* fit = zoomMenu->addAction(Ui::icon("zoom-fit"), QStringLiteral("Fit"));
+    auto* fit = zoomMenu->addAction(Ui::icon("zoom-fit"), putgd::strings::record::review_window::fit());
     auto* actual = zoomMenu->addAction(Ui::icon("zoom-actual"), QStringLiteral("100%"));
     pictureZoom_->setMenu(zoomMenu);
-    editsToggle_ = tool("Edits", "panel-right", "Edits", "Show edits panel", toolRow_);
+    editsToggle_ = tool(putgd::strings::record::review_window::edits(), "panel-right", putgd::strings::record::review_window::edits(), putgd::strings::record::review_window::show_edits_panel(), toolRow_);
     editsToggle_->setObjectName("editsToggle");
     editsToggle_->setCheckable(true);
     editsToggle_->hide();
@@ -1103,7 +1108,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     Ui::role(notice_, "notice");
     notice_->setWordWrap(true);
     notice_->setTextFormat(Qt::PlainText);
-    notice_->setAccessibleName("Why the recording stopped");
+    notice_->setAccessibleName(putgd::strings::record::review_window::why_the_recording_stopped());
     auto* noticeBand = new Ui::Banner(Ui::Banner::Tone::Info, {}, bannerArea);
     noticeBand->setContentWidget(notice_);
     noticeBand->hide();
@@ -1118,20 +1123,20 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     connect(&noteTimer_, &QTimer::timeout, this, [this] { transientNote_.clear(); refreshNote(); });
     placeBanner_ = new ViewerBanner(ViewerBanner::Tone::Info, toolMessages_);
     placeBanner_->setObjectName("placementBanner");
-    auto* cancelPlace = placeBanner_->setAction(QStringLiteral("Cancel"), QStringLiteral("Esc"));
+    auto* cancelPlace = placeBanner_->setAction(putgd::strings::record::review_window::cancel(), putgd::strings::record::review_window::esc());
     cancelPlace->setObjectName("cancelPlacement");
-    cancelPlace->setToolTip(QStringLiteral("Cancel cover placement (Esc)"));
+    cancelPlace->setToolTip(putgd::strings::record::review_window::cancel_cover_placement_esc());
     connect(cancelPlace, &QPushButton::clicked, this, &ReviewWindow::cancelPlacement);
     messageRow->insertWidget(messageRow->count() - 1, placeBanner_);
     blurBanner_ = new ViewerBanner(ViewerBanner::Tone::Warning, toolMessages_);
     blurBanner_->setObjectName("blurWarning");
-    blurBanner_->setText(QStringLiteral("Blurred text can sometimes be recovered. Use Redact for secrets."));
+    blurBanner_->setText(putgd::strings::record::review_window::blurred_text_can_sometimes_be());
     messageRow->insertWidget(messageRow->count() - 1, blurBanner_);
     frameError_ = new ViewerBanner(ViewerBanner::Tone::Error, toolMessages_);
     frameError_->setObjectName("previewError");
-    auto* retryPreview = frameError_->setAction(QStringLiteral("Retry preview"), {});
+    auto* retryPreview = frameError_->setAction(putgd::strings::record::review_window::retry_preview(), {});
     retryPreview->setObjectName("retryPreview");
-    retryPreview->setToolTip(QStringLiteral("Retry loading this frame"));
+    retryPreview->setToolTip(putgd::strings::record::review_window::retry_loading_frame());
     connect(retryPreview, &QPushButton::clicked, this, [this] { drive({{"action", "retryPreview"}}); });
     messageRow->insertWidget(messageRow->count() - 1, frameError_);
     // Errors, results and format advice with their actions; shown only when there are any.
@@ -1147,7 +1152,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     view_->setObjectName("frame");
     view_->setContentsMargins(reviewSpace(Ui::Space::m), reviewSpace(Ui::Space::xs), reviewSpace(Ui::Space::m), reviewSpace(Ui::Space::xs));
     view_->setCanvas(options.canvas);
-    view_->setAccessibleName("Recording frame");
+    view_->setAccessibleName(putgd::strings::record::review_window::recording_frame());
     column->addWidget(view_, 1);
 
     // Transport: Play (speeds in its menu), frame steps, output time, silence, timeline zoom.
@@ -1157,11 +1162,11 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     auto* transport = new QHBoxLayout(transport_);
     transport->setContentsMargins(reviewSpace(Ui::Space::m), 0, reviewSpace(Ui::Space::m), 0);
     transport->setSpacing(reviewSpace(Ui::Space::xs));
-    play_ = tool({}, "play", "Play", "Play silent preview (Space)", transport_);
+    play_ = tool({}, "play", putgd::strings::record::review_window::play(), putgd::strings::record::review_window::play_silent_preview_space(), transport_);
     play_->setObjectName("play");
     // Play and its speeds are two buttons side by side, so each answers over
     // all of its visible half (W13: a split button gave its centre to the menu).
-    playSpeed_ = tool({}, "chevron-down", "Playback speed", "Playback speed: 0.5× to 4× (L plays faster)", transport_);
+    playSpeed_ = tool({}, "chevron-down", putgd::strings::record::review_window::playback_speed(), putgd::strings::record::review_window::playback_speed_0_5_to(), transport_);
     playSpeed_->setObjectName("playSpeed");
     playSpeed_->setIconSize(QSize(Ui::scaled(12), Ui::scaled(12)));
     // The button always names its speed and keeps one width, wide enough for
@@ -1182,27 +1187,27 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     }
     // Opened by its own click, so the style draws no second arrow beside the glyph.
     connect(playSpeed_, &QToolButton::clicked, this, [this] { speedMenu_->popup(playSpeed_->mapToGlobal(QPoint(0, playSpeed_->height()))); });
-    previousFrame_ = tool({}, "frame-back", "Previous frame", "Previous frame (,)", transport_);
+    previousFrame_ = tool({}, "frame-back", putgd::strings::record::review_window::previous_frame(), putgd::strings::record::review_window::previous_frame_2(), transport_);
     previousFrame_->setObjectName("previousFrame");
-    nextFrame_ = tool({}, "frame-forward", "Next frame", "Next frame (.)", transport_);
+    nextFrame_ = tool({}, "frame-forward", putgd::strings::record::review_window::next_frame(), putgd::strings::record::review_window::next_frame_2(), transport_);
     nextFrame_->setObjectName("nextFrame");
     time_ = new QLabel(transport_);
     time_->setObjectName("time");
     Ui::role(time_, "secondary");
     Ui::setMono(time_, Ui::Type::technical);
-    time_->setAccessibleName("Clip time");
-    clipTime_ = new QLabel(QStringLiteral("clip time"), transport_);
+    time_->setAccessibleName(putgd::strings::record::review_window::clip_time());
+    clipTime_ = new QLabel(putgd::strings::record::review_window::clip_time_2(), transport_);
     clipTime_->setObjectName("clipTimeCaption");
     Ui::role(clipTime_, "meta");
     silent_ = nullptr;
     auto* silent = new SilentPreview(transport_);
-    skimToggle_ = tool("Skim", nullptr, "Skim", "Show the frame under the pointer as it rests on the timeline (S)", transport_);
+    skimToggle_ = tool(putgd::strings::record::review_window::skim(), nullptr, putgd::strings::record::review_window::skim(), putgd::strings::record::review_window::show_the_frame_under_the(), transport_);
     skimToggle_->setObjectName("skimToggle");
     skimToggle_->setCheckable(true);
-    snapToggle_ = tool("Snap", nullptr, "Snap", "Snap edges to the playhead, trim ends, cuts, covers and the selection (N); hold Ctrl while dragging to place freely", transport_);
+    snapToggle_ = tool(putgd::strings::record::review_window::snap(), nullptr, putgd::strings::record::review_window::snap(), putgd::strings::record::review_window::snap_edges_to_the_playhead(), transport_);
     snapToggle_->setObjectName("snapToggle");
     snapToggle_->setCheckable(true);
-    timelineZoom_ = tool("Fit", "zoom", "Zoom the timeline", "Zoom the timeline: Fit, or a closer level (= and -, Shift+Z fits)", transport_);
+    timelineZoom_ = tool(putgd::strings::record::review_window::fit(), "zoom", putgd::strings::record::review_window::zoom_the_timeline(), putgd::strings::record::review_window::zoom_the_timeline_fit_a(), transport_);
     timelineZoom_->setObjectName("timelineZoom");
     timelineZoom_->setPopupMode(QToolButton::InstantPopup);
     timelineZoomMenu_ = new QMenu(timelineZoom_);
@@ -1263,7 +1268,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     footerRow->addWidget(actions, 1, Qt::AlignVCenter);
     format_ = Ui::toolButton(QStringLiteral("MP4"), {}, "quiet", actions);
     format_->setObjectName("format");
-    format_->setAccessibleName("Output format");
+    format_->setAccessibleName(putgd::strings::record::review_window::output_format());
     format_->setPopupMode(QToolButton::InstantPopup);
     formatMenu_ = new QMenu(format_);
     formatMenu_->setObjectName("formatMenu");
@@ -1281,18 +1286,18 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
         }
     }
     formatMenu_->addSeparator();
-    includeAudio_ = formatMenu_->addAction(QStringLiteral("Include %1").arg(audioName().toLower()));
+    includeAudio_ = formatMenu_->addAction(putgd::strings::record::review_window::include_to_lower(audioName().toLower()));
     includeAudio_->setObjectName("includeAudio");
     includeAudio_->setCheckable(true);
     format_->setMenu(formatMenu_);
-    cancel_ = new QPushButton("Discard…", actions);
+    cancel_ = new QPushButton(putgd::strings::record::review_window::discard(), actions);
     cancel_->setObjectName("discard");
-    cancel_->setToolTip("Discard recording and edits");
+    cancel_->setToolTip(putgd::strings::record::review_window::discard_recording_edits());
     Ui::role(cancel_, "quiet");
-    save_ = new QPushButton("Save a copy…", actions);
+    save_ = new QPushButton(putgd::strings::record::review_window::save_a_copy(), actions);
     save_->setObjectName("saveCopy");
     save_->setIcon(Ui::icon("save"));
-    save_->setToolTip("Save edited clip to a file");
+    save_->setToolTip(putgd::strings::record::review_window::save_edited_clip_to_a());
     destinationMenu_ = new DestinationMenu(actions);
     destinationMenu_->setObjectName("uploadDestinationMenu");
     destinationMenu_->setAutoRaise(true);
@@ -1313,12 +1318,12 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     detailsAction->setDefaultWidget(destinationFull_);
     details->addAction(detailsAction);
     destinationMenu_->setMenu(details);
-    upload_ = new QPushButton("Upload", actions);
+    upload_ = new QPushButton(putgd::strings::record::review_window::upload_2(), actions);
     upload_->setObjectName("upload");
     upload_->setIcon(Ui::icon("upload"));
     upload_->setDefault(true);
     Ui::role(upload_, "primary");
-    upload_->setToolTip("Upload edited clip (Ctrl+Enter). Preview is silent, but video formats keep recorded audio.");
+    upload_->setToolTip(putgd::strings::record::review_window::upload_edited_clip_ctrl_enter());
     actionRow->addWidget(format_);
     actionRow->addStretch(1);
     actionRow->addWidget(cancel_);
@@ -1328,7 +1333,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     // saved destination would take it (or one was chosen): only those destinations are offered.
     destinationChoice_ = Ui::choiceBox(actions);
     destinationChoice_->setObjectName("uploadDestinationChoice");
-    destinationChoice_->setAccessibleName(QStringLiteral("Upload to"));
+    destinationChoice_->setAccessibleName(putgd::strings::record::review_window::upload_to());
     destinationChoice_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     destinationChoice_->hide();
     connect(destinationChoice_, qOverload<int>(&QComboBox::activated), this, [this](int index) {
@@ -1338,7 +1343,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     actionRow->addWidget(destinationChoice_);
     actionRow->addWidget(destinationMenu_);
     // #2079: Encrypt, beside Upload: this upload only, starting from the destination's Encrypted links setting.
-    encrypt_ = new QPushButton("Encrypt", actions);
+    encrypt_ = new QPushButton(putgd::strings::record::review_window::encrypt(), actions);
     encrypt_->setObjectName("reviewEncrypt");
     encrypt_->setCheckable(true);
     encrypt_->setIcon(Ui::icon("lock"));
@@ -1351,7 +1356,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
         encrypt_->setChecked(encrypt.value("on").toBool());
         // #2118: clickable even where encrypting isn't available, so a click can say why.
         encrypt_->setEnabled(true);
-        encrypt_->setToolTip(encryptAvailable_ ? QStringLiteral("Encrypt this upload. Only someone with the full link can open it") : encryptReason_);
+        encrypt_->setToolTip(encryptAvailable_ ? putgd::strings::record::review_window::encrypt_upload_only_someone_with() : encryptReason_);
         encrypt_->setAccessibleDescription(encryptAvailable_ || encryptReason_.isEmpty() ? QString() : encryptReason_);
         // #2145: none where the destination can never encrypt; its reason still answers an agent.
         encryptUnsupported_ = !encrypt.isEmpty() && !encrypt.value("shown").toBool(true);
@@ -1420,7 +1425,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
         workingBytes_ = options_.workingBytes > 0 ? options_.workingBytes : QFileInfo(options_.workingClip).size();
     }
     frame->addWidget(footer_);
-    errorDetails_ = new QPushButton("Details…", this);
+    errorDetails_ = new QPushButton(putgd::strings::record::review_window::details(), this);
     errorDetails_->setObjectName("reviewErrorDetails");
     errorDetails_->setProperty("uiDensity", "compact");
     errorDetails_->setProperty("driveAction", QJsonObject{{"action", "showAdvice"}});
@@ -1780,7 +1785,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     connect(timelineZoomMenu_, &QMenu::aboutToShow, this, [this, group = zoomGroup] {
         timelineZoomMenu_->clear();
         for (const int level : timeline_->zoomLevels()) {
-            auto* action = timelineZoomMenu_->addAction(level <= 1 ? QStringLiteral("Fit") : QStringLiteral("%1×").arg(level));
+            auto* action = timelineZoomMenu_->addAction(level <= 1 ? putgd::strings::record::review_window::fit() : QStringLiteral("%1×").arg(level));
             action->setCheckable(true);
             action->setChecked(level == timeline_->zoom());
             group->addAction(action);
@@ -1824,10 +1829,10 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     // An upload waiting for its edit's answer gives up after 2 s and says so.
     uploadWait_.setSingleShot(true);
     uploadWait_.setInterval(2000);
-    connect(&uploadWait_, &QTimer::timeout, this, [this] { cancelUpload(QStringLiteral("your last change wasn't confirmed in time")); });
+    connect(&uploadWait_, &QTimer::timeout, this, [this] { cancelUpload(putgd::strings::record::review_window::your_last_change_wasnt_confirmed()); });
     saveWait_.setSingleShot(true);
     saveWait_.setInterval(2000);
-    connect(&saveWait_, &QTimer::timeout, this, [this] { cancelSaveCopy(QStringLiteral("your last change wasn't confirmed in time")); });
+    connect(&saveWait_, &QTimer::timeout, this, [this] { cancelSaveCopy(putgd::strings::record::review_window::your_last_change_wasnt_confirmed()); });
     // Space plays and pauses from any focus but a text field or spin box (they
     // claim it in ShortcutOverride); a clicked button never takes it (E2).
     // A row or button reached with Tab (its focus ring shown) takes Space as its
@@ -2244,11 +2249,11 @@ void ReviewWindow::playAcross(const QString& id) {
 // cover's. The reason when it can't, else empty.
 QString ReviewWindow::cutEdgeToPlayhead(const QString& id, bool start) {
     const auto it = std::find_if(edit_.cuts.cbegin(), edit_.cuts.cend(), [&](const RecordingCut& c) { return c.id == id; });
-    if (it == edit_.cuts.cend()) return QStringLiteral("No cut has this ID");
+    if (it == edit_.cuts.cend()) return putgd::strings::record::review_window::no_cut_has_id();
     stopPlayback();
     if (start) { adjustCut(id, shownFrameStart(), it->end); return {}; }
     const auto end = shownFrameEnd();
-    if (!end) return QStringLiteral("The frame at the playhead isn't shown yet. Try again once it is.");
+    if (!end) return putgd::strings::record::review_window::the_frame_at_the_playhead();
     adjustCut(id, it->start, *end);
     return {};
 }
@@ -2275,8 +2280,8 @@ void ReviewWindow::seekCoverEdge(const QString& id, bool start) {
 // it never goes out without it (#1635 V3).
 QString ReviewWindow::refuseChange(const QString& message) {
     ++refusals_;
-    cancelUpload(QStringLiteral("a change wasn't applied"));
-    cancelSaveCopy(QStringLiteral("a change wasn't applied"));
+    cancelUpload(putgd::strings::record::review_window::a_change_wasnt_applied());
+    cancelSaveCopy(putgd::strings::record::review_window::a_change_wasnt_applied());
     showError(message, false);
     return message;
 }
@@ -2292,32 +2297,32 @@ QString ReviewWindow::setTrimAt(bool start) {
     const qint64 at = start ? shownFrameStart() : playhead_;
     const auto refuse = [this](const QString& message) { return refuseChange(message); };
     if (start) {
-        if (at >= edit_.exportEnd(options_.durationUs)) return refuse("Trim start must be before the trim end");
+        if (at >= edit_.exportEnd(options_.durationUs)) return refuse(putgd::strings::record::review_window::trim_start_must_be_before());
         propose(QJsonArray{QJsonObject{{"op", "setTrim"}, {"start", double(at)}, {"end", edit_.trimEnd ? QJsonValue(double(*edit_.trimEnd)) : QJsonValue(QJsonValue::Null)}}});
         return {};
     }
     // The frame shown at the playhead is the last one kept.
     const auto shown = shownFrameEnd();
-    if (!shown) return refuse("The frame at the playhead isn't shown yet. Try again once it is.");
+    if (!shown) return refuse(putgd::strings::record::review_window::the_frame_at_the_playhead());
     const qint64 end = *shown;
-    if (end <= edit_.trimStart) return refuse("Trim end must be after the trim start");
+    if (end <= edit_.trimStart) return refuse(putgd::strings::record::review_window::trim_end_must_be_after());
     propose(QJsonArray{QJsonObject{{"op", "setTrim"}, {"start", double(edit_.trimStart)}, {"end", end >= options_.durationUs ? QJsonValue(QJsonValue::Null) : QJsonValue(double(end))}}});
     return {};
 }
 QString ReviewWindow::setMaskAt(bool start, const QString& id) {
     const auto refuse = [this](const QString& message) { return refuseChange(message); };
     const auto* mask = id.isEmpty() ? selectedMask() : maskById(id);
-    if (!mask) return refuse("Select a cover to set its times");
+    if (!mask) return refuse(putgd::strings::record::review_window::select_a_cover_to_set());
     const qint64 at = start ? shownFrameStart() : playhead_;
     if (start) {
-        if (at >= mask->end) return refuse("The cover must start before it ends");
+        if (at >= mask->end) return refuse(putgd::strings::record::review_window::the_cover_must_start_before());
         updateCover(mask->id, [&](QJsonObject& m) { m["start"] = double(at); });
     } else {
         // Until the playhead: the frame shown stays covered.
         const auto shown = shownFrameEnd();
-        if (!shown) return refuse("The frame at the playhead isn't shown yet. Try again once it is.");
+        if (!shown) return refuse(putgd::strings::record::review_window::the_frame_at_the_playhead());
         const qint64 end = *shown;
-        if (end <= mask->start) return refuse("The cover must end after it starts");
+        if (end <= mask->start) return refuse(putgd::strings::record::review_window::the_cover_must_end_after());
         updateCover(mask->id, [&](QJsonObject& m) { m["end"] = double(end); });
     }
     return {};
@@ -2444,14 +2449,13 @@ void ReviewWindow::setEdit(const RecordingEdit& edit, const QJsonObject& answer)
     }
     if (!refused.isEmpty() && !exporting_) {
         // Never silent: the status says what was not applied, and a waiting upload is cancelled.
-        auto why = refused["message"].toString().trimmed();
-        while (why.endsWith('.')) why.chop(1);
-        showError(why.isEmpty() ? QStringLiteral("That change wasn't applied.") : QStringLiteral("That change wasn't applied: %1.").arg(why), false);
+        const auto why = refused["message"].toString().trimmed();
+        showError(why.isEmpty() ? putgd::strings::record::review_window::that_change_wasnt_applied() : putgd::strings::record::review_window::that_change_wasnt_applied_reason(why), false);
     }
     if (!refused.isEmpty()) {
         ++refusals_;
-        cancelUpload(QStringLiteral("a change wasn't applied"));
-        cancelSaveCopy(QStringLiteral("a change wasn't applied"));
+        cancelUpload(putgd::strings::record::review_window::a_change_wasnt_applied());
+        cancelSaveCopy(putgd::strings::record::review_window::a_change_wasnt_applied());
     }
     trySaveCopy();
     if (tryUpload()) return;
@@ -2488,7 +2492,7 @@ void ReviewWindow::setExporting(bool exporting, const QString& label) {
     for (auto* w : std::initializer_list<QWidget*>{toolRow_, transport_, timeline_, view_, panel_, upload_, save_, cancel_, format_, destinationMenu_, destinationChoice_}) w->setEnabled(!exporting);
     // Progress while it runs, then the result (a failure arrives through showError).
     message_ = label.isEmpty() ? StatusEntry{} : StatusEntry{label, exporting ? QStringLiteral("info") : QStringLiteral("success"), {}};
-    if (!exporting && !label.isEmpty()) message_.actions = {{QStringLiteral("Dismiss"), QJsonObject{{"action", "dismissStatus"}}}};
+    if (!exporting && !label.isEmpty()) message_.actions = {{putgd::strings::record::review_window::dismiss(), QJsonObject{{"action", "dismissStatus"}}}};
     refreshAll();
 }
 bool ReviewWindow::savedCurrent() const {
@@ -2504,9 +2508,16 @@ void ReviewWindow::setSavedCopy(const QString& path, quint64 revision, const Rec
     lastShowInFolder_ = {};
     refreshAll();
 }
-void ReviewWindow::showError(const QString& message, bool retryExport) {
-    message_ = message.isEmpty() ? StatusEntry{} : StatusEntry{message, QStringLiteral("error"), {{QStringLiteral("Dismiss"), QJsonObject{{"action", "dismissStatus"}}}}};
-    if (!message.isEmpty() && retryExport) message_.actions.prepend({QStringLiteral("Try again"), QJsonObject{{"action", "retryExport"}}});
+void ReviewWindow::showExportError(const QString& reason) {
+    showError(putgd::strings::record::record_session::failed_message(reason));
+    messageDetail_ = reason;
+}
+void ReviewWindow::showError(const QString& message, bool retryExport, const QString& code, bool namesStep) {
+    messageDetail_.clear();
+    messageCode_ = code;
+    messageNamesStep_ = namesStep;
+    message_ = message.isEmpty() ? StatusEntry{} : StatusEntry{message, QStringLiteral("error"), {{putgd::strings::record::review_window::dismiss(), QJsonObject{{"action", "dismissStatus"}}}}};
+    if (!message.isEmpty() && retryExport) message_.actions.prepend({putgd::strings::record::review_window::again(), QJsonObject{{"action", "retryExport"}}});
     refreshAll();
 }
 void ReviewWindow::setNotice(const QString& text) {
@@ -2514,7 +2525,7 @@ void ReviewWindow::setNotice(const QString& text) {
     noticeBand_->setVisible(!text.isEmpty());
     refreshBanners();
 }
-void ReviewWindow::reopen(const QString& error, bool retry, const QJsonObject& exported) {
+void ReviewWindow::reopen(const QString& error, bool retry, const QJsonObject& exported, const QString& code, bool namesStep) {
     closing_ = false;
     show();
     raise();
@@ -2532,13 +2543,13 @@ void ReviewWindow::reopen(const QString& error, bool retry, const QJsonObject& e
         if (encrypt_ && exported.value("encrypt").isBool() && exported.value("encrypt").toBool() != encrypt_->isChecked()) {
             exportedSize_ = {};
             refreshAll();
-            if (!error.isEmpty()) showError(error, retry);
+            if (!error.isEmpty()) showError(error, retry, code, namesStep);
             return;
         }
         refreshAll();
         if (const auto* active = activeChoice(); active && uploadProblem(*active)) { uploadWarning_->announce(); return; }
     }
-    if (!error.isEmpty()) showError(error, retry);
+    if (!error.isEmpty()) showError(error, retry, code, namesStep);
 }
 void ReviewWindow::setLimits(qint64 animationMaxUs, int animationMaxEdge) {
     animationMaxUs_ = animationMaxUs;
@@ -2571,7 +2582,7 @@ void ReviewWindow::upload(std::optional<quint64> refusalsAtPress) {
     // Where Upload goes can't take this clip (Ctrl+Enter with the button off): the warning says why.
     if (uploadBlocked()) { uploadWarning_->announce(); return; }
     if (uploadWaiting_) {
-        uploadNotice_ = {QStringLiteral("Upload already waiting for your last change to be saved."), QStringLiteral("info"), {}};
+        uploadNotice_ = {putgd::strings::record::review_window::upload_already_waiting_your_last(), QStringLiteral("info"), {}};
         refreshStatus();
         return;
     }
@@ -2579,7 +2590,7 @@ void ReviewWindow::upload(std::optional<quint64> refusalsAtPress) {
     view_->commitNudge();
     panel_->flushStrength();
     if (refusals_ != mark) {
-        uploadNotice_ = {QStringLiteral("Couldn't apply an edit, so the upload didn't start. Check your edits, then select Upload again."), QStringLiteral("warning"), {}};
+        uploadNotice_ = {putgd::strings::record::review_window::couldnt_apply_an_edit_so(), QStringLiteral("warning"), {}};
         refreshAll();
         return;
     }
@@ -2605,7 +2616,7 @@ void ReviewWindow::cancelUpload(const QString& why) {
     uploadWaiting_ = false;
     uploadWait_.stop();
     // Its own status line, kept when the awaited answer arrives.
-    uploadNotice_ = {QStringLiteral("The upload didn't start because %1. Select Upload again.").arg(why.isEmpty() ? QStringLiteral("the clip changed") : why), QStringLiteral("warning"), {}};
+    uploadNotice_ = {putgd::strings::record::review_window::upload_didnt_start_because(why.isEmpty() ? putgd::strings::record::review_window::the_clip_changed() : why), QStringLiteral("warning"), {}};
     refreshAll();
 }
 void ReviewWindow::emitConfig() {
@@ -2670,10 +2681,10 @@ void ReviewWindow::refreshTools() {
     redact_->setChecked(placing_ && placing_->kind == "solid");
     blur_->setChecked(placing_ && placing_->kind == "blur");
     cut_->setEnabled(idle && timeSelection_.has_value() && !placing_);
-    cut_->setToolTip(timeSelection_ ? QStringLiteral("Cut selected time (C)") : QStringLiteral("Select a time range on the timeline to cut (C)"));
+    cut_->setToolTip(timeSelection_ ? putgd::strings::record::review_window::cut_selected_time_c() : putgd::strings::record::review_window::select_a_time_range_on());
     undo_->setEnabled(idle && (edit_.canUndo || placing_));
     redo_->setEnabled(idle && edit_.canRedo && !placing_);
-    pictureZoom_->setText(view_->actualSize() ? QStringLiteral("100%") : QStringLiteral("Fit · %1%").arg(view_->zoomPercent()));
+    pictureZoom_->setText(view_->actualSize() ? QStringLiteral("100%") : putgd::strings::record::review_window::fit_zoom_percent(view_->zoomPercent()));
     pictureZoom_->setAccessibleDescription(pictureZoom_->text());
 }
 void ReviewWindow::refreshTransport() {
@@ -2683,15 +2694,15 @@ void ReviewWindow::refreshTransport() {
     const bool excluded = !kept_.kept(playhead_);
     // P18: with trims or cuts the recording time is shown too.
     const bool differs = edit_.trimStart > 0 || edit_.trimEnd || !edit_.cuts.isEmpty();
-    if (excluded) clipTime_->setText(QStringLiteral("rec %1 · excluded").arg(durationText(playhead_)));
-    else clipTime_->setText(differs ? QStringLiteral("clip · rec %1").arg(durationText(playhead_)) : QStringLiteral("clip time"));
-    time_->setToolTip(QStringLiteral("Edited clip time / length. Original recording: %1 of %2.").arg(durationText(playhead_), durationText(options_.durationUs)));
-    time_->setAccessibleDescription(time_->text() + (excluded ? QStringLiteral(", excluded from output") : QString()));
+    if (excluded) clipTime_->setText(putgd::strings::record::review_window::rec_playhead_excluded(durationText(playhead_)));
+    else clipTime_->setText(differs ? putgd::strings::record::review_window::clip_rec_playhead(durationText(playhead_)) : putgd::strings::record::review_window::clip_time_2());
+    time_->setToolTip(putgd::strings::record::review_window::edited_clip_time_length_original(durationText(playhead_), durationText(options_.durationUs)));
+    time_->setAccessibleDescription(time_->text() + (excluded ? putgd::strings::record::review_window::excluded_from_output() : QString()));
     play_->setIcon(Ui::icon(playing_ ? "pause" : "play"));
-    play_->setAccessibleName(playing_ ? QStringLiteral("Pause") : QStringLiteral("Play"));
-    play_->setToolTip(playing_ ? QStringLiteral("Pause preview (Space)") : QStringLiteral("Play silent preview (Space)"));
+    play_->setAccessibleName(playing_ ? putgd::strings::record::review_window::pause() : putgd::strings::record::review_window::play());
+    play_->setToolTip(playing_ ? putgd::strings::record::review_window::pause_preview_space() : putgd::strings::record::review_window::play_silent_preview_space());
     const int zoom = timeline_->zoom();
-    timelineZoom_->setText(zoom <= 1 ? QStringLiteral("Fit") : QStringLiteral("%1×").arg(zoom));
+    timelineZoom_->setText(zoom <= 1 ? putgd::strings::record::review_window::fit() : QStringLiteral("%1×").arg(zoom));
 }
 void ReviewWindow::refreshFooter() {
     if (!format_) return;
@@ -2704,7 +2715,7 @@ void ReviewWindow::refreshFooter() {
         if (value.value(0) == "gif" || value.value(0) == "webp") {
             const qint64 seconds = animationMaxUs_ > 0 ? animationMaxUs_ / secondUs : 60;
             const int edge = animationMaxEdge_ > 0 ? animationMaxEdge_ : 1280;
-            action->setText(QStringLiteral("%1 · no sound · at most %2 s, %3 px").arg(value[0] == "gif" ? QStringLiteral("Animated GIF") : QStringLiteral("Animated WebP")).arg(seconds).arg(edge));
+            action->setText(value[0] == "gif" ? putgd::strings::record::review_window::animated_gif_limits(seconds, edge) : putgd::strings::record::review_window::animated_webp_limits(seconds, edge));
         }
     }
     includeAudio_->setVisible(options_.audioRecorded && !config_.silent());
@@ -2720,8 +2731,10 @@ void ReviewWindow::refreshFooter() {
     destinationMenu_->setText(shown);
     destinationMenu_->setProperty("destinationName", destinationName.isEmpty() ? summary : destinationName);
     destinationMenu_->setProperty("sharingSuffix", destinationName.isEmpty() ? QString() : QStringLiteral(" · ") + mode);
-    const auto why = followed ? QStringLiteral("%1 doesn't accept %2, so this clip goes to %3, where it sends other uploads.\n").arg(options_.destination, formatShort(config_.format), followed->label) : QString();
-    const auto details = "Destination: " + destinationName + "\nSharing: " + mode + "\n\n" + why + summary + "\n" + formatLabel(config_.format, config_.codec) + "\n" + formatHint(config_.format, config_.codec) + "\nAudio: " + audioSummary();
+    QStringList lines{putgd::strings::record::review_window::destination_line(destinationName), putgd::strings::record::review_window::sharing_line(mode), QString()};
+    if (followed) lines << putgd::strings::record::review_window::destination_doesnt_accept_format(options_.destination, formatShort(config_.format), followed->label);
+    lines << summary << formatLabel(config_.format, config_.codec) << formatHint(config_.format, config_.codec) << putgd::strings::record::review_window::audio_line(audioSummary());
+    const auto details = lines.join(QLatin1Char('\n'));
     destinationFull_->setText(details);
     destinationMenu_->setToolTip(details);
     destinationMenu_->setAccessibleName(shown);
@@ -2732,7 +2745,7 @@ void ReviewWindow::refreshFooter() {
     // Save and Upload wait while a cover is being placed.
     upload_->setEnabled(!exporting_ && !placing_);
     save_->setEnabled(!exporting_ && !placing_);
-    upload_->setToolTip(placing_ ? QStringLiteral("Place or cancel the cover first") : QStringLiteral("Upload edited clip (Ctrl+Enter). Preview is silent, but video formats keep recorded audio."));
+    upload_->setToolTip(placing_ ? putgd::strings::record::review_window::place_cancel_the_cover_first() : putgd::strings::record::review_window::upload_edited_clip_ctrl_enter());
     refreshUploadCheck();
 }
 // ---- the destination check before Upload ----
@@ -2781,7 +2794,7 @@ Error ReviewWindow::uploadProblem(const UploadChoice& choice) const {
         if (problem && size && size->estimated) problem.details.insert("estimated", true);
         return problem;
     }
-    return destinationrules::warning(choice.rules, QStringLiteral("recording.") + config_.extension(), size ? size->bytes : 0, size && size->estimated, choice.label, QStringLiteral("This clip"));
+    return destinationrules::warning(choice.rules, QStringLiteral("recording.") + config_.extension(), size ? size->bytes : 0, size && size->estimated, choice.label, putgd::strings::record::review_window::clip());
 }
 const ReviewWindow::UploadChoice* ReviewWindow::followedChoice() const {
     if (!chosenProfile_.isEmpty() || uploadChoices_.isEmpty() || otherUploads_.isEmpty()) return nullptr;
@@ -2829,9 +2842,9 @@ void ReviewWindow::refreshUploadCheck() {
     const auto eligible = eligibleChoices();
     if (problem) {
         auto text = problem.message;
-        if (eligible.isEmpty()) text += problem.code == "destination_type_unsupported" ? QStringLiteral(" Use another format.") : QStringLiteral(" Trim it or use a smaller format.");
+        if (eligible.isEmpty()) text = problem.code == "destination_type_unsupported" ? putgd::strings::record::review_window::problem_use_another_format(text) : putgd::strings::record::review_window::problem_trim_or_smaller_format(text);
         uploadWarning_->setText(text);
-        uploadWarning_->setAction(eligible.isEmpty() ? QString() : QStringLiteral("Upload to %1 instead").arg(eligible.first()->label));
+        uploadWarning_->setAction(eligible.isEmpty() ? QString() : putgd::strings::record::review_window::upload_to_label_instead(eligible.first()->label));
     }
     uploadWarningStrip_->setVisible(bool(problem) && !exporting_);
     // The switcher: the destination Upload goes to, and the others that would take this clip.
@@ -2848,7 +2861,7 @@ void ReviewWindow::refreshUploadCheck() {
             if (&choice == active) destinationChoice_->setCurrentIndex(destinationChoice_->count() - 1);
         }
         fillingChoices_ = false;
-        destinationChoice_->setToolTip(QStringLiteral("Upload to: ") + (active->summary.isEmpty() ? active->label : active->summary));
+        destinationChoice_->setToolTip(putgd::strings::record::review_window::upload_to_summary(active->summary.isEmpty() ? active->label : active->summary));
         destinationChoice_->setAccessibleDescription(destinationChoice_->toolTip());
     }
     destinationChoice_->setVisible(offer);
@@ -2870,7 +2883,7 @@ QJsonObject ReviewWindow::uploadState() const {
         const auto refusal = uploadProblem(choice);
         QJsonObject entry{{"profileId", choice.profileId}, {"label", choice.label}, {"active", &choice == active}, {"eligible", &choice == active ? !refusal : eligible.contains(&choice)}};
         if (refusal) entry["reason"] = refusal.message;
-        else if (&choice != active && !eligible.contains(&choice)) entry["reason"] = QStringLiteral("%1 can't take encrypted uploads.").arg(choice.label);
+        else if (&choice != active && !eligible.contains(&choice)) entry["reason"] = putgd::strings::record::review_window::label_cant_take_encrypted_uploads(choice.label);
         if (const auto limit = choice.rules.maximumBytesFor(name); limit > 0) entry["maximumBytes"] = double(limit);
         choices.append(entry);
     }
@@ -2913,18 +2926,18 @@ QList<ReviewWindow::StatusEntry> ReviewWindow::statusEntries() const {
     if (!uploadNotice_.text.isEmpty()) entries.append(uploadNotice_);
     if (!message_.text.isEmpty()) entries.append(message_);
     if (!savedPath_.isEmpty() && !savedDismissed_ && !exporting_)
-        entries.append({(savedCurrent() ? QStringLiteral("Saved %1") : QStringLiteral("Earlier copy saved: %1")).arg(QFileInfo(savedPath_).fileName()),
+        entries.append({savedCurrent() ? putgd::strings::record::review_window::saved_name(QFileInfo(savedPath_).fileName()) : putgd::strings::record::review_window::earlier_copy_saved_name(QFileInfo(savedPath_).fileName()),
             savedCurrent() ? QStringLiteral("success") : QStringLiteral("info"),
-            {{QStringLiteral("Copy path"), {{"action", "copyPath"}}}, {QStringLiteral("Show in folder"), {{"action", "showInFolder"}}}, {QStringLiteral("Dismiss"), {{"action", "dismissSavedCopy"}}}}});
+            {{putgd::strings::record::review_window::copy_path(), {{"action", "copyPath"}}}, {putgd::strings::record::review_window::show_in_folder(), {{"action", "showInFolder"}}}, {putgd::strings::record::review_window::dismiss(), {{"action", "dismissSavedCopy"}}}}});
     if (exporting_) return entries;
     // A switch to a format this recording offers, when one would resolve the problem.
     const auto offerCompatibleVideo = [this]() -> std::optional<QPair<QString, QJsonObject>> {
         for (auto* action : formats_->actions())
-            if (action->data().toStringList() == QStringList{"mp4", "h264"}) return QPair<QString, QJsonObject>{QStringLiteral("Use MP4 (H.264)"), QJsonObject{{"action", "format"}, {"format", "mp4"}, {"codec", "h264"}}};
+            if (action->data().toStringList() == QStringList{"mp4", "h264"}) return QPair<QString, QJsonObject>{putgd::strings::record::review_window::use_mp4_h_264(), QJsonObject{{"action", "format"}, {"format", "mp4"}, {"codec", "h264"}}};
         return std::nullopt;
     };
     if (config_.format == "mp4" && config_.codec == "h265") {
-        StatusEntry codec{QStringLiteral("Use MP4 (H.264) for broader playback compatibility."), QStringLiteral("warning"), {}};
+        StatusEntry codec{putgd::strings::record::review_window::use_mp4_h_264_broader(), QStringLiteral("warning"), {}};
         if (const auto h264 = offerCompatibleVideo()) codec.actions.append(*h264);
         if (message_.tone != "error") entries.append(codec);
     }
@@ -2932,15 +2945,15 @@ QList<ReviewWindow::StatusEntry> ReviewWindow::statusEntries() const {
     const qint64 keptUs = kept_.outputDuration();
     if (config_.animation() && animationMaxUs_ > 0 && keptUs > animationMaxUs_) {
         const qint64 seconds = animationMaxUs_ / secondUs;
-        StatusEntry trim{QStringLiteral("%1 is limited to %2 s and the clip is %3. Trim or cut it to %2 s or less before exporting.").arg(formatShort(config_.format)).arg(seconds).arg(durationText(keptUs)), QStringLiteral("warning"), {}};
-        trim.actions.append({QStringLiteral("Keep the first %1 s").arg(seconds), QJsonObject{{"action", "trimToLimit"}}});
+        StatusEntry trim{putgd::strings::record::review_window::format_is_limited_to_seconds(formatShort(config_.format), seconds, durationText(keptUs)), QStringLiteral("warning"), {}};
+        trim.actions.append({putgd::strings::record::review_window::keep_the_first_seconds_s(seconds), QJsonObject{{"action", "trimToLimit"}}});
         if (const auto mp4 = offerCompatibleVideo()) trim.actions.append(*mp4);
         entries.append(trim);
     }
     if (config_.animation() && animationMaxEdge_ > 0 && !options_.canvas.isEmpty()) {
         const auto size = recording::outputSize(options_.canvas, config_.maxEdge);
         if (std::max(size.width(), size.height()) > animationMaxEdge_) {
-            StatusEntry edge{QStringLiteral("%1 is limited to %2 px, and this recording is %3 × %4 px. Choose a smaller size or another format before exporting.").arg(formatShort(config_.format)).arg(animationMaxEdge_).arg(size.width()).arg(size.height()), QStringLiteral("warning"), {}};
+            StatusEntry edge{putgd::strings::record::review_window::format_is_limited_to_animation(formatShort(config_.format), animationMaxEdge_, size.width(), size.height()), QStringLiteral("warning"), {}};
             if (const auto mp4 = offerCompatibleVideo()) edge.actions.append(*mp4);
             entries.append(edge);
         }
@@ -2958,14 +2971,21 @@ void ReviewWindow::refreshStatus() {
     for (auto& entry : entries) {
         if (entry.tone != "error" || entry.text != message_.text) continue;
         const QString raw = entry.text;
+        // External parser: libc's and FFmpeg's own error words (strerror ENOSPC, EACCES), not put.gd's text.
         if (raw.contains("No space left", Qt::CaseInsensitive) || (raw.contains("disk", Qt::CaseInsensitive) && (raw.contains("full", Qt::CaseInsensitive) || raw.contains("space", Qt::CaseInsensitive))))
-            entry.text = QStringLiteral("Disk is full. Free up space, then try again.");
+            entry.text = putgd::strings::record::review_window::disk_is_full_free_up();
         else if (raw.contains("Permission denied", Qt::CaseInsensitive))
-            entry.text = QStringLiteral("Couldn't save the copy because permission was denied. Choose another location, then try again.");
+            entry.text = putgd::strings::record::review_window::couldnt_save_the_copy_because();
         else {
             entry.text = raw.section('\n', 0, 0);
-            if (std::any_of(entry.actions.cbegin(), entry.actions.cend(), [](const auto& action) { return action.second["action"] == "retryExport"; }) && !entry.text.contains("save", Qt::CaseInsensitive) && !entry.text.contains("export", Qt::CaseInsensitive) && !entry.text.contains("upload", Qt::CaseInsensitive))
-                entry.text.prepend(QStringLiteral("Couldn't export the recording: "));
+            // A retryable failure of the export step itself (its code says so) gets the clause, unless its message
+            // already names the step (namesStep). Upload and save refusals, a cancelled or busy export and a clip over
+            // the size limit say what happened on their own.
+            static const QStringList exportFailures{"recording_export_failed", "recording_unsupported", "invalid_request", "local_save_failed", "file_exists",
+                "recording_io", "recording_incompatible", "recording_helper_timeout", "recording_helper_unresponsive", "recording_helper_closed",
+                "recording_helper_protocol", "recording_helper_start_failed", "recording_helper_start_timeout"};
+            if (std::any_of(entry.actions.cbegin(), entry.actions.cend(), [](const auto& action) { return action.second["action"] == "retryExport"; }) && exportFailures.contains(messageCode_) && !messageNamesStep_)
+                entry.text = putgd::strings::record::review_window::couldnt_export_the_recording(entry.text);
         }
     }
     // One line at a time, an error first; the other facts stay in inspect. A
@@ -2981,7 +3001,7 @@ void ReviewWindow::refreshStatus() {
         for (auto* button : statusRow_->findChildren<QPushButton*>("statusAction"))
             if (button->property("driveAction").toJsonObject()["action"] == "retryExport") {
                 button->setEnabled(!placing_);
-                button->setToolTip(placing_ ? QStringLiteral("Place or cancel the cover first") : QString());
+                button->setToolTip(placing_ ? putgd::strings::record::review_window::place_cancel_the_cover_first() : QString());
             }
     };
     if (entries == shownStatus_) { guardRetry(); return; }
@@ -3113,8 +3133,8 @@ void ReviewWindow::showAdvice() {
     adviceDialog_ = dialog;
     dialog->setObjectName("reviewAdvice");
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    const QString title = failed ? QStringLiteral("Export failed") : QStringLiteral("Recording error");
-    dialog->setWindowTitle(title + QStringLiteral(" — put.gd"));
+    const QString title = failed ? putgd::strings::record::review_window::failed() : putgd::strings::record::review_window::recording_error();
+    dialog->setWindowTitle(failed ? putgd::strings::core::window::title(putgd::strings::record::review_window::export_failed_topic()) : putgd::strings::core::window::title(putgd::strings::record::review_window::recording_error_topic()));
     dialog->setAccessibleName(title);
     Ui::frameDialog(dialog, Ui::DialogTone::Error);
     auto* root = new QVBoxLayout(dialog);
@@ -3138,8 +3158,7 @@ void ReviewWindow::showAdvice() {
     headingRow->addWidget(heading, 1);
     layout->addLayout(headingRow);
     // The heading already says "Export failed"; the details don't repeat it.
-    auto shown = message_.text;
-    if (shown.startsWith(title + QStringLiteral(": "))) { shown.remove(0, title.size() + 2); if (!shown.isEmpty()) shown[0] = shown[0].toUpper(); }
+    const auto shown = failed && !messageDetail_.isEmpty() ? messageDetail_ : message_.text;
     auto* text = new QLabel(shown, body);
     text->setObjectName("reviewAdviceText");
     text->setProperty("plainText", message_.text);
@@ -3157,11 +3176,11 @@ void ReviewWindow::showAdvice() {
     actions->setSpacing(reviewSpace(Ui::Space::s));
     actions->addStretch();
     // The safe choice first, the action last, as in every put.gd dialog.
-    auto* close = new QPushButton("Close", footer);
+    auto* close = new QPushButton(putgd::strings::record::review_window::close(), footer);
     connect(close, &QPushButton::clicked, this, [dialog] { dialog->close(); });
     actions->addWidget(close);
     if (failed) {
-        auto* retry = new QPushButton("Try again", footer);
+        auto* retry = new QPushButton(putgd::strings::record::review_window::again(), footer);
         Ui::role(retry, "primary");
         retry->setDefault(true);
         connect(retry, &QPushButton::clicked, this, [this, dialog] { dialog->close(); drive({{"action", "retryExport"}}); });
@@ -3296,39 +3315,39 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     if (action == "inspect") return done();
     // #2079: the Encrypt toggle beside Upload, as a click sets it.
     if (action == "encrypt") {
-        if (!params["on"].isBool()) return invalid("encrypt takes on: true or false");
+        if (!params["on"].isBool()) return invalid(putgd::strings::record::review_window::encrypt_takes_on());
         if (encrypt_ && encryptUnsupported_) return params["on"].toBool() ? DriveResult{"encrypt_unavailable", encryptReason_, {}} : done();
-        if (!encrypt_ || encrypt_->isHidden()) return invalid("This recording has no upload destination");
+        if (!encrypt_ || encrypt_->isHidden()) return invalid(putgd::strings::record::review_window::recording_has_no_upload_destination());
         // Unavailable is said first, as the editor does: a disabled toggle here may only mean that.
         if (params["on"].toBool() && !encryptAvailable_) { showEncryptReason(); return DriveResult{"encrypt_unavailable", encryptReason_, {}}; }
-        if (!encrypt_->isEnabled() && params["on"].toBool() != encrypt_->isChecked()) return DriveResult{"recording_state", "Encrypt can't change while an export runs", {}};
+        if (!encrypt_->isEnabled() && params["on"].toBool() != encrypt_->isChecked()) return DriveResult{"recording_state", putgd::strings::record::review_window::encrypt_cant_change_an_runs(), {}};
         encrypt_->setChecked(params["on"].toBool());
         return done();
     }
     // The discard confirmation, as the Discard… button, the close button and its two answers.
     if (action == "keepReviewing" || action == "confirmDiscard") {
-        if (!discard_) return {"recording_state", "No discard confirmation is open", {}};
+        if (!discard_) return {"recording_state", putgd::strings::record::review_window::no_discard_confirmation_is_open(), {}};
         answerDiscard(action == "confirmDiscard");
         return done();
     }
-    if (discard_) return {"recording_state", "The discard confirmation is open; answer it first (keepReviewing or confirmDiscard)", {}};
+    if (discard_) return {"recording_state", putgd::strings::record::review_window::the_discard_confirmation_is_open(), {}};
     // #259: the Save a copy… chooser, as the button opens it; the copy is saved
     // when someone picks a file in it (recording.saveCopy saves to a path).
     if (action == "closeFileDialog") { chooser_->cancel(); return done(); }
-    if (exporting_) return {"recording_state", "The review controls are disabled while an export runs", {}};
-    if (!isVisible()) return {"recording_state", "The review window is closed", {}};
-    if (chooser_->isOpen()) return {"recording_state", "The Save copy dialog is open; close it first (closeFileDialog)", {}};
+    if (exporting_) return {"recording_state", putgd::strings::record::review_window::the_review_controls_are_disabled(), {}};
+    if (!isVisible()) return {"recording_state", putgd::strings::record::review_window::the_review_window_is_closed(), {}};
+    if (chooser_->isOpen()) return {"recording_state", putgd::strings::record::review_window::the_save_copy_dialog_is(), {}};
     // The destination switcher beside Upload: a saved destination that would take this clip, or "" for the recording's own.
     if (action == "destination") {
-        if (!params["profileId"].isString()) return invalid("destination takes profileId: a saved destination's ID, or \"\" for the recording's own");
-        if (uploadChoices_.isEmpty()) return {"destination_unavailable", "This recording has no other destination to choose", {}};
+        if (!params["profileId"].isString()) return invalid(putgd::strings::record::review_window::destination_takes_profileid_a_saved());
+        if (uploadChoices_.isEmpty()) return {"destination_unavailable", putgd::strings::record::review_window::recording_has_no_other_destination(), {}};
         const auto id = params["profileId"].toString();
         const bool own = id.isEmpty() || id == uploadChoices_.first().profileId;
         if (!own) {
             const auto found = std::find_if(uploadChoices_.cbegin(), uploadChoices_.cend(), [&](const UploadChoice& choice) { return choice.profileId == id; });
-            if (found == uploadChoices_.cend()) return {"profile_not_found", "No saved destination with this ID can take this recording", {{"profileId", id}}};
-            if (encrypt_ && encrypt_->isChecked() && !found->encrypt) return {"destination_unavailable", QStringLiteral("%1 can't take encrypted uploads. Turn off Encrypt or choose another destination.").arg(found->label), {{"profileId", id}}};
-            if (splitRefused(*found)) return {"encrypt_split_unavailable", QStringLiteral("Encrypted, this recording uploads as a page with a data file beside it, which %1's links can't serve. Turn off Encrypt or choose another destination.").arg(found->label), {{"profileId", id}}};
+            if (found == uploadChoices_.cend()) return {"profile_not_found", putgd::strings::record::review_window::no_saved_destination_with_id(), {{"profileId", id}}};
+            if (encrypt_ && encrypt_->isChecked() && !found->encrypt) return {"destination_unavailable", putgd::strings::record::review_window::label_cant_take_encrypted_uploads_2(found->label), {{"profileId", id}}};
+            if (splitRefused(*found)) return {"encrypt_split_unavailable", putgd::strings::record::review_window::encrypted_recording_uploads_as_a(found->label), {{"profileId", id}}};
             if (auto problem = uploadProblem(*found)) return {problem.code, problem.message, problem.details};
         }
         chosenProfile_ = own ? QString() : id;
@@ -3336,17 +3355,17 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
         return done();
     }
     if (action == "saveCopyDialog") {
-        if (placing_) return {"recording_state", "Place or cancel the cover first", {}};
-        if (!saveWaitingPath_.isEmpty()) return {"recording_state", "A chosen copy is waiting for your last change to be saved", {}};
-        if (!chooseCopy() && !chooser_->isOpen()) return {"recording_state", "Couldn't apply an edit, so no copy was saved. Check your edits, then select Save a copy… again.", {}};
+        if (placing_) return {"recording_state", putgd::strings::record::review_window::place_cancel_the_cover_first(), {}};
+        if (!saveWaitingPath_.isEmpty()) return {"recording_state", putgd::strings::record::review_window::a_chosen_copy_is_waiting(), {}};
+        if (!chooseCopy() && !chooser_->isOpen()) return {"recording_state", putgd::strings::record::review_window::couldnt_apply_an_edit_so_2(), {}};
         return done();
     }
     if (action == "discard") { askDiscard(); return done(); }
     if (action == "retryExport") {
-        if (std::none_of(message_.actions.cbegin(), message_.actions.cend(), [](const auto& action) { return action.second["action"] == "retryExport"; })) return invalid("There is no failed export to retry");
+        if (std::none_of(message_.actions.cbegin(), message_.actions.cend(), [](const auto& action) { return action.second["action"] == "retryExport"; })) return invalid(putgd::strings::record::review_window::there_is_no_failed_to());
         // As Save and Upload: never while a cover is being placed or a change is unanswered.
-        if (placing_) return {"recording_state", "Place or cancel the cover first", {}};
-        if (proposalPending() || view_->nudging() || view_->dragging() || timeline_->dragging()) return {"recording_state", "Wait until your last change is saved, then try again", {}};
+        if (placing_) return {"recording_state", putgd::strings::record::review_window::place_cancel_the_cover_first(), {}};
+        if (proposalPending() || view_->nudging() || view_->dragging() || timeline_->dragging()) return {"recording_state", putgd::strings::record::review_window::wait_until_your_last_change(), {}};
         stopPlayback();
         // residentRetries: the resident asked for the check and retries itself (recording.review).
         if (!params["residentRetries"].toBool()) emit retryExportRequested();
@@ -3361,20 +3380,20 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
         return done();
     }
     if (action == "showAdvice") {
-        if (message_.tone != "error") return invalid("There is no error to explain");
+        if (message_.tone != "error") return invalid(putgd::strings::record::review_window::there_is_no_error_to());
         showAdvice();
         return done();
     }
     if (action == "dismissSavedCopy") { savedDismissed_ = true; refreshAll(); return done(); }
     if (action == "copyPath" || action == "showInFolder") {
-        if (savedPath_.isEmpty()) return invalid("Save a copy first");
+        if (savedPath_.isEmpty()) return invalid(putgd::strings::record::review_window::save_a_copy_first());
         if (action == "copyPath") QGuiApplication::clipboard()->setText(savedPath_);
         else {
             QPointer<ReviewWindow> guard(this);
             host::showInFolder(savedPath_, [guard](const QJsonObject& result) {
                 if (!guard) return;
                 guard->lastShowInFolder_ = result;
-                if (!result["opened"].toBool()) guard->showError(QStringLiteral("Couldn't open the folder. Copy the path and open it in your file manager."), false);
+                if (!result["opened"].toBool()) guard->showError(putgd::strings::record::review_window::couldnt_open_the_folder_copy(), false);
             });
         }
         return done();
@@ -3387,7 +3406,7 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     }
     if (action == "seek") {
         const auto time = params["time"].toDouble(-1);
-        if (!params["time"].isDouble() || time < 0 || time >= double(options_.durationUs) || time != std::floor(time)) return invalid("seek takes a clip time in microseconds within the recording");
+        if (!params["time"].isDouble() || time < 0 || time >= double(options_.durationUs) || time != std::floor(time)) return invalid(putgd::strings::record::review_window::seek_takes_a_clip_time());
         seek(qint64(time));
         return done();
     }
@@ -3396,7 +3415,7 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     if (action == "speed") {
         QAction* chosen = nullptr;
         for (auto* entry : speeds_->actions()) if (params["speed"].isDouble() && entry->data().toDouble() == params["speed"].toDouble()) chosen = entry;
-        if (!chosen) return invalid("speed is 0.5, 1, 2 or 4");
+        if (!chosen) return invalid(putgd::strings::record::review_window::speed_is_0_5_1());
         chosen->trigger();
         return done();
     }
@@ -3410,16 +3429,16 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
         // (whole frames) or the whole recording. Without a rect, the centred box Enter places.
         const auto kind = params["kind"].toString();
         const auto r = params["rect"].toArray();
-        if ((kind != "blur" && kind != "solid") || (params.contains("rect") && r.size() != 4)) return invalid("addMask takes kind blur|solid and an optional rect [x, y, width, height] in canvas pixels");
+        if ((kind != "blur" && kind != "solid") || (params.contains("rect") && r.size() != 4)) return invalid(putgd::strings::record::review_window::addmask_takes_kind_blur_solid());
         const QRect rect = params.contains("rect") ? QRect(r[0].toInt(-1), r[1].toInt(-1), r[2].toInt(-1), r[3].toInt(-1)) : view_->defaultMaskRect();
-        if (rect.x() < 0 || rect.y() < 0 || rect.width() < 2 || rect.height() < 2 || (!options_.canvas.isEmpty() && !QRect(QPoint(), options_.canvas).contains(rect))) return invalid("The cover rect must lie inside the canvas");
+        if (rect.x() < 0 || rect.y() < 0 || rect.width() < 2 || rect.height() < 2 || (!options_.canvas.isEmpty() && !QRect(QPoint(), options_.canvas).contains(rect))) return invalid(putgd::strings::record::review_window::the_cover_rect_must_lie());
         if (!placing_ || placing_->kind != kind) arm(kind);
         placeCover(kind, rect);
         return done();
     }
     if (action == "selectMask") {
         const auto id = params["maskId"].isNull() || params["maskId"].isUndefined() ? QString() : params["maskId"].toString();
-        if (!id.isEmpty() && !maskById(id)) return invalid("No mask has this ID");
+        if (!id.isEmpty() && !maskById(id)) return invalid(putgd::strings::record::review_window::no_mask_has_id());
         if (id.isEmpty()) clearSelection(); else selectCover(id);
         return done();
     }
@@ -3427,20 +3446,20 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
         // While a cover is armed: the box a pointer drag draws (one addMask). Otherwise
         // the selected cover's box, as a pointer drag or the frame's arrow keys set it.
         const auto r = params["rect"].toArray();
-        if (params.contains("rect") == params.contains("at")) return invalid("placeMask takes exactly one of rect [x, y, width, height] or, while placing, at [x, y]");
-        if (!placing_ && !selectedMask()) return invalid("Arm Redact or Blur to draw a box, or select a mask first");
+        if (params.contains("rect") == params.contains("at")) return invalid(putgd::strings::record::review_window::placemask_takes_exactly_one_of());
+        if (!placing_ && !selectedMask()) return invalid(putgd::strings::record::review_window::arm_redact_blur_to_draw());
         // A click while placing (W6): the default box centred at a canvas point.
         if (placing_ && params.contains("at")) {
             const auto at = params["at"].toArray();
             const QPointF point(at[0].toInt(-1), at[1].toInt(-1));  // whole canvas pixels, as rect
-            if (at.size() != 2 || point.x() < 0 || point.y() < 0 || (!options_.canvas.isEmpty() && (point.x() >= options_.canvas.width() || point.y() >= options_.canvas.height()))) return invalid("placeMask at takes [x, y] in canvas pixels inside the canvas");
+            if (at.size() != 2 || point.x() < 0 || point.y() < 0 || (!options_.canvas.isEmpty() && (point.x() >= options_.canvas.width() || point.y() >= options_.canvas.height()))) return invalid(putgd::strings::record::review_window::placemask_at_takes_x_y());
             stopPlayback();
             emit view_->maskCreated(placing_->kind, view_->defaultMaskRectAt(point));
             return done();
         }
-        if (r.size() != 4) return invalid("placeMask takes rect [x, y, width, height] in canvas pixels, or while placing at [x, y]");
+        if (r.size() != 4) return invalid(putgd::strings::record::review_window::placemask_takes_rect_x_y());
         const QRect rect(r[0].toInt(-1), r[1].toInt(-1), r[2].toInt(-1), r[3].toInt(-1));
-        if (rect.x() < 0 || rect.y() < 0 || rect.width() < 2 || rect.height() < 2 || (!options_.canvas.isEmpty() && !QRect(QPoint(), options_.canvas).contains(rect))) return invalid("The mask rect must lie inside the canvas");
+        if (rect.x() < 0 || rect.y() < 0 || rect.width() < 2 || rect.height() < 2 || (!options_.canvas.isEmpty() && !QRect(QPoint(), options_.canvas).contains(rect))) return invalid(putgd::strings::record::review_window::the_mask_rect_must_lie());
         stopPlayback();
         view_->commitNudge();
         if (placing_) emit view_->maskCreated(placing_->kind, rect);
@@ -3449,13 +3468,13 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     }
     if (action == "useSolidCover") {
         const auto* mask = selectedMask();
-        if (!(placing_ && placing_->kind == "blur") && (!mask || mask->kind != "blur")) return invalid("Select a blur (or arm Blur) first");
+        if (!(placing_ && placing_->kind == "blur") && (!mask || mask->kind != "blur")) return invalid(putgd::strings::record::review_window::select_a_blur_arm_blur());
         stopPlayback();
         useSolidCover();
         return done();
     }
     if (action == "trimToLimit") {
-        if (!config_.animation() || animationMaxUs_ <= 0 || kept_.outputDuration() <= animationMaxUs_) return invalid("The clip is within the format's length limit");
+        if (!config_.animation() || animationMaxUs_ <= 0 || kept_.outputDuration() <= animationMaxUs_) return invalid(putgd::strings::record::review_window::the_clip_is_within_the());
         stopPlayback();
         // Trim the end so the kept output (after cuts) fits the limit.
         const qint64 end = kept_.toSource(animationMaxUs_);
@@ -3469,13 +3488,13 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     if (action == "strength") {
         const auto* mask = selectedMask();
         const auto value = params["strength"].toDouble(-1);
-        if (!mask || mask->kind != "blur") return invalid("Select a blur mask first");
-        if (value < 2 || value > 64 || value != std::floor(value)) return invalid("strength is 2 to 64");
+        if (!mask || mask->kind != "blur") return invalid(putgd::strings::record::review_window::select_a_blur_mask_first());
+        if (value < 2 || value > 64 || value != std::floor(value)) return invalid(putgd::strings::record::review_window::strength_is_2_to_64());
         if (mask->strength != int(value)) updateCover(mask->id, [&](QJsonObject& m) { m["strength"] = int(value); });
         return done();
     }
     if (action == "removeMask") {
-        if (!selectedMask()) return invalid("Select a mask first");
+        if (!selectedMask()) return invalid(putgd::strings::record::review_window::select_a_mask_first());
         stopPlayback();
         removeSelectedCover();
         return done();
@@ -3493,43 +3512,43 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     const auto withinRecording = [this](const std::optional<qint64>& start, const std::optional<qint64>& end) { return start && end && *start >= 0 && *end > *start && *end <= options_.durationUs; };
     if (action == "selectRange") {
         const auto start = whole("start"), end = whole("end");
-        if (!withinRecording(start, end)) return invalid("selectRange takes start < end, in microseconds within the recording");
-        if (placing_) return state("Place or cancel the cover first");
+        if (!withinRecording(start, end)) return invalid(putgd::strings::record::review_window::selectrange_takes_start_end_in());
+        if (placing_) return state(putgd::strings::record::review_window::place_cancel_the_cover_first());
         selectTime(*start, *end);
         return done();
     }
     if (action == "clearSelection") { if (timeSelection_ || !selectedKind_.isEmpty()) clearSelection(); return done(); }
     if (action == "cut") {
-        if (placing_) return state("Place or cancel the cover first");
-        if (!timeSelection_) return state("Select time on the filmstrip to cut it");
+        if (placing_) return state(putgd::strings::record::review_window::place_cancel_the_cover_first());
+        if (!timeSelection_) return state(putgd::strings::record::review_window::select_time_on_the_filmstrip());
         cutSelection();
         return done();
     }
     if (action == "selectCut" || action == "restoreCut" || action == "playAcross" || action == "adjustCut") {
         const auto id = idParam("cutId");
-        if (id.isEmpty() || !cutById(id)) return invalid("No cut has this ID");
+        if (id.isEmpty() || !cutById(id)) return invalid(putgd::strings::record::review_window::no_cut_has_id());
         if (action == "adjustCut") {
             const auto start = whole("start"), end = whole("end");
-            if (!withinRecording(start, end)) return invalid("adjustCut takes start < end, in microseconds within the recording");
+            if (!withinRecording(start, end)) return invalid(putgd::strings::record::review_window::adjustcut_takes_start_end_in());
             adjustCut(id, *start, *end);
         } else if (action == "selectCut") selectCut(id, false);
         else if (action == "restoreCut") restoreCut(id);
         else {
-            if (kept_.empty()) return state("Nothing is kept to play");
+            if (kept_.empty()) return state(putgd::strings::record::review_window::nothing_is_kept_to_play());
             playAcross(id);
         }
         return done();
     }
     if (action == "undo" || action == "redo") {
         const bool undo = action == "undo";
-        if (placing_ && !undo) return state("Place or cancel the cover first");
-        if (!placing_ && !(undo ? edit_.canUndo : edit_.canRedo)) return state(undo ? "There is nothing to undo" : "There is nothing to redo");
+        if (placing_ && !undo) return state(putgd::strings::record::review_window::place_cancel_the_cover_first());
+        if (!placing_ && !(undo ? edit_.canUndo : edit_.canRedo)) return state(undo ? putgd::strings::record::review_window::there_is_nothing_to_undo() : putgd::strings::record::review_window::there_is_nothing_to_redo());
         undoRedo(undo);
         return done();
     }
     if (action == "armRedact" || action == "armBlur") { arm(action == "armRedact" ? QStringLiteral("solid") : QStringLiteral("blur")); return done(); }
     if (action == "cancelPlacement") {
-        if (!placing_) return state("No cover is being placed");
+        if (!placing_) return state(putgd::strings::record::review_window::no_cover_is_being_placed());
         cancelPlacement();
         refreshTools();
         return done();
@@ -3537,46 +3556,46 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     if (action == "selectEdit") {
         const auto kind = params["kind"].toString(), id = idParam("editId");
         const bool known = (kind == "cut" && cutById(id)) || (kind == "cover" && maskById(id)) || (kind == "trim" && editsInOrder().contains({QStringLiteral("trim"), QString()}));
-        if (!known) return invalid("selectEdit takes kind cut|cover|trim and the editId of an edit in the Edits list (a trim has none)");
+        if (!known) return invalid(putgd::strings::record::review_window::selectedit_takes_kind_cut_cover());
         selectEdit(kind, id);
         return done();
     }
     if (action == "nextEdit" || action == "previousEdit") {
-        if (editsInOrder().isEmpty()) return state("There are no edits to step through");
+        if (editsInOrder().isEmpty()) return state(putgd::strings::record::review_window::there_are_no_edits_to());
         stepEdit(action == "nextEdit" ? 1 : -1);
         return done();
     }
     if (action == "setCoverEdge") {
         // The Shows from / Until fields: their commit, with the same frame snapping.
-        if (!selectedMask()) return state("Select a cover first");
-        if (params["edge"] != "start" && params["edge"] != "end") return invalid("edge is start or end");
+        if (!selectedMask()) return state(putgd::strings::record::review_window::select_a_cover_first());
+        if (params["edge"] != "start" && params["edge"] != "end") return invalid(putgd::strings::record::review_window::edge_is_start_end());
         const auto time = whole("time");
-        if (!time || *time < 0 || *time > options_.durationUs) return invalid("setCoverEdge takes edge start|end and a recording time in microseconds");
+        if (!time || *time < 0 || *time > options_.durationUs) return invalid(putgd::strings::record::review_window::setcoveredge_takes_edge_start_end());
         stopPlayback();
-        if (!panel_->commitCoverEdge(params["edge"] == "start", *time)) return state("The cover's time fields are not shown");
+        if (!panel_->commitCoverEdge(params["edge"] == "start", *time)) return state(putgd::strings::record::review_window::the_covers_time_fields_are());
         return done();
     }
     if (action == "seekCoverStart" || action == "seekCoverEnd" || action == "setCoverEdgeToPlayhead" || action == "coverKind") {
         const auto* mask = selectedMask();
-        if (!mask) return state("Select a cover first");
+        if (!mask) return state(putgd::strings::record::review_window::select_a_cover_first());
         const bool start = action == "seekCoverStart" || (action == "setCoverEdgeToPlayhead" && params["edge"] == "start");
         if (action == "seekCoverStart" || action == "seekCoverEnd") {
-            if (!(start ? firstKeptFrame(mask->start, mask->end) : lastKeptFrame(mask->start, mask->end))) return state("The cover is excluded from the output");
+            if (!(start ? firstKeptFrame(mask->start, mask->end) : lastKeptFrame(mask->start, mask->end))) return state(putgd::strings::record::review_window::the_cover_is_excluded_from());
             seekCoverEdge(mask->id, start);
         } else if (action == "setCoverEdgeToPlayhead") {
-            if (params["edge"] != "start" && params["edge"] != "end") return invalid("edge is start or end");
+            if (params["edge"] != "start" && params["edge"] != "end") return invalid(putgd::strings::record::review_window::edge_is_start_end());
             stopPlayback();
             return done(setMaskAt(start, mask->id));
         } else {
             const auto kind = params["kind"].toString();
-            if (kind != "solid" && kind != "blur") return invalid("coverKind takes kind solid|blur");
+            if (kind != "solid" && kind != "blur") return invalid(putgd::strings::record::review_window::coverkind_takes_kind_solid_blur());
             if (mask->kind != kind) setCoverKind(mask->id, kind);
         }
         return done();
     }
     // T8: the timeline ignores zoom during a drag; say so rather than claim it.
     if ((action == "timelineZoom" || action == "timelineFit" || action == "zoomIn" || action == "zoomOut") && timeline_->dragging())
-        return state("The timeline is being dragged; zoom is ignored until the drag ends");
+        return state(putgd::strings::record::review_window::the_timeline_is_being_dragged());
     if (action == "timelineZoom") {
         // A level of the zoom button's menu: inspect's timeline.zoomLevels.
         const auto levels = timeline_->zoomLevels();
@@ -3584,7 +3603,7 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
         if (!level || !levels.contains(int(*level))) {
             QStringList named;
             for (const int l : levels) named.append(QString::number(l));
-            return invalid(QStringLiteral("timelineZoom takes a level of timeline.zoomLevels: %1 (1 is Fit)").arg(named.join(QStringLiteral(", "))));
+            return invalid(putgd::strings::record::review_window::timelinezoom_takes_a_level(putgd::strings::list(named, putgd::strings::Conjunction::None)));
         }
         timeline_->setZoom(int(*level));
         return done();
@@ -3596,15 +3615,15 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     if (action == "zoomOut") { timeline_->zoomOut(); return done(); }
     // S and the transport's Skim toggle; N.
     if (action == "setSkimming" || action == "setSnapping") {
-        if (!params["on"].isBool()) return invalid(action + QStringLiteral(" takes on true|false"));
+        if (!params["on"].isBool()) return invalid(action == "setSkimming" ? putgd::strings::record::review_window::setskimming_takes_on() : putgd::strings::record::review_window::setsnapping_takes_on());
         if (action == "setSkimming") timeline_->setSkimming(params["on"].toBool());
         else timeline_->setSnapping(params["on"].toBool());
         return done();
     }
     // [ and ]: the time selection's start or end at the playhead.
     if (action == "markSelection") {
-        if (params["edge"] != "start" && params["edge"] != "end") return invalid("markSelection takes edge start|end");
-        if (placing_) return state("Place or cancel the cover first");
+        if (params["edge"] != "start" && params["edge"] != "end") return invalid(putgd::strings::record::review_window::markselection_takes_edge_start_end());
+        if (placing_) return state(putgd::strings::record::review_window::place_cancel_the_cover_first());
         takeSkimForKey();
         timeline_->markSelectionEdge(params["edge"] == "start");
         return done();
@@ -3612,7 +3631,7 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     // Up / Down: the previous or next edit point.
     if (action == "editPoint") {
         const auto delta = whole("delta");
-        if (!delta || (*delta != 1 && *delta != -1)) return invalid("editPoint takes delta 1 or -1");
+        if (!delta || (*delta != 1 && *delta != -1)) return invalid(putgd::strings::record::review_window::editpoint_takes_delta_1_1());
         takeSkimForKey();
         stepEditPoint(int(*delta));
         return done();
@@ -3620,79 +3639,79 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     // A cover bar's body slid, or both its ends at once: one updateMask, as the drag's release.
     if (action == "retimeCover") {
         const auto* mask = selectedMask();
-        if (!mask) return state("Select a cover first");
+        if (!mask) return state(putgd::strings::record::review_window::select_a_cover_first());
         const auto start = whole("start"), end = whole("end");
-        if (!withinRecording(start, end)) return invalid("retimeCover takes start < end, in microseconds within the recording");
+        if (!withinRecording(start, end)) return invalid(putgd::strings::record::review_window::retimecover_takes_start_end_in());
         stopPlayback();
         retimeCover(mask->id, *start, *end);
         return done();
     }
     // The "+n" chip: the Edits list at the covers the lanes hide.
     if (action == "moreCovers") {
-        if (timeline_->inspect()["hiddenCovers"].toInt() <= 0) return state("Every cover is shown in the lanes");
+        if (timeline_->inspect()["hiddenCovers"].toInt() <= 0) return state(putgd::strings::record::review_window::every_cover_is_shown_in());
         revealHiddenCovers();
         return done();
     }
     if (action == "viewerZoom") {
         const auto mode = params["mode"].toString();
-        if (mode != "fit" && mode != "actual") return invalid("viewerZoom takes mode fit|actual");
+        if (mode != "fit" && mode != "actual") return invalid(putgd::strings::record::review_window::viewerzoom_takes_mode_fit_actual());
         view_->setActualSize(mode == "actual");
         return done();
     }
     // A selected cut's Set to playhead (Starts or Ends).
     if (action == "setCutEdge") {
         const auto id = idParam("cutId");
-        if (id.isEmpty() || !cutById(id)) return invalid("No cut has this ID");
-        if (params["edge"] != "start" && params["edge"] != "end") return invalid("setCutEdge takes edge start|end");
-        if (placing_) return state("Place or cancel the cover first");
+        if (id.isEmpty() || !cutById(id)) return invalid(putgd::strings::record::review_window::no_cut_has_id());
+        if (params["edge"] != "start" && params["edge"] != "end") return invalid(putgd::strings::record::review_window::setcutedge_takes_edge_start_end());
+        if (placing_) return state(putgd::strings::record::review_window::place_cancel_the_cover_first());
         if (const auto why = cutEdgeToPlayhead(id, params["edge"] == "start"); !why.isEmpty()) return state(why);
         return done();
     }
     // The overview track: the zoomed timeline's view from a source time.
     if (action == "scrollTimeline") {
         const auto start = whole("start");
-        if (!start || *start < 0 || *start > options_.durationUs) return invalid("scrollTimeline takes start in microseconds within the recording");
-        if (timeline_->zoom() <= 1) return state("The timeline is at Fit: the whole recording is in view");
+        if (!start || *start < 0 || *start > options_.durationUs) return invalid(putgd::strings::record::review_window::scrolltimeline_takes_start_in_microseconds());
+        if (timeline_->zoom() <= 1) return state(putgd::strings::record::review_window::the_timeline_is_at_fit());
         timeline_->scrollTo(*start);
         return done();
     }
     if (action == "viewerPan") {
-        if (!params["dx"].isDouble() || !params["dy"].isDouble() || !std::isfinite(params["dx"].toDouble()) || !std::isfinite(params["dy"].toDouble())) return invalid("viewerPan takes dx and dy in source pixels");
-        if (!view_->actualSize()) return state("The picture is at Fit; set viewerZoom actual before panning");
+        if (!params["dx"].isDouble() || !params["dy"].isDouble() || !std::isfinite(params["dx"].toDouble()) || !std::isfinite(params["dy"].toDouble())) return invalid(putgd::strings::record::review_window::viewerpan_takes_dx_dy_in());
+        if (!view_->actualSize()) return state(putgd::strings::record::review_window::the_picture_is_at_fit());
         view_->panBy({params["dx"].toDouble(), params["dy"].toDouble()});
         return done();
     }
     if (action == "frameStep") {
         const auto delta = whole("delta");
-        if (!delta || (*delta != 1 && *delta != -1)) return invalid("frameStep takes delta 1 or -1");
+        if (!delta || (*delta != 1 && *delta != -1)) return invalid(putgd::strings::record::review_window::framestep_takes_delta_1_1());
         stepFrames(int(*delta));
         return done();
     }
     if (action == "skim") {
         const auto time = whole("time");
-        if (!time || *time < 0 || *time >= options_.durationUs) return invalid("skim takes a recording time in microseconds");
-        if (playing_) return state("The timeline skims only while paused");
-        if (!timeline_->skimming()) return state("Skimming is off (S); turn it on with setSkimming first");
+        if (!time || *time < 0 || *time >= options_.durationUs) return invalid(putgd::strings::record::review_window::skim_takes_a_recording_time());
+        if (playing_) return state(putgd::strings::record::review_window::the_timeline_skims_only_paused());
+        if (!timeline_->skimming()) return state(putgd::strings::record::review_window::skimming_is_off_s_turn());
         timeline_->skimAt(*time);
         return done();
     }
     if (action == "skimEnd") { timeline_->skimAt(std::nullopt); return done(); }
     if (action == "panel") {
-        if (!params["open"].isBool()) return invalid("panel takes open true|false");
-        if (!folded_) return state("The Edits panel is shown beside the viewer at this window size; make the window smaller to fold it");
+        if (!params["open"].isBool()) return invalid(putgd::strings::record::review_window::panel_takes_open());
+        if (!folded_) return state(putgd::strings::record::review_window::the_edits_panel_is_shown());
         setPanelOpen(params["open"].toBool());
         return done();
     }
     if (action == "resize") {
         const auto width = whole("width"), height = whole("height");
-        if (!width || !height || *width < 200 || *height < 200 || *width > 16000 || *height > 16000) return invalid("resize takes width and height in pixels, 200 to 16000");
+        if (!width || !height || *width < 200 || *height < 200 || *width > 16000 || *height > 16000) return invalid(putgd::strings::record::review_window::resize_takes_width_height_in());
         resize(int(*width), int(*height));
         return done();
     }
     if (action == "setTrim") {
         const auto start = whole("start");
         const auto end = params["end"].isNull() || params["end"].isUndefined() ? std::optional<qint64>(options_.durationUs) : whole("end");
-        if (!withinRecording(start, end)) return invalid("setTrim takes start < end (end null: the recording's end), in microseconds within the recording");
+        if (!withinRecording(start, end)) return invalid(putgd::strings::record::review_window::settrim_takes_start_end_end());
         stopPlayback();
         proposeTrim(*start, *end);
         return done();
@@ -3700,9 +3719,9 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     if (action == "format") {
         const QStringList wanted{params["format"].toString(), params["codec"].toString()};
         for (auto* entry : formats_->actions()) if (entry->data().toStringList() == wanted) { entry->trigger(); return done(); }
-        return invalid("This output format is not offered");
+        return invalid(putgd::strings::record::review_window::output_format_is_offered());
     }
-    return invalid("Unknown review action");
+    return invalid(putgd::strings::record::review_window::unknown_review_action());
 }
 
 // ---- frames and playback ----
@@ -3796,15 +3815,15 @@ void ReviewWindow::showNote(const QString& text, int ms) {
 void ReviewWindow::refreshNote() {
     if (!toolNote_) return;
     QString note = transientNote_;
-    if (note.isEmpty() && view_->arrowsClaimed() && view_->hasFocus() && selectedMask()) note = QStringLiteral("Arrows move the box · Esc for frames");
+    if (note.isEmpty() && view_->arrowsClaimed() && view_->hasFocus() && selectedMask()) note = putgd::strings::record::review_window::arrows_move_the_box_esc();
     const bool waiting = placing_ && view_->placeWaiting();
     if (placing_) {
         const auto& span = placing_->span;
         // A blur's prompt carries its warning (Q13).
-        const auto what = placing_->kind == "solid" ? QStringLiteral("Draw the redaction") : QStringLiteral("Draw the blur (text can be recovered)");
-        auto text = placing_->whole ? what + QStringLiteral(" · whole recording") : QStringLiteral("%1 · %2 – %3").arg(what, durationText(span.start), durationText(span.end));
+        const auto what = placing_->kind == "solid" ? putgd::strings::record::review_window::draw_the_redaction() : putgd::strings::record::review_window::draw_the_blur_text_can();
+        auto text = placing_->whole ? putgd::strings::record::review_window::place_whole_recording(what) : putgd::strings::record::review_window::place_span(what, durationText(span.start), durationText(span.end));
         if (!placeHint_.isEmpty()) text = placeHint_;
-        placeBanner_->setText(waiting && loadingFrame_ ? QStringLiteral("Loading the frame to draw on…") : text);
+        placeBanner_->setText(waiting && loadingFrame_ ? putgd::strings::record::review_window::loading_the_frame_to_draw() : text);
         placeBanner_->setGlyph(placing_->kind == "solid" ? QStringLiteral("redact") : QStringLiteral("blur"));
     }
     const bool error = !frameError_->text().isEmpty();
@@ -3827,24 +3846,24 @@ bool ReviewWindow::blurApplies() const {
 }
 // What an undo or redo changed, from the edit before it to the answer.
 void ReviewWindow::noteUndo() {
-    const auto span = [](qint64 a, qint64 b) { return QStringLiteral("%1–%2").arg(durationText(a), durationText(b)); };
+    const auto span = [](qint64 a, qint64 b) { return putgd::strings::record::review_window::time_span(durationText(a), durationText(b)); };
     QString what, kind, id;
     recording::Span item;  // the span the step changed, scrolled into view
     for (const auto& cut : std::as_const(edit_.cuts)) {
         const auto old = std::find_if(undoBefore_.cuts.cbegin(), undoBefore_.cuts.cend(), [&](const RecordingCut& c) { return c.id == cut.id; });
-        if (old == undoBefore_.cuts.cend() || old->start != cut.start || old->end != cut.end) { what = QStringLiteral("Cut ") + span(cut.start, cut.end); kind = QStringLiteral("cut"); id = cut.id; item = {cut.start, cut.end}; break; }
+        if (old == undoBefore_.cuts.cend() || old->start != cut.start || old->end != cut.end) { what = putgd::strings::record::review_window::undo_cut(span(cut.start, cut.end)); kind = QStringLiteral("cut"); id = cut.id; item = {cut.start, cut.end}; break; }
     }
     if (what.isEmpty()) for (const auto& mask : std::as_const(edit_.masks)) {
         const auto old = std::find_if(undoBefore_.masks.cbegin(), undoBefore_.masks.cend(), [&](const RecordingMask& m) { return m.id == mask.id; });
-        if (old == undoBefore_.masks.cend() || old->toJson() != mask.toJson()) { what = maskNames_->name(mask) + QLatin1Char(' ') + span(mask.start, mask.end); kind = QStringLiteral("cover"); id = mask.id; item = {mask.start, mask.end}; break; }
+        if (old == undoBefore_.masks.cend() || old->toJson() != mask.toJson()) { what = putgd::strings::record::review_window::undo_cover(maskNames_->name(mask), span(mask.start, mask.end)); kind = QStringLiteral("cover"); id = mask.id; item = {mask.start, mask.end}; break; }
     }
     if (what.isEmpty()) for (const auto& cut : std::as_const(undoBefore_.cuts))
-        if (std::none_of(edit_.cuts.cbegin(), edit_.cuts.cend(), [&](const RecordingCut& c) { return c.id == cut.id; })) { what = QStringLiteral("Cut ") + span(cut.start, cut.end); break; }
+        if (std::none_of(edit_.cuts.cbegin(), edit_.cuts.cend(), [&](const RecordingCut& c) { return c.id == cut.id; })) { what = putgd::strings::record::review_window::undo_cut(span(cut.start, cut.end)); break; }
     if (what.isEmpty()) for (const auto& mask : std::as_const(undoBefore_.masks))
-        if (std::none_of(edit_.masks.cbegin(), edit_.masks.cend(), [&](const RecordingMask& m) { return m.id == mask.id; })) { what = maskNames_->name(mask) + QLatin1Char(' ') + span(mask.start, mask.end); break; }
-    if (what.isEmpty() && (edit_.trimStart != undoBefore_.trimStart || edit_.trimEnd != undoBefore_.trimEnd)) what = QStringLiteral("Trim ") + span(edit_.trimStart, edit_.exportEnd(options_.durationUs));
+        if (std::none_of(edit_.masks.cbegin(), edit_.masks.cend(), [&](const RecordingMask& m) { return m.id == mask.id; })) { what = putgd::strings::record::review_window::undo_cover(maskNames_->name(mask), span(mask.start, mask.end)); break; }
+    if (what.isEmpty() && (edit_.trimStart != undoBefore_.trimStart || edit_.trimEnd != undoBefore_.trimEnd)) what = putgd::strings::record::review_window::undo_trim(span(edit_.trimStart, edit_.exportEnd(options_.durationUs)));
     if (what.isEmpty()) return;
-    showNote((undoWasUndo_ ? QStringLiteral("Undid: ") : QStringLiteral("Redid: ")) + what, 1500);
+    showNote(undoWasUndo_ ? putgd::strings::record::review_window::undid(what) : putgd::strings::record::review_window::redid(what), 1500);
     // An item the step brought back (or changed) is selected; the playhead stays.
     if (kind == "cut") selectCut(id, false);
     else if (kind == "cover") selectCover(id, false);
@@ -3856,15 +3875,16 @@ void ReviewWindow::showFrameError(qint64 at, const QString& message, const QStri
     debugLog("review: preview failed " + message);
     QString shown;
     const QFileInfo clip(options_.workingClip);
-    if (!clip.exists()) shown = QStringLiteral("Couldn't show the frame at %1. The recording file is missing.");
-    else if (!clip.isReadable()) shown = QStringLiteral("Couldn't read the recording at %1. Check file permissions.");
-    else if (reason == QLatin1String("unreadable")) shown = QStringLiteral("Couldn't read the recording at %1. The file may be damaged.");
-    else if (reason == QLatin1String("no_video")) shown = QStringLiteral("Couldn't show the frame at %1. The recording has no readable video track.");
-    else if (reason == QLatin1String("no_frame")) shown = QStringLiteral("No frame at %1. Try a nearby frame.");
-    else shown = QStringLiteral("Couldn't decode the frame at %1. Select Retry preview.");
+    const QString when = durationText(at);
+    if (!clip.exists()) shown = putgd::strings::record::review_window::frame_error_file_missing(when);
+    else if (!clip.isReadable()) shown = putgd::strings::record::review_window::frame_error_permissions(when);
+    else if (reason == QLatin1String("unreadable")) shown = putgd::strings::record::review_window::frame_error_damaged(when);
+    else if (reason == QLatin1String("no_video")) shown = putgd::strings::record::review_window::frame_error_no_video(when);
+    else if (reason == QLatin1String("no_frame")) shown = putgd::strings::record::review_window::frame_error_no_frame(when);
+    else shown = putgd::strings::record::review_window::frame_error_decode(when);
     // A retry asks again even for the same time.
     frameAsked_.reset();
-    view_->setPreviewError(shown.arg(durationText(at)));
+    view_->setPreviewError(shown);
 }
 void ReviewWindow::decodeFrameNow() {
     QImage image;
@@ -3991,15 +4011,15 @@ bool ReviewWindow::chooseCopy(std::optional<quint64> refusalsAtPress) {
     if (exporting_ || placing_ || chooser_->isOpen() || !saveWaitingPath_.isEmpty()) return false;
     view_->commitNudge();
     panel_->flushStrength();
-    if (refusals_ != mark) { showError(QStringLiteral("Couldn't apply an edit, so no copy was saved. Check your edits, then select Save a copy… again."), false); return false; }
+    if (refusals_ != mark) { showError(putgd::strings::record::review_window::couldnt_apply_an_edit_so_2(), false); return false; }
     saveAwaits_ = proposalSeq_;
     saveRefusalMark_ = mark;
     const auto extension = config_.extension();
-    FileDialog::Options options{FileDialog::Mode::Save, "Save a copy — put.gd", QDir::homePath(), "recording." + extension, {{config_.format.toUpper(), {"*." + extension}}}};
+    FileDialog::Options options{FileDialog::Mode::Save, putgd::strings::core::window::title(putgd::strings::record::review_window::save_a_copy_topic()), QDir::homePath(), "recording." + extension, {{config_.format.toUpper(), {"*." + extension}}}};
     return chooser_->open(options, [this, extension](const FileDialog::Result& result) {
-        if (result.failed()) { showError("Couldn't save a copy there: " + result.error, false); return; }
+        if (result.failed()) { showError(putgd::strings::record::review_window::couldnt_save_a_copy_there(result.error), false); return; }
         if (!result.chosen() || exporting_) return;
-        if (refusals_ != saveRefusalMark_) { showError(QStringLiteral("Couldn't apply an edit, so no copy was saved. Check your edits, then select Save a copy… again."), false); return; }
+        if (refusals_ != saveRefusalMark_) { showError(putgd::strings::record::review_window::couldnt_apply_an_edit_so_2(), false); return; }
         const auto& path = result.path;
         saveWaitingPath_ = path.endsWith("." + extension, Qt::CaseInsensitive) ? path : path + "." + extension;
         saveWait_.start();
@@ -4016,7 +4036,7 @@ void ReviewWindow::cancelSaveCopy(const QString& why) {
     if (saveWaitingPath_.isEmpty()) return;
     saveWaitingPath_.clear();
     saveWait_.stop();
-    showError(QStringLiteral("No copy was saved because %1. Check your edits, then select Save a copy… again.").arg(why), false);
+    showError(putgd::strings::record::review_window::no_copy_was_saved_because(why), false);
 }
 void ReviewWindow::hideEvent(QHideEvent* e) {
     // Upload, cancel and a stop elsewhere hide the review: its chooser goes too
@@ -4079,7 +4099,7 @@ bool ReviewWindow::eventFilter(QObject* watched, QEvent* event) {
             if (timeSelection_ && !placing_) { cutSelection(); return true; }
             if (selectedMask() && !placing_) { stopPlayback(); removeSelectedCover(); return true; }
             // Delete never restores a cut, and says so (W10).
-            if (selectedKind_ == "cut") showNote(QStringLiteral("Delete doesn't restore a cut — use Restore or Ctrl+Z"), 2000);
+            if (selectedKind_ == "cut") showNote(putgd::strings::record::review_window::doesnt_restore_a_cut_use(), 2000);
             return true;
         }
     }
@@ -4112,7 +4132,7 @@ void ReviewWindow::keyPressEvent(QKeyEvent* e) {
         if (plain && !placing_) {
             if (timeSelection_) { cutSelection(); return; }
             if (selectedMask()) { stopPlayback(); removeSelectedCover(); return; }
-            if (selectedKind_ == "cut") showNote(QStringLiteral("Delete doesn't restore a cut — use Restore or Ctrl+Z"), 2000);
+            if (selectedKind_ == "cut") showNote(putgd::strings::record::review_window::doesnt_restore_a_cut_use(), 2000);
             return;
         }
         break;
@@ -4148,10 +4168,10 @@ void ReviewWindow::keyPressEvent(QKeyEvent* e) {
             if (speed_ > 1.0) {
                 const auto speeds = speeds_->actions();
                 for (auto it = speeds.crbegin(); it != speeds.crend(); ++it) if ((*it)->data().toDouble() < speed_ && (*it)->data().toDouble() >= 1.0) { (*it)->trigger(); break; }
-                showNote(QStringLiteral("Speed %1").arg(speeds_->checkedAction() ? speeds_->checkedAction()->text() : QStringLiteral("1×")), 1000);
+                showNote(putgd::strings::record::review_window::speed(speeds_->checkedAction() ? speeds_->checkedAction()->text() : QStringLiteral("1×")), 1000);
             } else {
                 stopPlayback();
-                showNote(QStringLiteral("Paused"), 1000);
+                showNote(putgd::strings::record::review_window::paused(), 1000);
             }
             return;
         }
@@ -4169,7 +4189,7 @@ void ReviewWindow::keyPressEvent(QKeyEvent* e) {
             if (!playing_) { startPlayback(); return; }
             const auto speeds = speeds_->actions();
             for (auto* action : speeds) if (action->data().toDouble() > speed_) { action->trigger(); break; }
-            showNote(QStringLiteral("Speed %1").arg(speeds_->checkedAction() ? speeds_->checkedAction()->text() : QStringLiteral("1×")), 1000);
+            showNote(putgd::strings::record::review_window::speed(speeds_->checkedAction() ? speeds_->checkedAction()->text() : QStringLiteral("1×")), 1000);
             return;
         }
         break;
@@ -4259,9 +4279,9 @@ void ReviewWindow::askDiscard() {
     if (discard_) { discard_->raise(); discard_->activateWindow(); return; }
     stopPlayback();
     view_->commitNudge();
-    auto* box = Ui::confirm(this, QStringLiteral("Discard recording — put.gd"),
-        QStringLiteral("Discard this recording and its edits?\nDeletes the recording along with its trim, cuts, and covers. Copies you saved stay."),
-        QStringLiteral("Discard recording"), QStringLiteral("Keep reviewing"), true);
+    auto* box = Ui::confirm(this, putgd::strings::record::review_window::discard_recording_topic(),
+        putgd::strings::record::review_window::discard_recording_its_edits_deletes(),
+        putgd::strings::record::review_window::discard_recording(), putgd::strings::record::review_window::keep_reviewing(), true);
     auto* keep = box->button(QMessageBox::Cancel);
     keep->setObjectName("keepReviewing");
     box->setWindowModality(Qt::WindowModal);

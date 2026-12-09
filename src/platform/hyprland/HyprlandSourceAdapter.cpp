@@ -9,9 +9,10 @@
 #include <QRegularExpression>
 #include <algorithm>
 #include <memory>
+#include "putgd/strings/platform.h"
 namespace putgd {
 namespace {
-const QString focusMessage="Focus another app's window and capture again.";
+const QString focusMessage=putgd::strings::platform::hyprland_source_adapter::focus_another_apps_window_capture();
 // The parent of a process, from /proc/<pid>/stat (the field after the command's closing parenthesis).
 qint64 parentOf(qint64 pid){return parentProcess(pid);}
 }
@@ -85,12 +86,12 @@ QString HyprlandSourceAdapter::permissionRule(const QString& executable,const QS
 }
 Error HyprlandSourceAdapter::permissionError(){
  const auto rule=permissionRule(QCoreApplication::applicationFilePath());
- return {"capture_permission","Hyprland denied screen capture to put.gd. Allow it in your Hyprland configuration: "+rule,{{"rule",rule},{"setting","ecosystem:enforce_permissions"}}};
+ return {"capture_permission",putgd::strings::platform::hyprland_source_adapter::capture_denied(rule),{{"rule",rule},{"setting","ecosystem:enforce_permissions"}}};
 }
 void HyprlandSourceAdapter::freezeActiveWindow(std::function<void(QJsonObject,Error)> reply){
  QPointer<HyprlandSourceAdapter> guard(this);
  ipc_.json("j/activewindow",[guard,reply=std::move(reply)](QJsonDocument document,Error error){
-  if(!guard){reply({},{"cancelled","Window capture cancelled.",{}});return;}
+  if(!guard){reply({},{"cancelled",putgd::strings::platform::hyprland_source_adapter::window_capture_cancelled(),{}});return;}
   if(error){reply({},error);return;}
   const auto window=document.object();
   const auto identity=window["stableId"].toString();
@@ -101,10 +102,10 @@ void HyprlandSourceAdapter::freezeActiveWindow(std::function<void(QJsonObject,Er
    {"at",window["at"]},{"size",window["size"]},{"workspace",window["workspace"].toObject()["name"]},{"xwayland",window["xwayland"]}};
   // The protocol, not the IPC, must say that this identifier is that window.
   guard->mapping_.addressFor(identity,[guard,frozen,reply](QString address,Error error){
-   if(!guard){reply({},{"cancelled","Window capture cancelled.",{}});return;}
+   if(!guard){reply({},{"cancelled",putgd::strings::platform::hyprland_source_adapter::window_capture_cancelled(),{}});return;}
    if(error){reply({},error);return;}
    if(!ToplevelMapping::sameAddress(address,frozen["address"].toString())){
-    reply({},{"capture_target","The active window changed while it was being confirmed",{{"identity",frozen["identity"]},{"ipcAddress",frozen["address"]},{"protocolAddress",address}}});return;
+    reply({},{"capture_target",putgd::strings::platform::hyprland_source_adapter::the_active_window_changed_it(),{{"identity",frozen["identity"]},{"ipcAddress",frozen["address"]},{"protocolAddress",address}}});return;
    }
    reply(frozen,{});
   });
@@ -113,11 +114,11 @@ void HyprlandSourceAdapter::freezeActiveWindow(std::function<void(QJsonObject,Er
 void HyprlandSourceAdapter::listWindows(RecordingWindows::Reply reply){
  QPointer<HyprlandSourceAdapter> guard(this);
  ipc_.json("j/activewindow",[guard,reply=std::move(reply)](QJsonDocument active,Error error)mutable{
-  if(!guard){reply({"cancelled","Desktop adapter closed",{}},{});return;}
+  if(!guard){reply({"cancelled",putgd::strings::platform::hyprland_source_adapter::desktop_adapter_closed(),{}},{});return;}
   if(error){reply(error,{});return;}
   const auto activeId=active.object()["stableId"].toString();
   guard->ipc_.json("j/clients",[guard,activeId,reply=std::move(reply)](QJsonDocument clients,Error error){
-   if(!guard){reply({"cancelled","Desktop adapter closed",{}},{});return;}
+   if(!guard){reply({"cancelled",putgd::strings::platform::hyprland_source_adapter::desktop_adapter_closed(),{}},{});return;}
    if(error){reply(error,{});return;}
    QJsonArray out;bool activeExcluded=false;
    for(const auto& value:clients.array()){
@@ -142,7 +143,7 @@ QJsonObject HyprlandSourceAdapter::capabilities()const{
  if(!windowsReady){window["error"]=windowReason;window["code"]="window_unavailable";}
  if(!outputs["available"].toBool()){const auto error=outputs["error"];for(auto* status:{&region,&desktop}){(*status)["available"]=false;(*status)["error"]=error;}}
 #if !defined(PUTGD_HAVE_LAYER_SHELL) || QT_VERSION < QT_VERSION_CHECK(6,5,0)
- region["available"]=false;region["error"]="This build has no region selector (requires LayerShellQt and Qt 6.5 or later).";
+ region["available"]=false;region["error"]=putgd::strings::platform::hyprland_source_adapter::build_has_no_region_selector();
 #endif
  if(region_.cleanupRequired()){for(auto* status:{&region,&window,&desktop}){(*status)["available"]=false;(*status)["error"]=cleanupMessage();(*status)["code"]="capture_cleanup_pending";}}
  const QJsonObject helper=region_.diagnostics();
@@ -164,7 +165,7 @@ void HyprlandSourceAdapter::captureActiveWindow(const ResourceLimits& limits,qui
  freezeActiveWindow([guard,complete,limits,generation](QJsonObject target,Error error){
   if(error){complete({},std::move(error));return;}
   // Cancelled while the window was being mapped: start no capture.
-  if(!guard||guard->generation_!=generation){complete({},{"cancelled","Window capture cancelled.",{}});return;}
+  if(!guard||guard->generation_!=generation){complete({},{"cancelled",putgd::strings::platform::hyprland_source_adapter::window_capture_cancelled(),{}});return;}
   guard->capture_.captureToplevel(target["identity"].toString(),limits,[complete](QImage image,Error error){
    if(!error&&refusedFrame(image)){complete({},permissionError());return;}
    complete(std::move(image),std::move(error));
@@ -174,9 +175,9 @@ void HyprlandSourceAdapter::captureActiveWindow(const ResourceLimits& limits,qui
 void HyprlandSourceAdapter::probePointer(const QList<CaptureFrame>& frozen,std::function<void(QRectF,Error)> reply){
  ipc_.json("j/cursorpos",[frozen,reply=std::move(reply)](QJsonDocument document,Error error){
   const auto position=document.object();
-  if(error||!position["x"].isDouble()||!position["y"].isDouble())reply({},{"capture_target","Hyprland did not report the pointer position",{{"reason",error.message}}});
+  if(error||!position["x"].isDouble()||!position["y"].isDouble())reply({},{"capture_target",putgd::strings::platform::hyprland_source_adapter::hyprland_did_report_the_pointer(),{{"reason",error.message}}});
   else if(const auto* frame=outputAt(frozen,QPointF(position["x"].toDouble(),position["y"].toDouble())))reply(frame->logicalRect,{});
-  else reply({},{"capture_target","The pointer is not over a monitor",{}});
+  else reply({},{"capture_target",putgd::strings::platform::hyprland_source_adapter::the_pointer_is_over_a(),{}});
  });
 }
 void HyprlandSourceAdapter::sessionLocked(std::function<void(bool)> reply){

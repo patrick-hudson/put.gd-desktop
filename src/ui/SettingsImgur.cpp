@@ -17,6 +17,7 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QRadioButton>
+#include "putgd/strings/settings.h"
 
 namespace putgd {
 namespace {
@@ -109,9 +110,9 @@ bool SettingsWindow::imgurSetupFinished(const QJsonObject& job, const QJsonObjec
     // An answer for the account or browser the form no longer has says nothing about the one it has.
     const bool shown = onScreen && currentTest;
     if (onScreen && !currentTest) {
-        setupFeedback(kind == QLatin1String("connectAccount") ? QStringLiteral("The account or browser changed while you were signing in. Select Sign in again.")
-                    : kind == QLatin1String("signOut") ? QStringLiteral("Signed out of the browser profile for the earlier account or browser settings.")
-                    : QStringLiteral("The account or browser changed during the check. Select Check browser again."));
+        setupFeedback(kind == QLatin1String("connectAccount") ? putgd::strings::settings::settings_imgur::the_account_browser_changed_you()
+                    : kind == QLatin1String("signOut") ? putgd::strings::settings::settings_imgur::out_of_the_browser_profile()
+                    : putgd::strings::settings::settings_imgur::the_account_browser_changed_during());
         return true;
     }
     const auto signedIn = [&](bool yes) { if (shown) imgurPanel_->setSignIn(yes ? ImgurPanel::SignIn::SignedIn : ImgurPanel::SignIn::SignedOut); };
@@ -125,12 +126,11 @@ bool SettingsWindow::imgurSetupFinished(const QJsonObject& job, const QJsonObjec
             return true;
         }
         // Which browser and why, then what the page showed.
-        QString text = ImgurPanel::browserChoiceText(result) + QStringLiteral(" ");
-        if (result["checkAsked"].toBool()) text += QStringLiteral("Imgur's upload page opened, and Imgur is asking to check that a person is uploading. Your next upload opens a window for it");
-        else if (!result["pageReady"].toBool()) text += QStringLiteral("The browser started, but Imgur's upload page didn't get ready");
-        else text += QStringLiteral("Imgur's upload page opened");
-        if (!result["checkAsked"].toBool() && result["pageReady"].toBool() && result.contains("signedIn")) text += result["signedIn"].toBool() ? QStringLiteral(", signed in") : QStringLiteral(", not signed in");
-        text += QStringLiteral(". Nothing was uploaded.");
+        QString text = ImgurPanel::browserChoiceText(result) + QLatin1Char(' ');
+        if (result["checkAsked"].toBool()) text += putgd::strings::settings::settings_imgur::check_asked();
+        else if (!result["pageReady"].toBool()) text += putgd::strings::settings::settings_imgur::page_not_ready();
+        else if (!result.contains("signedIn")) text += putgd::strings::settings::settings_imgur::page_opened();
+        else text += result["signedIn"].toBool() ? putgd::strings::settings::settings_imgur::page_opened_signed_in() : putgd::strings::settings::settings_imgur::page_opened_signed_out();
         const bool usable = result["pageReady"].toBool() || result["checkAsked"].toBool();
         if (shown) imgurPanel_->setCheckResult(text, !usable);
         setupFeedback(text, usable);
@@ -142,15 +142,15 @@ bool SettingsWindow::imgurSetupFinished(const QJsonObject& job, const QJsonObjec
             return true;
         }
         signedIn(result["signedIn"].toBool());
-        if (result["signedIn"].toBool()) setupFeedback(QStringLiteral("Signed in to Imgur."), true);
-        else setupFeedback(QStringLiteral("The browser window closed before you signed in. Select Sign in to try again."));
+        if (result["signedIn"].toBool()) setupFeedback(putgd::strings::settings::settings_imgur::in_to_imgur(), true);
+        else setupFeedback(putgd::strings::settings::settings_imgur::the_browser_window_closed_before());
         return true;
     }
     if (kind == QLatin1String("signOut")) {
         if (error) { status(error); return true; }
         signedIn(false);
-        setupFeedback(result["profileRemoved"].toBool() ? QStringLiteral("Signed out. put.gd deleted this destination's browser profile.")
-                                                         : QStringLiteral("Signed out. There was no browser profile to delete."), true);
+        setupFeedback(result["profileRemoved"].toBool() ? putgd::strings::settings::settings_imgur::out_put_gd_deleted_destinations()
+                                                         : putgd::strings::settings::settings_imgur::out_there_was_no_browser(), true);
         return true;
     }
     return false;
@@ -164,31 +164,31 @@ void SettingsWindow::imgurCommand(const QJsonObject& params, std::function<void(
     const auto action = params["action"].toString();
     const auto shown = [this](QWidget* widget) { return widget && widget->isVisibleTo(destinationPage_); };
     const auto usable = [&shown](QWidget* widget) { return shown(widget) && widget->isEnabled(); };
-    const Error unavailable{"control_unavailable", "That control isn't shown or can't be used for this destination right now.", {}};
-    if (!destinationPage_ || !destinationPage_->isVisible()) { reply({"ui_view_closed", "Open Destinations before driving it.", {}}, {}); return; }
+    const Error unavailable{"control_unavailable", putgd::strings::settings::settings_imgur::that_control_isnt_shown_cant(), {}};
+    if (!destinationPage_ || !destinationPage_->isVisible()) { reply({"ui_view_closed", putgd::strings::settings::settings_imgur::open_destinations_before_driving_it(), {}}, {}); return; }
     if (QApplication::activeModalWidget()) { reply(unavailable, {}); return; }
     if (action == QLatin1String("add")) {
         if (!usable(addDestination_)) { reply(unavailable, {}); return; }
         const auto count = profile_->count();
         addS3Profile(QStringLiteral("Imgur"), params["label"].toString(), QStringLiteral("imgur"));
-        if (profile_->count() == count) { reply({"profile_limit", "The destination could not be added.", {}}, {}); return; }
+        if (profile_->count() == count) { reply({"profile_limit", putgd::strings::settings::settings_imgur::the_destination_could_be_added(), {}}, {}); return; }
         queueEdit(profileLabel_);
     } else {
         const auto requested = params["profileId"].toString();
         if (!requested.isEmpty() && requested != profileId_->text()) {
             const int index = profile_->findData(requested);
-            if (index < 0) { reply({"profile_not_found", "No destination has this ID.", {}}, {}); return; }
+            if (index < 0) { reply({"profile_not_found", putgd::strings::settings::settings_imgur::no_destination_has_id(), {}}, {}); return; }
             if (!usable(destinationList_)) { reply(unavailable, {}); return; }
             profile_->setCurrentIndex(index);
         }
     }
     const bool links = action == QLatin1String("setOtherUploads") || action == QLatin1String("addOtherUploads");
     if (profileIndex_ < 0 || (!links && !ImgurPanel::handles(providerType_->currentData().toString()))) {
-        reply({"imgur_not_selected", "Select an Imgur destination in Destinations first, or name it with profileId.", {}}, {});
+        reply({"imgur_not_selected", putgd::strings::settings::settings_imgur::select_an_imgur_destination_in(), {}}, {});
         return;
     }
     if (links && !shown(otherUploads_)) {
-        reply({"other_uploads_unavailable", "This destination takes every type of file, so it has no Other uploads go to.", {}}, {});
+        reply({"other_uploads_unavailable", putgd::strings::settings::settings_imgur::destination_takes_every_type_of(), {}}, {});
         return;
     }
     if (action == QLatin1String("set")) {
@@ -212,13 +212,13 @@ void SettingsWindow::imgurCommand(const QJsonObject& params, std::function<void(
             edit->setText(value);
             emit edit->editingFinished();
         } else {
-            reply({"invalid_request", "Imgur sets account, browser or browserPath.", {}}, {});
+            reply({"invalid_request", putgd::strings::settings::settings_imgur::imgur_sets_account_browser_browserpath(), {}}, {});
             return;
         }
     } else if (action == QLatin1String("setOtherUploads")) {
         auto* box = findControl<QComboBox*>("otherUploads");
         const int index = box ? box->findData(params["otherUploads"].toString()) : -1;
-        if (index < 0) { reply({"invalid_request", "otherUploads names a destination this one can send other uploads to, or is empty for Don\'t upload.", {}}, {}); return; }
+        if (index < 0) { reply({"invalid_request", putgd::strings::settings::settings_imgur::otheruploads_names_a_destination_one(), {}}, {}); return; }
         if (!usable(box)) { reply(unavailable, {}); return; }
         box->setCurrentIndex(index);
         emit box->activated(index);
@@ -228,11 +228,11 @@ void SettingsWindow::imgurCommand(const QJsonObject& params, std::function<void(
         const auto type = params["provider"].toString();
         QString name;
         for (const auto& known : destinationTypes()) if (known.id == type) name = known.defaultName;
-        if (name.isEmpty() || type == QLatin1String("imgur")) { reply({"invalid_request", "provider is a destination type that takes every type of file.", {}}, {}); return; }
+        if (name.isEmpty() || type == QLatin1String("imgur")) { reply({"invalid_request", putgd::strings::settings::settings_imgur::provider_is_a_destination_type(), {}}, {}); return; }
         const auto host = profileId_->text();
         const auto count = profile_->count();
         addS3Profile(name, params["label"].toString(), type);
-        if (profile_->count() == count) { reply({"profile_limit", "The destination could not be added.", {}}, {}); return; }
+        if (profile_->count() == count) { reply({"profile_limit", putgd::strings::settings::settings_imgur::the_destination_could_be_added(), {}}, {}); return; }
         linkHost_ = host;
         linkNew_ = profileId_->text();
         queueEdit(profileLabel_);
@@ -248,7 +248,7 @@ void SettingsWindow::imgurCommand(const QJsonObject& params, std::function<void(
         if (!usable(button)) { reply(unavailable, {}); return; }
         button->click();
     } else if (action != QLatin1String("inspect") && action != QLatin1String("add")) {
-        reply({"invalid_request", "Unknown action.", {}}, {});
+        reply({"invalid_request", putgd::strings::settings::settings_imgur::unknown_action(), {}}, {});
         return;
     }
     QJsonObject state = ImgurPanel::handles(providerType_->currentData().toString()) ? imgurPanel_->state() : QJsonObject{{"provider", providerType_->currentData().toString()}};

@@ -1,6 +1,7 @@
 #pragma once
 #include "core/StorageProvider.h"
 #include "secrets/CredentialStore.h"
+#include "putgd/strings/storage.h"
 namespace putgd {
 // Private same-build module ABI; no AWS types or host symbol exports.
 using CredentialLookup = std::function<std::optional<Credentials>(const QString&, const QJsonObject&)>;
@@ -13,7 +14,7 @@ public:
     virtual void keepWorker(bool) {}
     virtual void checkName(const Destination&, const QString&, std::function<void(NameCheck)>, std::shared_ptr<std::atomic_bool> cancellation = {}) = 0;
     virtual void upload(const UploadRequest&, std::function<void(UploadResult)>) = 0;
-    virtual void refreshLink(const StorageReceipt& value, std::function<void(StatResult)> reply) {reply({"unknown",value,{"unsupported","Link refresh unavailable",{}}});}
+    virtual void refreshLink(const StorageReceipt& value, std::function<void(StatResult)> reply) {reply({"unknown",value,{"unsupported",putgd::strings::storage::s3_driver::link_refresh_unavailable(),{}}});}
     // Copy Link's renewal; the process driver kills its helper on `kill` (#1602).
     virtual void refreshLinkForCopy(const StorageReceipt& value, std::shared_ptr<std::atomic_bool>, std::function<void(StatResult)> reply) { refreshLink(value, std::move(reply)); }
     virtual void stat(const StorageReceipt&, std::function<void(StatResult)>) = 0;

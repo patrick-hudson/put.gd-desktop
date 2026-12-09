@@ -1,0 +1,1185 @@
+{
+ "version": 2,
+ "entries": [
+  {
+   "id": "record.clip_exporter.input_eof",
+   "file": "src/record/ClipExporter.cpp",
+   "line": 797,
+   "text": "input EOF",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "input EOF",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a debug-log reason (ClipExporter's finish label); log text stays literal"
+  },
+  {
+   "id": "record.clip_exporter.last_span",
+   "file": "src/record/ClipExporter.cpp",
+   "line": 818,
+   "text": "last span",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "last span",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a debug-log reason (ClipExporter's finish label); log text stays literal"
+  },
+  {
+   "id": "record.clip_exporter.input_done",
+   "file": "src/record/ClipExporter.cpp",
+   "line": 850,
+   "text": "input done",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "input done",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a debug-log reason (ClipExporter's finish label); log text stays literal"
+  },
+  {
+   "id": "record.debug_log.crash_signal_d",
+   "file": "src/record/DebugLog.cpp",
+   "line": 31,
+   "text": "crash: signal %d\n",
+   "occurrence": 1,
+   "category": "user",
+   "english": "crash: signal %d\n",
+   "params": [],
+   "flags": [],
+   "refuse": "identity: crash line written to the debug log only; log text stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.encoder_check.rate_control_cqp_init_qp",
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 25,
+   "text": " rate-control=cqp init-qp=24",
+   "occurrence": 1,
+   "category": "user",
+   "english": " rate-control=cqp init-qp=24",
+   "params": [],
+   "flags": [],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.encoder_check.videotestsrc_num_buffers_2_video",
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 26,
+   "text": "videotestsrc num-buffers=2 ! video/x-raw,format=%1,width=%2,height=%3,framerate=30/1 ! %4%5 ! h264parse ! fakesink",
+   "occurrence": 1,
+   "category": "user",
+   "english": "videotestsrc num-buffers=2 ! video/x-raw,format=%{format},width=%{test_width},height=%{test_height},framerate=30/1 ! %{encoder}%{options} ! h264parse ! fakesink",
+   "params": [
+    {
+     "name": "format",
+     "type": "string",
+     "expr": "format",
+     "qt": "%1"
+    },
+    {
+     "name": "test_width",
+     "type": "string",
+     "expr": "testWidth",
+     "qt": "%2"
+    },
+    {
+     "name": "test_height",
+     "type": "string",
+     "expr": "testHeight",
+     "qt": "%3"
+    },
+    {
+     "name": "encoder",
+     "type": "string",
+     "expr": "encoder",
+     "qt": "%4"
+    },
+    {
+     "name": "options",
+     "type": "string",
+     "expr": "options",
+     "qt": "%5"
+    }
+   ],
+   "flags": [],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.filmstrip_timeline.redaction_blur_0123456789",
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 111,
+   "text": "Redaction Blur 0123456789",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "Redaction Blur 0123456789",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.frame_tap.llu_llu",
+   "file": "src/record/FrameTap.cpp",
+   "line": 36,
+   "text": "%llu %llu",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "%llu %llu",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.frame_tap.queue_name_cq_leaky_downstream",
+   "file": "src/record/FrameTap.cpp",
+   "line": 49,
+   "text": " ! queue name=cq leaky=downstream max-size-buffers=2 max-size-bytes=0 max-size-time=0",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! queue name=cq leaky=downstream max-size-buffers=2 max-size-bytes=0 max-size-time=0",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.frame_tap.videoconvert_video_x_raw_format",
+   "file": "src/record/FrameTap.cpp",
+   "line": 51,
+   "text": " ! videoconvert ! video/x-raw,format=BGRx ! appsink name=tap max-buffers=2 drop=true sync=false emit-signals=true enable-last-sample=false",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! videoconvert ! video/x-raw,format=BGRx ! appsink name=tap max-buffers=2 drop=true sync=false emit-signals=true enable-last-sample=false",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.image_copy_source.xx_x_x",
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 311,
+   "text": "XX    X..X  ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "XX    X..X  ",
+   "params": [],
+   "flags": [],
+   "refuse": "identity: a cursor bitmap row, not text; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.microphones.pulsesrc_name_msrc_device_device",
+   "file": "src/record/Microphones.cpp",
+   "line": 127,
+   "text": "pulsesrc name=msrc device=%1 client-name=\"put.gd recording\" stream-properties=\"%2\" ! audioconvert ! audio/x-raw,format=F32LE,layout=interleaved,channels=1 ! fakesink name=sink sync=false async=false",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "pulsesrc name=msrc device=%{device} client-name=\"put.gd recording\" stream-properties=\"%{pinned_stream}\" ! audioconvert ! audio/x-raw,format=F32LE,layout=interleaved,channels=1 ! fakesink name=sink sync=false async=false",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.mutter_screen_cast.area_x_y_width_x",
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 100,
+   "text": "area %1,%2 %3x%4",
+   "occurrence": 1,
+   "category": "user",
+   "english": "area %{x},%{y} %{width}x%{height}",
+   "params": [
+    {
+     "name": "x",
+     "type": "string",
+     "expr": "logical.x()",
+     "qt": "%1"
+    },
+    {
+     "name": "y",
+     "type": "string",
+     "expr": "logical.y()",
+     "qt": "%2"
+    },
+    {
+     "name": "width",
+     "type": "string",
+     "expr": "logical.width()",
+     "qt": "%3"
+    },
+    {
+     "name": "height",
+     "type": "string",
+     "expr": "logical.height()",
+     "qt": "%4"
+    }
+   ],
+   "flags": [],
+   "refuse": "identity: a session label for the debug log only; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.mutter_screen_cast.linked_area_x_y_width",
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 108,
+   "text": "linked area %1,%2 %3x%4",
+   "occurrence": 1,
+   "category": "user",
+   "english": "linked area %{x},%{y} %{width}x%{height}",
+   "params": [
+    {
+     "name": "x",
+     "type": "string",
+     "expr": "logical.x()",
+     "qt": "%1"
+    },
+    {
+     "name": "y",
+     "type": "string",
+     "expr": "logical.y()",
+     "qt": "%2"
+    },
+    {
+     "name": "width",
+     "type": "string",
+     "expr": "logical.width()",
+     "qt": "%3"
+    },
+    {
+     "name": "height",
+     "type": "string",
+     "expr": "logical.height()",
+     "qt": "%4"
+    }
+   ],
+   "flags": [],
+   "refuse": "identity: a session label for the debug log only; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.record_session.text",
+   "file": "src/record/RecordSession.cpp",
+   "line": 288,
+   "text": "text",
+   "occurrence": 1,
+   "category": "user",
+   "english": "text",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.recording_pipeline.name_bitrate_kbps_key_max",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 51,
+   "text": "%1 bitrate=%2 key-int-max=%3 b-frames=0",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "%{name} bitrate=%{kbps} key-int-max=%{keyint} b-frames=0",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.recording_pipeline.vaapih264enc_rate_control_cqp_init",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 53,
+   "text": "vaapih264enc rate-control=cqp init-qp=24 keyframe-period=%1",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "vaapih264enc rate-control=cqp init-qp=24 keyframe-period=%{keyint}",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.recording_pipeline.x264enc_speed_preset_fps_bitrate",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 58,
+   "text": "x264enc speed-preset=%1 bitrate=%2 key-int-max=%3 bframes=0 threads=%4 sliced-threads=false rc-lookahead=10 sync-lookahead=0",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "x264enc speed-preset=%{fps} bitrate=%{kbps} key-int-max=%{keyint} bframes=0 threads=%{all_cores} sliced-threads=false rc-lookahead=10 sync-lookahead=0",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.recording_pipeline.openh264enc_bitrate_kbps_gop_size",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 59,
+   "text": "openh264enc bitrate=%1 gop-size=%2 complexity=low multi-thread=%3",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "openh264enc bitrate=%{kbps} gop-size=%{keyint} complexity=low multi-thread=%{all_cores}",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.recording_pipeline.queue_name_cq_leaky_downstream",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 70,
+   "text": " ! queue name=cq leaky=downstream max-size-buffers=3 max-size-bytes=0 max-size-time=0",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! queue name=cq leaky=downstream max-size-buffers=3 max-size-bytes=0 max-size-time=0",
+   "params": [],
+   "flags": [],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.queue_name_eq_max_size",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 71,
+   "text": " ! queue name=eq max-size-buffers=3 max-size-bytes=0 max-size-time=0",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! queue name=eq max-size-buffers=3 max-size-bytes=0 max-size-time=0",
+   "params": [],
+   "flags": [],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.videoconvert_n_threads_all_cores",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 72,
+   "text": " ! videoconvert n-threads=%1",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! videoconvert n-threads=%{all_cores}",
+   "params": [
+    {
+     "name": "all_cores",
+     "type": "string",
+     "expr": "cpuThreads(2, 4, allCores)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.provide_clock_stream_properties_pinned",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 97,
+   "text": " provide-clock=false stream-properties=\"%1\"",
+   "occurrence": 1,
+   "category": "user",
+   "english": " provide-clock=false stream-properties=\"%{pinned_stream}\"",
+   "params": [
+    {
+     "name": "pinned_stream",
+     "type": "string",
+     "expr": "QLatin1String(pinnedStream)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.pulsesrc_name_source_device_device",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 98,
+   "text": " pulsesrc name=%1 device=%2%5 ! audioconvert ! audioresample ! %3 ! identity name=%4 silent=true",
+   "occurrence": 1,
+   "category": "user",
+   "english": " pulsesrc name=%{source} device=%{device}%{pin} ! audioconvert ! audioresample ! %{mix_format} ! identity name=%{tap} silent=true",
+   "params": [
+    {
+     "name": "source",
+     "type": "string",
+     "expr": "QString::fromLatin1(source)",
+     "qt": "%1"
+    },
+    {
+     "name": "device",
+     "type": "string",
+     "expr": "shellQuote(device)",
+     "qt": "%2"
+    },
+    {
+     "name": "mix_format",
+     "type": "string",
+     "expr": "QString::fromLatin1(mixFormat)",
+     "qt": "%3"
+    },
+    {
+     "name": "tap",
+     "type": "string",
+     "expr": "QString::fromLatin1(tap)",
+     "qt": "%4"
+    },
+    {
+     "name": "pin",
+     "type": "string",
+     "expr": "pin",
+     "qt": "%5"
+    }
+   ],
+   "flags": [],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.audioconvert_audio_x_raw_rate",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 101,
+   "text": " ! audioconvert ! audio/x-raw,rate=48000,channels=2 ! %1 name=aenc ! aacparse ! queue name=aq max-size-buffers=0 max-size-bytes=0 max-size-time=2000000000 ! mux.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! audioconvert ! audio/x-raw,rate=48000,channels=2 ! %{audio_encoder} name=aenc ! aacparse ! queue name=aq max-size-buffers=0 max-size-bytes=0 max-size-time=2000000000 ! mux.",
+   "params": [
+    {
+     "name": "audio_encoder",
+     "type": "string",
+     "expr": "audioDescription(audioEncoder)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.ms_n",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 154,
+   "text": "%1/%2/%3 ms (n=%4)",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%1/%2/%3 ms (n=%4)",
+   "params": [],
+   "flags": [
+    "plural-candidate"
+   ],
+   "refuse": "identity: timing spread for the debug log only; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.videoscale_video_x_raw_width",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 493,
+   "text": " ! videoscale ! video/x-raw,width=%1,height=%2,pixel-aspect-ratio=1/1",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! videoscale ! video/x-raw,width=%{width},height=%{height},pixel-aspect-ratio=1/1",
+   "params": [
+    {
+     "name": "width",
+     "type": "string",
+     "expr": "options.rect.width()",
+     "qt": "%1"
+    },
+    {
+     "name": "height",
+     "type": "string",
+     "expr": "options.rect.height()",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.video_x_raw_pixel_aspect",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 513,
+   "text": " ! video/x-raw,pixel-aspect-ratio=1/1",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! video/x-raw,pixel-aspect-ratio=1/1",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.videocrop_name_wcrop",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 514,
+   "text": " ! videocrop name=wcrop",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! videocrop name=wcrop",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.videoscale_add_borders_video_x",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 516,
+   "text": " ! videoscale add-borders=true ! video/x-raw,width=%1,height=%2,pixel-aspect-ratio=1/1",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! videoscale add-borders=true ! video/x-raw,width=%{width},height=%{height},pixel-aspect-ratio=1/1",
+   "params": [
+    {
+     "name": "width",
+     "type": "string",
+     "expr": "options.canvas.width()",
+     "qt": "%1"
+    },
+    {
+     "name": "height",
+     "type": "string",
+     "expr": "options.canvas.height()",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.all_cores_name_venc_h264parse",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 530,
+   "text": " ! %1 name=venc ! h264parse ! queue name=vq max-size-buffers=0 max-size-bytes=0 max-size-time=2000000000 ! matroskamux name=mux ! filesink name=sink location=%2",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! %{all_cores} name=venc ! h264parse ! queue name=vq max-size-buffers=0 max-size-bytes=0 max-size-time=2000000000 ! matroskamux name=mux ! filesink name=sink location=%{output}",
+   "params": [
+    {
+     "name": "all_cores",
+     "type": "string",
+     "expr": "encoderDescription(encoder, kbps, options.fps, encoded, options.allCores)",
+     "qt": "%1"
+    },
+    {
+     "name": "output",
+     "type": "string",
+     "expr": "shellQuote(options.output)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.videorate_video_x_raw_format",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 530,
+   "text": " ! videorate ! video/x-raw,format=%1,framerate=%2/1",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! videorate ! video/x-raw,format=%{encoder},framerate=%{fps}/1",
+   "params": [
+    {
+     "name": "encoder",
+     "type": "string",
+     "expr": "encoderFormat(encoder)",
+     "qt": "%1"
+    },
+    {
+     "name": "fps",
+     "type": "string",
+     "expr": "options.fps",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.audiomixer_name_amix_latency_150000000",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 534,
+   "text": " audiomixer name=amix latency=150000000",
+   "occurrence": 1,
+   "category": "user",
+   "english": " audiomixer name=amix latency=150000000",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.queue_name_asq_max_size",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 535,
+   "text": " ! queue name=asq max-size-buffers=0 max-size-bytes=0 max-size-time=1000000000 ! amix.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! queue name=asq max-size-buffers=0 max-size-bytes=0 max-size-time=1000000000 ! amix.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.queue_name_msq_max_size",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 536,
+   "text": " ! queue name=msq max-size-buffers=0 max-size-bytes=0 max-size-time=1000000000 ! amix.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! queue name=msq max-size-buffers=0 max-size-bytes=0 max-size-time=1000000000 ! amix.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.pulsesrc_name_asrc_device_audio",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 540,
+   "text": " pulsesrc name=asrc device=%1 ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 ! %2 name=aenc ! aacparse ! queue name=aq max-size-buffers=0 max-size-bytes=0 max-size-time=2000000000 ! mux.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " pulsesrc name=asrc device=%{audio_device} ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 ! %{audio_encoder} name=aenc ! aacparse ! queue name=aq max-size-buffers=0 max-size-bytes=0 max-size-time=2000000000 ! mux.",
+   "params": [
+    {
+     "name": "audio_device",
+     "type": "string",
+     "expr": "shellQuote(options.audioDevice)",
+     "qt": "%1"
+    },
+    {
+     "name": "audio_encoder",
+     "type": "string",
+     "expr": "audioDescription(audioEncoder)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.quiet",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 160,
+   "text": "quiet",
+   "occurrence": 1,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_panel.meta",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 643,
+   "text": "meta",
+   "occurrence": 1,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 6,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_panel.meta",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 652,
+   "text": "meta",
+   "occurrence": 2,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 6,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_panel.micro",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 696,
+   "text": "micro",
+   "occurrence": 1,
+   "category": "user",
+   "english": "micro",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_panel.meta",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 703,
+   "text": "meta",
+   "occurrence": 3,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 6,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_panel.meta",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 790,
+   "text": "meta",
+   "occurrence": 4,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 6,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_panel.meta",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 797,
+   "text": "meta",
+   "occurrence": 5,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 6,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_panel.meta",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 903,
+   "text": "meta",
+   "occurrence": 6,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 6,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_window.quiet",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 190,
+   "text": "quiet",
+   "occurrence": 1,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_window.quiet",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1017,
+   "text": "quiet",
+   "occurrence": 2,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_window.quiet",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1267,
+   "text": "quiet",
+   "occurrence": 3,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_window.quiet",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1294,
+   "text": "quiet",
+   "occurrence": 4,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_window.quiet",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1348,
+   "text": "quiet",
+   "occurrence": 5,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_window.quiet",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1430,
+   "text": "quiet",
+   "occurrence": 6,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_window.recording",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2788,
+   "text": "recording.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "recording.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "identity: the base file name of a recording (rules check and save dialog default name); stays literal",
+   "count": 3
+  },
+  {
+   "id": "record.review_window.recording",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2871,
+   "text": "recording.",
+   "occurrence": 2,
+   "category": "user",
+   "english": "recording.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "identity: the base file name of a recording (rules check and save dialog default name); stays literal",
+   "count": 3
+  },
+  {
+   "id": "record.review_window.no_space_left",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2966,
+   "text": "No space left",
+   "occurrence": 1,
+   "category": "user",
+   "english": "No space left",
+   "params": [],
+   "flags": [],
+   "refuse": "identity: external parser of libc and FFmpeg error words, not put.gd text; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.permission_denied",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2968,
+   "text": "Permission denied",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Permission denied",
+   "params": [],
+   "flags": [],
+   "refuse": "identity: external parser of libc and FFmpeg error words, not put.gd text; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.quiet",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3041,
+   "text": "quiet",
+   "occurrence": 7,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_window.recording",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 4006,
+   "text": "recording.",
+   "occurrence": 3,
+   "category": "user",
+   "english": "recording.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "identity: the base file name of a recording (rules check and save dialog default name); stays literal",
+   "count": 3
+  },
+  {
+   "id": "record.scroll_capture.moved_with_nothing_sent",
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1134,
+   "text": "moved with nothing sent",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "moved with nothing sent",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.scroll_capture.at_its_rest",
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1135,
+   "text": "not at its rest",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "not at its rest",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.scroll_capture.on_the_watch",
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1136,
+   "text": "on the watch",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "on the watch",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.source_description.ximagesrc_name_src_xid_window",
+   "file": "src/record/SourceDescription.h",
+   "line": 18,
+   "text": "ximagesrc name=src xid=%1 use-damage=false show-pointer=%2 ! video/x-raw,framerate=%3/1",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "ximagesrc name=src xid=%{window} use-damage=false show-pointer=%{pointer} ! video/x-raw,framerate=%{fps}/1",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.wayland_acquisition.element_name_src_fd_path",
+   "file": "src/record/WaylandAcquisition.cpp",
+   "line": 44,
+   "text": "%1 name=src %2path=%3 min-buffers=1 %4keepalive-time=1000 resend-last=true",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{element} name=src %{fd}path=%{node} min-buffers=1 %{value}keepalive-time=1000 resend-last=true",
+   "params": [
+    {
+     "name": "element",
+     "type": "string",
+     "expr": "element",
+     "qt": "%1"
+    },
+    {
+     "name": "fd",
+     "type": "string",
+     "expr": "fd >= 0 ? QStringLiteral(\"fd=%1 \").arg(fd) : QString()",
+     "qt": "%2"
+    },
+    {
+     "name": "node",
+     "type": "string",
+     "expr": "node",
+     "qt": "%3"
+    },
+    {
+     "name": "value",
+     "type": "string",
+     "expr": "doTimestamp ? QStringLiteral(\"do-timestamp=true \") : QString()",
+     "qt": "%4"
+    }
+   ],
+   "flags": [],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.wayland_acquisition.video_x_raw_max_framerate",
+   "file": "src/record/WaylandAcquisition.h",
+   "line": 70,
+   "text": " ! video/x-raw,max-framerate=0/1",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! video/x-raw,max-framerate=0/1",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.main.putgd_record_s",
+   "file": "src/record/main.cpp",
+   "line": 55,
+   "text": "putgd-record %s\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "putgd-record %s\n",
+   "params": [],
+   "flags": [],
+   "refuse": "identity: putgd-record lab/diagnostic mode output (printf key=value lines and hidden option usage read by lab scripts), not interface text; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.main.putgd_duration_ms",
+   "file": "src/record/main.cpp",
+   "line": 99,
+   "text": "putgd-duration-ms",
+   "occurrence": 1,
+   "category": "user",
+   "english": "putgd-duration-ms",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.main.frame_dx_d_at_lld",
+   "file": "src/record/main.cpp",
+   "line": 115,
+   "text": "frame %dx%d at %lld us\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "frame %dx%d at %lld us\n",
+   "params": [],
+   "flags": [],
+   "refuse": "identity: putgd-record lab/diagnostic mode output (printf key=value lines and hidden option usage read by lab scripts), not interface text; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.main.motion_3f_compared_d_samples",
+   "file": "src/record/main.cpp",
+   "line": 150,
+   "text": "motion=%.3f compared=%d samples=%d durationMs=%lld size=%dx%d\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "motion=%.3f compared=%d samples=%d durationMs=%lld size=%dx%d\n",
+   "params": [],
+   "flags": [],
+   "refuse": "identity: putgd-record lab/diagnostic mode output (printf key=value lines and hidden option usage read by lab scripts), not interface text; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.main.filmstrip_s_d_of_d",
+   "file": "src/record/main.cpp",
+   "line": 188,
+   "text": "filmstrip: %s (%d of %d tiles)\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "filmstrip: %s (%d of %d tiles)\n",
+   "params": [],
+   "flags": [],
+   "refuse": "identity: putgd-record lab/diagnostic mode output (printf key=value lines and hidden option usage read by lab scripts), not interface text; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.main.usage_av_sync_clip_tone",
+   "file": "src/record/main.cpp",
+   "line": 213,
+   "text": "usage: --av-sync CLIP [--tone HZ]...\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "usage: --av-sync CLIP [--tone HZ]...\n",
+   "params": [],
+   "flags": [],
+   "refuse": "identity: putgd-record lab/diagnostic mode output (printf key=value lines and hidden option usage read by lab scripts), not interface text; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.main.usage_click_check_clip_from",
+   "file": "src/record/main.cpp",
+   "line": 232,
+   "text": "usage: --click-check CLIP FROM_MS,TO_MS,X,Y...\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "usage: --click-check CLIP FROM_MS,TO_MS,X,Y...\n",
+   "params": [],
+   "flags": [],
+   "refuse": "identity: putgd-record lab/diagnostic mode output (printf key=value lines and hidden option usage read by lab scripts), not interface text; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.main.unknown_option_s",
+   "file": "src/record/main.cpp",
+   "line": 257,
+   "text": "unknown export option %s\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "unknown export option %s\n",
+   "params": [],
+   "flags": [],
+   "refuse": "identity: putgd-record lab/diagnostic mode output (printf key=value lines and hidden option usage read by lab scripts), not interface text; stays literal",
+   "count": 1
+  },
+  {
+   "id": "record.main.encoder_s_audio_s_frames",
+   "file": "src/record/main.cpp",
+   "line": 269,
+   "text": "encoder=%s audio=%s frames=%d size=%dx%d durationMs=%lld bytes=%lld wallMs=%lld speed=%.2fx\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "encoder=%s audio=%s frames=%d size=%dx%d durationMs=%lld bytes=%lld wallMs=%lld speed=%.2fx\n",
+   "params": [],
+   "flags": [],
+   "refuse": "identity: putgd-record lab/diagnostic mode output (printf key=value lines and hidden option usage read by lab scripts), not interface text; stays literal",
+   "count": 1
+  }
+ ]
+}

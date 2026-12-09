@@ -1,0 +1,138 @@
+# tray: catalog ids whose English has no single baseline literal, or differs from it (tools/strings/check_identical.py).
+# id<TAB>why
+tray.update.body	Demonstration entry the catalog's own tests use; no source literal.
+tray.update.title	Demonstration entry the catalog's own tests use; no source literal.
+tray.activity.counts_next	Hand rewrite of the tooltip activity line (progress pieces glued with : and ·): whole entries; English unchanged.
+tray.activity.estimated	Hand rewrite of the tooltip activity line (progress pieces glued with : and ·): whole entries; English unchanged.
+tray.activity.file_of	Hand rewrite of the tooltip activity line (progress pieces glued with : and ·): whole entries; English unchanged.
+tray.activity.sent_of_total	Hand rewrite of the tooltip activity line (progress pieces glued with : and ·): whole entries; English unchanged.
+tray.activity.sent_of_unknown_total	Hand rewrite of the tooltip activity line (progress pieces glued with : and ·): whole entries; English unchanged.
+tray.activity.sent_source_size	Hand rewrite of the tooltip activity line (progress pieces glued with : and ·): whole entries; English unchanged.
+tray.activity.sent_transferred	Hand rewrite of the tooltip activity line (progress pieces glued with : and ·): whole entries; English unchanged.
+tray.activity.source_size	Hand rewrite of the tooltip activity line (progress pieces glued with : and ·): whole entries; English unchanged.
+tray.attention.action	Hand rewrite: attention label glued to ". Open the tray menu to review." made whole; English unchanged.
+tray.attention.capture	Hand rewrite: attention label glued to ". Open the tray menu to review." made whole; English unchanged.
+tray.attention.destination	Hand rewrite: attention label glued to ". Open the tray menu to review." made whole; English unchanged.
+tray.attention.failed_uploads	Hand rewrite: attention label glued to ". Open the tray menu to review." made whole; English unchanged.
+tray.attention.local_save	Hand rewrite: attention label glued to ". Open the tray menu to review." made whole; English unchanged.
+tray.completion.files_uploaded_link_problem	Hand rewrite of the tray completion title and message (Saved locally + suffixes, share link subject + outcome + actions): whole sentences; English unchanged.
+tray.completion.link_problem	Hand rewrite of the tray completion title and message (Saved locally + suffixes, share link subject + outcome + actions): whole sentences; English unchanged.
+tray.completion.local_copies_saved	Hand rewrite of the tray completion title and message (Saved locally + suffixes, share link subject + outcome + actions): whole sentences; English unchanged.
+tray.completion.local_failed	Hand rewrite of the tray completion title and message (Saved locally + suffixes, share link subject + outcome + actions): whole sentences; English unchanged.
+tray.completion.local_failed_because	Hand rewrite of the tray completion title and message (Saved locally + suffixes, share link subject + outcome + actions): whole sentences; English unchanged.
+tray.completion.routed_files_type	Hand rewrite of the tray completion title and message (Saved locally + suffixes, share link subject + outcome + actions): whole sentences; English unchanged.
+tray.completion.saved_locally	Hand rewrite of the tray completion title and message (Saved locally + suffixes, share link subject + outcome + actions): whole sentences; English unchanged.
+tray.completion.saved_locally_copied	Hand rewrite of the tray completion title and message (Saved locally + suffixes, share link subject + outcome + actions): whole sentences; English unchanged.
+tray.completion.saved_locally_copy_failed	Hand rewrite of the tray completion title and message (Saved locally + suffixes, share link subject + outcome + actions): whole sentences; English unchanged.
+tray.completion.saved_locally_copy_suppressed	Hand rewrite of the tray completion title and message (Saved locally + suffixes, share link subject + outcome + actions): whole sentences; English unchanged.
+tray.completion.saved_to	Hand rewrite of the tray completion title and message (Saved locally + suffixes, share link subject + outcome + actions): whole sentences; English unchanged.
+tray.completion.some_failed	Hand rewrite of the tray completion title and message (Saved locally + suffixes, share link subject + outcome + actions): whole sentences; English unchanged.
+tray.completion.some_failed_because	Hand rewrite of the tray completion title and message (Saved locally + suffixes, share link subject + outcome + actions): whole sentences; English unchanged.
+tray.completion.upload_failed	Hand rewrite of the tray completion title and message (Saved locally + suffixes, share link subject + outcome + actions): whole sentences; English unchanged.
+tray.completion.upload_failed_because	Hand rewrite of the tray completion title and message (Saved locally + suffixes, share link subject + outcome + actions): whole sentences; English unchanged.
+tray.completion.upload_interrupted	Hand rewrite of the tray completion title and message (Saved locally + suffixes, share link subject + outcome + actions): whole sentences; English unchanged.
+tray.completion.upload_interrupted_because	Hand rewrite of the tray completion title and message (Saved locally + suffixes, share link subject + outcome + actions): whole sentences; English unchanged.
+tray.completion.uploaded_link_problem	Hand rewrite of the tray completion title and message (Saved locally + suffixes, share link subject + outcome + actions): whole sentences; English unchanged.
+tray.copy.album	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.album_encrypted	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.album_encrypted_html	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.album_encrypted_markdown	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.album_html	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.album_markdown	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.holds_last	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.link	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.link_encrypted	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.link_encrypted_html	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.link_encrypted_markdown	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.link_html	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.link_suppressed	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.link_suppressed_markdown	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.links	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.links_encrypted	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.links_encrypted_html	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.links_encrypted_markdown	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.links_html	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.links_markdown	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.links_suppressed	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.links_suppressed_markdown	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.partial	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.partial_encrypted	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.partial_encrypted_html	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.partial_encrypted_html_separately	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.partial_encrypted_markdown	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.partial_encrypted_markdown_separately	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.partial_encrypted_separately	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.partial_html	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.partial_html_separately	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.partial_markdown	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.partial_markdown_separately	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.partial_separately	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.copy.send_passphrase	Hand rewrite of the tray clipboard sentence (copied-to fragment, one-at-a-time clause and rest sentence glued in): one sentence per format and encryption; test_tray checks 8,640 states byte for byte.
+tray.diagnostics.not_uploaded	Hand rewrite of the Diagnostics saved notice (upload sentence glued to the file line): whole sentences; English unchanged.
+tray.diagnostics.not_uploaded_because	Hand rewrite of the Diagnostics saved notice (upload sentence glued to the file line): whole sentences; English unchanged.
+tray.diagnostics.nothing_uploaded	Hand rewrite of the Diagnostics saved notice (upload sentence glued to the file line): whole sentences; English unchanged.
+tray.diagnostics.saved_in	Hand rewrite of the Diagnostics saved notice (upload sentence glued to the file line): whole sentences; English unchanged.
+tray.diagnostics.uploaded	Hand rewrite of the Diagnostics saved notice (upload sentence glued to the file line): whole sentences; English unchanged.
+tray.diagnostics.uploaded_link_copied	Hand rewrite of the Diagnostics saved notice (upload sentence glued to the file line): whole sentences; English unchanged.
+tray.diagnostics.uploaded_no_link	Hand rewrite of the Diagnostics saved notice (upload sentence glued to the file line): whole sentences; English unchanged.
+tray.menu.recording_encode	Hand rewrite of tray menu rows (labels in a constexpr table, phase word glued into Show recording (%1), counts with file/files): whole entries; English unchanged.
+tray.menu.recording_ending	Hand rewrite of tray menu rows (labels in a constexpr table, phase word glued into Show recording (%1), counts with file/files): whole entries; English unchanged.
+tray.menu.recording_live	Hand rewrite of tray menu rows (labels in a constexpr table, phase word glued into Show recording (%1), counts with file/files): whole entries; English unchanged.
+tray.menu.recording_paused	Hand rewrite of tray menu rows (labels in a constexpr table, phase word glued into Show recording (%1), counts with file/files): whole entries; English unchanged.
+tray.menu.recording_ready	Hand rewrite of tray menu rows (labels in a constexpr table, phase word glued into Show recording (%1), counts with file/files): whole entries; English unchanged.
+tray.menu.recording_review	Hand rewrite of tray menu rows (labels in a constexpr table, phase word glued into Show recording (%1), counts with file/files): whole entries; English unchanged.
+tray.menu.recording_saving	Hand rewrite of tray menu rows (labels in a constexpr table, phase word glued into Show recording (%1), counts with file/files): whole entries; English unchanged.
+tray.menu.recording_setup	Hand rewrite of tray menu rows (labels in a constexpr table, phase word glued into Show recording (%1), counts with file/files): whole entries; English unchanged.
+tray.menu.update_version	Hand rewrite of tray menu rows (labels in a constexpr table, phase word glued into Show recording (%1), counts with file/files): whole entries; English unchanged.
+tray.menu.uploading_files	Hand rewrite of tray menu rows (labels in a constexpr table, phase word glued into Show recording (%1), counts with file/files): whole entries; English unchanged.
+tray.notice.click_to_restart	Hand rewrite of a glued tray notice; English unchanged.
+tray.notice.click_to_show	Hand rewrite of a glued tray notice; English unchanged.
+tray.notice.restart_file_manager	Hand rewrite of a glued tray notice; English unchanged.
+tray.phase.accepted	Phase words picked by phase id, where the code re-cased the id itself; English unchanged for every known id.
+tray.phase.acquiring	Phase words picked by phase id, where the code re-cased the id itself; English unchanged for every known id.
+tray.phase.editing	Phase words picked by phase id, where the code re-cased the id itself; English unchanged for every known id.
+tray.phase.encrypting	Phase words picked by phase id, where the code re-cased the id itself; English unchanged for every known id.
+tray.phase.finalizing	Phase words picked by phase id, where the code re-cased the id itself; English unchanged for every known id.
+tray.phase.queued	Phase words picked by phase id, where the code re-cased the id itself; English unchanged for every known id.
+tray.phase.running	Phase words picked by phase id, where the code re-cased the id itself; English unchanged for every known id.
+tray.phase.starting	Phase words picked by phase id, where the code re-cased the id itself; English unchanged for every known id.
+tray.reason_sentence.access_denied	Sentence form of a tray.reason clause, replacing the code that raised the clause's first letter and added a period; English unchanged.
+tray.reason_sentence.acl_incompatible	Sentence form of a tray.reason clause, replacing the code that raised the clause's first letter and added a period; English unchanged.
+tray.reason_sentence.bucket_missing	Sentence form of a tray.reason clause, replacing the code that raised the clause's first letter and added a period; English unchanged.
+tray.reason_sentence.connection_test_failed	Sentence form of a tray.reason clause, replacing the code that raised the clause's first letter and added a period; English unchanged.
+tray.reason_sentence.credentials_rejected	Sentence form of a tray.reason clause, replacing the code that raised the clause's first letter and added a period; English unchanged.
+tray.reason_sentence.destination_failing	Sentence form of a tray.reason clause, replacing the code that raised the clause's first letter and added a period; English unchanged.
+tray.reason_sentence.folder_unavailable	Sentence form of a tray.reason clause, replacing the code that raised the clause's first letter and added a period; English unchanged.
+tray.reason_sentence.keyring_unreadable	Sentence form of a tray.reason clause, replacing the code that raised the clause's first letter and added a period; English unchanged.
+tray.reason_sentence.mfa_required	Sentence form of a tray.reason clause, replacing the code that raised the clause's first letter and added a period; English unchanged.
+tray.reason_sentence.no_destination	Sentence form of a tray.reason clause, replacing the code that raised the clause's first letter and added a period; English unchanged.
+tray.reason_sentence.region_mismatch	Sentence form of a tray.reason clause, replacing the code that raised the clause's first letter and added a period; English unchanged.
+tray.reason_sentence.setup_again	Sentence form of a tray.reason clause, replacing the code that raised the clause's first letter and added a period; English unchanged.
+tray.reason_sentence.too_large	Sentence form of a tray.reason clause, replacing the code that raised the clause's first letter and added a period; English unchanged.
+tray.reason_sentence.unreachable	Sentence form of a tray.reason clause, replacing the code that raised the clause's first letter and added a period; English unchanged.
+tray.request.cancelled	Hand rewrite of the split-request notice (files() noun phrase, manual singular/plural pairs): whole plural sentences; English unchanged.
+tray.request.conflicts	Hand rewrite of the split-request notice (files() noun phrase, manual singular/plural pairs): whole plural sentences; English unchanged.
+tray.request.failed	Hand rewrite of the split-request notice (files() noun phrase, manual singular/plural pairs): whole plural sentences; English unchanged.
+tray.request.failed_because	Hand rewrite of the split-request notice (files() noun phrase, manual singular/plural pairs): whole plural sentences; English unchanged.
+tray.request.files_failed	Hand rewrite of the split-request notice (files() noun phrase, manual singular/plural pairs): whole plural sentences; English unchanged.
+tray.request.files_failed_because	Hand rewrite of the split-request notice (files() noun phrase, manual singular/plural pairs): whole plural sentences; English unchanged.
+tray.request.files_unknown	Hand rewrite of the split-request notice (files() noun phrase, manual singular/plural pairs): whole plural sentences; English unchanged.
+tray.request.first_failed_to	Hand rewrite of the split-request notice (files() noun phrase, manual singular/plural pairs): whole plural sentences; English unchanged.
+tray.request.first_uploaded_to	Hand rewrite of the split-request notice (files() noun phrase, manual singular/plural pairs): whole plural sentences; English unchanged.
+tray.request.link_problems	Hand rewrite of the split-request notice (files() noun phrase, manual singular/plural pairs): whole plural sentences; English unchanged.
+tray.request.local_failed	Hand rewrite of the split-request notice (files() noun phrase, manual singular/plural pairs): whole plural sentences; English unchanged.
+tray.request.local_failed_for	Hand rewrite of the split-request notice (files() noun phrase, manual singular/plural pairs): whole plural sentences; English unchanged.
+tray.request.named_failed	Hand rewrite of the split-request notice (files() noun phrase, manual singular/plural pairs): whole plural sentences; English unchanged.
+tray.request.named_failed_because	Hand rewrite of the split-request notice (files() noun phrase, manual singular/plural pairs): whole plural sentences; English unchanged.
+tray.request.part_uploaded	Hand rewrite of the split-request notice (files() noun phrase, manual singular/plural pairs): whole plural sentences; English unchanged.
+tray.request.skipped	Hand rewrite of the split-request notice (files() noun phrase, manual singular/plural pairs): whole plural sentences; English unchanged.
+tray.request.uploaded	Hand rewrite of the split-request notice (files() noun phrase, manual singular/plural pairs): whole plural sentences; English unchanged.
+tray.share_problem.many_confirmed	Hand rewrite: the share link problem clause (subject + outcome glued) as whole clauses for embedding; English unchanged.
+tray.share_problem.many_created	Hand rewrite: the share link problem clause (subject + outcome glued) as whole clauses for embedding; English unchanged.
+tray.share_problem.many_created_or_confirmed	Hand rewrite: the share link problem clause (subject + outcome glued) as whole clauses for embedding; English unchanged.
+tray.share_problem.one_confirmed	Hand rewrite: the share link problem clause (subject + outcome glued) as whole clauses for embedding; English unchanged.
+tray.share_problem.one_created	Hand rewrite: the share link problem clause (subject + outcome glued) as whole clauses for embedding; English unchanged.
+tray.share_problem.one_created_because	Hand rewrite: the share link problem clause (subject + outcome glued) as whole clauses for embedding; English unchanged.
+tray.share_problem.the_confirmed	Hand rewrite: the share link problem clause (subject + outcome glued) as whole clauses for embedding; English unchanged.
+tray.share_problem.the_created	Hand rewrite: the share link problem clause (subject + outcome glued) as whole clauses for embedding; English unchanged.
+tray.share_problem.the_created_because	Hand rewrite: the share link problem clause (subject + outcome glued) as whole clauses for embedding; English unchanged.

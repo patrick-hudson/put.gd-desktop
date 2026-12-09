@@ -127,7 +127,7 @@ endif()
 add_library(putgd_dropbox_rules STATIC src/storage/dropbox/DropboxCommon.cpp)
 set_target_properties(putgd_dropbox_rules PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(putgd_dropbox_rules PUBLIC src PRIVATE "${_putgd_dropbox_ns_dir}")
-target_link_libraries(putgd_dropbox_rules PUBLIC putgd_build_options Qt6::Core)
+target_link_libraries(putgd_dropbox_rules PUBLIC putgd_build_options putgd_strings Qt6::Core)
 target_compile_definitions(putgd_dropbox_rules PRIVATE PUTGD_DROPBOX_HAS_BUILTIN_OAUTH=${PUTGD_DROPBOX_HAS_BUILTIN_OAUTH})
 
 add_library(putgd_dropbox STATIC src/storage/dropbox/DropboxProvider.cpp)

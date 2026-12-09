@@ -7,6 +7,7 @@
 #include <mutex>
 #include <wayland-client.h>
 #include "wlr-virtual-pointer-unstable-v1-client-protocol.h"
+#include "putgd/strings/platform.h"
 
 namespace putgd {
 struct VirtualPointer::Impl {
@@ -43,13 +44,13 @@ struct VirtualPointer::Impl {
     QString connect() {
         if (display) return {};
         display = wl_display_connect(nullptr);
-        if (!display) return QStringLiteral("Cannot connect to the Wayland display");
+        if (!display) return putgd::strings::platform::virtual_pointer::cannot_connect_to_the_wayland();
         registry = wl_display_get_registry(display);
         static const wl_registry_listener listener{global, removed};
         wl_registry_add_listener(registry, &listener, this);
         // Globals, then the output names.
-        if (wl_display_roundtrip(display) < 0 || wl_display_roundtrip(display) < 0) return QStringLiteral("The Wayland connection failed");
-        if (!manager) return QStringLiteral("The compositor does not offer zwlr_virtual_pointer_manager_v1");
+        if (wl_display_roundtrip(display) < 0 || wl_display_roundtrip(display) < 0) return putgd::strings::platform::virtual_pointer::the_wayland_connection_failed();
+        if (!manager) return putgd::strings::platform::virtual_pointer::the_compositor_does_offer_zwlr();
         return {};
     }
     bool sync() { return wl_display_roundtrip(display) >= 0 && wl_display_get_error(display) == 0; }
@@ -89,13 +90,13 @@ bool VirtualPointer::open(const QString& outputName, QString* reason) {
     QString why = d_->connect();
     wl_output* output = nullptr;
     for (const auto& o : std::as_const(d_->outputs)) if (!outputName.isEmpty() && o.name == outputName) output = o.native;
-    if (why.isEmpty() && !output && d_->outputs.size() > 1) why = QStringLiteral("The compositor has several outputs and none is named %1").arg(outputName);
-    if (why.isEmpty() && d_->version < 2 && d_->outputs.size() > 1) why = QStringLiteral("zwlr_virtual_pointer_manager_v1 version 1 cannot map a pointer to one of several outputs");
+    if (why.isEmpty() && !output && d_->outputs.size() > 1) why = putgd::strings::platform::virtual_pointer::the_compositor_has_several_outputs(outputName);
+    if (why.isEmpty() && d_->version < 2 && d_->outputs.size() > 1) why = putgd::strings::platform::virtual_pointer::zwlr_pointer_manager_v1_version();
     if (!why.isEmpty()) { if (reason) *reason = why; return false; }
     d_->pointer = d_->version >= 2 && output
         ? zwlr_virtual_pointer_manager_v1_create_virtual_pointer_with_output(d_->manager, d_->seat, output)
         : zwlr_virtual_pointer_manager_v1_create_virtual_pointer(d_->manager, d_->seat);
-    if (!d_->pointer || !d_->sync()) { if (reason) *reason = QStringLiteral("The compositor refused a virtual pointer"); return false; }
+    if (!d_->pointer || !d_->sync()) { if (reason) *reason = putgd::strings::platform::virtual_pointer::the_compositor_refused_a_pointer(); return false; }
     return true;
 }
 

@@ -1,0 +1,3744 @@
+{
+ "version": 1,
+ "area": "tray",
+ "commit": "ac785af31b5668aebb483122b191766aaadb90a7",
+ "summary": {
+  "rows": 311,
+  "categories": {
+   "ident": 20,
+   "user": 291
+  },
+  "flags": {
+   "council": 34,
+   "glued": 55,
+   "new": 53,
+   "plural": 16,
+   "selfparse": 27
+  },
+  "excluded": 28,
+  "unanchored": 24
+ },
+ "rows": [
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 120,
+   "occurrence": 1,
+   "text": "Alt",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 120,
+   "occurrence": 1,
+   "text": "Control",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 120,
+   "occurrence": 1,
+   "text": "Shift",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 120,
+   "occurrence": 1,
+   "text": "Super",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 163,
+   "occurrence": 1,
+   "text": "\\x89PNG\\r\n\\x1a\n",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 510,
+   "occurrence": 1,
+   "text": "Open in browser",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 637,
+   "occurrence": 1,
+   "text": "Last action failed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 637,
+   "occurrence": 1,
+   "text": "Uploading",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 667,
+   "occurrence": 1,
+   "text": "<interface name=\"%1\">",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 671,
+   "occurrence": 1,
+   "text": "<property name=\"%1\" type=\"%2\" access=\"read\"/>",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 673,
+   "occurrence": 1,
+   "text": "\n  <method name=\"GetLayout\"><arg type=\"i\" direction=\"in\"/><arg type=\"i\" direction=\"in\"/><arg type=\"as\" direction=\"in\"/><arg type=\"u\" direction=\"out\"/><arg type=\"(ia{sv}av)\" direction=\"out\"/></method>\n  <method name=\"GetGroupProperties\"><arg type=\"ai\" direction=\"in\"/><arg type=\"as\" direction=\"in\"/><arg type=\"a(ia{sv})\" direction=\"out\"/></method>\n  <method name=\"GetProperty\"><arg type=\"i\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"v\" direction=\"out\"/></method>\n  <method name=\"Event\"><arg type=\"i\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"v\" direction=\"in\"/><arg type=\"u\" direction=\"in\"/></method>\n  <method name=\"EventGroup\"><arg type=\"a(isvu)\" direction=\"in\"/><arg type=\"ai\" direction=\"out\"/></method>\n  <method name=\"AboutToShow\"><arg type=\"i\" direction=\"in\"/><arg type=\"b\" direction=\"out\"/></method>\n  <method name=\"AboutToShowGroup\"><arg type=\"ai\" direction=\"in\"/><arg type=\"ai\" direction=\"out\"/><arg type=\"ai\" direction=\"out\"/></method>\n  <signal name=\"ItemsPropertiesUpdated\"><arg type=\"a(ia{sv})\"/><arg type=\"a(ias)\"/></signal>\n  <signal name=\"LayoutUpdated\"><arg type=\"u\"/><arg type=\"i\"/></signal>\n  <signal name=\"ItemActivationRequested\"><arg type=\"i\"/><arg type=\"u\"/></signal>\n ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 685,
+   "occurrence": 1,
+   "text": "\n  <method name=\"Activate\"><arg type=\"i\" direction=\"in\"/><arg type=\"i\" direction=\"in\"/></method>\n  <method name=\"SecondaryActivate\"><arg type=\"i\" direction=\"in\"/><arg type=\"i\" direction=\"in\"/></method>\n  <method name=\"ContextMenu\"><arg type=\"i\" direction=\"in\"/><arg type=\"i\" direction=\"in\"/></method>\n  <method name=\"Scroll\"><arg type=\"i\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/></method>\n  <method name=\"ProvideXdgActivationToken\"><arg type=\"s\" direction=\"in\"/></method>\n  <signal name=\"NewTitle\"/><signal name=\"NewIcon\"/><signal name=\"NewAttentionIcon\"/>\n  <signal name=\"NewOverlayIcon\"/><signal name=\"NewMenu\"/><signal name=\"NewToolTip\"/>\n  <signal name=\"NewStatus\"><arg type=\"s\"/></signal>\n ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 703,
+   "occurrence": 1,
+   "text": "Invalid or unsupported tray request",
+   "category": "user",
+   "flags": [],
+   "call": "createErrorReply"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 50,
+   "occurrence": 1,
+   "text": "put.gd - Happy Holidays!",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 63,
+   "occurrence": 1,
+   "text": "finalizing",
+   "category": "user",
+   "flags": [],
+   "call": "if",
+   "notes": [
+    "gemini r2: synthesized phase labels (`text = phase; text.replace('_', ' '); text.left(1).toUpper() + text.mid(1)`) — raw internal phase codes (`\"uploading\"`, `\"finalizing\"`, `\"queued\"`, `\"acquiring\"`, `\"capturing\"`, `\"encoding\"`) have no English catal",
+    "sol r2: \"preparing\", \"uploading\", \"finalizing\", etc. derived from `phase` — **absent display entries**: the fallback replaces underscores with spaces and capitalizes the state/phase identifier, then `activityLine()` and the tooltip display it. Keep"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 72,
+   "occurrence": 1,
+   "text": "uploading",
+   "category": "user",
+   "flags": [],
+   "call": "if",
+   "notes": [
+    "gemini r2: synthesized phase labels (`text = phase; text.replace('_', ' '); text.left(1).toUpper() + text.mid(1)`) — raw internal phase codes (`\"uploading\"`, `\"finalizing\"`, `\"queued\"`, `\"acquiring\"`, `\"capturing\"`, `\"encoding\"`) have no English catal",
+    "sol r2: \"preparing\", \"uploading\", \"finalizing\", etc. derived from `phase` — **absent display entries**: the fallback replaces underscores with spaces and capitalizes the state/phase identifier, then `activityLine()` and the tooltip display it. Keep"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 74,
+   "occurrence": 1,
+   "text": "preparing",
+   "category": "user",
+   "flags": [],
+   "call": "if",
+   "notes": [
+    "sol r2: \"preparing\", \"uploading\", \"finalizing\", etc. derived from `phase` — **absent display entries**: the fallback replaces underscores with spaces and capitalizes the state/phase identifier, then `activityLine()` and the tooltip display it. Keep"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 85,
+   "occurrence": 1,
+   "text": "encoding",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "gemini r2: synthesized phase labels (`text = phase; text.replace('_', ' '); text.left(1).toUpper() + text.mid(1)`) — raw internal phase codes (`\"uploading\"`, `\"finalizing\"`, `\"queued\"`, `\"acquiring\"`, `\"capturing\"`, `\"encoding\"`) have no English catal"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 90,
+   "occurrence": 1,
+   "text": "Checking destination",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 91,
+   "occurrence": 1,
+   "text": "Saving local copy",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 92,
+   "occurrence": 1,
+   "text": "Checking for sensitive text",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 94,
+   "occurrence": 1,
+   "text": "Creating share link",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 95,
+   "occurrence": 1,
+   "text": "Checking previous upload",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 97,
+   "occurrence": 1,
+   "text": "Preparing",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "sol r2: \"preparing\", \"uploading\", \"finalizing\", etc. derived from `phase` — **absent display entries**: the fallback replaces underscores with spaces and capitalizes the state/phase identifier, then `activityLine()` and the tooltip display it. Keep"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 105,
+   "occurrence": 1,
+   "text": "queued",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "if",
+   "notes": [
+    "gemini r2: synthesized phase labels (`text = phase; text.replace('_', ' '); text.left(1).toUpper() + text.mid(1)`) — raw internal phase codes (`\"uploading\"`, `\"finalizing\"`, `\"queued\"`, `\"acquiring\"`, `\"capturing\"`, `\"encoding\"`) have no English catal"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 105,
+   "occurrence": 2,
+   "text": "uploading",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "if",
+   "notes": [
+    "gemini r2: synthesized phase labels (`text = phase; text.replace('_', ' '); text.left(1).toUpper() + text.mid(1)`) — raw internal phase codes (`\"uploading\"`, `\"finalizing\"`, `\"queued\"`, `\"acquiring\"`, `\"capturing\"`, `\"encoding\"`) have no English catal",
+    "sol r2: \"preparing\", \"uploading\", \"finalizing\", etc. derived from `phase` — **absent display entries**: the fallback replaces underscores with spaces and capitalizes the state/phase identifier, then `activityLine()` and the tooltip display it. Keep"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 116,
+   "occurrence": 1,
+   "text": "%1 uploading",
+   "category": "user",
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "notes": [
+    "opus r3: \"%1 uploading\", \"%1 waiting\", \"%1 done\", \"%1 failed\", joined with \", \" after \" · \". These are counts with no plural entry. Round 1 covered only `:113, 114`. — **plural + list**"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 117,
+   "occurrence": 1,
+   "text": "%1 waiting",
+   "category": "user",
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "notes": [
+    "opus r3: \"%1 uploading\", \"%1 waiting\", \"%1 done\", \"%1 failed\", joined with \", \" after \" · \". These are counts with no plural entry. Round 1 covered only `:113, 114`. — **plural + list**"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 118,
+   "occurrence": 1,
+   "text": "%1 done",
+   "category": "user",
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "notes": [
+    "opus r3: \"%1 uploading\", \"%1 waiting\", \"%1 done\", \"%1 failed\", joined with \", \" after \" · \". These are counts with no plural entry. Round 1 covered only `:113, 114`. — **plural + list**"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 119,
+   "occurrence": 1,
+   "text": "%1 failed",
+   "category": "user",
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "notes": [
+    "gemini r2: `\"%1 files uploaded, but \" + link`, `\"%1 of %2 files uploaded. \" + \"%1 failed\" + ...`, `text += savedLocally == 1 ? \" A local copy was saved.\" : \" %1 local copies were saved.\"` — multi-clause glued notifications + manual plurals (`concat=Fa",
+    "opus r2: \"%1 files uploaded, but \" / \"Uploaded, but \" + link; \"%1 of %2 files uploaded. \" + \"%1 failed\" + \": \" + cause; \" A local copy was saved.\" / \" %1 local copies were saved.\" (plural with a single `==1` test); \" Click to open in browser.\" — **f",
+    "opus r3: \"%1 uploading\", \"%1 waiting\", \"%1 done\", \"%1 failed\", joined with \", \" after \" · \". These are counts with no plural entry. Round 1 covered only `:113, 114`. — **plural + list**"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 126,
+   "occurrence": 2,
+   "text": "finalizing",
+   "category": "user",
+   "flags": [],
+   "call": "if",
+   "notes": [
+    "gemini r2: synthesized phase labels (`text = phase; text.replace('_', ' '); text.left(1).toUpper() + text.mid(1)`) — raw internal phase codes (`\"uploading\"`, `\"finalizing\"`, `\"queued\"`, `\"acquiring\"`, `\"capturing\"`, `\"encoding\"`) have no English catal",
+    "sol r2: \"preparing\", \"uploading\", \"finalizing\", etc. derived from `phase` — **absent display entries**: the fallback replaces underscores with spaces and capitalizes the state/phase identifier, then `activityLine()` and the tooltip display it. Keep"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 126,
+   "occurrence": 2,
+   "text": "preparing",
+   "category": "user",
+   "flags": [],
+   "call": "if",
+   "notes": [
+    "sol r2: \"preparing\", \"uploading\", \"finalizing\", etc. derived from `phase` — **absent display entries**: the fallback replaces underscores with spaces and capitalizes the state/phase identifier, then `activityLine()` and the tooltip display it. Keep"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 126,
+   "occurrence": 3,
+   "text": "uploading",
+   "category": "user",
+   "flags": [],
+   "call": "if",
+   "notes": [
+    "gemini r2: synthesized phase labels (`text = phase; text.replace('_', ' '); text.left(1).toUpper() + text.mid(1)`) — raw internal phase codes (`\"uploading\"`, `\"finalizing\"`, `\"queued\"`, `\"acquiring\"`, `\"capturing\"`, `\"encoding\"`) have no English catal",
+    "sol r2: \"preparing\", \"uploading\", \"finalizing\", etc. derived from `phase` — **absent display entries**: the fallback replaces underscores with spaces and capitalizes the state/phase identifier, then `activityLine()` and the tooltip display it. Keep"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 132,
+   "occurrence": 4,
+   "text": "uploading",
+   "category": "user",
+   "flags": [],
+   "call": "if",
+   "notes": [
+    "gemini r2: synthesized phase labels (`text = phase; text.replace('_', ' '); text.left(1).toUpper() + text.mid(1)`) — raw internal phase codes (`\"uploading\"`, `\"finalizing\"`, `\"queued\"`, `\"acquiring\"`, `\"capturing\"`, `\"encoding\"`) have no English catal",
+    "sol r2: \"preparing\", \"uploading\", \"finalizing\", etc. derived from `phase` — **absent display entries**: the fallback replaces underscores with spaces and capitalizes the state/phase identifier, then `activityLine()` and the tooltip display it. Keep"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 141,
+   "occurrence": 1,
+   "text": " transferred · Source size: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 142,
+   "occurrence": 1,
+   "text": " · Estimated %1%",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 144,
+   "occurrence": 1,
+   "text": " · Source size: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 162,
+   "occurrence": 1,
+   "text": "%1 more in progress",
+   "category": "user",
+   "flags": [],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 172,
+   "occurrence": 1,
+   "text": "capturing",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "gemini r2: synthesized phase labels (`text = phase; text.replace('_', ' '); text.left(1).toUpper() + text.mid(1)`) — raw internal phase codes (`\"uploading\"`, `\"finalizing\"`, `\"queued\"`, `\"acquiring\"`, `\"capturing\"`, `\"encoding\"`) have no English catal"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 174,
+   "occurrence": 5,
+   "text": "uploading",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "gemini r2: synthesized phase labels (`text = phase; text.replace('_', ' '); text.left(1).toUpper() + text.mid(1)`) — raw internal phase codes (`\"uploading\"`, `\"finalizing\"`, `\"queued\"`, `\"acquiring\"`, `\"capturing\"`, `\"encoding\"`) have no English catal",
+    "sol r2: \"preparing\", \"uploading\", \"finalizing\", etc. derived from `phase` — **absent display entries**: the fallback replaces underscores with spaces and capitalizes the state/phase identifier, then `activityLine()` and the tooltip display it. Keep"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 181,
+   "occurrence": 1,
+   "text": "Saved",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 181,
+   "occurrence": 1,
+   "text": "Upload complete",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 184,
+   "occurrence": 1,
+   "text": "Last action failed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 186,
+   "occurrence": 1,
+   "text": "Uploading",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 187,
+   "occurrence": 1,
+   "text": "Processing",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 188,
+   "occurrence": 1,
+   "text": "Capturing",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 195,
+   "occurrence": 1,
+   "text": ". Open the tray menu to review.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 223,
+   "occurrence": 1,
+   "text": "acquiring",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "gemini r2: synthesized phase labels (`text = phase; text.replace('_', ' '); text.left(1).toUpper() + text.mid(1)`) — raw internal phase codes (`\"uploading\"`, `\"finalizing\"`, `\"queued\"`, `\"acquiring\"`, `\"capturing\"`, `\"encoding\"`) have no English catal"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 223,
+   "occurrence": 3,
+   "text": "preparing",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "sol r2: \"preparing\", \"uploading\", \"finalizing\", etc. derived from `phase` — **absent display entries**: the fallback replaces underscores with spaces and capitalizes the state/phase identifier, then `activityLine()` and the tooltip display it. Keep"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 223,
+   "occurrence": 2,
+   "text": "queued",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "gemini r2: synthesized phase labels (`text = phase; text.replace('_', ' '); text.left(1).toUpper() + text.mid(1)`) — raw internal phase codes (`\"uploading\"`, `\"finalizing\"`, `\"queued\"`, `\"acquiring\"`, `\"capturing\"`, `\"encoding\"`) have no English catal"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 227,
+   "occurrence": 3,
+   "text": "finalizing",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "gemini r2: synthesized phase labels (`text = phase; text.replace('_', ' '); text.left(1).toUpper() + text.mid(1)`) — raw internal phase codes (`\"uploading\"`, `\"finalizing\"`, `\"queued\"`, `\"acquiring\"`, `\"capturing\"`, `\"encoding\"`) have no English catal",
+    "sol r2: \"preparing\", \"uploading\", \"finalizing\", etc. derived from `phase` — **absent display entries**: the fallback replaces underscores with spaces and capitalizes the state/phase identifier, then `activityLine()` and the tooltip display it. Keep"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 227,
+   "occurrence": 4,
+   "text": "preparing",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "sol r2: \"preparing\", \"uploading\", \"finalizing\", etc. derived from `phase` — **absent display entries**: the fallback replaces underscores with spaces and capitalizes the state/phase identifier, then `activityLine()` and the tooltip display it. Keep"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 227,
+   "occurrence": 6,
+   "text": "uploading",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "gemini r2: synthesized phase labels (`text = phase; text.replace('_', ' '); text.left(1).toUpper() + text.mid(1)`) — raw internal phase codes (`\"uploading\"`, `\"finalizing\"`, `\"queued\"`, `\"acquiring\"`, `\"capturing\"`, `\"encoding\"`) have no English catal",
+    "sol r2: \"preparing\", \"uploading\", \"finalizing\", etc. derived from `phase` — **absent display entries**: the fallback replaces underscores with spaces and capitalizes the state/phase identifier, then `activityLine()` and the tooltip display it. Keep"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 228,
+   "occurrence": 7,
+   "text": "uploading",
+   "category": "user",
+   "flags": [],
+   "call": "if",
+   "notes": [
+    "gemini r2: synthesized phase labels (`text = phase; text.replace('_', ' '); text.left(1).toUpper() + text.mid(1)`) — raw internal phase codes (`\"uploading\"`, `\"finalizing\"`, `\"queued\"`, `\"acquiring\"`, `\"capturing\"`, `\"encoding\"`) have no English catal",
+    "sol r2: \"preparing\", \"uploading\", \"finalizing\", etc. derived from `phase` — **absent display entries**: the fallback replaces underscores with spaces and capitalizes the state/phase identifier, then `activityLine()` and the tooltip display it. Keep"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 248,
+   "occurrence": 1,
+   "text": "Scrolling capture incomplete",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 249,
+   "occurrence": 2,
+   "text": "Scrolling capture incomplete",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 250,
+   "occurrence": 1,
+   "text": "Scrolling capture stopped",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 251,
+   "occurrence": 1,
+   "text": "Scrolling capture may have gaps",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 252,
+   "occurrence": 2,
+   "text": "Scrolling capture stopped",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 282,
+   "occurrence": 1,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 283,
+   "occurrence": 1,
+   "text": "Recording stopped",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 283,
+   "occurrence": 2,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "call": "notifyMessage",
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 287,
+   "occurrence": 1,
+   "text": "Couldn't save recent items to History. Restart put.gd to finish saving them.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 288,
+   "occurrence": 2,
+   "text": "Couldn't save recent items to History. Restart put.gd to finish saving them.",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 288,
+   "occurrence": 1,
+   "text": "History not saved",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 292,
+   "occurrence": 3,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 293,
+   "occurrence": 1,
+   "text": "Incomplete uploads left",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 293,
+   "occurrence": 4,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "call": "notifyMessage",
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 367,
+   "occurrence": 1,
+   "text": "Local save failed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 373,
+   "occurrence": 5,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 375,
+   "occurrence": 1,
+   "text": "Text recognition failed",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 378,
+   "occurrence": 1,
+   "text": "Copy text",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 386,
+   "occurrence": 6,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 388,
+   "occurrence": 1,
+   "text": "Copy image failed",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 392,
+   "occurrence": 1,
+   "text": "Copy image",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 392,
+   "occurrence": 1,
+   "text": "Image copied to the clipboard (%1 × %2 px)",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 393,
+   "occurrence": 2,
+   "text": "Copy image",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 393,
+   "occurrence": 1,
+   "text": "Image not copied because your clipboard changed. Select Copy image from region again.",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 424,
+   "occurrence": 7,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 432,
+   "occurrence": 8,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 460,
+   "occurrence": 1,
+   "text": "no upload destination is set up",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 461,
+   "occurrence": 1,
+   "text": "the last upload to the destination failed with a credential or configuration error",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 462,
+   "occurrence": 1,
+   "text": "the destination's connection test failed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 463,
+   "occurrence": 1,
+   "text": "access denied by the destination",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 464,
+   "occurrence": 1,
+   "text": "the destination rejected the saved credentials",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 465,
+   "occurrence": 1,
+   "text": "the destination needs to be set up again in Destinations",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 466,
+   "occurrence": 1,
+   "text": "couldn't read the saved credentials from the keyring",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 467,
+   "occurrence": 1,
+   "text": "the destination requires multi-factor authentication",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 468,
+   "occurrence": 1,
+   "text": "the bucket doesn't exist",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 469,
+   "occurrence": 1,
+   "text": "the bucket is in a different region than configured",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 470,
+   "occurrence": 1,
+   "text": "the bucket doesn't accept the destination's access setting",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 471,
+   "occurrence": 1,
+   "text": "the file is larger than the destination accepts",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 472,
+   "occurrence": 1,
+   "text": "the destination folder isn't available",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 473,
+   "occurrence": 1,
+   "text": "couldn't reach the destination",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 474,
+   "occurrence": 9,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 485,
+   "occurrence": 8,
+   "text": "uploading",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "gemini r2: synthesized phase labels (`text = phase; text.replace('_', ' '); text.left(1).toUpper() + text.mid(1)`) — raw internal phase codes (`\"uploading\"`, `\"finalizing\"`, `\"queued\"`, `\"acquiring\"`, `\"capturing\"`, `\"encoding\"`) have no English catal",
+    "sol r2: \"preparing\", \"uploading\", \"finalizing\", etc. derived from `phase` — **absent display entries**: the fallback replaces underscores with spaces and capitalizes the state/phase identifier, then `activityLine()` and the tooltip display it. Keep"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 487,
+   "occurrence": 1,
+   "text": "Save diagnostics for this upload",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 490,
+   "occurrence": 1,
+   "text": "Save diagnostics for this capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 491,
+   "occurrence": 1,
+   "text": "Save diagnostics for this recording",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 492,
+   "occurrence": 1,
+   "text": "Save diagnostics for this text recognition",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 493,
+   "occurrence": 1,
+   "text": "Save diagnostics for this image copy",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 494,
+   "occurrence": 1,
+   "text": "Save diagnostics for this album",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 496,
+   "occurrence": 2,
+   "text": "Save diagnostics for this upload",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 509,
+   "occurrence": 1,
+   "text": "Album link copied",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 509,
+   "occurrence": 1,
+   "text": "Encrypted album link copied",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 509,
+   "occurrence": 2,
+   "text": "Upload complete",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 513,
+   "occurrence": 1,
+   "text": "%1 of %2 files uploaded",
+   "category": "user",
+   "flags": [
+    "glued",
+    "new",
+    "plural"
+   ],
+   "notes": [
+    "gemini r2: `\"%1 files uploaded, but \" + link`, `\"%1 of %2 files uploaded. \" + \"%1 failed\" + ...`, `text += savedLocally == 1 ? \" A local copy was saved.\" : \" %1 local copies were saved.\"` — multi-clause glued notifications + manual plurals (`concat=Fa",
+    "opus r2: \"%1 files uploaded, but \" / \"Uploaded, but \" + link; \"%1 of %2 files uploaded. \" + \"%1 failed\" + \": \" + cause; \" A local copy was saved.\" / \" %1 local copies were saved.\" (plural with a single `==1` test); \" Click to open in browser.\" — **f"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 513,
+   "occurrence": 1,
+   "text": "selected",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "arg"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 515,
+   "occurrence": 1,
+   "text": "Encrypted link copied",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 515,
+   "occurrence": 1,
+   "text": "Encrypted links copied",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 515,
+   "occurrence": 1,
+   "text": "Saved locally",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r1: `oneAtATime` (`\" one at a time\"`), `\"Saved locally\" + (...)`, `\"Saved to \" + place + \".\"`, `subject + outcome + ... + actions.join(\" or \")` — completion/failure notification sentence assembly — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 515,
+   "occurrence": 3,
+   "text": "Upload complete",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 516,
+   "occurrence": 2,
+   "text": "Local save failed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 517,
+   "occurrence": 1,
+   "text": "Finished with errors",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 533,
+   "occurrence": 1,
+   "text": "links",
+   "category": "user",
+   "flags": [],
+   "call": "contains",
+   "notes": [
+    "gemini r2: `\"links\"` — noun interpolated into `\"%1 of %2 %3 copied to clipboard%4. Copy the rest from History.\"` (filed `ident`, whereas `\"encrypted links\"` on the same line is `user`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 533,
+   "occurrence": 2,
+   "text": "links",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "gemini r2: `\"links\"` — noun interpolated into `\"%1 of %2 %3 copied to clipboard%4. Copy the rest from History.\"` (filed `ident`, whereas `\"encrypted links\"` on the same line is `user`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 535,
+   "occurrence": 1,
+   "text": " one at a time",
+   "category": "user",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r1: `oneAtATime` (`\" one at a time\"`), `\"Saved locally\" + (...)`, `\"Saved to \" + place + \".\"`, `subject + outcome + ... + actions.join(\" or \")` — completion/failure notification sentence assembly — `user`",
+    "gemini r1: `copied.replace(\"copied to clipboard\", ...)`, `copied.replace(\"Copy the rest from History.\", ...)`, `copied.replace(\"one at a time.\", ...)` — rewrites already-built English notification strings — `selfparse`",
+    "opus r1: five `copied.replace(...)` calls on its own notification text (`\"copied to clipboard\"`, `\"Copy the rest from History.\"` twice, the known regex at 511, `\"one at a time.\"`). The map flags only 511."
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 540,
+   "occurrence": 1,
+   "text": "copied as HTML",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 540,
+   "occurrence": 1,
+   "text": "copied as Markdown",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 540,
+   "occurrence": 1,
+   "text": "copied to clipboard",
+   "category": "user",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r1: `copied.replace(\"copied to clipboard\", ...)`, `copied.replace(\"Copy the rest from History.\", ...)`, `copied.replace(\"one at a time.\", ...)` — rewrites already-built English notification strings — `selfparse`",
+    "opus r1: five `copied.replace(...)` calls on its own notification text (`\"copied to clipboard\"`, `\"Copy the rest from History.\"` twice, the known regex at 511, `\"one at a time.\"`). The map flags only 511."
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 541,
+   "occurrence": 1,
+   "text": " Send the passphrase separately.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 544,
+   "occurrence": 1,
+   "text": " Each link was copied as it finished; the clipboard has the last one.",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 547,
+   "occurrence": 1,
+   "text": "Copy the rest from History as plain links.",
+   "category": "user",
+   "flags": [
+    "glued",
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 547,
+   "occurrence": 1,
+   "text": "Copy the rest from History.",
+   "category": "user",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r1: `copied.replace(\"copied to clipboard\", ...)`, `copied.replace(\"Copy the rest from History.\", ...)`, `copied.replace(\"one at a time.\", ...)` — rewrites already-built English notification strings — `selfparse`",
+    "opus r1: five `copied.replace(...)` calls on its own notification text (`\"copied to clipboard\"`, `\"Copy the rest from History.\"` twice, the known regex at 511, `\"one at a time.\"`). The map flags only 511."
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 547,
+   "occurrence": 1,
+   "text": "Use Copy as Markdown in History for the rest.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 550,
+   "occurrence": 1,
+   "text": "Album link %1.",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 550,
+   "occurrence": 1,
+   "text": "Encrypted album link %1.",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 551,
+   "occurrence": 1,
+   "text": "%1 encrypted links %2%3.",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 551,
+   "occurrence": 1,
+   "text": "%1 links %2%3.",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 551,
+   "occurrence": 1,
+   "text": "Couldn't copy the link.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 551,
+   "occurrence": 1,
+   "text": "Couldn't copy the links.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 551,
+   "occurrence": 1,
+   "text": "Couldn't copy the result.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 551,
+   "occurrence": 1,
+   "text": "Encrypted link %1.",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "holdsLast:QStringLiteral"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 551,
+   "occurrence": 1,
+   "text": "Link %1.",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "holdsLast:QStringLiteral"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 551,
+   "occurrence": 1,
+   "text": "Result copied to clipboard.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 552,
+   "occurrence": 1,
+   "text": "Copy it from History.",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 552,
+   "occurrence": 1,
+   "text": "Copy them from History.",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 552,
+   "occurrence": 1,
+   "text": "Link not copied because your clipboard changed. ",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 552,
+   "occurrence": 1,
+   "text": "Links not copied because your clipboard changed. ",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 552,
+   "occurrence": 1,
+   "text": "Result not copied because your clipboard changed. Copy it from History.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 552,
+   "occurrence": 1,
+   "text": "Use Copy as Markdown in History.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 552,
+   "occurrence": 2,
+   "text": "Use Copy as Markdown in History.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 554,
+   "occurrence": 1,
+   "text": "%1 of %2 %3 %4%5. ",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 554,
+   "occurrence": 1,
+   "text": "encrypted links",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "arg",
+   "notes": [
+    "gemini r2: `\"links\"` — noun interpolated into `\"%1 of %2 %3 copied to clipboard%4. Copy the rest from History.\"` (filed `ident`, whereas `\"encrypted links\"` on the same line is `user`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 554,
+   "occurrence": 3,
+   "text": "links",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "arg",
+   "notes": [
+    "gemini r2: `\"links\"` — noun interpolated into `\"%1 of %2 %3 copied to clipboard%4. Copy the rest from History.\"` (filed `ident`, whereas `\"encrypted links\"` on the same line is `user`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 574,
+   "occurrence": 3,
+   "text": "Save diagnostics for this upload",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 593,
+   "occurrence": 1,
+   "text": "%1 files",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 593,
+   "occurrence": 1,
+   "text": "1 file",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 602,
+   "occurrence": 1,
+   "text": "files",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued",
+    "plural"
+   ],
+   "notes": [
+    "gemini r2: `\"file\"`, `\"files\"` — manual plural nouns interpolated into `\"Uploading %1 %2…\"` (filed `ident`) — `user`",
+    "gemini r2: `QString(\"Uploading %1 %2…\").arg(files).arg(files==1?\"file\":\"files\")` — manual plural via noun slot (`plural=False`, `concat=False`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 605,
+   "occurrence": 10,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 633,
+   "occurrence": 4,
+   "text": "links",
+   "category": "user",
+   "flags": [],
+   "call": "if",
+   "notes": [
+    "gemini r2: `\"links\"` — noun interpolated into `\"%1 of %2 %3 copied to clipboard%4. Copy the rest from History.\"` (filed `ident`, whereas `\"encrypted links\"` on the same line is `user`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 634,
+   "occurrence": 5,
+   "text": "links",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "gemini r2: `\"links\"` — noun interpolated into `\"%1 of %2 %3 copied to clipboard%4. Copy the rest from History.\"` (filed `ident`, whereas `\"encrypted links\"` on the same line is `user`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 650,
+   "occurrence": 11,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 654,
+   "occurrence": 6,
+   "text": "links",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "gemini r2: `\"links\"` — noun interpolated into `\"%1 of %2 %3 copied to clipboard%4. Copy the rest from History.\"` (filed `ident`, whereas `\"encrypted links\"` on the same line is `user`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 665,
+   "occurrence": 1,
+   "text": "%1 to %2",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 665,
+   "occurrence": 1,
+   "text": "%1 uploaded to %2",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 671,
+   "occurrence": 1,
+   "text": "%1 of %2 uploaded",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 671,
+   "occurrence": 2,
+   "text": "Finished with errors",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 678,
+   "occurrence": 1,
+   "text": "%1 local copies for %2 couldn't be saved.",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 678,
+   "occurrence": 1,
+   "text": "The local copy for %1 couldn't be saved.",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 681,
+   "occurrence": 1,
+   "text": "%1 uploaded to %2.",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 682,
+   "occurrence": 1,
+   "text": "%1 share links couldn't be created or confirmed. Check them in History.",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 682,
+   "occurrence": 1,
+   "text": "Its share link couldn't be created or confirmed. Check it in History.",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 683,
+   "occurrence": 1,
+   "text": "%1 local copies couldn't be saved.",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 683,
+   "occurrence": 1,
+   "text": "Its local copy couldn't be saved.",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 691,
+   "occurrence": 1,
+   "text": "%1 couldn't upload to %2",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 691,
+   "occurrence": 2,
+   "text": "%1 couldn't upload to %2",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 694,
+   "occurrence": 3,
+   "text": "%1 couldn't upload to %2",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 694,
+   "occurrence": 4,
+   "text": "%1 couldn't upload to %2",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 696,
+   "occurrence": 1,
+   "text": "Upload status unknown for %1 on %2. Check History before retrying.",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 697,
+   "occurrence": 1,
+   "text": "The upload to %1 was interrupted.",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 699,
+   "occurrence": 1,
+   "text": "%1 files for %2 were cancelled.",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 699,
+   "occurrence": 1,
+   "text": "1 file for %1 was cancelled.",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 700,
+   "occurrence": 1,
+   "text": "%1 files for %2 weren't uploaded because they share a name with another file in this upload.",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 700,
+   "occurrence": 1,
+   "text": "1 file for %1 wasn't uploaded because another file in this upload has the same name.",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 701,
+   "occurrence": 1,
+   "text": "%1 files for %2 were skipped because their names already exist there.",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 701,
+   "occurrence": 1,
+   "text": "1 file for %1 was skipped because its name already exists there.",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "append"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 713,
+   "occurrence": 12,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "call": "if",
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 713,
+   "occurrence": 13,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 720,
+   "occurrence": 1,
+   "text": "Couldn't save the unredacted original locally.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 722,
+   "occurrence": 1,
+   "text": " and copied to clipboard.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 722,
+   "occurrence": 1,
+   "text": ", but couldn't copy the result.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 722,
+   "occurrence": 1,
+   "text": ", but not copied because your clipboard changed. Copy it from History.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 722,
+   "occurrence": 2,
+   "text": "Saved locally",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r1: `oneAtATime` (`\" one at a time\"`), `\"Saved locally\" + (...)`, `\"Saved to \" + place + \".\"`, `subject + outcome + ... + actions.join(\" or \")` — completion/failure notification sentence assembly — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 723,
+   "occurrence": 1,
+   "text": "%1 files uploaded.",
+   "category": "user",
+   "flags": [
+    "plural"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 723,
+   "occurrence": 1,
+   "text": "Album uploaded.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 723,
+   "occurrence": 1,
+   "text": "Uploaded.",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 727,
+   "occurrence": 1,
+   "text": "Album uploaded to %1 because %2 %3.",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 728,
+   "occurrence": 1,
+   "text": "%1 files uploaded to %2 because %3 %4.",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 728,
+   "occurrence": 1,
+   "text": "doesn't accept them",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 729,
+   "occurrence": 1,
+   "text": "Uploaded to %1 because %2 %3.",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 738,
+   "occurrence": 1,
+   "text": "Saved to ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "append",
+   "notes": [
+    "gemini r1: `oneAtATime` (`\" one at a time\"`), `\"Saved locally\" + (...)`, `\"Saved to \" + place + \".\"`, `subject + outcome + ... + actions.join(\" or \")` — completion/failure notification sentence assembly — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 740,
+   "occurrence": 14,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "call": "append",
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 741,
+   "occurrence": 1,
+   "text": "Click to open in browser.",
+   "category": "user",
+   "flags": [],
+   "call": "append",
+   "notes": [
+    "opus r2: \"%1 files uploaded, but \" / \"Uploaded, but \" + link; \"%1 of %2 files uploaded. \" + \"%1 failed\" + \": \" + cause; \" A local copy was saved.\" / \" %1 local copies were saved.\" (plural with a single `==1` test); \" Click to open in browser.\" — **f"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 759,
+   "occurrence": 3,
+   "text": "Local save failed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 759,
+   "occurrence": 1,
+   "text": "Upload failed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 759,
+   "occurrence": 1,
+   "text": "Upload interrupted",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 771,
+   "occurrence": 1,
+   "text": "%1 share links ",
+   "category": "user",
+   "flags": [
+    "plural"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 771,
+   "occurrence": 1,
+   "text": "1 share link ",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 771,
+   "occurrence": 1,
+   "text": "the share link ",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 772,
+   "occurrence": 1,
+   "text": "couldn't be confirmed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 772,
+   "occurrence": 1,
+   "text": "couldn't be created",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 772,
+   "occurrence": 1,
+   "text": "couldn't be created or confirmed",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 776,
+   "occurrence": 1,
+   "text": "Create share link",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 776,
+   "occurrence": 1,
+   "text": "Finish share link",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 776,
+   "occurrence": 1,
+   "text": "Finish share links",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 776,
+   "occurrence": 1,
+   "text": "Inspect link",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 776,
+   "occurrence": 1,
+   "text": "Retry upload",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 777,
+   "occurrence": 1,
+   "text": " in History.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 777,
+   "occurrence": 1,
+   "text": ". Select ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 780,
+   "occurrence": 1,
+   "text": "%1 files uploaded, but ",
+   "category": "user",
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "notes": [
+    "gemini r2: `\"%1 files uploaded, but \" + link`, `\"%1 of %2 files uploaded. \" + \"%1 failed\" + ...`, `text += savedLocally == 1 ? \" A local copy was saved.\" : \" %1 local copies were saved.\"` — multi-clause glued notifications + manual plurals (`concat=Fa",
+    "opus r2: \"%1 files uploaded, but \" / \"Uploaded, but \" + link; \"%1 of %2 files uploaded. \" + \"%1 failed\" + \": \" + cause; \" A local copy was saved.\" / \" %1 local copies were saved.\" (plural with a single `==1` test); \" Click to open in browser.\" — **f"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 780,
+   "occurrence": 1,
+   "text": "Uploaded, but ",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "opus r2: \"%1 files uploaded, but \" / \"Uploaded, but \" + link; \"%1 of %2 files uploaded. \" + \"%1 failed\" + \": \" + cause; \" A local copy was saved.\" / \" %1 local copies were saved.\" (plural with a single `==1` test); \" Click to open in browser.\" — **f"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 781,
+   "occurrence": 2,
+   "text": "%1 failed",
+   "category": "user",
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "notes": [
+    "gemini r2: `\"%1 files uploaded, but \" + link`, `\"%1 of %2 files uploaded. \" + \"%1 failed\" + ...`, `text += savedLocally == 1 ? \" A local copy was saved.\" : \" %1 local copies were saved.\"` — multi-clause glued notifications + manual plurals (`concat=Fa",
+    "opus r2: \"%1 files uploaded, but \" / \"Uploaded, but \" + link; \"%1 of %2 files uploaded. \" + \"%1 failed\" + \": \" + cause; \" A local copy was saved.\" / \" %1 local copies were saved.\" (plural with a single `==1` test); \" Click to open in browser.\" — **f",
+    "opus r3: \"%1 uploading\", \"%1 waiting\", \"%1 done\", \"%1 failed\", joined with \", \" after \" · \". These are counts with no plural entry. Round 1 covered only `:113, 114`. — **plural + list**"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 781,
+   "occurrence": 1,
+   "text": "%1 of %2 files uploaded. ",
+   "category": "user",
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "notes": [
+    "gemini r2: `\"%1 files uploaded, but \" + link`, `\"%1 of %2 files uploaded. \" + \"%1 failed\" + ...`, `text += savedLocally == 1 ? \" A local copy was saved.\" : \" %1 local copies were saved.\"` — multi-clause glued notifications + manual plurals (`concat=Fa",
+    "opus r2: \"%1 files uploaded, but \" / \"Uploaded, but \" + link; \"%1 of %2 files uploaded. \" + \"%1 failed\" + \": \" + cause; \" A local copy was saved.\" / \" %1 local copies were saved.\" (plural with a single `==1` test); \" Click to open in browser.\" — **f"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 783,
+   "occurrence": 1,
+   "text": " %1 local copies were saved.",
+   "category": "user",
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "notes": [
+    "gemini r2: `\"%1 files uploaded, but \" + link`, `\"%1 of %2 files uploaded. \" + \"%1 failed\" + ...`, `text += savedLocally == 1 ? \" A local copy was saved.\" : \" %1 local copies were saved.\"` — multi-clause glued notifications + manual plurals (`concat=Fa",
+    "opus r2: \"%1 files uploaded, but \" / \"Uploaded, but \" + link; \"%1 of %2 files uploaded. \" + \"%1 failed\" + \": \" + cause; \" A local copy was saved.\" / \" %1 local copies were saved.\" (plural with a single `==1` test); \" Click to open in browser.\" — **f"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 783,
+   "occurrence": 1,
+   "text": " A local copy was saved.",
+   "category": "user",
+   "flags": [
+    "glued",
+    "plural"
+   ],
+   "notes": [
+    "gemini r2: `\"%1 files uploaded, but \" + link`, `\"%1 of %2 files uploaded. \" + \"%1 failed\" + ...`, `text += savedLocally == 1 ? \" A local copy was saved.\" : \" %1 local copies were saved.\"` — multi-clause glued notifications + manual plurals (`concat=Fa",
+    "opus r2: \"%1 files uploaded, but \" / \"Uploaded, but \" + link; \"%1 of %2 files uploaded. \" + \"%1 failed\" + \": \" + cause; \" A local copy was saved.\" / \" %1 local copies were saved.\" (plural with a single `==1` test); \" Click to open in browser.\" — **f"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 789,
+   "occurrence": 15,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 790,
+   "occurrence": 1,
+   "text": " Click to open in browser.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "opus r2: \"%1 files uploaded, but \" / \"Uploaded, but \" + link; \"%1 of %2 files uploaded. \" + \"%1 failed\" + \": \" + cause; \" A local copy was saved.\" / \" %1 local copies were saved.\" (plural with a single `==1` test); \" Click to open in browser.\" — **f"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 846,
+   "occurrence": 1,
+   "text": "Failed uploads (%1)",
+   "category": "user",
+   "flags": [
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 849,
+   "occurrence": 9,
+   "text": "uploading",
+   "category": "user",
+   "flags": [],
+   "call": "if",
+   "notes": [
+    "gemini r2: synthesized phase labels (`text = phase; text.replace('_', ' '); text.left(1).toUpper() + text.mid(1)`) — raw internal phase codes (`\"uploading\"`, `\"finalizing\"`, `\"queued\"`, `\"acquiring\"`, `\"capturing\"`, `\"encoding\"`) have no English catal",
+    "sol r2: \"preparing\", \"uploading\", \"finalizing\", etc. derived from `phase` — **absent display entries**: the fallback replaces underscores with spaces and capitalizes the state/phase identifier, then `activityLine()` and the tooltip display it. Keep"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 853,
+   "occurrence": 1,
+   "text": "Preparing upload…",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 853,
+   "occurrence": 1,
+   "text": "Uploading %1 %2…",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued",
+    "plural"
+   ],
+   "notes": [
+    "gemini r2: `\"file\"`, `\"files\"` — manual plural nouns interpolated into `\"Uploading %1 %2…\"` (filed `ident`) — `user`",
+    "gemini r2: `QString(\"Uploading %1 %2…\").arg(files).arg(files==1?\"file\":\"files\")` — manual plural via noun slot (`plural=False`, `concat=False`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 853,
+   "occurrence": 1,
+   "text": "file",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued",
+    "plural"
+   ],
+   "call": "arg",
+   "notes": [
+    "gemini r2: `\"file\"`, `\"files\"` — manual plural nouns interpolated into `\"Uploading %1 %2…\"` (filed `ident`) — `user`",
+    "gemini r2: `QString(\"Uploading %1 %2…\").arg(files).arg(files==1?\"file\":\"files\")` — manual plural via noun slot (`plural=False`, `concat=False`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 853,
+   "occurrence": 2,
+   "text": "files",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued",
+    "plural"
+   ],
+   "call": "arg",
+   "notes": [
+    "gemini r2: `\"file\"`, `\"files\"` — manual plural nouns interpolated into `\"Uploading %1 %2…\"` (filed `ident`) — `user`",
+    "gemini r2: `QString(\"Uploading %1 %2…\").arg(files).arg(files==1?\"file\":\"files\")` — manual plural via noun slot (`plural=False`, `concat=False`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 870,
+   "occurrence": 1,
+   "text": "%1 · other uploads: %2",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 870,
+   "occurrence": 1,
+   "text": "%1: %2 only",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 871,
+   "occurrence": 1,
+   "text": "%1 only",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 871,
+   "occurrence": 1,
+   "text": "Other uploads: %1",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 918,
+   "occurrence": 10,
+   "text": "uploading",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "gemini r2: synthesized phase labels (`text = phase; text.replace('_', ' '); text.left(1).toUpper() + text.mid(1)`) — raw internal phase codes (`\"uploading\"`, `\"finalizing\"`, `\"queued\"`, `\"acquiring\"`, `\"capturing\"`, `\"encoding\"`) have no English catal",
+    "sol r2: \"preparing\", \"uploading\", \"finalizing\", etc. derived from `phase` — **absent display entries**: the fallback replaces underscores with spaces and capitalizes the state/phase identifier, then `activityLine()` and the tooltip display it. Keep"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 918,
+   "occurrence": 11,
+   "text": "uploading",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "gemini r2: synthesized phase labels (`text = phase; text.replace('_', ' '); text.left(1).toUpper() + text.mid(1)`) — raw internal phase codes (`\"uploading\"`, `\"finalizing\"`, `\"queued\"`, `\"acquiring\"`, `\"capturing\"`, `\"encoding\"`) have no English catal",
+    "sol r2: \"preparing\", \"uploading\", \"finalizing\", etc. derived from `phase` — **absent display entries**: the fallback replaces underscores with spaces and capitalizes the state/phase identifier, then `activityLine()` and the tooltip display it. Keep"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1001,
+   "occurrence": 1,
+   "text": "Action failed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1002,
+   "occurrence": 1,
+   "text": "Failed uploads",
+   "category": "user",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r1: `attentionLabel_ == \"Failed uploads\"` — branches on displayed tray attention label — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1003,
+   "occurrence": 4,
+   "text": "Local save failed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1004,
+   "occurrence": 1,
+   "text": "Destination error",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1005,
+   "occurrence": 1,
+   "text": "Capture failed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1013,
+   "occurrence": 16,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1017,
+   "occurrence": 1,
+   "text": "Couldn't save a local copy. Check the local-copy folder.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1017,
+   "occurrence": 17,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1135,
+   "occurrence": 18,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1161,
+   "occurrence": 1,
+   "text": "It worked when tried again",
+   "category": "user",
+   "flags": [],
+   "call": "resolve"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1166,
+   "occurrence": 2,
+   "text": "Copy text",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1167,
+   "occurrence": 3,
+   "text": "Copy image",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1177,
+   "occurrence": 19,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1237,
+   "occurrence": 1,
+   "text": "Save diagnostics",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1238,
+   "occurrence": 1,
+   "text": "Show in folder",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1245,
+   "occurrence": 20,
+   "text": "message",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r2: `message.left(1).toLower() + message.mid(1)` — lowercases the first character of `error[\"message\"]` (beside `:449` period-stripping found in round 1) to glue it mid-sentence — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1275,
+   "occurrence": 1,
+   "text": "Couldn't close a put.gd notification. Dismiss it and try capturing again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1337,
+   "occurrence": 1,
+   "text": " Click to show it.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "showMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1344,
+   "occurrence": 1,
+   "text": " Click to restart it.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "showMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1393,
+   "occurrence": 1,
+   "text": "Update: ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1400,
+   "occurrence": 1,
+   "text": " is available. Download it in Settings → General → Updates.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1400,
+   "occurrence": 1,
+   "text": "Update available",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1404,
+   "occurrence": 1,
+   "text": "Desktop setup",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1414,
+   "occurrence": 2,
+   "text": "Action failed",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1435,
+   "occurrence": 1,
+   "text": "Diagnostics not saved",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1442,
+   "occurrence": 1,
+   "text": " Nothing was uploaded.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1444,
+   "occurrence": 1,
+   "text": " Uploaded to ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r2: `\" Uploaded to \" + label + (linkCopied ? \". Link copied.\" : \".\")` appended to `file.fileName() + \" (\" + size + \") in \" + dir + uploaded` (`concat=False` on `:1159`/`:1162`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1444,
+   "occurrence": 1,
+   "text": ". Link copied.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r2: `\" Uploaded to \" + label + (linkCopied ? \". Link copied.\" : \".\")` appended to `file.fileName() + \" (\" + size + \") in \" + dir + uploaded` (`concat=False` on `:1159`/`:1162`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1445,
+   "occurrence": 1,
+   "text": " (no link available).",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "opus r2: the diagnostics notification: file name + \" (\" + size + \") in \" + folder + \".\" + \" Uploaded to %1\" / \" (no link available).\" / \" Not uploaded: \" + reason — **fragment**"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1445,
+   "occurrence": 2,
+   "text": " Uploaded to ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r2: `\" Uploaded to \" + label + (linkCopied ? \". Link copied.\" : \".\")` appended to `file.fileName() + \" (\" + size + \") in \" + dir + uploaded` (`concat=False` on `:1159`/`:1162`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1446,
+   "occurrence": 1,
+   "text": " Not uploaded",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1447,
+   "occurrence": 1,
+   "text": ") in ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "notifyMessage",
+   "notes": [
+    "gemini r2: `\" Uploaded to \" + label + (linkCopied ? \". Link copied.\" : \".\")` appended to `file.fileName() + \" (\" + size + \") in \" + dir + uploaded` (`concat=False` on `:1159`/`:1162`) — `user`",
+    "opus r2: the diagnostics notification: file name + \" (\" + size + \") in \" + folder + \".\" + \" Uploaded to %1\" / \" (no link available).\" / \" Not uploaded: \" + reason — **fragment**"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1447,
+   "occurrence": 1,
+   "text": "Diagnostics saved",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1457,
+   "occurrence": 1,
+   "text": "Added \"Upload with put.gd\" and \"Upload encrypted with put.gd\" to your file manager's right-click menu.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1461,
+   "occurrence": 1,
+   "text": "Added put.gd's upload entries to your right-click menu. Restart %1 if they're missing (closes its open windows).",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1466,
+   "occurrence": 1,
+   "text": "Restart ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "notes": [
+    "opus r2: \"Restart \" + fileManagerName(name) — notification button — **fragment**"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1484,
+   "occurrence": 1,
+   "text": "A capture needs review before it uploads.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1487,
+   "occurrence": 1,
+   "text": "Show",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1506,
+   "occurrence": 1,
+   "text": "Show in folder failed",
+   "category": "user",
+   "flags": [],
+   "call": "notifyMessage"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1511,
+   "occurrence": 1,
+   "text": "Show in folder takes the absolute path of a saved put.gd diagnostics package",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1512,
+   "occurrence": 1,
+   "text": "Couldn't find the diagnostics package.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1518,
+   "occurrence": 1,
+   "text": "Show in folder is not supported on this platform",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayController.h",
+   "line": 49,
+   "occurrence": 1,
+   "text": "Upload didn't start",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayController.h",
+   "line": 50,
+   "occurrence": 1,
+   "text": "Choose what happens",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 19,
+   "occurrence": 1,
+   "text": "Settings",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 21,
+   "occurrence": 1,
+   "text": "Open put.gd",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 28,
+   "occurrence": 1,
+   "text": "Quit put.gd",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 29,
+   "occurrence": 1,
+   "text": "Edit image",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 30,
+   "occurrence": 1,
+   "text": "Edit clipboard image",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 31,
+   "occurrence": 1,
+   "text": "Edit an image file…",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 34,
+   "occurrence": 1,
+   "text": "Update available",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 48,
+   "occurrence": 1,
+   "text": "Change output…",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 64,
+   "occurrence": 1,
+   "text": "Show recording",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 73,
+   "occurrence": 1,
+   "text": "Capture region (encrypted)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 82,
+   "occurrence": 1,
+   "text": "Upload encrypted files…",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 87,
+   "occurrence": 1,
+   "text": "Other captures",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 88,
+   "occurrence": 1,
+   "text": "Copy from region",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 89,
+   "occurrence": 1,
+   "text": "Files & albums",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 93,
+   "occurrence": 1,
+   "text": "Add host for albums…",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 103,
+   "occurrence": 2,
+   "text": "Show recording",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 104,
+   "occurrence": 1,
+   "text": "live",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"setup\"`, `\"ready\"`, `\"live\"`, `\"paused\"`, `\"ending\"`, `\"review\"`, `\"saving\"`, `\"encode\"` — 8 lowercase recording phase words displayed in `\"Show recording (%1)\"` (all 8 classified `ident`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 104,
+   "occurrence": 1,
+   "text": "paused",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"setup\"`, `\"ready\"`, `\"live\"`, `\"paused\"`, `\"ending\"`, `\"review\"`, `\"saving\"`, `\"encode\"` — 8 lowercase recording phase words displayed in `\"Show recording (%1)\"` (all 8 classified `ident`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 104,
+   "occurrence": 2,
+   "text": "paused",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"setup\"`, `\"ready\"`, `\"live\"`, `\"paused\"`, `\"ending\"`, `\"review\"`, `\"saving\"`, `\"encode\"` — 8 lowercase recording phase words displayed in `\"Show recording (%1)\"` (all 8 classified `ident`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 104,
+   "occurrence": 1,
+   "text": "ready",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"setup\"`, `\"ready\"`, `\"live\"`, `\"paused\"`, `\"ending\"`, `\"review\"`, `\"saving\"`, `\"encode\"` — 8 lowercase recording phase words displayed in `\"Show recording (%1)\"` (all 8 classified `ident`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 104,
+   "occurrence": 2,
+   "text": "ready",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"setup\"`, `\"ready\"`, `\"live\"`, `\"paused\"`, `\"ending\"`, `\"review\"`, `\"saving\"`, `\"encode\"` — 8 lowercase recording phase words displayed in `\"Show recording (%1)\"` (all 8 classified `ident`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 104,
+   "occurrence": 1,
+   "text": "setup",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"setup\"`, `\"ready\"`, `\"live\"`, `\"paused\"`, `\"ending\"`, `\"review\"`, `\"saving\"`, `\"encode\"` — 8 lowercase recording phase words displayed in `\"Show recording (%1)\"` (all 8 classified `ident`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 105,
+   "occurrence": 1,
+   "text": "encode",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"setup\"`, `\"ready\"`, `\"live\"`, `\"paused\"`, `\"ending\"`, `\"review\"`, `\"saving\"`, `\"encode\"` — 8 lowercase recording phase words displayed in `\"Show recording (%1)\"` (all 8 classified `ident`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 105,
+   "occurrence": 1,
+   "text": "ending",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"setup\"`, `\"ready\"`, `\"live\"`, `\"paused\"`, `\"ending\"`, `\"review\"`, `\"saving\"`, `\"encode\"` — 8 lowercase recording phase words displayed in `\"Show recording (%1)\"` (all 8 classified `ident`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 105,
+   "occurrence": 1,
+   "text": "review",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"setup\"`, `\"ready\"`, `\"live\"`, `\"paused\"`, `\"ending\"`, `\"review\"`, `\"saving\"`, `\"encode\"` — 8 lowercase recording phase words displayed in `\"Show recording (%1)\"` (all 8 classified `ident`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 105,
+   "occurrence": 1,
+   "text": "saving",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"setup\"`, `\"ready\"`, `\"live\"`, `\"paused\"`, `\"ending\"`, `\"review\"`, `\"saving\"`, `\"encode\"` — 8 lowercase recording phase words displayed in `\"Show recording (%1)\"` (all 8 classified `ident`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 106,
+   "occurrence": 1,
+   "text": "Show recording (%1)",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"setup\"`, `\"ready\"`, `\"live\"`, `\"paused\"`, `\"ending\"`, `\"review\"`, `\"saving\"`, `\"encode\"` — 8 lowercase recording phase words displayed in `\"Show recording (%1)\"` (all 8 classified `ident`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 106,
+   "occurrence": 2,
+   "text": "live",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "value",
+   "notes": [
+    "gemini r1: `\"setup\"`, `\"ready\"`, `\"live\"`, `\"paused\"`, `\"ending\"`, `\"review\"`, `\"saving\"`, `\"encode\"` — 8 lowercase recording phase words displayed in `\"Show recording (%1)\"` (all 8 classified `ident`) — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 150,
+   "occurrence": 1,
+   "text": "Cancel all uploads…",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 150,
+   "occurrence": 1,
+   "text": "Cancel upload",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 158,
+   "occurrence": 1,
+   "text": "Scroll capture & edit",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 162,
+   "occurrence": 1,
+   "text": "Album from images…",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 163,
+   "occurrence": 1,
+   "text": "Album draft & files",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 174,
+   "occurrence": 1,
+   "text": "Continue album (%1)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "line": 175,
+   "occurrence": 1,
+   "text": "Continue album",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.h",
+   "line": 20,
+   "occurrence": 1,
+   "text": "Failed uploads",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TrayMenu.h",
+   "line": 21,
+   "occurrence": 1,
+   "text": "Output",
+   "category": "user",
+   "flags": [
+    "council",
+    "selfparse"
+   ]
+  }
+ ],
+ "excluded": [
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 651,
+   "occurrence": 1,
+   "text": "Status",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 651,
+   "occurrence": 1,
+   "text": "Version",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 652,
+   "occurrence": 1,
+   "text": "Active",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 652,
+   "occurrence": 1,
+   "text": "Category",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 652,
+   "occurrence": 1,
+   "text": "Id",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 652,
+   "occurrence": 2,
+   "text": "Status",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 652,
+   "occurrence": 1,
+   "text": "Title",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 653,
+   "occurrence": 1,
+   "text": "Menu",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 662,
+   "occurrence": 1,
+   "text": "<interface name=\"org.freedesktop.DBus.Properties\"><method name=\"Get\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"v\" direction=\"out\"/></method><method name=\"GetAll\"><arg type=\"s\" direction=\"in\"/><arg type=\"a{sv}\" direction=\"out\"/></method><method name=\"Set\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"v\" direction=\"in\"/></method><signal name=\"PropertiesChanged\"><arg type=\"s\"/><arg type=\"a{sv}\"/><arg type=\"as\"/></signal></interface>",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 710,
+   "occurrence": 2,
+   "text": "Get",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 710,
+   "occurrence": 1,
+   "text": "Set",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 716,
+   "occurrence": 2,
+   "text": "Set",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "if",
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 723,
+   "occurrence": 1,
+   "text": "Activate",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 726,
+   "occurrence": 2,
+   "text": "Activate",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "if",
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 733,
+   "occurrence": 1,
+   "text": "Scroll",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "if",
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/NativeTray.cpp",
+   "line": 766,
+   "occurrence": 1,
+   "text": "Event",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "if",
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 93,
+   "occurrence": 1,
+   "text": "Review before uploading",
+   "category": "log",
+   "flags": [],
+   "notes": [
+    "gemini r2: `\"File manager menu\"`, `\"Review before uploading\"` inside `logging::info(logUi(), \"Notification shown\", {{\"title\", ...}})` — log fields filed `user` because `statement_bounds()` stopped at an earlier `}` and missed `logging::info` — `log`"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 392,
+   "occurrence": 1,
+   "text": "height",
+   "category": "ident",
+   "flags": [],
+   "call": "arg",
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 392,
+   "occurrence": 1,
+   "text": "width",
+   "category": "ident",
+   "flags": [],
+   "call": "arg",
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1400,
+   "occurrence": 2,
+   "text": "latest",
+   "category": "ident",
+   "flags": [],
+   "call": "notifyMessage",
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1467,
+   "occurrence": 2,
+   "text": "File manager menu",
+   "category": "log",
+   "flags": [
+    "council"
+   ],
+   "call": "notify",
+   "notes": [
+    "gemini r2: `\"File manager menu\"`, `\"Review before uploading\"` inside `logging::info(logUi(), \"Notification shown\", {{\"title\", ...}})` — log fields filed `user` because `statement_bounds()` stopped at an earlier `}` and missed `logging::info` — `log`"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1468,
+   "occurrence": 3,
+   "text": "File manager menu",
+   "category": "log",
+   "flags": [
+    "council"
+   ],
+   "call": "showTrayMessage",
+   "notes": [
+    "gemini r2: `\"File manager menu\"`, `\"Review before uploading\"` inside `logging::info(logUi(), \"Notification shown\", {{\"title\", ...}})` — log fields filed `user` because `statement_bounds()` stopped at an earlier `}` and missed `logging::info` — `log`"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1470,
+   "occurrence": 4,
+   "text": "File manager menu",
+   "category": "log",
+   "flags": [
+    "council"
+   ],
+   "call": "showMessage",
+   "notes": [
+    "gemini r2: `\"File manager menu\"`, `\"Review before uploading\"` inside `logging::info(logUi(), \"Notification shown\", {{\"title\", ...}})` — log fields filed `user` because `statement_bounds()` stopped at an earlier `}` and missed `logging::info` — `log`"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1488,
+   "occurrence": 3,
+   "text": "Review before uploading",
+   "category": "log",
+   "flags": [],
+   "call": "notify",
+   "notes": [
+    "gemini r2: `\"File manager menu\"`, `\"Review before uploading\"` inside `logging::info(logUi(), \"Notification shown\", {{\"title\", ...}})` — log fields filed `user` because `statement_bounds()` stopped at an earlier `}` and missed `logging::info` — `log`"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1489,
+   "occurrence": 4,
+   "text": "Review before uploading",
+   "category": "log",
+   "flags": [],
+   "call": "showTrayMessage",
+   "notes": [
+    "gemini r2: `\"File manager menu\"`, `\"Review before uploading\"` inside `logging::info(logUi(), \"Notification shown\", {{\"title\", ...}})` — log fields filed `user` because `statement_bounds()` stopped at an earlier `}` and missed `logging::info` — `log`"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1491,
+   "occurrence": 5,
+   "text": "Review before uploading",
+   "category": "log",
+   "flags": [],
+   "call": "showMessage",
+   "notes": [
+    "gemini r2: `\"File manager menu\"`, `\"Review before uploading\"` inside `logging::info(logUi(), \"Notification shown\", {{\"title\", ...}})` — log fields filed `user` because `statement_bounds()` stopped at an earlier `}` and missed `logging::info` — `log`"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "line": 1494,
+   "occurrence": 5,
+   "text": "File manager menu",
+   "category": "log",
+   "flags": [],
+   "call": "notifyMessage",
+   "notes": [
+    "gemini r2: `\"File manager menu\"`, `\"Review before uploading\"` inside `logging::info(logUi(), \"Notification shown\", {{\"title\", ...}})` — log fields filed `user` because `statement_bounds()` stopped at an earlier `}` and missed `logging::info` — `log`"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/TrayMenuSettle.cpp",
+   "line": 66,
+   "occurrence": 1,
+   "text": "Plugins",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "kdeSetting",
+   "scanner": "review"
+  }
+ ],
+ "unanchored": [
+  {
+   "file": "src/ui/TrayCalendar.cpp",
+   "oldLine": 0,
+   "text": ", `src/ui/TrayMenuSettle.cpp` — nothing new missed (no user-facing strings).",
+   "category": "user",
+   "kind": "council"
+  },
+  {
+   "file": "src/ui/TrayCalendar.cpp",
+   "oldLine": 0,
+   "text": ", `src/ui/TrayMenuSettle.cpp` — nothing new missed (no user-facing strings).",
+   "category": "user",
+   "kind": "council"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "oldLine": 463,
+   "text": "Save diagnostics for this operation",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "oldLine": 499,
+   "text": "Album link copied to clipboard.",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "oldLine": 499,
+   "text": "Encrypted album link copied to clipboard.",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "oldLine": 500,
+   "text": "%1 encrypted links copied to clipboard%2.",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "oldLine": 500,
+   "text": "%1 links copied to clipboard%2.",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "oldLine": 500,
+   "text": "Encrypted link copied to clipboard.",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "oldLine": 500,
+   "text": "Link copied to clipboard.",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "oldLine": 501,
+   "text": "Link not copied because your clipboard changed. Copy it from History.",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "oldLine": 501,
+   "text": "Links not copied because your clipboard changed. Copy them from History.",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "oldLine": 503,
+   "text": "%1 of %2 %3 copied to clipboard%4. Copy the rest from History.",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "oldLine": 513,
+   "text": "one at a time.",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "oldLine": 513,
+   "text": "one at a time. The clipboard holds the last one.",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayController.cpp",
+   "oldLine": 986,
+   "text": "Save diagnostics for this operation",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayController.h",
+   "oldLine": 176,
+   "text": "Action failed",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "oldLine": 101,
+   "text": "Setting up the recording",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "oldLine": 102,
+   "text": "Ready to record",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "oldLine": 103,
+   "text": "Recording",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "oldLine": 104,
+   "text": "Recording paused",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "oldLine": 105,
+   "text": "Stopping the recording",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "oldLine": 106,
+   "text": "Reviewing the recording",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "oldLine": 107,
+   "text": "Saving a copy of the recording",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/ui/TrayMenu.cpp",
+   "oldLine": 108,
+   "text": "Encoding the recording",
+   "category": "user",
+   "kind": "cpp"
+  }
+ ]
+}

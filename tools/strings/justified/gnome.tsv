@@ -1,0 +1,12 @@
+# gnome: catalog ids whose English has no single baseline literal, or differs from it (tools/strings/check_identical.py).
+# id<TAB>why
+gnome.region_selection.size	Hand rewrite of the glued region hint (extension.js RegionSelection.instructions, a template of fragments): the size part, whole; the shown hint is byte-identical.
+gnome.region_selection.entire_display	Hand rewrite of the glued region hint: was the fragment 'Entire display · ' glued before the size; the shown hint is byte-identical.
+gnome.region_selection.on_display	Hand rewrite of the glued region hint: was `${display} · ` glued before the size; the shown hint is byte-identical.
+gnome.region_selection.first_line	Hand rewrite of the glued region hint: was context + accept + ' · Esc to cancel\n'; the line break now joins the lines; the shown hint is byte-identical.
+gnome.region_selection.help_drag	Hand rewrite of the glued region hint: was 'Drag to select · ' + 'Arrows move · Shift+arrows resize'; byte-identical.
+gnome.region_selection.help_tab	Hand rewrite of the glued region hint: was 'Arrows move · Shift+arrows resize' + ' · Tab next display'; byte-identical.
+gnome.region_selection.help_drag_tab	Hand rewrite of the glued region hint: the three keyboard fragments as one line; byte-identical.
+gnome.region_selection.recording_next	Hand rewrite of the glued region hint: was '\nStart recording comes next'; the line break now joins the lines; byte-identical.
+gnome.region_selection.no_region	Hand rewrite of the accessible description: was 'No region selected.' + ` ${instructions}`; byte-identical.
+gnome.region_selection.region	Hand rewrite of the accessible description: was `Region ${w} × ${h} at ${x}, ${y}.` + ` ${instructions}`; byte-identical.

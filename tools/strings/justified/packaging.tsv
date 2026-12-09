@@ -1,0 +1,9 @@
+# packaging: catalog ids whose English has no single baseline literal, or differs from it (tools/strings/check_identical.py).
+# id<TAB>why
+packaging.app_run.dismiss	AppRun passed it to busctl as a bare word (Dismiss), which scan.py reads as no literal; now quoted "$(putgd_str ...)", the same argument.
+packaging.app_run.capture_entry	Was inside the printf format of AppRun's KWin permission entry (Name=put.gd AppImage capture); now Name=%s with this text, so the written entry is byte-identical.
+packaging.app_run.recorder_entry	Was inside the printf format of AppRun's recorder permission entry (Name=put.gd AppImage screen recorder); now Name=%s with this text, so the written entry is byte-identical.
+packaging.install.usage	The installer's --help here-document body, which scan.py doesn't read as a literal; install.sh generated from install.sh.in prints it byte-identical.
+packaging.install.omarchy_update_prompt	Was printf 'Run the Omarchy system update now? [y/N] ': a catalog entry can't end in a space, so install.sh now runs printf '%s ' with this text. The terminal shows the same bytes; that one line of install.sh differs.
+packaging.install.installing_openh264	Inside install.sh's single-quoted root step (sudo sh -c '...'), which scan.py reads as one literal; install.sh generated from install.sh.in keeps it byte-identical.
+packaging.install.openh264_unavailable	Inside install.sh's single-quoted root step (sudo sh -c '...'), which scan.py reads as one literal; install.sh generated from install.sh.in keeps it byte-identical.

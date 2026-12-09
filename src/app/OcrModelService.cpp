@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <memory>
 #include <utility>
+#include "putgd/strings/resident.h"
 
 namespace putgd {
 namespace {
@@ -89,7 +90,7 @@ void OcrModelService::shutdown() {
  }
  const auto waiting = std::exchange(cancelReplies_, {});
  for (const auto& r : waiting) {
-  r({QStringLiteral("cancelled"), QStringLiteral("put.gd is shutting down"), {}}, {});
+  r({QStringLiteral("cancelled"), putgd::strings::resident::ocr_model_service::put_gd_is_shutting_down(), {}}, {});
  }
 }
 
@@ -337,7 +338,7 @@ void OcrModelService::pumpBackgroundVerify() {
 void OcrModelService::inspectStatus(bool verifyHashes, JsonReply reply) {
  auto runInspect = [this, verifyHashes, reply = std::move(reply)]() mutable {
   if (shutdownCancel_->load()) {
-   reply({QStringLiteral("cancelled"), QStringLiteral("put.gd is shutting down"), {}}, {});
+   reply({QStringLiteral("cancelled"), putgd::strings::resident::ocr_model_service::put_gd_is_shutting_down(), {}}, {});
    return;
   }
   if (!verifyHashes || !background_) {
@@ -348,7 +349,7 @@ void OcrModelService::inspectStatus(bool verifyHashes, JsonReply reply) {
   QPointer<OcrModelService> guard(this);
   enqueueBackgroundVerify(gen, [guard, gen, reply = std::move(reply)](const paddleModel::Status& res) {
    if (!guard || guard->shutdownCancel_->load()) {
-    reply({QStringLiteral("cancelled"), QStringLiteral("put.gd is shutting down"), {}}, {});
+    reply({QStringLiteral("cancelled"), putgd::strings::resident::ocr_model_service::put_gd_is_shutting_down(), {}}, {});
     return;
    }
    // Ignore stale verification completions that started before a newer
@@ -384,13 +385,13 @@ void OcrModelService::inspectStatus(bool verifyHashes, JsonReply reply) {
 
 void OcrModelService::download(JsonReply reply) {
  if (downloader_ || verifyingPostInstall_) {
-  reply({QStringLiteral("ocr_model_busy"), QStringLiteral("The PaddleOCR model is already downloading."), {}}, {});
+  reply({QStringLiteral("ocr_model_busy"), putgd::strings::resident::ocr_model_service::the_paddleocr_model_is_already(), {}}, {});
   return;
  }
  const auto current = paddleModel::inspect(modelDir_, false, pack_);
  if (current.state == QLatin1String("unsafe")) {
   reply({QStringLiteral("ocr_model_unsafe"),
-         QStringLiteral("The PaddleOCR model folder failed safety checks. Check %1.").arg(paddleModel::displayDirectory(modelDir_)),
+         putgd::strings::resident::ocr_model_service::the_paddleocr_model_folder_failed(paddleModel::displayDirectory(modelDir_)),
          {{QStringLiteral("reason"), current.error}}},
         {});
   return;
@@ -432,7 +433,7 @@ void OcrModelService::download(JsonReply reply) {
   downloader_ = nullptr;
   proc->deleteLater();
   finishDownload({}, {QStringLiteral("ocr_model_download_failed"),
-                      QStringLiteral("Couldn't start the PaddleOCR model downloader."),
+                      putgd::strings::resident::ocr_model_service::couldnt_start_the_paddleocr_model(),
                       {{QStringLiteral("program"), cliProgram_}}});
  });
  connect(proc, &QProcess::finished, this, [this, proc, buffer, last](int code, QProcess::ExitStatus exitStatus) {
@@ -447,8 +448,8 @@ void OcrModelService::download(JsonReply reply) {
   downloader_ = nullptr;
   proc->deleteLater();
   const Error fallback = cancelling_
-                             ? Error{QStringLiteral("cancelled"), QStringLiteral("Model download cancelled."), {}}
-                             : Error{QStringLiteral("ocr_model_download_failed"), QStringLiteral("The PaddleOCR model downloader stopped unexpectedly."), {}};
+                             ? Error{QStringLiteral("cancelled"), putgd::strings::resident::ocr_model_service::model_download_cancelled(), {}}
+                             : Error{QStringLiteral("ocr_model_download_failed"), putgd::strings::resident::ocr_model_service::the_paddleocr_model_downloader_stopped(), {}};
   finishDownload(exitStatus == QProcess::NormalExit && (code == 0 || code == 1) ? *last : QByteArray(), fallback);
  });
 
@@ -525,7 +526,7 @@ void OcrModelService::finishDownload(const QByteArray& lastLine, const Error& fa
     } else {
      download_[QStringLiteral("state")] = QStringLiteral("failed");
      download_[QStringLiteral("phase")] = QStringLiteral("failed");
-     download_[QStringLiteral("error")] = Error{QStringLiteral("ocr_model_verification_failed"), QStringLiteral("Installed PaddleOCR model files failed verification."), {}}.toJson();
+     download_[QStringLiteral("error")] = Error{QStringLiteral("ocr_model_verification_failed"), putgd::strings::resident::ocr_model_service::installed_paddleocr_model_files_failed(), {}}.toJson();
      logging::warning(logApp(), "PaddleOCR model pack failed post-install verification");
     }
     emit changed();
@@ -579,7 +580,7 @@ void OcrModelService::cancelDownload(JsonReply reply) {
 
 void OcrModelService::removeModel(JsonReply reply) {
  if (downloader_ || verifyingPostInstall_) {
-  reply({QStringLiteral("ocr_model_busy"), QStringLiteral("Cancel the active model download before deleting the model."), {}}, {});
+  reply({QStringLiteral("ocr_model_busy"), putgd::strings::resident::ocr_model_service::cancel_the_active_model_download(), {}}, {});
   return;
  }
  if (busy_) {

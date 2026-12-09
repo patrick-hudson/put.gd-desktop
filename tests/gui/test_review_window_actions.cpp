@@ -76,6 +76,28 @@ private slots:
         ReviewWindow saved(local, config());
         QCOMPARE(saved.inspect()["sharing"].toString(), QString("Local only"));
     }
+    // The resident's "raise" carries the export error's code: a failure of the export step gets "Couldn't export the
+    // recording: " unless its message already names the step (namesStep). The message's words decide nothing.
+    void exportErrorsAreHeadedByTheirCode() {
+        ReviewWindow window(options(), config());
+        const auto status = [&window] { return window.inspect()["status"].toString(); };
+        window.reopen(QStringLiteral("Cannot allocate audio"), true, {}, QStringLiteral("recording_export_failed"));
+        QCOMPARE(status(), QStringLiteral("Couldn't export the recording: Cannot allocate audio"));
+        window.reopen(QStringLiteral("The export produced no file"), true, {}, QStringLiteral("recording_export_failed"), true);
+        QCOMPARE(status(), QStringLiteral("The export produced no file"));
+        // Reworded: an upload refusal without the word "upload" is still not an export failure, and an export
+        // failure that happens to say "upload" still is.
+        window.reopen(QStringLiteral("Cannot allocate audio"), true, {}, QStringLiteral("upload_failed"));
+        QCOMPARE(status(), QStringLiteral("Cannot allocate audio"));
+        window.reopen(QStringLiteral("Nothing to upload yet"), true, {}, QStringLiteral("recording_export_failed"));
+        QCOMPARE(status(), QStringLiteral("Couldn't export the recording: Nothing to upload yet"));
+        // Not retryable: shown as it is.
+        window.reopen(QStringLiteral("Cannot allocate audio"), false, {}, QStringLiteral("recording_export_failed"));
+        QCOMPARE(status(), QStringLiteral("Cannot allocate audio"));
+        // libc's own words are still read: they come from outside put.gd.
+        window.reopen(QStringLiteral("write: No space left on device"), true, {}, QStringLiteral("recording_export_failed"));
+        QVERIFY2(!status().contains(QStringLiteral("No space left")), qPrintable(status()));
+    }
     void discardAsksBeforeTheRecordingGoes() {
         ReviewWindow window(options(), config());
         QSignalSpy cancelled(&window, &ReviewWindow::cancelRequested);

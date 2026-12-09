@@ -2,6 +2,7 @@
 #include <QRegularExpression>
 #include <QStringList>
 #include <QUrl>
+#include "putgd/strings/storage.h"
 namespace putgd::b2 {
 qint64 partBytes(qint64 bytes, const UploadPolicy& policy) {
     if (bytes <= policy.largeFileThresholdBytes || bytes > maximumFileBytes) return 0;
@@ -34,24 +35,24 @@ bool integer(const QJsonValue& value, double low, double high) {
 }
 }
 Error validateSettings(const QJsonObject& s) {
-    const auto bad = [](const QString& what) { return Error{"b2_settings_invalid", "Invalid Backblaze B2 settings: " + what, {}}; };
-    if (QStringList(s.keys()) != QStringList(defaults().keys())) return bad("missing or unsupported fields");
+    const auto bad = [](const QString& message) { return Error{"b2_settings_invalid", message, {}}; };
+    if (QStringList(s.keys()) != QStringList(defaults().keys())) return bad(putgd::strings::storage::b2_common::settings_fields());
     static const QRegularExpression bucket("^[A-Za-z0-9-]{6,63}$");
     const auto name = s["bucket"].toString();
     if (!s["bucket"].isString() || !bucket.match(name).hasMatch() || name.startsWith("b2-", Qt::CaseInsensitive))
-        return bad("enter a bucket name (6–63 letters, digits, or hyphens, not starting with b2-).");
+        return bad(putgd::strings::storage::b2_common::settings_bucket());
     const auto prefix = s["objectPrefix"].toString();
     static const QRegularExpression control("[\\x00-\\x1f\\x7f\\\\]");
     if (!s["objectPrefix"].isString() || prefix.toUtf8().size() > 900 || prefix.startsWith('/') || prefix.contains(control) || prefix.contains("//"))
-        return bad("Folder in bucket is too long or has unsupported characters.");
-    if (!serviceUrl(s["apiUrl"])) return bad("the API address must be an HTTPS URL");
+        return bad(putgd::strings::storage::b2_common::settings_folder());
+    if (!serviceUrl(s["apiUrl"])) return bad(putgd::strings::storage::b2_common::settings_api_address());
     const auto mode = s["linkMode"].toString();
-    if (!QStringList{"public", "authorized"}.contains(mode)) return bad("links are public or authorized");
-    if (!integer(s["linkValidityDays"], 1, maximumLinkDays)) return bad("Links must last 1 to 7 days.");
+    if (!QStringList{"public", "authorized"}.contains(mode)) return bad(putgd::strings::storage::b2_common::settings_link_mode());
+    if (!integer(s["linkValidityDays"], 1, maximumLinkDays)) return bad(putgd::strings::storage::b2_common::settings_link_days());
     if (!s["publicUrlBase"].isNull() && (!serviceUrl(s["publicUrlBase"]) || mode != "public"))
-        return bad("Link domain must be an HTTPS URL and applies to public buckets only.");
+        return bad(putgd::strings::storage::b2_common::settings_link_domain());
     if (!integer(s["connectTimeoutMs"], 1000, 120000) || !integer(s["requestTimeoutMs"], 1000, 3600000))
-        return bad("Timeouts must be within their limits, with millisecond precision.");
+        return bad(putgd::strings::storage::b2_common::settings_timeouts());
     return {};
 }
 QString fileName(const QJsonObject& settings, const QString& candidate) {

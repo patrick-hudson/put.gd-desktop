@@ -15,6 +15,7 @@
 #include <cerrno>
 #include <cmath>
 #include <algorithm>
+#include "putgd/strings/platform.h"
 
 namespace putgd {
 namespace {
@@ -36,22 +37,22 @@ bool validName(const QString& name){
 }
 QList<CaptureFrame> WaylandOutputs::framesFromMetadata(const QList<Metadata>& metadata,QString* error){
  if(error)error->clear();
- const auto fail=[error](const char* reason){if(error)*error=QString::fromLatin1(reason);return QList<CaptureFrame>{};};
- if(metadata.isEmpty()||metadata.size()>maximumOutputs)return fail("No valid monitor layout is available.");
+ const auto fail=[error](const QString& reason){if(error)*error=reason;return QList<CaptureFrame>{};};
+ if(metadata.isEmpty()||metadata.size()>maximumOutputs)return fail(putgd::strings::platform::wayland_outputs::no_valid_monitor_layout_is());
  QList<CaptureFrame> frames;QSet<QString> names;
  for(const auto& output:metadata){
-  if(!validName(output.name)||names.contains(output.name))return fail("Output names are missing, invalid, or duplicated");
+  if(!validName(output.name)||names.contains(output.name))return fail(putgd::strings::platform::wayland_outputs::output_names_are_missing_invalid());
   const auto rect=output.logical;
   if(rect.width()<1||rect.height()<1||rect.width()>maximumDimension||rect.height()>maximumDimension||
      std::abs(qint64(rect.x()))>maximumCoordinate||std::abs(qint64(rect.y()))>maximumCoordinate||
      std::abs(qint64(rect.x())+rect.width())>maximumCoordinate||std::abs(qint64(rect.y())+rect.height())>maximumCoordinate||
      output.mode.width()<1||output.mode.height()<1||output.mode.width()>maximumDimension||output.mode.height()>maximumDimension||
      output.scale<1||output.scale>16||output.transform<WL_OUTPUT_TRANSFORM_NORMAL||output.transform>WL_OUTPUT_TRANSFORM_FLIPPED_270)
-   return fail("Output geometry, scale, or transform is invalid");
+   return fail(putgd::strings::platform::wayland_outputs::output_geometry_scale_transform_is());
   QSize native=output.mode;
   if(output.transform%2)native.transpose();
   const double density=double(native.width())/rect.width();
-  if(!std::isfinite(density)||density<=0||density>16)return fail("Output density is outside supported bounds");
+  if(!std::isfinite(density)||density<=0||density>16)return fail(putgd::strings::platform::wayland_outputs::output_density_is_outside_supported());
   // Fractional scaling rounds logical dimensions independently. Never replace
   // the compositor logical rectangle with mode / integer wl_output.scale.
   CaptureFrame frame;frame.identity=output.name;frame.logicalRect=rect;frame.density=density;
@@ -72,24 +73,24 @@ struct WaylandOutputs::Impl:QObject {
  uint32_t managerName=0,managerVersion=0;wl_callback* initialSync=nullptr;
  QSocketNotifier* readNotifier=nullptr;QSocketNotifier* writeNotifier=nullptr;QTimer reconnect;
  QMap<uint32_t,Output*> outputs;QSet<uint32_t> overflowOutputs,unsupportedOutputs;bool overflowUntracked=false;
- QList<CaptureFrame> current;quint64 epoch=0;QString error="Native output discovery has not connected";
+ QList<CaptureFrame> current;quint64 epoch=0;QString error=putgd::strings::platform::wayland_outputs::native_output_discovery_has_connected();
  bool dispatching=false,lossPending=false,closing=false;
  explicit Impl(WaylandOutputs& q):q(q){
   reconnect.setInterval(1000);connect(&reconnect,&QTimer::timeout,this,[this]{if(!display)open();});
   if(!qobject_cast<QGuiApplication*>(QCoreApplication::instance())&&waylandCoreSessionEnvironment()){open();reconnect.start();}
-  else error="Native output discovery is reserved for a Wayland Core session";
+  else error=putgd::strings::platform::wayland_outputs::native_output_discovery_is_reserved();
  }
  ~Impl() override{closing=true;reconnect.stop();reset();}
  void publish(const QString& connectionError={}){
   QList<Metadata> complete;QString nextError;
-  if(!display)nextError=connectionError.isEmpty()?QStringLiteral("Native output connection is unavailable"):connectionError;
-  else if(!manager)nextError="Compositor lacks named xdg-output support";
-  else if(!unsupportedOutputs.isEmpty())nextError="Compositor output protocol lacks wl_output v2 batch completion";
-  else if((!overflowOutputs.isEmpty()||overflowUntracked))nextError="More than 16 monitors are connected, which exceeds the limit.";
-  else if(outputs.isEmpty())nextError="Waiting for compositor outputs";
+  if(!display)nextError=connectionError.isEmpty()?putgd::strings::platform::wayland_outputs::native_output_connection_is_unavailable():connectionError;
+  else if(!manager)nextError=putgd::strings::platform::wayland_outputs::compositor_lacks_named_xdg_output();
+  else if(!unsupportedOutputs.isEmpty())nextError=putgd::strings::platform::wayland_outputs::compositor_output_protocol_lacks_wl();
+  else if((!overflowOutputs.isEmpty()||overflowUntracked))nextError=putgd::strings::platform::wayland_outputs::more_than_16_monitors_are();
+  else if(outputs.isEmpty())nextError=putgd::strings::platform::wayland_outputs::waiting_compositor_outputs();
   else for(const auto* output:std::as_const(outputs)){
-   if(output->invalid){nextError="Compositor output metadata is invalid";break;}
-   if(!output->coherent){nextError=managerVersion<3?"Waiting for fresh native and logical output completion (xdg-output v2)":"Waiting for a completed compositor output batch";break;}
+   if(output->invalid){nextError=putgd::strings::platform::wayland_outputs::compositor_output_metadata_is_invalid();break;}
+   if(!output->coherent){nextError=managerVersion<3?putgd::strings::platform::wayland_outputs::waiting_fresh_native_logical_output():putgd::strings::platform::wayland_outputs::waiting_a_completed_compositor_output();break;}
    complete.append(output->pending);
   }
   auto next=nextError.isEmpty()?framesFromMetadata(complete,&nextError):QList<CaptureFrame>{};
@@ -234,7 +235,7 @@ struct WaylandOutputs::Impl:QObject {
  void open(){
   if(closing||display)return;
   display=wl_display_connect(nullptr);
-  if(!display){publish(QStringLiteral("Cannot connect to the Wayland compositor for output discovery"));return;}
+  if(!display){publish(putgd::strings::platform::wayland_outputs::cannot_connect_to_the_wayland());return;}
   registry=wl_display_get_registry(display);static const wl_registry_listener listener={global,removed};wl_registry_add_listener(registry,&listener,this);
   const auto fd=wl_display_get_fd(display);readNotifier=new QSocketNotifier(fd,QSocketNotifier::Read,this);writeNotifier=new QSocketNotifier(fd,QSocketNotifier::Write,this);writeNotifier->setEnabled(false);
   connect(readNotifier,&QSocketNotifier::activated,this,[this]{events();});connect(writeNotifier,&QSocketNotifier::activated,this,[this]{flush();});

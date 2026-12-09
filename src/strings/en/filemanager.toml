@@ -1,0 +1,27 @@
+# filemanager: File-manager plugins and their menu items: src/filemanager (C consumers use used_by = ["c"]).
+# Every id here starts with filemanager. The entry format is in tools/strings/generate.py.
+# The Nautilus, Caja and Peony plugins load into the file manager's process without Qt or
+# put.gd's libraries, so they compile this text in from putgd-strings.h. The KIO plugin's
+# name comes from the KIO service menu, and the .desktop, .nemo_action, .contract and
+# plugin JSON files stay native. The script names the resident keys on are resident.*
+# entries with translate = false.
+
+[filemanager.menu.upload]
+text = "Upload with put.gd"
+used_by = ["c"]
+context = "File manager context menu item that uploads the selected files."
+
+[filemanager.menu.upload_encrypted]
+text = "Upload encrypted with put.gd"
+used_by = ["c"]
+context = "File manager context menu item that uploads the selected files as encrypted links (#2119); hidden where the destination can't encrypt."
+
+[filemanager.menu.upload_encrypted_tip]
+text = "Upload the selected items as encrypted links with put.gd"
+used_by = ["c"]
+context = "Tooltip or description of the file manager's Upload encrypted with put.gd menu item (Nautilus, Caja)."
+
+[filemanager.menu.upload_tip]
+text = "Upload the selected items with put.gd"
+used_by = ["c"]
+context = "Tooltip or description of the file manager's Upload with put.gd menu item (Nautilus, Caja), and the Peony plugin's description."

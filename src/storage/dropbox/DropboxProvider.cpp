@@ -12,24 +12,25 @@
 #include <QTimer>
 #include <QUuid>
 #include <future>
+#include "putgd/strings/storage.h"
 
 namespace putgd {
 namespace {
 Error signInRequiredError() {
     return {QStringLiteral("credential_setup_required"),
-            QStringLiteral("Not signed in to this Dropbox destination. Unlock saved credentials, or select Sign in with Dropbox… in Destinations."),
+            putgd::strings::storage::dropbox_provider::in_to_dropbox_destination_unlock(),
             {}};
 }
 
 Error clientRequiredError() {
     return {QStringLiteral("dropbox_client_required"),
-            QStringLiteral("Add a Dropbox App key under Credentials first, then select Sign in with Dropbox…"),
+            putgd::strings::storage::dropbox::add_a_dropbox_app_key(),
             {}};
 }
 
 Error parseError(const QJsonObject& value) {
     return {value["code"].toString(QStringLiteral("dropbox_failed")),
-            value["message"].toString(QStringLiteral("Dropbox request failed.")),
+            value["message"].toString(putgd::strings::storage::dropbox_provider::dropbox_request_failed()),
             value["details"].toObject()};
 }
 
@@ -87,12 +88,12 @@ bool DropboxProvider::validateAppKeyForSession(const QString& appKeyOverride, co
     if (!trimmed.isEmpty()) {
         if (!dropbox::validAppKey(trimmed)) {
             err = {QStringLiteral("credential_invalid"),
-                   QStringLiteral("Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens)."), {}};
+                   putgd::strings::storage::dropbox::enter_a_valid_dropbox_app(), {}};
             return false;
         }
         if (trimmed != session.appKey) {
             err = {QStringLiteral("credential_setup_required"),
-                   QStringLiteral("The Dropbox App key changed since you signed in. Select Sign in with Dropbox… again."),
+                   putgd::strings::storage::dropbox::the_dropbox_app_key_changed(),
                    {{"reason", QStringLiteral("binding")}}};
             return false;
         }
@@ -106,7 +107,7 @@ bool DropboxProvider::validateAppKeyForSession(const QString& appKeyOverride, co
     const QString sessionNs = dropbox::appNamespaceHash(session.appKey);
     if (sessionNs.isEmpty() || sessionNs != builtInNs) {
         err = {QStringLiteral("credential_setup_required"),
-               QStringLiteral("The saved Dropbox session belongs to a different Dropbox App key than the built-in client. Select Sign in with Dropbox… again."),
+               putgd::strings::storage::dropbox_provider::the_saved_dropbox_session_belongs(),
                {{"reason", QStringLiteral("binding")}}};
         return false;
     }
@@ -134,7 +135,7 @@ Error DropboxProvider::detachProfileInDocument(QJsonObject& document, const QStr
         if (p["credentials"].toObject() != expectedReference ||
             (!expectedApiUrl.isUndefined() && p["settings"].toObject()["apiUrl"] != expectedApiUrl)) {
             return {QStringLiteral("config_conflict"),
-                    QStringLiteral("This destination changed while signing out. Reload settings and try again."), {}};
+                    putgd::strings::storage::common::destination_changed_signing_out_reload(), {}};
         }
         p["credentials"] = newReference;
         auto s = p["settings"].toObject();
@@ -148,7 +149,7 @@ Error DropboxProvider::detachProfileInDocument(QJsonObject& document, const QStr
         break;
     }
     if (!found) {
-        return {QStringLiteral("profile_not_found"), QStringLiteral("This destination is no longer saved."), {}};
+        return {QStringLiteral("profile_not_found"), putgd::strings::storage::common::destination_is_no_longer_saved(), {}};
     }
     document["profiles"] = profiles;
     return {};
@@ -174,13 +175,13 @@ Error DropboxProvider::bindAcceptedDestination(Destination& destination) const {
     const auto cached = credentials_.cached(destination.profileId, destination.credentialReference);
     if (!cached) {
         return {QStringLiteral("credential_setup_required"),
-                QStringLiteral("Unlock saved Dropbox credentials or sign in to Dropbox before uploading."),
+                putgd::strings::storage::dropbox_provider::unlock_saved_dropbox_credentials_sign(),
                 {{"reason", QStringLiteral("unlock_required")}}};
     }
     const auto session = dropbox::parseOAuthSessionJson(cached->values.value(dropbox::oauthSessionKey()));
     if (!session) {
         return {QStringLiteral("credential_setup_required"),
-                QStringLiteral("The saved Dropbox session is missing or invalid. Select Sign in with Dropbox… in Destinations."),
+                putgd::strings::storage::dropbox_provider::the_saved_dropbox_session_is(),
                 {{"reason", QStringLiteral("binding")}}};
     }
     const QString activeAppKey = cached->values.value(dropbox::appKeyKey()).trimmed();
@@ -188,41 +189,41 @@ Error DropboxProvider::bindAcceptedDestination(Destination& destination) const {
     if (!validateAppKeyForSession(activeAppKey, *session, bindErr)) {
         return {QStringLiteral("credential_setup_required"),
                 bindErr.message.isEmpty()
-                    ? QStringLiteral("The saved Dropbox App key is missing or invalid. Select Sign in with Dropbox… in Destinations.")
+                    ? putgd::strings::storage::dropbox_provider::the_saved_dropbox_app_key()
                     : bindErr.message,
                 {{"reason", QStringLiteral("binding")}}};
     }
     const QString expectedOrigin = dropbox::canonicalApiUrl(destination.settings);
     if (session->apiOrigin != expectedOrigin) {
         return {QStringLiteral("credential_setup_required"),
-                QStringLiteral("The saved Dropbox session belongs to a different API endpoint. Select Sign in again… to reconnect."),
+                putgd::strings::storage::dropbox_provider::the_saved_dropbox_session_belongs_2(),
                 {{"reason", QStringLiteral("binding")}}};
     }
     const QString expectedAccount = destination.settings.value(QStringLiteral("accountId")).toString().trimmed();
     if (!dropbox::validAccountId(session->accountId)) {
         return {QStringLiteral("credential_setup_required"),
-                QStringLiteral("The saved Dropbox session is missing a valid account identity. Select Sign in with Dropbox… in Destinations."),
+                putgd::strings::storage::dropbox_provider::the_saved_dropbox_session_is_2(),
                 {{"reason", QStringLiteral("binding")}}};
     }
     if (!expectedAccount.isEmpty() && session->accountId != expectedAccount) {
         return {QStringLiteral("credential_setup_required"),
-                QStringLiteral("The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect."),
+                putgd::strings::storage::dropbox::the_saved_dropbox_session_belongs_3(),
                 {{"reason", QStringLiteral("binding")}}};
     }
     if (!boundAccount.isEmpty() && (!dropbox::validAccountId(boundAccount) || session->accountId != boundAccount)) {
         return {QStringLiteral("credential_setup_required"),
-                QStringLiteral("The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect."),
+                putgd::strings::storage::dropbox::the_saved_dropbox_session_belongs_3(),
                 {{"reason", QStringLiteral("binding")}}};
     }
     const QString ns = dropbox::appNamespaceHash(session->appKey);
     if (ns.isEmpty()) {
         return {QStringLiteral("credential_setup_required"),
-                QStringLiteral("The saved Dropbox session is missing its App key binding. Select Sign in with Dropbox… in Destinations."),
+                putgd::strings::storage::dropbox_provider::the_saved_dropbox_session_is_3(),
                 {{"reason", QStringLiteral("binding")}}};
     }
     if (!boundNs.isEmpty() && ns != boundNs) {
         return {QStringLiteral("credential_setup_required"),
-                QStringLiteral("The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue."),
+                putgd::strings::storage::dropbox::the_saved_dropbox_session_belongs_4(),
                 {{"reason", QStringLiteral("binding")}}};
     }
     destination.binding["appNamespace"] = ns;
@@ -248,12 +249,10 @@ ProviderCapabilities DropboxProvider::capabilities(const Destination&) const {
     caps.settlesUploads = true;
     caps.maximumNameBytes = dropbox::maximumNameBytes;
     caps.maximumObjectBytes = dropbox::maximumObjectBytes;
-    caps.encryptUnavailable = QStringLiteral("Dropbox share links open a preview page instead of serving HTML files directly, so an encrypted page can't open there.");
+    caps.encryptUnavailable = putgd::strings::storage::dropbox_provider::dropbox_share_links_open_a();
     caps.encryptSplit = false;
-    caps.pageUnavailable = QStringLiteral("Dropbox share links open a preview page instead of serving HTML files directly, so an album can't open there.");
-    caps.deletionEffect = QStringLiteral(
-        "Deletes the uploaded file from your Dropbox App folder only if its server revision (parent_rev) still matches the uploaded copy. "
-        "Deleted files stay in Dropbox's deleted files recovery window per your Dropbox plan, and any share link stops working.");
+    caps.pageUnavailable = putgd::strings::storage::dropbox_provider::dropbox_share_links_open_a_2();
+    caps.deletionEffect = putgd::strings::storage::dropbox_provider::deletes_the_uploaded_file_from();
     return caps;
 }
 
@@ -265,7 +264,7 @@ ProviderCapabilities DropboxProvider::receiptCapabilities(const StorageReceipt& 
     if (!hasImmutableId || receipt.concurrencyToken.isEmpty() || ref["contentHash"].toString().isEmpty()) {
         caps.remove = false;
         caps.sharing = false;
-        caps.removeUnavailable = QStringLiteral("This upload receipt is missing the immutable Dropbox file ID and revision required for safe conditional deletion.");
+        caps.removeUnavailable = putgd::strings::storage::dropbox_provider::upload_receipt_is_missing_the();
     }
     return caps;
 }
@@ -340,7 +339,7 @@ bool DropboxProvider::acquireRefreshSlot(const QString& key, Error& error) {
         while (!ready()) {
             if (std::chrono::steady_clock::now() >= deadline) {
                 error = {QStringLiteral("dropbox_token_refresh_failed"),
-                         QStringLiteral("Timed out waiting for another Dropbox token refresh."), {}};
+                         putgd::strings::storage::dropbox_provider::timed_out_waiting_another_dropbox(), {}};
                 return false;
             }
             lock.unlock();
@@ -353,7 +352,7 @@ bool DropboxProvider::acquireRefreshSlot(const QString& key, Error& error) {
     }
     if (stopping_.load()) {
         error = {QStringLiteral("operation_cancelled"),
-                 QStringLiteral("put.gd is closing, so the request didn't start."), {}};
+                 putgd::strings::storage::common::put_gd_is_closing_so(), {}};
         return false;
     }
     auto& coord = coord_->map[key];
@@ -465,7 +464,7 @@ bool DropboxProvider::applyUpdatedSession(const QString& key, const Destination&
             nowBase->appKey != previous.appKey ||
             nowBase->apiOrigin != previous.apiOrigin) {
             error = {QStringLiteral("credential_setup_required"),
-                     QStringLiteral("Dropbox credentials changed while refreshing the session."), {}};
+                     putgd::strings::storage::dropbox_provider::dropbox_credentials_changed_refreshing_the(), {}};
             return false;
         }
         if (!validateAppKeyForSession(nowAppKey, *nowBase, clientErr)) {
@@ -519,7 +518,7 @@ bool DropboxProvider::applyUpdatedSession(const QString& key, const Destination&
                 committedGen = *sharedGen;
             } else {
                 saveErr = {QStringLiteral("credential_store_unavailable"),
-                           QStringLiteral("Timed out while saving rotated Dropbox credentials."), {}};
+                           putgd::strings::storage::dropbox_provider::timed_out_saving_rotated_dropbox(), {}};
             }
         } else {
             auto done = std::make_shared<std::promise<std::pair<Error, quint64>>>();
@@ -532,7 +531,7 @@ bool DropboxProvider::applyUpdatedSession(const QString& key, const Destination&
                 [guard, profileId, reference, expectedGen, merged = std::move(merged), done]() mutable {
                     if (!guard) {
                         done->set_value({{QStringLiteral("credential_store_unavailable"),
-                                          QStringLiteral("Credential store is no longer available."), {}},
+                                          putgd::strings::storage::common::credential_store_is_no_longer(), {}},
                                          0});
                         return;
                     }
@@ -542,14 +541,14 @@ bool DropboxProvider::applyUpdatedSession(const QString& key, const Destination&
                 Qt::QueuedConnection);
             if (!queued) {
                 saveErr = {QStringLiteral("credential_store_unavailable"),
-                           QStringLiteral("Couldn't persist rotated Dropbox credentials."), {}};
+                           putgd::strings::storage::dropbox_provider::couldnt_persist_rotated_dropbox_credentials(), {}};
             } else if (fut.wait_for(std::chrono::seconds(15)) == std::future_status::ready) {
                 auto [e, gen] = fut.get();
                 saveErr = std::move(e);
                 committedGen = gen;
             } else {
                 saveErr = {QStringLiteral("credential_store_unavailable"),
-                           QStringLiteral("Timed out while saving rotated Dropbox credentials."), {}};
+                           putgd::strings::storage::dropbox_provider::timed_out_saving_rotated_dropbox(), {}};
             }
         }
 
@@ -558,7 +557,7 @@ bool DropboxProvider::applyUpdatedSession(const QString& key, const Destination&
             if (committedGen == 0 || !after || after->generation != committedGen) {
                 clearLiveSession(key, expectedGen);
                 error = {QStringLiteral("credential_setup_required"),
-                         QStringLiteral("Dropbox credentials changed while refreshing the session."), {}};
+                         putgd::strings::storage::dropbox_provider::dropbox_credentials_changed_refreshing_the(), {}};
                 return false;
             }
             const auto committedSession = dropbox::parseOAuthSessionJson(after->values.value(dropbox::oauthSessionKey()));
@@ -566,7 +565,7 @@ bool DropboxProvider::applyUpdatedSession(const QString& key, const Destination&
                 committedSession->accountId != updated.accountId || committedSession->appKey != updated.appKey) {
                 clearLiveSession(key, expectedGen);
                 error = {QStringLiteral("credential_setup_required"),
-                         QStringLiteral("Dropbox credentials changed while refreshing the session."), {}};
+                         putgd::strings::storage::dropbox_provider::dropbox_credentials_changed_refreshing_the(), {}};
                 return false;
             }
             generationInOut = committedGen;
@@ -580,7 +579,7 @@ bool DropboxProvider::applyUpdatedSession(const QString& key, const Destination&
         if (saveErr.details["durableWriteCommitted"].toBool()) {
             clearLiveSession(key, expectedGen);
             error = {QStringLiteral("credential_setup_required"),
-                     QStringLiteral("Dropbox credentials changed while refreshing the session."), {}};
+                     putgd::strings::storage::dropbox_provider::dropbox_credentials_changed_refreshing_the(), {}};
             return false;
         }
 
@@ -613,7 +612,7 @@ bool DropboxProvider::applyUpdatedSession(const QString& key, const Destination&
             error = (sessionSame && clientErr)
                         ? clientErr
                         : Error{QStringLiteral("credential_setup_required"),
-                                QStringLiteral("Dropbox credentials changed while refreshing the session."), {}};
+                                putgd::strings::storage::dropbox_provider::dropbox_credentials_changed_refreshing_the(), {}};
             return false;
         }
 
@@ -639,7 +638,7 @@ bool DropboxProvider::applyUpdatedSession(const QString& key, const Destination&
             error = (sessionSame && clientErr)
                         ? clientErr
                         : Error{QStringLiteral("credential_setup_required"),
-                                QStringLiteral("Dropbox credentials changed while refreshing the session."), {}};
+                                putgd::strings::storage::dropbox_provider::dropbox_credentials_changed_refreshing_the(), {}};
             return false;
         }
         error = saveErr;
@@ -647,7 +646,7 @@ bool DropboxProvider::applyUpdatedSession(const QString& key, const Destination&
     }
 
     error = {QStringLiteral("credential_setup_required"),
-             QStringLiteral("Dropbox credentials changed while refreshing the session."), {}};
+             putgd::strings::storage::dropbox_provider::dropbox_credentials_changed_refreshing_the(), {}};
     return false;
 }
 
@@ -658,7 +657,7 @@ QJsonObject DropboxProvider::invokeWorker(const QString& method, const Destinati
                                           std::function<void(const QJsonObject&)> notice) {
     if (uncertain) *uncertain = false;
     if (stopping_.load()) {
-        error = {QStringLiteral("operation_cancelled"), QStringLiteral("put.gd is closing, so the request didn't start."), {}};
+        error = {QStringLiteral("operation_cancelled"), putgd::strings::storage::common::put_gd_is_closing_so(), {}};
         return {};
     }
     params["schemaVersion"] = 1;
@@ -671,13 +670,15 @@ QJsonObject DropboxProvider::invokeWorker(const QString& method, const Destinati
     const bool mutation = !QStringList{QStringLiteral("checkName"), QStringLiteral("stat"), QStringLiteral("reconcile"),
                                        QStringLiteral("inspectAccount"), QStringLiteral("signIn"),
                                        QStringLiteral("refreshToken")}.contains(method);
-    const auto ending = worker::unconfirmedEnding(method, mutation, QStringLiteral("Dropbox"),
-                                                  QStringLiteral(", so the file may already be in Dropbox. Select Retry upload to check before sending again."));
+    const auto service = putgd::strings::storage::brand::dropbox();
+    const auto unconfirmed = [&](worker::Unconfirmed how, const QString& upload) {
+        return worker::unconfirmedMessage(how, service, method, mutation, worker::Place::Service, service, upload);
+    };
     const worker::ExchangePolicy policy{
-        QStringLiteral("dropbox"), QStringLiteral("Dropbox"), QStringLiteral("Dropbox"), QStringLiteral("dropbox_transport_unknown"),
-        QStringLiteral("Couldn't start the Dropbox helper. Reinstall put.gd."),
-        QStringLiteral("The Dropbox helper stopped responding") + ending,
-        QStringLiteral("The Dropbox helper exited without confirming the result") + ending,
+        QStringLiteral("dropbox"), service, service, QStringLiteral("dropbox_transport_unknown"),
+        putgd::strings::storage::exchange::start_installation(service),
+        unconfirmed(worker::Unconfirmed::Stalled, putgd::strings::storage::exchange::stalled_upload_in_service(service)),
+        unconfirmed(worker::Unconfirmed::Exited, putgd::strings::storage::exchange::exited_upload_in_service(service)),
         {QStringLiteral("upload"), QStringLiteral("remove"), QStringLiteral("share"), QStringLiteral("testDestination")},
         mutation, true};
     // Sign-in waits up to 20 minutes for the browser (3 * 7m + 1m = 22m silence budget).
@@ -703,7 +704,7 @@ QJsonObject DropboxProvider::call(const QString& method, const Destination& dest
                                   DurableCheckpoint checkpoint, std::shared_ptr<std::atomic_bool> kill) {
     if (uncertain) *uncertain = false;
     if (stopping_.load()) {
-        error = {QStringLiteral("operation_cancelled"), QStringLiteral("put.gd is closing, so the request didn't start."), {}};
+        error = {QStringLiteral("operation_cancelled"), putgd::strings::storage::common::put_gd_is_closing_so(), {}};
         return {};
     }
     if (auto e = dropbox::validateSettings(destination.settings)) { error = e; return {}; }
@@ -762,7 +763,7 @@ QJsonObject DropboxProvider::call(const QString& method, const Destination& dest
     const QString expectedOrigin = dropbox::canonicalApiUrl(destination.settings);
     if (baseSession->apiOrigin != expectedOrigin) {
         error = {QStringLiteral("credential_setup_required"),
-                 QStringLiteral("The saved Dropbox session belongs to a different API endpoint. Select Sign in again… to reconnect."),
+                 putgd::strings::storage::dropbox_provider::the_saved_dropbox_session_belongs_2(),
                  {{"reason", QStringLiteral("binding")}}};
         return {};
     }
@@ -771,14 +772,14 @@ QJsonObject DropboxProvider::call(const QString& method, const Destination& dest
         credDest.credentialReference != destination.credentialReference;
     if (referenceMigrated && expectedAccounts.isEmpty()) {
         error = {QStringLiteral("credential_setup_required"),
-                 QStringLiteral("The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect."),
+                 putgd::strings::storage::dropbox::the_saved_dropbox_session_belongs_3(),
                  {{"reason", QStringLiteral("binding")}}};
         return {};
     }
     for (const auto& expectedAccount : std::as_const(expectedAccounts)) {
         if (baseSession->accountId.isEmpty() || baseSession->accountId != expectedAccount) {
             error = {QStringLiteral("credential_setup_required"),
-                     QStringLiteral("The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect."),
+                     putgd::strings::storage::dropbox::the_saved_dropbox_session_belongs_3(),
                      {{"reason", QStringLiteral("binding")}}};
             return {};
         }
@@ -802,7 +803,7 @@ QJsonObject DropboxProvider::call(const QString& method, const Destination& dest
         for (const auto& expected : std::as_const(expectedAppNamespaces)) {
             if (actual.isEmpty() || actual != expected) {
                 error = {QStringLiteral("credential_setup_required"),
-                         QStringLiteral("The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue."),
+                         putgd::strings::storage::dropbox::the_saved_dropbox_session_belongs_4(),
                          {{"reason", QStringLiteral("binding")}}};
                 return false;
             }
@@ -852,7 +853,7 @@ QJsonObject DropboxProvider::call(const QString& method, const Destination& dest
             latestBase->apiOrigin != expectedOrigin) {
             clearLiveSession(key);
             error = {QStringLiteral("credential_setup_required"),
-                     QStringLiteral("Dropbox credentials changed while refreshing the session."), {}};
+                     putgd::strings::storage::dropbox_provider::dropbox_credentials_changed_refreshing_the(), {}};
             return false;
         }
 
@@ -916,7 +917,7 @@ QJsonObject DropboxProvider::call(const QString& method, const Destination& dest
         const auto updatedSession = sessionFromJson(updatedObj, &activeSession);
         if (updatedObj.isEmpty() || !updatedSession) {
             error = {QStringLiteral("dropbox_token_refresh_failed"),
-                     QStringLiteral("Dropbox didn't return a refreshed access token."), {}};
+                     putgd::strings::storage::dropbox_provider::dropbox_didnt_a_refreshed_access(), {}};
             return false;
         }
         if (!applyUpdatedSession(key, credDest, currentGen, activeAppKey, activeSession, *updatedSession, error)) {
@@ -969,7 +970,7 @@ QJsonObject DropboxProvider::call(const QString& method, const Destination& dest
                 admitBase->apiOrigin != expectedOrigin) {
                 clearLiveSession(key);
                 error = {QStringLiteral("credential_setup_required"),
-                         QStringLiteral("Dropbox credentials changed to a different account, App key, or API endpoint before the request started."),
+                         putgd::strings::storage::dropbox_provider::dropbox_credentials_changed_to_a(),
                          {{"reason", QStringLiteral("binding")}}};
                 return {};
             }
@@ -1044,7 +1045,7 @@ void DropboxProvider::upload(const UploadRequest& request, std::function<void(Up
     if (request.condition != QLatin1String("absent")) {
         reply({QStringLiteral("failed"), {},
                {QStringLiteral("unsupported_capability"),
-                QStringLiteral("Dropbox uploads don't overwrite an existing file by name. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names."),
+                putgd::strings::storage::dropbox_provider::dropbox_uploads_dont_overwrite_an(),
                 {}}});
         return;
     }
@@ -1069,7 +1070,7 @@ void DropboxProvider::upload(const UploadRequest& request, std::function<void(Up
         return;
     }
     reply({uncertain || status == QLatin1String("unknown") ? QStringLiteral("unknown") : QStringLiteral("failed"), {},
-           e ? e : Error{QStringLiteral("dropbox_failed"), QStringLiteral("Dropbox upload failed."), {}}});
+           e ? e : Error{QStringLiteral("dropbox_failed"), putgd::strings::storage::dropbox_provider::dropbox_upload_failed(), {}}});
 }
 
 void DropboxProvider::stat(const StorageReceipt& receipt, std::function<void(StatResult)> reply) {
@@ -1191,7 +1192,7 @@ void DropboxProvider::unlockLinkCredentials(const StorageReceipt& receipt, std::
             (referenceMigrated && expectedAccount.isEmpty()) ||
             (!expectedAccount.isEmpty() && session->accountId != expectedAccount)) {
             reply({QStringLiteral("credential_setup_required"),
-                   QStringLiteral("The saved Dropbox session belongs to a different account or endpoint. Select Sign in again… to reconnect."),
+                   putgd::strings::storage::dropbox_provider::the_saved_dropbox_session_belongs_5(),
                    {{"reason", QStringLiteral("binding")}}});
             return;
         }
@@ -1239,7 +1240,7 @@ void DropboxProvider::setup(const QString& kind, const Destination& destination,
             }
             if (!appKey.isEmpty() && !dropbox::validAppKey(appKey)) {
                 reply({QStringLiteral("credential_invalid"),
-                       QStringLiteral("Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens)."), {}}, {});
+                       putgd::strings::storage::dropbox::enter_a_valid_dropbox_app(), {}}, {});
                 return;
             }
             const auto previousSession = existing ? dropbox::parseOAuthSessionJson(existing->values.value(dropbox::oauthSessionKey())) : std::nullopt;
@@ -1279,7 +1280,7 @@ void DropboxProvider::setup(const QString& kind, const Destination& destination,
                     revokeRemote(candidate->appKey, *candidate, [reply, e](bool revoked, Error) mutable {
                         e.details["grantRevoked"] = revoked;
                         if (!revoked)
-                            e.message += QStringLiteral(" put.gd couldn't revoke the Dropbox access grant it just received. You can disconnect it in Dropbox under Settings → Connected apps.");
+                            e.message = putgd::strings::storage::common::two_sentences(e.message, putgd::strings::storage::dropbox_provider::revoke_new_failed());
                         reply(e, {});
                     });
                 };
@@ -1291,16 +1292,16 @@ void DropboxProvider::setup(const QString& kind, const Destination& destination,
                 }
                 if (!newSession) {
                     if (partialSession) {
-                        refuse({QStringLiteral("dropbox_protocol"), QStringLiteral("Dropbox sign-in returned an incomplete session."), {}});
+                        refuse({QStringLiteral("dropbox_protocol"), putgd::strings::storage::dropbox_provider::dropbox_sign_in_returned_an(), {}});
                         return;
                     }
-                    reply({QStringLiteral("dropbox_protocol"), QStringLiteral("Dropbox sign-in returned an incomplete session."), {}}, {});
+                    reply({QStringLiteral("dropbox_protocol"), putgd::strings::storage::dropbox_provider::dropbox_sign_in_returned_an(), {}}, {});
                     return;
                 }
                 if ((cancelled && cancelled->load()) || (current && !current(destination))) {
                     refuse(cancelled && cancelled->load()
-                               ? Error{QStringLiteral("dropbox_signin_cancelled"), QStringLiteral("Sign-in cancelled."), {}}
-                               : Error{QStringLiteral("config_conflict"), QStringLiteral("The destination changed while you were signing in. Select Sign in with Dropbox… to try again."), {}});
+                               ? Error{QStringLiteral("dropbox_signin_cancelled"), putgd::strings::storage::common::sign_in_cancelled(), {}}
+                               : Error{QStringLiteral("config_conflict"), putgd::strings::storage::dropbox_provider::the_destination_changed_you_were(), {}});
                     return;
                 }
 
@@ -1326,13 +1327,13 @@ void DropboxProvider::setup(const QString& kind, const Destination& destination,
                         revokeRemote(previousSession->appKey, *previousSession, [result, reply](bool revoked, Error) mutable {
                             result["previousRevoked"] = revoked;
                             if (!revoked)
-                                result["revokeWarning"] = QStringLiteral("put.gd couldn't revoke the previous Dropbox account's access. You can disconnect it in Dropbox under Settings → Connected apps.");
+                                result["revokeWarning"] = putgd::strings::storage::dropbox_provider::put_gd_couldnt_revoke_the_2();
                             reply({}, result);
                         });
                         return;
                     }
                     if (*unlockFailed)
-                        result["revokeWarning"] = QStringLiteral("put.gd couldn't read the earlier saved session from the keychain before replacing it.");
+                        result["revokeWarning"] = putgd::strings::storage::common::put_gd_couldnt_read_the();
                     reply({}, result);
                 });
             });
@@ -1356,7 +1357,7 @@ void DropboxProvider::setup(const QString& kind, const Destination& destination,
         const auto proceed = [this, store, key, destination, localOnly, eraseAll, current, sharesGrant, sharesReference, detachReference, revokeRemote, background, reply]() {
             if (current && !current(destination)) {
                 reply({QStringLiteral("config_conflict"),
-                       QStringLiteral("This destination changed while signing out. Reload settings and try again."), {}}, {});
+                       putgd::strings::storage::common::destination_changed_signing_out_reload(), {}}, {});
                 return;
             }
             const bool initialSharedRef = destination.credentialReference["mode"].toString() == QLatin1String("keychain") &&
@@ -1368,15 +1369,15 @@ void DropboxProvider::setup(const QString& kind, const Destination& destination,
                 if (!settled || (!initialSharedRef && hasActiveWork(key))) {
                     reply(stopping_.load()
                               ? Error{QStringLiteral("operation_cancelled"),
-                                      QStringLiteral("put.gd is closing, so sign-out didn't finish."), {}}
+                                      putgd::strings::storage::common::put_gd_is_closing_so_2(), {}}
                               : Error{QStringLiteral("dropbox_signout_busy"),
-                                      QStringLiteral("A Dropbox request or token refresh is still in progress. Wait a moment and select Sign out again."), {}},
+                                      putgd::strings::storage::dropbox_provider::a_dropbox_request_token_refresh(), {}},
                           {});
                     return;
                 }
                 if (current && !current(destination)) {
                     reply({QStringLiteral("config_conflict"),
-                           QStringLiteral("This destination changed while signing out. Reload settings and try again."), {}}, {});
+                           putgd::strings::storage::common::destination_changed_signing_out_reload(), {}}, {});
                     return;
                 }
                 const auto loaded = store->cached(destination.profileId, destination.credentialReference);
@@ -1400,13 +1401,13 @@ void DropboxProvider::setup(const QString& kind, const Destination& destination,
                 const auto clearLocal = [this, store, key, destination, appKey, eraseAll, sharedRef, current, detachReference, reply, signOutScope](QJsonObject out) {
                     if (current && !current(destination)) {
                         reply({QStringLiteral("config_conflict"),
-                               QStringLiteral("This destination changed while signing out. Reload settings and try again."), {}}, {});
+                               putgd::strings::storage::common::destination_changed_signing_out_reload(), {}}, {});
                         return;
                     }
                     if (sharedRef) {
                         if (!detachReference) {
                             reply({QStringLiteral("dropbox_signout_detach_failed"),
-                                   QStringLiteral("Couldn't detach this Dropbox destination from its shared keychain reference."), {}}, {});
+                                   putgd::strings::storage::dropbox_provider::couldnt_detach_dropbox_destination_from(), {}}, {});
                             return;
                         }
                         const QJsonObject detachedRef = eraseAll
@@ -1516,6 +1517,6 @@ void DropboxProvider::setup(const QString& kind, const Destination& destination,
         return;
     }
 
-    reply({QStringLiteral("setup_unsupported"), QStringLiteral("This destination has no such setup step."), {}}, {});
+    reply({QStringLiteral("setup_unsupported"), putgd::strings::storage::common::destination_has_no_such_setup(), {}}, {});
 }
 }

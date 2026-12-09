@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <functional>
+#include "putgd/strings/platform.h"
 
 namespace putgd {
 // One way to hold put.gd's global shortcuts on a Wayland desktop whose
@@ -25,7 +26,7 @@ public:
  // action -> Qt portable text ("Ctrl+Shift+1"); an empty value unbinds.
  virtual void bind(const QHash<QString,QString>& desired)=0;
  virtual void rebind() {}
- virtual void restoreShortcut(const QString&,std::function<void(Error)> reply) { if(reply)reply({"unsupported","This desktop does not support restoring hotkeys.",{}}); }
+ virtual void restoreShortcut(const QString&,std::function<void(Error)> reply) { if(reply)reply({"unsupported",putgd::strings::platform::shortcut_backend::desktop_does_support_restoring_hotkeys(),{}}); }
  virtual void clearShortcut(const QString&,std::function<void(Error)> reply) { if(reply)reply({}); }
  virtual bool declined() const { return false; }
  virtual QString backendError() const { return {}; }

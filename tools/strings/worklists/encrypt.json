@@ -1,0 +1,1105 @@
+{
+ "version": 1,
+ "area": "encrypt",
+ "commit": "ac785af31b5668aebb483122b191766aaadb90a7",
+ "summary": {
+  "rows": 46,
+  "categories": {
+   "message": 46
+  },
+  "flags": {
+   "glued": 2
+  },
+  "excluded": 8,
+  "unanchored": 84
+ },
+ "rows": [
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 20,
+   "occurrence": 1,
+   "text": "This link is incomplete or damaged.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 21,
+   "occurrence": 1,
+   "text": "Couldn't encrypt the file: ",
+   "category": "message",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Couldn't encrypt the file: \" + what + \".\"` — `failed(what)` glues 10 lowercase clause fragments (`:130-160`, all `concat=False`) into a wrapper template — `message`"
+   ]
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 130,
+   "occurrence": 1,
+   "text": "the key is invalid",
+   "category": "message",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 131,
+   "occurrence": 1,
+   "text": "the file is too large",
+   "category": "message",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 132,
+   "occurrence": 1,
+   "text": "the passphrase must be one line of at most 1024 bytes",
+   "category": "message",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 133,
+   "occurrence": 1,
+   "text": "the file name is too long",
+   "category": "message",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 136,
+   "occurrence": 1,
+   "text": "no random bytes",
+   "category": "message",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 137,
+   "occurrence": 2,
+   "text": "no random bytes",
+   "category": "message",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 141,
+   "occurrence": 1,
+   "text": "key derivation failed",
+   "category": "message",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 144,
+   "occurrence": 2,
+   "text": "key derivation failed",
+   "category": "message",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 146,
+   "occurrence": 1,
+   "text": "couldn't write the encrypted file",
+   "category": "message",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 156,
+   "occurrence": 1,
+   "text": "couldn't read the file",
+   "category": "message",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 158,
+   "occurrence": 1,
+   "text": "encryption failed",
+   "category": "message",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 159,
+   "occurrence": 2,
+   "text": "couldn't write the encrypted file",
+   "category": "message",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 160,
+   "occurrence": 2,
+   "text": "the file is too large",
+   "category": "message",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 167,
+   "occurrence": 1,
+   "text": "This encrypted link needs a newer put.gd.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 188,
+   "occurrence": 1,
+   "text": "This link needs its passphrase.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 189,
+   "occurrence": 1,
+   "text": "That passphrase doesn't open this link.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 204,
+   "occurrence": 2,
+   "text": "That passphrase doesn't open this link.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 217,
+   "occurrence": 1,
+   "text": "Couldn't write the opened file.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 48,
+   "occurrence": 1,
+   "text": "The encryption request is invalid.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 92,
+   "occurrence": 1,
+   "text": "Item %1 (%2) changed after you selected Share, so the upload didn't start.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 98,
+   "occurrence": 1,
+   "text": "Couldn't write the page's bundle.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 126,
+   "occurrence": 1,
+   "text": "The page request is invalid: ",
+   "category": "message",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"The page request is invalid: \" + e.details.value(\"rule\").toString() + \".\"` — embeds raw `PageBundle.cpp` identifier tokens (`\"title\"`, `\"items\"`, `\"name\"`, `\"type\"`, `\"size\"`, `\"caption\"`, `\"manifest\"`, `\"bundle\"`, `\"sizes\"`) as English e"
+   ]
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 136,
+   "occurrence": 1,
+   "text": "This page holds more than 64 MB.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 139,
+   "occurrence": 1,
+   "text": "Couldn't make a key.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 141,
+   "occurrence": 1,
+   "text": "Couldn't open the file for the page's bundle.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 142,
+   "occurrence": 1,
+   "text": "Couldn't open the file for the page.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 158,
+   "occurrence": 1,
+   "text": "Couldn't read the page's items.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 165,
+   "occurrence": 2,
+   "text": "Couldn't write the page's bundle.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 166,
+   "occurrence": 1,
+   "text": "Couldn't write the page.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 178,
+   "occurrence": 1,
+   "text": "The encryption request is too large.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 182,
+   "occurrence": 2,
+   "text": "The encryption request is too large.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 184,
+   "occurrence": 2,
+   "text": "The encryption request is invalid.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 189,
+   "occurrence": 1,
+   "text": "This build's encrypted-link viewer doesn't match its pinned hash.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 194,
+   "occurrence": 3,
+   "text": "The encryption request is invalid.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 195,
+   "occurrence": 4,
+   "text": "The encryption request is invalid.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 197,
+   "occurrence": 1,
+   "text": "Couldn't read the file to encrypt.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 198,
+   "occurrence": 2,
+   "text": "Couldn't make a key.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 201,
+   "occurrence": 1,
+   "text": "Couldn't open the file for the encrypted page.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 206,
+   "occurrence": 1,
+   "text": "Couldn't open the file for the encrypted data file.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 208,
+   "occurrence": 1,
+   "text": "Couldn't write the encrypted data file.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "line": 216,
+   "occurrence": 1,
+   "text": "Couldn't write the encrypted page.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/EncryptPage.cpp",
+   "line": 31,
+   "occurrence": 1,
+   "text": "This page isn't put.gd's encrypted-link viewer, or it was changed.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/PageBundle.cpp",
+   "line": 10,
+   "occurrence": 1,
+   "text": "This album is damaged.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/encrypt/PageBundle.cpp",
+   "line": 48,
+   "occurrence": 1,
+   "text": "put.gd album",
+   "category": "message",
+   "flags": []
+  }
+ ],
+ "excluded": [
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 18,
+   "occurrence": 1,
+   "text": "put.gd sealed v1 check",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r3: , `src/encrypt/viewer.html:320,339` — `\"put.gd sealed v1 check\"`, `\"put.gd sealed v1 payload\"` — HKDF-SHA-256 v1 wire-format domain-separation constants, filed `message` / `user` — `ident`"
+   ],
+   "scanner": "message"
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "line": 19,
+   "occurrence": 1,
+   "text": "put.gd sealed v1 payload",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r3: , `src/encrypt/viewer.html:320,339` — `\"put.gd sealed v1 check\"`, `\"put.gd sealed v1 payload\"` — HKDF-SHA-256 v1 wire-format domain-separation constants, filed `message` / `user` — `ident`"
+   ],
+   "scanner": "message"
+  },
+  {
+   "file": "src/encrypt/EncryptPage.cpp",
+   "line": 26,
+   "occurrence": 1,
+   "text": "connect-src 'none'",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r3: `\"connect-src 'none'\"`, `\"connect-src 'self'\"`, `<script id=\"putgd-sealed\" ...>` — CSP directives and HTML template markers, filed `message` — `ident`"
+   ],
+   "scanner": "message"
+  },
+  {
+   "file": "src/encrypt/EncryptPage.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "connect-src 'self'",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r3: `\"connect-src 'none'\"`, `\"connect-src 'self'\"`, `<script id=\"putgd-sealed\" ...>` — CSP directives and HTML template markers, filed `message` — `ident`"
+   ],
+   "scanner": "message"
+  },
+  {
+   "file": "src/encrypt/EncryptPage.cpp",
+   "line": 28,
+   "occurrence": 1,
+   "text": "<script id=\"putgd-sealed\" type=\"application/octet-stream\" data-form=\"split\" data-bin=\"",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "message"
+  },
+  {
+   "file": "src/encrypt/EncryptPage.cpp",
+   "line": 29,
+   "occurrence": 1,
+   "text": "<script id=\"putgd-sealed\" type=\"application/octet-stream\" data-form=\"inline\">",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "message"
+  },
+  {
+   "file": "src/encrypt/EncryptPage.cpp",
+   "line": 30,
+   "occurrence": 1,
+   "text": "<script id=\"putgd-sealed\" type=\"application/octet-stream\" data-form=\"plain\">",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "message"
+  },
+  {
+   "file": "src/encrypt/EncryptPage.cpp",
+   "line": 95,
+   "occurrence": 1,
+   "text": "destinationrules::EncryptedForms' default inline limit",
+   "category": "dev",
+   "flags": [
+    "council"
+   ],
+   "call": "static_assert",
+   "notes": [
+    "gemini r3: `\"destinationrules::EncryptedForms' default inline limit\"` — compile-time `static_assert` message, filed `message` — `dev`"
+   ],
+   "scanner": "message"
+  }
+ ],
+ "unanchored": [
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 10,
+   "text": "put.gd",
+   "category": "user",
+   "kind": "html"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 193,
+   "text": "put.gd",
+   "category": "user",
+   "kind": "html"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 196,
+   "text": "This page needs JavaScript",
+   "category": "user",
+   "kind": "html"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 196,
+   "text": "Turn on JavaScript for this page, then reload it.",
+   "category": "user",
+   "kind": "html"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 247,
+   "text": " item · ",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 247,
+   "text": " items · ",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 247,
+   "text": "This album is damaged.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 247,
+   "text": "This page didn't load completely. Ask the sender for the link again.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 247,
+   "text": "put.gd album",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 248,
+   "text": "Encrypted with put.gd.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 248,
+   "text": "Encrypted with put.gd. Decrypted in this browser.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 248,
+   "text": "Shared with put.gd.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 249,
+   "text": "Decrypting…",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 249,
+   "text": "Decrypting… ",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 249,
+   "text": "Downloading…",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 249,
+   "text": "Opening…",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 250,
+   "text": "Checking the passphrase…",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 250,
+   "text": "Enter the passphrase from the sender.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 250,
+   "text": "That passphrase doesn't open this link.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 251,
+   "text": "Hide",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 251,
+   "text": "Hide passphrase",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 251,
+   "text": "Open",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 251,
+   "text": "Passphrase",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 251,
+   "text": "Show",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 251,
+   "text": "Show passphrase",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 252,
+   "text": "This link is missing its key. Ask for the full link, including everything after #.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 253,
+   "text": "This encrypted link needs a newer viewer.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 253,
+   "text": "This isn't an encrypted link.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 253,
+   "text": "This link is incomplete or damaged.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 254,
+   "text": "This browser decrypts only on secure pages. Ask for an https link.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 255,
+   "text": "Couldn't download the encrypted file. Check your connection and reload.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 255,
+   "text": "The encrypted file isn't at this address any more.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 256,
+   "text": "This file is too large for this browser. Open the link in Firefox, or use putgd-cli open.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 257,
+   "text": "This file is too large for this browser to show. Select Save to file to save it.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 258,
+   "text": "Couldn't save the file. Select Save to file to try again.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 258,
+   "text": "Save to file",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 258,
+   "text": "Saved.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 258,
+   "text": "Saving…",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 259,
+   "text": "This browser can't show this item. Open the link in Firefox, or use putgd-cli open.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 260,
+   "text": "Couldn't save this item. Select Save to file to try again.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 260,
+   "text": "This browser can't show this item. Select Save to file to save it.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 261,
+   "text": "This browser can't show this image.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 261,
+   "text": "This browser can't show this image. Select Download to save it.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 262,
+   "text": "This browser can't play this file. Select Download to save it.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 262,
+   "text": "This browser can't play this item. Select Download to save it.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 263,
+   "text": "Select Download to save this file.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 263,
+   "text": "This browser can't show this item. Select Download to save it.",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 264,
+   "text": "Download",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 264,
+   "text": "Download ",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 264,
+   "text": "View full length",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 264,
+   "text": "Zoom in",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 264,
+   "text": "Zoom out",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 265,
+   "text": "Fit",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 265,
+   "text": "Fit to width",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 265,
+   "text": "Fit to window",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 265,
+   "text": "Fit width",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 266,
+   "text": "100%, actual pixels",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 266,
+   "text": "1:1",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 266,
+   "text": "Actual pixels (1:1)",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 266,
+   "text": "Zoomed to ",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 267,
+   "text": "Caption",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 267,
+   "text": "Close",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 267,
+   "text": "Loading…",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 267,
+   "text": "Next item",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 267,
+   "text": "Previous item",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 268,
+   "text": " of ",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 268,
+   "text": ", item ",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 268,
+   "text": "Item ",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 269,
+   "text": ", item ",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 270,
+   "text": "encrypted-file",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 270,
+   "text": "file",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 292,
+   "text": " KB",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 292,
+   "text": "0 KB",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 292,
+   "text": "<0.1 KB",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 294,
+   "text": " GB",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 294,
+   "text": " MB",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 320,
+   "text": "put.gd sealed v1 check",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 339,
+   "text": "put.gd sealed v1 payload",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 531,
+   "text": " (+)",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 531,
+   "text": " (-)",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 532,
+   "text": " (0)",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 533,
+   "text": " (1)",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 533,
+   "text": " (Esc)",
+   "category": "user",
+   "kind": "html-js"
+  },
+  {
+   "file": "src/encrypt/viewer.html",
+   "oldLine": 1024,
+   "text": "This page didn't load completely. Ask the sender for the link again.",
+   "category": "user",
+   "kind": "html"
+  }
+ ]
+}

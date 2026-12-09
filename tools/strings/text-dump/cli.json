@@ -1,0 +1,1545 @@
+{
+ "version": 1,
+ "ids": {
+  "cli.encrypt_commands.a_file_holding_the_links": "A file holding the link's passphrase",
+  "cli.encrypt_commands.a_file_with_that_name": "A file with that name is already there. Choose another with -o.",
+  "cli.encrypt_commands.album_is_damaged": "This album is damaged.",
+  "cli.encrypt_commands.correlation_id": "Correlation ID",
+  "cli.encrypt_commands.couldnt_create_a_temporary_file": "Couldn't create a temporary file.",
+  "cli.encrypt_commands.couldnt_create_the_folder_the": "Couldn't create the folder for the page.",
+  "cli.encrypt_commands.couldnt_download_the_encrypted_file": "Couldn't download the encrypted file beside the page.",
+  "cli.encrypt_commands.couldnt_download_the_link": "Couldn't download the link.",
+  "cli.encrypt_commands.couldnt_read_the_address": "Couldn't read the address.",
+  "cli.encrypt_commands.couldnt_read_the_link": "Couldn't read the link.",
+  "cli.encrypt_commands.couldnt_read_the_temporary_file": "Couldn't read the temporary file.",
+  "cli.encrypt_commands.couldnt_save_an_item_of": "Couldn't save an item of the page.",
+  "cli.encrypt_commands.couldnt_save_page_json": "Couldn't save page.json.",
+  "cli.encrypt_commands.couldnt_save_the_opened_file": "Couldn't save the opened file.",
+  "cli.encrypt_commands.couldnt_write_the_opened_file": "Couldn't write the opened file.",
+  "cli.encrypt_commands.encrypt_these_uploads": "Encrypt these uploads",
+  "cli.encrypt_commands.files_to_upload": "Files to upload",
+  "cli.encrypt_commands.link_is_incomplete_damaged": "This link is incomplete or damaged.",
+  "cli.encrypt_commands.link_is_missing_its_key": "This link is missing its key. Use the full link, including everything after #.",
+  "cli.encrypt_commands.page_came_over_plain_http": "This page came over plain http, where anyone on the network path could replace it. Ask for an https link.",
+  "cli.encrypt_commands.page_is_larger_than_any": "This page is larger than any encrypted-link page.",
+  "cli.encrypt_commands.passphrase_file_needs_encrypt": "--passphrase-file needs --encrypt",
+  "cli.encrypt_commands.session_socket_path": "Session socket path",
+  "cli.encrypt_commands.something_with_that_name_is": "Something with that name is already there. Choose a new folder with -o.",
+  "cli.encrypt_commands.the_address_must_be_http": "The address must be http or https.",
+  "cli.encrypt_commands.the_destination_the_capture_destination": "The destination (default: the capture destination)",
+  "cli.encrypt_commands.the_link_including_everything_after": "The link, including everything after #, or - to read it from standard input",
+  "cli.encrypt_commands.the_link_must_be_an": "The link must be an http or https address.",
+  "cli.encrypt_commands.usage_putgd_cli_encrypt_probe": "Usage: putgd-cli --encrypt-probe URL (or - to read it from standard input)",
+  "cli.encrypt_commands.usage_putgd_cli_open_url": "Usage: putgd-cli open URL|- [-o PATH] [--passphrase-file FILE] (a page opens into the new folder PATH: one file per item and page.json)",
+  "cli.encrypt_commands.usage_putgd_cli_upload_encrypt": "Usage: putgd-cli upload [--encrypt] [--passphrase-file FILE] [--profile ID] PATH...",
+  "cli.encrypt_commands.where_to_write_the_opened": "Where to write the opened file, or the new folder for a page",
+  "cli.encrypt_commands.with_encrypt_a_file_holding": "With --encrypt: a file holding the passphrase",
+  "cli.main.cannot_read_json_parameters_from": "Cannot read JSON parameters from standard input",
+  "cli.main.combine_params_with_positional_parameters": "Do not combine --params-stdin with positional parameters",
+  "cli.main.command": "This command",
+  "cli.main.correlation_id": "Correlation ID",
+  "cli.main.diagnostics_bundle_a_zip_path": "diagnostics.bundle: a .zip path or an existing folder (default: <archive>/diagnostics)",
+  "cli.main.diagnostics_bundle_also_include_the": "diagnostics.bundle: also include the false-alarm reports, which hold unredacted pictures of the screen and the text read from them",
+  "cli.main.diagnostics_bundle_also_upload_the": "diagnostics.bundle: also upload the saved package to a working destination and return its link",
+  "cli.main.diagnostics_bundle_failures_logs_from": "diagnostics.bundle: failures and logs from this long ago (1m to 365d, default 7d)",
+  "cli.main.diagnostics_bundle_keep_file_names": "diagnostics.bundle: keep file names, object keys and URLs instead of hashes",
+  "cli.main.diagnostics_bundle_package_one_operation": "diagnostics.bundle: package one operation",
+  "cli.main.diagnostics_bundle_upload_also_copy": "diagnostics.bundle --upload: also copy the link to the clipboard",
+  "cli.main.diagnostics_bundle_upload_the_destination": "diagnostics.bundle --upload: the destination (default: the capture destination)",
+  "cli.main.each_item_is_a_history": "Each item is a History ID, optionally followed by :CAPTION",
+  "cli.main.enter_credentials_in_destinations": "Enter credentials in Destinations.",
+  "cli.main.errors_record_is_put_gds": "errors.record is for put.gd's own windows; read the log with errors.list.",
+  "cli.main.json_client_the_resident_put": "JSON client for the resident put.gd session",
+  "cli.main.json_parameter_object": "JSON parameter object (default {})",
+  "cli.main.operation_since_include_names_output": "--operation, --since, --include-names, --output, --upload, --profile, --copy-link and --false-alarm-reports belong to diagnostics.bundle without a JSON parameter object",
+  "cli.main.page_share_encrypt_a_file": "page share --encrypt: a file holding the passphrase",
+  "cli.main.page_share_encrypt_the_album": "page share: encrypt the album",
+  "cli.main.page_share_the_albums_title": "page share: the album's title (one line, at most 120 characters)",
+  "cli.main.page_share_the_destination_the": "page share: the destination (default: the capture destination)",
+  "cli.main.page_usage": "Usage: putgd-cli page share ID[:CAPTION]... [--title T] [--profile ID] [--encrypt [--passphrase-file FILE]], or putgd-cli page inspect ID",
+  "cli.main.parameters_must_be_a_json": "Parameters must be a JSON object",
+  "cli.main.passphrase_file_needs_encrypt": "--passphrase-file needs --encrypt",
+  "cli.main.profile_copy_link_need_upload": "--profile and --copy-link need --upload",
+  "cli.main.read_the_json_parameter_object": "Read the JSON parameter object from standard input",
+  "cli.main.request_exceeds_1_mb": "Request exceeds 1 MB.",
+  "cli.main.session_socket_path": "Session socket path",
+  "cli.main.share_history_ids_in_album": "share: History IDs in album order, each with an optional :CAPTION (split at the first ':'); inspect: one album's History ID",
+  "cli.main.share_history_items_as_one": "Share History items as one album, or read a shared album",
+  "cli.main.share_inspect": "share or inspect",
+  "cli.main.supply_a_method_optional_json": "Supply a method and optional JSON parameter object",
+  "cli.main.versioned_session_method": "Versioned session method",
+  "cli.main.view_credentials_in_destinations": "View credentials in Destinations.",
+  "cli.minisign.build_cant_check_signatures": "This build can't check signatures",
+  "cli.minisign.build_has_no_usable_release": "This build has no usable release key",
+  "cli.minisign.the_signature_doesnt_match": "The signature doesn't match",
+  "cli.minisign.the_signature_file_is_malformed": "The signature file is malformed",
+  "cli.minisign.the_signature_uses_an_unknown": "The signature uses an unknown algorithm",
+  "cli.minisign.the_signature_was_made_with": "The signature was made with another key",
+  "cli.minisign.the_signatures_trusted_comment_doesnt": "The signature's trusted comment doesn't match",
+  "cli.ocr_model_download.atomic_pack_replacement_isnt_supported": "Atomic pack replacement isn't supported on this filesystem; delete the existing model before re-downloading.",
+  "cli.ocr_model_download.atomic_pack_replacement_isnt_supported_2": "Atomic pack replacement isn't supported on this platform; delete the existing model before re-downloading.",
+  "cli.ocr_model_download.couldnt_atomically_replace_the_paddleocr": "Couldn't atomically replace the PaddleOCR model pack.",
+  "cli.ocr_model_download.couldnt_create_pack_ownership_marker": "Couldn't create pack ownership marker in staging.",
+  "cli.ocr_model_download.couldnt_create_temporary_file_file": "Couldn't create temporary file for %{file_name}.",
+  "cli.ocr_model_download.couldnt_create_temporary_staging_folder": "Couldn't create temporary staging folder for the PaddleOCR model.",
+  "cli.ocr_model_download.couldnt_finalize_verified_file_name": "Couldn't finalize verified %{file_name} in staging.",
+  "cli.ocr_model_download.couldnt_inspect_the_paddleocr_model": "Couldn't inspect the PaddleOCR model folder.",
+  "cli.ocr_model_download.couldnt_inspect_the_paddleocr_model_2": "Couldn't inspect the PaddleOCR model folder before publication.",
+  "cli.ocr_model_download.couldnt_open_temporary_staging_folder": "Couldn't open temporary staging folder for the PaddleOCR model.",
+  "cli.ocr_model_download.couldnt_publish_the_verified_paddleocr": "Couldn't publish the verified PaddleOCR model pack.",
+  "cli.ocr_model_download.couldnt_write_file_name_to": "Couldn't write %{file_name} to disk. Check free disk space and try again.",
+  "cli.ocr_model_download.couldnt_write_pack_ownership_marker": "Couldn't write pack ownership marker in staging.",
+  "cli.ocr_model_download.download_failed": "Couldn't download %{file}: %{error}.",
+  "cli.ocr_model_download.downloaded_file_name_exceeded_its": "Downloaded %{file_name} exceeded its expected size. Nothing was installed.",
+  "cli.ocr_model_download.downloaded_file_name_was_truncated": "Downloaded %{file_name} was truncated (%{got} of %{expected} bytes). Nothing was installed.",
+  "cli.ocr_model_download.downloading_file_name_timed_out": "Downloading %{file_name} timed out. Check your network connection and try again.",
+  "cli.ocr_model_download.installed_paddleocr_model_files_failed": "Installed PaddleOCR model files failed post-install verification.",
+  "cli.ocr_model_download.model_dir_takes_a_path": "--model-dir takes a path",
+  "cli.ocr_model_download.model_download_cancelled": "Model download cancelled.",
+  "cli.ocr_model_download.model_pack_has_no_files": "Model pack has no files to download.",
+  "cli.ocr_model_download.model_pack_specification_is_invalid": "Model pack specification is invalid.",
+  "cli.ocr_model_download.paddleocr_models_are_only_supported": "PaddleOCR models are only supported on Linux.",
+  "cli.ocr_model_download.refused_to_overwrite_unexpected_file": "Refused to overwrite unexpected file (%{unexpected}) in the PaddleOCR model folder.",
+  "cli.ocr_model_download.refused_to_replace_an_unsafe": "Refused to replace an unsafe path at the PaddleOCR model folder.",
+  "cli.ocr_model_download.sha_256_verification_failed_file": "SHA-256 verification failed for %{file_name}. Nothing was installed.",
+  "cli.ocr_model_download.simulated_publication_failure": "Simulated publication failure before atomic swap.",
+  "cli.ocr_model_download.the_paddleocr_model_folder_failed": "The PaddleOCR model folder failed safety and ownership checks.",
+  "cli.ocr_model_download.the_paddleocr_model_folder_failed_2": "The PaddleOCR model folder failed safety checks.",
+  "cli.session_client.couldnt_reach_put_gd_the": "Couldn't reach put.gd, or the connection to it closed.",
+  "cli.session_client.put_gd_didnt_respond_in": "put.gd didn't respond in time.",
+  "cli.session_client.request_too_large": "Request exceeds 1 MiB",
+  "cli.session_client.too_many_requests_are_waiting": "Too many requests are waiting for put.gd to answer.",
+  "cli.session_protocol.received_an_invalid_response_from": "Received an invalid response from put.gd.",
+  "cli.session_request.couldnt_read_the_passphrase_file": "Couldn't read the passphrase file.",
+  "cli.session_request.couldnt_send_the_request_to": "Couldn't send the request to put.gd.",
+  "cli.session_request.put_gd_didnt_a_complete": "put.gd didn't return a complete response.",
+  "cli.session_request.put_gd_isnt_running_start": "put.gd isn't running. Start put.gd in this user session first.",
+  "cli.session_request.response_from_put_gd_exceeds": "Response from put.gd exceeds 16 MB.",
+  "cli.session_request.response_from_put_gd_was": "Response from put.gd was invalid or didn't match the request.",
+  "cli.session_request.the_passphrase_file_isnt_utf": "The passphrase file isn't UTF-8 text.",
+  "cli.session_request.the_passphrase_file_must_hold": "The passphrase file must hold one line of at most 1 KB.",
+  "cli.update_check.build_does_check_updates": "This build does not check for updates",
+  "cli.update_check.cannot_read_the_update_feed": "Cannot read the update feed",
+  "cli.update_check.cannot_start_the_software_updater": "Cannot start the software updater",
+  "cli.update_check.installation_does_update_from_put": "This installation does not update from put.gd's repository",
+  "cli.update_check.no_software_updater_is_installed": "No software updater is installed",
+  "cli.update_check.the_update_feed_is_larger": "The update feed is larger than 256 KB.",
+  "cli.update_install.an_update_is_already_installed": "An update is already installed. Restart put.gd to finish updating.",
+  "cli.update_install.build_cant_check_signatures": "this build can't check signatures",
+  "cli.update_install.build_has_no_usable_release": "this build has no usable release key",
+  "cli.update_install.cannot_prepare_the_download_beside": "Cannot prepare the download beside the AppImage",
+  "cli.update_install.cannot_read_the_releases_sha256sums": "Cannot read the release's SHA256SUMS",
+  "cli.update_install.cannot_save_the_updates_state": "Cannot save the update's state",
+  "cli.update_install.cannot_write_the_download": "Cannot write the download",
+  "cli.update_install.cannot_write_the_download_beside": "Cannot write the download beside the AppImage",
+  "cli.update_install.couldnt_create_a_temporary_folder": "Couldn't create a temporary folder beside the AppImage.",
+  "cli.update_install.couldnt_remove_an_earlier_updates": "Couldn't remove an earlier update's temporary folder.",
+  "cli.update_install.http_status": "HTTP %{status}",
+  "cli.update_install.installing_another_channels_version_is": "Installing another channel's version is a channel switch, which must be asked for",
+  "cli.update_install.is_the_newest_version_on": "This is the newest version on the channel",
+  "cli.update_install.larger_than_release": "larger than the release says",
+  "cli.update_install.method_is_zsync_download": "method is auto, zsync or download",
+  "cli.update_install.method_state_take_a_value": "--method and --state take a value",
+  "cli.update_install.only_appimage_builds_install_updates": "Only AppImage builds install updates themselves",
+  "cli.update_install.release_doesnt_include_an_appimage": "This release doesn't include an AppImage to install.",
+  "cli.update_install.the_download_doesnt_match_the": "The download doesn't match the release's SHA256SUMS. Your current AppImage wasn't changed.",
+  "cli.update_install.the_pkg_put_gd_copy": "the pkg.put.gd copy doesn't match SHA256SUMS",
+  "cli.update_install.the_releases_appimage_size_is": "The release's AppImage size is invalid.",
+  "cli.update_install.the_releases_sha256sums_doesnt_list": "The release's SHA256SUMS doesn't list the AppImage",
+  "cli.update_install.the_releases_sha256sums_has_no": "The release's SHA256SUMS has no signature. Your current AppImage wasn't changed.",
+  "cli.update_install.the_sha256sums_signature_is_a": "The SHA256SUMS signature is for a different release. Your current AppImage wasn't changed.",
+  "cli.update_install.the_signature_doesnt_match": "the signature doesn't match",
+  "cli.update_install.the_signature_file_is_malformed": "the signature file is malformed",
+  "cli.update_install.the_signature_uses_an_unknown": "the signature uses an unknown algorithm",
+  "cli.update_install.the_signature_was_made_with": "the signature was made with another key",
+  "cli.update_install.the_signatures_trusted_comment_doesnt": "the signature's trusted comment doesn't match",
+  "cli.update_install.the_update_feed_the_releases": "The update feed and the release's SHA256SUMS don't match. Your current AppImage wasn't changed."
+ },
+ "sources": [
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "--passphrase-file needs --encrypt",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.passphrase_file_needs_encrypt",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "A file holding the link's passphrase",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.a_file_holding_the_links",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "A file with that name is already there. Choose another with -o.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.a_file_with_that_name",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Correlation ID",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.correlation_id",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Couldn't create a temporary file.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "cli.encrypt_commands.couldnt_create_a_temporary_file",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Couldn't create a temporary file.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "cli.encrypt_commands.couldnt_create_a_temporary_file",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Couldn't create the folder for the page.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.couldnt_create_the_folder_the",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Couldn't download the encrypted file beside the page.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.couldnt_download_the_encrypted_file",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Couldn't download the link.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.couldnt_download_the_link",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Couldn't read the address.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.couldnt_read_the_address",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Couldn't read the link.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.couldnt_read_the_link",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Couldn't read the temporary file.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "cli.encrypt_commands.couldnt_read_the_temporary_file",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Couldn't read the temporary file.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "cli.encrypt_commands.couldnt_read_the_temporary_file",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Couldn't save an item of the page.",
+   "occurrence": 1,
+   "count": 3,
+   "id": "cli.encrypt_commands.couldnt_save_an_item_of",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Couldn't save an item of the page.",
+   "occurrence": 2,
+   "count": 3,
+   "id": "cli.encrypt_commands.couldnt_save_an_item_of",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Couldn't save an item of the page.",
+   "occurrence": 3,
+   "count": 3,
+   "id": "cli.encrypt_commands.couldnt_save_an_item_of",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Couldn't save page.json.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "cli.encrypt_commands.couldnt_save_page_json",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Couldn't save page.json.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "cli.encrypt_commands.couldnt_save_page_json",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Couldn't save the opened file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.couldnt_save_the_opened_file",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Couldn't write the opened file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.couldnt_write_the_opened_file",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Encrypt these uploads",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.encrypt_these_uploads",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Files to upload",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.files_to_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Session socket path",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.session_socket_path",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Something with that name is already there. Choose a new folder with -o.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.something_with_that_name_is",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "The address must be http or https.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.the_address_must_be_http",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "The destination (default: the capture destination)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.the_destination_the_capture_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "The link must be an http or https address.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.the_link_must_be_an",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "The link, including everything after #, or - to read it from standard input",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.the_link_including_everything_after",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "This album is damaged.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.album_is_damaged",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "This link is incomplete or damaged.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "cli.encrypt_commands.link_is_incomplete_damaged",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "This link is incomplete or damaged.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "cli.encrypt_commands.link_is_incomplete_damaged",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "This link is missing its key. Use the full link, including everything after #.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.link_is_missing_its_key",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "This page came over plain http, where anyone on the network path could replace it. Ask for an https link.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.page_came_over_plain_http",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "This page is larger than any encrypted-link page.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.page_is_larger_than_any",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Usage: putgd-cli --encrypt-probe URL (or - to read it from standard input)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.usage_putgd_cli_encrypt_probe",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Usage: putgd-cli open URL|- [-o PATH] [--passphrase-file FILE] (a page opens into the new folder PATH: one file per item and page.json)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.usage_putgd_cli_open_url",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Usage: putgd-cli upload [--encrypt] [--passphrase-file FILE] [--profile ID] PATH...",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.usage_putgd_cli_upload_encrypt",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "Where to write the opened file, or the new folder for a page",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.where_to_write_the_opened",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "text": "With --encrypt: a file holding the passphrase",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.encrypt_commands.with_encrypt_a_file_holding",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "text": "The signature doesn't match",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.minisign.the_signature_doesnt_match",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "text": "The signature file is malformed",
+   "occurrence": 1,
+   "count": 2,
+   "id": "cli.minisign.the_signature_file_is_malformed",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "text": "The signature file is malformed",
+   "occurrence": 2,
+   "count": 2,
+   "id": "cli.minisign.the_signature_file_is_malformed",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "text": "The signature uses an unknown algorithm",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.minisign.the_signature_uses_an_unknown",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "text": "The signature was made with another key",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.minisign.the_signature_was_made_with",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "text": "The signature's trusted comment doesn't match",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.minisign.the_signatures_trusted_comment_doesnt",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "text": "This build can't check signatures",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.minisign.build_cant_check_signatures",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "text": "This build has no usable release key",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.minisign.build_has_no_usable_release",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "--model-dir takes a path",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.model_dir_takes_a_path",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Atomic pack replacement isn't supported on this filesystem; delete the existing model before re-downloading.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.atomic_pack_replacement_isnt_supported",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Atomic pack replacement isn't supported on this platform; delete the existing model before re-downloading.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.atomic_pack_replacement_isnt_supported_2",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Couldn't atomically replace the PaddleOCR model pack.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.couldnt_atomically_replace_the_paddleocr",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Couldn't create pack ownership marker in staging.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.couldnt_create_pack_ownership_marker",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Couldn't create temporary file for %1.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.couldnt_create_temporary_file_file",
+   "qt": {
+    "file_name": "%1"
+   }
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Couldn't create temporary staging folder for the PaddleOCR model.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.couldnt_create_temporary_staging_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Couldn't download %1: %2.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.download_failed",
+   "qt": {
+    "file": "%1",
+    "error": "%2"
+   }
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Couldn't finalize verified %1 in staging.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.couldnt_finalize_verified_file_name",
+   "qt": {
+    "file_name": "%1"
+   }
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Couldn't inspect the PaddleOCR model folder before publication.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.couldnt_inspect_the_paddleocr_model_2",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Couldn't inspect the PaddleOCR model folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.couldnt_inspect_the_paddleocr_model",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Couldn't open temporary staging folder for the PaddleOCR model.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.couldnt_open_temporary_staging_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Couldn't publish the verified PaddleOCR model pack.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.couldnt_publish_the_verified_paddleocr",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Couldn't write %1 to disk. Check free disk space and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.couldnt_write_file_name_to",
+   "qt": {
+    "file_name": "%1"
+   }
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Couldn't write pack ownership marker in staging.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.couldnt_write_pack_ownership_marker",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Downloaded %1 exceeded its expected size. Nothing was installed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.downloaded_file_name_exceeded_its",
+   "qt": {
+    "file_name": "%1"
+   }
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Downloaded %1 was truncated (%2 of %3 bytes). Nothing was installed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.downloaded_file_name_was_truncated",
+   "qt": {
+    "file_name": "%1",
+    "got": "%2",
+    "expected": "%3"
+   }
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Downloading %1 timed out. Check your network connection and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.downloading_file_name_timed_out",
+   "qt": {
+    "file_name": "%1"
+   }
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "HTTP %1",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.http_status",
+   "qt": {
+    "status": "%1"
+   }
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Installed PaddleOCR model files failed post-install verification.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.installed_paddleocr_model_files_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Model download cancelled.",
+   "occurrence": 1,
+   "count": 6,
+   "id": "cli.ocr_model_download.model_download_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Model download cancelled.",
+   "occurrence": 2,
+   "count": 6,
+   "id": "cli.ocr_model_download.model_download_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Model download cancelled.",
+   "occurrence": 3,
+   "count": 6,
+   "id": "cli.ocr_model_download.model_download_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Model download cancelled.",
+   "occurrence": 4,
+   "count": 6,
+   "id": "cli.ocr_model_download.model_download_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Model download cancelled.",
+   "occurrence": 5,
+   "count": 6,
+   "id": "cli.ocr_model_download.model_download_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Model download cancelled.",
+   "occurrence": 6,
+   "count": 6,
+   "id": "cli.ocr_model_download.model_download_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Model pack has no files to download.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.model_pack_has_no_files",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Model pack specification is invalid.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.model_pack_specification_is_invalid",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "PaddleOCR models are only supported on Linux.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.paddleocr_models_are_only_supported",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Refused to overwrite unexpected file (%1) in the PaddleOCR model folder.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "cli.ocr_model_download.refused_to_overwrite_unexpected_file",
+   "qt": {
+    "unexpected": "%1"
+   }
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Refused to overwrite unexpected file (%1) in the PaddleOCR model folder.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "cli.ocr_model_download.refused_to_overwrite_unexpected_file",
+   "qt": {
+    "unexpected": "%1"
+   }
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Refused to replace an unsafe path at the PaddleOCR model folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.refused_to_replace_an_unsafe",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "SHA-256 verification failed for %1. Nothing was installed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.sha_256_verification_failed_file",
+   "qt": {
+    "file_name": "%1"
+   }
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "Simulated publication failure before atomic swap.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.simulated_publication_failure",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "The PaddleOCR model folder failed safety and ownership checks.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.ocr_model_download.the_paddleocr_model_folder_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "The PaddleOCR model folder failed safety checks.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "cli.ocr_model_download.the_paddleocr_model_folder_failed_2",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "text": "The PaddleOCR model folder failed safety checks.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "cli.ocr_model_download.the_paddleocr_model_folder_failed_2",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/SessionRequest.cpp",
+   "text": "Couldn't read the passphrase file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.session_request.couldnt_read_the_passphrase_file",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/SessionRequest.cpp",
+   "text": "Couldn't send the request to put.gd.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "cli.session_request.couldnt_send_the_request_to",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/SessionRequest.cpp",
+   "text": "Couldn't send the request to put.gd.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "cli.session_request.couldnt_send_the_request_to",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/SessionRequest.cpp",
+   "text": "Response from put.gd exceeds 16 MB.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.session_request.response_from_put_gd_exceeds",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/SessionRequest.cpp",
+   "text": "Response from put.gd was invalid or didn't match the request.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.session_request.response_from_put_gd_was",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/SessionRequest.cpp",
+   "text": "The passphrase file isn't UTF-8 text.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.session_request.the_passphrase_file_isnt_utf",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/SessionRequest.cpp",
+   "text": "The passphrase file must hold one line of at most 1 KB.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.session_request.the_passphrase_file_must_hold",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/SessionRequest.cpp",
+   "text": "put.gd didn't return a complete response.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.session_request.put_gd_didnt_a_complete",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/SessionRequest.cpp",
+   "text": "put.gd isn't running. Start put.gd in this user session first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.session_request.put_gd_isnt_running_start",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateCheck.cpp",
+   "text": "Cannot read the update feed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_check.cannot_read_the_update_feed",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateCheck.cpp",
+   "text": "Cannot start the software updater",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_check.cannot_start_the_software_updater",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateCheck.cpp",
+   "text": "No software updater is installed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_check.no_software_updater_is_installed",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateCheck.cpp",
+   "text": "The update feed is larger than 256 KB.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_check.the_update_feed_is_larger",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateCheck.cpp",
+   "text": "This build does not check for updates",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_check.build_does_check_updates",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateCheck.cpp",
+   "text": "This installation does not update from put.gd's repository",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_check.installation_does_update_from_put",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "--method and --state take a value",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.method_state_take_a_value",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "An update is already installed. Restart put.gd to finish updating.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.an_update_is_already_installed",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "Cannot prepare the download beside the AppImage",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.cannot_prepare_the_download_beside",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "Cannot read the release's SHA256SUMS",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.cannot_read_the_releases_sha256sums",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "Cannot save the update's state",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.cannot_save_the_updates_state",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "Cannot write the download",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.cannot_write_the_download",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "Cannot write the download beside the AppImage",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.cannot_write_the_download_beside",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "Couldn't create a temporary folder beside the AppImage.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.couldnt_create_a_temporary_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "Couldn't remove an earlier update's temporary folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.couldnt_remove_an_earlier_updates",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "Installing another channel's version is a channel switch, which must be asked for",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.installing_another_channels_version_is",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "Only AppImage builds install updates themselves",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.only_appimage_builds_install_updates",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "The SHA256SUMS signature is for a different release. Your current AppImage wasn't changed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.the_sha256sums_signature_is_a",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "The download doesn't match the release's SHA256SUMS. Your current AppImage wasn't changed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.the_download_doesnt_match_the",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "The release's AppImage size is invalid.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.the_releases_appimage_size_is",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "The release's SHA256SUMS doesn't list the AppImage",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.the_releases_sha256sums_doesnt_list",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "The release's SHA256SUMS has no signature. Your current AppImage wasn't changed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.the_releases_sha256sums_has_no",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "The update feed and the release's SHA256SUMS don't match. Your current AppImage wasn't changed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.the_update_feed_the_releases",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "This is the newest version on the channel",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.is_the_newest_version_on",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "This release doesn't include an AppImage to install.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.release_doesnt_include_an_appimage",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "larger than the release says",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.larger_than_release",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "method is auto, zsync or download",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.method_is_zsync_download",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "the pkg.put.gd copy doesn't match SHA256SUMS",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.the_pkg_put_gd_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "the signature doesn't match",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.the_signature_doesnt_match",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "the signature file is malformed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.the_signature_file_is_malformed",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "the signature uses an unknown algorithm",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.the_signature_uses_an_unknown",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "the signature was made with another key",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.the_signature_was_made_with",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "the signature's trusted comment doesn't match",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.the_signatures_trusted_comment_doesnt",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "this build can't check signatures",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.build_cant_check_signatures",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "text": "this build has no usable release key",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.update_install.build_has_no_usable_release",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "--operation, --since, --include-names, --output, --upload, --profile, --copy-link and --false-alarm-reports belong to diagnostics.bundle without a JSON parameter object",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.operation_since_include_names_output",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "--passphrase-file needs --encrypt",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.passphrase_file_needs_encrypt",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "--profile and --copy-link need --upload",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.profile_copy_link_need_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "Cannot read JSON parameters from standard input",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.cannot_read_json_parameters_from",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "Correlation ID",
+   "occurrence": 1,
+   "count": 2,
+   "id": "cli.main.correlation_id",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "Correlation ID",
+   "occurrence": 2,
+   "count": 2,
+   "id": "cli.main.correlation_id",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "Do not combine --params-stdin with positional parameters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.combine_params_with_positional_parameters",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "Each item is a History ID, optionally followed by :CAPTION",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.each_item_is_a_history",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "Enter credentials in Destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.enter_credentials_in_destinations",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "JSON client for the resident put.gd session",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.json_client_the_resident_put",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "JSON parameter object (default {})",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.json_parameter_object",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "Parameters must be a JSON object",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.parameters_must_be_a_json",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "Read the JSON parameter object from standard input",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.read_the_json_parameter_object",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "Request exceeds 1 MB.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.request_exceeds_1_mb",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "Session socket path",
+   "occurrence": 1,
+   "count": 2,
+   "id": "cli.main.session_socket_path",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "Session socket path",
+   "occurrence": 2,
+   "count": 2,
+   "id": "cli.main.session_socket_path",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "Share History items as one album, or read a shared album",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.share_history_items_as_one",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "Supply a method and optional JSON parameter object",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.supply_a_method_optional_json",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "This command",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.command",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "Usage: putgd-cli page share ID[:CAPTION]... [--title T] [--profile ID] [--encrypt [--passphrase-file FILE]], or putgd-cli page inspect ID",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.page_usage",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "Versioned session method",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.versioned_session_method",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "View credentials in Destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.view_credentials_in_destinations",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "diagnostics.bundle --upload: also copy the link to the clipboard",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.diagnostics_bundle_upload_also_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "diagnostics.bundle --upload: the destination (default: the capture destination)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.diagnostics_bundle_upload_the_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "diagnostics.bundle: a .zip path or an existing folder (default: <archive>/diagnostics)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.diagnostics_bundle_a_zip_path",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "diagnostics.bundle: also include the false-alarm reports, which hold unredacted pictures of the screen and the text read from them",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.diagnostics_bundle_also_include_the",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "diagnostics.bundle: also upload the saved package to a working destination and return its link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.diagnostics_bundle_also_upload_the",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "diagnostics.bundle: failures and logs from this long ago (1m to 365d, default 7d)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.diagnostics_bundle_failures_logs_from",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "diagnostics.bundle: keep file names, object keys and URLs instead of hashes",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.diagnostics_bundle_keep_file_names",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "diagnostics.bundle: package one operation",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.diagnostics_bundle_package_one_operation",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "errors.record is for put.gd's own windows; read the log with errors.list.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.errors_record_is_put_gds",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "page share --encrypt: a file holding the passphrase",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.page_share_encrypt_a_file",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "page share: encrypt the album",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.page_share_encrypt_the_album",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "page share: the album's title (one line, at most 120 characters)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.page_share_the_albums_title",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "page share: the destination (default: the capture destination)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.page_share_the_destination_the",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "share or inspect",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.share_inspect",
+   "qt": {}
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "text": "share: History IDs in album order, each with an optional :CAPTION (split at the first ':'); inspect: one album's History ID",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.main.share_history_ids_in_album",
+   "qt": {}
+  },
+  {
+   "file": "src/client/SessionClient.cpp",
+   "text": "Couldn't reach put.gd, or the connection to it closed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.session_client.couldnt_reach_put_gd_the",
+   "qt": {}
+  },
+  {
+   "file": "src/client/SessionClient.cpp",
+   "text": "Request exceeds 1 MiB",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.session_client.request_too_large",
+   "qt": {}
+  },
+  {
+   "file": "src/client/SessionClient.cpp",
+   "text": "Too many requests are waiting for put.gd to answer.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.session_client.too_many_requests_are_waiting",
+   "qt": {}
+  },
+  {
+   "file": "src/client/SessionClient.cpp",
+   "text": "put.gd didn't respond in time.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.session_client.put_gd_didnt_respond_in",
+   "qt": {}
+  },
+  {
+   "file": "src/client/SessionProtocol.cpp",
+   "text": "Received an invalid response from put.gd.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "cli.session_protocol.received_an_invalid_response_from",
+   "qt": {}
+  }
+ ]
+}

@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <thread>
+#include "putgd/strings/storage.h"
 namespace putgd::worker {
 // One bounded, newline-terminated line from stdin.
 QByteArray Stdio::readLine(bool& eof) {
@@ -56,13 +57,13 @@ Error Stdio::checkpoint(const QJsonObject& journal) {
     emitLine({{"event", "checkpoint"}, {"journal", journal}});
     std::unique_lock lock(controlMutex);
     if (!controlChanged.wait_for(lock, std::chrono::minutes(5), [this] { return !acks.empty() || parentGone; }))
-        return {prefix_ + "_checkpoint_timeout", "Couldn't save progress for this request in time. Try again.", {}};
-    if (acks.empty()) return {"cancelled", "Request was cancelled.", {}};
+        return {prefix_ + "_checkpoint_timeout", putgd::strings::storage::common::couldnt_save_progress_request_in(), {}};
+    if (acks.empty()) return {"cancelled", putgd::strings::storage::common::request_was_cancelled(), {}};
     const auto ack = acks.front();
     acks.pop_front();
     if (ack["ack"].toBool()) return {};
     const auto e = ack["error"].toObject();
-    return {e["code"].toString("checkpoint_failed"), e["message"].toString("Couldn't save progress for this request."), {}};
+    return {e["code"].toString("checkpoint_failed"), e["message"].toString(putgd::strings::storage::common::couldnt_save_progress_request()), {}};
 }
 
 void Stdio::progress(const QString& phase, qint64 sent, qint64 total) {
@@ -87,7 +88,7 @@ int Stdio::run(int argc, char** argv, const char* name, const char* manifest, bo
     auto request = QJsonDocument::fromJson(line).object();
     line.fill('\0');
     if (request["schemaVersion"].toInt() != 1 || !request["method"].isString()) {
-        emitLine({{"ok", false}, {"error", QJsonObject{{"code", prefix_ + "_protocol"}, {"message", "Invalid worker request"}}}, {"uncertain", false}});
+        emitLine({{"ok", false}, {"error", QJsonObject{{"code", prefix_ + "_protocol"}, {"message", putgd::strings::storage::common::invalid_worker_request()}}}, {"uncertain", false}});
         return 0;
     }
     std::thread control([this] { readControl(); });

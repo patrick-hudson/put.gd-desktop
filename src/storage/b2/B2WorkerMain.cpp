@@ -10,6 +10,7 @@
 // {"ok":false,"error":{...},"uncertain":bool}. All B2 HTTP happens here (Qt Network);
 // the resident links none of it.
 #include "B2Common.h"
+#include "core/StringsList.h"
 #include "core/BuildInfo.h"
 #include "storage/worker/WorkerStdio.h"
 #include "core/CaBundle.h"
@@ -37,13 +38,14 @@
 #include <optional>
 #include <memory>
 #include <vector>
+#include "putgd/strings/storage.h"
 namespace putgd::b2 {
 namespace {
 constexpr qint64 maximumLine = 256 * 1024;
 worker::Stdio stdio{maximumLine, "b2"};
 auto& cancelled = stdio.cancelled;
 Error checkpoint(const QJsonObject& journal) { return stdio.checkpoint(journal); }
-Error stoppedError() { return {"cancelled", "Cancelled. Requests already sent to Backblaze B2 may still have taken effect.", {}}; }
+Error stoppedError() { return {"cancelled", putgd::strings::storage::b2_worker_main::cancelled_requests_already_sent_to(), {}}; }
 // A part lane's own thread (#1792): Qt Network objects belong to one thread, so each lane
 // sends through its own manager (one connection, as each B2 upload part URL expects), and
 // another lane's error cuts its request in flight. Unset on the main thread.
@@ -190,9 +192,9 @@ public:
             out.transport = true;
             // Qt 6.4 reports the transfer timeout as OperationCanceledError, later Qt as TimeoutError.
             const bool timedOut = !out.aborted && (reply->error() == QNetworkReply::OperationCanceledError || reply->error() == QNetworkReply::TimeoutError);
-            out.detail = out.aborted ? (cancelled.load() ? "cancelled" : laneStop && laneStop->load() ? "stopped" : "deadline")
-                       : timedOut ? QString("the transfer timed out")
-                                  : QString("network error %1").arg(int(reply->error()));
+            out.detail = out.aborted ? (cancelled.load() ? putgd::strings::storage::transport::cancelled() : laneStop && laneStop->load() ? putgd::strings::storage::transport::stopped() : putgd::strings::storage::transport::deadline())
+                       : timedOut ? putgd::strings::storage::transport::the_transfer_timed_out()
+                                  : putgd::strings::storage::transport::network_error_error(int(reply->error()));
         }
         reply->deleteLater();
         return out;
@@ -239,7 +241,7 @@ public:
         session.capabilities.clear();
         for (const auto& c : session.allowed["capabilities"].toArray()) session.capabilities << c.toString();
         if (session.apiUrl.isEmpty() || session.downloadUrl.isEmpty() || session.token.isEmpty())
-            return {"b2_protocol", "Backblaze B2 returned an incomplete authorization reply. Try again.", {{"requestStage", "authorize"}}};
+            return {"b2_protocol", putgd::strings::storage::b2_worker_main::backblaze_b2_returned_an_incomplete(), {{"requestStage", "authorize"}}};
         return {};
     }
     // The bucket's ID, from the key's own restriction when it names this bucket.
@@ -251,7 +253,7 @@ public:
         for (const auto& value : std::as_const(restricted))
             if (value.toObject()["name"].toString() == name) session.bucketId = value.toObject()["id"].toString();
         if (!restricted.isEmpty() && session.bucketId.isEmpty())
-            return {"b2_key_restricted", "This application key is restricted to another bucket. Create a key for bucket " + name + ".", {{"requestStage", "bucket"}}};
+            return {"b2_key_restricted", putgd::strings::storage::b2_worker_main::key_restricted(name), {{"requestStage", "bucket"}}};
         const auto r = call("b2_list_buckets", {{"accountId", session.accountId}, {"bucketName", name}}, true);
         if (r.ok()) {
             const auto buckets = r.json["buckets"].toArray();
@@ -261,7 +263,7 @@ public:
             }
         } else if (session.bucketId.isEmpty()) return failure(r, "bucket");
         if (session.bucketId.isEmpty())
-            return {"b2_bucket_not_found", "Backblaze B2 couldn't find bucket " + name + ". Check Bucket in Destinations and make sure it exists.", {{"requestStage", "bucket"}}};
+            return {"b2_bucket_not_found", putgd::strings::storage::b2_worker_main::bucket_not_found(name), {{"requestStage", "bucket"}}};
         return {};
     }
     // Definite B2 refusals carry the stage, HTTP status and an allowlisted B2 code.
@@ -271,22 +273,23 @@ public:
                                        "no_such_file", "file_not_present", "not_found", "too_many_requests", "service_unavailable",
                                        "request_timeout", "access_denied", "no_payment_history", "file_state_none", "file_state_unknown"};
         QJsonObject details{{"requestStage", stage}, {"httpStatus", r.status}, {"serviceCode", known.contains(r.code()) ? r.code() : QString("unclassified")}};
-        if (r.aborted && cancelled.load()) return {"cancelled", "Cancelled. Requests already sent to Backblaze B2 may still have taken effect.", details};
+        if (r.aborted && cancelled.load()) return {"cancelled", putgd::strings::storage::b2_worker_main::cancelled_requests_already_sent_to(), details};
         if (r.transport) {
             details["transport"] = r.detail;
-            return {"b2_transport_unknown", "Couldn't reach Backblaze B2 (" + r.detail + "). Check your network and try again. Any unconfirmed upload or deletion stays in History.", details};
+            return {"b2_transport_unknown", putgd::strings::storage::b2_worker_main::unreachable(r.detail), details};
         }
         const auto code = r.code();
         if (stage == "authorize" && r.status == 401)
-            return {"b2_authentication_failed", "Backblaze B2 rejected the Application key ID or Application key. Check that both are right and active, then select Save to keychain or Use for this session.", details};
+            return {"b2_authentication_failed", putgd::strings::storage::b2_worker_main::backblaze_b2_rejected_the_application(), details};
         if (r.status == 401 && code == "unauthorized")
-            return {"b2_permission_denied", "The application key lacks a capability this step needs (" + stage + "). Give the key listBuckets, listFiles, readFiles, writeFiles and deleteFiles, plus shareFiles for authorized links.", details};
+            return {"b2_permission_denied", putgd::strings::storage::b2_worker_main::capability_missing(stage), details};
         if (r.status == 403 || code.endsWith("cap_exceeded"))
-            return {"b2_cap_exceeded", "Backblaze B2 refused the request because an account cap or billing limit was reached. Raise the cap in your Backblaze B2 account, then try again.", details};
-        if (r.status == 429) return {"b2_rate_limited", "Backblaze B2 is limiting requests. Wait before retrying.", details};
-        if (r.status >= 500) return {"b2_service_unavailable", "Backblaze B2 returned a server error. Try again later. Any unconfirmed upload stays in History.", details};
-        if (code == "bad_bucket_id") return {"b2_bucket_not_found", "Backblaze B2 no longer has this bucket.", details};
-        return {"b2_request_failed", QString("Backblaze B2 refused the request (HTTP %1, %2).").arg(r.status).arg(known.contains(code) ? code : QString("unclassified")), details};
+            return {"b2_cap_exceeded", putgd::strings::storage::b2_worker_main::backblaze_b2_refused_the_request(), details};
+        if (r.status == 429) return {"b2_rate_limited", putgd::strings::storage::b2_worker_main::backblaze_b2_is_limiting_requests(), details};
+        if (r.status >= 500) return {"b2_service_unavailable", putgd::strings::storage::b2_worker_main::backblaze_b2_returned_a_server(), details};
+        if (code == "bad_bucket_id") return {"b2_bucket_not_found", putgd::strings::storage::b2_worker_main::backblaze_b2_no_longer_has(), details};
+        return {"b2_request_failed", known.contains(code) ? putgd::strings::storage::b2_worker_main::refused_code(r.status, code)
+                                                         : putgd::strings::storage::b2_worker_main::refused_unclassified(r.status), details};
     }
     // Every version of exactly this name, newest first; nullopt when there are more
     // than the bound or the listing failed.
@@ -297,7 +300,7 @@ public:
         for (const auto& value : r.json["files"].toArray())
             if (value.toObject()["fileName"].toString() == name) out.append(value);
         if (out.size() >= 100 && r.json["nextFileName"].toString() == name) {
-            error = {"b2_versions_unbounded", "This file name has more than 100 versions in Backblaze B2. Use a different Folder in bucket or file name.", {{"requestStage", "list_versions"}}};
+            error = {"b2_versions_unbounded", putgd::strings::storage::b2_worker_main::file_name_has_more_than(), {{"requestStage", "list_versions"}}};
             return std::nullopt;
         }
         return out;
@@ -352,7 +355,7 @@ private:
     QJsonObject dispatch(Error& error, bool& uncertain) {
         const auto method = request_["method"].toString();
         if (auto e = validateSettings(destination_.settings)) { error = e; return {}; }
-        if (destination_.providerId != "backblaze-b2") { error = {"b2_protocol", "Request is not for a Backblaze B2 destination", {}}; return {}; }
+        if (destination_.providerId != "backblaze-b2") { error = {"b2_protocol", putgd::strings::storage::b2_worker_main::request_is_a_backblaze_b2(), {}}; return {}; }
         // Test connection always authorizes the key afresh.
         const bool adopted = method != "testDestination" && client_.adopt(seed_);
         seed_ = {};
@@ -367,7 +370,7 @@ private:
         if (method == "refreshLink") {
             auto result=stat(error);if(error||result["status"]!="own")return result;
             auto saved=StorageReceipt::fromJson(request_["receipt"].toObject());
-            if(settings()["linkMode"]!="authorized"){error={"link_refresh_unsupported","This link does not expire",{}};return {};}
+            if(settings()["linkMode"]!="authorized"){error={"link_refresh_unsupported",putgd::strings::storage::common::link_does_expire(),{}};return {};}
             // Download-only tokens work by filename, so the saved version must
             // still be the version that name serves. Never renew onto a replacement.
             const auto versions=client_.versions(saved.objectReference["key"].toString(),error);
@@ -381,7 +384,7 @@ private:
         if (method == "remove") return remove(error, uncertain);
         if (method == "abandon") return abandon(error);
         if (method == "testDestination") return testDestination(error);
-        error = {"b2_protocol", "Unsupported worker method", {}};
+        error = {"b2_protocol", putgd::strings::storage::common::unsupported_worker_method(), {}};
         return {};
     }
     QJsonObject request_;
@@ -396,7 +399,7 @@ private:
     void progress(const QString& phase, qint64 sent, qint64 total) { stdio.progress(phase, sent, total); }
     QJsonObject checkName(Error& error) {
         const auto name = fileName(settings(), request_["candidate"].toString());
-        if (name.toUtf8().size() > maximumNameBytes) { error = {"b2_name_invalid", "The file name is too long for Backblaze B2. Use a shorter name or Folder in bucket.", {}}; return {}; }
+        if (name.toUtf8().size() > maximumNameBytes) { error = {"b2_name_invalid", putgd::strings::storage::b2_worker_main::the_file_name_is_too(), {}}; return {}; }
         const auto listed = client_.versions(name, error);
         if (!listed) return {{"status", "inconclusive"}};
         QJsonArray baseline;
@@ -456,16 +459,16 @@ private:
             if (file["fileId"].toString() == fileId) ours = true;
             else if (!baseline.contains(file["fileId"])) other = true;
         }
-        if (!ours) { error = {"b2_upload_unconfirmed", "Backblaze B2 doesn't list the uploaded file version yet. Check the bucket or select Retry upload.", {{"requestStage", "verify"}}}; return "unknown"; }
+        if (!ours) { error = {"b2_upload_unconfirmed", putgd::strings::storage::b2_worker_main::backblaze_b2_doesnt_list_the(), {{"requestStage", "verify"}}}; return "unknown"; }
         if (!other) return "uploaded";
         const auto r = client_.call("b2_delete_file_version", {{"fileName", name}, {"fileId", fileId}}, false);
         if (!r.ok()) {
             error = Client::failure(r, "collision_rollback");
-            error.message = "Another file with this name appeared in Backblaze B2 during the upload, and put.gd couldn't remove its own copy. Check the bucket before retrying.";
+            error.message = putgd::strings::storage::b2_worker_main::another_file_with_name_appeared();
             error.details["fileId"] = fileId;
             return "unknown";
         }
-        error = {"precondition_changed", "Another file with this name appeared in Backblaze B2 during the upload. put.gd removed its copy and will try another name.",
+        error = {"precondition_changed", putgd::strings::storage::b2_worker_main::another_file_with_name_appeared_2(),
                  {{"requestStage", "verify"}, {"exposedMs", double(exposed.elapsed())}}};
         return "collision";
     }
@@ -476,13 +479,13 @@ private:
         const auto publication = request_["publicationId"].toString();
         const auto reference = request_["objectReference"].toObject();
         const auto name = fileName(settings(), request_["candidate"].toString());
-        if (request_["condition"].toString() != "absent") { error = {"unsupported_capability", "Backblaze B2 can't safely replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.", {}}; return {}; }
-        if (reference["key"].toString() != name || !reference["baseline"].isArray()) { error = {"b2_name_check_required", "The name check for this upload is missing", {}}; return {}; }
+        if (request_["condition"].toString() != "absent") { error = {"unsupported_capability", putgd::strings::storage::b2::backblaze_b2_cant_safely_replace(), {}}; return {}; }
+        if (reference["key"].toString() != name || !reference["baseline"].isArray()) { error = {"b2_name_check_required", putgd::strings::storage::b2_worker_main::the_name_check_upload_is(), {}}; return {}; }
         const auto baseline = reference["baseline"].toArray();
         progress("preparing", 0, artifact.bytes);
         const auto whole = hashFile(artifact.path);
-        if (!whole) { error = cancelled.load() ? stoppedError() : Error{"artifact_invalid", "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.", {}}; return {}; }
-        if (whole->bytes != artifact.bytes || QString::fromLatin1(whole->sha256) != artifact.sha256) { error = {"artifact_changed", "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.", {}}; return {}; }
+        if (!whole) { error = cancelled.load() ? stoppedError() : Error{"artifact_invalid", putgd::strings::storage::common::the_temporary_file_upload_is(), {}}; return {}; }
+        if (whole->bytes != artifact.bytes || QString::fromLatin1(whole->sha256) != artifact.sha256) { error = {"artifact_changed", putgd::strings::storage::common::the_temporary_file_changed_before(), {}}; return {}; }
         // A visible file under this name is never covered: the collision policy applies
         // before any bytes go up. Only a concurrent upload can still race us (verified below).
         {
@@ -492,7 +495,7 @@ private:
                 const auto file = value.toObject();
                 if (file["action"].toString() == "start") continue;
                 if (file["action"].toString() == "upload" && info(file, "putgd-publication") != publication) {
-                    error = {"precondition_changed", "A file with this name already exists in Backblaze B2. The upload didn't start, and put.gd will try another name.", {{"requestStage", "before_upload"}}};
+                    error = {"precondition_changed", putgd::strings::storage::b2_worker_main::a_file_with_name_already(), {{"requestStage", "before_upload"}}};
                     return {{"status", "collision"}};
                 }
                 break;
@@ -528,7 +531,7 @@ private:
             const auto url = client_.call("b2_get_upload_url", {{"bucketId", client_.session.bucketId}}, true);
             if (!url.ok()) { error = Client::failure(url, "upload_url"); return {}; }
             OneShot body(artifact.path, 0, artifact.bytes);
-            if (!body.open(QIODevice::ReadOnly)) { error = {"artifact_invalid", "Couldn't read the temporary upload file. Capture or select the file again.", {}}; return {}; }
+            if (!body.open(QIODevice::ReadOnly)) { error = {"artifact_invalid", putgd::strings::storage::common::couldnt_read_the_temporary_upload(), {}}; return {}; }
             auto headers = infoHeaders(publication, artifact.sha256);
             headers += {{"Authorization", url.json["authorizationToken"].toString().toUtf8()}, {"X-Bz-File-Name", encodeName(name).toUtf8()},
                         {"Content-Type", artifact.mime.isEmpty() ? QByteArray("b2/x-auto") : artifact.mime.toUtf8()},
@@ -540,7 +543,7 @@ private:
             // A success without a usable file ID (a cut-off reply, or an empty ID) stored a file this
             // reply doesn't name: unknown, never failed, so Retry reconciles before it sends (#1690, #1782).
             if (r.ok()) {
-                error = {"b2_upload_unconfirmed", "Backblaze B2 accepted the upload without returning a file ID, so the file may already be stored. Select Retry upload to check before sending again.", {{"requestStage", "upload_file"}}};
+                error = {"b2_upload_unconfirmed", putgd::strings::storage::b2_worker_main::backblaze_b2_accepted_the_upload(), {{"requestStage", "upload_file"}}};
                 uncertain = true;
                 return {};
             }
@@ -550,7 +553,7 @@ private:
                 // keeps nothing shorter than the length and SHA-1 it was sent (#1782). Cancel then
                 // ends the upload as failed, and a stall sends it again, with nothing to look up.
                 if (!synthetic_ && body.consumed() < artifact.bytes) {
-                    if (r.aborted && cancelled.load()) { error = {"cancelled", "Cancelled before Backblaze B2 received the whole file. Nothing was stored.", {}}; return {}; }
+                    if (r.aborted && cancelled.load()) { error = {"cancelled", putgd::strings::storage::b2_worker_main::cancelled_before_backblaze_b2_received(), {}}; return {}; }
                     error = Client::failure(r, "upload_file");
                     continue;
                 }
@@ -580,7 +583,7 @@ private:
     }
     // Large files: start (journaled before any part), parts with SHA-1, finish.
     QString uploadLarge(const Artifact& artifact, const QString& name, const QString& publication, qint64 part, Error& error, bool& uncertain) {
-        if (!validPlan(artifact.bytes, part)) { error = {"b2_plan_invalid", "The large-file upload plan doesn't meet Backblaze B2's part size or count limits. No new upload started.", {}}; return {}; }
+        if (!validPlan(artifact.bytes, part)) { error = {"b2_plan_invalid", putgd::strings::storage::b2_worker_main::the_large_file_upload_plan(), {}}; return {}; }
         auto journal = request_["resume"].toObject();
         QString fileId;
         QHash<int, QPair<qint64, QString>> stored;
@@ -646,7 +649,7 @@ private:
         const auto sendPart = [&](qint64 n, int lane, QString& uploadUrl, QString& uploadToken, Error& failed) -> bool {
             const qint64 offset = (n - 1) * part, length = qMin(part, artifact.bytes - offset);
             const auto hash = hashFile(artifact.path, offset, length, false);
-            if (!hash || hash->bytes != length) { failed = cancelled.load() ? stoppedError() : Error{"artifact_invalid", "The temporary file for this upload is missing or unreadable. Capture or select the file again.", {}}; return false; }
+            if (!hash || hash->bytes != length) { failed = cancelled.load() ? stoppedError() : Error{"artifact_invalid", putgd::strings::storage::b2_worker_main::the_temporary_file_upload_is_2(), {}}; return false; }
             const auto sha1 = QString::fromLatin1(hash->sha1);
             lanes.sha1s[size_t(n - 1)] = sha1;
             if (stored.value(int(n)).first == length && stored.value(int(n)).second == sha1) { lanes.done += length; return true; }
@@ -675,7 +678,7 @@ private:
                     if (lanes.ended.load()) return false;
                 }
                 OneShot body(artifact.path, offset, length);
-                if (!body.open(QIODevice::ReadOnly)) { failed = {"artifact_invalid", "The temporary file for this upload is missing or unreadable. Capture or select the file again.", {}}; return false; }
+                if (!body.open(QIODevice::ReadOnly)) { failed = {"artifact_invalid", putgd::strings::storage::b2_worker_main::the_temporary_file_upload_is_2(), {}}; return false; }
                 const auto r = client_.send("POST", QUrl(uploadUrl), {{"Authorization", uploadToken.toUtf8()}, {"X-Bz-Part-Number", QByteArray::number(n)},
                                                                       {"Content-Length", QByteArray::number(length)}, {"X-Bz-Content-Sha1", sha1.toUtf8()}}, {}, &body,
                                             [&](qint64 bytes) { lanes.sending[size_t(lane)] = bytes; });
@@ -713,7 +716,7 @@ private:
                 const bool sent = sendPart(n, lane, uploadUrl, uploadToken, failed);
                 lock.lock();
                 if (!sent && !lanes.ended.load()) {
-                    lanes.error = failed ? failed : Error{"b2_protocol", "A large-file upload part failed without a server reply. Select Retry upload to try again.", {{"partNumber", int(n)}}};
+                    lanes.error = failed ? failed : Error{"b2_protocol", putgd::strings::storage::b2_worker_main::a_large_file_upload_part(), {{"partNumber", int(n)}}};
                     lanes.ended = true;
                 }
             }
@@ -752,7 +755,7 @@ private:
                         lanes.busy[size_t(lane)] = false;
                         threads[size_t(lane)].reset();
                         if (lane == 0 && !lanes.error) {
-                            lanes.error = {"b2_protocol", "Couldn't start uploading parts for this large file. Select Retry upload to try again.", {}};
+                            lanes.error = {"b2_protocol", putgd::strings::storage::b2_worker_main::couldnt_start_uploading_parts_large(), {}};
                             lanes.ended = true;
                         }
                     }
@@ -768,7 +771,7 @@ private:
             if (thread) thread->wait();
         if (cancelled.load()) return abortLarge(fileId, stoppedError(), error);
         if (lanes.error) return abortLarge(fileId, lanes.error, error);
-        if (lanes.done.load() != artifact.bytes) return abortLarge(fileId, {"b2_protocol", "A large-file upload part failed without a server reply. Select Retry upload to try again.", {}}, error);
+        if (lanes.done.load() != artifact.bytes) return abortLarge(fileId, {"b2_protocol", putgd::strings::storage::b2_worker_main::a_large_file_upload_part(), {}}, error);
         progress("uploading", artifact.bytes, artifact.bytes);
         QJsonArray sha1s;
         for (const auto& sha1 : lanes.sha1s) sha1s.append(sha1);
@@ -866,7 +869,7 @@ private:
         const auto journal = request_["journal"].toObject();
         if (!journal["uploadId"].isString()) return {};
         if (journal["key"].toString().isEmpty() || !journal["key"].toString().startsWith(fileName(settings(), {})))
-            { error = {"b2_journal_invalid", "The saved large-file upload does not belong to this destination", {}}; return {}; }
+            { error = {"b2_journal_invalid", putgd::strings::storage::b2_worker_main::the_saved_large_file_upload(), {}}; return {}; }
         error = cancelLarge(journal["uploadId"].toString());
         return {};
     }
@@ -877,10 +880,10 @@ private:
         QStringList needed{"listFiles", "readFiles", "writeFiles", "deleteFiles"};
         if (settings()["linkMode"].toString() == "authorized") needed << "shareFiles";
         for (const auto& capability : std::as_const(needed)) if (!client_.session.capabilities.contains(capability)) missing << capability;
-        if (!missing.isEmpty()) { error = {"b2_permission_denied", "The application key is missing these capabilities: " + missing.join(", ") + ". Create a key with them for this bucket.", {{"requestStage", "capabilities"}}}; return {}; }
+        if (!missing.isEmpty()) { error = {"b2_permission_denied", putgd::strings::storage::b2_worker_main::capabilities_missing(putgd::strings::list(missing, putgd::strings::Conjunction::None)), {{"requestStage", "capabilities"}}}; return {}; }
         QJsonObject out{{"bucketType", client_.session.bucketType}, {"linkMode", settings()["linkMode"]}};
         if (settings()["linkMode"].toString() == "public" && client_.session.bucketType == "allPrivate") {
-            error = {"b2_bucket_private", "This bucket is private, so public links won't open. Make the bucket public in Backblaze B2 (requires payment history), or select Private bucket: links that expire.", {{"requestStage", "bucket"}}};
+            error = {"b2_bucket_private", putgd::strings::storage::b2_worker_main::bucket_is_so_links_wont(), {{"requestStage", "bucket"}}};
             return out;
         }
         const auto synthetic = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -888,7 +891,7 @@ private:
         QTemporaryDir dir;
         const auto path = dir.filePath("synthetic.txt");
         QFile file(path);
-        if (!dir.isValid() || !file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) { error = {"synthetic_artifact_failed", "Couldn't create a temporary test file. Check free disk space and permissions in your temp folder.", {}}; return out; }
+        if (!dir.isValid() || !file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) { error = {"synthetic_artifact_failed", putgd::strings::storage::common::couldnt_create_a_temporary_test(), {}}; return out; }
         file.close();
         Artifact artifact;
         artifact.id = "synthetic-" + synthetic;
@@ -899,7 +902,7 @@ private:
         artifact.sha256 = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
         request_["candidate"] = artifact.name;
         const auto checked = checkName(error);
-        if (error || checked["status"] != "absent") { if (!error) error = {"synthetic_collision", "Couldn't reserve a temporary test file name. Try running Test upload and link again.", {}}; return out; }
+        if (error || checked["status"] != "absent") { if (!error) error = {"synthetic_collision", putgd::strings::storage::common::couldnt_reserve_a_temporary_test(), {}}; return out; }
         request_["artifact"] = artifact.toJson();
         request_["publicationId"] = synthetic;
         request_["condition"] = "absent";
@@ -952,7 +955,7 @@ private:
             const bool unclear = start.ok() ? fileId.isEmpty() : (start.transport || start.status >= 500 || start.status == 408 || start.status == 429);
             large["start"] = start.ok() && !unclear ? "ok" : unclear ? "unknown" : "failed";
             if (!start.ok()) largeError = Client::failure(start, "large_start");
-            else if (unclear) largeError = {"b2_large_unconfirmed", "Backblaze B2 started the test large file without returning a file ID, so an unfinished upload may remain in the bucket. Check the bucket for unfinished large files.", {{"requestStage", "large_start"}}};
+            else if (unclear) largeError = {"b2_large_unconfirmed", putgd::strings::storage::b2_worker_main::backblaze_b2_started_the_test(), {{"requestStage", "large_start"}}};
             else {
                 large["fileId"] = fileId;
                 // The cancel is sent only once the file ID is on record (#1690): without it the result
@@ -966,9 +969,9 @@ private:
                     const bool confirmed = cancel.ok() && cancel.json["fileId"].toString() == fileId;
                     large["cancel"] = confirmed ? "cancelled" : "not_confirmed";
                     if (!confirmed && !largeError) {
-                        largeError = cancel.ok() ? Error{"b2_large_unconfirmed", "Backblaze B2 answered without naming the file.", {{"requestStage", "large_cancel"}}}
+                        largeError = cancel.ok() ? Error{"b2_large_unconfirmed", putgd::strings::storage::b2_worker_main::backblaze_b2_answered_without_naming(), {{"requestStage", "large_cancel"}}}
                                                  : Client::failure(cancel, "large_cancel");
-                        largeError.message = "Backblaze B2 didn't confirm cancelling the test large file " + largeName + ". Check the bucket for it. " + largeError.message;
+                        largeError.message = putgd::strings::storage::common::two_sentences(putgd::strings::storage::b2_worker_main::test_large_cancel_unconfirmed(largeName), largeError.message);
                     }
                     if (auto e = checkpoint({{"schemaVersion", 1}, {"phase", "synthetic_large_finished"}, {"name", largeName}, {"fileId", fileId}, {"cancel", large["cancel"]}}); e && !largeError) largeError = e;
                 }
@@ -979,8 +982,8 @@ private:
         else if (error) {}
         else if (!out["publicReachable"].toBool()) {
             error = {"public_url_unreachable", settings()["linkMode"].toString() == "authorized"
-                ? "Uploads work, but the expiring link didn't open. Check that the key has shareFiles and check Link domain."
-                : "Uploads work, but the public link didn't open. Make the bucket public in Backblaze B2, or check Link domain.", {{"httpStatus", fetched.status}}};
+                ? putgd::strings::storage::b2_worker_main::uploads_work_but_the_expiring()
+                : putgd::strings::storage::b2_worker_main::uploads_work_but_the_link(), {{"httpStatus", fetched.status}}};
         } else if (largeError) error = largeError;
         return out;
     }

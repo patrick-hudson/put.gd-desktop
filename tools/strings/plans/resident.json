@@ -1,0 +1,4286 @@
+{
+ "version": 2,
+ "entries": [
+  {
+   "id": "resident.diagnostics_bundle.n1_hour",
+   "file": "src/app/DiagnosticsBundle.cpp",
+   "line": 262,
+   "text": "1 hour",
+   "occurrence": 1,
+   "category": "message",
+   "english": "1 hour",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.diagnostics_bundle.n12_hours",
+   "file": "src/app/DiagnosticsBundle.cpp",
+   "line": 262,
+   "text": "12 hours",
+   "occurrence": 1,
+   "category": "message",
+   "english": "12 hours",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.diagnostics_bundle.n24_hours",
+   "file": "src/app/DiagnosticsBundle.cpp",
+   "line": 262,
+   "text": "24 hours",
+   "occurrence": 1,
+   "category": "message",
+   "english": "24 hours",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.diagnostics_bundle.n72_hours",
+   "file": "src/app/DiagnosticsBundle.cpp",
+   "line": 262,
+   "text": "72 hours",
+   "occurrence": 1,
+   "category": "message",
+   "english": "72 hours",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.diagnostics_bundle.anyone_with_the_litterbox_link",
+   "file": "src/app/DiagnosticsBundle.cpp",
+   "line": 262,
+   "text": "Anyone with the Litterbox link can download this package until Litterbox deletes it, %1 after the upload. It can't be deleted sooner.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Anyone with the Litterbox link can download this package until Litterbox deletes it, %{hours} after the upload. It can't be deleted sooner.",
+   "params": [
+    {
+     "name": "hours",
+     "type": "string",
+     "expr": "settings[\"expiry\"].toString(\"24h\")==\"1h\"?QStringLiteral(\"1 hour\"):settings[\"expiry\"].toString(\"24h\")==\"12h\"?QStringLiteral(\"12 hours\"):settings[\"expiry\"].toString(\"24h\")==\"72h\"?QStringLiteral(\"72 hours\"):QStringLiteral(\"24 hours\")",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.diagnostics_bundle.anyone_with_the_link_can_3",
+   "file": "src/app/DiagnosticsBundle.cpp",
+   "line": 267,
+   "text": "Anyone with the link can download this package until the link expires in %1 days. Delete it from History when it is no longer needed.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Anyone with the link can download this package until the link expires in %{link_validity_days} days. Delete it from History when it is no longer needed.",
+   "params": [
+    {
+     "name": "link_validity_days",
+     "type": "string",
+     "expr": "settings[\"linkValidityDays\"].toInt(7)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "plural-candidate"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.diagnostics_bundle.stack_trace_of_thread",
+   "file": "src/app/DiagnosticsBundle.cpp",
+   "line": 388,
+   "text": "Stack trace of thread",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Stack trace of thread",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: coredumpctl output read back",
+   "count": 1
+  },
+  {
+   "id": "resident.diagnostics_bundle.stack_trace",
+   "file": "src/app/DiagnosticsBundle.cpp",
+   "line": 389,
+   "text": "Stack trace",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Stack trace",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: coredumpctl output read back",
+   "count": 1
+  },
+  {
+   "id": "resident.diagnostics_bundle.upload_attempt",
+   "file": "src/app/DiagnosticsBundle.cpp",
+   "line": 513,
+   "text": "Upload attempt",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Upload attempt",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "literal: log record text read back",
+   "count": 1
+  },
+  {
+   "id": "resident.encrypt_check.the_test_pages_link_answered",
+   "file": "src/app/EncryptCheck.cpp",
+   "line": 74,
+   "text": "The test page's link answered HTTP %1.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "The test page's link answered HTTP %{http_status}.",
+   "params": [
+    {
+     "name": "http_status",
+     "type": "string",
+     "expr": "got[\"httpStatus\"].toInt()",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.encrypt_check.the_destination_serves_html_files",
+   "file": "src/app/EncryptCheck.cpp",
+   "line": 75,
+   "text": "The destination serves .html files as %1, so browsers won't open put.gd's encrypted links or albums.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "The destination serves .html files as %{content_type}, so browsers won't open put.gd's encrypted links or albums.",
+   "params": [
+    {
+     "name": "content_type",
+     "type": "string",
+     "expr": "got[\"contentType\"].toString().isEmpty()?QStringLiteral(\"no type\"):got[\"contentType\"].toString()",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.encrypt_check.no_type",
+   "file": "src/app/EncryptCheck.cpp",
+   "line": 75,
+   "text": "no type",
+   "occurrence": 1,
+   "category": "message",
+   "english": "no type",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_manager_integration.upload_with_put_gd",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 35,
+   "text": "Upload with put.gd",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Upload with put.gd",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 2
+  },
+  {
+   "id": "resident.file_manager_integration.upload_encrypted_with_put_gd",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 36,
+   "text": "Upload encrypted with put.gd",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Upload encrypted with put.gd",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 2
+  },
+  {
+   "id": "resident.file_manager_integration.x_putgd_integrationid",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 113,
+   "text": "# X-putgd-IntegrationId=",
+   "occurrence": 1,
+   "category": "message",
+   "english": "# X-putgd-IntegrationId=",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: file marker, command option or shell code",
+   "count": 3
+  },
+  {
+   "id": "resident.file_manager_integration.x_putgd_integrationid",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 113,
+   "text": "# X-putgd-IntegrationId=",
+   "occurrence": 2,
+   "category": "message",
+   "english": "# X-putgd-IntegrationId=",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "literal: file marker, command option or shell code"
+  },
+  {
+   "id": "resident.file_manager_integration.put_gd_file_manager_integration",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 124,
+   "text": "# put.gd file manager integration (#1105): the files put.gd owns. put.gd\n# rewrites this list; edits are replaced.\n# ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "# put.gd file manager integration (#1105): the files put.gd owns. put.gd\n# rewrites this list; edits are replaced.\n# ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: file content, marker or code put.gd writes and recognizes",
+   "count": 1
+  },
+  {
+   "id": "resident.file_manager_integration.x_putgd_integrationid",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 125,
+   "text": "# X-putgd-IntegrationId=",
+   "occurrence": 3,
+   "category": "message",
+   "english": "# X-putgd-IntegrationId=",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: file content, marker or code put.gd writes and recognizes",
+   "count": 3
+  },
+  {
+   "id": "resident.file_manager_integration.confirm_selection_any_steps",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 321,
+   "text": ", confirm: false, selection: Any, steps: [",
+   "occurrence": 1,
+   "category": "message",
+   "english": ", confirm: false, selection: Any, steps: [",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: file content, marker or code put.gd writes and recognizes",
+   "count": 1
+  },
+  {
+   "id": "resident.file_manager_integration.upload_encrypt",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 323,
+   "text": "--upload --encrypt",
+   "occurrence": 1,
+   "category": "message",
+   "english": "--upload --encrypt",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: file marker, command option or shell code"
+  },
+  {
+   "id": "resident.file_manager_integration.folio_1",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 502,
+   "text": "\"folio\": 1,\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "\"folio\": 1,\n",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: file content, marker or code put.gd writes and recognizes",
+   "count": 1
+  },
+  {
+   "id": "resident.file_manager_integration.folio_1_x_putgd_managed",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 502,
+   "text": "\"folio\": 1,\n  \"x-putgd-managed\": \"",
+   "occurrence": 1,
+   "category": "message",
+   "english": "\"folio\": 1,\n  \"x-putgd-managed\": \"",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: file content, marker or code put.gd writes and recognizes",
+   "count": 1
+  },
+  {
+   "id": "resident.file_manager_integration.remove_only_installations_managed_startup",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 516,
+   "text": "# Remove only this installation's managed startup files",
+   "occurrence": 1,
+   "category": "message",
+   "english": "# Remove only this installation's managed startup files",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: file content, marker or code put.gd writes and recognizes",
+   "count": 1
+  },
+  {
+   "id": "resident.file_manager_integration.the_users_group",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 516,
+   "text": "# The user's private group",
+   "occurrence": 1,
+   "category": "message",
+   "english": "# The user's private group",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: file content, marker or code put.gd writes and recognizes",
+   "count": 1
+  },
+  {
+   "id": "resident.file_manager_integration.exec_usr_bin_putgd_launcher_2",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 559,
+   "text": "\nExec=/usr/bin/putgd-launcher --upload -- ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "\nExec=/usr/bin/putgd-launcher --upload -- ",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: file content, marker or code put.gd writes and recognizes",
+   "count": 1
+  },
+  {
+   "id": "resident.file_manager_integration.exec_usr_bin_putgd_launcher",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 559,
+   "text": "\nExec=/usr/bin/putgd-launcher --upload --encrypt -- ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "\nExec=/usr/bin/putgd-launcher --upload --encrypt -- ",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: file content, marker or code put.gd writes and recognizes",
+   "count": 1
+  },
+  {
+   "id": "resident.file_manager_integration.putgd_discovery",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 966,
+   "text": "# __PUTGD_DISCOVERY__",
+   "occurrence": 1,
+   "category": "message",
+   "english": "# __PUTGD_DISCOVERY__",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: file content, marker or code put.gd writes and recognizes",
+   "count": 3
+  },
+  {
+   "id": "resident.file_manager_integration.upload_with_put_gd",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 1048,
+   "text": "Upload with put.gd",
+   "occurrence": 2,
+   "category": "message",
+   "english": "Upload with put.gd",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 2
+  },
+  {
+   "id": "resident.file_manager_integration.upload_encrypted_with_put_gd",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 1049,
+   "text": "Upload encrypted with put.gd",
+   "occurrence": 2,
+   "category": "message",
+   "english": "Upload encrypted with put.gd",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 2
+  },
+  {
+   "id": "resident.file_manager_integration.putgd_discovery",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 1058,
+   "text": "# __PUTGD_DISCOVERY__",
+   "occurrence": 2,
+   "category": "message",
+   "english": "# __PUTGD_DISCOVERY__",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: file content, marker or code put.gd writes and recognizes",
+   "count": 3
+  },
+  {
+   "id": "resident.file_manager_integration.v_tr_0_n_proc",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 1101,
+   "text": "v(){ tr '\\0' '\\n' </proc/$1/environ | sed -n \"s/^$2=//p\"; }; p=; for q in $(pgrep -u \"$(id -u)\" -x \"$1\"); do w=$(v $q WAYLAND_DISPLAY); [ \"$(v $q DISPLAY)\" = \"$DISPLAY\" ] && [ \"${w:-wayland-0}\" = \"${WAYLAND_DISPLAY:-wayland-0}\" ] && p=$q; done; [ -n \"$p\" ] || exit 0; a=$(tr '\\0' '\\n' </proc/$p/cmdline); for n in WAYLAND_DISPLAY XDG_SESSION_TYPE QT_QPA_PLATFORM; do x=$(v $p $n); unset \"$n\"; [ -z \"$x\" ] || export \"$n=$x\"; done; kill \"$p\"; i=0; while kill -0 \"$p\" 2>/dev/null && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; printf '%s\\n' \"$a\" | grep -qx -e --desktop -e --daemon-mode -e -d || exit 0; set -f; IFS='\n'; set -- $a; exec \"$@\"",
+   "occurrence": 1,
+   "category": "message",
+   "english": "v(){ tr '\\0' '\\n' </proc/$1/environ | sed -n \"s/^$2=//p\"; }; p=; for q in $(pgrep -u \"$(id -u)\" -x \"$1\"); do w=$(v $q WAYLAND_DISPLAY); [ \"$(v $q DISPLAY)\" = \"$DISPLAY\" ] && [ \"${w:-wayland-0}\" = \"${WAYLAND_DISPLAY:-wayland-0}\" ] && p=$q; done; [ -n \"$p\" ] || exit 0; a=$(tr '\\0' '\\n' </proc/$p/cmdline); for n in WAYLAND_DISPLAY XDG_SESSION_TYPE QT_QPA_PLATFORM; do x=$(v $p $n); unset \"$n\"; [ -z \"$x\" ] || export \"$n=$x\"; done; kill \"$p\"; i=0; while kill -0 \"$p\" 2>/dev/null && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; printf '%s\\n' \"$a\" | grep -qx -e --desktop -e --daemon-mode -e -d || exit 0; set -f; IFS='\n'; set -- $a; exec \"$@\"",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: file marker, command option or shell code"
+  },
+  {
+   "id": "resident.file_manager_integration.putgd_discovery",
+   "file": "src/app/FileManagerIntegration.cpp",
+   "line": 1213,
+   "text": "# __PUTGD_DISCOVERY__",
+   "occurrence": 3,
+   "category": "message",
+   "english": "# __PUTGD_DISCOVERY__",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: file content, marker or code put.gd writes and recognizes",
+   "count": 3
+  },
+  {
+   "id": "resident.file_uploads.the_appimage",
+   "file": "src/app/FileUploads.cpp",
+   "line": 41,
+   "text": "the AppImage",
+   "occurrence": 1,
+   "category": "message",
+   "english": "the AppImage",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.file_uploads.the_installed_package",
+   "file": "src/app/FileUploads.cpp",
+   "line": 41,
+   "text": "the installed package",
+   "occurrence": 1,
+   "category": "message",
+   "english": "the installed package",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.file_uploads.name_contains_a_control_character",
+   "file": "src/app/FileUploads.cpp",
+   "line": 62,
+   "text": "name contains a control character, newline, or backslash",
+   "occurrence": 1,
+   "category": "message",
+   "english": "name contains a control character, newline, or backslash",
+   "params": [],
+   "flags": [],
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.cant_be_read",
+   "file": "src/app/FileUploads.cpp",
+   "line": 89,
+   "text": "can't be read",
+   "occurrence": 1,
+   "category": "message",
+   "english": "can't be read",
+   "params": [],
+   "flags": [],
+   "count": 2
+  },
+  {
+   "id": "resident.file_uploads.is_empty",
+   "file": "src/app/FileUploads.cpp",
+   "line": 90,
+   "text": "is empty",
+   "occurrence": 1,
+   "category": "message",
+   "english": "is empty",
+   "params": [],
+   "flags": [],
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.is_size_destinations_limit_is",
+   "file": "src/app/FileUploads.cpp",
+   "line": 92,
+   "text": "is %1 (this destination's limit is %2)",
+   "occurrence": 1,
+   "category": "message",
+   "english": "is %{size} (this destination's limit is %{object_limit})",
+   "params": [
+    {
+     "name": "size",
+     "type": "string",
+     "expr": "size(info.size())",
+     "qt": "%1"
+    },
+    {
+     "name": "object_limit",
+     "type": "string",
+     "expr": "size(objectLimit)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.is_size_exceeds_the_largest",
+   "file": "src/app/FileUploads.cpp",
+   "line": 93,
+   "text": "is %1 (exceeds the Largest file limit of %2)",
+   "occurrence": 1,
+   "category": "message",
+   "english": "is %{size} (exceeds the Largest file limit of %{max_file_bytes})",
+   "params": [
+    {
+     "name": "size",
+     "type": "string",
+     "expr": "size(info.size())",
+     "qt": "%1"
+    },
+    {
+     "name": "max_file_bytes",
+     "type": "string",
+     "expr": "size(limits.maxFileBytes)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.is_an_absolute_path",
+   "file": "src/app/FileUploads.cpp",
+   "line": 97,
+   "text": "is not an absolute path",
+   "occurrence": 1,
+   "category": "message",
+   "english": "is not an absolute path",
+   "params": [],
+   "flags": [],
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.no_longer_exists",
+   "file": "src/app/FileUploads.cpp",
+   "line": 99,
+   "text": "no longer exists",
+   "occurrence": 1,
+   "category": "message",
+   "english": "no longer exists",
+   "params": [],
+   "flags": [],
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.cant_be_read",
+   "file": "src/app/FileUploads.cpp",
+   "line": 101,
+   "text": "can't be read",
+   "occurrence": 2,
+   "category": "message",
+   "english": "can't be read",
+   "params": [],
+   "flags": [],
+   "count": 2
+  },
+  {
+   "id": "resident.file_uploads.exceeds_the_files_in_a",
+   "file": "src/app/FileUploads.cpp",
+   "line": 104,
+   "text": "exceeds the Files in a batch limit of %1",
+   "occurrence": 1,
+   "category": "message",
+   "english": "exceeds the Files in a batch limit of %{max_files}",
+   "params": [
+    {
+     "name": "max_files",
+     "type": "int",
+     "expr": "limits.maxFiles",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "count": 2
+  },
+  {
+   "id": "resident.file_uploads.folder_could_zip_to_bound",
+   "file": "src/app/FileUploads.cpp",
+   "line": 111,
+   "text": "folder could zip to %1 (this destination's limit is %2)",
+   "occurrence": 1,
+   "category": "message",
+   "english": "folder could zip to %{bound} (this destination's limit is %{object_limit})",
+   "params": [
+    {
+     "name": "bound",
+     "type": "string",
+     "expr": "size(bound)",
+     "qt": "%1"
+    },
+    {
+     "name": "object_limit",
+     "type": "string",
+     "expr": "size(objectLimit)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.folder_could_zip_to_bound_2",
+   "file": "src/app/FileUploads.cpp",
+   "line": 112,
+   "text": "folder could zip to %1 (exceeds the Largest file limit of %2)",
+   "occurrence": 1,
+   "category": "message",
+   "english": "folder could zip to %{bound} (exceeds the Largest file limit of %{max_file_bytes})",
+   "params": [
+    {
+     "name": "bound",
+     "type": "string",
+     "expr": "size(bound)",
+     "qt": "%1"
+    },
+    {
+     "name": "max_file_bytes",
+     "type": "string",
+     "expr": "size(limits.maxFileBytes)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.folder_has_more_than_max",
+   "file": "src/app/FileUploads.cpp",
+   "line": 124,
+   "text": "folder has more than %1 files (the Files in a batch limit). Upload it as a .zip, or raise the limit in Settings → Advanced → Resource limits.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "folder has more than %{max_files} files (the Files in a batch limit). Upload it as a .zip, or raise the limit in Settings → Advanced → Resource limits.",
+   "params": [
+    {
+     "name": "max_files",
+     "type": "int",
+     "expr": "limits.maxFiles",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "plural-candidate"
+   ],
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.is_a_regular_file_folder",
+   "file": "src/app/FileUploads.cpp",
+   "line": 127,
+   "text": "is not a regular file or folder",
+   "occurrence": 1,
+   "category": "message",
+   "english": "is not a regular file or folder",
+   "params": [],
+   "flags": [],
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.exceeds_the_files_in_a",
+   "file": "src/app/FileUploads.cpp",
+   "line": 128,
+   "text": "exceeds the Files in a batch limit of %1",
+   "occurrence": 2,
+   "category": "message",
+   "english": "exceeds the Files in a batch limit of %{max_files}",
+   "params": [
+    {
+     "name": "max_files",
+     "type": "int",
+     "expr": "limits.maxFiles",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "count": 2
+  },
+  {
+   "id": "resident.file_uploads.contains_no_files_to_upload",
+   "file": "src/app/FileUploads.cpp",
+   "line": 137,
+   "text": "contains no files to upload",
+   "occurrence": 1,
+   "category": "message",
+   "english": "contains no files to upload",
+   "params": [],
+   "flags": [],
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.totals_batch_exceeds_the_largest",
+   "file": "src/app/FileUploads.cpp",
+   "line": 138,
+   "text": "totals %1 (exceeds the Largest batch limit of %2)",
+   "occurrence": 1,
+   "category": "message",
+   "english": "totals %{batch} (exceeds the Largest batch limit of %{max_batch_bytes})",
+   "params": [
+    {
+     "name": "batch",
+     "type": "string",
+     "expr": "size(batch)",
+     "qt": "%1"
+    },
+    {
+     "name": "max_batch_bytes",
+     "type": "string",
+     "expr": "size(limits.maxBatchBytes)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.reserved_bytes_uploads_in_progress",
+   "file": "src/app/FileUploads.cpp",
+   "line": 141,
+   "text": " and %1 for uploads in progress",
+   "occurrence": 1,
+   "category": "message",
+   "english": " and %{reserved_bytes} for uploads in progress",
+   "params": [
+    {
+     "name": "reserved_bytes",
+     "type": "string",
+     "expr": "ByteSize::fileSummary(disk.reservedBytes)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "council",
+    "plural-candidate"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.reserve_bytes_the_system",
+   "file": "src/app/FileUploads.cpp",
+   "line": 141,
+   "text": "%1 for the system",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{reserve_bytes} for the system",
+   "params": [
+    {
+     "name": "reserve_bytes",
+     "type": "string",
+     "expr": "ByteSize::fileSummary(disk.reserveBytes)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.size_more",
+   "file": "src/app/FileUploads.cpp",
+   "line": 148,
+   "text": "\n… and %1 more",
+   "occurrence": 1,
+   "category": "message",
+   "english": "\n… and %{size} more",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "problems.size()-listed.size()",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.upload_didnt_start_2",
+   "file": "src/app/FileUploads.cpp",
+   "line": 153,
+   "text": "Upload didn't start.\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Upload didn't start.\n",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.upload_didnt_start",
+   "file": "src/app/FileUploads.cpp",
+   "line": 153,
+   "text": "Upload didn't start. ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Upload didn't start. ",
+   "params": [],
+   "flags": [
+    "council",
+    "plural"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.another_saved_destination",
+   "file": "src/app/FileUploads.cpp",
+   "line": 174,
+   "text": "another saved destination",
+   "occurrence": 1,
+   "category": "message",
+   "english": "another saved destination",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.destinations_own",
+   "file": "src/app/FileUploads.cpp",
+   "line": 194,
+   "text": "Destinations → %1",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Destinations → %{own}",
+   "params": [
+    {
+     "name": "own",
+     "type": "string",
+     "expr": "own",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.file_uploads.you_can_upload_it_to",
+   "file": "src/app/FileUploads.cpp",
+   "line": 241,
+   "text": " You can upload it to %1 instead.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " You can upload it to %{alternatives} instead.",
+   "params": [
+    {
+     "name": "alternatives",
+     "type": "string",
+     "expr": "spoken(alternatives)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.you_can_upload_it_to_2",
+   "file": "src/app/FileUploads.cpp",
+   "line": 301,
+   "text": " You can upload it to ",
+   "occurrence": 1,
+   "category": "message",
+   "english": " You can upload it to ",
+   "params": [],
+   "flags": [
+    "latin1 wrapper",
+    "new"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.files_without_an_extension",
+   "file": "src/app/FileUploads.cpp",
+   "line": 314,
+   "text": "files without an extension",
+   "occurrence": 1,
+   "category": "message",
+   "english": "files without an extension",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.file_uploads.shown_shown_2_size_more",
+   "file": "src/app/FileUploads.cpp",
+   "line": 328,
+   "text": "%1, %2 and %3 more",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{shown}, %{shown_2} and %{size} more",
+   "params": [
+    {
+     "name": "shown",
+     "type": "string",
+     "expr": "shown.value(0)",
+     "qt": "%1"
+    },
+    {
+     "name": "shown_2",
+     "type": "string",
+     "expr": "shown.value(1)",
+     "qt": "%2"
+    },
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "names.size()-2",
+     "qt": "%3"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "count": 2,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.file_uploads.these_size_files_names",
+   "file": "src/app/FileUploads.cpp",
+   "line": 339,
+   "text": "these %1 files (%2)",
+   "occurrence": 1,
+   "category": "message",
+   "english": "these %{size} files (%{names})",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "names.size()",
+     "qt": "%1"
+    },
+    {
+     "name": "names",
+     "type": "string",
+     "expr": "named(names)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.file_uploads.size_of_these_total_files",
+   "file": "src/app/FileUploads.cpp",
+   "line": 340,
+   "text": "%1 of these %2 files (%3)",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{size} of these %{total} files (%{names})",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "names.size()",
+     "qt": "%1"
+    },
+    {
+     "name": "total",
+     "type": "int",
+     "expr": "total",
+     "qt": "%2"
+    },
+    {
+     "name": "names",
+     "type": "string",
+     "expr": "named(names)",
+     "qt": "%3"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.file_uploads.doesnt_accept_copied_text",
+   "file": "src/app/FileUploads.cpp",
+   "line": 343,
+   "text": "doesn't accept copied text",
+   "occurrence": 1,
+   "category": "message",
+   "english": "doesn't accept copied text",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.file_uploads.doesnt_accept",
+   "file": "src/app/FileUploads.cpp",
+   "line": 344,
+   "text": "doesn't accept ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "doesn't accept ",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.doesnt_accept_these_files",
+   "file": "src/app/FileUploads.cpp",
+   "line": 345,
+   "text": "doesn't accept these files",
+   "occurrence": 1,
+   "category": "message",
+   "english": "doesn't accept these files",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.file_uploads.cant_make_encrypted_links",
+   "file": "src/app/FileUploads.cpp",
+   "line": 348,
+   "text": "can't make encrypted links",
+   "occurrence": 1,
+   "category": "message",
+   "english": "can't make encrypted links",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.file_uploads.cant_show_albums",
+   "file": "src/app/FileUploads.cpp",
+   "line": 348,
+   "text": "can't show albums",
+   "occurrence": 1,
+   "category": "message",
+   "english": "can't show albums",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.file_uploads.destination_changed_to_left_because",
+   "file": "src/app/FileUploads.cpp",
+   "line": 351,
+   "text": "Destination changed to %1 because %2 %3.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Destination changed to %{left} because %{left_2} %{because}.",
+   "params": [
+    {
+     "name": "left",
+     "type": "string",
+     "expr": "label(settings,to).left(120)",
+     "qt": "%1"
+    },
+    {
+     "name": "left_2",
+     "type": "string",
+     "expr": "label(settings,from).left(120)",
+     "qt": "%2"
+    },
+    {
+     "name": "because",
+     "type": "string",
+     "expr": "because",
+     "qt": "%3"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.own_doesnt_accept_total",
+   "file": "src/app/FileUploads.cpp",
+   "line": 362,
+   "text": "%1 doesn't accept %2.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{own} doesn't accept %{total}.",
+   "params": [
+    {
+     "name": "own",
+     "type": "string",
+     "expr": "own",
+     "qt": "%1"
+    },
+    {
+     "name": "total",
+     "type": "string",
+     "expr": "r.copiedText?QStringLiteral(\"copied text\"):refusedPhrase(namesOf(r.notTaken),r.total)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.copied_text",
+   "file": "src/app/FileUploads.cpp",
+   "line": 362,
+   "text": "copied text",
+   "occurrence": 1,
+   "category": "user",
+   "english": "copied text",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 2
+  },
+  {
+   "id": "resident.file_uploads.neither_own_nor_link_accepts",
+   "file": "src/app/FileUploads.cpp",
+   "line": 366,
+   "text": "Neither %1 nor %2 accepts %3.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Neither %{own} nor %{link} accepts %{total}.",
+   "params": [
+    {
+     "name": "own",
+     "type": "string",
+     "expr": "own",
+     "qt": "%1"
+    },
+    {
+     "name": "link",
+     "type": "string",
+     "expr": "link",
+     "qt": "%2"
+    },
+    {
+     "name": "total",
+     "type": "string",
+     "expr": "r.copiedText?QStringLiteral(\"copied text\"):refusedPhrase(namesOf(r.neitherTakes),r.total)",
+     "qt": "%3"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.copied_text",
+   "file": "src/app/FileUploads.cpp",
+   "line": 366,
+   "text": "copied text",
+   "occurrence": 2,
+   "category": "user",
+   "english": "copied text",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 2
+  },
+  {
+   "id": "resident.file_uploads.choose_another_destination",
+   "file": "src/app/FileUploads.cpp",
+   "line": 371,
+   "text": " Choose another destination.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " Choose another destination.",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.turn_off_encrypt_choose_another",
+   "file": "src/app/FileUploads.cpp",
+   "line": 371,
+   "text": " Turn off Encrypt or choose another destination.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " Turn off Encrypt or choose another destination.",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.link_cant_take_upload",
+   "file": "src/app/FileUploads.cpp",
+   "line": 372,
+   "text": "%1 can't take this upload.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{link} can't take this upload.",
+   "params": [
+    {
+     "name": "link",
+     "type": "string",
+     "expr": "link",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.section_is_file_summary_link",
+   "file": "src/app/FileUploads.cpp",
+   "line": 381,
+   "text": "%1 is %2 and %3 accepts %4up to %5.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{section} is %{file_summary} and %{link} accepts %{files}up to %{limit}.",
+   "params": [
+    {
+     "name": "section",
+     "type": "string",
+     "expr": "r.copiedText?QStringLiteral(\"The copied text\"):shortName(first.first.section('/',-1))",
+     "qt": "%1"
+    },
+    {
+     "name": "file_summary",
+     "type": "string",
+     "expr": "ByteSize::fileSummary(first.second)",
+     "qt": "%2"
+    },
+    {
+     "name": "link",
+     "type": "string",
+     "expr": "link",
+     "qt": "%3"
+    },
+    {
+     "name": "files",
+     "type": "string",
+     "expr": "typedLimit?typeWords(first.first)+\" \":QStringLiteral(\"files \")",
+     "qt": "%4"
+    },
+    {
+     "name": "limit",
+     "type": "string",
+     "expr": "ByteSize::fileSummary(limit)",
+     "qt": "%5"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.the_copied_text",
+   "file": "src/app/FileUploads.cpp",
+   "line": 381,
+   "text": "The copied text",
+   "occurrence": 1,
+   "category": "user",
+   "english": "The copied text",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.files",
+   "file": "src/app/FileUploads.cpp",
+   "line": 381,
+   "text": "files ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "files ",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.these_size_files_are_too",
+   "file": "src/app/FileUploads.cpp",
+   "line": 382,
+   "text": "These %1 files are too large for %2 (up to %3).",
+   "occurrence": 1,
+   "category": "message",
+   "english": "These %{size} files are too large for %{link} (up to %{limit}).",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "r.tooLargeForLink.size()",
+     "qt": "%1"
+    },
+    {
+     "name": "link",
+     "type": "string",
+     "expr": "link",
+     "qt": "%2"
+    },
+    {
+     "name": "limit",
+     "type": "string",
+     "expr": "ByteSize::fileSummary(limit)",
+     "qt": "%3"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.size_of_these_total_files_2",
+   "file": "src/app/FileUploads.cpp",
+   "line": 383,
+   "text": "%1 of these %2 files are too large for %3 (up to %4).",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{size} of these %{total} files are too large for %{link} (up to %{limit}).",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "r.tooLargeForLink.size()",
+     "qt": "%1"
+    },
+    {
+     "name": "total",
+     "type": "int",
+     "expr": "r.total",
+     "qt": "%2"
+    },
+    {
+     "name": "link",
+     "type": "string",
+     "expr": "link",
+     "qt": "%3"
+    },
+    {
+     "name": "limit",
+     "type": "string",
+     "expr": "ByteSize::fileSummary(limit)",
+     "qt": "%4"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.upload_didnt_start_3",
+   "file": "src/app/FileUploads.cpp",
+   "line": 389,
+   "text": "Upload didn't start.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Upload didn't start.",
+   "params": [],
+   "flags": [
+    "latin1 wrapper",
+    "new"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.file_uploads.size_of_these_total_files_3",
+   "file": "src/app/FileUploads.cpp",
+   "line": 420,
+   "text": "%1 of these %2 files",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{size} of these %{total} files",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "skipped.size()",
+     "qt": "%1"
+    },
+    {
+     "name": "total",
+     "type": "int",
+     "expr": "total",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.file_uploads.these_size_files",
+   "file": "src/app/FileUploads.cpp",
+   "line": 420,
+   "text": "These %1 files",
+   "occurrence": 1,
+   "category": "message",
+   "english": "These %{size} files",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "skipped.size()",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.file_uploads.count_are_too_large_own",
+   "file": "src/app/FileUploads.cpp",
+   "line": 421,
+   "text": "%1 are too large for %2 (up to %3), so they weren't sent.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{count} are too large for %{own} (up to %{limit}), so they weren't sent.",
+   "params": [
+    {
+     "name": "count",
+     "type": "int",
+     "expr": "count",
+     "qt": "%1"
+    },
+    {
+     "name": "own",
+     "type": "string",
+     "expr": "own",
+     "qt": "%2"
+    },
+    {
+     "name": "limit",
+     "type": "string",
+     "expr": "ByteSize::fileSummary(limit)",
+     "qt": "%3"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.file_uploads.names_names_2_size_more",
+   "file": "src/app/FileUploads.cpp",
+   "line": 422,
+   "text": "%1, %2 and %3 more",
+   "occurrence": 2,
+   "category": "message",
+   "english": "%{names}, %{names_2} and %{size} more",
+   "params": [
+    {
+     "name": "names",
+     "type": "string",
+     "expr": "names.value(0)",
+     "qt": "%1"
+    },
+    {
+     "name": "names_2",
+     "type": "string",
+     "expr": "names.value(1)",
+     "qt": "%2"
+    },
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "skipped.size()-2",
+     "qt": "%3"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "count": 2,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.file_uploads.count_are_too_large_to",
+   "file": "src/app/FileUploads.cpp",
+   "line": 423,
+   "text": "%1 are too large to upload (%2), so they weren't sent.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{count} are too large to upload (%{listed}), so they weren't sent.",
+   "params": [
+    {
+     "name": "count",
+     "type": "int",
+     "expr": "count",
+     "qt": "%1"
+    },
+    {
+     "name": "listed",
+     "type": "string",
+     "expr": "listed",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.file_uploads.make_encrypted_links",
+   "file": "src/app/FileUploads.cpp",
+   "line": 442,
+   "text": "make encrypted links",
+   "occurrence": 1,
+   "category": "message",
+   "english": "make encrypted links",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.file_uploads.show_albums",
+   "file": "src/app/FileUploads.cpp",
+   "line": 442,
+   "text": "show albums",
+   "occurrence": 1,
+   "category": "message",
+   "english": "show albums",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.file_uploads.own_cant_what",
+   "file": "src/app/FileUploads.cpp",
+   "line": 443,
+   "text": "%1 can't %2.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{own} can't %{what}.",
+   "params": [
+    {
+     "name": "own",
+     "type": "string",
+     "expr": "own",
+     "qt": "%1"
+    },
+    {
+     "name": "what",
+     "type": "string",
+     "expr": "what",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.file_uploads.neither_own_nor_left_can",
+   "file": "src/app/FileUploads.cpp",
+   "line": 443,
+   "text": "Neither %1 nor %2 can %3.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Neither %{own} nor %{left} can %{what}.",
+   "params": [
+    {
+     "name": "own",
+     "type": "string",
+     "expr": "own",
+     "qt": "%1"
+    },
+    {
+     "name": "left",
+     "type": "string",
+     "expr": "label(settings,link).left(120)",
+     "qt": "%2"
+    },
+    {
+     "name": "what",
+     "type": "string",
+     "expr": "what",
+     "qt": "%3"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.helper_supervisor.did_answer_in_time",
+   "file": "src/app/HelperSupervisor.cpp",
+   "line": 24,
+   "text": " did not answer in time",
+   "occurrence": 1,
+   "category": "message",
+   "english": " did not answer in time",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.helper_supervisor.flooded_its_diagnostics",
+   "file": "src/app/HelperSupervisor.cpp",
+   "line": 139,
+   "text": " flooded its diagnostics",
+   "occurrence": 1,
+   "category": "message",
+   "english": " flooded its diagnostics",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.helper_supervisor.broke_its_control_protocol",
+   "file": "src/app/HelperSupervisor.cpp",
+   "line": 142,
+   "text": " broke its control protocol",
+   "occurrence": 1,
+   "category": "message",
+   "english": " broke its control protocol",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.helper_supervisor.cannot_bootstrap_the",
+   "file": "src/app/HelperSupervisor.cpp",
+   "line": 151,
+   "text": "Cannot bootstrap the ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Cannot bootstrap the ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.helper_supervisor.could_be_started",
+   "file": "src/app/HelperSupervisor.cpp",
+   "line": 157,
+   "text": " could not be started",
+   "occurrence": 1,
+   "category": "message",
+   "english": " could not be started",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.helper_supervisor.cannot_send_the_appearance_to",
+   "file": "src/app/HelperSupervisor.cpp",
+   "line": 175,
+   "text": "Cannot send the appearance to the ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Cannot send the appearance to the ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.helper_supervisor.owns_session",
+   "file": "src/app/HelperSupervisor.cpp",
+   "line": 178,
+   "text": " owns this session",
+   "occurrence": 1,
+   "category": "message",
+   "english": " owns this session",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.helper_supervisor.is_running",
+   "file": "src/app/HelperSupervisor.cpp",
+   "line": 182,
+   "text": " is not running",
+   "occurrence": 1,
+   "category": "message",
+   "english": " is not running",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.helper_supervisor.cannot_send_a_command_to",
+   "file": "src/app/HelperSupervisor.cpp",
+   "line": 190,
+   "text": "Cannot send a command to the ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Cannot send a command to the ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.helper_supervisor.did_answer_command_in_time",
+   "file": "src/app/HelperSupervisor.cpp",
+   "line": 199,
+   "text": " did not answer %1 in time",
+   "occurrence": 1,
+   "category": "message",
+   "english": " did not answer %{command} in time",
+   "params": [
+    {
+     "name": "command",
+     "type": "string",
+     "expr": "command",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.helper_supervisor.answered_with_a_foreign_envelope",
+   "file": "src/app/HelperSupervisor.cpp",
+   "line": 209,
+   "text": " answered with a foreign envelope",
+   "occurrence": 1,
+   "category": "message",
+   "english": " answered with a foreign envelope",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.helper_supervisor.unexpected_ready_frame",
+   "file": "src/app/HelperSupervisor.cpp",
+   "line": 211,
+   "text": "Unexpected ready frame",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Unexpected ready frame",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.helper_supervisor.doesnt_match_build_of_put",
+   "file": "src/app/HelperSupervisor.cpp",
+   "line": 212,
+   "text": " doesn't match this build of put.gd. Reinstall put.gd and restart it.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " doesn't match this build of put.gd. Reinstall put.gd and restart it.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.helper_supervisor.spoke_before_ready",
+   "file": "src/app/HelperSupervisor.cpp",
+   "line": 219,
+   "text": " spoke before ready",
+   "occurrence": 1,
+   "category": "message",
+   "english": " spoke before ready",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.helper_supervisor.answered_an_unknown_request",
+   "file": "src/app/HelperSupervisor.cpp",
+   "line": 236,
+   "text": " answered an unknown request",
+   "occurrence": 1,
+   "category": "message",
+   "english": " answered an unknown request",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.helper_supervisor.unexpected",
+   "file": "src/app/HelperSupervisor.cpp",
+   "line": 255,
+   "text": "Unexpected ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Unexpected ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.helper_supervisor.stopped_unexpectedly_nothing_was",
+   "file": "src/app/HelperSupervisor.cpp",
+   "line": 287,
+   "text": " stopped unexpectedly. Nothing was ",
+   "occurrence": 1,
+   "category": "message",
+   "english": " stopped unexpectedly. Nothing was ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.helper_supervisor.the",
+   "file": "src/app/HelperSupervisor.h",
+   "line": 109,
+   "text": "The ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "The ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.history_service.deletion_started_before_its_destination",
+   "file": "src/app/HistoryService.cpp",
+   "line": 356,
+   "text": "This deletion started before its destination was removed, so it won't continue through the re-added destination. ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "This deletion started before its destination was removed, so it won't continue through the re-added destination. ",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.history_service.deletion_started_with_different_credentials",
+   "file": "src/app/HistoryService.cpp",
+   "line": 356,
+   "text": "This deletion started with different credentials, so it won't continue with the current ones. ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "This deletion started with different credentials, so it won't continue with the current ones. ",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.history_service.restore_the_original_credentials_in",
+   "file": "src/app/HistoryService.cpp",
+   "line": 357,
+   "text": " Restore the original credentials in Destinations to finish it.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " Restore the original credentials in Destinations to finish it.",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.history_service.you_can_also_select_remove",
+   "file": "src/app/HistoryService.cpp",
+   "line": 358,
+   "text": " You can also select Remove from History only.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " You can also select Remove from History only.",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.history_service.the_file_is_still_at",
+   "file": "src/app/HistoryService.cpp",
+   "line": 359,
+   "text": "The file is still at the destination. Open Advanced file details for its exact name and version, delete it there yourself, then select Retry deletion to confirm it is gone.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "The file is still at the destination. Open Advanced file details for its exact name and version, delete it there yourself, then select Retry deletion to confirm it is gone.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.history_service.select_retry_deletion_to_check",
+   "file": "src/app/HistoryService.cpp",
+   "line": 361,
+   "text": ". Select Retry deletion to check again.",
+   "occurrence": 1,
+   "category": "message",
+   "english": ". Select Retry deletion to check again.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.history_service.couldnt_check_whether_the_file",
+   "file": "src/app/HistoryService.cpp",
+   "line": 361,
+   "text": "Couldn't check whether the file is still there",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Couldn't check whether the file is still there",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.history_service.check_the_file_at_the",
+   "file": "src/app/HistoryService.cpp",
+   "line": 362,
+   "text": "Check the file at the destination",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Check the file at the destination",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.history_service.confirm_whether_the_partial_file",
+   "file": "src/app/HistoryService.cpp",
+   "line": 383,
+   "text": "confirm whether the partial file",
+   "occurrence": 1,
+   "category": "message",
+   "english": "confirm whether the partial file",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "literal: legacy read of stored English (records from before details.cleanup)",
+   "count": 1
+  },
+  {
+   "id": "resident.history_service.it_holds_only_encrypted_data",
+   "file": "src/app/HistoryService.cpp",
+   "line": 506,
+   "text": " It holds only encrypted data. Someone who saved the page and has the full link (and its passphrase, if it has one) can still open it until you delete the file there yourself.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " It holds only encrypted data. Someone who saved the page and has the full link (and its passphrase, if it has one) can still open it until you delete the file there yourself.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.history_service.the_encrypted_links_data_file",
+   "file": "src/app/HistoryService.cpp",
+   "line": 506,
+   "text": " The encrypted link's data file beside it stays at the destination, because put.gd can't delete it safely there.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " The encrypted link's data file beside it stays at the destination, because put.gd can't delete it safely there.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.local_server.request_exceeds_1_mib",
+   "file": "src/app/LocalServer.cpp",
+   "line": 119,
+   "text": "Request exceeds 1 MiB",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Request exceeds 1 MiB",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.local_server.reports_alarm_reports_were_deleted",
+   "file": "src/app/LocalServer.cpp",
+   "line": 1000,
+   "text": " %1 false-alarm reports were deleted.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " %{reports} false-alarm reports were deleted.",
+   "params": [
+    {
+     "name": "reports",
+     "type": "string",
+     "expr": "removed.reports",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.local_server.n1_alarm_report_was_deleted",
+   "file": "src/app/LocalServer.cpp",
+   "line": 1000,
+   "text": " 1 false-alarm report was deleted.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " 1 false-alarm report was deleted.",
+   "params": [],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.local_server.the_alarm_reports_werent_all",
+   "file": "src/app/LocalServer.cpp",
+   "line": 1000,
+   "text": " The false-alarm reports weren't all deleted either.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " The false-alarm reports weren't all deleted either.",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.local_server.logs_cleared_but_left_alarm",
+   "file": "src/app/LocalServer.cpp",
+   "line": 1007,
+   "text": "Logs cleared, but %1 false-alarm report folder(s) couldn't be deleted.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Logs cleared, but %{left} false-alarm report folder(s) couldn't be deleted.",
+   "params": [
+    {
+     "name": "left",
+     "type": "string",
+     "expr": "removed.left",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.login_startup.couldnt_save_the",
+   "file": "src/app/LoginStartup.cpp",
+   "line": 32,
+   "text": "Couldn't save the ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Couldn't save the ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.login_startup.x_putgd_managed",
+   "file": "src/app/LoginStartup.cpp",
+   "line": 40,
+   "text": "\n# X-putgd-Managed=true\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "\n# X-putgd-Managed=true\n",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: desktop entry content or file marker put.gd writes and recognizes",
+   "count": 4
+  },
+  {
+   "id": "resident.login_startup.x_putgd_managed",
+   "file": "src/app/LoginStartup.cpp",
+   "line": 51,
+   "text": "\n# X-putgd-Managed=true\n",
+   "occurrence": 2,
+   "category": "message",
+   "english": "\n# X-putgd-Managed=true\n",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: desktop entry content or file marker put.gd writes and recognizes",
+   "count": 4
+  },
+  {
+   "id": "resident.login_startup.x_putgd_managed",
+   "file": "src/app/LoginStartup.cpp",
+   "line": 76,
+   "text": "\n# X-putgd-Managed=true\n",
+   "occurrence": 3,
+   "category": "message",
+   "english": "\n# X-putgd-Managed=true\n",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: desktop entry content or file marker put.gd writes and recognizes",
+   "count": 4
+  },
+  {
+   "id": "resident.login_startup.x_putgd_startupid",
+   "file": "src/app/LoginStartup.cpp",
+   "line": 76,
+   "text": "\n# X-putgd-StartupId=",
+   "occurrence": 1,
+   "category": "message",
+   "english": "\n# X-putgd-StartupId=",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: desktop entry content or file marker put.gd writes and recognizes",
+   "count": 1
+  },
+  {
+   "id": "resident.login_startup.background_terminal_x_putgd_managed",
+   "file": "src/app/LoginStartup.cpp",
+   "line": 131,
+   "text": " --background\nTerminal=false\nX-putgd-Managed=true\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": " --background\nTerminal=false\nX-putgd-Managed=true\n",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: desktop entry content or file marker put.gd writes and recognizes",
+   "count": 1
+  },
+  {
+   "id": "resident.login_startup.desktop_entry_type_application_name",
+   "file": "src/app/LoginStartup.cpp",
+   "line": 131,
+   "text": "[Desktop Entry]\nType=Application\nName=put.gd\nExec=",
+   "occurrence": 1,
+   "category": "message",
+   "english": "[Desktop Entry]\nType=Application\nName=put.gd\nExec=",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: desktop entry content or file marker put.gd writes and recognizes",
+   "count": 1
+  },
+  {
+   "id": "resident.login_startup.login_startup_entry",
+   "file": "src/app/LoginStartup.cpp",
+   "line": 132,
+   "text": "login startup entry",
+   "occurrence": 1,
+   "category": "message",
+   "english": "login startup entry",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.login_startup.x_putgd_managed",
+   "file": "src/app/LoginStartup.cpp",
+   "line": 168,
+   "text": "\n# X-putgd-Managed=true\n",
+   "occurrence": 4,
+   "category": "message",
+   "english": "\n# X-putgd-Managed=true\n",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: desktop entry content or file marker put.gd writes and recognizes",
+   "count": 4
+  },
+  {
+   "id": "resident.login_startup.login_startup_script",
+   "file": "src/app/LoginStartup.cpp",
+   "line": 172,
+   "text": "login startup script",
+   "occurrence": 1,
+   "category": "message",
+   "english": "login startup script",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.login_startup.desktop_entry_type_application_name_2",
+   "file": "src/app/LoginStartup.cpp",
+   "line": 176,
+   "text": "[Desktop Entry]\nType=Application\nName=put.gd\nExec=/bin/sh ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "[Desktop Entry]\nType=Application\nName=put.gd\nExec=/bin/sh ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: desktop entry content or file marker put.gd writes and recognizes",
+   "count": 1
+  },
+  {
+   "id": "resident.login_startup.terminal_x_putgd_managed_x",
+   "file": "src/app/LoginStartup.cpp",
+   "line": 177,
+   "text": "Terminal=false\nX-putgd-Managed=true\nX-putgd-StartupId=",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Terminal=false\nX-putgd-Managed=true\nX-putgd-StartupId=",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: desktop entry content or file marker put.gd writes and recognizes",
+   "count": 1
+  },
+  {
+   "id": "resident.login_startup.login_startup_entry",
+   "file": "src/app/LoginStartup.cpp",
+   "line": 178,
+   "text": "login startup entry",
+   "occurrence": 2,
+   "category": "message",
+   "english": "login startup entry",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.operation_service.upload_didnt_start",
+   "file": "src/app/OperationService.cpp",
+   "line": 78,
+   "text": "Upload didn't start.\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Upload didn't start.\n",
+   "params": [],
+   "flags": [
+    "latin1 wrapper",
+    "new"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.upload_didnt_start_2",
+   "file": "src/app/OperationService.cpp",
+   "line": 78,
+   "text": "Upload didn't start. ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Upload didn't start. ",
+   "params": [],
+   "flags": [
+    "latin1 wrapper",
+    "new"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.names_was_moved_deleted_select",
+   "file": "src/app/OperationService.cpp",
+   "line": 83,
+   "text": "%1 was moved or deleted. Select it again from where it is now.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{names} was moved or deleted. Select it again from where it is now.",
+   "params": [
+    {
+     "name": "names",
+     "type": "string",
+     "expr": "names.first()",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.more",
+   "file": "src/app/OperationService.cpp",
+   "line": 84,
+   "text": " and more",
+   "occurrence": 1,
+   "category": "user",
+   "english": " and more",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.size_files_were_moved_deleted",
+   "file": "src/app/OperationService.cpp",
+   "line": 84,
+   "text": "%1 files were moved or deleted (%2). Select them again from where they are now.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{size} files were moved or deleted (%{names}). Select them again from where they are now.",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "files.size()",
+     "qt": "%1"
+    },
+    {
+     "name": "names",
+     "type": "int",
+     "expr": "files.size()>3?names.join(QStringLiteral(\", \"))+QStringLiteral(\" and more\"):names.join(QStringLiteral(\", \"))",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.destinations",
+   "file": "src/app/OperationService.cpp",
+   "line": 112,
+   "text": "Destinations",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Destinations",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.name_didnt_pass_the_encrypted",
+   "file": "src/app/OperationService.cpp",
+   "line": 116,
+   "text": "%1 didn't pass the encrypted-page check: %2 Fix that, then select Test upload and link in %3.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{name} didn't pass the encrypted-page check: %{reason} Fix that, then select Test upload and link in %{label}.",
+   "params": [
+    {
+     "name": "name",
+     "type": "string",
+     "expr": "name",
+     "qt": "%1"
+    },
+    {
+     "name": "reason",
+     "type": "string",
+     "expr": "check.value(\"reason\").toString()",
+     "qt": "%2"
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "destinationPage(label)",
+     "qt": "%3"
+    }
+   ],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.upload_it_without_encryption",
+   "file": "src/app/OperationService.cpp",
+   "line": 204,
+   "text": " Or upload it without encryption.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " Or upload it without encryption.",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 3
+  },
+  {
+   "id": "resident.operation_service.upload_it_without_encryption_2",
+   "file": "src/app/OperationService.cpp",
+   "line": 205,
+   "text": " Upload it without encryption.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " Upload it without encryption.",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.upload",
+   "file": "src/app/OperationService.cpp",
+   "line": 554,
+   "text": "Private upload",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Private upload",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.shared_link",
+   "file": "src/app/OperationService.cpp",
+   "line": 554,
+   "text": "Shared link",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Shared link",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.upload_only",
+   "file": "src/app/OperationService.cpp",
+   "line": 554,
+   "text": "Upload only",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Upload only",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.uploads_right_away_to_destination",
+   "file": "src/app/OperationService.cpp",
+   "line": 554,
+   "text": "Uploads right away to %1 · %2",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Uploads right away to %{destination} · %{only}",
+   "params": [
+    {
+     "name": "destination",
+     "type": "string",
+     "expr": "output[\"destination\"].toString()",
+     "qt": "%1"
+    },
+    {
+     "name": "only",
+     "type": "string",
+     "expr": "output[\"sharingMode\"]==\"private\"?QStringLiteral(\"Private upload\"):output[\"links\"].toBool(true)?QStringLiteral(\"Shared link\"):QStringLiteral(\"Upload only\")",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.item_place_name_changed_after",
+   "file": "src/app/OperationService.cpp",
+   "line": 1143,
+   "text": "Item %1 (%2) changed after you selected Share, so the upload didn't start. Select Edit album to fix it.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Item %{place} (%{name}) changed after you selected Share, so the upload didn't start. Select Edit album to fix it.",
+   "params": [
+    {
+     "name": "place",
+     "type": "string",
+     "expr": "place+1",
+     "qt": "%1"
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "expr": "entry.value(\"name\").toString()",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 2
+  },
+  {
+   "id": "resident.operation_service.too_large_to_edit_px_2",
+   "file": "src/app/OperationService.cpp",
+   "line": 1625,
+   "text": "Too large to edit (%1 × %2 px), so it was kept without editing.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Too large to edit (%1 × %2 px), so it was kept without editing.",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.too_large_to_edit_px",
+   "file": "src/app/OperationService.cpp",
+   "line": 1625,
+   "text": "Too large to edit (%1 × %2 px), so it was sent without editing.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Too large to edit (%1 × %2 px), so it was sent without editing.",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.upload_it_without_encryption",
+   "file": "src/app/OperationService.cpp",
+   "line": 2011,
+   "text": " Or upload it without encryption.",
+   "occurrence": 2,
+   "category": "message",
+   "english": " Or upload it without encryption.",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 3
+  },
+  {
+   "id": "resident.operation_service.select_upload_with_put_gd",
+   "file": "src/app/OperationService.cpp",
+   "line": 2012,
+   "text": " Select Upload with put.gd instead.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " Select Upload with put.gd instead.",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.turn_off_encrypted_links_destination",
+   "file": "src/app/OperationService.cpp",
+   "line": 2012,
+   "text": " Turn off Encrypted links for this destination.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " Turn off Encrypted links for this destination.",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.upload_it_without_encryption",
+   "file": "src/app/OperationService.cpp",
+   "line": 2016,
+   "text": " Or upload it without encryption.",
+   "occurrence": 3,
+   "category": "message",
+   "english": " Or upload it without encryption.",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 3
+  },
+  {
+   "id": "resident.operation_service.change_sharing_destination_in_settings",
+   "file": "src/app/OperationService.cpp",
+   "line": 2125,
+   "text": " Change Sharing or Destination in Settings → Save & share.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " Change Sharing or Destination in Settings → Save & share.",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.turn_off_encrypt_to_upload",
+   "file": "src/app/OperationService.cpp",
+   "line": 2413,
+   "text": " Turn off Encrypt to upload it.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " Turn off Encrypt to upload it.",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.turn_off_encrypt_to_upload_2",
+   "file": "src/app/OperationService.cpp",
+   "line": 2416,
+   "text": " Or turn off Encrypt to upload it as an ordinary link.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " Or turn off Encrypt to upload it as an ordinary link.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.album_count_items",
+   "file": "src/app/OperationService.cpp",
+   "line": 2553,
+   "text": "Album · %1 items",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Album · %{count} items",
+   "params": [
+    {
+     "name": "count",
+     "type": "int",
+     "expr": "count",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "plural",
+    "plural-candidate"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.operation_service.album_1_item",
+   "file": "src/app/OperationService.cpp",
+   "line": 2553,
+   "text": "Album · 1 item",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Album · 1 item",
+   "params": [],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.item_index_of_count_name",
+   "file": "src/app/OperationService.cpp",
+   "line": 2565,
+   "text": "Item %1 of %2: %3",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Item %{index} of %{count}: %{name}",
+   "params": [
+    {
+     "name": "index",
+     "type": "string",
+     "expr": "index+1",
+     "qt": "%1"
+    },
+    {
+     "name": "count",
+     "type": "int",
+     "expr": "count",
+     "qt": "%2"
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "expr": "source.name",
+     "qt": "%3"
+    }
+   ],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.item_index_name_has_no",
+   "file": "src/app/OperationService.cpp",
+   "line": 2591,
+   "text": "Item %1 (%2) has no copy left: the album's copy of it couldn't be read.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Item %{index} (%{name}) has no copy left: the album's copy of it couldn't be read.",
+   "params": [
+    {
+     "name": "index",
+     "type": "string",
+     "expr": "index+1",
+     "qt": "%1"
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "expr": "entry.value(\"name\").toString()",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.item_index_name_has_no_2",
+   "file": "src/app/OperationService.cpp",
+   "line": 2777,
+   "text": "Item %1 (%2) has no copy left on this computer, so the upload didn't start. Select Edit album to fix it.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Item %{index} (%{name}) has no copy left on this computer, so the upload didn't start. Select Edit album to fix it.",
+   "params": [
+    {
+     "name": "index",
+     "type": "string",
+     "expr": "index+1",
+     "qt": "%1"
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "expr": "source.value(\"name\").toString()",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.item_index_name_changed_after",
+   "file": "src/app/OperationService.cpp",
+   "line": 2793,
+   "text": "Item %1 (%2) changed after you selected Share, so the upload didn't start. Select Edit album to fix it.",
+   "occurrence": 2,
+   "category": "message",
+   "english": "Item %{index} (%{name}) changed after you selected Share, so the upload didn't start. Select Edit album to fix it.",
+   "params": [
+    {
+     "name": "index",
+     "type": "string",
+     "expr": "index+1",
+     "qt": "%1"
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "expr": "sources[index].toObject().value(\"name\").toString()",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 2
+  },
+  {
+   "id": "resident.operation_service.changed_after_the_sensitive_text",
+   "file": "src/app/OperationService.cpp",
+   "line": 2897,
+   "text": ": changed after the sensitive text check, so the upload didn't start. Upload it again to recheck.",
+   "occurrence": 1,
+   "category": "message",
+   "english": ": changed after the sensitive text check, so the upload didn't start. Upload it again to recheck.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.its_key_was_forgotten_so",
+   "file": "src/app/OperationService.cpp",
+   "line": 3169,
+   "text": " Its key was forgotten, so what was uploaded can't be opened; Delete removes it.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " Its key was forgotten, so what was uploaded can't be opened; Delete removes it.",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.the_destination_answered_with_a",
+   "file": "src/app/OperationService.cpp",
+   "line": 3169,
+   "text": "The destination answered with a plain http link, so put.gd didn't give out this %1: on plain http anyone on the network path could replace the page.%2 Check the destination's link address, then select Test upload and link in %3.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "The destination answered with a plain http link, so put.gd didn't give out this %{album}: on plain http anyone on the network path could replace the page.%{it} Check the destination's link address, then select Test upload and link in %{label}.",
+   "params": [
+    {
+     "name": "album",
+     "type": "string",
+     "expr": "item.encrypted()?QStringLiteral(\"encrypted link\"):QStringLiteral(\"album\")",
+     "qt": "%1"
+    },
+    {
+     "name": "it",
+     "type": "string",
+     "expr": "item.encrypted()?QStringLiteral(\" Its key was forgotten, so what was uploaded can't be opened; Delete removes it.\"):QString()",
+     "qt": "%2"
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "destinationPage(op.settings.profiles.value(op.destination.profileId).value(\"label\").toString().trimmed())",
+     "qt": "%3"
+    }
+   ],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.encrypted_link",
+   "file": "src/app/OperationService.cpp",
+   "line": 3169,
+   "text": "encrypted link",
+   "occurrence": 1,
+   "category": "message",
+   "english": "encrypted link",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.automatic",
+   "file": "src/app/OperationService.cpp",
+   "line": 3746,
+   "text": "automatic",
+   "occurrence": 1,
+   "category": "user",
+   "english": "automatic",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 5,
+   "refuse": "literal: JSON key or state code"
+  },
+  {
+   "id": "resident.operation_service.add_a_destination_that_can",
+   "file": "src/app/OperationService.cpp",
+   "line": 3884,
+   "text": "Add a destination that can show albums, such as S3 or WebDAV, in Destinations.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Add a destination that can show albums, such as S3 or WebDAV, in Destinations.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.takes_files_only_so_cant",
+   "file": "src/app/OperationService.cpp",
+   "line": 3905,
+   "text": "%1 takes %2 files only, so %3 can't upload.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%1 takes %2 files only, so %3 can't upload.",
+   "params": [],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.takes_images_only_so_cant",
+   "file": "src/app/OperationService.cpp",
+   "line": 3905,
+   "text": "%1 takes images only, so %3 can't upload.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%1 takes images only, so %3 can't upload.",
+   "params": [],
+   "flags": [
+    "new",
+    "plural-candidate"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.other_files",
+   "file": "src/app/OperationService.cpp",
+   "line": 3934,
+   "text": "other files",
+   "occurrence": 1,
+   "category": "message",
+   "english": "other files",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.operation_service.copied_text_other_files",
+   "file": "src/app/OperationService.cpp",
+   "line": 3936,
+   "text": "copied text and other files",
+   "occurrence": 1,
+   "category": "message",
+   "english": "copied text and other files",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.operation_service.mp4_webm_recordings",
+   "file": "src/app/OperationService.cpp",
+   "line": 3937,
+   "text": "MP4 and WebM recordings",
+   "occurrence": 1,
+   "category": "message",
+   "english": "MP4 and WebM recordings",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.operation_service.automatic",
+   "file": "src/app/OperationService.cpp",
+   "line": 3985,
+   "text": "automatic",
+   "occurrence": 2,
+   "category": "user",
+   "english": "automatic",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 5,
+   "refuse": "literal: JSON key or state code"
+  },
+  {
+   "id": "resident.operation_service.count_incomplete_uploads",
+   "file": "src/app/OperationService.cpp",
+   "line": 4079,
+   "text": "%1 incomplete uploads",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{count} incomplete uploads",
+   "params": [
+    {
+     "name": "count",
+     "type": "int",
+     "expr": "count",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "plural",
+    "plural-candidate"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.operation_service.an_incomplete_upload",
+   "file": "src/app/OperationService.cpp",
+   "line": 4079,
+   "text": "an incomplete upload",
+   "occurrence": 1,
+   "category": "user",
+   "english": "an incomplete upload",
+   "params": [],
+   "flags": [
+    "council",
+    "plural"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.in_size_buckets_buckets",
+   "file": "src/app/OperationService.cpp",
+   "line": 4080,
+   "text": " in %1 buckets (%2)",
+   "occurrence": 1,
+   "category": "message",
+   "english": " in %{size} buckets (%{buckets})",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "buckets.size()",
+     "qt": "%1"
+    },
+    {
+     "name": "buckets",
+     "type": "string",
+     "expr": "buckets.join(\", \")",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "plural",
+    "plural-candidate"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.in_bucket_buckets",
+   "file": "src/app/OperationService.cpp",
+   "line": 4080,
+   "text": " in bucket %1",
+   "occurrence": 1,
+   "category": "user",
+   "english": " in bucket %{buckets}",
+   "params": [
+    {
+     "name": "buckets",
+     "type": "string",
+     "expr": "buckets[0]",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "council",
+    "plural"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.at_labels",
+   "file": "src/app/OperationService.cpp",
+   "line": 4081,
+   "text": " at %1",
+   "occurrence": 1,
+   "category": "user",
+   "english": " at %{labels}",
+   "params": [
+    {
+     "name": "labels",
+     "type": "string",
+     "expr": "labels.join(\", \")",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.up_to_bytes_of_stored",
+   "file": "src/app/OperationService.cpp",
+   "line": 4082,
+   "text": " (up to %1 of stored parts)",
+   "occurrence": 1,
+   "category": "message",
+   "english": " (up to %{bytes} of stored parts)",
+   "params": [
+    {
+     "name": "bytes",
+     "type": "string",
+     "expr": "ArtifactStore::sizeText(bytes)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.at",
+   "file": "src/app/OperationService.cpp",
+   "line": 4098,
+   "text": "at",
+   "occurrence": 1,
+   "category": "user",
+   "english": "at",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "literal: JSON key or state code"
+  },
+  {
+   "id": "resident.operation_service.parts_keep_storage",
+   "file": "src/app/OperationService.cpp",
+   "line": 4101,
+   "text": " parts keep using storage. ",
+   "occurrence": 1,
+   "category": "user",
+   "english": " parts keep using storage. ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.its",
+   "file": "src/app/OperationService.cpp",
+   "line": 4101,
+   "text": "Its",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Its",
+   "params": [],
+   "flags": [
+    "council",
+    "glued",
+    "plural"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.their",
+   "file": "src/app/OperationService.cpp",
+   "line": 4101,
+   "text": "Their",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Their",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.cleanup_could_cancel_uploads_where",
+   "file": "src/app/OperationService.cpp",
+   "line": 4102,
+   "text": "%1 could not cancel %2%3%4. %5 put.gd tries again at each cleanup.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{cleanup} could not cancel %{uploads}%{where}%{size}. %{advice} put.gd tries again at each cleanup.",
+   "params": [
+    {
+     "name": "cleanup",
+     "type": "string",
+     "expr": "automatic?QStringLiteral(\"Automatic cleanup\"):QStringLiteral(\"Cleanup\")",
+     "qt": "%1"
+    },
+    {
+     "name": "uploads",
+     "type": "string",
+     "expr": "uploads",
+     "qt": "%2"
+    },
+    {
+     "name": "where",
+     "type": "string",
+     "expr": "where",
+     "qt": "%3"
+    },
+    {
+     "name": "size",
+     "type": "string",
+     "expr": "size",
+     "qt": "%4"
+    },
+    {
+     "name": "advice",
+     "type": "string",
+     "expr": "advice",
+     "qt": "%5"
+    }
+   ],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.automatic_cleanup",
+   "file": "src/app/OperationService.cpp",
+   "line": 4103,
+   "text": "Automatic cleanup",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Automatic cleanup",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.cleanup",
+   "file": "src/app/OperationService.cpp",
+   "line": 4103,
+   "text": "Cleanup",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Cleanup",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.operation_service.automatic",
+   "file": "src/app/OperationService.cpp",
+   "line": 4117,
+   "text": "automatic",
+   "occurrence": 5,
+   "category": "user",
+   "english": "automatic",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 5,
+   "refuse": "literal: JSON key or state code"
+  },
+  {
+   "id": "resident.operation_service.doesnt_support_uploads",
+   "file": "src/app/OperationService.h",
+   "line": 234,
+   "text": "doesn't support private uploads",
+   "occurrence": 1,
+   "category": "message",
+   "english": "doesn't support private uploads",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.page_service.item_index_name",
+   "file": "src/app/PageService.cpp",
+   "line": 137,
+   "text": "Item %1 (%2)",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Item %{index} (%{name})",
+   "params": [
+    {
+     "name": "index",
+     "type": "string",
+     "expr": "index+1",
+     "qt": "%1"
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "expr": "name",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "council"
+   ],
+   "count": 2,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.page_service.has_no_copy_left_put",
+   "file": "src/app/PageService.cpp",
+   "line": 138,
+   "text": " has no copy left: put.gd's copy of this image is gone. Add the image again.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " has no copy left: put.gd's copy of this image is gone. Add the image again.",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.page_service.has_no_copy_left_on",
+   "file": "src/app/PageService.cpp",
+   "line": 139,
+   "text": " has no copy left on this computer. put.gd keeps uploaded files for a limited time unless Keep a local copy is on, and can't download them back.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " has no copy left on this computer. put.gd keeps uploaded files for a limited time unless Keep a local copy is on, and can't download them back.",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.page_service.has_no_copy_left_its",
+   "file": "src/app/PageService.cpp",
+   "line": 140,
+   "text": " has no copy left: its local copy moved.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " has no copy left: its local copy moved.",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.page_service.has_no_copy_left_its_2",
+   "file": "src/app/PageService.cpp",
+   "line": 141,
+   "text": " has no copy left: its local copy changed.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " has no copy left: its local copy changed.",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.page_service.has_no_copy_left_the",
+   "file": "src/app/PageService.cpp",
+   "line": 142,
+   "text": " has no copy left: the redacted copy the album held is gone.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " has no copy left: the redacted copy the album held is gone.",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.page_service.has_no_copy_left_its_3",
+   "file": "src/app/PageService.cpp",
+   "line": 143,
+   "text": " has no copy left: its covered copy couldn't be saved, so it can't go in an album. Remove it, or add the item again to cover it again.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " has no copy left: its covered copy couldn't be saved, so it can't go in an album. Remove it, or add the item again to cover it again.",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.page_service.is_no_longer_in_history",
+   "file": "src/app/PageService.cpp",
+   "line": 144,
+   "text": " is no longer in History.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " is no longer in History.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.page_service.item_index_name",
+   "file": "src/app/PageService.cpp",
+   "line": 147,
+   "text": "Item %1 (%2)",
+   "occurrence": 2,
+   "category": "message",
+   "english": "Item %{index} (%{name})",
+   "params": [
+    {
+     "name": "index",
+     "type": "string",
+     "expr": "index+1",
+     "qt": "%1"
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "expr": "name",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "council"
+   ],
+   "count": 2,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.page_service.is_an_album_albums_cant",
+   "file": "src/app/PageService.cpp",
+   "line": 148,
+   "text": " is an album. Albums can't go in an album.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " is an album. Albums can't go in an album.",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.page_service.is_still_uploading_wait_it",
+   "file": "src/app/PageService.cpp",
+   "line": 149,
+   "text": " is still uploading. Wait for it to finish.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " is still uploading. Wait for it to finish.",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.page_service.has_no_file",
+   "file": "src/app/PageService.cpp",
+   "line": 150,
+   "text": " has no file.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " has no file.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.page_service.label_cant_show_an_album",
+   "file": "src/app/PageService.cpp",
+   "line": 542,
+   "text": "%1 can't show an album: %2",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{label} can't show an album: %{reason}",
+   "params": [
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "label",
+     "qt": "%1"
+    },
+    {
+     "name": "reason",
+     "type": "string",
+     "expr": "check.value(\"reason\").toString()",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.page_service.turn_off_encrypt_to_share",
+   "file": "src/app/PageService.cpp",
+   "line": 570,
+   "text": " Turn off Encrypt to share the album.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " Turn off Encrypt to share the album.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.recording_helper_backend.recording_helper",
+   "file": "src/app/RecordingHelperBackend.cpp",
+   "line": 36,
+   "text": "recording helper",
+   "occurrence": 1,
+   "category": "message",
+   "english": "recording helper",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: helper name in log lines"
+  },
+  {
+   "id": "resident.recording_service.recording_stopped_at_at_because_3",
+   "file": "src/app/RecordingService.cpp",
+   "line": 193,
+   "text": "Recording stopped at %1 because free disk space ran low. Free up disk space before exporting or recording again (%2 free, %3 reserved, %4 needed to finish and copy the clip). The clip so far is kept for private review.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Recording stopped at %{at} because free disk space ran low. Free up disk space before exporting or recording again (%{to_integer} free, %{to_integer_2} reserved, %{to_integer_3} needed to finish and copy the clip). The clip so far is kept for private review.",
+   "params": [
+    {
+     "name": "at",
+     "type": "string",
+     "expr": "at",
+     "qt": "%1"
+    },
+    {
+     "name": "to_integer",
+     "type": "string",
+     "expr": "ArtifactStore::sizeText(details.value(\"freeBytes\").toInteger())",
+     "qt": "%2"
+    },
+    {
+     "name": "to_integer_2",
+     "type": "string",
+     "expr": "ArtifactStore::sizeText(details.value(\"reserveBytes\").toInteger())",
+     "qt": "%3"
+    },
+    {
+     "name": "to_integer_3",
+     "type": "string",
+     "expr": "ArtifactStore::sizeText(details.value(\"requiredBytes\").toInteger())",
+     "qt": "%4"
+    }
+   ],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.recording_service.savecopy_needs_an_absolute_path",
+   "file": "src/app/RecordingService.cpp",
+   "line": 1107,
+   "text": "saveCopy needs an absolute path ending in .",
+   "occurrence": 1,
+   "category": "message",
+   "english": "saveCopy needs an absolute path ending in .",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.scroll_capture_service.lost_track_of_the_page_2",
+   "file": "src/app/ScrollCaptureService.cpp",
+   "line": 189,
+   "text": "Lost track of the page once while scrolling. Check the image for missing sections.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Lost track of the page once while scrolling. Check the image for missing sections.",
+   "params": [],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.scroll_helper_backend.scroll_capture_helper",
+   "file": "src/app/ScrollHelperBackend.cpp",
+   "line": 28,
+   "text": "scroll capture helper",
+   "occurrence": 1,
+   "category": "message",
+   "english": "scroll capture helper",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: helper name in log lines"
+  },
+  {
+   "id": "resident.scroll_helper_backend.putgd_record_scroll",
+   "file": "src/app/ScrollHelperBackend.cpp",
+   "line": 30,
+   "text": "putgd-record (scroll)",
+   "occurrence": 1,
+   "category": "message",
+   "english": "putgd-record (scroll)",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: helper process name in log lines"
+  },
+  {
+   "id": "resident.storage_locations.start_put_gd_again",
+   "file": "src/app/StorageLocations.cpp",
+   "line": 112,
+   "text": " and start put.gd again.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " and start put.gd again.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.storage_locations.couldnt_lock_put_gds_data",
+   "file": "src/app/StorageLocations.cpp",
+   "line": 112,
+   "text": "Couldn't lock put.gd's data folder. If no other put.gd is running, quit put.gd, remove ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Couldn't lock put.gd's data folder. If no other put.gd is running, quit put.gd, remove ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.text_service.to_tesseract",
+   "file": "src/app/TextService.cpp",
+   "line": 99,
+   "text": " Or switch to Tesseract.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " Or switch to Tesseract.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.text_service.paddleocr_needs_onnx_runtime",
+   "file": "src/app/TextService.cpp",
+   "line": 99,
+   "text": "PaddleOCR needs ONNX Runtime. ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "PaddleOCR needs ONNX Runtime. ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.update_service.release_yet_so_there_is",
+   "file": "src/app/UpdateService.cpp",
+   "line": 178,
+   "text": " release yet, so there is nothing to switch to",
+   "occurrence": 1,
+   "category": "message",
+   "english": " release yet, so there is nothing to switch to",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.update_service.theres_no",
+   "file": "src/app/UpdateService.cpp",
+   "line": 178,
+   "text": "There's no ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "There's no ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.update_service.channel_first_select_check_now",
+   "file": "src/app/UpdateService.cpp",
+   "line": 179,
+   "text": " channel first. Select Check now before switching",
+   "occurrence": 1,
+   "category": "message",
+   "english": " channel first. Select Check now before switching",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.update_service.check_the",
+   "file": "src/app/UpdateService.cpp",
+   "line": 179,
+   "text": "Check the ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Check the ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.update_service.channel_must_be_the_channel",
+   "file": "src/app/UpdateService.cpp",
+   "line": 188,
+   "text": "channel must be the channel put.gd watches, ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "channel must be the channel put.gd watches, ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.update_service.confirm_it_with_channel",
+   "file": "src/app/UpdateService.cpp",
+   "line": 191,
+   "text": "; confirm it with channel: \"",
+   "occurrence": 1,
+   "category": "message",
+   "english": "; confirm it with channel: \"",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.update_service.is_a_to",
+   "file": "src/app/UpdateService.cpp",
+   "line": 191,
+   "text": "This is a switch to ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "This is a switch to ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.update_service.is_older_than_build",
+   "file": "src/app/UpdateService.cpp",
+   "line": 194,
+   "text": " is older than this build (",
+   "occurrence": 1,
+   "category": "message",
+   "english": " is older than this build (",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.update_service.switching_to_it_needs_allowolder",
+   "file": "src/app/UpdateService.cpp",
+   "line": 194,
+   "text": "); switching to it needs allowOlder: true",
+   "occurrence": 1,
+   "category": "message",
+   "english": "); switching to it needs allowOlder: true",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.upload_client.request_exceeds_1_mib",
+   "file": "src/app/UploadClient.cpp",
+   "line": 57,
+   "text": "Request exceeds 1 MiB",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Request exceeds 1 MiB",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.upload_client.local_path",
+   "file": "src/app/UploadClient.cpp",
+   "line": 447,
+   "text": "local path: ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "local path: ",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: gio output read back",
+   "count": 1
+  },
+  {
+   "id": "resident.upload_client.usage_putgd_upload_encrypt_absolute",
+   "file": "src/app/UploadClient.cpp",
+   "line": 538,
+   "text": "Usage: putgd --upload [--encrypt] -- <absolute paths or URIs>\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Usage: putgd --upload [--encrypt] -- <absolute paths or URIs>\n",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.upload_client.size_more",
+   "file": "src/app/UploadClient.cpp",
+   "line": 557,
+   "text": " and %1 more",
+   "occurrence": 1,
+   "category": "user",
+   "english": " and %{size} more",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "items.size()-8",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.upload_client.text",
+   "file": "src/app/UploadClient.cpp",
+   "line": 557,
+   "text": ", ",
+   "occurrence": 1,
+   "category": "user",
+   "english": ", ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 2
+  },
+  {
+   "id": "resident.upload_client.couldnt_resolve_these_locations_because",
+   "file": "src/app/UploadClient.cpp",
+   "line": 562,
+   "text": "Couldn't resolve these locations because gio isn't available: %1. Install gio, or upload from the file's own folder.%2",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Couldn't resolve these locations because gio isn't available: %{needing_gio}. Install gio, or upload from the file's own folder.%{no_path}",
+   "params": [
+    {
+     "name": "needing_gio",
+     "type": "string",
+     "expr": "listed(resolution.needingGio)",
+     "qt": "%1"
+    },
+    {
+     "name": "no_path",
+     "type": "string",
+     "expr": "others.isEmpty()?QString():\"\\n\"+noPath",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.upload_client.text",
+   "file": "src/app/UploadClient.cpp",
+   "line": 592,
+   "text": ", ",
+   "occurrence": 2,
+   "category": "user",
+   "english": ", ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 2
+  },
+  {
+   "id": "resident.upload_client.couldnt_reach_these_network_items",
+   "file": "src/app/UploadClient.cpp",
+   "line": 592,
+   "text": "Couldn't reach these network items (%1). The share may be disconnected, or gvfsd-fuse stopped. Reconnect it, or log out and back in, then try again.%2",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Couldn't reach these network items (%{mid}). The share may be disconnected, or gvfsd-fuse stopped. Reconnect it, or log out and back in, then try again.%{message}",
+   "params": [
+    {
+     "name": "mid",
+     "type": "string",
+     "expr": "fuseGone.mid(0,8).join(\", \")",
+     "qt": "%1"
+    },
+    {
+     "name": "message",
+     "type": "string",
+     "expr": "others?\"\\n\"+error.message:QString()",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.main.stale_resident_an_earlier_put",
+   "file": "src/main.cpp",
+   "line": 122,
+   "text": "stale_resident: An earlier put.gd process from an ended login session didn't stop. Close it and start put.gd again.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "stale_resident: An earlier put.gd process from an ended login session didn't stop. Close it and start put.gd again.",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.main.ui_incompatible_the_installed_ui",
+   "file": "src/main.cpp",
+   "line": 155,
+   "text": "ui_incompatible: The installed UI version does not match the running app. Restart put.gd after pending uploads finish.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "ui_incompatible: The installed UI version does not match the running app. Restart put.gd after pending uploads finish.",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: rewritten as whole catalog entries"
+  },
+  {
+   "id": "resident.main.couldnt_confirm_that_the_window",
+   "file": "src/main.cpp",
+   "line": 156,
+   "text": ": Couldn't confirm that the window opened. Try opening it again. If this continues, restart put.gd.",
+   "occurrence": 1,
+   "category": "message",
+   "english": ": Couldn't confirm that the window opened. Try opening it again. If this continues, restart put.gd.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.main.put_gd_s",
+   "file": "src/main.cpp",
+   "line": 209,
+   "text": "put.gd: %s\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "put.gd: %s\n",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: output format around a message",
+   "count": 2
+  },
+  {
+   "id": "resident.main.put_gd_s",
+   "file": "src/main.cpp",
+   "line": 210,
+   "text": "put.gd: %s\n",
+   "occurrence": 2,
+   "category": "message",
+   "english": "put.gd: %s\n",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: output format around a message",
+   "count": 2
+  },
+  {
+   "id": "resident.main.putgd_s",
+   "file": "src/main.cpp",
+   "line": 215,
+   "text": "putgd %s\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "putgd %s\n",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: version line format",
+   "count": 1
+  },
+  {
+   "id": "resident.main.test_the_destination_again",
+   "file": "src/main.cpp",
+   "line": 657,
+   "text": " Test the destination again.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " Test the destination again.",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "resident.main.the_host_key_was_trusted",
+   "file": "src/main.cpp",
+   "line": 657,
+   "text": "The host key was trusted, but couldn't be saved to this destination: ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "The host key was trusted, but couldn't be saved to this destination: ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  }
+ ]
+}

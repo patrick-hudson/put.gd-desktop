@@ -1,0 +1,387 @@
+{
+ "version": 1,
+ "ids": {
+  "encrypt.encrypt_crypto.couldnt_read_the_file": "couldn't read the file",
+  "encrypt.encrypt_crypto.couldnt_write_the_encrypted_file": "couldn't write the encrypted file",
+  "encrypt.encrypt_crypto.couldnt_write_the_opened_file": "Couldn't write the opened file.",
+  "encrypt.encrypt_crypto.encrypted_link_needs_a_newer": "This encrypted link needs a newer put.gd.",
+  "encrypt.encrypt_crypto.encryption_failed": "encryption failed",
+  "encrypt.encrypt_crypto.key_derivation_failed": "key derivation failed",
+  "encrypt.encrypt_crypto.link_is_incomplete_damaged": "This link is incomplete or damaged.",
+  "encrypt.encrypt_crypto.link_needs_its_passphrase": "This link needs its passphrase.",
+  "encrypt.encrypt_crypto.no_random_bytes": "no random bytes",
+  "encrypt.encrypt_crypto.that_passphrase_doesnt_open_link": "That passphrase doesn't open this link.",
+  "encrypt.encrypt_crypto.the_file_is_too_large": "the file is too large",
+  "encrypt.encrypt_crypto.the_file_name_is_too": "the file name is too long",
+  "encrypt.encrypt_crypto.the_key_is_invalid": "the key is invalid",
+  "encrypt.encrypt_crypto.the_passphrase_must_be_one": "the passphrase must be one line of at most 1024 bytes",
+  "encrypt.encrypt_job_main.builds_encrypted_link_viewer_doesnt": "This build's encrypted-link viewer doesn't match its pinned hash.",
+  "encrypt.encrypt_job_main.couldnt_make_a_key": "Couldn't make a key.",
+  "encrypt.encrypt_job_main.couldnt_open_the_file_the": "Couldn't open the file for the page's bundle.",
+  "encrypt.encrypt_job_main.couldnt_open_the_file_the_2": "Couldn't open the file for the page.",
+  "encrypt.encrypt_job_main.couldnt_open_the_file_the_3": "Couldn't open the file for the encrypted page.",
+  "encrypt.encrypt_job_main.couldnt_open_the_file_the_4": "Couldn't open the file for the encrypted data file.",
+  "encrypt.encrypt_job_main.couldnt_read_the_file_to": "Couldn't read the file to encrypt.",
+  "encrypt.encrypt_job_main.couldnt_read_the_pages_items": "Couldn't read the page's items.",
+  "encrypt.encrypt_job_main.couldnt_write_the_encrypted_data": "Couldn't write the encrypted data file.",
+  "encrypt.encrypt_job_main.couldnt_write_the_encrypted_page": "Couldn't write the encrypted page.",
+  "encrypt.encrypt_job_main.couldnt_write_the_page": "Couldn't write the page.",
+  "encrypt.encrypt_job_main.couldnt_write_the_pages_bundle": "Couldn't write the page's bundle.",
+  "encrypt.encrypt_job_main.item_index_name_changed_after": "Item %{index} (%{name}) changed after you selected Share, so the upload didn't start.",
+  "encrypt.encrypt_job_main.page_holds_more_than_64": "This page holds more than 64 MB.",
+  "encrypt.encrypt_job_main.the_encryption_request_is_invalid": "The encryption request is invalid.",
+  "encrypt.encrypt_job_main.the_encryption_request_is_too": "The encryption request is too large.",
+  "encrypt.encrypt_page.page_isnt_put_gds_encrypted": "This page isn't put.gd's encrypted-link viewer, or it was changed.",
+  "encrypt.page_bundle.album_is_damaged": "This album is damaged.",
+  "encrypt.page_bundle.put_gd_album": "put.gd album"
+ },
+ "sources": [
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "text": "Couldn't write the opened file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_crypto.couldnt_write_the_opened_file",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "text": "That passphrase doesn't open this link.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "encrypt.encrypt_crypto.that_passphrase_doesnt_open_link",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "text": "That passphrase doesn't open this link.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "encrypt.encrypt_crypto.that_passphrase_doesnt_open_link",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "text": "This encrypted link needs a newer put.gd.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_crypto.encrypted_link_needs_a_newer",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "text": "This link is incomplete or damaged.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_crypto.link_is_incomplete_damaged",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "text": "This link needs its passphrase.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_crypto.link_needs_its_passphrase",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "text": "couldn't read the file",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_crypto.couldnt_read_the_file",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "text": "couldn't write the encrypted file",
+   "occurrence": 1,
+   "count": 2,
+   "id": "encrypt.encrypt_crypto.couldnt_write_the_encrypted_file",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "text": "couldn't write the encrypted file",
+   "occurrence": 2,
+   "count": 2,
+   "id": "encrypt.encrypt_crypto.couldnt_write_the_encrypted_file",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "text": "encryption failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_crypto.encryption_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "text": "key derivation failed",
+   "occurrence": 1,
+   "count": 2,
+   "id": "encrypt.encrypt_crypto.key_derivation_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "text": "key derivation failed",
+   "occurrence": 2,
+   "count": 2,
+   "id": "encrypt.encrypt_crypto.key_derivation_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "text": "no random bytes",
+   "occurrence": 1,
+   "count": 2,
+   "id": "encrypt.encrypt_crypto.no_random_bytes",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "text": "the file is too large",
+   "occurrence": 1,
+   "count": 2,
+   "id": "encrypt.encrypt_crypto.the_file_is_too_large",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "text": "the file is too large",
+   "occurrence": 2,
+   "count": 2,
+   "id": "encrypt.encrypt_crypto.the_file_is_too_large",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "text": "the file name is too long",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_crypto.the_file_name_is_too",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "text": "the key is invalid",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_crypto.the_key_is_invalid",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptCrypto.cpp",
+   "text": "the passphrase must be one line of at most 1024 bytes",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_crypto.the_passphrase_must_be_one",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "Couldn't make a key.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "encrypt.encrypt_job_main.couldnt_make_a_key",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "Couldn't make a key.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "encrypt.encrypt_job_main.couldnt_make_a_key",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "Couldn't open the file for the encrypted data file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_job_main.couldnt_open_the_file_the_4",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "Couldn't open the file for the encrypted page.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_job_main.couldnt_open_the_file_the_3",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "Couldn't open the file for the page's bundle.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_job_main.couldnt_open_the_file_the",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "Couldn't open the file for the page.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_job_main.couldnt_open_the_file_the_2",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "Couldn't read the file to encrypt.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_job_main.couldnt_read_the_file_to",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "Couldn't read the page's items.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_job_main.couldnt_read_the_pages_items",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "Couldn't write the encrypted data file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_job_main.couldnt_write_the_encrypted_data",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "Couldn't write the encrypted page.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_job_main.couldnt_write_the_encrypted_page",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "Couldn't write the page's bundle.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "encrypt.encrypt_job_main.couldnt_write_the_pages_bundle",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "Couldn't write the page's bundle.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "encrypt.encrypt_job_main.couldnt_write_the_pages_bundle",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "Couldn't write the page.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_job_main.couldnt_write_the_page",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "Item %1 (%2) changed after you selected Share, so the upload didn't start.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_job_main.item_index_name_changed_after",
+   "qt": {
+    "index": "%1",
+    "name": "%2"
+   }
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "The encryption request is invalid.",
+   "occurrence": 1,
+   "count": 4,
+   "id": "encrypt.encrypt_job_main.the_encryption_request_is_invalid",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "The encryption request is invalid.",
+   "occurrence": 2,
+   "count": 4,
+   "id": "encrypt.encrypt_job_main.the_encryption_request_is_invalid",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "The encryption request is invalid.",
+   "occurrence": 3,
+   "count": 4,
+   "id": "encrypt.encrypt_job_main.the_encryption_request_is_invalid",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "The encryption request is invalid.",
+   "occurrence": 4,
+   "count": 4,
+   "id": "encrypt.encrypt_job_main.the_encryption_request_is_invalid",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "The encryption request is too large.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "encrypt.encrypt_job_main.the_encryption_request_is_too",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "The encryption request is too large.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "encrypt.encrypt_job_main.the_encryption_request_is_too",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "This build's encrypted-link viewer doesn't match its pinned hash.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_job_main.builds_encrypted_link_viewer_doesnt",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptJobMain.cpp",
+   "text": "This page holds more than 64 MB.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_job_main.page_holds_more_than_64",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/EncryptPage.cpp",
+   "text": "This page isn't put.gd's encrypted-link viewer, or it was changed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.encrypt_page.page_isnt_put_gds_encrypted",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/PageBundle.cpp",
+   "text": "This album is damaged.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.page_bundle.album_is_damaged",
+   "qt": {}
+  },
+  {
+   "file": "src/encrypt/PageBundle.cpp",
+   "text": "put.gd album",
+   "occurrence": 1,
+   "count": 1,
+   "id": "encrypt.page_bundle.put_gd_album",
+   "qt": {}
+  }
+ ]
+}

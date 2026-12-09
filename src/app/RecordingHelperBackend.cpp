@@ -2,6 +2,7 @@
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include "putgd/strings/resident.h"
 
 namespace putgd {
 namespace {
@@ -36,14 +37,14 @@ HelperPolicy policy() {
     p.noun = "recording helper";
     p.prefix = "recording";
     p.process = "putgd-record";
-    p.lost = "uploaded";
-    p.discarded = "The recording session was discarded";
-    p.active = {"recording_active", "A recording is already running. Stop or cancel it first.", {}};
+    p.kind = HelperKind::Recording;
+    p.discarded = putgd::strings::resident::recording_helper_backend::the_recording_session_was_discarded();
+    p.active = {"recording_active", putgd::strings::resident::recording_helper_backend::a_recording_is_already_running(), {}};
     p.timeoutEndsHelper = false;
     p.error = recordingError;
     p.probe.argument = "--capabilities";
     p.probe.limit = probeLimit;
-    p.probe.unavailableLog = "Screen recording is unavailable";
+    p.probe.unavailableLog = putgd::strings::resident::recording_helper_backend::screen_recording_is_unavailable();
     p.probe.unavailable = unavailable;
     p.probe.accept = [](const QJsonObject& answer) { return validCapabilities(answer) ? answer : QJsonObject{}; };
     p.probe.invalidReason = "recording_probe_invalid";
@@ -59,7 +60,7 @@ QString defaultPath(QString path) { return path.isEmpty() ? QCoreApplication::ap
 RecordingHelperBackend::RecordingHelperBackend(QString helperPath, QObject* parent) : QObject(parent), helper_(policy(), defaultPath(std::move(helperPath))) {}
 void RecordingHelperBackend::setTimeouts(int startupMs, int commandMs, int prepareMs, int exportMs) { helper_.setStartupMs(startupMs); commandMs_ = commandMs; prepareMs_ = prepareMs; exportMs_ = exportMs; }
 void RecordingHelperBackend::microphones(const QString& device, Reply reply) {
-    const QJsonObject none{{"available", false}, {"reason", "microphone_probe_failed"}, {"message", "The microphone list could not be read."}, {"devices", QJsonArray{}}, {"defaultIsMonitor", false}};
+    const QJsonObject none{{"available", false}, {"reason", "microphone_probe_failed"}, {"message", putgd::strings::resident::recording_helper_backend::the_microphone_list_could_be()}, {"devices", QJsonArray{}}, {"defaultIsMonitor", false}};
     if (!helper_.executable()) { reply({}, none); return; }
     auto* process = new QProcess(this);
     auto* deadline = new QTimer(process);

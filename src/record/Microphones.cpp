@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <cmath>
 #include <cstring>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
@@ -59,21 +60,21 @@ MicrophoneList listMicrophones() {
 
 MicrophoneChoice chooseMicrophone(const MicrophoneList& list, const QString& wanted) {
     MicrophoneChoice choice;
-    if (!list.server) { choice.reason = QStringLiteral("sound_server_unavailable"); choice.message = QStringLiteral("The sound server did not answer, so no microphone can be opened."); return choice; }
+    if (!list.server) { choice.reason = QStringLiteral("sound_server_unavailable"); choice.message = putgd::strings::record::microphones::the_sound_server_did_answer(); return choice; }
     if (!wanted.isEmpty()) {
-        if (recording::monitorSourceName(wanted)) { choice.reason = QStringLiteral("microphone_is_monitor"); choice.message = QStringLiteral("The chosen device is an output's monitor, not a microphone."); return choice; }
+        if (recording::monitorSourceName(wanted)) { choice.reason = QStringLiteral("microphone_is_monitor"); choice.message = putgd::strings::record::microphones::the_chosen_device_is_an(); return choice; }
         for (const auto& device : list.devices) if (device.id == wanted) { choice.device = device; return choice; }
         choice.reason = QStringLiteral("microphone_missing");
-        choice.message = QStringLiteral("The microphone chosen in Settings → Capture isn't connected.");
+        choice.message = putgd::strings::record::microphones::the_microphone_chosen_in_settings();
         return choice;
     }
     for (const auto& device : list.devices) if (device.isDefault) { choice.device = device; return choice; }
-    if (list.devices.isEmpty()) { choice.reason = QStringLiteral("no_microphone"); choice.message = QStringLiteral("No microphone is connected."); return choice; }
+    if (list.devices.isEmpty()) { choice.reason = QStringLiteral("no_microphone"); choice.message = putgd::strings::record::microphones::no_microphone_is_connected(); return choice; }
     // The default source is an output's monitor (nothing is plugged in), or the
     // server named none: put.gd never guesses another input in its place.
     choice.reason = list.defaultIsMonitor ? QStringLiteral("default_is_monitor") : QStringLiteral("no_default_microphone");
-    choice.message = list.defaultIsMonitor ? QStringLiteral("The system's default input is an output monitor, not a microphone. Plug in a microphone, or choose one in Settings → Capture.")
-                                           : QStringLiteral("The system has no default input. Choose a microphone in Settings → Capture.");
+    choice.message = list.defaultIsMonitor ? putgd::strings::record::microphones::the_systems_input_is_an()
+                                           : putgd::strings::record::microphones::the_system_has_no_input();
     return choice;
 }
 
@@ -84,7 +85,7 @@ QJsonObject microphonesJson(const QString& wanted) {
     if (!microphoneElements(&missing)) {
         result["available"] = false;
         result["reason"] = "microphone_elements_missing";
-        result["message"] = QStringLiteral("This installation's GStreamer has no %1 element, which microphone recording needs.").arg(missing);
+        result["message"] = putgd::strings::record::microphones::installations_gstreamer_has_no_missing(missing);
         result["devices"] = devices;
         result["defaultIsMonitor"] = false;
         return result;
@@ -122,12 +123,12 @@ MicrophoneMonitor::~MicrophoneMonitor() { close(); }
 bool MicrophoneMonitor::open(const QString& device, QString* failure) {
     if (pipeline_ && device_ == device) return true;
     close();
-    if (device.isEmpty() || recording::monitorSourceName(device)) { if (failure) *failure = QStringLiteral("no microphone"); return false; }
+    if (device.isEmpty() || recording::monitorSourceName(device)) { if (failure) *failure = putgd::strings::record::microphones::no_microphone(); return false; }
     const QString description = QStringLiteral("pulsesrc name=msrc device=%1 client-name=\"put.gd recording\" stream-properties=\"%2\" ! audioconvert ! audio/x-raw,format=F32LE,layout=interleaved,channels=1 ! fakesink name=sink sync=false async=false").arg(quoted(device), QLatin1String(pinnedStream));
     GError* error = nullptr;
     GstElement* pipeline = gst_parse_launch(description.toUtf8().constData(), &error);
     if (!pipeline || error) {
-        if (failure) *failure = error ? QString::fromUtf8(error->message) : QStringLiteral("parse failed");
+        if (failure) *failure = error ? QString::fromUtf8(error->message) : putgd::strings::record::microphones::parse_failed();
         if (error) g_error_free(error);
         if (pipeline) gst_object_unref(pipeline);
         return false;
@@ -137,7 +138,7 @@ bool MicrophoneMonitor::open(const QString& device, QString* failure) {
         gst_object_unref(sink);
     }
     if (gst_element_set_state(pipeline, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE) {
-        if (failure) *failure = QStringLiteral("the microphone could not be opened");
+        if (failure) *failure = putgd::strings::record::microphones::the_microphone_could_be_opened();
         gst_element_set_state(pipeline, GST_STATE_NULL);
         gst_object_unref(pipeline);
         return false;

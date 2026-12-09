@@ -21,6 +21,7 @@
 #include <QStorageInfo>
 #include <QSysInfo>
 #include <algorithm>
+#include "putgd/strings/resident.h"
 namespace putgd {
 namespace {
 const QStringList& nameKeys() {static const QStringList value{"name","candidate","fileName","folderName","label","notificationText"};return value;}
@@ -169,7 +170,7 @@ QJsonValue PackageRedactor::json(const QJsonValue& value,const QString& key) con
 DiagnosticsBundles::DiagnosticsBundles(OperationService& operations,QString stateRoot,QObject* parent):QObject(parent),operations_(operations),stateRoot_(std::move(stateRoot)) {}
 QString DiagnosticsBundles::defaultFolder(const Settings& settings) {return QDir(settings.archive.root).filePath("diagnostics");}
 Error DiagnosticsBundles::parse(const QJsonObject& params,BundleRequest& request) {
- const Error invalid{"invalid_request","diagnostics.bundle takes operation (an ID), since (1m to 365d, such as 7d or 24h), includeNames, output (an absolute .zip path or folder), preview, falseAlarmReports, and upload with profileId and copyLink",{}};
+ const Error invalid{"invalid_request",putgd::strings::resident::diagnostics_bundle::diagnostics_bundle_takes_operation_an(),{}};
  for(auto it=params.begin();it!=params.end();++it)if(!QStringList{"operation","since","includeNames","output","preview","upload","profileId","copyLink","falseAlarmReports"}.contains(it.key()))return invalid;
  if(params.contains("falseAlarmReports")){
   const auto value=params["falseAlarmReports"];
@@ -198,7 +199,7 @@ Error DiagnosticsBundles::parse(const QJsonObject& params,BundleRequest& request
  return {};
 }
 void DiagnosticsBundles::create(const BundleRequest& request,JsonReply reply) {
- if(running_){reply({"diagnostics_busy","A diagnostics package is already being created. Try again when it finishes.",{}},{});return;}
+ if(running_){reply({"diagnostics_busy",putgd::strings::resident::diagnostics_bundle::a_diagnostics_package_is_already(),{}},{});return;}
  const auto snapshot=operations_.settingsSnapshot();
  Context context;
  context.databasePath=operations_.databasePath();context.logsDirectory=stateRoot_+"/logs";context.defaultFolder=defaultFolder(snapshot);
@@ -254,21 +255,21 @@ void DiagnosticsBundles::destinationTested(const QString& profileId) {tested_.in
 void DiagnosticsBundles::check(const QString& profileId,std::function<void(Error,QJsonObject)> done) {
  const auto snapshot=operations_.settingsSnapshot();const auto revision=operations_.settingsRevision();
  const auto profile=snapshot.profiles.value(profileId);
- if(profile.isEmpty()){done({"profile_not_found","No destination has this ID",{{"profileId",profileId}}},{});return;}
+ if(profile.isEmpty()){done({"profile_not_found",putgd::strings::resident::diagnostics_bundle::no_destination_has_id(),{{"profileId",profileId}}},{});return;}
  const auto provider=profile["provider"].toString();const bool proton=provider=="proton-drive";const bool gdrive=provider=="google-drive";const bool dropbox=provider=="dropbox";const bool uguu=provider=="uguu";
  const auto settings=profile["settings"].toObject();const bool authorizedB2=(provider=="backblaze-b2"&&settings["linkMode"]=="authorized")||((provider=="s3"||provider=="cloudflare-r2")&&settings["linkMode"]=="presigned")||(provider=="gcs"&&settings["linkMode"]=="signed");
  QJsonObject target{{"profileId",profileId},{"label",profile["label"].toString()},{"provider",provider},{"publicLink",true},
-  {"warning",provider=="catbox"?QStringLiteral("Anyone with the Catbox link can download this package until you delete it in History.")
-   :provider=="litterbox"?QStringLiteral("Anyone with the Litterbox link can download this package until Litterbox deletes it, %1 after the upload. It can't be deleted sooner.").arg(settings["expiry"].toString("24h")=="1h"?QStringLiteral("1 hour"):settings["expiry"].toString("24h")=="12h"?QStringLiteral("12 hours"):settings["expiry"].toString("24h")=="72h"?QStringLiteral("72 hours"):QStringLiteral("24 hours"))
-   :proton?QStringLiteral("Anyone with the link can download this package until the link expires in %1 days.").arg(OperationService::diagnosticsShareDays)
-   :gdrive?QStringLiteral("Anyone with the Google Drive link can download this package until you revoke the link or delete the file in History.")
-   :dropbox?QStringLiteral("Anyone with the Dropbox link can download this package until you revoke the link or delete the file in History.")
-   :uguu?QStringLiteral("Anyone with the link can download this package until your Uguu server removes it. put.gd can't delete it; delete it on the server when it is no longer needed.")
-   :authorizedB2?QStringLiteral("Anyone with the link can download this package until the link expires in %1 days. Delete it from History when it is no longer needed.").arg(settings["linkValidityDays"].toInt(7))
-   :QStringLiteral("On a public-read bucket, anyone with the link can download this package. Delete it from History when it is no longer needed.")}};
+  {"warning",provider=="catbox"?putgd::strings::resident::diagnostics_bundle::anyone_with_the_catbox_link()
+   :provider=="litterbox"?(settings["expiry"].toString("24h")=="1h"?putgd::strings::resident::diagnostics_bundle::litterbox_1h():settings["expiry"].toString("24h")=="12h"?putgd::strings::resident::diagnostics_bundle::litterbox_12h():settings["expiry"].toString("24h")=="72h"?putgd::strings::resident::diagnostics_bundle::litterbox_72h():putgd::strings::resident::diagnostics_bundle::litterbox_24h())
+   :proton?putgd::strings::resident::diagnostics_bundle::proton_link_expires(OperationService::diagnosticsShareDays)
+   :gdrive?putgd::strings::resident::diagnostics_bundle::anyone_with_the_google_drive()
+   :dropbox?putgd::strings::resident::diagnostics_bundle::anyone_with_the_dropbox_link()
+   :uguu?putgd::strings::resident::diagnostics_bundle::anyone_with_the_link_can_2()
+   :authorizedB2?putgd::strings::resident::diagnostics_bundle::link_expires_in(settings["linkValidityDays"].toInt(7))
+   :putgd::strings::resident::diagnostics_bundle::on_a_read_bucket_anyone()}};
  if(proton)target["shareExpirationDays"]=OperationService::diagnosticsShareDays;
  // A package on a public host has to be deletable or expire: an anonymous Catbox upload is neither.
- if(provider=="catbox"&&!settings["useUserhash"].toBool()){done({"diagnostics_destination_unsuitable","Anonymous Catbox uploads can't be deleted, so put.gd doesn't send a diagnostics package there. Choose another destination, or switch this one to uploads with your userhash.",{{"profileId",profileId}}},target);return;}
+ if(provider=="catbox"&&!settings["useUserhash"].toBool()){done({"diagnostics_destination_unsuitable",putgd::strings::resident::diagnostics_bundle::anonymous_catbox_uploads_cant_be(),{{"profileId",profileId}}},target);return;}
  const auto database=operations_.databasePath();QPointer<DiagnosticsBundles> guarded(this);
  const auto credentials=profile["credentials"].toObject();
  operations_.background([database,profileId,settings,credentials](Error& error){
@@ -285,18 +286,18 @@ void DiagnosticsBundles::check(const QString& profileId,std::function<void(Error
   const auto tested=guarded->tested_.value(profileId);const auto failedAt=QDateTime::fromString(last["created"].toString(),Qt::ISODateWithMs);
   const bool testedSince=tested.isValid()&&failedAt.isValid()&&tested>failedAt;
   if(!testedSince&&QStringList{"failed","partial"}.contains(last["state"].toString())&&credentialOrConfigurationError({lastError["code"].toString(),{},{}})) {
-   done({"diagnostics_destination_failing","The last upload to this destination failed due to a credential or configuration error, so the upload didn't start. Fix the destination in Destinations, then try again.",
+   done({"diagnostics_destination_failing",putgd::strings::resident::diagnostics_bundle::the_last_upload_to_destination(),
     {{"profileId",profileId},{"operationId",last["operationId"]},{"lastError",lastError["code"]}}},target);return;
   }
   const auto previous=guarded->checked_.value(profileId);
   if(previous.revision==revision&&previous.at.isValid()&&previous.at.msecsTo(QDateTime::currentDateTimeUtc())<checkReuseMs){done({},target);return;}
-  if(!guarded->destinationTest_){done({"diagnostics_upload_unavailable","This resident cannot test destinations",{}},target);return;}
+  if(!guarded->destinationTest_){done({"diagnostics_upload_unavailable",putgd::strings::resident::diagnostics_bundle::resident_cannot_test_destinations(),{}},target);return;}
   auto* owner=guarded.data();
   guarded->destinationTest_(profileId,[owner,guarded,profileId,revision,target,done](Error tested) {
    // A provider test may answer on its worker thread; continue on the session thread.
    QMetaObject::invokeMethod(owner,[guarded,profileId,revision,target,done,tested] {
     if(!guarded)return;
-    if(tested){guarded->checked_.remove(profileId);done({"diagnostics_destination_unavailable","Connection test failed for this destination, so the upload didn't start.",{{"profileId",profileId},{"error",tested.toJson()}}},target);return;}
+    if(tested){guarded->checked_.remove(profileId);done({"diagnostics_destination_unavailable",putgd::strings::resident::diagnostics_bundle::connection_test_failed_destination_so(),{{"profileId",profileId},{"error",tested.toJson()}}},target);return;}
     guarded->checked_.insert(profileId,{revision,QDateTime::currentDateTimeUtc()});guarded->destinationTested(profileId);
     done({},target);
    },Qt::QueuedConnection);
@@ -305,7 +306,7 @@ void DiagnosticsBundles::check(const QString& profileId,std::function<void(Error
 }
 void DiagnosticsBundles::uploadTarget(const QString& requested,JsonReply reply) {
  const auto profileId=requested.isEmpty()?defaultUploadProfile(operations_.settingsSnapshot()):requested;
- if(profileId.isEmpty()){reply({},{{"available",false},{"reason","diagnostics_no_destination"},{"message","No upload destination is set up"}});return;}
+ if(profileId.isEmpty()){reply({},{{"available",false},{"reason","diagnostics_no_destination"},{"message",putgd::strings::resident::diagnostics_bundle::no_upload_destination_is_set()}});return;}
  check(profileId,[reply,profileId](Error error,QJsonObject target) {
   if(error.code=="profile_not_found"){reply(error,{});return;}
   if(error){target["profileId"]=profileId;target["available"]=false;target["reason"]=error.code;target["message"]=error.message;target["details"]=error.details;reply({},target);return;}
@@ -319,7 +320,7 @@ void DiagnosticsBundles::upload(QJsonObject result,const BundleRequest& request,
   if(error){result["uploadError"]=error.toJson();logging::warning(logApp(),"Diagnostics package not uploaded",{{"error",logging::errorFields(error)}});}
   reply({},result);
  };
- if(profileId.isEmpty()){settle(result,{"diagnostics_no_destination","No upload destination is set up, so the upload didn't start. The package was saved locally.",{}});return;}
+ if(profileId.isEmpty()){settle(result,{"diagnostics_no_destination",putgd::strings::resident::diagnostics_bundle::no_upload_destination_is_set_2(),{}});return;}
  QPointer<DiagnosticsBundles> guarded(this);
  const auto path=result["path"].toString();const bool copyLink=request.copyLink;
  check(profileId,[guarded,result,settle,profileId,path,copyLink](Error error,QJsonObject target) mutable {
@@ -336,10 +337,10 @@ void DiagnosticsBundles::upload(QJsonObject result,const BundleRequest& request,
    if(item.artifact.id.size())upload["historyId"]=item.artifact.id;
    result["upload"]=upload;
    if(op.state()!=OperationState::Completed||item.uploadStatus!="uploaded") {
-    auto error=item.error?item.error:op.error?op.error:Error{"diagnostics_upload_failed","Couldn't upload the diagnostics package. The local copy was saved.",{}};
+    auto error=item.error?item.error:op.error?op.error:Error{"diagnostics_upload_failed",putgd::strings::resident::diagnostics_bundle::couldnt_upload_the_diagnostics_package(),{}};
     error.details["operationId"]=op.id;settle(result,error);return;
    }
-   if(!item.linkAvailable()){settle(result,{"diagnostics_link_unavailable","The diagnostics package uploaded, but this destination doesn't create links.",{{"operationId",op.id}}});return;}
+   if(!item.linkAvailable()){settle(result,{"diagnostics_link_unavailable",putgd::strings::resident::diagnostics_bundle::the_diagnostics_package_uploaded_but(),{{"operationId",op.id}}});return;}
    result["link"]=item.receipt.directUrl;
    logging::info(logApp(),"Diagnostics package uploaded",{{"operationId",op.id},{"provider",op.destination.providerId},{"profileId",op.destination.profileId}});
    if(!copyLink){settle(result,{});return;}
@@ -572,19 +573,19 @@ QJsonObject DiagnosticsBundles::build(const Context& context,const BundleRequest
  // Saved locally first and only: the default folder belongs to put.gd.
  QString path;bool inDefaultFolder=false;
  if(request.output.isEmpty()) {
-  if(!QDir().mkpath(context.defaultFolder)){error={"diagnostics_output_unavailable","Cannot create the diagnostics folder",{{"path",context.defaultFolder}}};return {};}
+  if(!QDir().mkpath(context.defaultFolder)){error={"diagnostics_output_unavailable",putgd::strings::resident::diagnostics_bundle::cannot_create_the_diagnostics_folder(),{{"path",context.defaultFolder}}};return {};}
   QFile::setPermissions(context.defaultFolder,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
   path=uniqueName(context.defaultFolder,now);inDefaultFolder=true;
  }else {
   const QFileInfo info(request.output);
   if(info.isDir())path=uniqueName(info.absoluteFilePath(),now);
-  else if(info.exists()||info.isSymLink()){error={"diagnostics_output_exists","A file already exists at that path. Choose another name or a folder.",{{"path",request.output}}};return {};}
-  else if(!request.output.endsWith(".zip",Qt::CaseInsensitive)){error={"invalid_request","The output path must be a folder or end in .zip",{}};return {};}
-  else if(!info.dir().exists()){error={"diagnostics_output_unavailable","The output folder does not exist",{{"path",info.absolutePath()}}};return {};}
+  else if(info.exists()||info.isSymLink()){error={"diagnostics_output_exists",putgd::strings::resident::diagnostics_bundle::a_file_already_exists_at(),{{"path",request.output}}};return {};}
+  else if(!request.output.endsWith(".zip",Qt::CaseInsensitive)){error={"invalid_request",putgd::strings::resident::diagnostics_bundle::the_output_path_must_be(),{}};return {};}
+  else if(!info.dir().exists()){error={"diagnostics_output_unavailable",putgd::strings::resident::diagnostics_bundle::the_output_folder_does_exist(),{{"path",info.absolutePath()}}};return {};}
   else path=info.absoluteFilePath();
  }
  QSaveFile file(path);file.setDirectWriteFallback(false);
- if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(archiveBytes)!=archiveBytes.size()||!file.commit()){error={"diagnostics_output_unavailable","Cannot write the diagnostics package",{{"path",path}}};return {};}
+ if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(archiveBytes)!=archiveBytes.size()||!file.commit()){error={"diagnostics_output_unavailable",putgd::strings::resident::diagnostics_bundle::cannot_write_the_diagnostics_package(),{{"path",path}}};return {};}
  const int pruned=inDefaultFolder?prune(context.defaultFolder,now):0;
  QJsonArray names;names.append("manifest.json");for(const auto& entry:entries)names.append(entry.first);
  return {{"path",path},{"bytes",archiveBytes.size()},{"sha256",sha256(archiveBytes)},{"redaction",request.includeNames?"names":"hashed"},

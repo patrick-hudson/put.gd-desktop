@@ -13,6 +13,7 @@
 #include <QJsonDocument>
 #include <QUuid>
 #include <cstdio>
+#include "putgd/strings/cli.h"
 // Share as one page (#2179):
 //   putgd-cli page share ID[:CAPTION]... [--title T] [--profile ID] [--encrypt [--passphrase-file F]]
 //       page.share with these History items, in this order. Each argument splits at its first ':'
@@ -24,31 +25,30 @@
 //       page.inspect: a shared page's title, items with their captions, encryption and sizes.
 // Each prints one JSON line.
 namespace {
-constexpr auto pageUsage="Usage: putgd-cli page share ID[:CAPTION]... [--title T] [--profile ID] [--encrypt [--passphrase-file FILE]], or putgd-cli page inspect ID";
 int runPageCommand(int argc,char** argv) {
  QCoreApplication app(argc,argv);QCoreApplication::setOrganizationName("putgd");QCoreApplication::setApplicationName("putgd-cli");QCoreApplication::setApplicationVersion(putgd::buildVersion());
- QCommandLineParser parser;parser.setApplicationDescription("Share History items as one album, or read a shared album");parser.addHelpOption();
- parser.addOption({"title","page share: the album's title (one line, at most 120 characters)","text"});parser.addOption({"profile","page share: the destination (default: the capture destination)","id"});
- parser.addOption({"encrypt","page share: encrypt the album"});parser.addOption({"passphrase-file","page share --encrypt: a file holding the passphrase","file"});
- parser.addOption({"socket","Session socket path","path"});parser.addOption({"request-id","Correlation ID","id"});
- parser.addPositionalArgument("page","This command","page");parser.addPositionalArgument("command","share or inspect","share|inspect");
- parser.addPositionalArgument("items","share: History IDs in album order, each with an optional :CAPTION (split at the first ':'); inspect: one album's History ID","ID[:CAPTION]...");
+ QCommandLineParser parser;parser.setApplicationDescription(putgd::strings::cli::main::share_history_items_as_one());parser.addHelpOption();
+ parser.addOption({"title",putgd::strings::cli::main::page_share_the_albums_title(),"text"});parser.addOption({"profile",putgd::strings::cli::main::page_share_the_destination_the(),"id"});
+ parser.addOption({"encrypt",putgd::strings::cli::main::page_share_encrypt_the_album()});parser.addOption({"passphrase-file",putgd::strings::cli::main::page_share_encrypt_a_file(),"file"});
+ parser.addOption({"socket",putgd::strings::cli::main::session_socket_path(),"path"});parser.addOption({"request-id",putgd::strings::cli::main::correlation_id(),"id"});
+ parser.addPositionalArgument("page",putgd::strings::cli::main::command(),"page");parser.addPositionalArgument("command",putgd::strings::cli::main::share_inspect(),"share|inspect");
+ parser.addPositionalArgument("items",putgd::strings::cli::main::share_history_ids_in_album(),"ID[:CAPTION]...");
  const auto id=QUuid::createUuid().toString(QUuid::WithoutBraces);
- if(!parser.parse(app.arguments()))return putgd::cli::fail(id,"invalid_request",pageUsage);
+ if(!parser.parse(app.arguments()))return putgd::cli::fail(id,"invalid_request",putgd::strings::cli::main::page_usage());
  if(parser.isSet("help"))parser.showHelp(0);
  const auto requestId=parser.isSet("request-id")?parser.value("request-id"):id;
  const auto positional=parser.positionalArguments();const auto command=positional.value(1);
  const bool shareOptions=parser.isSet("title")||parser.isSet("profile")||parser.isSet("encrypt")||parser.isSet("passphrase-file");
  if(command=="inspect") {
-  if(positional.size()!=3||shareOptions||positional[2].isEmpty())return putgd::cli::fail(requestId,"invalid_request",pageUsage);
+  if(positional.size()!=3||shareOptions||positional[2].isEmpty())return putgd::cli::fail(requestId,"invalid_request",putgd::strings::cli::main::page_usage());
   return putgd::cli::sendSessionRequest(parser.value("socket"),requestId,"page.inspect",{{"id",positional[2]}});
  }
- if(command!="share"||positional.size()<3)return putgd::cli::fail(requestId,"invalid_request",pageUsage);
- if(parser.isSet("passphrase-file")&&!parser.isSet("encrypt"))return putgd::cli::fail(requestId,"invalid_request","--passphrase-file needs --encrypt");
+ if(command!="share"||positional.size()<3)return putgd::cli::fail(requestId,"invalid_request",putgd::strings::cli::main::page_usage());
+ if(parser.isSet("passphrase-file")&&!parser.isSet("encrypt"))return putgd::cli::fail(requestId,"invalid_request",putgd::strings::cli::main::passphrase_file_needs_encrypt());
  QJsonArray items;
  for(const auto& argument:positional.mid(2)) {
   const auto colon=argument.indexOf(':');const auto historyId=colon<0?argument:argument.left(colon);
-  if(historyId.isEmpty())return putgd::cli::fail(requestId,"invalid_request","Each item is a History ID, optionally followed by :CAPTION");
+  if(historyId.isEmpty())return putgd::cli::fail(requestId,"invalid_request",putgd::strings::cli::main::each_item_is_a_history());
   QJsonObject item{{"historyId",historyId}};
   if(colon>=0&&colon+1<argument.size())item["caption"]=argument.mid(colon+1);
   items.append(item);
@@ -77,28 +77,28 @@ int main(int argc,char** argv) {
  if(putgd::cli::isEncryptCommand(argc,argv))return putgd::cli::runEncryptCommand(argc,argv);
  if(argc>=2&&std::strcmp(argv[1],"page")==0)return runPageCommand(argc,argv);
  QCoreApplication app(argc,argv);QCoreApplication::setOrganizationName("putgd");QCoreApplication::setApplicationName("putgd-cli");QCoreApplication::setApplicationVersion(putgd::buildVersion());
- QCommandLineParser parser;parser.addOption({"params-stdin","Read the JSON parameter object from standard input"});parser.setApplicationDescription("JSON client for the resident put.gd session");parser.addHelpOption();parser.addVersionOption();parser.addOption({"socket","Session socket path","path"});parser.addOption({"request-id","Correlation ID","id"});
+ QCommandLineParser parser;parser.addOption({"params-stdin",putgd::strings::cli::main::read_the_json_parameter_object()});parser.setApplicationDescription(putgd::strings::cli::main::json_client_the_resident_put());parser.addHelpOption();parser.addVersionOption();parser.addOption({"socket",putgd::strings::cli::main::session_socket_path(),"path"});parser.addOption({"request-id",putgd::strings::cli::main::correlation_id(),"id"});
  // diagnostics.bundle options (#74); the same fields as its JSON parameters.
- parser.addOption({"operation","diagnostics.bundle: package one operation","id"});parser.addOption({"since","diagnostics.bundle: failures and logs from this long ago (1m to 365d, default 7d)","duration"});
- parser.addOption({"include-names","diagnostics.bundle: keep file names, object keys and URLs instead of hashes"});parser.addOption({"output","diagnostics.bundle: a .zip path or an existing folder (default: <archive>/diagnostics)","path"});
- parser.addOption({"upload","diagnostics.bundle: also upload the saved package to a working destination and return its link"});parser.addOption({"profile","diagnostics.bundle --upload: the destination (default: the capture destination)","id"});
- parser.addOption({"copy-link","diagnostics.bundle --upload: also copy the link to the clipboard"});parser.addOption({"false-alarm-reports","diagnostics.bundle: also include the false-alarm reports, which hold unredacted pictures of the screen and the text read from them"});parser.addPositionalArgument("method","Versioned session method");parser.addPositionalArgument("params","JSON parameter object (default {})","[params]");parser.process(app);
+ parser.addOption({"operation",putgd::strings::cli::main::diagnostics_bundle_package_one_operation(),"id"});parser.addOption({"since",putgd::strings::cli::main::diagnostics_bundle_failures_logs_from(),"duration"});
+ parser.addOption({"include-names",putgd::strings::cli::main::diagnostics_bundle_keep_file_names()});parser.addOption({"output",putgd::strings::cli::main::diagnostics_bundle_a_zip_path(),"path"});
+ parser.addOption({"upload",putgd::strings::cli::main::diagnostics_bundle_also_upload_the()});parser.addOption({"profile",putgd::strings::cli::main::diagnostics_bundle_upload_the_destination(),"id"});
+ parser.addOption({"copy-link",putgd::strings::cli::main::diagnostics_bundle_upload_also_copy()});parser.addOption({"false-alarm-reports",putgd::strings::cli::main::diagnostics_bundle_also_include_the()});parser.addPositionalArgument("method",putgd::strings::cli::main::versioned_session_method());parser.addPositionalArgument("params",putgd::strings::cli::main::json_parameter_object(),"[params]");parser.process(app);
  const auto args=parser.positionalArguments();const auto id=parser.isSet("request-id")?parser.value("request-id"):QUuid::createUuid().toString(QUuid::WithoutBraces);
  auto error=[&](QString code,QString message) {return putgd::cli::fail(id,code,message);};
- if(args.size()<1||args.size()>2)return error("invalid_request","Supply a method and optional JSON parameter object");
- if(args[0]=="setup.storeCredentials"||args[0]=="setup.storeSharePassword"||args[0]=="setup.storeEncryptPassphrase")return error("credentials_require_settings","Enter credentials in Destinations.");
- if(args[0]=="setup.revealCredentialSecret")return error("credentials_require_settings","View credentials in Destinations.");
+ if(args.size()<1||args.size()>2)return error("invalid_request",putgd::strings::cli::main::supply_a_method_optional_json());
+ if(args[0]=="setup.storeCredentials"||args[0]=="setup.storeSharePassword"||args[0]=="setup.storeEncryptPassphrase")return error("credentials_require_settings",putgd::strings::cli::main::enter_credentials_in_destinations());
+ if(args[0]=="setup.revealCredentialSecret")return error("credentials_require_settings",putgd::strings::cli::main::view_credentials_in_destinations());
  // The error log's entries come from put.gd itself; its own windows add theirs (#1753).
- if(args[0]=="errors.record")return error("invalid_request","errors.record is for put.gd's own windows; read the log with errors.list.");
- if(parser.isSet("params-stdin")&&args.size()==2)return error("invalid_request","Do not combine --params-stdin with positional parameters");
+ if(args[0]=="errors.record")return error("invalid_request",putgd::strings::cli::main::errors_record_is_put_gds());
+ if(parser.isSet("params-stdin")&&args.size()==2)return error("invalid_request",putgd::strings::cli::main::combine_params_with_positional_parameters());
  QByteArray bytes=args.size()==2?args[1].toUtf8():QByteArray("{}");
- if(parser.isSet("params-stdin")){bytes.clear();char chunk[8192];while(const auto count=std::fread(chunk,1,sizeof(chunk),stdin)){bytes.append(chunk,qsizetype(count));if(bytes.size()>1024*1024)break;}if(std::ferror(stdin))return error("invalid_request","Cannot read JSON parameters from standard input");}
- if(bytes.size()>1024*1024)return error("request_too_large","Request exceeds 1 MB.");
- QJsonParseError parseError;auto params=QJsonDocument::fromJson(bytes,&parseError);if(parseError.error!=QJsonParseError::NoError||!params.isObject())return error("invalid_json","Parameters must be a JSON object");
+ if(parser.isSet("params-stdin")){bytes.clear();char chunk[8192];while(const auto count=std::fread(chunk,1,sizeof(chunk),stdin)){bytes.append(chunk,qsizetype(count));if(bytes.size()>1024*1024)break;}if(std::ferror(stdin))return error("invalid_request",putgd::strings::cli::main::cannot_read_json_parameters_from());}
+ if(bytes.size()>1024*1024)return error("request_too_large",putgd::strings::cli::main::request_exceeds_1_mb());
+ QJsonParseError parseError;auto params=QJsonDocument::fromJson(bytes,&parseError);if(parseError.error!=QJsonParseError::NoError||!params.isObject())return error("invalid_json",putgd::strings::cli::main::parameters_must_be_a_json());
  const bool bundleOptions=parser.isSet("operation")||parser.isSet("since")||parser.isSet("include-names")||parser.isSet("output")||parser.isSet("upload")||parser.isSet("profile")||parser.isSet("copy-link")||parser.isSet("false-alarm-reports");
  if(bundleOptions) {
-  if(args[0]!="diagnostics.bundle"||args.size()==2||parser.isSet("params-stdin"))return error("invalid_request","--operation, --since, --include-names, --output, --upload, --profile, --copy-link and --false-alarm-reports belong to diagnostics.bundle without a JSON parameter object");
-  if((parser.isSet("profile")||parser.isSet("copy-link"))&&!parser.isSet("upload"))return error("invalid_request","--profile and --copy-link need --upload");
+  if(args[0]!="diagnostics.bundle"||args.size()==2||parser.isSet("params-stdin"))return error("invalid_request",putgd::strings::cli::main::operation_since_include_names_output());
+  if((parser.isSet("profile")||parser.isSet("copy-link"))&&!parser.isSet("upload"))return error("invalid_request",putgd::strings::cli::main::profile_copy_link_need_upload());
   QJsonObject options;
   if(parser.isSet("operation"))options["operation"]=parser.value("operation");
   if(parser.isSet("since"))options["since"]=parser.value("since");

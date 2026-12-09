@@ -10,9 +10,10 @@
 #include <QSqlError>
 #include <QUuid>
 #include <QCryptographicHash>
+#include "putgd/strings/core.h"
 namespace putgd {
 namespace {
-Error sqlError() {return {"history_io","Couldn't read or save History. Free up disk space and try again.",{}};}
+Error sqlError() {return {"history_io",putgd::strings::core::history_store::couldnt_read_save_history_free(),{}};}
 QByteArray encode(const QJsonObject& o) {return QJsonDocument(o).toJson(QJsonDocument::Compact);}
 QJsonObject decode(const QVariant& v) {return QJsonDocument::fromJson(v.toByteArray()).object();}
 QString publicationIdentity(const StorageReceipt& receipt,const ProviderRegistry& providers) {
@@ -125,7 +126,7 @@ Error HistoryStore::forgetUnsafeKeys() {
   for(auto& item:op.items)if(it.value().contains(item.artifact.id)){
    item.forgetKey();
    // History says why the link is no longer given out.
-   if(item.uploadStatus==QLatin1String("uploaded"))item.error={"page_link_insecure",QStringLiteral("The destination's saved link uses plain http, so put.gd forgot this encrypted link's key: on plain http anyone on the network path could replace the page. What was uploaded can't be opened; Delete removes it."),{}};
+   if(item.uploadStatus==QLatin1String("uploaded"))item.error={"page_link_insecure",putgd::strings::core::history_store::the_destinations_saved_link_uses(),{}};
   }
   if(auto saved=saveOperation(op);saved)return saved;
  }
@@ -136,7 +137,7 @@ Error HistoryStore::initialize() {
  // #2436: a forgotten encrypted-link key (Forget key, or a link that wasn't safe to give out) leaves no copy in the
  // file's freed pages: SQLite zeroes deleted and overwritten content.
  QSqlQuery q(db_);if(!q.exec("PRAGMA secure_delete=ON")||!q.exec("PRAGMA foreign_keys=ON")||!q.exec("PRAGMA user_version")||!q.next()) return sqlError(); const int version=q.value(0).toInt();
- if(version>7) return {"history_version","This History database was created by a newer version of put.gd.",{}};
+ if(version>7) return {"history_version",putgd::strings::core::history_store::history_database_was_created_by(),{}};
  // The error log table (#1753) is created beside schema 7 without raising the version, so an
  // older put.gd still opens this journal; it never reads the table.
  // Deletion targets are looked up by record (#1773); the index is added to existing schema-7 journals too.
@@ -170,7 +171,7 @@ Error HistoryStore::initialize() {
   &&exec("PRAGMA user_version=5");
  if(ok)ok=exec("CREATE TABLE IF NOT EXISTS sharing_operations(id TEXT PRIMARY KEY,history_id TEXT NOT NULL,data BLOB NOT NULL)")
   &&exec("CREATE INDEX IF NOT EXISTS sharing_history ON sharing_operations(history_id)")&&exec("CREATE INDEX IF NOT EXISTS sharing_state ON sharing_operations(json_extract(data,'$.state'))")&&exec("PRAGMA user_version=7");
- if(!ok||!db_.commit()) {db_.rollback();return {"history_migration","Couldn't update the History database to the new format. Your earlier records were kept.",{}};}
+ if(!ok||!db_.commit()) {db_.rollback();return {"history_migration",putgd::strings::core::history_store::couldnt_update_the_history_database(),{}};}
  return ensureErrorLog();
 }
 void HistoryStore::relocate(Operation& op) const {
@@ -292,12 +293,12 @@ Error HistoryStore::refreshLink(const QString& id,const StorageReceipt& before,c
  // Reads before writing: take the write lock first so SQLite waits on busy_timeout instead of failing SQLITE_BUSY on upgrade.
  if(!beginWrite())return sqlError();
  Error e;const auto current=detail(id,&e);
- if(e||!current["linkRefreshable"].toBool()||current["receipt"].toObject()!=before.toJson()) {db_.rollback();return e?e:Error{"link_changed","The saved link changed. Select it again.",{}};}
+ if(e||!current["linkRefreshable"].toBool()||current["receipt"].toObject()!=before.toJson()) {db_.rollback();return e?e:Error{"link_changed",putgd::strings::core::history_store::the_saved_link_changed_select(),{}};}
  // #2436: a renewed link for a put.gd page (encrypted link or album) must be safe to give out too; the saved one stays.
- if((current["encrypt"].toObject()["status"]==QLatin1String("encrypted")||!current["page"].toObject().isEmpty())&&!OperationItem::safePageLink(after.directUrl)){db_.rollback();return {"page_link_insecure","The destination answered with a plain http link, so put.gd kept the saved link: on plain http anyone on the network path could replace the page.",{}};}
+ if((current["encrypt"].toObject()["status"]==QLatin1String("encrypted")||!current["page"].toObject().isEmpty())&&!OperationItem::safePageLink(after.directUrl)){db_.rollback();return {"page_link_insecure",putgd::strings::core::history_store::the_destination_answered_with_a(),{}};}
  auto a=before.objectReference,b=after.objectReference;a.remove("linkExpiresAt");b.remove("linkExpiresAt");
  const auto expiry=QDateTime::fromString(after.objectReference["linkExpiresAt"].toString(),Qt::ISODateWithMs);
- if(after.validate()||after.directUrl.isEmpty()||!expiry.isValid()||expiry<=QDateTime::currentDateTimeUtc()||a!=b||before.destination.toJson()!=after.destination.toJson()||before.publicationId!=after.publicationId||before.concurrencyToken!=after.concurrencyToken){db_.rollback();return {"link_identity_changed","The refreshed link didn't match the uploaded file.",{}};}
+ if(after.validate()||after.directUrl.isEmpty()||!expiry.isValid()||expiry<=QDateTime::currentDateTimeUtc()||a!=b||before.destination.toJson()!=after.destination.toJson()||before.publicationId!=after.publicationId||before.concurrencyToken!=after.concurrencyToken){db_.rollback();return {"link_identity_changed",putgd::strings::core::history_store::the_refreshed_link_didnt_match(),{}};}
  QSqlQuery q(db_);q.prepare("SELECT data FROM item_state WHERE id=?");q.addBindValue(id);
  if(!q.exec()||!q.next()){db_.rollback();return sqlError();}
  auto remote=decode(q.value(0));q.finish();remote["shareReceipt"]=after.toJson();
@@ -323,7 +324,7 @@ Error HistoryStore::removeTextOperation(const QString& id) {
 Operation HistoryStore::operation(const QString& id,Error* error) const {
  if(error_) {if(error)*error=error_;return {};}
  QSqlQuery q(db_);q.prepare("SELECT data FROM operations WHERE id=?");q.addBindValue(id);if(!q.exec()) {if(error)*error=sqlError();return {};}
- if(!q.next()) {if(error)*error={"operation_not_found","Operation not found",{}};return {};}
+ if(!q.next()) {if(error)*error={"operation_not_found",putgd::strings::core::history_store::operation_found(),{}};return {};}
  auto op=Operation::fromJson(decode(q.value(0)));relocate(op);
  QHash<QString,QJsonObject> statuses;if(auto e=readRemoteStates(db_,{id},statuses)){if(error)*error=e;return {};}
  hydrateRemote(op,statuses);
@@ -335,13 +336,13 @@ QList<Operation> HistoryStore::recover(Error* error) {
  auto q=forwardQuery(db_);if(!q.exec("SELECT data FROM operations")) {if(error)*error=sqlError();return result;}
  while(q.next()) {auto op=Operation::fromJson(decode(q.value(0)));relocate(op);bool changed=false;
   const auto state=op.state();
-  if(state==OperationState::Accepted||state==OperationState::Acquiring) {op.error={"source_interrupted","Interrupted while preparing input. Start the action again.",{}};}
+  if(state==OperationState::Accepted||state==OperationState::Acquiring) {op.error={"source_interrupted",putgd::strings::core::history_store::interrupted_preparing_input_start_the(),{}};}
   // An unsubmitted edit is never resumed or uploaded; its private source is discarded.
-  else if(state==OperationState::Editing) {op.error={"edit_interrupted","Editing was interrupted. The upload didn't start.",{}};}
+  else if(state==OperationState::Editing) {op.error={"edit_interrupted",putgd::strings::core::history_store::editing_was_interrupted_the_upload(),{}};}
   // A recording that never reached explicit Upload is discarded with its private clip.
-  else if(state==OperationState::Recording) {op.error={"recording_interrupted","Recording was interrupted. The upload didn't start.",{}};}
+  else if(state==OperationState::Recording) {op.error={"recording_interrupted",putgd::strings::core::history_store::recording_was_interrupted_the_upload(),{}};}
   // Text recognition (#1428) is never rerun, and nothing it read was ever stored.
-  else if(state==OperationState::Recognizing) {op.error={"text_interrupted","Text recognition was interrupted. Nothing was copied.",{}};}
+  else if(state==OperationState::Recognizing) {op.error={"text_interrupted",putgd::strings::core::history_store::text_recognition_was_interrupted_nothing(),{}};}
   if(op.active()) {op.advance(OperationState::Interrupted);changed=true;}
   for(auto& i:op.items) {
    if(i.uploadStatus=="uploading") {i.uploadStatus="unknown";changed=true;}
@@ -396,7 +397,7 @@ void historyWhere(const HistoryQuery& query,QString& where,QVariantList& values)
 }
 HistoryPage HistoryStore::list(const HistoryQuery& query) const {
  HistoryPage r;if(error_) {r.error=error_;return r;}
- if(query.limit<1||query.limit>200||query.offset<0||query.search.size()>256) {r.error={"invalid_query","History page must be between 1 and 200 records",{}};return r;}
+ if(query.limit<1||query.limit>200||query.offset<0||query.search.size()>256) {r.error={"invalid_query",putgd::strings::core::history_store::history_page_must_be_between(),{}};return r;}
  QString where;QVariantList values;historyWhere(query,where,values);
  auto q=forwardQuery(db_);q.prepare("SELECT count(*) FROM history"+where);for(const auto& v:std::as_const(values)) q.addBindValue(v);
  if(!q.exec()||!q.next()) {r.error=sqlError();return r;}r.total=q.value(0).toLongLong();
@@ -405,7 +406,7 @@ HistoryPage HistoryStore::list(const HistoryQuery& query) const {
 }
 QJsonObject HistoryStore::counts(const HistoryQuery& query,const QList<std::pair<QString,QString>>& days,Error* error) const {
  if(error_) {if(error)*error=error_;return {};}
- if(query.search.size()>256||days.size()>64) {if(error)*error={"invalid_query","History counts take at most 64 days",{}};return {};}
+ if(query.search.size()>256||days.size()>64) {if(error)*error={"invalid_query",putgd::strings::core::history_store::history_counts_take_at_most(),{}};return {};}
  // Category totals ignore the search and filters: History's sidebar and the
  // denominator of "12 of 168 items".
  auto q=forwardQuery(db_);
@@ -426,10 +427,10 @@ QJsonObject HistoryStore::counts(const HistoryQuery& query,const QList<std::pair
  return {{"categories",categories},{"total",double(total)},{"days",dayCounts}};
 }
 QJsonObject HistoryStore::detail(const QString& id,Error* error) const {if(error_) {if(error)*error=error_;return {};}
- QSqlQuery q(db_);q.prepare("SELECT data FROM history WHERE id=?");q.addBindValue(id);if(!q.exec()) {if(error)*error=sqlError();return {};}if(!q.next()) {if(error)*error={"history_not_found","History record not found",{}};return {};}return relocate(publicRecord(decode(q.value(0))));}
+ QSqlQuery q(db_);q.prepare("SELECT data FROM history WHERE id=?");q.addBindValue(id);if(!q.exec()) {if(error)*error=sqlError();return {};}if(!q.next()) {if(error)*error={"history_not_found",putgd::strings::core::history_store::history_record_found(),{}};return {};}return relocate(publicRecord(decode(q.value(0))));}
 QJsonArray HistoryStore::recent(int limit,Error* error) const {
  QJsonArray result;if(error_) {if(error)*error=error_;return result;}
- if(limit<1||limit>10000) {if(error)*error={"invalid_query","Invalid recent activity limit",{}};return result;}
+ if(limit<1||limit>10000) {if(error)*error={"invalid_query",putgd::strings::core::history_store::invalid_recent_activity_limit(),{}};return result;}
  auto q=forwardQuery(db_);q.prepare("SELECT data FROM operations ORDER BY json_extract(data,'$.created') DESC,id LIMIT ?");q.addBindValue(limit);if(!q.exec()){if(error)*error=sqlError();return result;}
  QList<Operation> operations;QStringList ids;while(q.next()){auto op=Operation::fromJson(decode(q.value(0)));relocate(op);ids.append(op.id);operations.append(std::move(op));}q.finish();
  QHash<QString,QJsonObject> statuses;if(auto e=readRemoteStates(db_,ids,statuses)){if(error)*error=e;return {};}
@@ -528,7 +529,7 @@ Error HistoryStore::forget(const QStringList& ids,const QSet<QString>& running,i
  return {};
 }
 QJsonObject HistoryStore::deletion(const QString& id,Error* error) const {if(error_) {if(error)*error=error_;return {};}
- QSqlQuery q(db_);q.prepare("SELECT data FROM deletions WHERE id=?");q.addBindValue(id);if(!q.exec()) {if(error)*error=sqlError();return {};}if(!q.next()) {if(error)*error={"delete_not_found","Deletion not found",{}};return {};}return decode(q.value(0));}
+ QSqlQuery q(db_);q.prepare("SELECT data FROM deletions WHERE id=?");q.addBindValue(id);if(!q.exec()) {if(error)*error=sqlError();return {};}if(!q.next()) {if(error)*error={"delete_not_found",putgd::strings::core::history_store::deletion_found(),{}};return {};}return decode(q.value(0));}
 // Takes the write lock before reading (#1759): a read transaction that later writes can fail
 // SQLITE_BUSY without waiting when another writer went first; this one waits its turn.
 bool HistoryStore::beginWrite() {QSqlQuery q(db_);return q.exec("BEGIN IMMEDIATE");}
@@ -539,7 +540,7 @@ Error HistoryStore::saveDeletion(QJsonObject& doc,bool requireRecords) {
  QSqlQuery q(db_);
  // A new deletion records its intent only while every record is still in History, in the same
  // transaction, so Remove from History only can't race it (#1759).
- if(requireRecords)for(const auto& v:doc["items"].toArray()){q.prepare("SELECT 1 FROM history WHERE id=?");q.addBindValue(v.toObject()["historyId"].toString());if(!q.exec()||!q.next()){db_.rollback();return {"history_not_found","History record not found",{{"historyId",v.toObject()["historyId"]}}};}}
+ if(requireRecords)for(const auto& v:doc["items"].toArray()){q.prepare("SELECT 1 FROM history WHERE id=?");q.addBindValue(v.toObject()["historyId"].toString());if(!q.exec()||!q.next()){db_.rollback();return {"history_not_found",putgd::strings::core::history_store::history_record_found(),{{"historyId",v.toObject()["historyId"]}}};}}
  q.finish();
  Error refused;
  if(!writeDeletion(doc,requireRecords,&refused)) {db_.rollback();return sqlError();}
@@ -600,7 +601,7 @@ bool HistoryStore::writeDeletion(QJsonObject& doc,bool claim,Error* refused) {
    QStringList keeping;
    const bool holderBusy=QStringList{"pending","deleting","unknown","changed","hidden_version_retained"}.contains(remote)||(progress.contains("phase")&&!finals.contains(remote));
    if(holderBusy||!releasable(historyId,{},&keeping)) {
-    if(refused)*refused={"delete_target_changed","An earlier deletion of this file saved its progress. Select Retry deletion in History instead.",{{"historyId",historyId},{"deleteOperationId",holder}}};
+    if(refused)*refused={"delete_target_changed",putgd::strings::core::history_store::an_earlier_deletion_of_file(),{{"historyId",historyId},{"deleteOperationId",holder}}};
     return true;
    }
    keeping.removeAll(id);release.insert(historyId,keeping);
@@ -612,7 +613,7 @@ bool HistoryStore::writeDeletion(QJsonObject& doc,bool claim,Error* refused) {
     if(finals.contains(earlier["status"].toString())){item=earlier;item["takenOverBy"]=holder;}
     else {
      item["status"]="taken_over";item["takenOverBy"]=holder;
-     item["error"]=Error{"delete_taken_over","A newer deletion of this file took over. Check its entry in History.",{{"deleteOperationId",holder}}}.toJson();
+     item["error"]=Error{"delete_taken_over",putgd::strings::core::history_store::a_newer_deletion_of_file(),{{"deleteOperationId",holder}}}.toJson();
     }
     items[i]=item;held<<false;taken<<true;states<<QJsonObject{};continue;
    }
@@ -638,21 +639,21 @@ QJsonObject HistoryStore::sharing(const QString& id,Error* error) const {
  if(error_){if(error)*error=error_;return {};}
  QSqlQuery q(db_);q.prepare("SELECT data FROM sharing_operations WHERE id=?");q.addBindValue(id);
  if(!q.exec()){if(error)*error=sqlError();return {};}
- if(!q.next()){if(error)*error={"share_not_found","Share link request not found.",{}};return {};}
+ if(!q.next()){if(error)*error={"share_not_found",putgd::strings::core::history_store::share_link_request_found(),{}};return {};}
  return decode(q.value(0));
 }
 Error HistoryStore::saveSharing(const QJsonObject& doc,bool requireRecord) {
  if(error_)return error_;
  const auto id=doc["id"].toString(),historyId=doc["historyId"].toString();
  const auto receipt=StorageReceipt::fromJson(doc["receipt"].toObject());
- if(id.isEmpty()||historyId.isEmpty()||receipt.validate())return {"share_journal_invalid","Incomplete share link record.",{}};
+ if(id.isEmpty()||historyId.isEmpty()||receipt.validate())return {"share_journal_invalid",putgd::strings::core::history_store::incomplete_share_link_record(),{}};
  // Reads history/item_state before writing: take the write lock first so SQLite waits on busy_timeout instead of failing SQLITE_BUSY on upgrade (#2368).
  if(!beginWrite())return sqlError();
  QSqlQuery q(db_);
  // As for a deletion: a new link change only for a record still in History (#1759).
- if(requireRecord){q.prepare("SELECT 1 FROM history WHERE id=?");q.addBindValue(historyId);if(!q.exec()||!q.next()){db_.rollback();return {"history_not_found","History record not found",{}};}}
+ if(requireRecord){q.prepare("SELECT 1 FROM history WHERE id=?");q.addBindValue(historyId);if(!q.exec()||!q.next()){db_.rollback();return {"history_not_found",putgd::strings::core::history_store::history_record_found(),{}};}}
  q.prepare("SELECT data FROM item_state WHERE id=?");q.addBindValue(historyId);
- if(!q.exec()||!q.next()){db_.rollback();return {"history_not_found","Uploaded file record not found.",{}};}
+ if(!q.exec()||!q.next()){db_.rollback();return {"history_not_found",putgd::strings::core::history_store::uploaded_file_record_found(),{}};}
  auto remote=decode(q.value(0));
  // Remember a create until it is confirmed shared or explicitly abandoned.
  // A read-only inspection that proves private resolves uncertainty, not intent.
@@ -679,10 +680,10 @@ Error HistoryStore::forgetEncryptKey(const QString& id) {
  const auto fail=[this](Error e){db_.rollback();return e;};
  QSqlQuery q(db_);q.prepare("SELECT data,operation_id FROM history WHERE id=?");q.addBindValue(id);
  if(!q.exec())return fail(sqlError());
- if(!q.next())return fail({"history_not_found","This item is no longer in History.",{}});
+ if(!q.next())return fail({"history_not_found",putgd::strings::core::history_store::item_is_no_longer_in(),{}});
  auto data=decode(q.value(0));const auto operationId=q.value(1).toString();q.finish();
  const auto forget=[](QJsonObject encrypt){encrypt["key"]=QString();encrypt["keyForgotten"]=true;return encrypt;};
- if(data["encrypt"].toObject()["status"]!="encrypted")return fail({"history_not_encrypted","This item isn't an encrypted link.",{}});
+ if(data["encrypt"].toObject()["status"]!="encrypted")return fail({"history_not_encrypted",putgd::strings::core::history_store::item_isnt_an_encrypted_link(),{}});
  data["encrypt"]=forget(data["encrypt"].toObject());
  q.prepare("UPDATE history SET data=? WHERE id=?");q.addBindValue(encode(data));q.addBindValue(id);if(!q.exec())return fail(sqlError());
  q.prepare("SELECT data FROM operations WHERE id=?");q.addBindValue(operationId);if(!q.exec())return fail(sqlError());
@@ -732,7 +733,7 @@ QJsonObject HistoryStore::errorItem(const QString& historyId,const QString& oper
 Error HistoryStore::saveError(QJsonObject entry,int keep,const QString& notBefore,QJsonObject* saved) {
  if(error_)return error_;
  const auto id=entry.value("id").toString(),historyId=entry.value("historyId").toString(),operationId=entry.value("operationId").toString();
- if(id.isEmpty()||entry.value("time").toString().isEmpty()||entry.value("kind").toString().isEmpty())return {"error_log_invalid","Incomplete error log entry",{}};
+ if(id.isEmpty()||entry.value("time").toString().isEmpty()||entry.value("kind").toString().isEmpty())return {"error_log_invalid",putgd::strings::core::history_store::incomplete_error_log_entry(),{}};
  if(!db_.transaction())return sqlError();
  QSqlQuery q(db_);
  q.prepare("INSERT INTO error_log VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET time=excluded.time,kind=excluded.kind,subject=excluded.subject,resolved=excluded.resolved,history_id=excluded.history_id,operation_id=excluded.operation_id,data=excluded.data");
@@ -804,7 +805,7 @@ QJsonObject HistoryStore::errorEntry(const QString& id,Error* error) const {
  if(error_){if(error)*error=error_;return {};}
  QSqlQuery q(db_);q.prepare("SELECT e.data,h.name,json_extract(h.data,'$.previewPath'),h.id IS NOT NULL FROM error_log e LEFT JOIN history h ON e.history_id<>'' AND h.id=e.history_id WHERE e.id=?");q.addBindValue(id);
  if(!q.exec()){if(error)*error=sqlError();return {};}
- if(!q.next()){if(error)*error={"error_not_found","That error log entry no longer exists",{{"id",id}}};return {};}
+ if(!q.next()){if(error)*error={"error_not_found",putgd::strings::core::history_store::that_error_log_entry_no(),{{"id",id}}};return {};}
  auto entry=decode(q.value(0));
  if(!entry.value("historyId").toString().isEmpty()){
   entry["itemPresent"]=q.value(3).toBool();

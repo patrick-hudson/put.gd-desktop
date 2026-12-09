@@ -1,0 +1,296 @@
+# settings: catalog ids whose English has no single baseline literal, or differs from it (tools/strings/check_identical.py).
+# id<TAB>why
+settings.error_log.clear_resolved	Demonstration entry the catalog's own tests use; no source literal.
+settings.memory.limit	Demonstration entry the catalog's own tests use; no source literal.
+settings.settings_window.package_includes_reports	Hand rewrite: "This package includes 1 false-alarm report" / "%1 false-alarm reports" glued to ", with pictures of your screen…" became one plural sentence; English unchanged.
+settings.custom_uploader_panel.header.add	Hand rewrite of "Add " + noun: one entry per row list; English unchanged.
+settings.custom_uploader_panel.header.name_label	Hand rewrite of noun + " name"; English unchanged.
+settings.custom_uploader_panel.header.value_label	Hand rewrite of noun + " value"; English unchanged.
+settings.custom_uploader_panel.header.value_of	Hand rewrite of "Value of " + noun + " " + name; English unchanged.
+settings.custom_uploader_panel.header.keep_secret	Hand rewrite of "Keep " + noun + " " + name + " secret"; English unchanged.
+settings.custom_uploader_panel.header.remove	Hand rewrite of "Remove " + noun; English unchanged.
+settings.custom_uploader_panel.header.remove_named	Hand rewrite of "Remove " + noun + " " + name; English unchanged.
+settings.custom_uploader_panel.parameter.add	Hand rewrite of "Add " + noun: one entry per row list; English unchanged.
+settings.custom_uploader_panel.parameter.name_label	Hand rewrite of noun + " name"; English unchanged.
+settings.custom_uploader_panel.parameter.value_label	Hand rewrite of noun + " value"; English unchanged.
+settings.custom_uploader_panel.parameter.value_of	Hand rewrite of "Value of " + noun + " " + name; English unchanged.
+settings.custom_uploader_panel.parameter.keep_secret	Hand rewrite of "Keep " + noun + " " + name + " secret"; English unchanged.
+settings.custom_uploader_panel.parameter.remove	Hand rewrite of "Remove " + noun; English unchanged.
+settings.custom_uploader_panel.parameter.remove_named	Hand rewrite of "Remove " + noun + " " + name; English unchanged.
+settings.custom_uploader_panel.field.add	Hand rewrite of "Add " + noun: one entry per row list; English unchanged.
+settings.custom_uploader_panel.field.name_label	Hand rewrite of noun + " name"; English unchanged.
+settings.custom_uploader_panel.field.value_label	Hand rewrite of noun + " value"; English unchanged.
+settings.custom_uploader_panel.field.value_of	Hand rewrite of "Value of " + noun + " " + name; English unchanged.
+settings.custom_uploader_panel.field.keep_secret	Hand rewrite of "Keep " + noun + " " + name + " secret"; English unchanged.
+settings.custom_uploader_panel.field.remove	Hand rewrite of "Remove " + noun; English unchanged.
+settings.custom_uploader_panel.field.remove_named	Hand rewrite of "Remove " + noun + " " + name; English unchanged.
+settings.custom_uploader_panel.secret_row.add	Hand rewrite of "Add " + noun: one entry per row list; English unchanged.
+settings.custom_uploader_panel.secret_row.name_label	Hand rewrite of noun + " name"; English unchanged.
+settings.custom_uploader_panel.secret_row.value_label	Hand rewrite of noun + " value"; English unchanged.
+settings.custom_uploader_panel.secret_row.value_of	Hand rewrite of "Value of " + noun + " " + name; English unchanged.
+settings.custom_uploader_panel.secret_row.keep_secret	Hand rewrite of "Keep " + noun + " " + name + " secret"; English unchanged.
+settings.custom_uploader_panel.secret_row.remove	Hand rewrite of "Remove " + noun; English unchanged.
+settings.custom_uploader_panel.secret_row.remove_named	Hand rewrite of "Remove " + noun + " " + name; English unchanged.
+settings.custom_uploader_panel.secrets_held	Hand rewrite of " %1 secret value%2 held … store %3: %4." with " is"/"s are" and "it"/"them": a real plural, joined to the notice with a space; English unchanged.
+settings.custom_uploader_panel.seconds_suffix	Was the suffix " seconds"; the separating space stays in code (a spin box suffix), so the English shown is unchanged.
+settings.dav_destination_panel.signed_in_as	Hand rewrite of "Signed in as " + accountName; English unchanged.
+settings.dropbox_panel.signed_in_as	Hand rewrite of "Signed in as " + accountName; English unchanged.
+settings.gdrive_panel.signed_in_as	Hand rewrite of "Signed in as " + accountName; English unchanged.
+settings.settings_dav.signed_in_as	Hand rewrite of "Signed in as " + name + "." (and + ". " + warning); English unchanged.
+settings.settings_dav.signed_in_share_password	Hand rewrite of "Signed in as " + name + ". This server requires…"; English unchanged.
+settings.settings_dav.signed_in_sharing_off	Hand rewrite of "Signed in as " + name + ". Public links are turned off…"; English unchanged.
+settings.settings_dav.revoke_failed	Hand rewrite of "Signed out here, but … (" + message + "). Revoke it…"; English unchanged.
+settings.settings_dropbox.signed_in_as	Hand rewrite of "Signed in as " + name + "." (and + ". " + warning); English unchanged.
+settings.settings_dropbox.signed_in_switched	Hand rewrite of "Signed in as " + name + ". Switched Dropbox account…"; English unchanged.
+settings.settings_dropbox.folder_created	Hand rewrite of "Folder \"" + name + "\" created and selected."; English unchanged.
+settings.settings_dropbox.revoke_failed	Hand rewrite of "Signed out locally, but … (" + message + "). You can disconnect…"; English unchanged.
+settings.settings_gdrive.signed_in_as	Hand rewrite of "Signed in as " + name + "." (and + ". " + warning); English unchanged.
+settings.settings_gdrive.signed_in_switched	Hand rewrite of "Signed in as " + name + ". Switched Google account…"; English unchanged.
+settings.settings_gdrive.folder_created	Hand rewrite of "Folder \"" + name + "\" created and selected."; English unchanged.
+settings.settings_gdrive.revoke_failed	Hand rewrite of "Signed out locally, but … (" + message + "). You can remove…"; English unchanged.
+settings.settings_imgur.check_asked	Hand rewrite of the browser check's pieces (+ ". Nothing was uploaded."); English unchanged.
+settings.settings_imgur.page_not_ready	Hand rewrite of the browser check's pieces (+ ". Nothing was uploaded."); English unchanged.
+settings.settings_imgur.page_opened	Hand rewrite of the browser check's pieces (+ ". Nothing was uploaded."); English unchanged.
+settings.settings_imgur.page_opened_signed_in	Hand rewrite of "Imgur's upload page opened" + ", signed in" + ". Nothing was uploaded."; English unchanged.
+settings.settings_imgur.page_opened_signed_out	Hand rewrite of "Imgur's upload page opened" + ", not signed in" + ". Nothing was uploaded."; English unchanged.
+settings.encrypted_links_panel.fails_until_then	Was " Until then, …" appended to the reason; the separating space stays in code, English unchanged.
+settings.encrypted_links_panel.fix_then_test	Was " Fix that, …" appended to the reason; the separating space stays in code, English unchanged.
+settings.encrypted_links_panel.fails_until_passes	Was " Encrypted uploads here fail…" appended to the status; the separating space stays in code, English unchanged.
+settings.sftp_panel.clear_password	Hand rewrite of "Clear the stored " + label.toLower(): one entry per secret; English unchanged.
+settings.sftp_panel.clear_password_tip	Hand rewrite of "Remove the stored " + label.toLower() + ", keeping the other secret"; English unchanged.
+settings.sftp_panel.clear_passphrase	Hand rewrite of "Clear the stored " + label.toLower(): one entry per secret; English unchanged.
+settings.sftp_panel.clear_passphrase_tip	Hand rewrite of "Remove the stored " + label.toLower() + ", keeping the other secret"; English unchanged.
+settings.sftp_panel.host_key_changed	Hand rewrite of the glued host-key banner (with a previous fingerprint); English unchanged.
+settings.sftp_panel.host_key_changed_now	Hand rewrite of the glued host-key banner (no previous fingerprint); English unchanged.
+settings.sftp_panel.host_key_unknown	Hand rewrite of the glued host-key banner; English unchanged.
+settings.sftp_panel.trust_new_host_key	Hand rewrite of "Trust the new host key " + fingerprint; English unchanged.
+settings.sftp_panel.trust_host_key	Hand rewrite of "Trust the host key " + fingerprint; English unchanged.
+settings.error_log_page.today_at	Hand rewrite of "Today " + time; English unchanged.
+settings.error_log_page.yesterday_at	Hand rewrite of "Yesterday " + time; English unchanged.
+settings.error_log_page.read_failed	Hand rewrite of "Couldn't read the error log: " + message; English unchanged.
+settings.error_log_page.title_times	Hand rewrite of title + " (%1 times)"; count is always 2 or more; English unchanged.
+settings.error_log_page.resolved_as	Hand rewrite of "Resolved: " + resolution; English unchanged.
+settings.error_log_page.detail_title	Hand rewrite of kindLabel + ": " + name; English unchanged.
+settings.error_log_page.time_times_since	Hand rewrite of time + " (%1 times since %2)"; count is always 2 or more; English unchanged.
+settings.error_log_page.item_gone	Hand rewrite of name + " (no longer in History)"; English unchanged.
+settings.error_log_page.diagnostics_saved	Hand rewrite of "Diagnostics saved to " + path + ". Nothing was uploaded."; English unchanged.
+settings.error_log_page.clear_resolved_confirm	Hand rewrite of "Clear %1 resolved %2 …" with "entry"/"entries": a real plural; English unchanged.
+settings.error_log_page.clear_all_confirm	Hand rewrite of "Clear all %1 %2 …" with "entry"/"entries": a real plural; English unchanged (count 1 still reads "all 1 entry", as before).
+settings.error_log_page.seconds_taken	Hand rewrite of number + " s"; English unchanged.
+settings.shortcut_editor.clear_action_hotkey	Hand rewrite of "Clear " + label + " hotkey"; English unchanged.
+settings.shortcut_editor.kde_holds_keys	The source wrote → as →; the same characters.
+settings.shortcut_editor.pausing_esc_cancels	The source wrote … as …; the same characters.
+settings.shortcut_editor.press_keys	The source wrote … as …; the same characters.
+settings.shortcut_editor.press_then_release	The source wrote · as ·; the same characters.
+settings.shortcut_editor.waiting_for_desktop	The source wrote … as …; the same characters.
+settings.shortcut_editor.select_to_ask_desktop	The source wrote · as ·; the same characters.
+settings.shortcut_editor.select_to_change	The source wrote · as ·; the same characters.
+settings.shortcut_editor.budgie_refused	Hand rewrite of "Budgie gave put.gd no way to register hotkeys. " + reason; English unchanged.
+settings.shortcut_editor.portal_refused	Hand rewrite of "Your desktop's shortcut portal refused put.gd: " + reason; English unchanged.
+settings.shortcut_editor.pausing_hotkeys	The source wrote … as …; the same characters.
+settings.shortcut_editor.hotkeys_not_active	Hand rewrite of a count == 1 ternary into a real plural; English unchanged.
+settings.shortcut_editor.hotkeys_not_updated	Hand rewrite of a count == 1 ternary into a real plural; English unchanged.
+settings.shortcut_editor.waiting_to_confirm	Hand rewrite of a count == 1 ternary into a real plural; English unchanged.
+settings.shortcut_editor.still_not_active	Hand rewrite of a count == 1 ternary into a real plural; English unchanged.
+settings.shortcut_editor.still_not_updated	Hand rewrite of a count == 1 ternary into a real plural; English unchanged.
+settings.shortcut_editor.recording_failed	Hand rewrite of "Couldn't start recording: " + reason; English unchanged.
+settings.shortcut_editor.restore_hotkeys_failed	Hand rewrite of "Couldn't restore hotkeys: " + reason; English unchanged.
+settings.shortcut_editor.clear_hotkey_failed	Hand rewrite of "Couldn't clear hotkey: " + reason; English unchanged.
+settings.shortcut_editor.check_hotkeys_failed	Hand rewrite of "Couldn't check hotkeys: " + reason; English unchanged.
+settings.shortcut_editor.restore_hotkey_failed	Hand rewrite of "Couldn't restore hotkey: " + reason; English unchanged.
+settings.settings_window.chooser_failed	Hand rewrite of "Couldn't open the folder chooser" + "."; English unchanged.
+settings.settings_window.chooser_failed_reason	Hand rewrite of "Couldn't open the folder chooser" + ": " + reason; English unchanged.
+settings.settings_window.operation_line	Hand rewrite of action + " · " + state + " · " + time; English unchanged.
+settings.settings_window.operation_line_files	Hand rewrite of action + " · " + state + " · " + time + " · %1 files"; count is always 2 or more; English unchanged.
+settings.settings_window.also_upload_to	Hand rewrite of "Also upload to " + label + " and copy a link"; English unchanged.
+settings.settings_window.upload_unavailable	Hand rewrite of "Upload unavailable. " + reason; English unchanged.
+settings.settings_window.saved_package	Hand rewrite of "Saved " + name + " (" + size + ") in " + folder + "."; English unchanged.
+settings.settings_window.package_holds_reports	Hand rewrite of a count == 1 ternary (each "\n"-prefixed) into a real plural on its own line; English unchanged.
+settings.settings_window.uploaded_no_link	Hand rewrite of "\nUploaded to " + label + ", but this destination gives it no link."; English unchanged.
+settings.settings_window.not_uploaded	Hand rewrite of "Not uploaded: " + reason; English unchanged.
+settings.settings_window.uploaded_link_copied	Hand rewrite of "\nUploaded to " + label + ". Link copied: " + link; English unchanged.
+settings.settings_window.uploaded_link_not_copied	Hand rewrite of "\nUploaded to " + label + ". Link (not copied): " + link; English unchanged.
+settings.settings_window.uploads_count	Hand rewrite of a count == 1 ternary into a real plural; English unchanged.
+settings.settings_window.log_records	Was "%1 log records" for every count; a real plural now reads "1 log record" (before: "1 log records").
+settings.settings_window.log_records_dropped	Hand rewrite of "%1 log records" + ", %1 older ones left out…"; a real plural now reads "1 log record, …" (before: "1 log records, …").
+settings.settings_window.false_alarm_reports	Hand rewrite of a count == 1 ternary into a real plural; English unchanged.
+settings.settings_window.destination_failing	Hand rewrite of "The last upload to " + label + " failed with…"; English unchanged.
+settings.settings_window.connection_test_failed	Hand rewrite of "The connection test for " + label + " failed."; English unchanged.
+settings.settings_window.connection_test_failed_details	Hand rewrite of "The connection test for " + label + " failed." + " " + detail; English unchanged.
+settings.settings_window.choose_images_folder	Hand rewrite of "Choose " + label.toLower() + " folder": one entry per file type; English unchanged.
+settings.settings_window.choose_recordings_folder	Hand rewrite of "Choose " + label.toLower() + " folder": one entry per file type; English unchanged.
+settings.settings_window.choose_clipboard_text_folder	Hand rewrite of "Choose " + label.toLower() + " folder": one entry per file type; English unchanged.
+settings.settings_window.choose_other_files_folder	Hand rewrite of "Choose " + label.toLower() + " folder": one entry per file type; English unchanged.
+settings.settings_window.days_count	Hand rewrite of a days == 1 ternary into a real plural; English unchanged (a stored custom value of 1 now reads "1 day", not "1 days").
+settings.settings_window.reset_to_default	Hand rewrite of "Reset " + name + " to default"; English unchanged.
+settings.settings_window.default_value	Hand rewrite of "Default: " + value; English unchanged.
+settings.settings_window.default_value_unit	Hand rewrite of "Default: " + value + " " + unit; English unchanged.
+settings.settings_window.uploads_go_to_r2	Hand rewrite of "Uploads go to " + place + " on Cloudflare R2"; English unchanged.
+settings.settings_window.uploads_go_to	Hand rewrite of "Uploads go to " + scheme + place; English unchanged.
+settings.settings_window.days_suffix	Was the spin box suffix " days"; the separating space stays in code, so the English shown is unchanged.
+settings.settings_window.reset_named	Hand rewrite of "Reset " + label; English unchanged.
+settings.settings_window.reveal_application_key	Hand rewrite of "Show " + label.toLower(): one entry per secret; English unchanged.
+settings.settings_window.mask_application_key	Hand rewrite of "Hide " + label.toLower(): one entry per secret; English unchanged.
+settings.settings_window.reveal_app_password	Hand rewrite of "Show " + label.toLower(): one entry per secret; English unchanged.
+settings.settings_window.mask_app_password	Hand rewrite of "Hide " + label.toLower(): one entry per secret; English unchanged.
+settings.settings_window.reveal_password	Hand rewrite of "Show " + label.toLower(): one entry per secret; English unchanged.
+settings.settings_window.mask_password	Hand rewrite of "Hide " + label.toLower(): one entry per secret; English unchanged.
+settings.settings_window.reveal_secret_access_key	Hand rewrite of "Show " + label.toLower(): one entry per secret; English unchanged.
+settings.settings_window.mask_secret_access_key	Hand rewrite of "Hide " + label.toLower(): one entry per secret; English unchanged.
+settings.settings_window.select_to_use_session	Hand rewrite of "Select " + button + " to use typed credentials. …"; English unchanged.
+settings.settings_window.select_to_save_keychain	Hand rewrite of "Select " + button + " to save typed credentials in your desktop keychain."; English unchanged.
+settings.settings_window.seconds_suffix	Was the spin box suffix " seconds"; the separating space stays in code, so the English shown is unchanged.
+settings.settings_window.seconds_connect	Hand rewrite of value + " s connect"; English unchanged.
+settings.settings_window.seconds_request	Hand rewrite of value + " s request"; English unchanged.
+settings.settings_window.use_untested_destination	Hand rewrite of "Use \"" + name + "\" as the capture default?\n…"; English unchanged.
+settings.settings_window.history_items_uploaded	Hand rewrite of "%1 History %2 uploaded here. %3 … delete %4 …" with "item was"/"items were", "Its file stays"/"Their files stay", "it"/"them": a real plural; English unchanged.
+settings.settings_window.remove_destination_body	Hand rewrite of "Remove \"" + name + "\" from Destinations?\n" + files; English unchanged.
+settings.settings_window.configuration_metadata	Hand rewrite of "Configuration: " + path + "\nAccepted revision: " + … ; English unchanged.
+settings.settings_window.r2_not_saved	Hand rewrite of "Account ID, Jurisdiction and Bucket aren't saved: " + reason; English unchanged.
+settings.settings_window.config_load_failed	Hand rewrite of "Couldn't load the configuration file: " + message; English unchanged.
+settings.settings_window.invalid_s3_settings	Hand rewrite of "Invalid S3 settings: " + reason; English unchanged.
+settings.settings_window.microphone_not_connected	Hand rewrite of name + " (not connected)"; English unchanged.
+settings.settings_window.available_how	Hand rewrite of "Available · " + how; English unchanged.
+settings.settings_window.unavailable_why	Hand rewrite of "Unavailable · " + reason; English unchanged.
+settings.settings_window.not_in_window_recordings	Was "\nNot in window recordings: %1"; the line break stays in code, English unchanged.
+settings.settings_window.automatic_languages	Hand rewrite of "Automatic: " + languages.join(", then "); English unchanged.
+settings.settings_window.then_list	Replaces join(", then "); folding the pairs gives the same text.
+settings.settings_window.language_not_covered	Hand rewrite of name + " (not covered)"; English unchanged.
+settings.settings_window.language_not_installed	Hand rewrite of name + " (not installed)"; English unchanged.
+settings.settings_window.recognition_unavailable	Hand rewrite of "Text recognition is unavailable. " + reason; English unchanged.
+settings.settings_window.language_data_missing	Hand rewrite of name + " data is not installed, so that language is skipped."; English unchanged.
+settings.settings_window.languages_data_missing	Hand rewrite of names + " data is not installed, so those languages are skipped."; English unchanged.
+settings.settings_window.ort_missing	Hand rewrite of "ONNX Runtime isn't installed on this system. " + hint; English unchanged.
+settings.settings_window.download_failed	Hand rewrite of "Download failed: " + reason; English unchanged.
+settings.settings_window.choose_color	Hand rewrite of "Choose a color (" + color + ")"; English unchanged.
+settings.settings_window.picture_unreadable	Was " The picture can't be read, …" appended to the size example; the separating space stays in code, English unchanged.
+settings.settings_window.on_this_computer	Hand rewrite of size + " on this computer" (and the literal "1,024 GB on this computer"); English unchanged.
+settings.settings_window.on_this_computer_keeps	Hand rewrite of size + " on this computer" + " · keeps " + reserve + " free"; English unchanged.
+settings.settings_window.keeps_free	Hand rewrite of " · keeps " + reserve + " free" when no size is shown; the separator stays in code, English unchanged.
+settings.settings_window.set_by_repository_file	Hand rewrite of "Set by your system's put.gd repository, " + file + "."; English unchanged.
+settings.settings_window.set_by_repository	Hand rewrite of "Set by your system's put.gd repository, " + "which only you change" + "."; English unchanged.
+settings.settings_window.channel_word.stable	Clause form for the channel id "stable", which sentences used to show raw; English unchanged.
+settings.settings_window.channel_word.nightly	Clause form for the channel id "nightly", which sentences used to show raw; English unchanged.
+settings.settings_window.channel_title.stable	Replaces capitalized("stable"); English unchanged.
+settings.settings_window.channel_title.nightly	Replaces capitalized("nightly"); English unchanged.
+settings.settings_window.channel_version	Hand rewrite of channel + " " + version; English unchanged.
+settings.settings_window.switch_older_title_body	Hand rewrite of "Switch to " + target + " (older than " + version + ")?\n\nReplaces " + … ; English unchanged.
+settings.settings_window.switch_to	Hand rewrite of "Switch to " + channel + " " + version; English unchanged.
+settings.settings_window.switch_to_older	Hand rewrite of "Switch to " + channel + " " + version + " (older)"; English unchanged.
+settings.settings_window.opens_updater	Hand rewrite of "Opens " + name; English unchanged.
+settings.settings_window.switch_offer_older	Hand rewrite of capitalized(target) + " is older than this " + channel + " build (" + current + "). …"; English unchanged.
+settings.settings_window.switch_offer_available	Hand rewrite of capitalized(target) + " is available. This is " + … ; English unchanged.
+settings.settings_window.no_release_while_selected	Hand rewrite of "No " + channel + " release is out yet. This " + … ; English unchanged.
+settings.settings_window.repository_older	Hand rewrite of "Your system tracks the " + channel + " repository. " + … ; English unchanged.
+settings.settings_window.no_release_repository	Hand rewrite of "No " + channel + " release is out yet. Your system tracks the " + … ; English unchanged.
+settings.settings_window.available_from_repository	Hand rewrite of "put.gd " + latest + " is available from put.gd's " + channel + " repository. This is " + current + "."; English unchanged.
+settings.settings_window.update_available	Hand rewrite of "put.gd " + latest + " is available. This is " + current + "."; English unchanged.
+settings.settings_window.no_release_published	Hand rewrite of "No " + channel + " release has been published yet. This is " + current + "."; English unchanged.
+settings.settings_window.up_to_date	Hand rewrite of "Up to date: " + current + " is the newest " + channel + " version."; English unchanged.
+settings.settings_window.not_checked_yet	Hand rewrite of "Not checked yet. This is " + current + "."; English unchanged.
+settings.settings_window.checked_at	Was " Checked " + time + "." appended to the status; the separating space stays in code, English unchanged.
+settings.settings_window.last_check_failed	Was " The last check failed: " + reason appended to the status; the separating space stays in code, English unchanged.
+settings.settings_window.next_check_at	Was " Next check " + time + "." appended to the status; the separating space stays in code, English unchanged.
+settings.settings_window.daily_checks_off	Was " Daily checks are off." appended to the status; the separating space stays in code, English unchanged.
+settings.settings_window.download_version	Hand rewrite of "Download " + latest; English unchanged.
+settings.settings_window.fetching_amount	Hand rewrite of "Downloading only what changed:" + " " + done + " of " + total; English unchanged.
+settings.settings_window.fetching_reused	Hand rewrite of "Downloading only what changed:" + " (" + reused + " reused from this version)"; English unchanged.
+settings.settings_window.fetching_amount_reused	Hand rewrite of the zsync progress pieces; English unchanged.
+settings.settings_window.finding_parts_amount	Hand rewrite of "Finding the parts this version already has:" + " " + done + " of " + total; English unchanged.
+settings.settings_window.downloading_mirror_amount	Hand rewrite of "Downloading from pkg.put.gd:" + " " + done + " of " + total; English unchanged.
+settings.settings_window.downloading_github_amount	Hand rewrite of "Downloading from the GitHub release:" + " " + done + " of " + total; English unchanged.
+settings.settings_window.how_zsync_downloaded	Clause form of " with a zsync update" + " that downloaded " + size; English unchanged.
+settings.settings_window.how_zsync	Clause form of " with a zsync update"; English unchanged.
+settings.settings_window.how_download	Clause form of " from a full download"; English unchanged.
+settings.settings_window.installed_restart	Hand rewrite of "Installed " + version + ". Restart put.gd to use it."; English unchanged.
+settings.settings_window.installed_how_restart	Hand rewrite of "Installed " + version + how + ". Restart put.gd to use it."; English unchanged.
+settings.settings_window.switched_restart	Hand rewrite of "Switched to " + channel + " " + version + ". Restart put.gd to use it."; English unchanged.
+settings.settings_window.switched_how_restart	Hand rewrite of "Switched to " + channel + " " + version + how + ". Restart put.gd to use it."; English unchanged.
+settings.settings_window.previous_kept	Was " The previous version is kept as " + name + " until the new one has started." appended; the separating space stays in code, English unchanged.
+settings.settings_window.updated_from	Hand rewrite of "Updated from " + previous + " to " + version + " on " + time + "."; English unchanged.
+settings.settings_window.updated_from_how	Hand rewrite of "Updated from " + previous + " to " + version + how + " on " + time + "."; English unchanged.
+settings.settings_window.switched_from	Hand rewrite of "Switched from " + from + " " + previous + " to " + to + " " + version + " on " + time + "."; English unchanged.
+settings.settings_window.switched_from_how	Hand rewrite of the switch result with a how clause; English unchanged.
+settings.settings_window.update_not_installed	Hand rewrite of "The update wasn't installed: " + reason; English unchanged.
+settings.settings_window.debug_on_until	Hand rewrite of "On. Turns off automatically at " + time + "."; English unchanged.
+settings.settings_window.debug_never_logs	Was " Never logs credentials, tokens, or file contents." appended; the separating space stays in code, English unchanged.
+settings.settings_window.log_folder_unavailable	Hand rewrite of "The log folder isn't available: " + folder; English unchanged.
+settings.settings_window.log_files	Hand rewrite of a files == 1 ternary into a real plural; English unchanged.
+settings.settings_window.oldest_record	Hand rewrite of " · oldest record " + time; the separator stays in code, English unchanged.
+settings.settings_window.kept_days_up_to	Was " · kept %1 days, up to %2"; the separator stays in code, English unchanged.
+settings.settings_window.logging_degraded	Hand rewrite of "Logging is degraded: " + reason + ". Uploads and captures aren't affected."; English unchanged.
+settings.settings_window.unclean_exit	Hand rewrite of "put.gd" + version + " started " + when + " and " + cause + ". Found at the next start, " + time + "."; English unchanged.
+settings.settings_window.unclean_exit_this_start	Hand rewrite of the unclean exit sentence + " (this start)."; English unchanged.
+settings.settings_window.reports_removed	Hand rewrite of a reports == 1 ternary (each " "-prefixed) into a real plural; English unchanged.
+settings.settings_window.logs_cleared	Was "Logs cleared: %1 files, %2 removed." for every count; a real plural now reads "1 file" (before: "1 files").
+settings.settings_window.logging_degraded_dropped	Hand rewrite of "Logging is degraded: " + reason + ". %1 records were dropped" + ". Uploads …"; a real plural now reads "1 record was dropped" (before: "1 records were dropped").
+settings.settings_window.removed_elsewhere	Hand rewrite of label + " was removed elsewhere; …"; English unchanged.
+settings.settings_window.destination_default_private	Hand rewrite of "Destination default — " + "private upload"; English unchanged.
+settings.settings_window.destination_default_shared	Hand rewrite of "Destination default — " + "shared link"; English unchanged.
+settings.settings_window.action_destination	Hand rewrite of actionLabel + " destination"; English unchanged.
+settings.settings_window.action_sharing	Hand rewrite of actionLabel + " sharing"; English unchanged.
+settings.settings_window.inherited_from_region	Hand rewrite of name + ": inherited from Capture region, " + value; English unchanged.
+settings.settings_window.inherited_from_default	Hand rewrite of name + ": inherited from default, " + value; English unchanged.
+settings.settings_window.images_only	Hand rewrite of summary + " (images only)"; English unchanged.
+settings.settings_window.mode_destination	Hand rewrite of mode + " · " + destination; English unchanged.
+settings.settings_window.mode_destination_local	Hand rewrite of mode + " · " + destination + " + local copy"; English unchanged.
+settings.settings_window.select_to_apply_link_password	Hand rewrite of "Select " + button + " to apply the link password"; English unchanged.
+settings.settings_window.select_to_apply_credentials	Hand rewrite of "Select " + button + " to apply credentials"; English unchanged.
+settings.settings_window.page_general	The page key General was its own name; the name is now a catalog entry and the key stays an identity.
+settings.settings_window.page_capture	The page key Capture was its own name; the name is now a catalog entry and the key stays an identity.
+settings.settings_window.page_advanced	The page key Advanced was its own name; the name is now a catalog entry and the key stays an identity.
+settings.settings_window.state.default_state	Hand rewrite of "Default · " + state; English unchanged.
+settings.settings_window.cred.service_account_key_stored	Was "Service account key stored · " + where; the separator stays in code, English unchanged.
+settings.settings_window.cred.password_stored	Hand rewrite of names.join(" and ") + " stored" for the password alone (SFTP), and of " · Password stored" (WebDAV); English unchanged.
+settings.settings_window.cred.passphrase_stored	Hand rewrite of names.join(" and ") + " stored" for the key passphrase alone; English unchanged.
+settings.settings_window.cred.password_passphrase_stored	Hand rewrite of names.join(" and ") + " stored" for both secrets; English unchanged.
+settings.settings_window.cred.secrets_stored	Hand rewrite of "%1 stored"; English unchanged.
+settings.settings_window.cred.secrets_not_stored_yet	Was " · %1 not stored yet"; the separator stays in code, English unchanged.
+settings.settings_window.cred.app_password_stored	Was " · App password stored"; the separator stays in code, English unchanged.
+settings.settings_window.cred.secret_key_stored	Was " · Secret key stored"; the separator stays in code, English unchanged.
+settings.settings_window.cred.session_token_stored	Was " · Session token stored"; the separator stays in code, English unchanged.
+settings.settings_window.cred.userhash_stored	Was "Userhash stored · " + where; the separator stays in code, English unchanged.
+settings.settings_window.routes_not_saved	Hand rewrite of "Capture settings for " + label + " weren't saved because " + label + " couldn't be saved."; English unchanged.
+settings.settings_window.not_saved_reason	Hand rewrite of label + " wasn't saved: " + reason; English unchanged.
+settings.settings_window.order_restored	Was " The previous destination order is restored." appended; the separating space stays in code, English unchanged.
+settings.settings_window.retry_saving_when_ready	Was " Select Retry saving when ready. …" appended to the error; the separating space stays in code, English unchanged.
+settings.settings_window.before_moving_to_r2	Hand rewrite of "Before moving to Cloudflare R2: " + reason; English unchanged.
+settings.settings_window.connection_failed	Hand rewrite of "Connection failed: " + message; English unchanged.
+settings.settings_window.original_test_failed	Hand rewrite of "Connection test failed for the original destination settings. " + message; English unchanged.
+settings.settings_window.reply_began	Was " The reply began: " + excerpt appended; the separating space stays in code, English unchanged.
+settings.settings_window.host_key_trusted	Hand rewrite of "Host key " + fingerprint + " trusted. …"; English unchanged.
+settings.settings_window.sftp_folder_created	Hand rewrite of "Folder " + path + " created. …"; English unchanged.
+settings.settings_window.test_imgur	Hand rewrite of "Connection successful. The test image uploaded through " + browser + ", …"; English unchanged.
+settings.settings_window.test_catbox	Hand rewrite of "Connection successful. " + service + " answers." + " Nothing was uploaded."; English unchanged.
+settings.settings_window.test_catbox_userhash	Hand rewrite of "Connection successful. " + service + " answers." + " A userhash is stored." + " Nothing was uploaded."; English unchanged.
+settings.settings_window.encrypted_unavailable	Hand rewrite of "Encrypted links aren't available: " + reason; English unchanged.
+settings.settings_window.changes_save_automatically	Was " Changes save automatically." appended; the separating space stays in code, English unchanged.
+settings.settings_window.path_hotkey	Hand rewrite of "Hotkeys → " + actionLabel; English unchanged.
+settings.settings_window.path_action_output	Hand rewrite of pageName + " → " + actionLabel + " output"; English unchanged.
+settings.settings_window.path_capture_output	Hand rewrite of pageName + " → Capture output"; English unchanged.
+settings.settings_window.path_setting	Hand rewrite of pageName + " → " + label; English unchanged.
+settings.settings_window.path_raw	Hand rewrite of "Settings → " + path; English unchanged.
+settings.settings_window.destination_entry	Hand rewrite of "Destinations → “" + label + "”"; English unchanged.
+settings.settings_window.destination_entry_new	Hand rewrite of "Destinations → “" + label + "”" + " (new)"; English unchanged.
+settings.settings_window.destination_entry_removed	Hand rewrite of "Destinations → “" + label + "” (removed)"; English unchanged.
+settings.settings_window.reload_discards	Hand rewrite of "Reload settings …:\n• " + edits.join("\n• "); the bullets stay in code, English unchanged.
+settings.settings_window.hotkey_not_changed	Hand rewrite of "Hotkey wasn't changed: …: " + message; English unchanged.
+settings.settings_window.encrypted_not_changed	Hand rewrite of "Encrypted links wasn't changed: …: " + message; English unchanged.
+settings.settings_window.encrypted_not_confirmed	Hand rewrite of "Encrypted links couldn't be confirmed as saved: " + message; English unchanged.
+settings.settings_window.encrypted_not_saved_shown	Hand rewrite of "Encrypted links wasn't saved. " + shown; English unchanged.
+settings.settings_window.encrypted_not_saved_reason	Hand rewrite of "Encrypted links wasn't saved: " + reason; English unchanged.
+settings.settings_window.template_help_files	Hand rewrite of "Template for " + noun + ". Tokens: {name}, … Put a dot before {ext}, …": one entry per template, tokens as code params; English unchanged.
+settings.settings_window.template_help_captures	Hand rewrite of "Template for " + noun + ". Tokens: …": one entry per template, tokens as code params; English unchanged.
+settings.settings_window.template_help_images	Hand rewrite of "Template for " + noun + ". Tokens: …": one entry per template, tokens as code params; English unchanged.
+settings.settings_window.template_help_text	Hand rewrite of "Template for " + "clipboard text" + ". Tokens: …": one entry per template, tokens as code params; English unchanged.
+settings.settings_window.use_different_output_for	Hand rewrite of actionLabel + ": use a different output"; English unchanged.
+settings.settings_window.remove_exception	Hand rewrite of "Remove " + label + " exception"; English unchanged. Only an action with no remove_exception_for entry uses it, with its label as it is.
+settings.settings_window.exceptions_count	Hand rewrite of "%1 %2" with "exception"/"exceptions": a real plural; English unchanged.
+settings.settings_window.remove_exception_for.clipboard	Whole per-action entry for "Remove " + actionLabel(action).toLower() + " exception" (the label was re-cased to sit mid-sentence); English unchanged.
+settings.settings_window.remove_exception_for.desktop	Whole per-action entry for "Remove " + actionLabel(action).toLower() + " exception" (the label was re-cased to sit mid-sentence); English unchanged.
+settings.settings_window.remove_exception_for.edit	Whole per-action entry for "Remove " + actionLabel(action).toLower() + " exception" (the label was re-cased to sit mid-sentence); English unchanged.
+settings.settings_window.remove_exception_for.monitor	Whole per-action entry for "Remove " + actionLabel(action).toLower() + " exception" (the label was re-cased to sit mid-sentence); English unchanged.
+settings.settings_window.remove_exception_for.record	Whole per-action entry for "Remove " + actionLabel(action).toLower() + " exception" (the label was re-cased to sit mid-sentence); English unchanged.
+settings.settings_window.remove_exception_for.region	Whole per-action entry for "Remove " + actionLabel(action).toLower() + " exception" (the label was re-cased to sit mid-sentence); English unchanged.
+settings.settings_window.remove_exception_for.scroll	Whole per-action entry for "Remove " + actionLabel(action).toLower() + " exception" (the label was re-cased to sit mid-sentence); English unchanged.
+settings.settings_window.remove_exception_for.window	Whole per-action entry for "Remove " + actionLabel(action).toLower() + " exception" (the label was re-cased to sit mid-sentence); English unchanged.

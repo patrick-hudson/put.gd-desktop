@@ -1,0 +1,762 @@
+# Prose literals that stay outside the catalog (src/strings/en/), checked by tests/ci/test_strings.py.
+# One per line: path<TAB>sha1 of the literal's text<TAB>why it stays. An entry that matches no
+# literal any more fails the check, so delete it with the literal.
+# resident, core, encrypt and cli areas
+src/app/DiagnosticsBundle.cpp	287622369617a9b2dac63a5efd5de73216d03038	coredumpctl output or log record text read back, never shown
+src/app/DiagnosticsBundle.cpp	56939ead4700df7d5e2d472a9c3b634ac7ce19bb	coredumpctl output or log record text read back, never shown
+src/app/DiagnosticsBundle.cpp	cdc830e81c15acb6f17dcbca57a39e8f8093b3b7	coredumpctl output or log record text read back, never shown
+src/app/ErrorLog.cpp	eb9df2d051d9d6b5204be355d5c29f2013840fe3	a destination type's brand name
+src/app/FileManagerIntegration.cpp	2c51f2a5cd7357e5cbffff7fa2196f0e81940a1e	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	74f40741c804fa3aba2f2182de2d2bedf460eed7	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	322444d3bb52c341f429ca0454f292dc242f315b	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	6ce6c512ea433a7fc5c8841628e7696cd0ff7f2b	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	19adc47be34bed86af37b8e8dc882af424402561	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	0cca27f7bd4de0e8551ad39a4579e9262b22bf02	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	ec069fce9fddede04e6bd126fd72a46ab8ccd587	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	4681fec4c900ae445179adcf14ec61ec116e13f6	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	7aa1786c6bf45ee6e3e3a02a9e9530e259846676	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	f51a597f6059fa2d6e952d0478dc625a10a38c95	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	e18b8a0dfe162850de83f0ad38ec8bade1a00064	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	c1b9df8725f60ddabcfad8d9c8d5c971fc5d7b05	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	c3cc09be409f1b0ab064e44cafcd7d66ecd4b4f4	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	275f167942db7fe6ec063fdecfcf7eb9cc05e1cb	log text (a logging::info message)
+src/app/FileManagerIntegration.cpp	c57a61214aabfcc58e0a98f716a209e36eab2b64	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	62fb7d0249e4ec9f77c9e070dada43285400fe91	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/FileManagerIntegration.cpp	864701bdfd611410d42d5809f13c37aadde317e9	log text (a logging::info message)
+src/app/FileManagerIntegration.cpp	1d2fcf2ad1ab4c53fa5a399aed877207ab2334b8	log text (a logging::info message)
+src/app/FileManagerIntegration.cpp	5ed01c43f6aab22d4725537f55eb190bf6c51950	log text (a logging::info message)
+src/app/FileManagerIntegration.cpp	fe1f3f0432df49e752b342651a4544704be40e18	file content, marker, menu value or shell code put.gd writes and recognizes byte for byte
+src/app/HistoryService.cpp	0a7dab767435fe940a1e7fc8699c551a5f344ff8	legacy read of stored English: records saved before details.cleanup existed
+src/app/LocalServer.cpp	772a4bcb6564702a3954bd84a80b8688f24e0663	Settings page keys agents pass to ui.settingsPage, identifiers
+src/app/LocalServer.cpp	4bed336194a9a5c86b6a734f03b3570d2aae1a68	Settings page keys agents pass to ui.settingsPage, identifiers
+src/app/LocalServer.cpp	c3328c39b0e29f78e9ff45db674248b1d245887d	Settings page keys agents pass to ui.settingsPage, identifiers
+src/app/LocalServer.cpp	90c93523ff95f6469ea7fab8ffa47ed0ddc9bc0c	Settings page keys agents pass to ui.settingsPage, identifiers
+src/app/LocalServer.cpp	4d064726954a17487f94e931f5b157b733ec22ed	Settings page keys agents pass to ui.settingsPage, identifiers
+src/app/LocalServer.cpp	805e86a8cbf628e38e4c45612c005a504009e79a	Settings page keys agents pass to ui.settingsPage, identifiers
+src/app/LoginStartup.cpp	0c5cc6226f3d14d3188cb826379bf3cfdd8fe515	desktop entry content or file marker put.gd writes and recognizes byte for byte
+src/app/LoginStartup.cpp	7e07759c1b077c48db8ca706f270962e48dba8ed	desktop entry content or file marker put.gd writes and recognizes byte for byte
+src/app/LoginStartup.cpp	6bbabb285c68e6b4200dd30e5aa5cfc7a59feddc	desktop entry content or file marker put.gd writes and recognizes byte for byte
+src/app/LoginStartup.cpp	5788b6a8d9a3858ba64bac687cce955581e6f03b	desktop entry content or file marker put.gd writes and recognizes byte for byte
+src/app/LoginStartup.cpp	61fa8ebe84e0f62f13ecf283772019944ae75438	desktop entry content or file marker put.gd writes and recognizes byte for byte
+src/app/LoginStartup.cpp	7512671d9f63aceda0705c83040a3bd381995c27	desktop entry content or file marker put.gd writes and recognizes byte for byte
+src/app/RecordingHelperBackend.cpp	0e1b940eeddc12e3f93c9606729f57449c52f85d	the helper's name in log lines
+src/app/ScrollHelperBackend.cpp	0c18480fb433bd0f221d4eba2295f2d76a24acb2	the helper's name in log lines
+src/app/ScrollHelperBackend.cpp	11fa9de39fe17e0671805b8e16fbcb19d2e2725c	the helper's name in log lines
+src/app/UpdateService.cpp	c7bdb9c3f3418ed1e2746d640a42dc17b683fa52	shell code
+src/app/UploadClient.cpp	4f229fc13e9816e29dc91767f269666a51cc950c	gio output read back
+src/app/appimage-login-start.sh	ea7e00621f5644588862c2861153896c72410095	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	3e2df0eda753b9e9a9e71bbeb38390f04c4d2d4a	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	3b978eeb9e0c90cd043451ae9b6ac2dacea41fe1	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	5fe25ce2c9e295598631484ed700e0c131b1a103	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	98dc664d35446fe2fad03f14c6f967820d47e4ae	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	00a81c7aa4ee86325a2c1860909d681735506f46	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	20463be367f6e5463ba97c9290c8c7f43bb0618a	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	7e19d80df3a224802c843fd0322168e5ff88a9a2	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	a12dd0334ad755cdab717d90b9f826c8fd82308c	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	3f2829e8796a6332091edc9c711c5e380bd03ca9	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	0abaede805bd41673bc2a4aa610cffed26767dfd	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	7736215c06402610b9b7ea451ecc92407313754d	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	1db4fa8a093da3f99e7f5b67f9235962eed75d70	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/appimage-login-start.sh	a92aedd5507af00484ec9c069a6635182d8e6d38	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	b15afc3a0c95d68790b7c6c00956ca0a8d799192	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	1068a65bc7fdb95abc5392addc92bcec3b911805	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	50693a8d22aca82667f2da9da59979015bc168ad	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	710dda0b5037572409ccf1424cc62e1c5d8feddf	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	12f3fd73af54c07b74543bf7244f1de1c5e849cb	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	a9bd34668d1b39c3e4a8c1b0a05539ddd0889694	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	3b978eeb9e0c90cd043451ae9b6ac2dacea41fe1	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	76f49d071b095697a6a00cba7d3f35b15509354d	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	5fe25ce2c9e295598631484ed700e0c131b1a103	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	8ff39f9ad31af2bac46c6265141f0d29dc1e9102	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	8e8d4b23018feea9bd9febf64464296a92a7d76d	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	1cc31abe60b07d0edfa03c0cd914aa3c3d0160cb	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	ddab5e38285b9f6107f82fdd19500385a2433916	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	ce06dfba4cbe5963485986076a3df777a4c52dd4	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	98dc664d35446fe2fad03f14c6f967820d47e4ae	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	9bc8bb2cc02e62ac1470f1dd75ce058a98ba942e	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	bcf44141705b5b70e636be5a84fb6c76f2da851e	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	546b645075e07acacf5acaf5569dd6b94a062c2a	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	f422e43a74db50f6c3e8ad96b0e76eb00f81dc3e	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-launcher.sh	7e19d80df3a224802c843fd0322168e5ff88a9a2	shell code, a file marker or a log line the script writes to its unit's journal
+src/app/file-manager-script.sh	98dc664d35446fe2fad03f14c6f967820d47e4ae	file marker or notification hint put.gd's script writes as is
+src/app/file-manager-script.sh	1308df8b4013a3c25f9e7b678ead6597ad45a820	file marker or notification hint put.gd's script writes as is
+src/cli/Minisign.cpp	6cd06668835ddb2df4214b8d2eb23443c4e9342d	minisign signature file syntax read back
+src/cli/Minisign.cpp	a7a8ec8699f7971ef4d455f4234c64547e89d0dd	minisign signature file syntax read back
+src/cli/Minisign.cpp	d4d49d2b49d41ccbbcd0ee9f931a41939f3df017	minisign signature file syntax read back
+src/cli/UpdateCheck.cpp	cdd1c1e59cf294578241e52a856693409b98e7d2	Qt network error enum name, an identifier
+src/core/EditorJob.cpp	26f9fdb371b9c28a1903c62e45d7692389416490	helper process name in log lines
+src/core/HistoryStore.cpp	0667f445e1c393cc876f06129e7ad8764069890c	SQL
+src/core/HistoryStore.cpp	15c336a4fa475c76d3add61aa51946c8d8618c33	SQL
+src/core/HistoryStore.cpp	f1b4a3acbc5ca73d5748c50285214c9d769b50a1	SQL
+src/core/HistoryStore.cpp	c475f0dfa6e5822f8cc8d5a9d39b0c3dc21d6a0e	SQL
+src/core/HistoryStore.cpp	0414dbd35cf257d498b4480d24fa1e18b3f74b9d	SQL
+src/core/HistoryStore.cpp	f8d69eda143360add99e720d63239c482ce4a308	SQL
+src/core/HistoryStore.cpp	c3bbc43a42393293c6ad0d65e38299b50b2341a2	SQL
+src/core/HistoryStore.cpp	63737d05ebadb491c3dbca2d9083ebf5d1068682	SQL
+src/core/HistoryStore.cpp	6bbddbb0f0244c2364e7d9c42a89f260966d1856	SQL
+src/core/HistoryStore.cpp	60a0832d371788edab87c91d568d03d5b77623d3	SQL
+src/core/HistoryStore.cpp	ba5a4913e479aa838fce0b2c8e72d43db2c998aa	SQL
+src/core/HistoryStore.cpp	fc0455e39ea25cb6c472dd552e3979d18ef1d388	SQL
+src/core/HistoryStore.cpp	c7424dc749565a8dca4bd44218832f4fac788b99	SQL
+src/core/HistoryStore.cpp	fa838f93b457e3e3a984ebf57a86c1671df34b86	SQL
+src/core/HistoryStore.cpp	f3b7b441f3d020431c6ac8e0b47dfb39e62e56ba	SQL
+src/core/ImageFormat.h	7f861bdb5a1bb0acb76b1fcd449d8f845c63bdab	PNG file signature bytes
+src/core/LinkFormat.cpp	07af735ff86ff8c5568a1cbf98d378981499146e	HTML link markup copied as the link format
+src/core/LinkFormat.cpp	3f09418f427a2cf7f3003bd06230ed2442ce09d3	HTML link markup copied as the link format
+src/core/Log.cpp	4a3d782617e3b8fd18862608eb2a663d01c2dec0	log text, a log filter rule or the crash record marker read back from the log
+src/core/Log.cpp	3ae0ddcd77b1a2e0dd4b94791d9beb45ebccdf47	log text, a log filter rule or the crash record marker read back from the log
+src/core/Log.cpp	f603c165b0e731e149c7d6404277a450c075405e	log text, a log filter rule or the crash record marker read back from the log
+src/core/Log.cpp	2a2ab65f6b7ceda3c4d51f1830f514e4db0ba914	log text, a log filter rule or the crash record marker read back from the log
+src/core/Log.cpp	edc2c8a0773bcae22af6b46d3499592761e99e11	log text, a log filter rule or the crash record marker read back from the log
+src/core/Log.cpp	868482b00e9433ffb5b900856dcaba152dc08884	log text, a log filter rule or the crash record marker read back from the log
+src/core/Log.cpp	25450aa903ba2511a1cd7a07cb0dbfcfcbe9160d	log text, a log filter rule or the crash record marker read back from the log
+src/core/Log.cpp	4597e060939db2f539b24fd225b1d2915faed98d	log text, a log filter rule or the crash record marker read back from the log
+src/core/Log.cpp	11786650b0c389dd1bf49e0e752118e6e95d3538	log text, a log filter rule or the crash record marker read back from the log
+src/core/PaddleModelManifest.h	116eb450b18eae83eadc591a6677e442c3d35824	model pack name, a brand
+src/core/SystemUpdates.cpp	232bb0ecd3d4b1e8d811980781a133604c89c392	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	4827ea22716a74aaf8bbe499fc314bb93f73c65e	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	530bae18dc3ef87d29898f180f4ae3bbbde67e2f	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	d90a8fa1d99cbe088691e6caf12a5027bb4c7dd6	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	d11e4d663904d7e6e92f0cce0c75be8ba07bbe9b	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	ffb32cdf6c5f264a83467bd04f48030494a0df4f	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	4c87dcbad7913200ace05e56d2a3b86ddb515d3a	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	1b3cad2bcaa3f7084aad6aa3717a94baa0988b75	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	2dab3c4edea455f9aa02454d5cfb457edf522bf7	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	b9591ff0e00b1d0c91c3df9b3cf05b99b30ffbf7	a shell command the user runs, or a desktop application's own name
+src/core/SystemUpdates.cpp	2eedf0ee93e77e9271ef4a6aefc06bd286534b6f	a shell command the user runs, or a desktop application's own name
+src/encrypt/EncryptCrypto.cpp	c59385d614096b39e026a35d1fe2f88861d08f24	key derivation label, part of the encryption format
+src/encrypt/EncryptCrypto.cpp	d7ceb47f1939992bffb0fde48b53d5dd7509447a	key derivation label, part of the encryption format
+src/encrypt/EncryptPage.cpp	c91192e7dc4ec1d1ff3e9cf9dfa937d262f64afa	HTML, CSP or a static_assert message in the encrypted page format
+src/encrypt/EncryptPage.cpp	e529f8a895359c7beb5433f791cbea9d17eba70b	HTML, CSP or a static_assert message in the encrypted page format
+src/encrypt/EncryptPage.cpp	d52732f1f34448e862b7ef1af31cea99798cdc09	HTML, CSP or a static_assert message in the encrypted page format
+src/encrypt/EncryptPage.cpp	0541931d2851ae3129c9e401237ec173b5bedb59	HTML, CSP or a static_assert message in the encrypted page format
+src/encrypt/EncryptPage.cpp	e567d420f457499470f64b7e3010d87d2372eb5b	HTML, CSP or a static_assert message in the encrypted page format
+src/encrypt/EncryptPage.cpp	4fbeb78ffa15c531b25c94472b9d80f65ba68bee	HTML, CSP or a static_assert message in the encrypted page format
+src/main.cpp	9a7ed16d9953b9d867eb611ee85936e0ced9a9d2	output format around a catalog message, or the version line
+src/main.cpp	3f46a4f77a7a003aaa6eb7f76d60e35229228d86	output format around a catalog message, or the version line
+# storage: protocol text, identifiers and text matched in external output (tools/strings/plans/storage.json marks each literal)
+src/storage/b2/B2WorkerMain.cpp	3eff1dd36111d056ef224cb39f6d07c7ebacc05c	HTTP Authorization scheme, protocol text
+src/storage/b2/B2WorkerMain.cpp	0954ee171b57d8662ab3474947051fb6fb9a60f3	content of the test file uploaded to the server, never shown as text
+src/storage/catbox/CatboxWorkerMain.cpp	89192e0aa9c719ef4b4fd9dbeb251b86e13d56d5	HTTP header or multipart body text sent to the server
+src/storage/catbox/CatboxWorkerMain.cpp	3a6e271f322a6b8100474e70953242bf302a842d	HTTP header or multipart body text sent to the server
+src/storage/catbox/CatboxWorkerMain.cpp	ea4d304be72c39fa726ac41370433fa91ad93db7	HTTP header or multipart body text sent to the server
+src/storage/catbox/CatboxWorkerMain.cpp	44ca3b49f3d3da88867afc52bb6402c2063fa103	HTTP header or multipart body text sent to the server
+src/storage/catbox/CatboxWorkerMain.cpp	d3a845f9ef4367b9fe08dd8a3ee34fddfd16ec33	matches the server's own reply text
+src/storage/dav/DavWorkerMain.cpp	e94b2e94450480e957d25102a0c188ccb427c838	shell command the user runs; it reaches the message as a code parameter
+src/storage/dav/DavWorkerMain.cpp	f54f70b8f325916075e675251f80cc3e455a13b1	shell command the user runs; it reaches the message as a code parameter
+src/storage/dav/DavWorkerMain.cpp	082a8ce619a2d29c3089b87bfce008bb43dcdcb2	shell command the user runs; it reaches the message as a code parameter
+src/storage/dav/DavWorkerMain.cpp	38743fd579a4b56a673f7bcdb665810575406303	shell command the user runs; it reaches the message as a code parameter
+src/storage/dav/DavWorkerMain.cpp	3eff1dd36111d056ef224cb39f6d07c7ebacc05c	HTTP Authorization scheme, protocol text
+src/storage/dav/DavWorkerMain.cpp	6469ac84a89748bb67b923c833ed0c778a17aea3	HTTP header name looked up in a reply
+src/storage/dav/DavWorkerMain.cpp	ae0cd81ae79214f4f4a7144a12f235725dcd4c0e	WebDAV PROPFIND request body
+src/storage/dav/DavWorkerMain.cpp	e3470f2c2171fd87183817f0d18574de05b61b00	HTTP header or multipart body text sent to the server
+src/storage/dav/DavWorkerMain.cpp	92e200311a56800b3e475bf2d2442724535e87bf	HTTP header name looked up in a reply
+src/storage/dav/DavWorkerMain.cpp	e01fc3a1bb9962b29e9f984d1fd7d2136a31cd09	HTTP header name looked up in a reply
+src/storage/dav/DavWorkerMain.cpp	dcc7f85aa33c7321914a773afbfde9476b653757	HTTP header name looked up in a reply
+src/storage/dav/DavWorkerMain.cpp	574b28206787f2910f33def82a4ab4a7d8255154	matches the server's own reply text
+src/storage/dav/DavWorkerMain.cpp	631c8fc8a680a829fc75612eabd1724d3f4908d2	User-Agent product token
+src/storage/dav/DavWorkerMain.cpp	0954ee171b57d8662ab3474947051fb6fb9a60f3	content of the test file uploaded to the server, never shown as text
+src/storage/dav/DavWorkerMain.cpp	933eef63153662663fe810015e51e88f4c38b506	HTTP header name looked up in a reply
+src/storage/dropbox/DropboxWorkerMain.cpp	8311e512db942854a285b1091e2b455d2fe427a8	HTTP Authorization scheme, protocol text
+src/storage/dropbox/DropboxWorkerMain.cpp	0395c08c536663260e9bd2891629967c8b3a10b4	HTTP header or multipart body text sent to the server
+src/storage/dropbox/DropboxWorkerMain.cpp	8545b41e5cf30701f86a60b35735d49f08d00bf9	HTTP header or multipart body text sent to the server
+src/storage/dropbox/DropboxWorkerMain.cpp	5a94888f2bdbc257997709203f000c492871b41e	HTTP header or multipart body text sent to the server
+src/storage/dropbox/DropboxWorkerMain.cpp	e6ecf247b935342679878458119363f1999e7f90	HTTP header or multipart body text sent to the server
+src/storage/dropbox/DropboxWorkerMain.cpp	f202c158d2f718de94aa9325e604f5d099b511dd	HTTP header or multipart body text sent to the server
+src/storage/dropbox/DropboxWorkerMain.cpp	b8fb350752c5efbc10f75a75ed4b7e0deb09bf75	HTTP header or multipart body text sent to the server
+src/storage/dropbox/DropboxWorkerMain.cpp	cf278a30afa195a68cb86470fa53e8dfb3b98030	HTTP reason phrase in the status line
+src/storage/dropbox/DropboxWorkerMain.cpp	10588307553e766ab3c7d328d948dc6754893cef	HTTP reason phrase in the status line
+src/storage/dropbox/DropboxWorkerMain.cpp	50624c2bae8fe1a6da065ab4bca1c96822ae1820	HTTP reason phrase in the status line
+src/storage/dropbox/DropboxWorkerMain.cpp	d205cbd6783332a212c5ae92d73c77178c2d2f28	HTTP reason phrase in the status line
+src/storage/dropbox/DropboxWorkerMain.cpp	2010568cd1e73649fe56107ed9c77fe48d1905d4	content of the test file uploaded to the server, never shown as text
+src/storage/gcs/GcsCommon.cpp	4e23b8a4a0ec90dfbfeb74973bb3a1794c69a3a1	PEM envelope label
+src/storage/gcs/GcsCommon.cpp	d65d45369e8aef106a8ca1c3bad151ad24163494	PEM envelope label
+src/storage/gcs/GcsWorkerMain.cpp	8311e512db942854a285b1091e2b455d2fe427a8	HTTP Authorization scheme, protocol text
+src/storage/gcs/GcsWorkerMain.cpp	a4e72d0987b1bb46d5f9272719838079109e9590	matches the server's own reply text
+src/storage/gcs/GcsWorkerMain.cpp	2c7e33e287de102d8d0bc330f885131ce9e970db	HTTP header or multipart body text sent to the server
+src/storage/gcs/GcsWorkerMain.cpp	7123e98b8585d0c7795edf145566977ac49b2e3a	HTTP header or multipart body text sent to the server
+src/storage/gcs/GcsWorkerMain.cpp	894a093abd4f1c8f94116b8edfa18370e4d476b5	HTTP header or multipart body text sent to the server
+src/storage/gcs/GcsWorkerMain.cpp	6780dc22ed6f9b1eb14f013b34506722bb15cd2a	HTTP header or multipart body text sent to the server
+src/storage/gcs/GcsWorkerMain.cpp	5f813668f1c3d73523dda5b3593f4d9dee486397	HTTP header or multipart body text sent to the server
+src/storage/gcs/GcsWorkerMain.cpp	c3a16f04cf9883461d8d69d96fcca26da332871d	HTTP header or multipart body text sent to the server
+src/storage/gcs/GcsWorkerMain.cpp	0954ee171b57d8662ab3474947051fb6fb9a60f3	content of the test file uploaded to the server, never shown as text
+src/storage/gdrive/GDriveWorkerMain.cpp	8311e512db942854a285b1091e2b455d2fe427a8	HTTP Authorization scheme, protocol text
+src/storage/gdrive/GDriveWorkerMain.cpp	58acb8b5e68595a623caa7c360f3bd51bf3044f6	Google Drive API query
+src/storage/gdrive/GDriveWorkerMain.cpp	58dc2bc25e1c29b2aedb49166c41660658de4f4a	Google Drive API query
+src/storage/gdrive/GDriveWorkerMain.cpp	0395c08c536663260e9bd2891629967c8b3a10b4	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	8545b41e5cf30701f86a60b35735d49f08d00bf9	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	5a94888f2bdbc257997709203f000c492871b41e	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	e6ecf247b935342679878458119363f1999e7f90	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	f202c158d2f718de94aa9325e604f5d099b511dd	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	b8fb350752c5efbc10f75a75ed4b7e0deb09bf75	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	cf278a30afa195a68cb86470fa53e8dfb3b98030	HTTP reason phrase in the status line
+src/storage/gdrive/GDriveWorkerMain.cpp	10588307553e766ab3c7d328d948dc6754893cef	HTTP reason phrase in the status line
+src/storage/gdrive/GDriveWorkerMain.cpp	50624c2bae8fe1a6da065ab4bca1c96822ae1820	HTTP reason phrase in the status line
+src/storage/gdrive/GDriveWorkerMain.cpp	d205cbd6783332a212c5ae92d73c77178c2d2f28	HTTP reason phrase in the status line
+src/storage/gdrive/GDriveWorkerMain.cpp	5f813668f1c3d73523dda5b3593f4d9dee486397	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	023d85d3840ca7265a36960212bd897105a2c6af	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	894a093abd4f1c8f94116b8edfa18370e4d476b5	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	6780dc22ed6f9b1eb14f013b34506722bb15cd2a	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	5f8494d0057436a21ab719241b32fb94128e3f2d	content of the test file uploaded to the server, never shown as text
+src/storage/gdrive/GDriveWorkerMain.cpp	2c7e33e287de102d8d0bc330f885131ce9e970db	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	ca976e6fee888cad0fce6287ff07a3575f59f875	HTTP header or multipart body text sent to the server
+src/storage/http/HttpCommon.cpp	2da600bf9404843107a9531694f654e5662959e0	ShareX .sxcu field name
+src/storage/http/HttpCommon.cpp	709a23220f2c3d64d1e1d6d18c4d5280f8d82fca	ShareX .sxcu field name
+src/storage/http/HttpWorkerMain.cpp	6469ac84a89748bb67b923c833ed0c778a17aea3	HTTP header name looked up in a reply
+src/storage/http/HttpWorkerMain.cpp	89192e0aa9c719ef4b4fd9dbeb251b86e13d56d5	HTTP header or multipart body text sent to the server
+src/storage/http/HttpWorkerMain.cpp	3a6e271f322a6b8100474e70953242bf302a842d	HTTP header or multipart body text sent to the server
+src/storage/http/HttpWorkerMain.cpp	ea4d304be72c39fa726ac41370433fa91ad93db7	HTTP header or multipart body text sent to the server
+src/storage/http/HttpWorkerMain.cpp	44ca3b49f3d3da88867afc52bb6402c2063fa103	HTTP header or multipart body text sent to the server
+src/storage/http/HttpWorkerMain.cpp	933eef63153662663fe810015e51e88f4c38b506	HTTP header name looked up in a reply
+src/storage/http/HttpWorkerMain.cpp	0954ee171b57d8662ab3474947051fb6fb9a60f3	content of the test file uploaded to the server, never shown as text
+src/storage/imgur/ImgurBrowser.cpp	cc060ce01fdd4340f9b4b9f0cc5e70a857a4e720	JavaScript run in the browser
+src/storage/imgur/ImgurBrowser.cpp	211449a940b37a018434f9f1b4dd630f757c92aa	JavaScript run in the browser
+src/storage/imgur/ImgurBrowser.cpp	f2b3e8b5972e2b91a12b1d5cde503a5eca0871bf	WebSocket handshake request text
+src/storage/imgur/ImgurBrowser.cpp	268338fa0a898908ffca271f10d4698d04bf845d	WebSocket handshake request text
+src/storage/imgur/ImgurBrowser.cpp	b66b556193eddbc93d046ac664f60d521866fd03	WebSocket handshake request text
+src/storage/imgur/ImgurBrowser.cpp	e1bb63c91eb940c5fc19b341a9a4ea56f0150adb	matches the server's own reply text
+src/storage/imgur/ImgurBrowser.cpp	af6321ca7a8b8d025769a1d8bc508d6c21f44e08	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	7ce1cc67f13f7251d8d598a9ae9ffe68ecf9d18e	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	d84f3af720ccfb2ff9bea41800a0cf448fa3e38c	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	fd578a25ab78bcf42f462a44dfed031bf3890950	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	64d75f2a513cc83d3c65b65cecddf456de5b8f74	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	afc635b31dc9269cce05803854f58ea54201163f	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	1172d4d0a80c0c9c0269519142fb91903180d3b2	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	384e9c262798bcedd466fea25929995c8f16d65c	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	22369f254374c9808ed5e592cf1d3184982fdf27	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	7c918919ac0b6fa1e8762c92e2a52a05d9c76536	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	bab0d8bd992c63a32ca4b48b850e6adeaadddc1d	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	98d6765b38b9a45cbad94fbe388adc7ab2036661	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	b0bdf2a3412327bb93fab21bf135ed503bcbceb4	desktop entry and mimeapps.list group or type name
+src/storage/imgur/ImgurBrowser.cpp	b291beb8793f4f3308c463951165dad483715a6c	desktop entry and mimeapps.list group or type name
+src/storage/imgur/ImgurBrowser.cpp	104e4c1a78bfad2c4fce7219638cb0187a2ed0ab	desktop entry and mimeapps.list group or type name
+src/storage/imgur/ImgurBrowser.cpp	39183908490d46f678938c005a0b460f23f2be8f	Firefox prefs.js content
+src/storage/imgur/ImgurWorkerMain.cpp	08820fbc5969361f748e1fada203a687f7fc2568	matches the server's own reply text
+src/storage/imgur/ImgurWorkerMain.cpp	1fe96bec1ba930f1ab6bcdc6eb92b6aaf6a5dedf	matches the server's own reply text
+src/storage/imgur/ImgurWorkerMain.cpp	61fa85c8dc97094231297456d47306151c5dfaa9	matches the server's own reply text
+src/storage/imgur/ImgurWorkerMain.cpp	90a8a6e1258abd0b2485d7ed9916a18d494574b0	JavaScript run in the browser
+src/storage/imgur/ImgurWorkerMain.cpp	6cf80b097bbde813f6ea960498bed814b99b1056	JavaScript run in the browser
+src/storage/imgur/ImgurWorkerMain.cpp	7f861bdb5a1bb0acb76b1fcd449d8f845c63bdab	PNG file signature bytes
+src/storage/s3/S3Driver.cpp	963bf2861235969eb5db5bbb2d9cedf8957dc533	matches the server's own reply text
+src/storage/s3/S3Driver.cpp	77842e9f0b8f89ede87f91091691ed65a8f78fb4	matches the server's own reply text
+src/storage/s3/S3Driver.cpp	49767b774dd46f4108311e40e8102e0481378254	matches the server's own reply text
+src/storage/s3/S3Driver.cpp	6443277374579ea15de61c1fc4a1cef760d4138e	matches the server's own reply text
+src/storage/s3/S3Driver.cpp	390c481a740bb1c12c57f33dc5263ced2ab11796	AWS SDK error field or classification name, an identifier
+src/storage/s3/S3Driver.cpp	adac69379a626c2436948a4ef1792c7d719ef929	AWS SDK error field or classification name, an identifier
+src/storage/s3/S3Driver.cpp	68f4145fee7dde76afceb910165924ad14cf0d00	AWS SDK error field or classification name, an identifier
+src/storage/s3/S3Driver.cpp	456c4f9e1f1471b377e887bd592b743e014ce7db	matches the server's own reply text
+src/storage/s3/S3Driver.cpp	4a58b90407eee7ffa96fbf0cd7631c439b43ae38	content of the test file uploaded to the server, never shown as text
+src/storage/s3/S3SdkContext.cpp	3f8407261f036d34968c9697c021d06e398bd310	std::logic_error text for developers
+src/storage/s3/S3WorkerProtocol.cpp	390c481a740bb1c12c57f33dc5263ced2ab11796	AWS SDK error field or classification name, an identifier
+src/storage/s3/SdkRuntime.cpp	ef05955066aa863b7dd9355ab4f6c582dc4a68d2	std::logic_error text for developers
+src/storage/s3/SdkRuntime.cpp	b15c4b1303bedfbec9d5bf67663af34c4088fda5	std::logic_error text for developers
+src/storage/s3/TlsCompatibility.cpp	ae9629f4ebb82c6331c0809fa9a0e54b00e578e6	OpenSSL configuration command name
+src/storage/s3/TlsCompatibility.cpp	07c83b93abf0b3e27a0cdff87660d5bd4d44c60e	OpenSSL configuration command name
+src/storage/sftp/SftpCommon.cpp	76e9c15bf0514eaf617e4a7ca8bf1b52af692832	regular expression over external text
+src/storage/sftp/SftpCommon.cpp	28468e1a12e3f8cd1666ab1f9cc28116f3ff3858	matches the prompt text ssh prints
+src/storage/sftp/SftpCommon.cpp	ee68ac53ce94b85c1e9822dd2984223754d7aae4	matches the prompt text ssh prints
+src/storage/sftp/SftpSsh.cpp	9c26d623a3b08e0fa88fcfe3b9ae79e3cbf4afa6	matches text ssh prints
+src/storage/sftp/SftpSsh.cpp	df1c5ab5558031075e77e0a4633a65ddd1975f5c	matches text ssh prints
+src/storage/sftp/SftpSsh.cpp	58cb2e40fca165d733a3365351c165ffcd4d2672	matches text ssh prints
+src/storage/sftp/SftpSsh.cpp	403588ac969f393040f0e770ebfeecee5b0201ef	matches text ssh prints
+src/storage/sftp/SftpSsh.cpp	96f7e671b1e48da4a2700769f8225126847b97cf	matches text ssh prints
+src/storage/sftp/SftpSsh.cpp	d6f1732cfb943ae6cc1b669eafde3292646023e3	matches text ssh prints
+src/storage/sftp/SftpSsh.cpp	e81f8fb8832fb8bdb7f6d17e10ebc362051ae8c8	regular expression over external text
+src/storage/sftp/SftpSsh.cpp	d016004473e0e58d7682856755147e33256bb813	matches text ssh prints
+src/storage/sftp/SftpSsh.cpp	cd1f636af0897b2aea3aebb96054c0378864d7d1	matches text ssh prints
+src/storage/sftp/SftpSsh.cpp	29652c58493a3a7e2ced046eddf466b03f1276de	matches text ssh prints
+src/storage/sftp/SftpWorkerMain.cpp	a4c66f4252e805734bad55fb31a4d88ce504e1e4	content of the test file uploaded to the server, never shown as text
+src/storage/uguu/UguuCommon.cpp	f5587ceeb1f87eae82b846605e611f4087139e7e	matches the server's own reply text
+src/storage/uguu/UguuWorkerMain.cpp	89192e0aa9c719ef4b4fd9dbeb251b86e13d56d5	HTTP header or multipart body text sent to the server
+src/storage/uguu/UguuWorkerMain.cpp	3a6e271f322a6b8100474e70953242bf302a842d	HTTP header or multipart body text sent to the server
+src/storage/uguu/UguuWorkerMain.cpp	ea4d304be72c39fa726ac41370433fa91ad93db7	HTTP header or multipart body text sent to the server
+src/storage/uguu/UguuWorkerMain.cpp	44ca3b49f3d3da88867afc52bb6402c2063fa103	HTTP header or multipart body text sent to the server
+src/storage/uguu/UguuWorkerMain.cpp	d08e55f59ddd08ee5960af55a15a76a77842fc57	matches the server's own reply text
+# settings area: identities the scanner files as prose (role names, page keys, JSON keys, combo data, object names, brands).
+src/ui/CustomUploaderPanel.cpp	31341c6f0c7af677ffb8fadcb92038e8ac2b6193	part of an object name or a fact id, not shown: "Header"
+src/ui/CustomUploaderPanel.cpp	f699f295e5ae4ac633cfa18437fed38d028b3fdb	part of an object name or a fact id, not shown: "Parameter"
+src/ui/CustomUploaderPanel.cpp	c326a4660b674d2f6ea82687a1e1abae2337541f	part of an object name or a fact id, not shown: "Field"
+src/ui/CustomUploaderPanel.cpp	f4e7a8740db0b7a0bfd8e63077261475f61fc2a6	part of an object name or a fact id, not shown: "Secret"
+src/ui/CustomUploaderPanel.cpp	6ae999552a0d2dca14d62e2bc8b764d377b1dd6c	JSON key or data value: "name"
+src/ui/CustomUploaderPanel.cpp	e5e9fa1ba31ecd1ae84f75caaa474f3a663f05f4	JSON key or data value: "secret"
+src/ui/CustomUploaderPanel.cpp	f32b67c7e26342af42efabc674d441dca0a281c5	JSON key or data value: "value"
+src/ui/CustomUploaderPanel.cpp	a17c9aaa61e80a1bf71d0d850af4e5baa9800bbd	JSON key or data value: "data"
+src/ui/CustomUploaderPanel.cpp	e4b074a036fcdaa716be36f4e93f268ffe1befb9	Ui role name passed to Ui::label/Ui::role, not shown: "muted"
+src/ui/CustomUploaderPanel.cpp	7f2f6a15cf8da2b27e5a4af47b58e7ad71c0b3d9	part of an object name or a fact id, not shown: "Error"
+src/ui/DavDestinationPanel.cpp	3de4f901fffb30ac720b0e7eb654b4faa2dd03fa	JSON key or data value: "server"
+src/ui/DavDestinationPanel.cpp	afffdd08d81dd168981d9a0dcceb2fb24c2ab56a	JSON key or data value: "folder"
+src/ui/DavDestinationPanel.cpp	c662180230cad14787d4ab7e77aa08681ce783fa	JSON key or data value: "address"
+src/ui/EncryptedLinksPanel.cpp	da7a68734367828e30b94927f4c2b43ed2c0f652	combo data value stored in settings, not shown: "off"
+src/ui/EncryptedLinksPanel.cpp	db3d405b10675998c030223177d42e71b4e7a312	combo data value stored in settings, not shown: "on"
+src/ui/EncryptedLinksPanel.cpp	6210274434052f20fcb83e1d0f492204fcb11884	combo data value stored in settings, not shown: "passphrase"
+src/ui/EncryptedLinksPanel.cpp	fcbdc4c271c889825d8338d2d8f10b6e5e95c171	state or kind value compared in code, not shown: "session"
+src/ui/ErrorLogPage.cpp	e7f47bd59356ad3a8d0e694b19db24b719a69094	part of an object name or a fact id, not shown: "Servicecode"
+src/ui/ErrorLogPage.cpp	ca6d0e3aaa7d6cc0e9d9fe14eed28587f7ee1133	error log fact id, names its widget errorLogFact_<id>; the label comes from the catalog: "Stage"
+src/ui/ErrorLogPage.cpp	4b5e84be0e45d1f4cc38276a4ec0e7fdea116bcf	error log fact id, names its widget errorLogFact_<id>; the label comes from the catalog: "Check"
+src/ui/ErrorLogPage.cpp	94cd33c61ca0479efa1b4f823addb38e264bab00	part of an object name or a fact id, not shown: "Networkcode"
+src/ui/ErrorLogPage.cpp	b0b945154697418be77f984ef9293c09f812a541	part of an object name or a fact id, not shown: "Timetaken"
+src/ui/ErrorLogPage.cpp	8d929bebdad4141c50dfee0e89cb303b7d241b1c	part of an object name or a fact id, not shown: "Deletionoutcome"
+src/ui/ErrorLogPage.cpp	dc5f695c1bef88f5f50769a50ee720b73dfb1143	part of an object name or a fact id, not shown: "Linkstatus"
+src/ui/ErrorLogPage.cpp	5361202e7c0b6d46355981724ae43c4293b183d7	part of an object name or a fact id, not shown: "Copystatus"
+src/ui/ErrorLogPage.cpp	8353fc6b7aa05226b131e9d3f027b57a7bd80eb3	part of an object name or a fact id, not shown: "Sessionmethod"
+src/ui/ErrorLogPage.cpp	714eea0f4c980736bde0065fe73f573487f08e3a	JSON key or data value: "time"
+src/ui/ErrorLogPage.cpp	0cf1bc84bb8baca804f9015a158e88642d415ffa	JSON key or data value: "destination"
+src/ui/ErrorLogPage.cpp	3c6de1b7dd91465d437ef415f94f36afc1fbc8a8	JSON key or data value: "title"
+src/ui/ErrorLogPage.cpp	6f9b9af3cd6e8b8a73c2cdced37fe9f59226e27d	JSON key or data value: "message"
+src/ui/ErrorLogPage.cpp	4680cad3c1a29b7083c5adaa4db79da78e4162f8	JSON key or data value: "resolution"
+src/ui/ErrorLogPage.cpp	769bb19e615b7f8e2809e5882e2d05a18f57a531	error log fact id, names its widget errorLogFact_<id>; the label comes from the catalog: "When"
+src/ui/ErrorLogPage.cpp	97c89a4d6630adeb18fa12ba9976a31413fe293e	error log fact id, names its widget errorLogFact_<id>; the label comes from the catalog: "Action"
+src/ui/ErrorLogPage.cpp	ecdda59aea5ee67d7d854c969ccf7f4f4b4a4c54	error log fact id, names its widget errorLogFact_<id>; the label comes from the catalog: "Item"
+src/ui/ErrorLogPage.cpp	d42713493ca811109d8a2a18c46b93f70cff4c27	error log fact id, names its widget errorLogFact_<id>; the label comes from the catalog: "Destination"
+src/ui/ErrorLogPage.cpp	892ec253686541f95ece2cd4c33ceeab7e3c4957	part of an object name or a fact id, not shown: "Errorcode"
+src/ui/ErrorLogPage.cpp	013e5670c034345cdd064d1132b95dd1b6bea040	state or kind value compared in code, not shown: "deletion"
+src/ui/ErrorLogPage.cpp	3559d7accf00360971961ca18989adc0614089c0	JSON key or data value: "search"
+src/ui/ImgurPanel.cpp	41e8b63557e1a40adbd63523278da150206b6962	brand name: "Brave"
+src/ui/ImgurPanel.cpp	a096261ba244a7d05963fd75c8ea3d384f8cb542	brand name: "Vivaldi"
+src/ui/SettingsWindow.cpp	383fd7bf84aa027bdc40159c5d7c5805664a8eb2	JSON key: "warning"
+src/ui/SettingsWindow.cpp	1536a2188d51c4fc58301315ed0c8fd67161fc9f	HTML markup around a file name and its catalog description: "<span style=\"font-family: '%1'; font-size: %2px\">%3</span
+src/ui/SettingsWindow.cpp	e9817170a62890e88219689521383a0b8aac2953	naming template tokens, passed as a code param: "{name}, {ext}, {yyyy}, {MM}, {dd}, {HH}, {mm}, {ss}, {uuid}
+src/ui/SettingsWindow.cpp	e059fc6904f0a3146139802d09bc08d1c34f0e25	Ui role name passed to Ui::label/Ui::role, not shown: "secondary"
+src/ui/SettingsWindow.cpp	02083f4579e08a612425c0c1a17ee47add783b94	Ui role name passed to Ui::label/Ui::role, not shown: "body"
+src/ui/SettingsWindow.cpp	9239ee2cda84eca4c3440e2a7b50148af67da3d4	Settings page key (pageKeys, kPageKey, object names); the shown name comes from pageName(): "General"
+src/ui/SettingsWindow.cpp	772a4bcb6564702a3954bd84a80b8688f24e0663	Settings page key (pageKeys, kPageKey, object names); the shown name comes from pageName(): "Capture"
+src/ui/SettingsWindow.cpp	4bed336194a9a5c86b6a734f03b3570d2aae1a68	Settings page key (pageKeys, kPageKey, object names); the shown name comes from pageName(): "Output"
+src/ui/SettingsWindow.cpp	c3328c39b0e29f78e9ff45db674248b1d245887d	Settings page key (pageKeys, kPageKey, object names); the shown name comes from pageName(): "Text"
+src/ui/SettingsWindow.cpp	90c93523ff95f6469ea7fab8ffa47ed0ddc9bc0c	Settings page key (pageKeys, kPageKey, object names); the shown name comes from pageName(): "Shortcuts"
+src/ui/SettingsWindow.cpp	4d064726954a17487f94e931f5b157b733ec22ed	Settings page key (pageKeys, kPageKey, object names); the shown name comes from pageName(): "Advanced"
+src/ui/SettingsWindow.cpp	805e86a8cbf628e38e4c45612c005a504009e79a	Settings page key (pageKeys, kPageKey, object names); the shown name comes from pageName(): "Errors"
+src/ui/SettingsWindow.cpp	317f1e761f2faa8da781a4762b9dcc2c5cad209a	combo data value stored in settings, not shown: "system"
+src/ui/SettingsWindow.cpp	3d09ba44760d450f0971fb182d8911721f6e01fa	combo data value stored in settings, not shown: "dark"
+src/ui/SettingsWindow.cpp	dfccc06f14414bff5a59be7fc90abf4404b47fc8	combo data value stored in settings, not shown: "light"
+src/ui/SettingsWindow.cpp	f13e27693c85aed522df8c3fcb0bb0110ca54e14	combo data value stored in settings, not shown: "zip"
+src/ui/SettingsWindow.cpp	a1f13b3bc20a296e08c212be9c56c706c10abc4f	combo data value stored in settings, not shown: "files"
+src/ui/SettingsWindow.cpp	4fbacc2fa0ffdbb11bf1ad6925b886ebd08dd15f	combo data value stored in settings, not shown: "stable"
+src/ui/SettingsWindow.cpp	d7900bba317ad99099d2eada13744f977b2966ea	combo data value stored in settings, not shown: "nightly"
+src/ui/SettingsWindow.cpp	38b62be4bddaa5661c7d6b8e36e28159314df5c7	combo data value stored in settings, not shown: "list"
+src/ui/SettingsWindow.cpp	4f0aa52d656a3d75867f784b7e9c5d23bf1321c0	combo data value stored in settings, not shown: "link"
+src/ui/SettingsWindow.cpp	90320b91e55bc2ec44b699d76f6fd9743cac0c81	combo data value stored in settings, not shown: "markdown"
+src/ui/SettingsWindow.cpp	950a39b6c2934bb72f2def76c71e88e9c035385f	combo data value stored in settings, not shown: "html"
+src/ui/SettingsWindow.cpp	275a700078f03f25e840fd7ed4d0be5d2e30e359	state or kind value compared in code, not shown: "record"
+src/ui/SettingsWindow.cpp	98aadb37083eddd855c27feccb15dc8c5b127fd0	combo data value stored in settings, not shown: "live"
+src/ui/SettingsWindow.cpp	5d5959f8a7e26f1195739478f1cc29dd13162146	combo data value stored in settings, not shown: "tesseract"
+src/ui/SettingsWindow.cpp	fbc9320f13db98cb3fa00f77d39218d29d6f1655	combo data value stored in settings, not shown: "paddle"
+src/ui/SettingsWindow.cpp	e4b074a036fcdaa716be36f4e93f268ffe1befb9	Ui role name passed to Ui::label/Ui::role, not shown: "muted"
+src/ui/SettingsWindow.cpp	2284d040f5091f510de37a154536196310f9c02d	part of an object name or a fact id, not shown: "Hint"
+src/ui/SettingsWindow.cpp	da7a68734367828e30b94927f4c2b43ed2c0f652	combo data value stored in settings, not shown: "off"
+src/ui/SettingsWindow.cpp	4c8ea4760fcb5dff8ec1af0394a338be9df55090	combo data value stored in settings, not shown: "warn"
+src/ui/SettingsWindow.cpp	d170420249aa329431f4d2c08b733b231d153694	combo data value stored in settings, not shown: "redact"
+src/ui/SettingsWindow.cpp	f9ac14b63a75faf57d8db6f919bfabb2502d273c	combo data value stored in settings, not shown: "custom"
+src/ui/SettingsWindow.cpp	89f6229a11ac4ebaa553c1a3ea96d78fa7483735	combo data value stored in settings, not shown: "small"
+src/ui/SettingsWindow.cpp	20af418657698863db8d966f4b42ed8dc7d0bd54	combo data value stored in settings, not shown: "medium"
+src/ui/SettingsWindow.cpp	5296d5cced2aa1cf19afd9cf498d89f0d85481f2	combo data value stored in settings, not shown: "large"
+src/ui/SettingsWindow.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	Ui role name passed to Ui::label/Ui::role, not shown: "meta"
+src/ui/SettingsWindow.cpp	19f49d852660fe0a079cbf95c3efb34ba88de911	JSON key or data value: "images"
+src/ui/SettingsWindow.cpp	f6e185795f7879d1daa94ee6833cd813ba91347f	JSON key or data value: "videos"
+src/ui/SettingsWindow.cpp	372ea08cab33e71c02c651dbc83a474d32c676ea	JSON key or data value: "text"
+src/ui/SettingsWindow.cpp	d73ef92426f2b11dfc4aed4d4bfc41c49ee1087c	combo data value stored in settings, not shown: "original"
+src/ui/SettingsWindow.cpp	67bd5810ec8162548419905bc9769ccf95fe3a1f	combo data value stored in settings, not shown: "generated"
+src/ui/SettingsWindow.cpp	3226ecbe650213a49cd03ae67140750e4f340083	combo data value stored in settings, not shown: "template"
+src/ui/SettingsWindow.cpp	48e3462cbeedd9b70ced95702e2e262ceba217da	combo data value stored in settings, not shown: "uuid"
+src/ui/SettingsWindow.cpp	ecb252044b5ea0f679ee78ec1a12904739e2904d	combo data value stored in settings, not shown: "string"
+src/ui/SettingsWindow.cpp	0682be26339d58114b3768892eeb3707a1b24e0c	part of an object name or a fact id, not shown: "Choice"
+src/ui/SettingsWindow.cpp	c614ba7c453cdcd4d21b20e8286c6266c891e0c6	the limit fields keyword Auto, typed or picked into the field and parsed as auto; the choice label comes from the catalog: "Auto"
+src/ui/SettingsWindow.cpp	60944e5702bdafb74ec9614120a88bdfa7084da0	Ui role name passed to Ui::label/Ui::role, not shown: "technical"
+src/ui/SettingsWindow.cpp	7505d64a54e061b7acd54ccd58b49dc43500b635	combo data value stored in settings, not shown: "default"
+src/ui/SettingsWindow.cpp	608e01334f5575f10813efa40ce0102f2dc0a75e	combo data value stored in settings, not shown: "eu"
+src/ui/SettingsWindow.cpp	2eb99e528bcfc5585396cae5fd8d24c44696908d	combo data value stored in settings, not shown: "fedramp"
+src/ui/SettingsWindow.cpp	827b8276dd99a8a945b710d5e1f7ccb6d9c39b16	JSON key or data value: "bucket"
+src/ui/SettingsWindow.cpp	61c9b2b17db77a27841bbeeabff923448b0f6388	combo data value stored in settings, not shown: "public"
+src/ui/SettingsWindow.cpp	8b7c4985d61c3ec08e893b5ad433fe9613d66c7f	combo data value stored in settings, not shown: "authorized"
+src/ui/SettingsWindow.cpp	c189207a55da45305c884fe2b50e086fcad4724b	combo data value stored in settings, not shown: "DEFAULT"
+src/ui/SettingsWindow.cpp	dbee5d86e8fe039a2c240174149eafe9a0365f72	combo data value stored in settings, not shown: "STANDARD"
+src/ui/SettingsWindow.cpp	d3108b7ca6fe05950a9192c2ed3eab2242ee22e8	combo data value stored in settings, not shown: "NEARLINE"
+src/ui/SettingsWindow.cpp	d57ab216d6da031d6c757645b6b95721d49f0416	combo data value stored in settings, not shown: "COLDLINE"
+src/ui/SettingsWindow.cpp	0468a5b797e8ad51764aa104262eafe219a42e68	combo data value stored in settings, not shown: "ARCHIVE"
+src/ui/SettingsWindow.cpp	fcbdc4c271c889825d8338d2d8f10b6e5e95c171	state or kind value compared in code, not shown: "session"
+src/ui/SettingsWindow.cpp	eb9df2d051d9d6b5204be355d5c29f2013840fe3	brand name: "Google Cloud Storage"
+src/ui/SettingsWindow.cpp	e13fe41b5c330dd923da91992ed0cedb7e30960f	JSON key or data value: "endpoint"
+src/ui/SettingsWindow.cpp	3beb9ad4036d0f72f3aa2194db1e01cab6f18fd0	part of an object name or a fact id, not shown: "Revision"
+src/ui/SettingsWindow.cpp	64c65374dbab6fe3762748196d9d3a9610e2e5a9	JSON key or data value: "label"
+src/ui/SettingsWindow.cpp	b2464742da10348ac70cfdd5b51d877cf61f0779	part of an object name or a fact id, not shown: "Gap"
+src/ui/SettingsWindow.cpp	87ea5dfc8b8e384d848979496e706390b497e547	JSON key or data value: "id"
+src/ui/SettingsWindow.cpp	dc76e9f0c0006e8f919e0c515c66dbba3982f785	JSON key or data value: "root"
+src/ui/SettingsWindow.cpp	9fa302e1b03e3d89a06e8cf4d8a1109e3884aea3	JSON key or data value: "folders"
+src/ui/SettingsWindow.cpp	fded71622b8d1efefcd5e4b0cda7cae8baeb9ae5	a size figure passed to a catalog entry, formatted as ByteSize does: "1,024 GB"
+src/ui/SettingsWindow.cpp	02ab610f42452d706ba305f258e0f91fd271be3b	JSON key or data value: "reference"
+src/ui/SettingsWindow.cpp	1925f793093581c47a5c6b2e414506b1cbae280d	JSON key or data value: "command"
+src/ui/SettingsWindow.cpp	c692273deb2772da307ffe37041fef77bf4baa97	JSON key or data value: "version"
+src/ui/SettingsWindow.cpp	bcbfffd8ae4b1c5cb5611c8c08b1402797d74177	JSON key or data value: "detected"
+src/ui/SettingsWindow.cpp	7bbfff4d645bcea7703c3a177a2955d003a72f84	Q_ASSERT_X message for developers: "two save operations for one key"
+src/ui/SettingsWindow.cpp	20049bc069b0a04404c23d571b5e0b56f0660c02	part of an object name or a fact id, not shown: "Exception"
+src/ui/SettingsWindow.cpp	6a9f6c3fff9581a22ef10cabd544143e37c61b4f	state or kind value compared in code, not shown: "passed"
+src/ui/SettingsWindow.cpp	e2577dd78b54fe28c65ee56ffbc8bb73058e08c0	JSON key or data value: "uid"
+src/ui/SettingsWindow.cpp	546b5d0cfcce42e9dc202b5af5caca151b4ee7e8	JSON key or data value: "expiration"
+src/ui/SettingsWindow.cpp	56d3c9490be2608ac36f5a4805bfec2f21f7f982	JSON key or data value: "timeout"
+src/ui/SettingsWindow.cpp	f32b67c7e26342af42efabc674d441dca0a281c5	JSON key or data value: "value"
+src/ui/SftpPanel.cpp	3de4f901fffb30ac720b0e7eb654b4faa2dd03fa	JSON key or data value: "server"
+src/ui/SftpPanel.cpp	12dea96fec20593566ab75692c9949596833adc9	JSON key or data value: "user"
+src/ui/SftpPanel.cpp	afffdd08d81dd168981d9a0dcceb2fb24c2ab56a	JSON key or data value: "folder"
+src/ui/SftpPanel.cpp	7f2f6a15cf8da2b27e5a4af47b58e7ad71c0b3d9	part of an object name or a fact id, not shown: "Error"
+src/ui/ShortcutEditor.cpp	02083f4579e08a612425c0c1a17ee47add783b94	Ui role name passed to Ui::label/Ui::role, not shown: "body"
+# history and tray (strings/history-tray): literals in those areas' files that stay outside the catalog.
+src/ui/HistoryModel.cpp	9fd82dbb6809caa9c24d903303ddd64dafb7b812	QLocale date pattern: the locale supplies the words, not prose
+src/ui/HistoryModel.cpp	40ebfb640bede4e11dc0a3e1541f48062d7e78bb	QLocale date pattern: the locale supplies the words, not prose
+src/ui/HistoryModel.cpp	d644afb860fcc1f6ea35a8862c4ef6ed1e973101	QLocale date pattern: the locale supplies the words, not prose
+src/ui/HistoryModel.cpp	a72e0f9ee4a93c85cf378414e20c4f993b43df0f	QLocale date pattern: the locale supplies the words, not prose
+src/ui/HistoryModel.cpp	8b05b23e62ed60bd909979e86aaa18a0cdff85d9	QLocale date pattern: the locale supplies the words, not prose
+src/ui/HistoryModel.cpp	eb9df2d051d9d6b5204be355d5c29f2013840fe3	brand name: a provider shown by its own name
+src/ui/HistoryModel.cpp	c7fb109d8883e288c313330fc610183aecd3e199	legacy: rewrites the stored English name of an album saved before albums were called that (HistoryModel::shownName)
+src/ui/HistoryModel.cpp	4acd368e9c538fe1b19814eb138b3b125a2d726c	legacy: strips the old advice from error messages stored in older History rows
+src/ui/HistoryModel.cpp	152cf12af5f7f6ed35684ce6e7006aa470a04d7f	legacy: strips the old advice from error messages stored in older History rows
+src/ui/HistoryModel.cpp	6ae999552a0d2dca14d62e2bc8b764d377b1dd6c	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	35ab37ca6c013e37233552c78410b85ad74c2c42	rich-text markup around catalog text
+src/ui/HistoryWindow.cpp	06a3e4e422580617c2e7c71932b151dd191e2028	legacy: finds the next step in a stored page error written before albums were called that
+src/ui/HistoryWindow.cpp	58bdb05d89f53f180c996b8f36a0691909770cca	style role or icon name, not prose
+src/ui/HistoryWindow.cpp	2776eaf44a5ef278171fc959b4a4cacf6bbec77f	rich-text markup around catalog text
+src/ui/HistoryWindow.cpp	490f29fa167abf679048525b092745e1f75b9319	rich-text markup around catalog text
+src/ui/HistoryWindow.cpp	57f5f5efbc5990f5230aa95359042338b856707b	QAccessible key binding name, not prose
+src/ui/HistoryWindow.cpp	6d8c9b124d521027647b4f270cb2872798f9264e	QAccessible key binding name, not prose
+src/ui/HistoryWindow.cpp	2b9eceb7a86a9f577ef80586c5c1d7fde9ff493d	QAccessible key binding name, not prose
+src/ui/HistoryWindow.cpp	e059fc6904f0a3146139802d09bc08d1c34f0e25	style role or icon name, not prose
+src/ui/HistoryWindow.cpp	f4451814b704c4d3c1c08450f5f593dc0c436235	legacy: cuts a stored page error (OperationService's English) at its first clause for a narrow gallery tile
+src/ui/HistoryWindow.cpp	4bb4ca75941b7bbc5bc6a12be44b22fc9c8d234e	style role or icon name, not prose
+src/ui/HistoryWindow.cpp	a8e7d6a83b978608b85632c7dcc269293265de3b	style role or icon name, not prose
+src/ui/HistoryWindow.cpp	0b1e95cfd9775191a7224d0a218ae79187e80c1d	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	64c65374dbab6fe3762748196d9d3a9610e2e5a9	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	87ea5dfc8b8e384d848979496e706390b497e547	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	03072b1ef5f8e5d28350ae4da1918d2851d8fff6	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	5f5f8758f5f22d523e531f58123b6db9161683a4	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	90320b91e55bc2ec44b699d76f6fd9743cac0c81	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	d644afb860fcc1f6ea35a8862c4ef6ed1e973101	QLocale date pattern: the locale supplies the words, not prose
+src/ui/HistoryWindow.cpp	6ae999552a0d2dca14d62e2bc8b764d377b1dd6c	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	4f0aa52d656a3d75867f784b7e9c5d23bf1321c0	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	14e60ace3d83eeb2b4ced4ff5ffbf534fa4ab779	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	c6d51ab09f96b7569326130e860517b7d87e866d	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	3b3488380c9f9d375d64c00829ebfca68fb613e3	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	c8d9277c9f41f151c88d02acfc1aea4e6c4a02e1	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	eb9df2d051d9d6b5204be355d5c29f2013840fe3	brand name: a provider shown by its own name
+src/ui/HistoryWindow.cpp	7316c8b2e74870d9d7e9d30bbc28ecf4cdf945ee	JSON key or state code the scanner reads as prose
+src/ui/HistoryWindow.cpp	3559d7accf00360971961ca18989adc0614089c0	JSON key or state code the scanner reads as prose
+src/ui/NativeTray.cpp	ea1d3df298ca84104dbf8b2f6f916c02f6f77c6e	dbusmenu shortcut key name (protocol identifier)
+src/ui/NativeTray.cpp	e30eff925100b7c3e119ed678e39009e962455b0	dbusmenu shortcut key name (protocol identifier)
+src/ui/NativeTray.cpp	469d5b183fdc0d59e41a51e61529cdd95274ba7c	dbusmenu shortcut key name (protocol identifier)
+src/ui/NativeTray.cpp	f6889fc97e14b42dec11a8c183ea791c5465b658	dbusmenu shortcut key name (protocol identifier)
+src/ui/NativeTray.cpp	7f861bdb5a1bb0acb76b1fcd449d8f845c63bdab	PNG signature bytes
+src/ui/NativeTray.cpp	2da600bf9404843107a9531694f654e5662959e0	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	bae7d5be70820ed56467bd9a63744e23b47bd711	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	a3c686e711e4720f99b4562bb3dbaae7ab658cf2	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	474ae52625b87d7628ae7b20a499329a99e07119	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	768e0c1c69573fb588f61f1308a015c11468e05f	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	a733b809d2f1233496ab516eed0f3ef75cf3791a	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	57f5f5efbc5990f5230aa95359042338b856707b	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	e718bb32babfa7ec58a775577e0832434f06e647	D-Bus introspection XML
+src/ui/NativeTray.cpp	f17d782c3d4d37f71e799e08f61d9df199f99637	D-Bus introspection XML
+src/ui/NativeTray.cpp	dbc00a2a37a5cb76227ab92c81fe71998aa591c9	D-Bus introspection XML
+src/ui/NativeTray.cpp	260428972ca0b0fefbcbcb247a91ad74cce443f0	D-Bus introspection XML
+src/ui/NativeTray.cpp	666af4384c51d903299c77db9098f6ed66a468eb	D-Bus introspection XML
+src/ui/NativeTray.cpp	bfffd736cddd08a4eee689949c3399cb61da773b	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	448ab73ba1c21e671e218fb91f2644c834f0c16f	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	92ef08325a4813563a3110359906076374683282	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	090a3c807816bef76a7b19c9a37c7de92b0eaa5e	D-Bus member or StatusNotifierItem property name
+src/ui/NativeTray.cpp	ad8919ace091b14011c6439cfd5e1707b58f5abd	D-Bus member or StatusNotifierItem property name
+src/ui/TrayController.cpp	6f9b9af3cd6e8b8a73c2cdced37fe9f59226e27d	JSON key or state code the scanner reads as prose
+# record and editor areas
+src/editor/QuickRedact.cpp	31f8d3281a7bb5031fac6ee3da6b2500eede7edd	keyword or pattern the secret matcher looks for in recognized text, in several languages: "recovery key"
+src/editor/QuickRedact.cpp	42595131343e1d2d4fe80159316efc3077e21974	keyword or pattern the secret matcher looks for in recognized text, in several languages: "passphrase|psk|pre-?shared|\\bwpa|wi-?fi|wlan|wireless|network key|security key
+src/editor/QuickRedact.cpp	49e1b486fec1ba43a17ee6d9d38a9013edd9c690	keyword or pattern the secret matcher looks for in recognized text, in several languages: "emergency codes"
+src/editor/QuickRedact.cpp	5ff32bccd6b57d28db089e329dd4e0fde53ca15c	keyword or pattern the secret matcher looks for in recognized text, in several languages: "totp secret"
+src/editor/QuickRedact.cpp	73545a902e34939353f0fed4a3d2b6285c78177d	keyword or pattern the secret matcher looks for in recognized text, in several languages: "mfa secret"
+src/editor/QuickRedact.cpp	8d8a2a0073f3af037f4cfe66c177113e167cdc35	keyword or pattern the secret matcher looks for in recognized text, in several languages: "setup key"
+src/editor/QuickRedact.cpp	955e61364bffd07965f0ca653bce1a44ef631081	keyword or pattern the secret matcher looks for in recognized text, in several languages: "backup key"
+src/editor/QuickRedact.cpp	9ce3bd4224c8c1780db56b4125ecf3f24bf748b7	US state code (Oklahoma) the phone number matcher reads: "OK"
+src/editor/QuickRedact.cpp	ad7b147d802b754beea5225e8b294b3f09fba69c	keyword or pattern the secret matcher looks for in recognized text, in several languages: "recovery code"
+src/editor/QuickRedact.cpp	b47ea832576a75814e13351dcc97eaa985b9c6b7	keyword or pattern the secret matcher looks for in recognized text, in several languages: "mot de passe"
+src/editor/QuickRedact.cpp	c6718bf4f9807543e1f1db2a60d8c7b4e9e15bef	keyword or pattern the secret matcher looks for in recognized text, in several languages: "recovery codes"
+src/editor/QuickRedact.cpp	d18ba9324079cf006dfdd38f615bc51374c968d1	keyword or pattern the secret matcher looks for in recognized text, in several languages: "2fa secret"
+src/editor/QuickRedact.cpp	d9ed3b5bcef0f73ae05a83c55f1b0b1c284bcae6	keyword or pattern the secret matcher looks for in recognized text, in several languages: "kata sandi"
+src/editor/QuickRedact.cpp	e29daa1f172deba8e10548f56a0a9f8cdc681906	keyword or pattern the secret matcher looks for in recognized text, in several languages: "backup code"
+src/editor/QuickRedact.cpp	eac07f66c2a83cd351e78f330614785153fe9692	keyword or pattern the secret matcher looks for in recognized text, in several languages: "emergency code"
+src/editor/QuickRedact.cpp	ebe99bb74ab702a581f2fc92d9e27909c020c4ea	keyword or pattern the secret matcher looks for in recognized text, in several languages: "mật khẩu"
+src/editor/QuickRedact.cpp	f5d7bda5667333ec6a58f2210d971f8e611f751e	keyword or pattern the secret matcher looks for in recognized text, in several languages: "backup codes"
+src/record/ClipExporter.cpp	03320251239b7f05f88b0fefcaeac20af4425fb2	debug-log label for the export drive loop: "input EOF"
+src/record/ClipExporter.cpp	1100a4d93be706b5fa9a40f3a87a6d798a420471	debug-log label for the export drive loop: "last span"
+src/record/ClipExporter.cpp	6d3ef3d6241ae55dd7683cca702778c531f60d71	debug-log label for the export drive loop: "input done"
+src/record/DebugLog.cpp	41bfb1f1202f0134160a0ff5c93cb96855046c9e	crash line written to the debug log only: "crash: signal %d\n"
+src/record/EncoderCheck.cpp	1e1e2a5ffc0d652e8b7a8a3b037036acdc7bdde8	GStreamer pipeline description syntax, not prose: " rate-control=cqp init-qp=24"
+src/record/EncoderCheck.cpp	401f2228cacb2fd03b231004c328eb66b26a8eed	GStreamer pipeline description syntax, not prose: "videotestsrc num-buffers=2 ! video/x-raw,format=%1,width=%2,height=%3,framerate
+src/record/FilmstripTimeline.cpp	3ba6ee3eab32735707d2bea4b19d31bf8ce78835	font-metrics sample measuring the cover lane height, never shown: "Redaction Blur 0123456789"
+src/record/FrameTap.cpp	0bbdb90eeed69c809e9d4ac3378d91442965da33	GStreamer pipeline description syntax, not prose: " ! videoconvert ! video/x-raw,format=BGRx ! appsink name=tap max-buffers=2 drop
+src/record/FrameTap.cpp	223b19792cd286ae290bc7ed3273d4334e4ff7b0	GStreamer pipeline description syntax, not prose: " ! queue name=cq leaky=downstream max-size-buffers=2 max-size-bytes=0 max-size-
+src/record/FrameTap.cpp	fc3522ace268bab70244b9dcea56473f8d64edd6	sscanf format: "%llu %llu"
+src/record/ImageCopySource.cpp	01e8b8cf65fe4b2ee56405fec9b2a556b2c51462	cursor bitmap row, not text: "XX    X..X  "
+src/record/Microphones.cpp	6da13addb000b67d42a6d66391713819e634149f	GStreamer device class substring (strstr), not shown: "Source"
+src/record/Microphones.cpp	b34e9851eb35bcd7041d842006e51c39e8c4bff0	GStreamer pipeline description syntax, not prose: "pulsesrc name=msrc device=%1 client-name=\"put.gd recording\" stream-properties
+src/record/MutterScreenCast.cpp	4ce6e33e2e498df987558f962a9fa53c90ee34f9	session label for the debug log only: "linked area %1,%2 %3x%4"
+src/record/MutterScreenCast.cpp	88d86b7721d587644e9c4cf33a084202cb3b0ff0	D-Bus member name: "Closed"
+src/record/MutterScreenCast.cpp	9d729becd96ee1ffd699c81e3425f6beecd16905	session label for the debug log only: "area %1,%2 %3x%4"
+src/record/Overlays.cpp	b9ec94b9f8a263503efb92cbda7aca8293a01ebd	format id compared with the config: "gif"
+src/record/PortalScreenCast.cpp	6e617e4fc9da3de9693eac5990613543b86c63f9	D-Bus member name: "Response"
+src/record/PortalScreenCast.cpp	952f375412e89ff213a8aca383d18e5691354347	D-Bus member name: "Start"
+src/record/PortalScreenCast.cpp	bfffd736cddd08a4eee689949c3399cb61da773b	D-Bus member name: "Get"
+src/record/RecordSession.cpp	372ea08cab33e71c02c651dbc83a474d32c676ea	JSON param key of the helper protocol: "text"
+src/record/RecordingPipeline.cpp	0dfd05dcbfc259306154fe2cc119c4ca0d425ca5	GStreamer pipeline description syntax, not prose: "%1 bitrate=%2 key-int-max=%3 b-frames=0"
+src/record/RecordingPipeline.cpp	145b6cc6355aa3a33bd3b9e0dcc90da780011ab2	GStreamer pipeline description syntax, not prose: " ! videoconvert n-threads=%1"
+src/record/RecordingPipeline.cpp	223afcc0cb64f0ec122f5b24beceb95a6acfc59e	GStreamer pipeline description syntax, not prose: "x264enc speed-preset=%1 bitrate=%2 key-int-max=%3 bframes=0 threads=%4 sliced-t
+src/record/RecordingPipeline.cpp	2a945e1c2f9e48d40ed283f2e88977747a1f5f8b	GStreamer pipeline description syntax, not prose: " ! videocrop name=wcrop"
+src/record/RecordingPipeline.cpp	2ae6e12689dc548150eaa6a0b75db6594818fe09	GStreamer pipeline description syntax, not prose: " ! videorate ! video/x-raw,format=%1,framerate=%2/1"
+src/record/RecordingPipeline.cpp	371d9843280739ba295a8ba071595da3f11544a6	GStreamer pipeline description syntax, not prose: " ! videoscale add-borders=true ! video/x-raw,width=%1,height=%2,pixel-aspect-ra
+src/record/RecordingPipeline.cpp	389c9de749371269120f9d8753837da73e0c4bf9	GStreamer pipeline description syntax, not prose: "vaapih264enc rate-control=cqp init-qp=24 keyframe-period=%1"
+src/record/RecordingPipeline.cpp	39564f064ad7e0f5a84567641ff66650d9534503	GStreamer pipeline description syntax, not prose: " audiomixer name=amix latency=150000000"
+src/record/RecordingPipeline.cpp	4f69abd5f78b959a8aad5dfa5fa73af03992f43e	GStreamer pipeline description syntax, not prose: " ! queue name=msq max-size-buffers=0 max-size-bytes=0 max-size-time=1000000000 
+src/record/RecordingPipeline.cpp	63cad39dcd95a598fc77ad3b4692cb6b9d86718e	GStreamer pipeline description syntax, not prose: " ! queue name=cq leaky=downstream max-size-buffers=3 max-size-bytes=0 max-size-
+src/record/RecordingPipeline.cpp	6d1e99f27fa2f6bd741a14536d8e6b6ac1d65e5e	GStreamer pipeline description syntax, not prose: "openh264enc bitrate=%1 gop-size=%2 complexity=low multi-thread=%3"
+src/record/RecordingPipeline.cpp	70640ff53892975be020ad219ae0d9070cdfcfd8	GStreamer pipeline description syntax, not prose: " ! videoscale ! video/x-raw,width=%1,height=%2,pixel-aspect-ratio=1/1"
+src/record/RecordingPipeline.cpp	82e9b5644ca8b657c533b8b0e15129751bf84b89	timing spread for the debug log only: "%1/%2/%3 ms (n=%4)"
+src/record/RecordingPipeline.cpp	852d65335f290d5b0d63d045494c5bf1a4808faf	GStreamer pipeline description syntax, not prose: " pulsesrc name=%1 device=%2%5 ! audioconvert ! audioresample ! %3 ! identity na
+src/record/RecordingPipeline.cpp	8d984006df663639b98254d9a9d87ce010b1e97c	GStreamer pipeline description syntax, not prose: " ! video/x-raw,pixel-aspect-ratio=1/1"
+src/record/RecordingPipeline.cpp	8fd63333c2937f5c4c675960f7e814d3bec0ae8a	GStreamer pipeline description syntax, not prose: " pulsesrc name=asrc device=%1 ! audioconvert ! audioresample ! audio/x-raw,rate
+src/record/RecordingPipeline.cpp	a0abd925ffea451d64e1877f07fdb6c083e0f043	GStreamer pipeline description syntax, not prose: " ! %1 name=venc ! h264parse ! queue name=vq max-size-buffers=0 max-size-bytes=0
+src/record/RecordingPipeline.cpp	a54b6caa0c038c3b6720d5fcb792118e6e58ad42	GStreamer pipeline description syntax, not prose: " ! audioconvert ! audio/x-raw,rate=48000,channels=2 ! %1 name=aenc ! aacparse !
+src/record/RecordingPipeline.cpp	b3e3f52cac3c70af21bba4765010b18f9b0df791	GStreamer pipeline description syntax, not prose: " provide-clock=false stream-properties=\"%1\""
+src/record/RecordingPipeline.cpp	b80a1d50664f61e3ec4191bb263813e9140a3027	GStreamer pipeline description syntax, not prose: " ! queue name=asq max-size-buffers=0 max-size-bytes=0 max-size-time=1000000000 
+src/record/RecordingPipeline.cpp	c2dc818547ceec6f4ab2e7b1fa29ee5d44e310e6	GStreamer pipeline description syntax, not prose: " ! queue name=eq max-size-buffers=3 max-size-bytes=0 max-size-time=0"
+src/record/ReviewPanel.cpp	250574bc5bb35f9d4008da410c3bd9aed58aa7a3	object name part (reviewPanelUntil, reviewPanelShowsFromPlayhead), not shown: "Playhead"
+src/record/ReviewPanel.cpp	58bdb05d89f53f180c996b8f36a0691909770cca	Ui role name passed to Ui::label/Ui::role, not shown: "quiet"
+src/record/ReviewPanel.cpp	96bccd4681b2811517f04ddf85cc60014133fc95	Ui role name passed to Ui::label/Ui::role, not shown: "micro"
+src/record/ReviewPanel.cpp	96bdb66ba4b3ac136518a8cd97f62b29e7f12c09	object name part (reviewPanelUntil, reviewPanelShowsFromPlayhead), not shown: "Until"
+src/record/ReviewPanel.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	Ui role name passed to Ui::label/Ui::role, not shown: "meta"
+src/record/ReviewWindow.cpp	58bdb05d89f53f180c996b8f36a0691909770cca	Ui role name passed to Ui::label/Ui::role, not shown: "quiet"
+src/record/ReviewWindow.cpp	b9ec94b9f8a263503efb92cbda7aca8293a01ebd	format id compared with the config: "gif"
+src/record/ReviewWindow.cpp	c8e4c03eb1624a3f45fa309bc3603768e6bbfa19	base file name of a recording, for the destination's extension rules and the save dialog's default name: "recording."
+src/record/ReviewWindow.cpp	d016004473e0e58d7682856755147e33256bb813	external parser: libc's and FFmpeg's own error words (strerror), not put.gd text: "Permission denied"
+src/record/ReviewWindow.cpp	fe5606e24671d8834392a943246196fb52d8be89	external parser: libc's and FFmpeg's own error words (strerror), not put.gd text: "No space left"
+src/record/ScrollCapture.cpp	64ff0edaab4358c70cda8300db75385a628ebca9	scroll capture debug-log reason: "moved with nothing sent"
+src/record/ScrollCapture.cpp	79e34d93296fa48311e140304a4a71ffd256b995	scroll capture debug-log reason: "on the watch"
+src/record/ScrollCapture.cpp	c88d8c42b79b337c25a75ec20250dc19df4fe49f	scroll capture debug-log reason: "not at its rest"
+src/record/ScrollSession.cpp	355bcc577d7183bf81865d36b24f975a3a0f8e5b	SessionEnd name for logs and the session stats: "Finished"
+src/record/ScrollSession.cpp	7ecfbf0c1d2a9c0837c23acf899a82eb5a70436b	SessionEnd name for logs and the session stats: "Discarded"
+src/record/ScrollSession.cpp	8174bd98cf44a978a93a9fd2c32dc846bf4169eb	SessionEnd name for logs and the session stats: "Capped"
+src/record/ScrollSession.cpp	c35b3bb5d86bd423dccc51e45ada64cb9ebc5e99	SessionEnd name for logs and the session stats: "Forgotten"
+src/record/ScrollSession.cpp	cc1ebdd04e76a4b8baffb29a22fa00446d382b18	SessionEnd name for logs and the session stats: "Idle"
+src/record/SourceDescription.h	27035856cd62675f1dc22cebc86ec27b301d29a5	GStreamer pipeline description syntax, not prose: "appsrc name=src is-live=true format=time do-timestamp=false leaky-type=downstre
+src/record/SourceDescription.h	271f09caae0ac807f1b42ad8ff235a5ab1171ee6	GStreamer pipeline description syntax, not prose: "ximagesrc name=src use-damage=false show-pointer=%1 startx=%2 starty=%3 endx=%4
+src/record/SourceDescription.h	531a1dd0efc75495c1789c7828acc54bb92ed866	GStreamer pipeline description syntax, not prose: " ! videocrop left=%1 top=%2 right=%3 bottom=%4"
+src/record/SourceDescription.h	f854e06ade65115209b6c58baa342ba96c48eb82	GStreamer pipeline description syntax, not prose: "ximagesrc name=src xid=%1 use-damage=false show-pointer=%2 ! video/x-raw,framer
+src/record/WaylandAcquisition.cpp	47666ea15c424ecf11811a9db3af231b30141ef3	GStreamer pipeline description syntax, not prose: "%1 name=src %2path=%3 min-buffers=1 %4keepalive-time=1000 resend-last=true"
+src/record/WaylandAcquisition.h	aca809db5c7225cc16bda19817f4e9ead82faa5c	GStreamer pipeline description syntax, not prose: " ! video/x-raw,max-framerate=0/1"
+src/record/main.cpp	02519a7bbfba47614cef27373e115b9fe2cefd87	putgd-record lab and diagnostic mode output (printf key=value lines, hidden option usage) read by lab scripts: "usage: --av-sync CLIP [--tone HZ]...\n"
+src/record/main.cpp	0547f7d9ed0b0a47f6e51b6591b4d53f80995ef1	putgd-record lab and diagnostic mode output (printf key=value lines, hidden option usage) read by lab scripts: "encoder=%s audio=%s frames=%d size=%dx%d durationMs=%lld bytes=%lld wallMs=%lld
+src/record/main.cpp	4910cea841f62f416c1bd37ca1f46a5d57e60fdc	putgd-record lab and diagnostic mode output (printf key=value lines, hidden option usage) read by lab scripts: "unknown export option %s\n"
+src/record/main.cpp	4b12ce4436dd7317f0ba219b41d831aa9b8c830e	putgd-record lab and diagnostic mode output (printf key=value lines, hidden option usage) read by lab scripts: "putgd-record %s\n"
+src/record/main.cpp	53d772cd23a046f90185907617d6c8a35d895e8e	putgd-record lab and diagnostic mode output (printf key=value lines, hidden option usage) read by lab scripts: "frame %dx%d at %lld us\n"
+src/record/main.cpp	6123b450ac0c75f82689706156131dabe0f8acce	PNG text chunk key the poster carries: "putgd-duration-ms"
+src/record/main.cpp	93bfdec44574876753c34bcef544b5cd52c60885	putgd-record lab and diagnostic mode output (printf key=value lines, hidden option usage) read by lab scripts: "usage: --click-check CLIP FROM_MS,TO_MS,X,Y...\n"
+src/record/main.cpp	c9166431d82c97a8c26b0b9f0640bff9ec7b9bdd	putgd-record lab and diagnostic mode output (printf key=value lines, hidden option usage) read by lab scripts: "motion=%.3f compared=%d samples=%d durationMs=%lld size=%dx%d\n"
+src/record/main.cpp	d8762d546c44b6af1fa3938b21d63de467075c69	putgd-record lab and diagnostic mode output (printf key=value lines, hidden option usage) read by lab scripts: "filmstrip: %s (%d of %d tiles)\n"
+src/ui/EditorWindow.cpp	02083f4579e08a612425c0c1a17ee47add783b94	Ui role name passed to Ui::label/Ui::role, not shown: "body"
+src/ui/EditorWindow.cpp	09fb6aaba7940a7b7ffdbc9cbb9b3498303c1bad	object name part of a color swatch (colorSwatchRed), not shown: "Orange"
+src/ui/EditorWindow.cpp	1423dff3acdae3eb534ce481758dc1769c8665f5	status value the code compares and reports as JSON: "suppressed"
+src/ui/EditorWindow.cpp	3150ecd5e0294534a81ae047ddac559de481d774	JSON key: "path"
+src/ui/EditorWindow.cpp	3526f607bcd4f51ad0bc05f814579a42c2c0ba57	object name part of a color swatch (colorSwatchRed), not shown: "Yellow"
+src/ui/EditorWindow.cpp	37619fc13053f82b7cb7da3d24ceb1598ab6d05c	object name part of a color swatch (colorSwatchRed), not shown: "White"
+src/ui/EditorWindow.cpp	3b3488380c9f9d375d64c00829ebfca68fb613e3	status value the code compares and reports as JSON: "copied"
+src/ui/EditorWindow.cpp	4d64c2287901f3bbbfe4054df3721517c5bb6e82	icon name: "redo"
+src/ui/EditorWindow.cpp	58bdb05d89f53f180c996b8f36a0691909770cca	Ui role name passed to Ui::label/Ui::role, not shown: "quiet"
+src/ui/EditorWindow.cpp	5c6fa26f4938297f3faec24b512673f0ba5875d3	icon name: "undo"
+src/ui/EditorWindow.cpp	5f5f8758f5f22d523e531f58123b6db9161683a4	status value the code compares and reports as JSON: "failed"
+src/ui/EditorWindow.cpp	738fd1d2452fc31a236c5ad511bfcc46b324365e	object name part of a padding choice (editorStylePaddingSmall), not shown: "Large"
+src/ui/EditorWindow.cpp	7d44bc449c2a26374800a503f10f3d8949505f40	object name part of a color swatch (colorSwatchRed), not shown: "Blue"
+src/ui/EditorWindow.cpp	933bf21afdd55a0d2283845fed0e7bbdd1f5db49	object name part of a color swatch (colorSwatchRed), not shown: "Green"
+src/ui/EditorWindow.cpp	b406fb57b29fc76f71864fbb37f0238045f84d9d	object name part of a color swatch (colorSwatchRed), not shown: "Black"
+src/ui/EditorWindow.cpp	c2ca448d931523f898d4b4a229dc0f3833b087fe	example file name for the destination's extension rules, not shown: "image.png"
+src/ui/EditorWindow.cpp	c74fd9714e38b26dbf7f58d75f93cfc977a05ba6	object name part of a padding choice (editorStylePaddingSmall), not shown: "Small"
+src/ui/EditorWindow.cpp	c75c31dffb082ca7bb0e1f2fc12f0461cbd1fc9c	status value the code compares and reports as JSON: "saved"
+src/ui/EditorWindow.cpp	cc9db3a795571c7e71f45670a1da7ff49b5f1557	object name part of a color swatch (colorSwatchRed), not shown: "Red"
+src/ui/EditorWindow.cpp	d404968ea90b07f16774ce75c7978d6ff60962f2	object name part of a padding choice (editorStylePaddingSmall), not shown: "Medium"
+src/ui/EditorWindow.cpp	e059fc6904f0a3146139802d09bc08d1c34f0e25	Ui role name passed to Ui::label/Ui::role, not shown: "secondary"
+# platform area: identities the scanner files as prose (D-Bus names, labwc markup, Hyprland Lua, frozen Hyprland bind descriptions, diagnostics).
+src/platform/budgie/BudgieClicks.cpp	05bbfde14c1996e9f7277141eeaa7465c0deccd2	labwc rc.xml markup: '<mousebind button="%1" action="Press">%2<action name="Exe...'
+src/platform/budgie/BudgieClicks.cpp	a735b678b6d3d962dfc8e32a4589010093a53ca0	Qt D-Bus class info key: "D-Bus Interface"
+src/platform/budgie/BudgieClicks.cpp	a4fc10df66edc6805eff20a15528e498e3698253	shell command labwc runs for a bind, not shown
+src/platform/budgie/BudgieClicks.cpp	e87ae1bec09e72902b881195628f23c41c23c812	labwc rc.xml markup: '<action name="Focus" /><action name="Raise" />'
+src/platform/budgie/BudgieClicks.cpp	821ddbf282cb962938d68bf31c09c19aecc2cfbd	labwc rc.xml markup: '<context name="%1" putgd="%2">'
+src/platform/budgie/BudgieClicks.cpp	1bdd79b12628d8c4ec4226ff4207341dcb869ab8	labwc context or xkb keysym name: "Client"
+src/platform/budgie/BudgieClicks.cpp	5e6a33e92c1fa2f39c29428d89b2ec6fe77d6f9f	labwc rc.xml markup: '<mouse putgd="%1">'
+src/platform/budgie/BudgieClicks.cpp	9c8c2424333f9b2772b18a970f2d252bbce2fdb2	labwc rc.xml markup: '<default />'
+src/platform/budgie/BudgieShortcuts.cpp	a735b678b6d3d962dfc8e32a4589010093a53ca0	Qt D-Bus class info key: "D-Bus Interface"
+src/platform/budgie/LabwcBridgeBackend.cpp	781961bc81c25697841ecce5d4d9dad9f6b261c6	labwc context or xkb keysym name: "Pause"
+src/platform/budgie/LabwcBridgeBackend.cpp	54bfde76bbdf69004804a2a1116c5963eb5be3ec	shell command labwc runs for a bind, not shown
+src/platform/budgie/LabwcBridgeBackend.cpp	b729840d18b8a1859ec8afa8b13ccb30f711b0ca	GVariant empty string array for gsettings
+src/platform/gnome/GnomeAdapter.cpp	f7ff9e8b7bb2e09b70935a5d785e0cc5d9d0abf0	D-Bus method or signal name: "Hello"
+src/platform/gnome/GnomeAdapter.cpp	97c89a4d6630adeb18fa12ba9976a31413fe293e	D-Bus method or signal name: "Action"
+src/platform/gnome/GnomeAdapter.cpp	79cbc5eb672a54c2b82572afd52f2a6a4f85e598	D-Bus method or signal name: "Click"
+src/platform/gnome/GnomeAdapter.cpp	bc5de071a8adc9ea913c6f9e5f0005a2d40cc14d	D-Bus method or signal name: "Pointer"
+src/platform/gnome/GnomeAdapter.cpp	3beb9ad4036d0f72f3aa2194db1e01cab6f18fd0	D-Bus method or signal name: "Revision"
+src/platform/gnome/GnomeAdapter.cpp	2f4240de4d367b521adae13b4bbc3277e2de8c08	D-Bus method or signal name: "Prepare"
+src/platform/gnome/GnomeAdapter.cpp	f1fbb2b43dca281d0138f4fcc92543ad143ef0b1	D-Bus method or signal name: "Preview"
+src/platform/gnome/GnomeAdapter.cpp	b307e1c3e487a2519070d5922b878c6bcf2219e8	D-Bus method or signal name: "Countdown"
+src/platform/gnome/GnomeAdapter.cpp	9d0903a32f177d84829c27dd98a7a4772b87dcc5	D-Bus method or signal name: "Acquire"
+src/platform/gnome/GnomeAdapter.cpp	852b438f91ad9eb2cdd84419a675a216d543c687	D-Bus method or signal name: "Read"
+src/platform/gnome/GnomeAdapter.cpp	d41f56cea1ac933d25c57aebc6522e2b6c58eb87	D-Bus method or signal name: "Release"
+src/platform/gnome/GnomeAdapter.cpp	83a9e49fc4cb9ac64b7028f07d9d3339609981c4	D-Bus method or signal name: "Bind"
+src/platform/gnome/GnomeExtensionSetup.cpp	d443a1185575c125d61e0af393b044d7b06ef572	systemd property name: "Environment"
+src/platform/hyprland/HyprlandClicks.cpp	8c2b98361c260e5ec2aab306f17f0c228fc0e239	Hyprland Lua code, not shown: '_G.putgd_clicks = %1'
+src/platform/hyprland/HyprlandClicks.cpp	4adee21aaf4d62292a7d6b39c90ef53f9339d876	Hyprland Lua code, not shown: '; hl.bind(%1, function() local t = _G.putgd_clicks; if no...'
+src/platform/hyprland/HyprlandClicks.cpp	ecb07a9d20a5b6be28ea89e4a150e03ca419a6ac	Hyprland Lua code, not shown: '_G.putgd_clicks = nil'
+src/platform/hyprland/HyprlandClicks.cpp	c1371c0d4c8bb4a4aa3bc2da7f1711cff98c8dcc	Hyprland Lua code, not shown: 'eval hl.unbind('
+src/platform/hyprland/HyprlandClicks.h	ffc17fb6cfe3794faa1d1d9cc004467bfd4215a5	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "put.gd: click highlight"
+src/platform/hyprland/HyprlandShortcuts.cpp	2490a6e154c8d0c0f3b55b00f75767d83cb99166	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Region capture"
+src/platform/hyprland/HyprlandShortcuts.cpp	ebd15e434450b5059e0b6765f35cd4b83a2c3ee5	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Window capture"
+src/platform/hyprland/HyprlandShortcuts.cpp	d3edee550093b1e1cd9c23637fed5901b45f5703	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Desktop capture"
+src/platform/hyprland/HyprlandShortcuts.cpp	986373c0e3f14db5e04a91489335efd35a3ac1bd	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Monitor capture"
+src/platform/hyprland/HyprlandShortcuts.cpp	eeeeaa073e70efd5528b95f6e65d03c16fda05b7	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Repeat last region"
+src/platform/hyprland/HyprlandShortcuts.cpp	d6dfe4aca1d8a9d457787f6bd2f0b1f8beda2020	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Region capture and edit"
+src/platform/hyprland/HyprlandShortcuts.cpp	32a2d4af6ad3545cad233b2f4e3f008cc9440a13	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Capture scrolling region"
+src/platform/hyprland/HyprlandShortcuts.cpp	dac54194996be0fb5dde1a35da75d1bc90c58c61	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Scrolling region capture and edit"
+src/platform/hyprland/HyprlandShortcuts.cpp	ff00ea6c942bb418fee4bab381f553522f7c859c	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Copy text from region"
+src/platform/hyprland/HyprlandShortcuts.cpp	4d4c7e79f5ea598ceb954fe8bd9406f9af1d0b8c	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Copy image from region"
+src/platform/hyprland/HyprlandShortcuts.cpp	184c832238bd14c28ffb64de7c7419cbd6606faa	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Record screen"
+src/platform/hyprland/HyprlandShortcuts.cpp	a0fd8c19308347415e5cf600326e1b1458afbb74	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Upload clipboard"
+src/platform/hyprland/HyprlandShortcuts.cpp	fcbea1b4c383f177e6e6df1a77f84b2f099409f4	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Capture region (encrypted)"
+src/platform/hyprland/HyprlandShortcuts.cpp	25cef6554cadbfeb20149b6c5753f864acf3bec2	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Upload files…"
+src/platform/hyprland/HyprlandShortcuts.cpp	c9e1bad9ff5fc89d04daea6499cd8d1dcc443f38	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Upload encrypted files…"
+src/platform/hyprland/HyprlandShortcuts.cpp	8d474a5c6eef164f3ece6ca9379270415fc85283	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Make an album"
+src/platform/hyprland/HyprlandShortcuts.cpp	a433aa450dc591a594fad3661a816fb9e71c29c2	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Make an album from images…"
+src/platform/hyprland/HyprlandShortcuts.cpp	781961bc81c25697841ecce5d4d9dad9f6b261c6	labwc context or xkb keysym name: "Pause"
+src/platform/hyprland/HyprlandShortcuts.cpp	8c2ccbdfd301bc8e4feef09be77059b39bf12dc5	labwc context or xkb keysym name: "Prior"
+src/platform/hyprland/HyprlandShortcuts.cpp	bc981983e7f547dc62e19a1e383acfe00782a6d5	labwc context or xkb keysym name: "Next"
+src/platform/hyprland/HyprlandShortcuts.cpp	873f18294c4bd1c606b9690ca175aeef7ac1d14a	Hyprland Lua code, not shown: 'hl.bind(%1, hl.dsp.global(%2), { description = %3 })'
+src/platform/hyprland/HyprlandShortcuts.cpp	f783ee3fbf3df4fd9ae765b150cde9b041c91117	Hyprland Lua code, not shown: 'hl.layer_rule({ match = { namespace = "^putgd-(region-sel...'
+src/platform/hyprland/HyprlandSourceAdapter.cpp	b6712403b09929eafac98541d85807a878d78803	Hyprland Lua code, not shown: 'hl.permission({ binary = %1, type = "%2", mode = "allow" })'
+src/platform/hyprland/HyprlandSourceAdapter.cpp	4a49557a195320e5f20439e698c1c6ae4bbdeae4	diagnostic reason in Error.details, not the message
+src/platform/kde/KWinCapture.cpp	64ea8a2e7791753c439ce4d6568fa110c5f7c053	.desktop file section header
+src/platform/kde/KWinCapture.cpp	2da600bf9404843107a9531694f654e5662959e0	.desktop file key: "Version"
+src/platform/kde/KWinWindows.cpp	2846c43e4e825f496d67a97d2b54b1e0f589ef1a	KWin JavaScript code, not shown
+src/platform/kde/KWinWindows.cpp	4505574e4b2a57eb1be3ff2a3278e83bab7d5ee4	KWin JavaScript code, not shown
+src/platform/kde/KWinWindows.h	a735b678b6d3d962dfc8e32a4589010093a53ca0	Qt D-Bus class info key: "D-Bus Interface"
+src/platform/wayland/CursorOutputProbe.cpp	c584b6a2f8cc6e0de1e281b86b65ba81f084630d	diagnostic detail in Error.details (why the probe failed), not the message: "ext-image-copy-capture-v1 is not offered"
+src/platform/wayland/CursorOutputProbe.cpp	8893e42d50628e3b31e7b9e2a083ef81d749f0bd	diagnostic detail in Error.details (why the probe failed), not the message: "no seat"
+src/platform/wayland/CursorOutputProbe.cpp	3e23782c5d65f00ec9b03bde83d649fdf11c57a6	diagnostic detail in Error.details (why the probe failed), not the message: "the seat has no pointer"
+src/platform/wayland/CursorOutputProbe.cpp	b462bb637f5e53171f9b1d36b3d83c8d15dd3154	diagnostic detail in Error.details (why the probe failed), not the message: "no output reported the cursor"
+src/platform/wayland/CursorOutputProbe.cpp	eef6dbeb194cb9310658c1e4098d33cb4ef7bd85	diagnostic detail in Error.details (why the probe failed), not the message: "connection lost"
+src/platform/wayland/CursorOutputProbe.cpp	ad7aecf97ee48b7df842c23ce299cc2876229e0a	diagnostic detail in Error.details (why the probe failed), not the message: "cannot connect to the compositor"
+src/platform/wayland/PlasmaDesktopFont.h	db7af63aa095a4433a67873778ad2722f56f994b	font family name
+src/platform/wayland/PortalGlobalShortcuts.cpp	a0b861f6121344b631992c8252fa8748835e4df6	D-Bus method or signal name: "Activated"
+src/platform/wayland/region_main.cpp	33a997bbad57dbd7a20d5db191762e5092a91b78	--version banner: program name and version
+src/capture/main.cpp	a1cdf02cbc4a6c1b70ce6099cbb2a82f70039807	library name passed to dlopen
+src/capture/main.cpp	3c2d1419e735c4bbaaa3f53bd460841b97b65732	--version banner: program name and version
+# ui area: identities the scanner files as prose (role tokens, JSON keys, status codes, page keys, width probes, markup).
+src/ui/AboutWindow.cpp	3d42e76c338c0d360e7489df0eba14ed54177c92	typography or button role token: "wordmark"
+src/ui/AboutWindow.cpp	e059fc6904f0a3146139802d09bc08d1c34f0e25	typography or button role token: "secondary"
+src/ui/AboutWindow.cpp	c692273deb2772da307ffe37041fef77bf4baa97	JSON key: "version"
+src/ui/AboutWindow.cpp	4a9fb8d92972382b39b524ce7f8cdc6213d95500	typography or button role token: "binding"
+src/ui/AboutWindow.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	typography or button role token: "meta"
+src/ui/Dialog.cpp	a862555c9da95e724e3a62a4375b1147a748afbf	Qt's own QColorDialog button text, matched to re-case it; Qt's English, not put.gd's
+src/ui/Dialog.cpp	b077f89db955a959100389fde6c05f35884e3119	Qt's own QColorDialog button text, matched to re-case it; Qt's English, not put.gd's
+src/ui/FileDialog.cpp	6e617e4fc9da3de9693eac5990613543b86c63f9	D-Bus signal name: "Response"
+src/ui/FileDialog.cpp	05b5e576a02f3945af6a21fb01a905a16deb1ae9	column width probe, never shown: "1023.9 KB"
+src/ui/FileDialog.cpp	e971f9fa0afceb5033b0dc4f5548992740f77ea8	column width probe, never shown: "MP4 video file"
+src/ui/MainWindow.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	typography or button role token: "meta"
+src/ui/MainWindow.cpp	58bdb05d89f53f180c996b8f36a0691909770cca	typography or button role token: "quiet"
+src/ui/MainWindow.cpp	4bed336194a9a5c86b6a734f03b3570d2aae1a68	Settings page key: "Output"
+src/ui/PageComposer.cpp	eb9df2d051d9d6b5204be355d5c29f2013840fe3	brand name
+src/ui/PageComposer.cpp	df316e17de9c36858417ba18e0da4da282dea84a	ellipsis put in the middle of a cut file name
+src/ui/PageComposer.cpp	02083f4579e08a612425c0c1a17ee47add783b94	typography or button role token: "body"
+src/ui/PageComposer.cpp	222b3e11200d82d61f1b89533e59175f71d23972	typography or button role token: "danger"
+src/ui/PageComposer.cpp	e059fc6904f0a3146139802d09bc08d1c34f0e25	typography or button role token: "secondary"
+src/ui/PageComposer.cpp	6210274434052f20fcb83e1d0f492204fcb11884	encryption mode code: "passphrase"
+src/ui/PageComposer.cpp	0e48242c4724a8d462a80b0d02756d5fdb07c281	value in the share conflict reply's "changed" list (agent API); the shown words are ui.page_composer.changed_part.encrypt
+src/ui/QrCodeWindow.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	typography or button role token: "meta"
+src/ui/QrCodeWindow.cpp	1423dff3acdae3eb534ce481758dc1769c8665f5	copy status code from the resident: "suppressed"
+src/ui/QrCodeWindow.cpp	3b3488380c9f9d375d64c00829ebfca68fb613e3	copy status code from the resident: "copied"
+src/ui/RegionSelection.h	b4464b979d643b198741fc7263cf2e49348464e7	debug performance line for regionDebugLog, a log
+src/ui/SensitivePrompt.cpp	02083f4579e08a612425c0c1a17ee47add783b94	typography or button role token: "body"
+src/ui/SensitivePrompt.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	typography or button role token: "meta"
+src/ui/SensitivePrompt.cpp	e8cdc05b346aa0d4a91a2bf6d7c6a0941a6555a7	sensitive prompt page mode code: "row"
+src/ui/SensitivePrompt.cpp	e059fc6904f0a3146139802d09bc08d1c34f0e25	typography or button role token: "secondary"
+src/ui/TooLargePrompt.cpp	02083f4579e08a612425c0c1a17ee47add783b94	typography or button role token: "body"
+src/ui/TooLargePrompt.cpp	e059fc6904f0a3146139802d09bc08d1c34f0e25	typography or button role token: "secondary"
+src/ui/TooLargePrompt.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	typography or button role token: "meta"
+src/ui/Ui.cpp	35ab37ca6c013e37233552c78410b85ad74c2c42	HTML markup around the " · " separator
+src/ui/Ui.cpp	f74d67afeed2303d39f859ef6e8926018d1c0ed2	HTML markup around the " · " separator
+src/ui/Ui.cpp	cdf2e5fcd33e60c149dbaeb7315f4ef9de629849	Qt style name
+src/ui/Ui.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	typography or button role token: "meta"
+src/ui/Ui.cpp	02083f4579e08a612425c0c1a17ee47add783b94	typography or button role token: "body"
+src/ui/Ui.cpp	58bdb05d89f53f180c996b8f36a0691909770cca	typography or button role token: "quiet"
+src/ui/Ui.cpp	a1aadbd1457bedf47bf4629c6deda976f90c330d	font metrics probe, never shown
+src/ui/Ui.cpp	7c0a25c06ea30bae50e39a37a5997e31a1a96e20	icon name part: "spin-up"
+src/ui/Ui.cpp	77346d0447daff959358a0ecbeec83bfd9ec86bb	icon name part: "spin-down"
+src/ui/Ui.h	02083f4579e08a612425c0c1a17ee47add783b94	typography or button role token: "body"
+src/ui/ViewState.cpp	9239ee2cda84eca4c3440e2a7b50148af67da3d4	Settings page key in saved window state: "General"
+src/ui/ViewState.cpp	772a4bcb6564702a3954bd84a80b8688f24e0663	Settings page key in saved window state: "Capture"
+src/ui/ViewState.cpp	4bed336194a9a5c86b6a734f03b3570d2aae1a68	Settings page key in saved window state: "Output"
+src/ui/ViewState.cpp	c3328c39b0e29f78e9ff45db674248b1d245887d	Settings page key in saved window state: "Text"
+src/ui/ViewState.cpp	90c93523ff95f6469ea7fab8ffa47ed0ddc9bc0c	Settings page key in saved window state: "Shortcuts"
+src/ui/ViewState.cpp	4d064726954a17487f94e931f5b157b733ec22ed	Settings page key in saved window state: "Advanced"
+src/ui/ViewState.cpp	805e86a8cbf628e38e4c45612c005a504009e79a	Settings page key in saved window state: "Errors"
+src/ui/main.cpp	26fd2455175b55211dde433816d5d30a048650d3	--version banner: program name and version
+integrations/gnome/extension.js	0a1f23901af11bbf572b07ddecb5a2b77721654b	D-Bus introspection XML of the extension's interface
+integrations/gnome/extension.js	b8b67adc836e1d7596b6e273ba9eb27d12167811	the recording bar's legacy window title, an identity a resident from before the frame named its bar by (stays literal)
+integrations/gnome/extension.js	3afc17d76ca196b3f3fb83ec5a00aa173fb0c0b6	St CSS
+integrations/gnome/extension.js	eeaef58c9a686eb93fcfdf440d3b9ffea2993ae4	St CSS
+integrations/gnome/extension.js	3508ae99bdb383b7c83f0cffde9fb826520e951c	St CSS
+integrations/gnome/extension.js	a2ff201444d03529927ffc6609e7e8af434c6a34	St CSS
+integrations/gnome/extension.js	bfffd736cddd08a4eee689949c3399cb61da773b	D-Bus method, property or signal name
+integrations/gnome/extension.js	d59eda5e95c2cb4377ff03f6ea14fef44cafc6d1	tray tooltip internals: the extension catches these and never shows or returns their text
+integrations/gnome/extension.js	5517412e35d1d4507ac916f506d258dff6989255	tray tooltip internals: the extension catches these and never shows or returns their text
+integrations/gnome/extension.js	474ae52625b87d7628ae7b20a499329a99e07119	D-Bus method, property or signal name
+integrations/gnome/extension.js	41f8a35bbdbf722f709e638d2c0148009ac838a6	tray tooltip internals: the extension catches these and never shows or returns their text
+integrations/gnome/extension.js	768e0c1c69573fb588f61f1308a015c11468e05f	D-Bus method, property or signal name
+integrations/gnome/extension.js	256b4f23e5dd439e28730893b50c9c7f39443e85	tray tooltip internals: the extension catches these and never shows or returns their text
+integrations/gnome/extension.js	e43048ffd184a1273d4a0622238294cc2c1df57f	tray tooltip internals: the extension catches these and never shows or returns their text
+integrations/gnome/extension.js	4a500b58b288ab6630bab6a33cacb9c873f7121f	tray tooltip internals: the extension catches these and never shows or returns their text
+integrations/gnome/extension.js	2cd7fcf131db16f880b56b0e5d18bebdcce101ab	tray tooltip internals: the extension catches these and never shows or returns their text
+integrations/gnome/extension.js	5f9c8ba410a3c3c58978f38c9e91ee7ededbfa4a	tray tooltip internals: the extension catches these and never shows or returns their text
+integrations/gnome/extension.js	6243f279f2ca01250a85c67f3957254407543230	tray tooltip internals: the extension catches these and never shows or returns their text
+integrations/gnome/extension.js	2aeede80be6f6dfc0aa4d1cbd6487e24e27a81be	request stage code in a failure's details
+integrations/gnome/extension.js	7f2f6a15cf8da2b27e5a4af47b58e7ad71c0b3d9	JavaScript error class name
+integrations/gnome/extension.js	97c89a4d6630adeb18fa12ba9976a31413fe293e	D-Bus method, property or signal name
+integrations/gnome/extension.js	a94a58406ef24e931ffe5c077c69b8bd8e3ac282	capture source code
+integrations/gnome/extension.js	b6692e29c0835a1a838248a76a843139444be133	frame identity key
+integrations/gnome/extension.js	69a99f9e0471ecc44a9c1231c9a913f5432bfd87	file path
+integrations/gnome/extension.js	79cbc5eb672a54c2b82572afd52f2a6a4f85e598	D-Bus method, property or signal name
+integrations/gnome/extension.js	bc5de071a8adc9ea913c6f9e5f0005a2d40cc14d	D-Bus method, property or signal name
+src/filemanager/peony-menu.cpp	b55c4dfb0f2d203cde6e18caecdd1072b51c85ea	the Peony plugin's name: Peony keys plugins by it and matches putgd-peony.json's name, an identity
+packaging/linux/icons/render.cpp	2883e8a6b18a7f17aeae7cec1db41b42fa26c55c	build tool output: putgd-render-icons runs only at build time and is never installed
+packaging/linux/icons/render.cpp	04042ed6db669520d110de43dfec04e638be8fd6	build tool output: putgd-render-icons runs only at build time and is never installed
+packaging/appimage/AppRun	1fc8cb87d3ddee086e924477814818503ffafe15	desktop entry template; its Name comes from the catalog through %s
+packaging/appimage/AppRun	36d2ed4fd8352798257aa6b1ecf8cb1b0f2b9b6c	desktop entry template; its Name comes from the catalog through %s
+packaging/appimage/AppRun	7282277cfee922ee85f8a09194e67a119a673049	desktop entry template; its Name comes from the catalog through %s
+packaging/appimage/AppRun	a1de9b900c447606bebfa9bc9ba0a51ee20a9277	trap command
+packaging/appimage/AppRun	d1182fb47c1d6ddda80a525c9edfb80bcb3967d7	trap command
+packaging/appimage/AppRun	14ff1c842deebe7e06cf7ffc397b9b1beadd3b2c	awk program
+tools/mcp/share_mcp/server.py	9239ee2cda84eca4c3440e2a7b50148af67da3d4	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	772a4bcb6564702a3954bd84a80b8688f24e0663	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	4bed336194a9a5c86b6a734f03b3570d2aae1a68	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	c3328c39b0e29f78e9ff45db674248b1d245887d	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	90c93523ff95f6469ea7fab8ffa47ed0ddc9bc0c	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	4d064726954a17487f94e931f5b157b733ec22ed	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	805e86a8cbf628e38e4c45612c005a504009e79a	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	c2388815545e8be32e2a06e5f50eb66a476470d7	the helper's command-line error (argparse), not returned to agents; the helper's own text stays English beside its tool descriptions
+tools/mcp/share_mcp/server.py	335340041b023568c20f1b81b107382785ac2a28	the MCP server's instructions, which stay English in Python like the tool descriptions
+tools/mcp/share_mcp/server.py	3aef7971aef9193502afc485ea8818a4c67edc4a	the helper's --help description (argparse); the helper's own text stays English beside its tool descriptions
+# integration fixes: files no work list covered (identities)
+src/app/file-manager-folio-upload.sh	e4d7113cdac1c7c43dd631eac69042816f996a7c	shell code and the desktop-entry marker the script is recognised by, not prose: 'hash $actual $1'
+src/app/file-manager-folio-upload.sh	98dc664d35446fe2fad03f14c6f967820d47e4ae	shell code and the desktop-entry marker the script is recognised by, not prose: '# X-putgd-Managed=true'
+src/cli/Zsync.cpp	7c6d3a0f414d58065aa0925f402b1eabe696f243	zsync control-file field names, and range_invalid details.reason values (diagnostic detail, the code carries the meaning): 'Recompress'
+src/cli/Zsync.cpp	9525ae1781bb71fc767a9bab4b6f299ac5cc8c5d	zsync control-file field names, and range_invalid details.reason values (diagnostic detail, the code carries the meaning): 'Safe'
+src/cli/Zsync.cpp	c0f4d848cdf9f791e40590723a7688c91533cd32	zsync control-file field names, and range_invalid details.reason values (diagnostic detail, the code carries the meaning): 'bytes after the range'
+src/cli/Zsync.cpp	425bcc38111acbcc4b0a2c3d5176a2ccba1bc314	zsync control-file field names, and range_invalid details.reason values (diagnostic detail, the code carries the meaning): 'no part boundary'
+src/cli/Zsync.cpp	7b2d339281e3b6779eab4afc355a88a5b1364989	zsync control-file field names, and range_invalid details.reason values (diagnostic detail, the code carries the meaning): 'bad part boundary'
+src/cli/Zsync.cpp	434cd4bb5e067a638bb2618f4566a03f9c4e9b0c	zsync control-file field names, and range_invalid details.reason values (diagnostic detail, the code carries the meaning): 'part headers too long'
+src/ocr/CodeReader.cpp	a73df6abd2369e74e6729fd3673d453eb9b5a8c9	ZXing format names the reader matches, identities: 'QR Code Model 1'
+src/ocr/CodeReader.cpp	4c09ceede4cd9a7d9e4c816b12d1b174cae3a5aa	ZXing format names the reader matches, identities: 'QR Code Model 2'
+src/ocr/CodeReader.cpp	98af202585cdb752335c5fc5fd38a3a4da1e5098	ZXing format names the reader matches, identities: 'Aztec Code'
+src/ocr/CodeReader.cpp	2ec8d23638fed3ab426162c94210823c7b59d4d8	ZXing format names the reader matches, identities: 'Aztec Rune'
+src/ocr/Confinement.cpp	b0efa2c89a1fbaabdb8f20fa059aae50372d1b48	#error text for a build on another architecture, read by whoever builds, never shown by put.gd: "putgd-ocr's seccomp filter is written for x86_64, the only p"
+src/ocr/EmojiData.cpp	e7e70372ead5a9f6dc9115bd334dc5458b96b168	an environment variable name and assembler directives: 'PUTGD_EMOJI_TEMPLATES names the template file'
+src/ocr/EmojiData.cpp	600d88aa93204caa08e3e576a6b6df3077a34db3	an environment variable name and assembler directives: '.section .rodata.putgd_emoji,"a",@progbits\n.balign 4096\n.glo'
+src/ocr/EmojiData.cpp	e253bf1b31c515ff860d8468709a27a296202a74	an environment variable name and assembler directives: '"\n.globl putgd_emoji_templates_end\n.hidden putgd_emoji_templ'
+src/ui/PanelTone.cpp	a797e30923ac1be590300ce6b08e63b4e6dc6688	kdeglobals/plasmarc group names and a D-Bus signal name: 'Theme'
+src/ui/PanelTone.cpp	6c03ee54ad3a51fc92a1d69943e99667847705b6	kdeglobals/plasmarc group names and a D-Bus signal name: 'Notify'
+src/ui/TrayMenuSettle.cpp	ab2e26dd8b8868a3969cb3321e0c983c0d9d67d4	a kwinrc group name: 'Plugins'

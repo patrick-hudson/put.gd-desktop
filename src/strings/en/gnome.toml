@@ -1,0 +1,516 @@
+# gnome: The GNOME Shell extension: integrations/gnome (used_by = ["gnome"]).
+# Every id here starts with gnome. The entry format is in tools/strings/generate.py.
+# The extension imports these from strings.js, which the build generates beside extension.js.
+
+[gnome.bridge.another_gnome_region_selection_active]
+text = "Another GNOME region selection is active"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.cannot_acquire_selection_grab]
+text = "GNOME cannot acquire the selection input grab"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.cannot_allocate_window_framebuffer]
+text = "GNOME could not allocate the window framebuffer"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.cannot_allocate_window_texture]
+text = "GNOME could not allocate the window texture"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.cannot_freeze_desktop]
+text = "GNOME could not freeze the desktop"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.cannot_freeze_hotkey_source]
+text = "GNOME could not freeze the hotkey source"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.capture_countdown_cancelled]
+text = "Capture countdown cancelled"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.capture_png_exceeds_image_limits]
+text = "Capture PNG exceeds image limits"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.clipboard_changed_before_source_acquisition]
+text = "Clipboard changed before source acquisition"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.clipboard_file_offer_exceeds_file]
+text = "Clipboard file offer exceeds file-count limits"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.clipboard_no_supported_content]
+text = "Clipboard has no supported files, image, or plain text"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.clipboard_no_usable_content]
+text = "Clipboard offers no usable local files, image, or plain text"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.clipboard_offer_exceeds_resource_limits]
+text = "Clipboard offer exceeds resource limits"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.clipboard_owner_changed_during_source]
+text = "Clipboard owner changed during source acquisition"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.clipboard_owner_deadline]
+text = "Clipboard owner exceeded the five-second transfer deadline"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.clipboard_owner_incomplete]
+text = "Clipboard owner did not complete its bounded transfer"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.clipboard_result_chunk_invalid]
+text = "Clipboard result chunk is invalid"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.clipboard_result_exceeds_bridge_limits]
+text = "Clipboard result exceeds bridge limits"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.clipboard_result_transfer_incomplete]
+text = "Clipboard result transfer is incomplete"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.clipboard_result_transfer_offset_invalid]
+text = "Clipboard result transfer offset is invalid"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.configured_transfer_exceeds_bridge_byte]
+text = "Configured transfer exceeds the bridge byte range"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.countdown_already_running_request]
+text = "A countdown is already running for this request"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.countdown_options_exceed_control_message]
+text = "Countdown options exceed the control-message limit"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.display_layout_changed_before_capture]
+text = "Display layout changed before capture"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.display_layout_changed_during_capture]
+text = "Display layout changed during capture"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.display_layout_changed_during_delay]
+text = "Display layout changed during the capture delay"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.focus_external_application_window_before]
+text = "Focus an external application window before capture"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.focused_external_window_unavailable]
+text = "Focused external window is unavailable"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.focused_window_no_monitor]
+text = "The focused window has no monitor"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.frozen_desktop_does_not_cover]
+text = "Frozen desktop does not cover the monitor"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.frozen_window_disappeared]
+text = "Frozen external window disappeared or changed geometry"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.frozen_window_exceeds_image_limits]
+text = "Frozen window exceeds image limits"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.frozen_window_geometry_changed_during]
+text = "Frozen window geometry changed during capture"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.gnome_acquisition_cancelled]
+text = "GNOME acquisition cancelled"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.gnome_extension_disabled]
+text = "GNOME extension disabled"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.gnome_region_selection_cancelled]
+text = "GNOME region selection cancelled"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.gnome_request_cancelled]
+text = "GNOME request cancelled"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.gnome_session_locked]
+text = "GNOME session locked"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.gnome_source_acquisition_timed_out]
+text = "GNOME source acquisition timed out"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.gnome_user_session_unavailable]
+text = "GNOME user session is unavailable"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.invalid_capture_outcome]
+text = "Invalid capture outcome"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.invalid_delay]
+text = "Invalid capture delay"
+used_by = ["gnome"]
+context = "GNOME Shell extension: the resident sent a capture delay the bridge can't use."
+
+[gnome.bridge.invalid_recording_frame]
+text = "Invalid recording frame"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.invalid_region_appearance]
+text = "Invalid region appearance"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.invalid_region_selection_mode]
+text = "Invalid region selection mode"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.invalid_region_theme_token]
+text = "Invalid region theme token"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.invalid_repeat_area]
+text = "Invalid repeat area"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.invalid_repeat_layout]
+text = "Invalid repeat layout"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.invalid_resource_limits]
+text = "Invalid resource limits"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.invalid_supported_image_mime_list]
+text = "Invalid supported image MIME list"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.monitor_capture_exceeds_image_limits]
+text = "Monitor capture exceeds image limits"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.monitor_frames_exceed_image_limits]
+text = "Monitor frames exceed image limits"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.monitor_layout_changed_since_last]
+text = "The monitor layout changed since the last region capture. Capture a region again."
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.mutter_current_native_monitor_mode]
+text = "Mutter current native monitor mode is unavailable"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.mutter_display_configuration_unavailable]
+text = "Mutter display configuration is unavailable"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.mutter_logical_monitor_metadata_unavailable]
+text = "Mutter logical monitor metadata is unavailable"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.native_request_failed]
+text = "GNOME native request failed; inspect helper setup"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.no_enabled_monitor]
+text = "No enabled monitor is available"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.no_region_to_repeat]
+text = "There is no region to repeat yet. Capture a region first."
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.pointer_not_over_monitor]
+text = "The pointer is not over a monitor"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.recording_frame_exceeds_control_message]
+text = "Recording frame exceeds the control-message limit"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.recording_frame_hidden_while_bar]
+text = "The recording frame was hidden while its bar was placed"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.region_preview_exceeds_control_message]
+text = "Region preview exceeds the control-message limit"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.remembered_region_lies_outside_desktop]
+text = "The remembered region lies outside the desktop"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.request_id_invalid_already_use]
+text = "Request ID is invalid or already in use"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.request_id_stale]
+text = "Request ID is stale or does not belong to this caller"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.request_not_from_resident_gnome]
+text = "Request is not from the resident GNOME bridge"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.resident_application_disconnected]
+text = "Resident application disconnected"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.resource_limits_exceed_control_message]
+text = "Resource limits exceed the control-message limit"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.result_copy_superseded]
+text = "Clipboard changed or a newer invocation superseded result copying"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.screen_locked_after_delay]
+text = "The screen was locked when the capture delay ended, so nothing was captured."
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.shell_returned_invalid_png]
+text = "Shell returned an invalid PNG"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.shortcut_configuration_exceeds_control_message]
+text = "Shortcut configuration exceeds control-message limits"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.source_request_already_been_consumed]
+text = "Source request has already been consumed"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.too_many_pending_gnome_bridge]
+text = "Too many pending GNOME bridge requests"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.transfer_offset_chunk_size_invalid]
+text = "Transfer offset or chunk size is invalid"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.unknown_gnome_source_action]
+text = "Unknown GNOME source action"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.bridge.unsupported_clipboard_result_mime]
+text = "Unsupported clipboard result MIME"
+used_by = ["gnome"]
+context = "GNOME Shell extension: why a bridge request failed, returned to the resident as the error message (agents and logs read it too)."
+
+[gnome.countdown.accessible_name]
+text = "Capture countdown"
+used_by = ["gnome"]
+context = "GNOME Shell extension: accessible name of the delayed-capture countdown pill."
+
+[gnome.countdown.label]
+text = "Capturing in %{remaining} · Click to cancel"
+params = {remaining = "int"}
+used_by = ["gnome"]
+context = "GNOME Shell extension: the delayed-capture countdown pill; remaining is whole seconds left, never shown at 0. C++ twin: src/ui/CountdownPill.h."
+
+[gnome.region_selection.capture_region]
+text = "Capture region"
+used_by = ["gnome"]
+context = "GNOME Shell extension: accessible name of the region picker and its rectangle when choosing a capture region."
+
+[gnome.region_selection.display]
+text = "Display %{number}"
+params = {number = "int"}
+used_by = ["gnome"]
+context = "GNOME Shell extension, the region picker: a display's name, counted from 1."
+
+[gnome.region_selection.enter_to_capture]
+text = "Enter to capture"
+used_by = ["gnome"]
+context = "GNOME Shell extension, the region picker's hint: how to accept a capture region from the keyboard."
+
+[gnome.region_selection.enter_to_choose]
+text = "Enter to choose"
+used_by = ["gnome"]
+context = "GNOME Shell extension, the region picker's hint: how to accept a recording area from the keyboard."
+
+[gnome.region_selection.entire_display]
+text = "Entire display · %{size}"
+params = {size = "string"}
+used_by = ["gnome"]
+context = "GNOME Shell extension, the region picker's hint: nothing selected yet; size is the display's size."
+
+[gnome.region_selection.first_line]
+text = "%{context} · %{accept} · Esc to cancel"
+params = {context = "string", accept = "string"}
+used_by = ["gnome"]
+context = "GNOME Shell extension, the region picker's hint: its first line: the size, how to accept, how to cancel."
+
+[gnome.region_selection.help]
+text = "Arrows move · Shift+arrows resize"
+used_by = ["gnome"]
+context = "GNOME Shell extension, the region picker's hint: the keyboard line while dragging, one display."
+
+[gnome.region_selection.help_drag]
+text = "Drag to select · Arrows move · Shift+arrows resize"
+used_by = ["gnome"]
+context = "GNOME Shell extension, the region picker's hint: the keyboard line, one display."
+
+[gnome.region_selection.help_drag_tab]
+text = "Drag to select · Arrows move · Shift+arrows resize · Tab next display"
+used_by = ["gnome"]
+context = "GNOME Shell extension, the region picker's hint: the keyboard line, several displays."
+
+[gnome.region_selection.help_tab]
+text = "Arrows move · Shift+arrows resize · Tab next display"
+used_by = ["gnome"]
+context = "GNOME Shell extension, the region picker's hint: the keyboard line while dragging, several displays."
+
+[gnome.region_selection.hint]
+text = "Drag to select · Esc to cancel"
+used_by = ["gnome"]
+context = "GNOME Shell extension: the region picker's one-line hint pill, shown about 2 s. C++ twin: src/ui/RegionSelection.h."
+
+[gnome.region_selection.logical_px]
+text = "logical px"
+used_by = ["gnome"]
+context = "GNOME Shell extension: unit after the selection's size in the region picker's hint, when output pixels aren't known."
+
+[gnome.region_selection.no_region]
+text = "No region selected. %{instructions}"
+params = {instructions = "string"}
+used_by = ["gnome"]
+context = "GNOME Shell extension: the region picker's accessible description with nothing selected; instructions is the hint."
+
+[gnome.region_selection.on_display]
+text = "%{display} · %{context}"
+params = {display = "string", context = "string"}
+used_by = ["gnome"]
+context = "GNOME Shell extension, the region picker's hint: with several displays, which one the size is on."
+
+[gnome.region_selection.px]
+text = "px"
+used_by = ["gnome"]
+context = "GNOME Shell extension: unit after the selection's size in the region picker's hint, in output pixels."
+
+[gnome.region_selection.recording_next]
+text = "Start recording comes next"
+used_by = ["gnome"]
+context = "GNOME Shell extension, the region picker's hint: its last line when choosing a recording area."
+
+[gnome.region_selection.recording_region]
+text = "Recording region"
+used_by = ["gnome"]
+context = "GNOME Shell extension: accessible name of the region picker and its rectangle when choosing a recording area."
+
+[gnome.region_selection.region]
+text = "Region %{width} × %{height} at %{x}, %{y}. %{instructions}"
+params = {width = "string", height = "string", x = "string", y = "string", instructions = "string"}
+used_by = ["gnome"]
+context = "GNOME Shell extension: the region picker's accessible description of the selection, in logical pixels; instructions is the hint."
+
+[gnome.region_selection.release_to_capture]
+text = "Release to capture"
+used_by = ["gnome"]
+context = "GNOME Shell extension, the region picker's hint: how to accept while dragging a capture region."
+
+[gnome.region_selection.release_to_choose_recording_area]
+text = "Release to choose recording area"
+used_by = ["gnome"]
+context = "GNOME Shell extension, the region picker's hint: how to accept while dragging a recording area."
+
+[gnome.region_selection.size]
+text = "%{width} × %{height} %{unit}"
+params = {width = "int", height = "int", unit = "string"}
+used_by = ["gnome"]
+context = "GNOME Shell extension, the region picker's hint (twin of src/ui/RegionSelection.h): the selection's size; unit is px or logical px."

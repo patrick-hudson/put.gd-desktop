@@ -34,6 +34,7 @@
 #include <optional>
 #include <openssl/crypto.h>
 #include <openssl/rand.h>
+#include "putgd/strings/storage.h"
 
 #ifndef PUTGD_DROPBOX_APP_KEY
 #define PUTGD_DROPBOX_APP_KEY ""
@@ -84,7 +85,7 @@ Error checkpoint(const QJsonObject& journal) { return stdio.checkpoint(journal);
 
 Error stoppedError() {
     return {QStringLiteral("cancelled"),
-            QStringLiteral("Cancelled. Requests already sent to Dropbox may still have taken effect."), {}};
+            putgd::strings::storage::dropbox_worker_main::cancelled_requests_already_sent_to(), {}};
 }
 
 std::optional<QString> randomBase64Url(int byteCount) {
@@ -287,7 +288,7 @@ std::optional<QString> resolveAppKey(const QString& overrideAppKey, Error& error
     if (!trimmed.isEmpty()) {
         if (!validAppKey(trimmed)) {
             error = {QStringLiteral("credential_invalid"),
-                     QStringLiteral("Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens)."), {}};
+                     putgd::strings::storage::dropbox::enter_a_valid_dropbox_app(), {}};
             return std::nullopt;
         }
         return trimmed;
@@ -296,7 +297,7 @@ std::optional<QString> resolveAppKey(const QString& overrideAppKey, Error& error
     if (!builtIn.isEmpty() && validAppKey(builtIn)) return builtIn;
     cleanse(builtIn);
     error = {QStringLiteral("dropbox_client_required"),
-             QStringLiteral("Add a Dropbox App key under Credentials first, then select Sign in with Dropbox…"),
+             putgd::strings::storage::dropbox::add_a_dropbox_app_key(),
              {}};
     return std::nullopt;
 }
@@ -379,12 +380,12 @@ Response performHttp(QNetworkAccessManager& nam, const QByteArray& verb, const Q
 
     if (overflow) {
         out.transport = true;
-        out.detail = QStringLiteral("Response exceeded size limit.");
+        out.detail = putgd::strings::storage::common::response_exceeded_size_limit();
     } else if (out.aborted) {
-        out.detail = QStringLiteral("Cancelled.");
+        out.detail = putgd::strings::storage::common::cancelled();
     } else if (timedOut) {
         out.transport = true;
-        out.detail = QStringLiteral("Request timed out.");
+        out.detail = putgd::strings::storage::common::request_timed_out();
     } else if (out.status == 0) {
         out.transport = true;
         out.detail = reply->errorString();
@@ -403,7 +404,7 @@ Error mapApiError(const Response& r, const QString& fallbackCode, const QString&
     if (r.aborted) return stoppedError();
     if (r.transport)
         return {QStringLiteral("dropbox_transport_unknown"),
-                QStringLiteral("Couldn't reach Dropbox. Check your connection and try again."),
+                putgd::strings::storage::dropbox_worker_main::couldnt_reach_dropbox_check_your(),
                 {{"httpStatus", r.status}}};
     const QString summary = r.errorSummary();
     const QString tag = r.errorTag();
@@ -413,28 +414,28 @@ Error mapApiError(const Response& r, const QString& fallbackCode, const QString&
 
     if (r.status == 401)
         return {QStringLiteral("dropbox_auth_failed"),
-                QStringLiteral("Dropbox sign-in expired or was revoked. Select Sign in again… in Destinations."),
+                putgd::strings::storage::dropbox_worker_main::dropbox_sign_in_expired_was(),
                 details};
     if (r.status == 403 || tag == QLatin1String("missing_scope") || summary.contains(QLatin1String("missing_scope"))) {
         if (tag == QLatin1String("missing_scope") || summary.contains(QLatin1String("missing_scope")))
             return {QStringLiteral("dropbox_scope_missing"),
-                    QStringLiteral("Dropbox sign-in is missing a required permission. Select Sign in again… in Destinations."),
+                    putgd::strings::storage::dropbox_worker_main::dropbox_sign_in_is_missing(),
                     details};
         return {QStringLiteral("dropbox_permission_denied"),
-                QStringLiteral("Dropbox refused this action for the signed-in account or folder."),
+                putgd::strings::storage::dropbox_worker_main::dropbox_refused_action_the_in(),
                 details};
     }
     if (isInsufficientSpace(r))
         return {QStringLiteral("dropbox_quota_exceeded"),
-                QStringLiteral("Dropbox storage quota is full. Free up space in Dropbox and try again."),
+                putgd::strings::storage::dropbox_worker_main::dropbox_storage_quota_is_full(),
                 details};
     if (r.status == 429)
         return {QStringLiteral("dropbox_rate_limited"),
-                QStringLiteral("Dropbox rate limit reached. Wait a moment and try again."),
+                putgd::strings::storage::dropbox_worker_main::dropbox_rate_limit_reached_wait(),
                 details};
     if (isPathNotFound(r))
         return {QStringLiteral("dropbox_not_found"),
-                QStringLiteral("The Dropbox file or folder was not found."),
+                putgd::strings::storage::dropbox_worker_main::the_dropbox_file_folder_was(),
                 details};
     return {fallbackCode, fallbackMessage, details};
 }
@@ -479,7 +480,7 @@ bool refreshAccessToken(QNetworkAccessManager& nam, const QString& appKey, OAuth
     if (r.aborted) { error = stoppedError(); return false; }
     if (r.transport) {
         error = {QStringLiteral("dropbox_transport_unknown"),
-                 QStringLiteral("Couldn't reach Dropbox's token service to refresh sign-in. Check your connection and try again."),
+                 putgd::strings::storage::dropbox_worker_main::couldnt_reach_dropboxs_token_service(),
                  {}};
         return false;
     }
@@ -489,11 +490,11 @@ bool refreshAccessToken(QNetworkAccessManager& nam, const QString& appKey, OAuth
             r.status == 400 || r.status == 401) {
             if (invalidGrant && errCode == QLatin1String("invalid_grant")) *invalidGrant = true;
             error = {QStringLiteral("dropbox_auth_failed"),
-                     QStringLiteral("Dropbox sign-in expired or was revoked. Select Sign in again… in Destinations."),
+                     putgd::strings::storage::dropbox_worker_main::dropbox_sign_in_expired_was(),
                      {{"httpStatus", r.status}, {"reason", errCode}}};
         } else {
             error = {QStringLiteral("dropbox_token_refresh_failed"),
-                     QStringLiteral("Couldn't refresh Dropbox sign-in. Try again."),
+                     putgd::strings::storage::dropbox_worker_main::couldnt_refresh_dropbox_sign_in(),
                      {{"httpStatus", r.status}}};
         }
         return false;
@@ -501,13 +502,13 @@ bool refreshAccessToken(QNetworkAccessManager& nam, const QString& appKey, OAuth
     const QString newAccess = r.json["access_token"].toString();
     if (newAccess.isEmpty()) {
         error = {QStringLiteral("dropbox_protocol"),
-                 QStringLiteral("Dropbox's token service returned no access token."), {}};
+                 putgd::strings::storage::dropbox_worker_main::dropboxs_token_service_returned_no(), {}};
         return false;
     }
     if (r.json["scope"].isString() && !r.json["scope"].toString().trimmed().isEmpty() &&
         !scopeSatisfiesRequired(r.json["scope"].toString())) {
         error = {QStringLiteral("dropbox_scope_missing"),
-                 QStringLiteral("Dropbox access scope was reduced. Select Sign in again… in Destinations."), {}};
+                 putgd::strings::storage::dropbox_worker_main::dropbox_access_scope_was_reduced(), {}};
         return false;
     }
     const qint64 expiresIn = qMax<qint64>(60, parseInt64Field(r.json["expires_in"]).value_or(14400));
@@ -575,7 +576,7 @@ std::optional<AccountInfo> fetchCurrentAccount(DropboxClient& dc, Error& error) 
     const Response r = dc.rpc(QStringLiteral("/2/users/get_current_account"), std::nullopt, qMax(15000, dc.connectTimeoutMs));
     if (!r.ok()) {
         error = mapApiError(r, QStringLiteral("dropbox_account_failed"),
-                            QStringLiteral("Couldn't read Dropbox account information."));
+                            putgd::strings::storage::dropbox_worker_main::couldnt_read_dropbox_account_information());
         return std::nullopt;
     }
     AccountInfo info;
@@ -585,7 +586,7 @@ std::optional<AccountInfo> fetchCurrentAccount(DropboxClient& dc, Error& error) 
     if (info.accountName.isEmpty()) info.accountName = info.accountEmail;
     if (info.accountId.isEmpty() || !validAccountId(info.accountId)) {
         error = {QStringLiteral("dropbox_protocol"),
-                 QStringLiteral("Dropbox returned no valid account identity."), {}};
+                 putgd::strings::storage::dropbox_worker_main::dropbox_returned_no_valid_account(), {}};
         return std::nullopt;
     }
     return info;
@@ -609,7 +610,7 @@ QJsonArray listAppFolders(DropboxClient& dc, Error& error) {
                      qMax(15000, dc.connectTimeoutMs));
         if (!r.ok()) {
             error = mapApiError(r, QStringLiteral("dropbox_list_failed"),
-                                QStringLiteral("Couldn't list folders in your Dropbox App folder."));
+                                putgd::strings::storage::dropbox_worker_main::couldnt_list_folders_in_your());
             return {};
         }
         for (const auto& val : r.json["entries"].toArray()) {
@@ -635,11 +636,11 @@ QJsonArray listAppFolders(DropboxClient& dc, Error& error) {
 
 bool verifyFolder(DropboxClient& dc, const QString& folderPath, QString* liveFolderName, Error& error) {
     if (folderPath.isEmpty()) {
-        if (liveFolderName) *liveFolderName = QStringLiteral("App folder (/Apps/put.gd)");
+        if (liveFolderName) *liveFolderName = putgd::strings::storage::dropbox_worker_main::app_folder_apps_put_gd();
         return true;
     }
     if (!validFolderPath(folderPath)) {
-        error = {QStringLiteral("dropbox_settings_invalid"), QStringLiteral("Invalid Dropbox folder path."), {}};
+        error = {QStringLiteral("dropbox_settings_invalid"), putgd::strings::storage::dropbox_worker_main::invalid_dropbox_folder_path(), {}};
         return false;
     }
     const Response r = dc.rpc(QStringLiteral("/2/files/get_metadata"),
@@ -647,18 +648,18 @@ bool verifyFolder(DropboxClient& dc, const QString& folderPath, QString* liveFol
                               qMax(15000, dc.connectTimeoutMs));
     if (isPathNotFound(r)) {
         error = {QStringLiteral("dropbox_folder_unavailable"),
-                 QStringLiteral("The selected Dropbox folder was deleted or moved. Choose another folder or create a new one in Destinations."),
+                 putgd::strings::storage::dropbox_worker_main::the_selected_dropbox_folder_was(),
                  {{"folderPath", folderPath}}};
         return false;
     }
     if (!r.ok()) {
         error = mapApiError(r, QStringLiteral("dropbox_folder_check_failed"),
-                            QStringLiteral("Couldn't check the selected Dropbox folder."));
+                            putgd::strings::storage::dropbox_worker_main::couldnt_check_the_selected_dropbox());
         return false;
     }
     if (r.json[".tag"].toString() != QLatin1String("folder")) {
         error = {QStringLiteral("dropbox_folder_unavailable"),
-                 QStringLiteral("The selected Dropbox path is not a folder. Choose another folder or create a new one in Destinations."),
+                 putgd::strings::storage::dropbox_worker_main::the_selected_dropbox_path_is(),
                  {{"folderPath", folderPath}}};
         return false;
     }
@@ -675,7 +676,7 @@ std::optional<StorageReceipt> buildReceipt(const Destination& destination, const
     const QString tag = fileObj[".tag"].toString();
     if (!tag.isEmpty() && tag != QLatin1String("file")) {
         error = {QStringLiteral("dropbox_protocol"),
-                 QStringLiteral("Dropbox returned non-file metadata for an uploaded file."), {}};
+                 putgd::strings::storage::dropbox_worker_main::dropbox_returned_non_file_metadata(), {}};
         return std::nullopt;
     }
     const QString fileId = fileObj["id"].toString().trimmed();
@@ -690,13 +691,13 @@ std::optional<StorageReceipt> buildReceipt(const Destination& destination, const
         returnedName.compare(expectedName, Qt::CaseInsensitive) != 0 ||
         !parsedSize || *parsedSize != expectedBytes) {
         error = {QStringLiteral("dropbox_protocol"),
-                 QStringLiteral("Dropbox returned an unexpected or incomplete file metadata response."), {}};
+                 putgd::strings::storage::dropbox_worker_main::dropbox_returned_an_unexpected_incomplete(), {}};
         return std::nullopt;
     }
     if (!expectedContentHashHex.isEmpty()) {
         if (contentHash.isEmpty() || contentHash.toLatin1() != expectedContentHashHex) {
             error = {QStringLiteral("dropbox_checksum_mismatch"),
-                     QStringLiteral("Dropbox reported a different content_hash than what was uploaded."), {}};
+                     putgd::strings::storage::dropbox_worker_main::dropbox_reported_a_different_content(), {}};
             return std::nullopt;
         }
     }
@@ -738,20 +739,20 @@ ShareLinkVerification verifySharedLinkMatchesReceipt(DropboxClient& dc, const QJ
     const QString expectedRev = receipt.concurrencyToken.trimmed();
     if (expectedId.isEmpty() || !expectedId.startsWith(QLatin1String("id:")) || expectedRev.isEmpty()) {
         error = {QStringLiteral("dropbox_protocol"),
-                 QStringLiteral("Receipt is missing immutable Dropbox file identity or revision."), {}};
+                 putgd::strings::storage::dropbox_worker_main::receipt_is_missing_immutable_dropbox(), {}};
         return ShareLinkVerification::Changed;
     }
     const QString linkId = linkObj["id"].toString().trimmed();
     if (linkId.isEmpty() || linkId != expectedId) {
         error = {QStringLiteral("dropbox_file_changed"),
-                 QStringLiteral("Dropbox returned a share link whose file identity doesn't match this upload."), {}};
+                 putgd::strings::storage::dropbox_worker_main::dropbox_returned_a_share_link(), {}};
         return ShareLinkVerification::Changed;
     }
     const QString linkRev = linkObj["rev"].toString().trimmed();
     if (!linkRev.isEmpty()) {
         if (linkRev != expectedRev) {
             error = {QStringLiteral("dropbox_file_changed"),
-                     QStringLiteral("Dropbox returned a share link for a different file version. Inspect sharing in Dropbox."), {}};
+                     putgd::strings::storage::dropbox_worker_main::dropbox_returned_a_share_link_2(), {}};
             return ShareLinkVerification::Changed;
         }
         return ShareLinkVerification::Matched;
@@ -762,17 +763,17 @@ ShareLinkVerification verifySharedLinkMatchesReceipt(DropboxClient& dc, const QJ
                                  qMax(15000, dc.connectTimeoutMs));
     if (isPathNotFound(post) || (post.ok() && post.json[".tag"].toString() == QLatin1String("deleted"))) {
         error = {QStringLiteral("dropbox_not_found"),
-                 QStringLiteral("The uploaded file is no longer in Dropbox."), {}};
+                 putgd::strings::storage::dropbox_worker_main::the_uploaded_file_is_no(), {}};
         return ShareLinkVerification::Changed;
     }
     if (!post.ok()) {
         error = mapApiError(post, QStringLiteral("dropbox_share_failed"),
-                            QStringLiteral("Couldn't confirm that the Dropbox file revision remained unchanged."));
+                            putgd::strings::storage::dropbox_worker_main::couldnt_confirm_that_the_dropbox());
         return ShareLinkVerification::Unknown;
     }
     if (!liveFileMatchesReceipt(post.json, receipt)) {
         error = {QStringLiteral("dropbox_file_changed"),
-                 QStringLiteral("The file in Dropbox changed since upload."), {}};
+                 putgd::strings::storage::dropbox_worker_main::the_file_in_dropbox_changed(), {}};
         return ShareLinkVerification::Changed;
     }
     return ShareLinkVerification::Matched;
@@ -784,7 +785,7 @@ bool verifySessionBinding(const QJsonObject& ref, const DropboxClient& dc, Error
         const QString actualNs = appNamespaceHash(dc.session.appKey);
         if (actualNs.isEmpty() || actualNs != expectedNs) {
             error = {QStringLiteral("credential_setup_required"),
-                     QStringLiteral("The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue."),
+                     putgd::strings::storage::dropbox::the_saved_dropbox_session_belongs_4(),
                      {{"reason", QStringLiteral("binding")}}};
             return false;
         }
@@ -792,7 +793,7 @@ bool verifySessionBinding(const QJsonObject& ref, const DropboxClient& dc, Error
     const QString expectedAccount = ref["accountId"].toString().trimmed();
     if (!expectedAccount.isEmpty() && dc.session.accountId != expectedAccount) {
         error = {QStringLiteral("credential_setup_required"),
-                 QStringLiteral("The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect."),
+                 putgd::strings::storage::dropbox::the_saved_dropbox_session_belongs_3(),
                  {{"reason", QStringLiteral("binding")}}};
         return false;
     }
@@ -871,7 +872,7 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     auto verifierOpt = randomBase64Url(32);
     auto stateOpt = randomBase64Url(32);
     if (!verifierOpt || !stateOpt) {
-        error = {QStringLiteral("dropbox_crypto_failed"), QStringLiteral("Couldn't generate secure OAuth sign-in parameters."), {}};
+        error = {QStringLiteral("dropbox_crypto_failed"), putgd::strings::storage::common::couldnt_generate_secure_oauth_sign(), {}};
         return {};
     }
     QString codeVerifier = std::move(*verifierOpt);
@@ -891,7 +892,7 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     }
     if (boundPort == 0) {
         error = {QStringLiteral("dropbox_loopback_failed"),
-                 QStringLiteral("Couldn't open any local callback port (127.0.0.1:45821–45824) for Dropbox sign-in. Close conflicting apps or another sign-in attempt and try again."), {}};
+                 putgd::strings::storage::dropbox_worker_main::couldnt_open_any_local_callback(), {}};
         return {};
     }
     const QString redirectUri = QStringLiteral("http://127.0.0.1:%1/callback").arg(boundPort);
@@ -911,7 +912,7 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     authUrl.setQuery(authQuery);
 
     if (!authUrlAllowed(authUrl, destination.settings)) {
-        error = {QStringLiteral("dropbox_protocol"), QStringLiteral("Generated Dropbox sign-in URL failed validation."), {}};
+        error = {QStringLiteral("dropbox_protocol"), putgd::strings::storage::dropbox_worker_main::generated_dropbox_sign_in_url(), {}};
         return {};
     }
 
@@ -928,13 +929,13 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     while (!gotValidCallback) {
         if (isCancelled()) {
             server.close();
-            error = {QStringLiteral("dropbox_signin_cancelled"), QStringLiteral("Sign-in cancelled."), {}};
+            error = {QStringLiteral("dropbox_signin_cancelled"), putgd::strings::storage::common::sign_in_cancelled(), {}};
             return {};
         }
         if (totalTimer.elapsed() >= signInTimeoutMs) {
             server.close();
             error = {QStringLiteral("dropbox_signin_timeout"),
-                     QStringLiteral("Dropbox sign-in timed out before completing in your browser. Select Sign in with Dropbox… to try again."), {}};
+                     putgd::strings::storage::dropbox_worker_main::dropbox_sign_in_timed_out(), {}};
             return {};
         }
         if (!server.waitForNewConnection(100)) continue;
@@ -947,11 +948,11 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
             }
             if (++requestCount > maxLoopbackRequests) {
                 sendHttpHtml(sock.get(), 429, "Too Many Requests",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Too many requests"),
-                                             QStringLiteral("Please restart sign-in in put.gd.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::too_many_requests_2(),
+                                             putgd::strings::storage::common::please_restart_sign_in_in()));
                 server.close();
                 error = {QStringLiteral("dropbox_signin_failed"),
-                         QStringLiteral("Too many unexpected callback requests during Dropbox sign-in. Try again."), {}};
+                         putgd::strings::storage::dropbox_worker_main::too_many_unexpected_callback_requests(), {}};
                 return {};
             }
 
@@ -967,28 +968,28 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
             const int headerEnd = rawReq.indexOf("\r\n\r\n");
             if (headerEnd < 0) {
                 sendHttpHtml(sock.get(), 400, "Bad Request",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Invalid request"),
-                                             QStringLiteral("Return to put.gd to finish signing in.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::invalid_request(),
+                                             putgd::strings::storage::common::to_put_gd_to_finish()));
                 continue;
             }
             const QList<QByteArray> lines = rawReq.left(headerEnd).split('\n');
             if (lines.isEmpty()) {
                 sendHttpHtml(sock.get(), 400, "Bad Request",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Invalid request"),
-                                             QStringLiteral("Return to put.gd to finish signing in.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::invalid_request(),
+                                             putgd::strings::storage::common::to_put_gd_to_finish()));
                 continue;
             }
             const QList<QByteArray> parts = lines.first().trimmed().split(' ');
             if (parts.size() != 3 || !parts[2].startsWith("HTTP/1.")) {
                 sendHttpHtml(sock.get(), 400, "Bad Request",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Invalid request"),
-                                             QStringLiteral("Return to put.gd to finish signing in.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::invalid_request(),
+                                             putgd::strings::storage::common::to_put_gd_to_finish()));
                 continue;
             }
             if (parts[0] != "GET") {
                 sendHttpHtml(sock.get(), 405, "Method Not Allowed",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Method not allowed"),
-                                             QStringLiteral("Return to put.gd to finish signing in.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::method_allowed_2(),
+                                             putgd::strings::storage::common::to_put_gd_to_finish()));
                 continue;
             }
 
@@ -1004,16 +1005,16 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
             }
             if (hostCount != 1 || (hostHeader != expectedHostIp && hostHeader != expectedHostLocal)) {
                 sendHttpHtml(sock.get(), 400, "Bad Request",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Invalid host"),
-                                             QStringLiteral("Return to put.gd to finish signing in.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::invalid_host(),
+                                             putgd::strings::storage::common::to_put_gd_to_finish()));
                 continue;
             }
 
             const QUrl reqUrl(QStringLiteral("http://127.0.0.1") + QString::fromUtf8(parts[1]), QUrl::StrictMode);
             if (!reqUrl.isValid() || reqUrl.path() != QLatin1String("/callback")) {
                 sendHttpHtml(sock.get(), 404, "Not Found",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Not found"),
-                                             QStringLiteral("Return to put.gd to finish signing in.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::found_2(),
+                                             putgd::strings::storage::common::to_put_gd_to_finish()));
                 continue;
             }
 
@@ -1028,8 +1029,8 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
             if (stateCount != 1 || codeCount > 1 || errCount > 1 ||
                 !constantTimeEquals(gotState.toUtf8(), expectedState.toUtf8())) {
                 sendHttpHtml(sock.get(), 400, "Bad Request",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Sign-in check failed"),
-                                             QStringLiteral("This sign-in link didn't match the active request. Return to put.gd and try again.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::sign_in_check_failed(),
+                                             putgd::strings::storage::common::sign_in_link_didnt_match()));
                 continue;
             }
 
@@ -1039,23 +1040,23 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
             if (errCount == 1 && !gotErr.isEmpty()) {
                 oauthError = gotErr;
                 sendHttpHtml(sock.get(), 200, "OK",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Sign-in not completed"),
-                                             QStringLiteral("Dropbox sign-in was cancelled — you can close this tab.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::sign_in_completed(),
+                                             putgd::strings::storage::dropbox_worker_main::dropbox_sign_in_was_cancelled()));
                 break;
             }
             if (codeCount != 1 || gotCode.isEmpty()) {
                 oauthError = QStringLiteral("missing_code");
                 sendHttpHtml(sock.get(), 400, "Bad Request",
-                             minimalHtmlPage(QStringLiteral("put.gd"), QStringLiteral("Sign-in incomplete"),
-                                             QStringLiteral("Dropbox didn't return an authorization code. You can close this tab and try again in put.gd.")));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::sign_in_incomplete(),
+                                             putgd::strings::storage::dropbox_worker_main::dropbox_didnt_an_authorization_code()));
                 break;
             }
 
             authCode = gotCode;
             sendHttpHtml(sock.get(), 200, "OK",
-                         minimalHtmlPage(QStringLiteral("Signed in to put.gd"),
-                                         QStringLiteral("Signed in to put.gd"),
-                                         QStringLiteral("Signed in to put.gd — you can close this tab.")));
+                         minimalHtmlPage(putgd::strings::storage::common::in_to_put_gd(),
+                                         putgd::strings::storage::common::in_to_put_gd(),
+                                         putgd::strings::storage::common::in_to_put_gd_you()));
             break;
         }
     }
@@ -1063,10 +1064,10 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     if (!oauthError.isEmpty()) {
         if (oauthError == QLatin1String("access_denied")) {
             error = {QStringLiteral("dropbox_signin_denied"),
-                     QStringLiteral("Dropbox sign-in was cancelled or denied."), {}};
+                     putgd::strings::storage::dropbox_worker_main::dropbox_sign_in_was_cancelled_2(), {}};
         } else {
             error = {QStringLiteral("dropbox_signin_failed"),
-                     QStringLiteral("Dropbox sign-in didn't complete. Try again."), {{"reason", oauthError}}};
+                     putgd::strings::storage::dropbox_worker_main::dropbox_sign_in_didnt_complete(), {{"reason", oauthError}}};
         }
         return {};
     }
@@ -1097,12 +1098,12 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     cleanse(form);
 
     if (tokResp.aborted) {
-        error = {QStringLiteral("dropbox_signin_cancelled"), QStringLiteral("Sign-in cancelled."), {}};
+        error = {QStringLiteral("dropbox_signin_cancelled"), putgd::strings::storage::common::sign_in_cancelled(), {}};
         return {};
     }
     if (tokResp.transport || !tokResp.ok()) {
         error = {QStringLiteral("dropbox_token_exchange_failed"),
-                 QStringLiteral("Couldn't exchange the Dropbox authorization code for tokens. Check your App key and try again."),
+                 putgd::strings::storage::dropbox_worker_main::couldnt_exchange_the_dropbox_authorization(),
                  {{"httpStatus", tokResp.status}, {"reason", tokResp.json["error"].toString()}}};
         return {};
     }
@@ -1113,7 +1114,7 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     const qint64 expiresIn = qMax<qint64>(60, parseInt64Field(tokResp.json["expires_in"]).value_or(14400));
 
     if (accessToken.isEmpty()) {
-        error = {QStringLiteral("dropbox_protocol"), QStringLiteral("Dropbox returned no access token."), {}};
+        error = {QStringLiteral("dropbox_protocol"), putgd::strings::storage::dropbox_worker_main::dropbox_returned_no_access_token(), {}};
         return {};
     }
 
@@ -1132,12 +1133,12 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     // the same account are preserved instead of unilaterally revoked by the worker.
     if (!grantedScope.trimmed().isEmpty() && !scopeSatisfiesRequired(grantedScope)) {
         error = {QStringLiteral("dropbox_scope_missing"),
-                 QStringLiteral("Dropbox sign-in didn't grant all required App folder permissions. Allow access and try again."), {}};
+                 putgd::strings::storage::dropbox_worker_main::dropbox_sign_in_didnt_grant(), {}};
         return {{"partialSession", sessionJsonForProvider(dc.session)}};
     }
     if (refreshToken.isEmpty()) {
         error = {QStringLiteral("dropbox_missing_refresh_token"),
-                 QStringLiteral("Dropbox didn't return an offline refresh token. Disconnect put.gd in Dropbox Settings → Connected apps and sign in again."), {}};
+                 putgd::strings::storage::dropbox_worker_main::dropbox_didnt_an_offline_refresh(), {}};
         return {{"partialSession", sessionJsonForProvider(dc.session)}};
     }
 
@@ -1168,7 +1169,7 @@ QJsonObject handleRefreshToken(const QJsonObject& request, Error& error) {
     if (!appKeyOpt) return {};
     auto sessionOpt = parseOAuthSessionJson(request["credentials"].toObject()[oauthSessionKey()].toString());
     if (!sessionOpt) {
-        error = {QStringLiteral("credential_setup_required"), QStringLiteral("Not signed in to Dropbox."), {}};
+        error = {QStringLiteral("credential_setup_required"), putgd::strings::storage::dropbox_worker_main::in_to_dropbox(), {}};
         return {};
     }
     QString appKey = std::move(*appKeyOpt);
@@ -1177,7 +1178,7 @@ QJsonObject handleRefreshToken(const QJsonObject& request, Error& error) {
 
     if (appKey != session.appKey) {
         error = {QStringLiteral("credential_setup_required"),
-                 QStringLiteral("The Dropbox App key changed since you signed in. Select Sign in with Dropbox… again."),
+                 putgd::strings::storage::dropbox::the_dropbox_app_key_changed(),
                  {{"reason", QStringLiteral("binding")}}};
         return {};
     }
@@ -1222,7 +1223,7 @@ QJsonObject handleSignOut(const QJsonObject& request, Error& error) {
             needRefresh = true;
         } else {
             error = mapApiError(r, QStringLiteral("dropbox_revoke_failed"),
-                                QStringLiteral("Couldn't revoke Dropbox access on Dropbox's servers."));
+                                putgd::strings::storage::dropbox_worker_main::couldnt_revoke_dropbox_access_on());
             return {{"revoked", false}};
         }
     }
@@ -1230,7 +1231,7 @@ QJsonObject handleSignOut(const QJsonObject& request, Error& error) {
     if (needRefresh) {
         if (session.refreshToken.isEmpty()) {
             error = {QStringLiteral("dropbox_revoke_failed"),
-                     QStringLiteral("Couldn't revoke Dropbox access without a refresh token."), {}};
+                     putgd::strings::storage::dropbox_worker_main::couldnt_revoke_dropbox_access_without(), {}};
             return {{"revoked", false}};
         }
         Error refreshErr;
@@ -1243,7 +1244,7 @@ QJsonObject handleSignOut(const QJsonObject& request, Error& error) {
         const Response r = callRevoke(session.accessToken);
         if (r.ok()) return {{"revoked", true}};
         error = mapApiError(r, QStringLiteral("dropbox_revoke_failed"),
-                            QStringLiteral("Couldn't revoke Dropbox access on Dropbox's servers."));
+                            putgd::strings::storage::dropbox_worker_main::couldnt_revoke_dropbox_access_on());
         return {{"revoked", false}};
     }
     return {{"revoked", false}};
@@ -1259,12 +1260,12 @@ bool initDropboxClient(const QJsonObject& request, DropboxClient& dc, Destinatio
     if (!appKeyOpt) return false;
     auto sessionOpt = parseOAuthSessionJson(request["credentials"].toObject()[oauthSessionKey()].toString());
     if (!sessionOpt) {
-        error = {QStringLiteral("credential_setup_required"), QStringLiteral("Not signed in to Dropbox."), {}};
+        error = {QStringLiteral("credential_setup_required"), putgd::strings::storage::dropbox_worker_main::in_to_dropbox(), {}};
         return false;
     }
     if (*appKeyOpt != sessionOpt->appKey) {
         error = {QStringLiteral("credential_setup_required"),
-                 QStringLiteral("The Dropbox App key changed since you signed in. Select Sign in with Dropbox… again."),
+                 putgd::strings::storage::dropbox::the_dropbox_app_key_changed(),
                  {{"reason", QStringLiteral("binding")}}};
         return false;
     }
@@ -1311,12 +1312,12 @@ QJsonObject handleCreateFolder(DropboxClient& dc, const QJsonObject& request, Er
     const QString name = request["name"].toString().trimmed();
     if (!validFileName(name)) {
         error = {QStringLiteral("dropbox_name_invalid"),
-                 QStringLiteral("Enter a valid folder name (1–255 UTF-8 bytes, without slashes or control characters)."), {}};
+                 putgd::strings::storage::common::enter_a_valid_folder_name(), {}};
         return attachUpdatedSession(dc, {});
     }
     const QString parentPath = request["parentPath"].toString().trimmed();
     if (!validFolderPath(parentPath)) {
-        error = {QStringLiteral("dropbox_settings_invalid"), QStringLiteral("Invalid parent folder path."), {}};
+        error = {QStringLiteral("dropbox_settings_invalid"), putgd::strings::storage::dropbox_worker_main::invalid_parent_folder_path(), {}};
         return attachUpdatedSession(dc, {});
     }
     const QString targetPath = joinDropboxPath(parentPath, name);
@@ -1324,12 +1325,12 @@ QJsonObject handleCreateFolder(DropboxClient& dc, const QJsonObject& request, Er
                               QJsonObject{{"path", targetPath}, {"autorename", false}});
     if (isPathConflict(r)) {
         error = {QStringLiteral("dropbox_folder_exists"),
-                 QStringLiteral("A file or folder with that name already exists in your Dropbox App folder."), {}};
+                 putgd::strings::storage::dropbox_worker_main::a_file_folder_with_that(), {}};
         return attachUpdatedSession(dc, {});
     }
     if (!r.ok()) {
         error = mapApiError(r, QStringLiteral("dropbox_create_folder_failed"),
-                            QStringLiteral("Couldn't create the folder in Dropbox."));
+                            putgd::strings::storage::dropbox_worker_main::couldnt_create_the_folder_in());
         return attachUpdatedSession(dc, {});
     }
     const auto meta = r.json["metadata"].toObject();
@@ -1337,7 +1338,7 @@ QJsonObject handleCreateFolder(DropboxClient& dc, const QJsonObject& request, Er
     const QString returnedName = meta["name"].toString();
     if (pathDisplay.isEmpty() || returnedName.isEmpty() || !validFolderPath(pathDisplay)) {
         error = {QStringLiteral("dropbox_protocol"),
-                 QStringLiteral("Dropbox returned an incomplete folder creation response."), {}};
+                 putgd::strings::storage::dropbox_worker_main::dropbox_returned_an_incomplete_folder(), {}};
         return attachUpdatedSession(dc, {});
     }
     return attachUpdatedSession(dc, {{"folderPath", pathDisplay}, {"folderName", returnedName}, {"created", true}});
@@ -1346,7 +1347,7 @@ QJsonObject handleCreateFolder(DropboxClient& dc, const QJsonObject& request, Er
 QJsonObject handleCheckName(DropboxClient& dc, const Destination& destination, const QJsonObject& request, Error& error) {
     const QString candidate = request["candidate"].toString();
     if (!validFileName(candidate)) {
-        error = {QStringLiteral("dropbox_name_invalid"), QStringLiteral("Invalid Dropbox file name."), {}};
+        error = {QStringLiteral("dropbox_name_invalid"), putgd::strings::storage::dropbox_worker_main::invalid_dropbox_file_name(), {}};
         return attachUpdatedSession(dc, {});
     }
     const QString folderPath = destination.settings["folderPath"].toString();
@@ -1368,7 +1369,7 @@ QJsonObject handleCheckName(DropboxClient& dc, const Destination& destination, c
     }
     if (!r.ok()) {
         error = mapApiError(r, QStringLiteral("dropbox_name_check_failed"),
-                            QStringLiteral("Couldn't check whether a file with that name already exists in Dropbox."));
+                            putgd::strings::storage::dropbox_worker_main::couldnt_check_whether_a_file());
         return attachUpdatedSession(dc, {});
     }
     if (r.json[".tag"].toString() == QLatin1String("deleted")) {
@@ -1405,7 +1406,7 @@ QJsonObject uploadSingleShot(DropboxClient& dc, const Destination& destination, 
 
     OneShot body(filePath, 0, hashes.bytes);
     if (!body.open(QIODevice::ReadOnly)) {
-        error = {QStringLiteral("artifact_invalid"), QStringLiteral("Couldn't read the upload file."), {}};
+        error = {QStringLiteral("artifact_invalid"), putgd::strings::storage::common::couldnt_read_the_upload_file(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
     }
 
@@ -1423,7 +1424,7 @@ QJsonObject uploadSingleShot(DropboxClient& dc, const Destination& destination, 
         dc.authExpired = true;
         uncertain = false;
         error = mapApiError(r, QStringLiteral("dropbox_auth_failed"),
-                            QStringLiteral("Dropbox rejected the access token."));
+                            putgd::strings::storage::dropbox_worker_main::dropbox_rejected_the_access_token());
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
     }
     if (r.aborted) {
@@ -1434,19 +1435,19 @@ QJsonObject uploadSingleShot(DropboxClient& dc, const Destination& destination, 
     if (r.transport) {
         uncertain = sentAny;
         error = mapApiError(r, QStringLiteral("dropbox_transport_unknown"),
-                            QStringLiteral("The Dropbox upload didn't finish cleanly."));
+                            putgd::strings::storage::dropbox_worker_main::the_dropbox_upload_didnt_finish());
         return attachUpdatedSession(dc, {{"status", sentAny ? QStringLiteral("unknown") : QStringLiteral("failed")}});
     }
     if (isPathConflict(r)) {
         error = {QStringLiteral("name_collision"),
-                 QStringLiteral("A file with that name already exists in the selected Dropbox folder."), {}};
+                 putgd::strings::storage::dropbox_worker_main::a_file_with_that_name(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("collision")}});
     }
     if (!r.ok()) {
         const bool serverAmbiguous = sentAny && r.status >= 500;
         uncertain = serverAmbiguous;
         error = mapApiError(r, QStringLiteral("dropbox_upload_failed"),
-                            QStringLiteral("Dropbox refused the upload."));
+                            putgd::strings::storage::dropbox_worker_main::dropbox_refused_the_upload());
         return attachUpdatedSession(dc, {{"status", serverAmbiguous ? QStringLiteral("unknown") : QStringLiteral("failed")}});
     }
 
@@ -1511,7 +1512,7 @@ QJsonObject uploadResumable(DropboxClient& dc, const Destination& destination, c
             } else {
                 uncertain = true;
                 error = {QStringLiteral("dropbox_protocol"),
-                         QStringLiteral("Dropbox returned an invalid resume offset while probing an unfinished upload."), {}};
+                         putgd::strings::storage::dropbox_worker_main::dropbox_returned_an_invalid_resume(), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
             }
         } else if (isSessionNotFoundOrClosed(probe)) {
@@ -1522,12 +1523,12 @@ QJsonObject uploadResumable(DropboxClient& dc, const Destination& destination, c
             dc.authExpired = true;
             uncertain = false;
             error = mapApiError(probe, QStringLiteral("dropbox_auth_failed"),
-                                QStringLiteral("Dropbox rejected the access token while resuming upload."));
+                                putgd::strings::storage::dropbox_worker_main::dropbox_rejected_the_access_token_2());
             return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
         } else {
             uncertain = true;
             error = mapApiError(probe, QStringLiteral("dropbox_transport_unknown"),
-                                QStringLiteral("Couldn't check the progress of the unfinished Dropbox upload."));
+                                putgd::strings::storage::dropbox_worker_main::couldnt_check_the_progress_of());
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
         }
     }
@@ -1536,7 +1537,7 @@ QJsonObject uploadResumable(DropboxClient& dc, const Destination& destination, c
         const qint64 firstLen = qMin(chunkBytes, hashes.bytes);
         OneShot firstBody(filePath, 0, firstLen);
         if (!firstBody.open(QIODevice::ReadOnly)) {
-            error = {QStringLiteral("artifact_invalid"), QStringLiteral("Couldn't read the upload file."), {}};
+            error = {QStringLiteral("artifact_invalid"), putgd::strings::storage::common::couldnt_read_the_upload_file(), {}};
             return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
         }
         stdio.progress(QStringLiteral("uploading"), 0, hashes.bytes);
@@ -1551,14 +1552,14 @@ QJsonObject uploadResumable(DropboxClient& dc, const Destination& destination, c
             dc.authExpired = true;
             uncertain = false;
             error = mapApiError(started, QStringLiteral("dropbox_auth_failed"),
-                                QStringLiteral("Dropbox rejected the access token."));
+                                putgd::strings::storage::dropbox_worker_main::dropbox_rejected_the_access_token());
             return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
         }
         if (!started.ok() || started.json["session_id"].toString().isEmpty()) {
             error = started.ok()
-                        ? Error{QStringLiteral("dropbox_protocol"), QStringLiteral("Dropbox returned no upload session ID."), {}}
+                        ? Error{QStringLiteral("dropbox_protocol"), putgd::strings::storage::dropbox_worker_main::dropbox_returned_no_upload_session(), {}}
                         : mapApiError(started, QStringLiteral("dropbox_upload_failed"),
-                                      QStringLiteral("Couldn't start the resumable Dropbox upload."));
+                                      putgd::strings::storage::dropbox_worker_main::couldnt_start_the_resumable_dropbox());
             return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
         }
         sessionId = started.json["session_id"].toString();
@@ -1583,7 +1584,7 @@ QJsonObject uploadResumable(DropboxClient& dc, const Destination& destination, c
             const qint64 len = qMin(chunkBytes, hashes.bytes - offset);
             OneShot chunkDev(filePath, offset, len);
             if (!chunkDev.open(QIODevice::ReadOnly)) {
-                error = {QStringLiteral("artifact_invalid"), QStringLiteral("Couldn't read the upload file."), {}};
+                error = {QStringLiteral("artifact_invalid"), putgd::strings::storage::common::couldnt_read_the_upload_file(), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
             }
             stdio.progress(QStringLiteral("uploading"), offset, hashes.bytes);
@@ -1615,13 +1616,13 @@ QJsonObject uploadResumable(DropboxClient& dc, const Destination& destination, c
             if (const auto correct = extractIncorrectOffset(r)) {
                 if (*correct < 0 || *correct > hashes.bytes) {
                     uncertain = true;
-                    error = {QStringLiteral("dropbox_protocol"), QStringLiteral("Dropbox returned an invalid resume offset."), {}};
+                    error = {QStringLiteral("dropbox_protocol"), putgd::strings::storage::dropbox_worker_main::dropbox_returned_an_invalid_resume_2(), {}};
                     return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
                 }
                 if (*correct <= offset && ++noProgressAttempts > 3) {
                     uncertain = true;
                     error = {QStringLiteral("dropbox_upload_stalled"),
-                             QStringLiteral("Dropbox didn't advance the resumable upload. Try again."), {}};
+                             putgd::strings::storage::dropbox_worker_main::dropbox_didnt_advance_the_resumable(), {}};
                     return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
                 }
                 if (*correct > offset) noProgressAttempts = 0;
@@ -1637,7 +1638,7 @@ QJsonObject uploadResumable(DropboxClient& dc, const Destination& destination, c
                 dc.authExpired = true;
                 uncertain = true;
                 error = mapApiError(r, QStringLiteral("dropbox_auth_failed"),
-                                    QStringLiteral("Dropbox rejected the access token during upload."));
+                                    putgd::strings::storage::dropbox_worker_main::dropbox_rejected_the_access_token_3());
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
             }
             if (r.transport || r.status == 429 || r.status >= 500) {
@@ -1663,12 +1664,12 @@ QJsonObject uploadResumable(DropboxClient& dc, const Destination& destination, c
                 }
                 uncertain = true;
                 error = mapApiError(r, QStringLiteral("dropbox_transport_unknown"),
-                                    QStringLiteral("The resumable Dropbox upload was interrupted. Retry to resume."));
+                                    putgd::strings::storage::dropbox_worker_main::the_resumable_dropbox_upload_was());
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
             }
             uncertain = false;
             error = mapApiError(r, QStringLiteral("dropbox_upload_failed"),
-                                QStringLiteral("Dropbox refused the resumable upload."));
+                                putgd::strings::storage::dropbox_worker_main::dropbox_refused_the_resumable_upload());
             return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
         }
 
@@ -1700,7 +1701,7 @@ QJsonObject uploadResumable(DropboxClient& dc, const Destination& destination, c
         }
         if (isPathConflict(fin)) {
             error = {QStringLiteral("name_collision"),
-                     QStringLiteral("A file with that name already exists in the selected Dropbox folder."), {}};
+                     putgd::strings::storage::dropbox_worker_main::a_file_with_that_name(), {}};
             return attachUpdatedSession(dc, {{"status", QStringLiteral("collision")}});
         }
         if (const auto correct = extractIncorrectOffset(fin)) {
@@ -1715,19 +1716,19 @@ QJsonObject uploadResumable(DropboxClient& dc, const Destination& destination, c
             }
             uncertain = true;
             error = {QStringLiteral("dropbox_upload_stalled"),
-                     QStringLiteral("Dropbox reported an unexpected offset when finishing the upload."), {}};
+                     putgd::strings::storage::dropbox_worker_main::dropbox_reported_an_unexpected_offset(), {}};
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
         }
         if (fin.aborted || fin.transport || fin.status >= 500 || fin.status == 401) {
             if (fin.status == 401 && !isCancelled()) dc.authExpired = true;
             uncertain = true;
             error = mapApiError(fin, QStringLiteral("dropbox_transport_unknown"),
-                                QStringLiteral("Couldn't confirm whether Dropbox finished committing the upload."));
+                                putgd::strings::storage::dropbox_worker_main::couldnt_confirm_whether_dropbox_finished());
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
         }
         uncertain = false;
         error = mapApiError(fin, QStringLiteral("dropbox_upload_failed"),
-                            QStringLiteral("Dropbox refused to commit the upload."));
+                            putgd::strings::storage::dropbox_worker_main::dropbox_refused_to_commit_the());
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
     }
 }
@@ -1742,11 +1743,11 @@ QJsonObject handleUpload(DropboxClient& dc, const Destination& destination, cons
 
     if (condition != QLatin1String("absent")) {
         error = {QStringLiteral("unsupported_capability"),
-                 QStringLiteral("Dropbox uploads don't overwrite an existing file by name."), {}};
+                 putgd::strings::storage::dropbox_worker_main::dropbox_uploads_dont_overwrite_an(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
     }
     if (!validFileName(candidate) || publicationId.isEmpty()) {
-        error = {QStringLiteral("dropbox_name_invalid"), QStringLiteral("Invalid upload filename or publication ID."), {}};
+        error = {QStringLiteral("dropbox_name_invalid"), putgd::strings::storage::common::invalid_upload_filename_publication_id(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
     }
     if (!verifySessionBinding(destination.binding, dc, error) ||
@@ -1763,12 +1764,12 @@ QJsonObject handleUpload(DropboxClient& dc, const Destination& destination, cons
     if (!hashes) {
         error = isCancelled()
                     ? stoppedError()
-                    : Error{QStringLiteral("artifact_invalid"), QStringLiteral("Couldn't read the upload file."), {}};
+                    : Error{QStringLiteral("artifact_invalid"), putgd::strings::storage::common::couldnt_read_the_upload_file(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
     }
     if (hashes->bytes != artifact.bytes ||
         (!artifact.sha256.isEmpty() && QString::fromLatin1(hashes->sha256Hex) != artifact.sha256.toLower())) {
-        error = {QStringLiteral("artifact_changed"), QStringLiteral("The staged file changed before upload."), {}};
+        error = {QStringLiteral("artifact_changed"), putgd::strings::storage::common::the_staged_file_changed_before(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
     }
 
@@ -1799,7 +1800,7 @@ QJsonObject handleStat(DropboxClient& dc, const QJsonObject& request, Error& err
     }
     const QString locator = receiptFileId(receipt);
     if (locator.isEmpty()) {
-        error = {QStringLiteral("dropbox_protocol"), QStringLiteral("Receipt is missing an immutable Dropbox file ID."), {}};
+        error = {QStringLiteral("dropbox_protocol"), putgd::strings::storage::dropbox_worker_main::receipt_is_missing_an_immutable(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}});
     }
     const Response r = dc.rpc(QStringLiteral("/2/files/get_metadata"),
@@ -1810,7 +1811,7 @@ QJsonObject handleStat(DropboxClient& dc, const QJsonObject& request, Error& err
     }
     if (!r.ok()) {
         error = mapApiError(r, QStringLiteral("dropbox_stat_failed"),
-                            QStringLiteral("Couldn't inspect the file in Dropbox."));
+                            putgd::strings::storage::dropbox_worker_main::couldnt_inspect_the_file_in());
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}});
     }
     const QString status = liveFileMatchesReceipt(r.json, receipt) ? QStringLiteral("own") : QStringLiteral("foreign");
@@ -1828,7 +1829,7 @@ QJsonObject handleReconcile(DropboxClient& dc, const Destination& destination, c
     const QString publicationId = request["publicationId"].toString();
     const QString folderPath = destination.settings["folderPath"].toString();
     if (!validFileName(candidate) || publicationId.isEmpty()) {
-        error = {QStringLiteral("dropbox_protocol"), QStringLiteral("Missing filename or publication ID for reconciliation."), {}};
+        error = {QStringLiteral("dropbox_protocol"), putgd::strings::storage::dropbox_worker_main::missing_filename_publication_id_reconciliation(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
     }
 
@@ -1836,7 +1837,7 @@ QJsonObject handleReconcile(DropboxClient& dc, const Destination& destination, c
     if (!hashes) {
         error = isCancelled()
                     ? stoppedError()
-                    : Error{QStringLiteral("artifact_invalid"), QStringLiteral("Couldn't read the staged file during reconciliation."), {}};
+                    : Error{QStringLiteral("artifact_invalid"), putgd::strings::storage::common::couldnt_read_the_staged_file(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
     }
 
@@ -1849,7 +1850,7 @@ QJsonObject handleReconcile(DropboxClient& dc, const Destination& destination, c
     }
     if (!r.ok()) {
         error = mapApiError(r, QStringLiteral("dropbox_reconcile_failed"),
-                            QStringLiteral("Couldn't check whether the upload reached Dropbox."));
+                            putgd::strings::storage::dropbox_worker_main::couldnt_check_whether_the_upload());
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
     }
     // Dropbox App Folder files carry no publication-specific server metadata: matching size and
@@ -1864,7 +1865,7 @@ QJsonObject handleReconcile(DropboxClient& dc, const Destination& destination, c
         return attachUpdatedSession(dc, {{"status", QStringLiteral("foreign")}});
     }
     error = {QStringLiteral("publication_unknown"),
-             QStringLiteral("A matching file already exists in Dropbox, but Dropbox doesn't carry publication ownership metadata to prove it came from this upload. Check Dropbox before retrying."),
+             putgd::strings::storage::dropbox_worker_main::a_matching_file_already_exists(),
              {}};
     return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
 }
@@ -1879,20 +1880,20 @@ bool listDirectSharedLinks(DropboxClient& dc, const QString& locator, QJsonArray
         const Response r = dc.rpc(QStringLiteral("/2/sharing/list_shared_links"), arg, qMax(15000, dc.connectTimeoutMs));
         if (!r.ok()) {
             error = mapApiError(r, QStringLiteral("dropbox_share_failed"),
-                                QStringLiteral("Couldn't list Dropbox share links for this file."));
+                                putgd::strings::storage::dropbox_worker_main::couldnt_list_dropbox_share_links());
             return false;
         }
         if (!r.json.contains(QStringLiteral("links")) || !r.json[QStringLiteral("links")].isArray() ||
             !r.json.contains(QStringLiteral("has_more")) || !r.json[QStringLiteral("has_more")].isBool()) {
             error = {QStringLiteral("dropbox_protocol"),
-                     QStringLiteral("Dropbox returned a malformed share-link listing response."), {}};
+                     putgd::strings::storage::dropbox_worker_main::dropbox_returned_a_malformed_share(), {}};
             return false;
         }
         const QJsonArray pageLinks = r.json[QStringLiteral("links")].toArray();
         for (const auto& l : pageLinks) {
             if (!l.isObject()) {
                 error = {QStringLiteral("dropbox_protocol"),
-                         QStringLiteral("Dropbox returned an invalid share-link entry."), {}};
+                         putgd::strings::storage::dropbox_worker_main::dropbox_returned_an_invalid_share(), {}};
                 return false;
             }
             linksOut.append(l);
@@ -1900,13 +1901,13 @@ bool listDirectSharedLinks(DropboxClient& dc, const QString& locator, QJsonArray
         if (!r.json[QStringLiteral("has_more")].toBool()) return true;
         if (!r.json[QStringLiteral("cursor")].isString() || r.json[QStringLiteral("cursor")].toString().isEmpty()) {
             error = {QStringLiteral("dropbox_protocol"),
-                     QStringLiteral("Dropbox reported more share links without providing a pagination cursor."), {}};
+                     putgd::strings::storage::dropbox_worker_main::dropbox_reported_more_share_links(), {}};
             return false;
         }
         cursor = r.json[QStringLiteral("cursor")].toString();
     }
     error = {QStringLiteral("dropbox_share_failed"),
-             QStringLiteral("Dropbox returned too many shared-link pages to verify sharing state."), {}};
+             putgd::strings::storage::dropbox_worker_main::dropbox_returned_too_many_shared(), {}};
     return false;
 }
 
@@ -1921,7 +1922,7 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
     }
     const QString locator = receiptFileId(receipt);
     if (locator.isEmpty() || receipt.concurrencyToken.trimmed().isEmpty()) {
-        error = {QStringLiteral("unsupported_capability"), QStringLiteral("Receipt is missing an immutable Dropbox file ID or revision."), {}};
+        error = {QStringLiteral("unsupported_capability"), putgd::strings::storage::dropbox_worker_main::receipt_is_missing_an_immutable_2(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}, {"receipt", receipt.toJson()}});
     }
 
@@ -1930,15 +1931,15 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
                                  QJsonObject{{"path", locator}, {"include_deleted", false}},
                                  qMax(15000, dc.connectTimeoutMs));
     if (isPathNotFound(live) || (live.ok() && live.json[".tag"].toString() == QLatin1String("deleted"))) {
-        error = {QStringLiteral("dropbox_not_found"), QStringLiteral("The uploaded file is no longer in Dropbox."), {}};
+        error = {QStringLiteral("dropbox_not_found"), putgd::strings::storage::dropbox_worker_main::the_uploaded_file_is_no(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}, {"receipt", receipt.toJson()}, {"progress", progress}});
     }
     if (!live.ok()) {
-        error = mapApiError(live, QStringLiteral("dropbox_share_failed"), QStringLiteral("Couldn't verify the file in Dropbox."));
+        error = mapApiError(live, QStringLiteral("dropbox_share_failed"), putgd::strings::storage::dropbox_worker_main::couldnt_verify_the_file_in());
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
     }
     if (!liveFileMatchesReceipt(live.json, receipt)) {
-        error = {QStringLiteral("dropbox_file_changed"), QStringLiteral("The file in Dropbox changed since upload."), {}};
+        error = {QStringLiteral("dropbox_file_changed"), putgd::strings::storage::dropbox_worker_main::the_file_in_dropbox_changed(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}, {"receipt", receipt.toJson()}, {"progress", progress}});
     }
     // Always address sharing endpoints by the immutable file ID (locator), never the mutable path.
@@ -1992,7 +1993,7 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
         if (created.transport || created.aborted || created.status >= 500 || created.status == 429 || created.status == 401) {
             uncertain = true;
             error = mapApiError(created, QStringLiteral("dropbox_share_failed"),
-                                QStringLiteral("Couldn't confirm whether Dropbox created the share link."));
+                                putgd::strings::storage::dropbox_worker_main::couldnt_confirm_whether_dropbox_created());
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
         }
         if (created.ok()) {
@@ -2026,14 +2027,14 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
                 }
                 if (confirmedClean) {
                     error = {QStringLiteral("dropbox_share_policy_restricted"),
-                             QStringLiteral("Dropbox didn't allow a public share link for this file (your account or team policy may restrict public links)."), {}};
+                             putgd::strings::storage::dropbox_worker_main::dropbox_didnt_allow_a_share(), {}};
                     return attachUpdatedSession(dc, {{"status", QStringLiteral("private")}, {"receipt", receipt.toJson()}, {"progress", QJsonObject{}}});
                 }
                 uncertain = true;
                 progress = QJsonObject{{"phase", QStringLiteral("create_intent")}, {"fileId", locator}, {"shareUrl", shareUrl}};
                 checkpoint(progress);
                 error = {QStringLiteral("dropbox_share_policy_restricted"),
-                         QStringLiteral("Dropbox created a non-public share link that couldn't be confirmed revoked. Inspect sharing directly in Dropbox."), {}};
+                         putgd::strings::storage::dropbox_worker_main::dropbox_created_a_non_share(), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
             }
         } else if (isSharedLinkAlreadyExists(created)) {
@@ -2060,18 +2061,18 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
                 error = lastVerifyErr
                             ? lastVerifyErr
                             : Error{QStringLiteral("dropbox_share_policy_restricted"),
-                                    QStringLiteral("A Dropbox link already exists for this file, but it isn't a public share link matching this upload. Inspect sharing in Dropbox."), {}};
+                                    putgd::strings::storage::dropbox_worker_main::a_dropbox_link_already_exists(), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
             }
         } else {
             error = mapApiError(created, QStringLiteral("dropbox_share_failed"),
-                                QStringLiteral("Dropbox refused to create a public share link for this file."));
+                                putgd::strings::storage::dropbox_worker_main::dropbox_refused_to_create_a());
             return attachUpdatedSession(dc, {{"status", QStringLiteral("private")}, {"receipt", receipt.toJson()}, {"progress", QJsonObject{}}});
         }
 
         if (!isValidShareUrl(shareUrl) || !publicLink) {
             error = {QStringLiteral("dropbox_protocol"),
-                     QStringLiteral("Dropbox returned an invalid share link response."), {}};
+                     putgd::strings::storage::dropbox_worker_main::dropbox_returned_an_invalid_share_2(), {}};
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
         }
 
@@ -2105,14 +2106,14 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
                                                      {"receipt", receipt.toJson()}, {"progress", progress}});
                 }
                 error = {QStringLiteral("dropbox_share_policy_restricted"),
-                         QStringLiteral("The recorded Dropbox share link is still active but is not public. Revoke it or inspect sharing directly in Dropbox."), {}};
+                         putgd::strings::storage::dropbox_worker_main::the_recorded_dropbox_share_link(), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")},
                                                  {"receipt", receipt.toJson()},
                                                  {"progress", progress}});
             }
             if (!links.isEmpty()) {
                 error = {QStringLiteral("dropbox_share_ambiguous"),
-                         QStringLiteral("Another Dropbox share link is active on this file. Inspect sharing directly in Dropbox."), {}};
+                         putgd::strings::storage::dropbox_worker_main::another_dropbox_share_link_is(), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")},
                                                  {"receipt", receipt.toJson()},
                                                  {"progress", QJsonObject{}},
@@ -2144,14 +2145,14 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
             }
         }
         error = {QStringLiteral("dropbox_share_ambiguous"),
-                 QStringLiteral("Dropbox reports a share link that put.gd didn't record. Inspect sharing directly in Dropbox."), {}};
+                 putgd::strings::storage::dropbox_worker_main::dropbox_reports_a_share_link(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
     }
 
     if (action == QLatin1String("revoke")) {
         if (recordedUrl.isEmpty()) {
             error = {QStringLiteral("dropbox_share_unknown"),
-                     QStringLiteral("put.gd has no recorded Dropbox share link URL for this item. Inspect the link first or change sharing in Dropbox."), {}};
+                     putgd::strings::storage::dropbox_worker_main::put_gd_has_no_recorded(), {}};
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
         }
         QJsonArray links;
@@ -2162,7 +2163,7 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
         if (!found) {
             if (!links.isEmpty()) {
                 error = {QStringLiteral("dropbox_share_ambiguous"),
-                         QStringLiteral("put.gd's recorded share link is gone, but another share link is still active in Dropbox."), {}};
+                         putgd::strings::storage::dropbox_worker_main::put_gds_recorded_share_link(), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")},
                                                  {"receipt", receipt.toJson()},
                                                  {"progress", QJsonObject{}},
@@ -2196,17 +2197,17 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
             if (!listDirectSharedLinks(dc, locator, afterLinks, listErr)) {
                 error = listErr ? listErr
                                 : Error{QStringLiteral("dropbox_share_revoke_failed"),
-                                        QStringLiteral("Couldn't verify that the Dropbox share link was revoked."), {}};
+                                        putgd::strings::storage::dropbox_worker_main::couldnt_verify_that_the_dropbox(), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
             }
             if (findLinkByUrl(afterLinks, recordedUrl).has_value()) {
                 error = {QStringLiteral("dropbox_share_revoke_failed"),
-                         QStringLiteral("Dropbox still reports the share link as active. Try revoking again."), {}};
+                         putgd::strings::storage::dropbox_worker_main::dropbox_still_reports_the_share(), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
             }
             if (!afterLinks.isEmpty()) {
                 error = {QStringLiteral("dropbox_share_ambiguous"),
-                         QStringLiteral("Revoked put.gd's share link, but another share link is still active on this file in Dropbox."), {}};
+                         putgd::strings::storage::dropbox_worker_main::revoked_put_gds_share_link(), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")},
                                                  {"receipt", receipt.toJson()},
                                                  {"progress", QJsonObject{}},
@@ -2220,12 +2221,12 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
         }
         uncertain = rev.transport || rev.aborted;
         error = mapApiError(rev, QStringLiteral("dropbox_share_revoke_failed"),
-                            QStringLiteral("Couldn't revoke the Dropbox share link."));
+                            putgd::strings::storage::dropbox_worker_main::couldnt_revoke_the_dropbox_share());
         return attachUpdatedSession(dc, {{"status", uncertain ? QStringLiteral("unknown") : QStringLiteral("failed")},
                                          {"receipt", receipt.toJson()}, {"progress", progress}});
     }
 
-    error = {QStringLiteral("invalid_request"), QStringLiteral("Unknown Dropbox share action."), {}};
+    error = {QStringLiteral("invalid_request"), putgd::strings::storage::dropbox_worker_main::unknown_dropbox_share_action(), {}};
     return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}, {"receipt", receipt.toJson()}});
 }
 
@@ -2241,7 +2242,7 @@ QJsonObject handleRemove(DropboxClient& dc, const QJsonObject& request, Error& e
     const QString expectedHash = receipt.objectReference["contentHash"].toString();
     if (locator.isEmpty() || expectedRev.isEmpty() || expectedHash.isEmpty()) {
         error = {QStringLiteral("unsupported_capability"),
-                 QStringLiteral("This upload receipt is missing the immutable Dropbox file ID and revision required for safe deletion."), {}};
+                 putgd::strings::storage::dropbox_worker_main::upload_receipt_is_missing_the(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}, {"progress", progress}});
     }
 
@@ -2265,13 +2266,13 @@ QJsonObject handleRemove(DropboxClient& dc, const QJsonObject& request, Error& e
     if (!live.ok()) {
         uncertain = live.transport || live.aborted;
         error = mapApiError(live, QStringLiteral("dropbox_delete_failed"),
-                            QStringLiteral("Couldn't verify the file in Dropbox before deleting."));
+                            putgd::strings::storage::dropbox_worker_main::couldnt_verify_the_file_in_2());
         return attachUpdatedSession(dc, {{"status", uncertain ? QStringLiteral("unknown") : QStringLiteral("failed")},
                                          {"progress", progress}});
     }
     if (!liveFileMatchesReceipt(live.json, receipt)) {
         error = {QStringLiteral("remote_changed"),
-                 QStringLiteral("The file in Dropbox changed since upload, so put.gd didn't delete it."), {}};
+                 putgd::strings::storage::dropbox_worker_main::the_file_in_dropbox_changed_2(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("changed")}, {"progress", progress}});
     }
 
@@ -2289,12 +2290,12 @@ QJsonObject handleRemove(DropboxClient& dc, const QJsonObject& request, Error& e
     }
     if (isPathConflict(del)) {
         error = {QStringLiteral("remote_changed"),
-                 QStringLiteral("Dropbox rejected the conditional delete because the file's revision changed since upload."), {}};
+                 putgd::strings::storage::dropbox_worker_main::dropbox_rejected_the_conditional_because(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("changed")}, {"progress", progress}});
     }
     uncertain = del.transport || del.aborted;
     error = mapApiError(del, QStringLiteral("dropbox_delete_failed"),
-                        QStringLiteral("Dropbox refused to delete the file."));
+                        putgd::strings::storage::dropbox_worker_main::dropbox_refused_to_the_file());
     return attachUpdatedSession(dc, {{"status", uncertain ? QStringLiteral("unknown") : QStringLiteral("failed")},
                                      {"progress", progress}});
 }
@@ -2338,7 +2339,7 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
         &uploadDev, testBytes.size(), qMax(30000, dc.connectTimeoutMs));
     if (!up.ok()) {
         error = mapApiError(up, QStringLiteral("dropbox_upload_failed"),
-                            QStringLiteral("Couldn't upload the test file to Dropbox."));
+                            putgd::strings::storage::dropbox_worker_main::couldnt_upload_the_test_file());
         return attachUpdatedSession(dc, {{"publicReachable", false}, {"cleanupStatus", QStringLiteral("unknown")}});
     }
 
@@ -2395,7 +2396,7 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
                     shareErr = firstVerifyErr
                                    ? firstVerifyErr
                                    : Error{QStringLiteral("dropbox_share_failed"),
-                                           QStringLiteral("Dropbox reported an existing share link for the test file, but put.gd couldn't verify its identity, so it wasn't revoked."), {}};
+                                           putgd::strings::storage::dropbox_worker_main::dropbox_reported_an_existing_share(), {}};
                 }
             }
         } else if (shResp.ok()) {
@@ -2411,10 +2412,10 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
             shareErr = verifyErr
                            ? verifyErr
                            : Error{QStringLiteral("dropbox_share_policy_restricted"),
-                                   QStringLiteral("Dropbox didn't create a public share link for the test file."), {}};
+                                   putgd::strings::storage::dropbox_worker_main::dropbox_didnt_create_a_share(), {}};
         } else {
             shareErr = mapApiError(shResp, QStringLiteral("dropbox_share_failed"),
-                                   QStringLiteral("Dropbox refused to create a public share link for the test file."));
+                                   putgd::strings::storage::dropbox_worker_main::dropbox_refused_to_create_a_2());
         }
 
         if (!createdShareUrl.isEmpty()) {
@@ -2440,7 +2441,7 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
                     publicReachable = true;
                 } else {
                     shareErr = {QStringLiteral("dropbox_link_unreachable"),
-                                QStringLiteral("The Dropbox share link wasn't reachable without signing in."),
+                                putgd::strings::storage::dropbox_worker_main::the_dropbox_share_link_wasnt(),
                                 {{"httpStatus", getLink.status}}};
                 }
                 CancelShield shield;
@@ -2455,7 +2456,7 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
                         shareCleanupUnconfirmed = true;
                         if (!shareErr) {
                             shareErr = mapApiError(rev, QStringLiteral("dropbox_share_revoke_failed"),
-                                                   QStringLiteral("Couldn't confirm revoking the test share link in Dropbox."));
+                                                   putgd::strings::storage::dropbox_worker_main::couldnt_confirm_revoking_the_test());
                         }
                     }
                 }
@@ -2463,7 +2464,7 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
                 shareCleanupUnconfirmed = true;
                 if (!shareErr) {
                     shareErr = {QStringLiteral("dropbox_share_failed"),
-                                QStringLiteral("Couldn't verify the public share link on the test file, so it wasn't revoked."), {}};
+                                putgd::strings::storage::dropbox_worker_main::couldnt_verify_the_share_link(), {}};
                 }
             }
         }
@@ -2487,7 +2488,7 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
                 cleanupStatus = QStringLiteral("missing");
             } else {
                 cleanupErr = mapApiError(del, QStringLiteral("dropbox_cleanup_failed"),
-                                         QStringLiteral("Couldn't delete the synthetic test file from Dropbox."));
+                                         putgd::strings::storage::dropbox_worker_main::couldnt_the_synthetic_test_file());
             }
             if (cleanupStatus == QLatin1String("removed") || cleanupStatus == QLatin1String("missing")) {
                 if (auto doneErr = checkpoint({{"schemaVersion", 1},
@@ -2543,7 +2544,7 @@ QJsonObject dispatch(QJsonObject& request, Error& error, bool& uncertain) {
     if (method == QLatin1String("remove")) return handleRemove(dc, request, error, uncertain);
     if (method == QLatin1String("testDestination")) return handleTestDestination(dc, destination, error);
 
-    error = {QStringLiteral("dropbox_protocol"), QStringLiteral("Unknown Dropbox helper method."), {}};
+    error = {QStringLiteral("dropbox_protocol"), putgd::strings::storage::dropbox_worker_main::unknown_dropbox_helper_method(), {}};
     return {};
 }
 }

@@ -2,6 +2,7 @@
 #include "Operation.h"
 #include <QRegularExpression>
 #include <QUrl>
+#include "putgd/strings/core.h"
 namespace putgd::linkformat {
 namespace {
 // Image types every current browser draws when the link is opened.
@@ -79,13 +80,13 @@ QString text(const QString& url,const QString& label,bool image,const QString& f
 }
 QString text(const OperationItem& item,const QString& format) {
  const auto url=item.link();
- return text(url,item.encrypted()?QStringLiteral("Encrypted file"):item.artifact.name,showsImage(item),format);
+ return text(url,item.encrypted()?putgd::strings::core::link_format::encrypted_file():item.artifact.name,showsImage(item),format);
 }
 QString recordText(const QJsonObject& record,const QString& format) {
  const bool encrypted=record.value("encrypted").toBool();const auto url=record.value("link").toString();
  const auto receipt=record.value("receipt").toObject();
  const auto provider=receipt.value("destination").toObject().value("providerId").toString();
  const auto target=receipt.value("objectReference").toObject().value("target").toString();
- return text(url,encrypted?QStringLiteral("Encrypted file"):record.value("name").toString(),showsImage(record.value("mime").toString(),provider,url,encrypted,target),format);
+ return text(url,encrypted?putgd::strings::core::link_format::encrypted_file():record.value("name").toString(),showsImage(record.value("mime").toString(),provider,url,encrypted,target),format);
 }
 }

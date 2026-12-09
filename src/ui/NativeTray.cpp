@@ -3,6 +3,7 @@
 #include "core/ActivationToken.h"
 #include "core/Settings.h"
 #include "TrayMenu.h"
+#include "putgd/strings/tray.h"
 #include <QSet>
 #include <QKeySequence>
 #include "IconArt.h"
@@ -507,7 +508,7 @@ void NativeTrayPrivate::notify(const QString& title, const QString& message, boo
  QVariantMap hints{{"urgency", QVariant::fromValue(static_cast<uchar>(warning ? 2 : 1))}, {"desktop-entry", "putgd"}};
  // Critical until seen; transient only where the server would restore it after a restart (#1298).
  if (warning && putgd::notifications::failuresTransient(notificationServer_)) hints.insert("transient", true);
- QStringList names=link.isEmpty()?QStringList{}:QStringList{"default","Open in browser"};
+ QStringList names=link.isEmpty()?QStringList{}:QStringList{"default",putgd::strings::tray::native_tray::open_in_browser()};
  QHash<QString,QString> values;
  for(const auto& action:actions)if(action.key!="default"){names<<action.key<<action.label;values.insert(action.key,action.value);}
  // A click on a notification without a link does what its onClick button does.
@@ -634,7 +635,7 @@ void NativeTrayPrivate::notificationClosed(uint id,uint) {
 void NativeTrayPrivate::setActivity(const QColor& color,const QString& description,int percent,int recording,const QString& title,IconArt::TrayGlyph glyph,bool done) {
  percent=qBound(-2,percent,100);
  const bool iconChanged=color!=color_||percent!=percent_||recording!=recording_||glyph!=glyph_||done!=done_;
- const auto tooltipTitle=title.isEmpty()?(percent==-2?QString("Last action failed"):percent>=0?QString("Uploading"):QString("put.gd")):title;
+ const auto tooltipTitle=title.isEmpty()?(percent==-2?putgd::strings::tray::native_tray::last_action_failed():percent>=0?putgd::strings::tray::native_tray::uploading():QString("put.gd")):title;
  const bool textChanged=description!=activityText_||tooltipTitle!=activityTitle_;
  if(!iconChanged&&!textChanged)return;
  color_=color;activityText_=description;activityTitle_=tooltipTitle;percent_=percent;recording_=recording;glyph_=glyph;done_=done;
@@ -700,7 +701,7 @@ bool TrayExport::handleMessage(const QDBusMessage& m, const QDBusConnection& bus
  const auto args = m.arguments(); const auto member = m.member(); const auto sig = m.signature();
  auto reply = [&](const QList<QVariant>& values = {}) { return bus.send(m.createReply(values)); };
  auto error = [&](const char* name = "org.freedesktop.DBus.Error.InvalidArgs") {
-  return bus.send(m.createErrorReply(QString::fromLatin1(name), "Invalid or unsupported tray request"));
+  return bus.send(m.createErrorReply(QString::fromLatin1(name), putgd::strings::tray::native_tray::invalid_request()));
  };
  auto dispatchId = [this](int id, const QString& token) {
   if (traymenu::dispatches(id, owner_->menuState())) owner_->dispatch(traymenu::action(id), token);

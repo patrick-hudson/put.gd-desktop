@@ -24,6 +24,7 @@
 #include <pwd.h>
 #include <unistd.h>
 #include <algorithm>
+#include "putgd/strings/resident.h"
 namespace putgd {
 namespace {
 const QString marker=QStringLiteral("X-putgd-Managed=true");
@@ -32,8 +33,8 @@ constexpr auto dataMode=QFile::ReadOwner|QFile::WriteOwner|QFile::ReadGroup|QFil
 constexpr auto modeBits=QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner|QFile::ReadGroup|QFile::WriteGroup|QFile::ExeGroup|
  QFile::ReadOther|QFile::WriteOther|QFile::ExeOther;
 constexpr qint64 textLimit=4*1024*1024;
-const QString scriptName=QStringLiteral("Upload with put.gd");
-const QString encryptedScriptName=QStringLiteral("Upload encrypted with put.gd"); // #2119
+const QString scriptName=putgd::strings::resident::file_manager_integration::script_name();
+const QString encryptedScriptName=putgd::strings::resident::file_manager_integration::encrypted_script_name(); // #2119
 const QString folioDir=QStringLiteral("folio/plugins/putgd");
 const QString folioManifestRel=QStringLiteral("folio/plugins/putgd/manifest.json");
 const QString folioUploadRel=QStringLiteral("folio/plugins/putgd/upload");
@@ -342,7 +343,7 @@ struct CosmicChange {Error error;bool changed=false;QStringList lines;};
 // value parses, and the result parses back to the same other entries.
 CosmicChange mergeCosmic(const QString& path,const QString& launcher,bool want,bool recorded) {
  CosmicChange change;
- const auto unparseable=Error{"cosmic_context_actions_unparseable","Couldn't read COSMIC Files context actions. Left the file unchanged.",{{"path",path}}};
+ const auto unparseable=Error{"cosmic_context_actions_unparseable",putgd::strings::resident::file_manager_integration::couldnt_read_cosmic_files_context(),{{"path",path}}};
  const QFileInfo info(path);
  const auto exists=info.exists()||info.isSymLink();
  if(!exists&&!want)return change;
@@ -381,13 +382,13 @@ CosmicChange mergeCosmic(const QString& path,const QString& launcher,bool want,b
  auto same=after.ok&&afterOthers.size()==others.size();
  for(qsizetype i=0;same&&i<others.size();++i)same=others[i].sameValue(afterOthers[i])&&
   text.mid(others[i].start,others[i].end-others[i].start)==next.mid(afterOthers[i].start,afterOthers[i].end-afterOthers[i].start);
- if(!same||afterMine.size()!=(want?entries.size():(recorded?0:mine.size()))) {change.error={"file_manager_io","Couldn't update COSMIC Files context actions.",{{"path",path}}};return change;}
+ if(!same||afterMine.size()!=(want?entries.size():(recorded?0:mine.size()))) {change.error={"file_manager_io",putgd::strings::resident::file_manager_integration::couldnt_update_cosmic_files_context(),{{"path",path}}};return change;}
  if(want) {const auto split=next.split('\n');for(const auto& line:lines)if(split.count(line)==1)change.lines<<line;}
  if(next==text)return change;
  const auto mode=exists?(info.permissions()&modeBits):QFile::Permissions(dataMode);
  const auto backup=exists?commit(path+".putgd-backup",before,mode,false):Write::Unchanged;
- if(backup==Write::Failed||backup==Write::Conflict) {change.error={"file_manager_io","Couldn't back up COSMIC Files context actions.",{{"path",path}}};return change;}
- if(commit(path,next.toUtf8(),mode,false)==Write::Failed) {change.error={"file_manager_io","Cannot write COSMIC Files' context actions",{{"path",path}}};return change;}
+ if(backup==Write::Failed||backup==Write::Conflict) {change.error={"file_manager_io",putgd::strings::resident::file_manager_integration::couldnt_back_up_cosmic_files(),{{"path",path}}};return change;}
+ if(commit(path,next.toUtf8(),mode,false)==Write::Failed) {change.error={"file_manager_io",putgd::strings::resident::file_manager_integration::cannot_write_cosmic_files_context(),{{"path",path}}};return change;}
  change.changed=true;
  return change;
 }
@@ -493,7 +494,8 @@ QString substitute(const QString& source,const QHash<QString,QString>& values) {
 }
 QByteArray scriptText(const QString& launcher,const QString& self,const QString& kind,const QString& icon,bool encrypt) {
  return substitute(QString::fromUtf8(putgdFileManagerScript),{{"LAUNCHER",shellQuoted(launcher)},{"SELF",shellQuoted(self)},
-  {"KIND",shellQuoted(kind)},{"ICON",shellQuoted(icon)},{"ENCRYPT",encrypt?QStringLiteral("true"):QStringLiteral("false")}}).toUtf8();
+  {"KIND",shellQuoted(kind)},{"ICON",shellQuoted(icon)},{"ENCRYPT",encrypt?QStringLiteral("true"):QStringLiteral("false")},
+  {"NO_LOCAL_PATH",shellQuoted(putgd::strings::resident::file_manager_script::no_local_path())}}).toUtf8();
 }
 // Folio refuses absolute commands under any group- or world-writable ancestor (such as /tmp or
 // /dev/shm), so the AppImage's manifest runs a relative ./upload helper inside the plugin folder.
@@ -863,7 +865,7 @@ void dropFromAppImageRecord(const FileManagerContext& c,const QStringList& paths
   else if(line.startsWith("hash ")&&line.size()>70&&line[69]==' ')named=line.mid(70);
   if(named.isEmpty()||!canonical.contains(canonicalPath(named)))kept<<line;
  }
- if(kept.size()!=lines.size()&&commit(recordFile,kept.join('\n').toUtf8(),dataMode)==Write::Failed)fail(ioError("Cannot update the AppImage's file manager record",recordFile));
+ if(kept.size()!=lines.size()&&commit(recordFile,kept.join('\n').toUtf8(),dataMode)==Write::Failed)fail(ioError(putgd::strings::resident::file_manager_integration::cannot_update_the_appimages_file(),recordFile));
 }
 // The package's start moves an AppImage's per-user copy aside where the package has its own:
 // only a file whose bytes are exactly what an AppImage wrote, inside the user's folder with no
@@ -889,7 +891,7 @@ void moveAsideAppImageCopies(const FileManagerContext& c,FileManagerResult& resu
   const auto before=identity(path);bool read=false;const auto bytes=readSmall(path,&read);
   if(!read||!before.mine||!renderings(c,path,FileManagerIntegration::launcherPath(c),place.format,place.kind,known).contains(bytes))continue;
   // A move that fails leaves the file where it was and reports it; the next start tries again.
-  if(mover.move(path,place,before,bytes).isEmpty()) {fail(ioError("Cannot move a replaced file manager entry aside",path));continue;}
+  if(mover.move(path,place,before,bytes).isEmpty()) {fail(ioError(putgd::strings::resident::file_manager_integration::cannot_move_a_replaced_file(),path));continue;}
   result.removed<<path;moved<<path;
  }
  if(systemFolioPlugin(c)) {
@@ -922,7 +924,7 @@ void moveAsideAppImageCopies(const FileManagerContext& c,FileManagerResult& resu
    bool ok=true;
    for(const auto& item:std::as_const(items)) {
     const auto backup=mover.move(item.path,item.place,item.before,item.bytes);
-    if(backup.isEmpty()) {fail(ioError("Cannot move a replaced file manager entry aside",item.path));ok=false;break;}
+    if(backup.isEmpty()) {fail(ioError(putgd::strings::resident::file_manager_integration::cannot_move_a_replaced_file(),item.path));ok=false;break;}
     folioMoved.append({item.path,backup,item.before.mode,item.bytes});
    }
    if(ok) {
@@ -973,7 +975,7 @@ void upgradeAppImageLauncher(const FileManagerContext& c,const QStringList& know
    earlier|=render(legacy,legacyDiscovery)==text.toUtf8();
   if(!earlier||values.size()<9||discovery.isEmpty()) {logging::info(logApp(),"Left the AppImage's file manager launcher as it is: it isn't one put.gd wrote",{{"path",path}});return;}
   // Its own mode stays (R3-1).
-  if(commit(path,current,QFileInfo(path).permissions()&modeBits)==Write::Failed){fail(ioError("Cannot update the AppImage's file manager launcher",path));return;}
+  if(commit(path,current,QFileInfo(path).permissions()&modeBits)==Write::Failed){fail(ioError(putgd::strings::resident::file_manager_integration::cannot_update_the_appimages_file_2(),path));return;}
   logging::info(logApp(),"Updated the AppImage's file manager launcher so its removal keeps edited entries",{{"path",path}});
  }
  // Hashes for the record's entries that are still exactly what the AppImage wrote. This runs at
@@ -990,7 +992,7 @@ void upgradeAppImageLauncher(const FileManagerContext& c,const QStringList& know
  }
  if(added.isEmpty())return;
  auto updated=readSmall(recordFile);if(!updated.endsWith('\n'))updated+='\n';
- if(commit(recordFile,updated+added.toUtf8(),dataMode)==Write::Failed)fail(ioError("Cannot update the AppImage's file manager record",recordFile));
+ if(commit(recordFile,updated+added.toUtf8(),dataMode)==Write::Failed)fail(ioError(putgd::strings::resident::file_manager_integration::cannot_update_the_appimages_file(),recordFile));
 }
 }
 QString FileManagerIntegration::encryptedEntryMarker(const QString& dataRoot) {
@@ -1008,7 +1010,7 @@ Error FileManagerIntegration::setEncryptedEntryHidden(const QString& dataRoot,bo
  const QFileInfo info(path);
  if(!hidden) {
   if(!info.exists()&&!info.isSymLink())return {};
-  if(!QFile::remove(path))return ioError("Cannot remove the file manager's encrypted-entry marker",path);
+  if(!QFile::remove(path))return ioError(putgd::strings::resident::file_manager_integration::cannot_remove_the_file_managers(),path);
   if(changed)*changed=true;
   return {};
  }
@@ -1016,10 +1018,10 @@ Error FileManagerIntegration::setEncryptedEntryHidden(const QString& dataRoot,bo
  case Write::Written:if(changed)*changed=true;return {};
  case Write::Unchanged:return {};
  // A symlink or folder there: left alone, and the menus may not show what put.gd decided.
- case Write::Conflict:return ioError("The file manager's encrypted-entry marker isn't a file put.gd can replace",path);
+ case Write::Conflict:return ioError(putgd::strings::resident::file_manager_integration::the_file_managers_encrypted_entry(),path);
  case Write::Failed:break;
  }
- return ioError("Cannot write the file manager's encrypted-entry marker",path);
+ return ioError(putgd::strings::resident::file_manager_integration::cannot_write_the_file_managers(),path);
 }
 QString FileManagerIntegration::imagesOnlyMarker(const QString& dataRoot) {
  // The plugins read PUTGD_FM_IMAGES_ONLY (src/filemanager/encrypted-entry.h) below the data home.
@@ -1031,7 +1033,7 @@ Error FileManagerIntegration::setImagesOnly(const QString& dataRoot,const QStrin
  const QFileInfo info(path);
  if(types.isEmpty()) {
   if(!info.exists()&&!info.isSymLink())return {};
-  if(!QFile::remove(path))return ioError("Cannot remove the file manager's images-only marker",path);
+  if(!QFile::remove(path))return ioError(putgd::strings::resident::file_manager_integration::cannot_remove_the_file_managers_2(),path);
   if(changed)*changed=true;
   return {};
  }
@@ -1040,13 +1042,13 @@ Error FileManagerIntegration::setImagesOnly(const QString& dataRoot,const QStrin
  switch(commit(path,list,dataMode,false)) {
  case Write::Written:if(changed)*changed=true;return {};
  case Write::Unchanged:return {};
- case Write::Conflict:return ioError("The file manager's images-only marker isn't a file put.gd can replace",path);
+ case Write::Conflict:return ioError(putgd::strings::resident::file_manager_integration::the_file_managers_images_only(),path);
  case Write::Failed:break;
  }
- return ioError("Cannot write the file manager's images-only marker",path);
+ return ioError(putgd::strings::resident::file_manager_integration::cannot_write_the_file_managers_2(),path);
 }
-QString FileManagerIntegration::label() {return QStringLiteral("Upload with put.gd");}
-QString FileManagerIntegration::encryptedLabel() {return QStringLiteral("Upload encrypted with put.gd");}
+QString FileManagerIntegration::label() {return putgd::strings::resident::file_manager_integration::menu_label();}
+QString FileManagerIntegration::encryptedLabel() {return putgd::strings::resident::file_manager_integration::encrypted_menu_label();}
 QByteArray FileManagerIntegration::earlierLauncherForTesting(const FileManagerContext& c) {
  const auto text=QString::fromUtf8(readSmall(launcherPath(c)));QHash<QString,QString> values;
  const QList<std::pair<QString,QString>> names{{"configured","CONFIGURED"},{"update_information","UPDATE_INFORMATION"},{"script","SCRIPT"},{"record","RECORD"},
@@ -1123,7 +1125,7 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
  const auto installation=appImage?QStringLiteral("appimage"):QStringLiteral("system");
  const auto own=ownDirectory(c),ownedPath=recordPath(c,installation),stampPath=QDir(own).filePath(installation+".stamp");
  for(const auto& root:{c.home,c.dataHome,c.configHome,c.dataRoot})
-  if(!QFileInfo(root).isAbsolute()||!singleLine(root)) {result.error={"file_manager_io","File manager integration needs absolute XDG directories",{}};return result;}
+  if(!QFileInfo(root).isAbsolute()||!singleLine(root)) {result.error={"file_manager_io",putgd::strings::resident::file_manager_integration::file_manager_integration_needs_absolute(),{}};return result;}
  const auto previous=readRecord(ownedPath);
  // The system install's per-user files are not the AppImage's to write or remove.
  // A removed DEB/RPM leaves its record behind; it no longer shares anything then.
@@ -1145,14 +1147,14 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
       &&!generated(c,path,current,place.format,place.kind,c.systemLauncher,spelled)) {
     // One that can't be moved aside safely (a linked folder on the way) is left as it is.
     if(!place.valid()||!contained(place.root,place.relative)) {result.skipped<<path;return;}
-    if(edited.move(path,place,before,current).isEmpty()) {fail(ioError("Cannot move a changed file manager entry aside",path));return;}
+    if(edited.move(path,place,before,current).isEmpty()) {fail(ioError(putgd::strings::resident::file_manager_integration::cannot_move_a_changed_file(),path));return;}
    }
   }
   switch(commit(path,bytes,mode,outside)) {
   case Write::Written:result.written<<path;next.files<<path;if(outside)next.hashes.insert(path,bytesHash(bytes));break;
   case Write::Unchanged:next.files<<path;if(outside)next.hashes.insert(path,bytesHash(bytes));break;
   case Write::Conflict:result.skipped<<path;break;
-  case Write::Failed:fail(ioError("Cannot write a file manager entry",path));break;
+  case Write::Failed:fail(ioError(putgd::strings::resident::file_manager_integration::cannot_write_a_file_manager(),path));break;
   }
  };
  const auto cosmic=cosmicPath(c);
@@ -1187,7 +1189,7 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
      const auto place=placeOf(c,script);
      if(!read||!place.valid()||!contained(place.root,place.relative))continue;
      const auto exact=generated(c,script,bytes,nullptr,QStringLiteral("nautilus"),launcherPath(c),known)||generated(c,script,bytes,nullptr,QStringLiteral("nautilus"),c.systemLauncher,known);
-     if(!exact&&mover.move(script,place,before,bytes).isEmpty()) {fail(ioError("Cannot move a changed file manager script aside",script));continue;}
+     if(!exact&&mover.move(script,place,before,bytes).isEmpty()) {fail(ioError(putgd::strings::resident::file_manager_integration::cannot_move_a_changed_file_2(),script));continue;}
     }
     keep(script,wanted,programMode);
     if(next.files.contains(script))taken<<script;
@@ -1202,10 +1204,10 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
  } else {
   const QFileInfo image(c.appImage);
   if(!image.isAbsolute()||!image.isFile()||!image.isExecutable()||!singleLine(c.appImage)) {
-   result.error={"file_manager_appimage","File manager integration needs an accessible AppImage file",{{"path",c.appImage}}};return result;
+   result.error={"file_manager_appimage",putgd::strings::resident::file_manager_integration::file_manager_integration_needs_an(),{{"path",c.appImage}}};return result;
   }
   const auto discovery=loginDiscovery();
-  if(discovery.isEmpty()) {result.error={"file_manager_template","The AppImage discovery script is missing",{}};return result;}
+  if(discovery.isEmpty()) {result.error={"file_manager_template",putgd::strings::resident::file_manager_integration::the_appimage_discovery_script_is(),{}};return result;}
   const auto configured=QDir::cleanPath(image.absoluteFilePath()),launcher=launcherPath(c);
   next.id=hash(launcher+'\n'+configured);next.image=configured;
   next.updateInformation=LoginStartup::appImageUpdateInformation(configured);
@@ -1215,7 +1217,7 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
    {"SCRIPT",shellQuoted(launcher)},{"RECORD",shellQuoted(ownedPath)},{"DIRECTORY",shellQuoted(own)},{"CGROUP",shellQuoted(c.cgroupFile)},{"USER_RUNTIME",shellQuoted(c.userRuntime.isEmpty()?QStringLiteral("/run/user/%1").arg(::getuid()):c.userRuntime)},
    {"ID",next.id},{"WATCH_UNIT",shellQuoted("putgd-file-manager-"+hash(launcher))}});
   keep(launcher,text.toUtf8(),programMode);
-  if(!next.files.contains(launcher)) {fail(ioError("Cannot write the file manager launcher",launcher));return result;}
+  if(!next.files.contains(launcher)) {fail(ioError(putgd::strings::resident::file_manager_integration::cannot_write_the_file_manager(),launcher));return result;}
   result.launcher=launcher;
   // The image's own icon path is inside a per-launch mount.
   auto icon=QStringLiteral("putgd");
@@ -1338,18 +1340,18 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
    case Retired::Failed:
     next.files<<path;if(previous.hashes.contains(path))next.hashes.insert(path,previous.hashes.value(path));
     logging::warning(logApp(),"Couldn't retire a file manager entry; it stays recorded for the next start",{{"path",path}});
-    fail(ioError("Cannot remove a file manager entry",path));break;
+    fail(ioError(putgd::strings::resident::file_manager_integration::cannot_remove_a_file_manager(),path));break;
    }
   }
  }
  if(next.files.isEmpty()&&next.cosmic.isEmpty()) {
-  if(QFileInfo::exists(ownedPath)&&managedFile(ownedPath)&&!QFile::remove(ownedPath))fail(ioError("Cannot remove the file manager record",ownedPath));
- } else if(commit(ownedPath,recordText(next),dataMode)==Write::Failed)fail(ioError("Cannot write the file manager record",ownedPath));
+  if(QFileInfo::exists(ownedPath)&&managedFile(ownedPath)&&!QFile::remove(ownedPath))fail(ioError(putgd::strings::resident::file_manager_integration::cannot_remove_the_file_manager(),ownedPath));
+ } else if(commit(ownedPath,recordText(next),dataMode)==Write::Failed)fail(ioError(putgd::strings::resident::file_manager_integration::cannot_write_the_file_manager_2(),ownedPath));
  // The version stamp: once per installation identity, not after every upgrade.
  if(system||c.enabled) {
   const QFileInfo stamp(stampPath);
   result.firstRun=!stamp.exists();
-  if(commit(stampPath,(c.version+'\n').toUtf8(),dataMode,false)==Write::Failed)fail(ioError("Cannot write the file manager version stamp",stampPath));
+  if(commit(stampPath,(c.version+'\n').toUtf8(),dataMode,false)==Write::Failed)fail(ioError(putgd::strings::resident::file_manager_integration::cannot_write_the_file_manager_3(),stampPath));
  }
  // Only the AppImage announces its entries: a DEB or RPM installs them with the
  // package, so there is nothing to tell the user at its first start.
@@ -1383,10 +1385,10 @@ Error FileManagerIntegration::monitor(const FileManagerContext& c,bool enabled) 
 #ifdef Q_OS_LINUX
  if(c.installation!="appimage")return {};
  const auto path=launcherPath(c);
- if(!QFileInfo::exists(path))return enabled?Error{"file_manager_monitor","The file manager launcher is missing",{}}:Error{};
- if(!managedFile(path))return {"file_manager_conflict","The file manager launcher is not managed by put.gd",{}};
+ if(!QFileInfo::exists(path))return enabled?Error{"file_manager_monitor",putgd::strings::resident::file_manager_integration::the_file_manager_launcher_is(),{}}:Error{};
+ if(!managedFile(path))return {"file_manager_conflict",putgd::strings::resident::file_manager_integration::the_file_manager_launcher_is_2(),{}};
  // What the user can do about it; the details are for the log and diagnostics.
- const auto failed=[](const QJsonObject& details){return Error{"file_manager_monitor",QStringLiteral("Couldn't watch for this AppImage being deleted, so its file manager menu entries may stay behind if you remove it. Selecting one later cleans them up."),details};};
+ const auto failed=[](const QJsonObject& details){return Error{"file_manager_monitor",putgd::strings::resident::file_manager_integration::couldnt_watch_appimage_being_deleted(),details};};
  QProcess process;process.start("/bin/sh",{path,enabled?"--install-watch":"--stop-watch"});
  const bool started=process.waitForStarted(3000);
  if(!started||!process.waitForFinished(10000)) {
@@ -1446,8 +1448,8 @@ Error FileManagerIntegration::cleanupIfMissing(const FileManagerContext& c) {
   if(auto change=mergeCosmic(record.cosmic,launcherPath(c),false,true);change.error&&!error)error=change.error;
  }
  // Only files still exactly as put.gd wrote them go; anything changed stays where it is (#2132 S2).
- for(const auto& path:record.files)if(retire(c,path,own,nullptr,launcherPath(c),record.files,record.hashes.value(path))==Retired::Failed&&!error)error=ioError("Cannot remove a file manager entry",path);
- if(!QFile::remove(ownedPath)&&QFileInfo::exists(ownedPath)&&!error)error=ioError("Cannot remove the file manager record",ownedPath);
+ for(const auto& path:record.files)if(retire(c,path,own,nullptr,launcherPath(c),record.files,record.hashes.value(path))==Retired::Failed&&!error)error=ioError(putgd::strings::resident::file_manager_integration::cannot_remove_a_file_manager(),path);
+ if(!QFile::remove(ownedPath)&&QFileInfo::exists(ownedPath)&&!error)error=ioError(putgd::strings::resident::file_manager_integration::cannot_remove_the_file_manager(),ownedPath);
  return error;
 }
 }

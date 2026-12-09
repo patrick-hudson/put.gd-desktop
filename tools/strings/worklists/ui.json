@@ -1,0 +1,5583 @@
+{
+ "version": 1,
+ "area": "ui",
+ "commit": "ac785af31b5668aebb483122b191766aaadb90a7",
+ "summary": {
+  "rows": 591,
+  "categories": {
+   "ident": 16,
+   "message": 2,
+   "user": 573
+  },
+  "flags": {
+   "council": 50,
+   "glued": 89,
+   "new": 3,
+   "plural": 14,
+   "selfparse": 18
+  },
+  "excluded": 12,
+  "unanchored": 0
+ },
+ "rows": [
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 106,
+   "occurrence": 1,
+   "text": "About put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "setWindowTitle"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 109,
+   "occurrence": 2,
+   "text": "About put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 115,
+   "occurrence": 1,
+   "text": "wordmark",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 116,
+   "occurrence": 1,
+   "text": "Screen capture and file sharing",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 116,
+   "occurrence": 1,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 117,
+   "occurrence": 1,
+   "text": "binding",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 117,
+   "occurrence": 1,
+   "text": "version",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 117,
+   "occurrence": 2,
+   "text": "version",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 121,
+   "occurrence": 1,
+   "text": "Build details",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 122,
+   "occurrence": 1,
+   "text": "Copied",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 122,
+   "occurrence": 2,
+   "text": "Copied",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 122,
+   "occurrence": 1,
+   "text": "Copy build details",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 122,
+   "occurrence": 2,
+   "text": "Copy build details",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 122,
+   "occurrence": 3,
+   "text": "Copy build details",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 125,
+   "occurrence": 1,
+   "text": "Unknown",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "BuildValue"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 125,
+   "occurrence": 1,
+   "text": "meta",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 126,
+   "occurrence": 1,
+   "text": "Build state",
+   "category": "user",
+   "flags": [],
+   "call": "add"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 126,
+   "occurrence": 1,
+   "text": "Clean source tree",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 126,
+   "occurrence": 1,
+   "text": "Commit",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "add"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 126,
+   "occurrence": 1,
+   "text": "Modified source tree",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 126,
+   "occurrence": 2,
+   "text": "Unknown",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "toString"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 126,
+   "occurrence": 3,
+   "text": "Unknown",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "add"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 130,
+   "occurrence": 1,
+   "text": "put.gd website",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "line": 131,
+   "occurrence": 1,
+   "text": "Close",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/CountdownPill.h",
+   "line": 9,
+   "occurrence": 1,
+   "text": "Capturing in %1 · Click to cancel",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/CountdownPill.h",
+   "line": 66,
+   "occurrence": 1,
+   "text": "Capture countdown",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "line": 119,
+   "occurrence": 1,
+   "text": "Error",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "line": 119,
+   "occurrence": 1,
+   "text": "Help",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "line": 119,
+   "occurrence": 1,
+   "text": "Warning",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "line": 308,
+   "occurrence": 1,
+   "text": " — put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "lastIndexOf"
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "line": 398,
+   "occurrence": 1,
+   "text": "Cancel",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "confirm"
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "line": 414,
+   "occurrence": 1,
+   "text": "Help — put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "notice"
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "line": 427,
+   "occurrence": 2,
+   "text": "Cancel",
+   "category": "user",
+   "flags": [],
+   "call": "setCancelButtonText"
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "line": 461,
+   "occurrence": 1,
+   "text": "&Pick Screen Color",
+   "category": "user",
+   "flags": [
+    "selfparse"
+   ],
+   "call": "if",
+   "notes": [
+    "gemini r1: `button->text() == \"&Pick Screen Color\"` / `\"&Add to Custom Colors\"` — matches Qt's English `QColorDialog` button text (will break once `qtbase_<lang>.qm` loads) — `selfparse`",
+    "opus r1: compares **Qt's own** `QColorDialog` English (`\"&Pick Screen Color\"`). It breaks as soon as qtbase translations load."
+   ]
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "line": 461,
+   "occurrence": 1,
+   "text": "&Pick screen color",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "line": 462,
+   "occurrence": 1,
+   "text": "&Add to Custom Colors",
+   "category": "user",
+   "flags": [
+    "selfparse"
+   ],
+   "call": "if",
+   "notes": [
+    "gemini r1: `button->text() == \"&Pick Screen Color\"` / `\"&Add to Custom Colors\"` — matches Qt's English `QColorDialog` button text (will break once `qtbase_<lang>.qm` loads) — `selfparse`"
+   ]
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "line": 462,
+   "occurrence": 1,
+   "text": "&Add to custom colors",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "line": 474,
+   "occurrence": 1,
+   "text": "Use color",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/FileDialog.cpp",
+   "line": 205,
+   "occurrence": 1,
+   "text": "A chosen location is not a local file.",
+   "category": "user",
+   "flags": [],
+   "call": "finish"
+  },
+  {
+   "file": "src/ui/FileDialog.cpp",
+   "line": 205,
+   "occurrence": 1,
+   "text": "The chosen location is not a local file.",
+   "category": "user",
+   "flags": [],
+   "call": "finish"
+  },
+  {
+   "file": "src/ui/FileDialog.cpp",
+   "line": 231,
+   "occurrence": 1,
+   "text": "The window closed.",
+   "category": "user",
+   "flags": [],
+   "call": "finish"
+  },
+  {
+   "file": "src/ui/FileDialog.cpp",
+   "line": 256,
+   "occurrence": 1,
+   "text": "1023.9 KB",
+   "category": "user",
+   "flags": [],
+   "call": "horizontalAdvance"
+  },
+  {
+   "file": "src/ui/FileDialog.cpp",
+   "line": 257,
+   "occurrence": 1,
+   "text": "MP4 video file",
+   "category": "user",
+   "flags": [],
+   "call": "horizontalAdvance"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 77,
+   "occurrence": 1,
+   "text": ": ",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "call": "section",
+   "notes": [
+    "opus r3: and `src/ui/SettingsWindow.cpp:574` — `chooserFailureText`: `\": \"+error.left(1).toLower()+error.mid(1)+(endsWith('.')?\"\":\".\")`. — **fragment/surgery**",
+    "opus r3: and `src/ui/SettingsWindow.cpp:574` — `chooserFailureText`: `\": \"+error.left(1).toLower()+error.mid(1)+(endsWith('.')?\"\":\".\")`. — **fragment/surgery**"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 77,
+   "occurrence": 2,
+   "text": ": ",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "call": "section",
+   "notes": [
+    "opus r3: and `src/ui/SettingsWindow.cpp:574` — `chooserFailureText`: `\": \"+error.left(1).toLower()+error.mid(1)+(endsWith('.')?\"\":\".\")`. — **fragment/surgery**",
+    "opus r3: and `src/ui/SettingsWindow.cpp:574` — `chooserFailureText`: `\": \"+error.left(1).toLower()+error.mid(1)+(endsWith('.')?\"\":\".\")`. — **fragment/surgery**"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 79,
+   "occurrence": 1,
+   "text": "Exceptions",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 79,
+   "occurrence": 1,
+   "text": "meta",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 80,
+   "occurrence": 3,
+   "text": ": ",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "call": "section",
+   "notes": [
+    "opus r3: and `src/ui/SettingsWindow.cpp:574` — `chooserFailureText`: `\": \"+error.left(1).toLower()+error.mid(1)+(endsWith('.')?\"\":\".\")`. — **fragment/surgery**",
+    "opus r3: and `src/ui/SettingsWindow.cpp:574` — `chooserFailureText`: `\": \"+error.left(1).toLower()+error.mid(1)+(endsWith('.')?\"\":\".\")`. — **fragment/surgery**"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 80,
+   "occurrence": 4,
+   "text": ": ",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "call": "section",
+   "notes": [
+    "opus r3: and `src/ui/SettingsWindow.cpp:574` — `chooserFailureText`: `\": \"+error.left(1).toLower()+error.mid(1)+(endsWith('.')?\"\":\".\")`. — **fragment/surgery**",
+    "opus r3: and `src/ui/SettingsWindow.cpp:574` — `chooserFailureText`: `\": \"+error.left(1).toLower()+error.mid(1)+(endsWith('.')?\"\":\".\")`. — **fragment/surgery**"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 118,
+   "occurrence": 1,
+   "text": "New captures have no output. Choose a destination or turn on Keep a local copy.",
+   "category": "user",
+   "flags": [],
+   "call": "text"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 123,
+   "occurrence": 1,
+   "text": "The upload destination is unavailable. Choose an output in Settings → Save & share.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 124,
+   "occurrence": 1,
+   "text": "This destination doesn't support private uploads. Change Sharing or Destination in Settings → Save & share.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 136,
+   "occurrence": 1,
+   "text": "Scrolling capture is unavailable: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 136,
+   "occurrence": 1,
+   "text": "Scrolling capture is unavailable: region_unavailable",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 138,
+   "occurrence": 5,
+   "text": ": ",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "notes": [
+    "opus r3: and `src/ui/SettingsWindow.cpp:574` — `chooserFailureText`: `\": \"+error.left(1).toLower()+error.mid(1)+(endsWith('.')?\"\":\".\")`. — **fragment/surgery**",
+    "opus r3: and `src/ui/SettingsWindow.cpp:574` — `chooserFailureText`: `\": \"+error.left(1).toLower()+error.mid(1)+(endsWith('.')?\"\":\".\")`. — **fragment/surgery**"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 138,
+   "occurrence": 1,
+   "text": "Copy text is unavailable",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 145,
+   "occurrence": 1,
+   "text": "Copy image from region",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 145,
+   "occurrence": 1,
+   "text": "Desktop capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 145,
+   "occurrence": 1,
+   "text": "Monitor capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 145,
+   "occurrence": 1,
+   "text": "Region capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 145,
+   "occurrence": 1,
+   "text": "Window capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 146,
+   "occurrence": 1,
+   "text": " is unavailable on this desktop",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 146,
+   "occurrence": 6,
+   "text": ": ",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "notes": [
+    "opus r3: and `src/ui/SettingsWindow.cpp:574` — `chooserFailureText`: `\": \"+error.left(1).toLower()+error.mid(1)+(endsWith('.')?\"\":\".\")`. — **fragment/surgery**",
+    "opus r3: and `src/ui/SettingsWindow.cpp:574` — `chooserFailureText`: `\": \"+error.left(1).toLower()+error.mid(1)+(endsWith('.')?\"\":\".\")`. — **fragment/surgery**"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 172,
+   "occurrence": 1,
+   "text": "How capture actions work",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 173,
+   "occurrence": 1,
+   "text": "Check for updates",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 177,
+   "occurrence": 1,
+   "text": "About put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 179,
+   "occurrence": 1,
+   "text": "Quit put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 183,
+   "occurrence": 1,
+   "text": "Destinations",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 183,
+   "occurrence": 1,
+   "text": "History",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 183,
+   "occurrence": 1,
+   "text": "Main navigation",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 183,
+   "occurrence": 1,
+   "text": "Settings",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 187,
+   "occurrence": 1,
+   "text": "Capture and upload actions",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 193,
+   "occurrence": 1,
+   "text": "Capture all enabled monitors, including desktop panels.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 193,
+   "occurrence": 1,
+   "text": "Capture the active app window, including its frame where supported.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 193,
+   "occurrence": 1,
+   "text": "Capture the monitor the pointer is on, at its native size.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 193,
+   "occurrence": 1,
+   "text": "Choose files on this computer to upload. Choosing them starts the upload.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 193,
+   "occurrence": 1,
+   "text": "Copy a selected region's image to the clipboard only\nNot added to History. The sensitive text check doesn't run.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 193,
+   "occurrence": 1,
+   "text": "Drag to select a screen region (Esc to cancel). Open its menu for Repeat last region.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 193,
+   "occurrence": 1,
+   "text": "Put images into one album with one link. Open its menu to add images from this computer; images dropped here are added too. Nothing is shared until you select Share.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 193,
+   "occurrence": 1,
+   "text": "Select a screen region and copy the text in it. Open its menu for Copy image from region.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 193,
+   "occurrence": 1,
+   "text": "Select a screen region to record. Stopping opens the review window before uploading.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 193,
+   "occurrence": 1,
+   "text": "Select a screen region to redact, blur, crop, or annotate before uploading. Open its menu for Capture scrolling region & edit, or to edit an existing image; a PNG or JPEG dropped here opens too.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 193,
+   "occurrence": 1,
+   "text": "Select a scrollable area. Auto-scroll stops at the bottom. Select Done to finish manually.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 193,
+   "occurrence": 1,
+   "text": "Upload copied local files, an image, or plain text, in that order. Text URLs are uploaded as text. Open its menu to upload files from this computer.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 195,
+   "occurrence": 1,
+   "text": " (in Copy text's menu): ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 195,
+   "occurrence": 1,
+   "text": " (in Upload clipboard's menu): ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 195,
+   "occurrence": 7,
+   "text": ": ",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "notes": [
+    "opus r3: and `src/ui/SettingsWindow.cpp:574` — `chooserFailureText`: `\": \"+error.left(1).toLower()+error.mid(1)+(endsWith('.')?\"\":\".\")`. — **fragment/surgery**",
+    "opus r3: and `src/ui/SettingsWindow.cpp:574` — `chooserFailureText`: `\": \"+error.left(1).toLower()+error.mid(1)+(endsWith('.')?\"\":\".\")`. — **fragment/surgery**"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 195,
+   "occurrence": 1,
+   "text": "• Capture delay in the status bar applies to every capture except scrolling capture and recording.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 195,
+   "occurrence": 1,
+   "text": "• Each button saves finished Settings edits, then starts its action.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 195,
+   "occurrence": 1,
+   "text": "• Screen captures hide this window. Clipboard uploads keep it open.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 195,
+   "occurrence": 1,
+   "text": "• Select the output summary in the status bar to see where each action goes. Results and recovery steps are in History.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 195,
+   "occurrence": 1,
+   "text": "• Settings → Save & share sets the destination and Keep a local copy. With neither on, capture actions are unavailable, except Copy text and Copy image from region, which only use the clipboard.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 195,
+   "occurrence": 1,
+   "text": "• Shared uploads copy a link. Private uploads create none.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 195,
+   "occurrence": 1,
+   "text": "• Store or clear unfinished credentials before a screen capture.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 206,
+   "occurrence": 1,
+   "text": "Capture region (encrypted)",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 225,
+   "occurrence": 1,
+   "text": "Edit clipboard image",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 226,
+   "occurrence": 1,
+   "text": "Edit an image file…",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 240,
+   "occurrence": 1,
+   "text": "Upload encrypted files…",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 257,
+   "occurrence": 2,
+   "text": "How capture actions work",
+   "category": "user",
+   "flags": [],
+   "call": "showHelp"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 258,
+   "occurrence": 1,
+   "text": "Change output",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 258,
+   "occurrence": 1,
+   "text": "Open Settings → Save & share to change the output",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 263,
+   "occurrence": 1,
+   "text": "Try again",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 264,
+   "occurrence": 1,
+   "text": "Dismiss",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 264,
+   "occurrence": 2,
+   "text": "Dismiss",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 264,
+   "occurrence": 2,
+   "text": "quiet",
+   "category": "user",
+   "flags": [],
+   "call": "toolButton"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 279,
+   "occurrence": 2,
+   "text": "Change output",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 305,
+   "occurrence": 1,
+   "text": "Copy release link",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 306,
+   "occurrence": 3,
+   "text": "Dismiss",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 306,
+   "occurrence": 1,
+   "text": "Dismiss release link notification",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 306,
+   "occurrence": 4,
+   "text": "quiet",
+   "category": "user",
+   "flags": [],
+   "call": "toolButton"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 309,
+   "occurrence": 1,
+   "text": " release on GitHub",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 309,
+   "occurrence": 1,
+   "text": "Open the v",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 309,
+   "occurrence": 1,
+   "text": "put.gd version ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 316,
+   "occurrence": 1,
+   "text": "Update available",
+   "category": "user",
+   "flags": [],
+   "call": "StatusLink"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 321,
+   "occurrence": 1,
+   "text": "Open Settings → General → Updates to view put.gd ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 321,
+   "occurrence": 1,
+   "text": "latest",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 322,
+   "occurrence": 1,
+   "text": "Update available: put.gd ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 322,
+   "occurrence": 2,
+   "text": "latest",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 339,
+   "occurrence": 1,
+   "text": "Settings save automatically",
+   "category": "user",
+   "flags": [],
+   "call": "QLabel"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 342,
+   "occurrence": 1,
+   "text": "Settings save status",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 391,
+   "occurrence": 1,
+   "text": "Changes not saved",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 464,
+   "occurrence": 1,
+   "text": "Add a countdown before captures",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 464,
+   "occurrence": 1,
+   "text": "Wait %1 seconds before captures (hotkeys capture immediately)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 464,
+   "occurrence": 1,
+   "text": "Wait %1 seconds before captures (hotkeys wait too)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 465,
+   "occurrence": 1,
+   "text": ". Scrolling capture and recording never wait.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 493,
+   "occurrence": 1,
+   "text": "Unfinished album: %1 %2, not shared yet. Select to continue it.",
+   "category": "user",
+   "flags": [
+    "plural"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 493,
+   "occurrence": 1,
+   "text": "Unfinished album: no items yet, not shared yet. Select to continue it.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 508,
+   "occurrence": 1,
+   "text": " Copy image from region still works from this button's menu.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 508,
+   "occurrence": 1,
+   "text": " Existing images can still be edited.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 508,
+   "occurrence": 1,
+   "text": " Upload files… in this button's menu goes where the file manager's Upload with put.gd goes.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 508,
+   "occurrence": 1,
+   "text": "Region capture unavailable: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 508,
+   "occurrence": 1,
+   "text": "Unavailable: ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 508,
+   "occurrence": 2,
+   "text": "Unavailable: ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 508,
+   "occurrence": 3,
+   "text": "Unavailable: ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 509,
+   "occurrence": 1,
+   "text": "\nOutput: ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 518,
+   "occurrence": 1,
+   "text": "Copy image from region still works from this button's menu.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 526,
+   "occurrence": 1,
+   "text": " Opens Settings → Save & share.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 526,
+   "occurrence": 1,
+   "text": "Choose an output for ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 527,
+   "occurrence": 1,
+   "text": "Output",
+   "category": "ident",
+   "flags": [
+    "council",
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 539,
+   "occurrence": 1,
+   "text": "Dismiss action error",
+   "category": "user",
+   "flags": [],
+   "call": "setDismissible"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 540,
+   "occurrence": 3,
+   "text": "Change output",
+   "category": "user",
+   "flags": [],
+   "call": "setAction"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 540,
+   "occurrence": 1,
+   "text": "Keep local copies",
+   "category": "user",
+   "flags": [],
+   "call": "setAction"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 540,
+   "occurrence": 1,
+   "text": "Review destination",
+   "category": "user",
+   "flags": [],
+   "call": "setAction"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 552,
+   "occurrence": 1,
+   "text": "Edit an image file — put.gd",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 552,
+   "occurrence": 1,
+   "text": "Images",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"Images\"` — open-dialog file filter name inside `chooser_->open(...)` — `user`",
+    "gemini r1: `\"Images\"` — open-dialog file filter name inside `albumChooser_->open(...)` — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 567,
+   "occurrence": 1,
+   "text": "All files",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 567,
+   "occurrence": 1,
+   "text": "Files this destination takes",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 569,
+   "occurrence": 1,
+   "text": "Upload encrypted files — put.gd",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 569,
+   "occurrence": 1,
+   "text": "Upload files — put.gd",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 578,
+   "occurrence": 2,
+   "text": "All files",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 578,
+   "occurrence": 2,
+   "text": "Images",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"Images\"` — open-dialog file filter name inside `chooser_->open(...)` — `user`",
+    "gemini r1: `\"Images\"` — open-dialog file filter name inside `albumChooser_->open(...)` — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 578,
+   "occurrence": 1,
+   "text": "Make an album from images — put.gd",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 581,
+   "occurrence": 1,
+   "text": "Error — put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "notice"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 586,
+   "occurrence": 8,
+   "text": ": ",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "notes": [
+    "opus r3: and `src/ui/SettingsWindow.cpp:574` — `chooserFailureText`: `\": \"+error.left(1).toLower()+error.mid(1)+(endsWith('.')?\"\":\".\")`. — **fragment/surgery**",
+    "opus r3: and `src/ui/SettingsWindow.cpp:574` — `chooserFailureText`: `\": \"+error.left(1).toLower()+error.mid(1)+(endsWith('.')?\"\":\".\")`. — **fragment/surgery**"
+   ]
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 586,
+   "occurrence": 1,
+   "text": "Couldn't open the file chooser",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 52,
+   "occurrence": 1,
+   "text": "Custom uploader",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 60,
+   "occurrence": 1,
+   "text": " and %1 more",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 62,
+   "occurrence": 1,
+   "text": "%1 items",
+   "category": "user",
+   "flags": [
+    "plural"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 62,
+   "occurrence": 1,
+   "text": "1 item",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 64,
+   "occurrence": 1,
+   "text": "…",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 84,
+   "occurrence": 1,
+   "text": "an album",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 85,
+   "occurrence": 1,
+   "text": "a folder",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 85,
+   "occurrence": 1,
+   "text": "can't be read",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 85,
+   "occurrence": 1,
+   "text": "not an image",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 86,
+   "occurrence": 1,
+   "text": "couldn't be copied",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 86,
+   "occurrence": 1,
+   "text": "too large for an album",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 87,
+   "occurrence": 1,
+   "text": "64 MB",
+   "category": "user",
+   "flags": [],
+   "call": "arg"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 87,
+   "occurrence": 1,
+   "text": "over the %1 album limit",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 87,
+   "occurrence": 1,
+   "text": "still uploading",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 88,
+   "occurrence": 1,
+   "text": "no copy left",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 88,
+   "occurrence": 1,
+   "text": "no file",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 89,
+   "occurrence": 1,
+   "text": "covered copy not saved",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 89,
+   "occurrence": 1,
+   "text": "local copy moved or changed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 89,
+   "occurrence": 1,
+   "text": "redacted copy gone",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 89,
+   "occurrence": 1,
+   "text": "removed from History",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 166,
+   "occurrence": 1,
+   "text": "body",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 166,
+   "occurrence": 1,
+   "text": "danger",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 166,
+   "occurrence": 1,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 205,
+   "occurrence": 2,
+   "text": "body",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 205,
+   "occurrence": 2,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 232,
+   "occurrence": 3,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 240,
+   "occurrence": 4,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 242,
+   "occurrence": 1,
+   "text": "Caption (optional)",
+   "category": "user",
+   "flags": [],
+   "call": "setPlaceholderText"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 246,
+   "occurrence": 5,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 247,
+   "occurrence": 1,
+   "text": "No copy left on this computer.",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 247,
+   "occurrence": 2,
+   "text": "danger",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 248,
+   "occurrence": 1,
+   "text": "Move up (Alt+Up)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 249,
+   "occurrence": 1,
+   "text": "Move down (Alt+Down)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 250,
+   "occurrence": 1,
+   "text": "Drag to reorder",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 251,
+   "occurrence": 1,
+   "text": "Remove from album",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 280,
+   "occurrence": 1,
+   "text": "Caption for item %1, %2",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 285,
+   "occurrence": 1,
+   "text": "No copy left",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 286,
+   "occurrence": 1,
+   "text": "The local copy moved, so it can't go in an album.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 287,
+   "occurrence": 1,
+   "text": "The local copy changed since it was captured, so it can't go in an album.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 288,
+   "occurrence": 1,
+   "text": "The redacted copy made for this album was cleaned up, and put.gd never uses the original instead.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 290,
+   "occurrence": 1,
+   "text": "put.gd's copy of this image is gone. Add the image again.",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 292,
+   "occurrence": 1,
+   "text": "The covered copy of %1 couldn't be saved, so it can't go in an album. Remove it, or add the item again to cover it again.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 293,
+   "occurrence": 1,
+   "text": "put.gd keeps uploaded files for %1 days unless Keep a local copy is on, and can't download them back.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 302,
+   "occurrence": 2,
+   "text": "Drag to reorder",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 306,
+   "occurrence": 1,
+   "text": "item %1, %2",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 307,
+   "occurrence": 1,
+   "text": "Drag ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 307,
+   "occurrence": 1,
+   "text": "Move down, ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 307,
+   "occurrence": 1,
+   "text": "Move up, ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 307,
+   "occurrence": 1,
+   "text": "Remove ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 324,
+   "occurrence": 1,
+   "text": "Move up",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 325,
+   "occurrence": 1,
+   "text": "Move down",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 326,
+   "occurrence": 1,
+   "text": "Move to bottom",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 326,
+   "occurrence": 1,
+   "text": "Move to top",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 327,
+   "occurrence": 1,
+   "text": "Remove",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 419,
+   "occurrence": 1,
+   "text": "Album — put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "setWindowTitle"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 425,
+   "occurrence": 1,
+   "text": "Album",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 426,
+   "occurrence": 2,
+   "text": "Album",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 428,
+   "occurrence": 1,
+   "text": "Album title",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 428,
+   "occurrence": 1,
+   "text": "Title (optional)",
+   "category": "user",
+   "flags": [],
+   "call": "setPlaceholderText"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 433,
+   "occurrence": 8,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 434,
+   "occurrence": 1,
+   "text": "Add images…",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 435,
+   "occurrence": 1,
+   "text": "Add images from this computer",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 437,
+   "occurrence": 1,
+   "text": "The album keeps its own copies of these items.",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 437,
+   "occurrence": 9,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 440,
+   "occurrence": 1,
+   "text": "Reading the album…",
+   "category": "user",
+   "flags": [],
+   "call": "start"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 445,
+   "occurrence": 10,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 448,
+   "occurrence": 2,
+   "text": "Add images…",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 449,
+   "occurrence": 1,
+   "text": "Open History",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 458,
+   "occurrence": 1,
+   "text": "Discard album",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 460,
+   "occurrence": 2,
+   "text": "Discard album",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 460,
+   "occurrence": 1,
+   "text": "Discard album…",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 461,
+   "occurrence": 1,
+   "text": "To",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 461,
+   "occurrence": 11,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 462,
+   "occurrence": 1,
+   "text": "Share to",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 463,
+   "occurrence": 1,
+   "text": "Encrypt",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 464,
+   "occurrence": 12,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 465,
+   "occurrence": 1,
+   "text": "Share album",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 599,
+   "occurrence": 1,
+   "text": " Your edits are kept.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 599,
+   "occurrence": 1,
+   "text": "The album changed.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 607,
+   "occurrence": 1,
+   "text": "%1 left out: %2.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 609,
+   "occurrence": 1,
+   "text": "Albums hold 50 items. %1 %2 added: %3.",
+   "category": "user",
+   "flags": [
+    "plural"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 616,
+   "occurrence": 1,
+   "text": "Added %1.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 632,
+   "occurrence": 1,
+   "text": "Added %1 (%2 total).",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 632,
+   "occurrence": 1,
+   "text": "Replace the earlier %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 640,
+   "occurrence": 1,
+   "text": "Nothing was shared.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 719,
+   "occurrence": 2,
+   "text": "Remove",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "ask"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 719,
+   "occurrence": 1,
+   "text": "Remove %1 items?\nTheir captions are lost.",
+   "category": "user",
+   "flags": [
+    "plural"
+   ],
+   "call": "ask"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 719,
+   "occurrence": 1,
+   "text": "Remove item — put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "ask"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 719,
+   "occurrence": 1,
+   "text": "Remove items — put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "ask"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 719,
+   "occurrence": 1,
+   "text": "Remove this item?\nIts caption is lost.",
+   "category": "user",
+   "flags": [],
+   "call": "ask"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 806,
+   "occurrence": 1,
+   "text": "None of your destinations can show an album. Albums need an S3, Cloudflare R2, Backblaze B2, WebDAV or custom uploader destination, or SFTP with a Link address.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 806,
+   "occurrence": 1,
+   "text": "Open Destinations",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 810,
+   "occurrence": 1,
+   "text": "%1 can't show an album any more. Choose another destination.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 810,
+   "occurrence": 1,
+   "text": "The destination this album was going to is gone. Choose another destination.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 813,
+   "occurrence": 1,
+   "text": " can't show an album.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 813,
+   "occurrence": 2,
+   "text": "Open Destinations",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 814,
+   "occurrence": 3,
+   "text": "Open Destinations",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 814,
+   "occurrence": 1,
+   "text": "Run Test upload and link for %1. It must pass before you can share an album.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 818,
+   "occurrence": 4,
+   "text": "Open Destinations",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 818,
+   "occurrence": 1,
+   "text": "This destination can't encrypt albums.",
+   "category": "user",
+   "flags": [],
+   "call": "toString"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 819,
+   "occurrence": 5,
+   "text": "Open Destinations",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 819,
+   "occurrence": 1,
+   "text": "The Encrypted links passphrase isn't loaded. Unlock it in Destinations.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 841,
+   "occurrence": 1,
+   "text": "the 64 MB album limit",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 841,
+   "occurrence": 1,
+   "text": "this uploader's %1 album limit",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 842,
+   "occurrence": 1,
+   "text": "%1 is over %2, so it can't go in an album. Share it on its own.",
+   "category": "user",
+   "flags": [
+    "glued",
+    "plural"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 843,
+   "occurrence": 1,
+   "text": "%1 are over %2, so they can't go in an album. Share them on their own.",
+   "category": "user",
+   "flags": [
+    "glued",
+    "plural"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 845,
+   "occurrence": 2,
+   "text": "Remove ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 845,
+   "occurrence": 3,
+   "text": "Remove ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 845,
+   "occurrence": 1,
+   "text": "Remove both",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 845,
+   "occurrence": 1,
+   "text": "Remove those %1",
+   "category": "user",
+   "flags": [
+    "plural"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 859,
+   "occurrence": 1,
+   "text": "Albums hold up to 64 MB.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 859,
+   "occurrence": 1,
+   "text": "This uploader takes albums up to %1.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 861,
+   "occurrence": 1,
+   "text": " Or share the recording on its own.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 861,
+   "occurrence": 1,
+   "text": " Or share the recordings on their own.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 863,
+   "occurrence": 1,
+   "text": "This album holds %1. %2 Removing %3 is enough.%4",
+   "category": "user",
+   "flags": [
+    "plural"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 864,
+   "occurrence": 4,
+   "text": "Remove ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 864,
+   "occurrence": 2,
+   "text": "Remove both",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 864,
+   "occurrence": 2,
+   "text": "Remove those %1",
+   "category": "user",
+   "flags": [
+    "plural"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 865,
+   "occurrence": 5,
+   "text": "Remove ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 865,
+   "occurrence": 6,
+   "text": "Remove ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 873,
+   "occurrence": 1,
+   "text": "%1 items have no copy left.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 873,
+   "occurrence": 1,
+   "text": "1 item has no copy left.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 873,
+   "occurrence": 1,
+   "text": "Remove it",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 873,
+   "occurrence": 1,
+   "text": "Remove those",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 874,
+   "occurrence": 1,
+   "text": "The captions and names are too long for one album. Shorten some captions.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 887,
+   "occurrence": 1,
+   "text": "%1 was uploaded %2.",
+   "category": "user",
+   "flags": [
+    "plural"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 887,
+   "occurrence": 1,
+   "text": "%1 were uploaded %2 (%3).",
+   "category": "user",
+   "flags": [
+    "plural"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 888,
+   "occurrence": 1,
+   "text": "to Proton Drive",
+   "category": "user",
+   "flags": [],
+   "call": "said"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 889,
+   "occurrence": 1,
+   "text": "This album isn't encrypted. Anyone with the link can open it. ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "fact"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 893,
+   "occurrence": 1,
+   "text": "Anyone with the link can open this album.",
+   "category": "user",
+   "flags": [],
+   "call": "fact"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 893,
+   "occurrence": 1,
+   "text": "Encrypted. It also needs the passphrase.",
+   "category": "user",
+   "flags": [],
+   "call": "fact"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 893,
+   "occurrence": 1,
+   "text": "Encrypted. Only someone with the full link can open it.",
+   "category": "user",
+   "flags": [],
+   "call": "fact"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 897,
+   "occurrence": 1,
+   "text": "%1 can't show an album, so this album goes to %2.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "fact"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 898,
+   "occurrence": 1,
+   "text": "This uploader has no deletion URL, so put.gd can't delete the album later.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "fact"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 899,
+   "occurrence": 1,
+   "text": "Sharing makes a new link. The earlier album stays until you delete it.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 902,
+   "occurrence": 1,
+   "text": "Adding %1 images…",
+   "category": "user",
+   "flags": [
+    "plural"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 902,
+   "occurrence": 1,
+   "text": "Adding 1 image…",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 904,
+   "occurrence": 2,
+   "text": "Replace the earlier %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 906,
+   "occurrence": 1,
+   "text": "Couldn't save the album. %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 906,
+   "occurrence": 1,
+   "text": "Try again",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 907,
+   "occurrence": 1,
+   "text": "Couldn't read the album. Retrying…",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 908,
+   "occurrence": 1,
+   "text": "The caption for %1 couldn't be kept; that item was removed.",
+   "category": "user",
+   "flags": [
+    "plural"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 908,
+   "occurrence": 1,
+   "text": "The captions for %1 couldn't be kept; those items were removed.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 929,
+   "occurrence": 6,
+   "text": "Open Destinations",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 929,
+   "occurrence": 1,
+   "text": "Open Destinations to test",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 929,
+   "occurrence": 1,
+   "text": "Open Destinations to unlock",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 978,
+   "occurrence": 1,
+   "text": "No items yet. Add images, or select items in History and choose Add to unfinished album.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 978,
+   "occurrence": 1,
+   "text": "No items yet. Add images, or select items in History and choose Make an album.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 984,
+   "occurrence": 1,
+   "text": "Unfinished album · not shared yet",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 985,
+   "occurrence": 1,
+   "text": " · from ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 990,
+   "occurrence": 1,
+   "text": "Loading the album.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 993,
+   "occurrence": 1,
+   "text": "Sharing…",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 994,
+   "occurrence": 1,
+   "text": "Discarding…",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 996,
+   "occurrence": 1,
+   "text": "Adding images…",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1004,
+   "occurrence": 3,
+   "text": "Discard album",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1004,
+   "occurrence": 2,
+   "text": "Discard album…",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1006,
+   "occurrence": 1,
+   "text": "Discard this album",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1006,
+   "occurrence": 1,
+   "text": "Discard this album. Asks first because it has a title or captions",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1011,
+   "occurrence": 1,
+   "text": " (can't show pages)",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1011,
+   "occurrence": 1,
+   "text": "Removed destination",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1013,
+   "occurrence": 1,
+   "text": " (check failed)",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1013,
+   "occurrence": 1,
+   "text": " (not checked)",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1022,
+   "occurrence": 2,
+   "text": "Encrypt",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1022,
+   "occurrence": 1,
+   "text": "Encrypt (passphrase)",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1022,
+   "occurrence": 9,
+   "text": "passphrase",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1029,
+   "occurrence": 1,
+   "text": "Encrypt this album. Only someone with the full link can open it",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1029,
+   "occurrence": 1,
+   "text": "Encrypt this album. Opening it needs the full link and the passphrase",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1029,
+   "occurrence": 10,
+   "text": "passphrase",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1030,
+   "occurrence": 1,
+   "text": "Off",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1030,
+   "occurrence": 1,
+   "text": "On",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1033,
+   "occurrence": 1,
+   "text": "Upload size: %1 (albums store content as text)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1034,
+   "occurrence": 1,
+   "text": "Share album (Ctrl+Enter)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1134,
+   "occurrence": 1,
+   "text": "The album is being discarded. Wait for it to finish.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1134,
+   "occurrence": 1,
+   "text": "The album is being shared. Wait for it to finish.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1135,
+   "occurrence": 1,
+   "text": "Choose at least one image.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1220,
+   "occurrence": 1,
+   "text": "Check it, then select Share again.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "changedText"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1221,
+   "occurrence": 1,
+   "text": "The album changed. Check it, then select Share again.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setStatus"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1246,
+   "occurrence": 2,
+   "text": "The album is being discarded. Wait for it to finish.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1256,
+   "occurrence": 1,
+   "text": "The album hasn't loaded yet. Wait a moment, then try again.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1261,
+   "occurrence": 1,
+   "text": "Discard",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "ask"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1261,
+   "occurrence": 1,
+   "text": "Discard album — put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "ask"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1261,
+   "occurrence": 1,
+   "text": "Discard this album?\nIts title and captions are lost.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "ask"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1261,
+   "occurrence": 1,
+   "text": "Discard was cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1263,
+   "occurrence": 1,
+   "text": "Images are still being added to the album. Wait for them, then try again.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1268,
+   "occurrence": 1,
+   "text": "The album is being discarded.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1271,
+   "occurrence": 1,
+   "text": "The album changed since it was confirmed. Check it, then discard it again.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1281,
+   "occurrence": 1,
+   "text": "The album changed. Check it, then discard it again.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setStatus"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1296,
+   "occurrence": 2,
+   "text": "The album changed. Check it, then discard it again.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setStatus"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1315,
+   "occurrence": 1,
+   "text": "Encrypt choice",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1319,
+   "occurrence": 1,
+   "text": "The album's %1 changed before it was shared. Check it, then select Share again.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setStatus"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1320,
+   "occurrence": 1,
+   "text": "The album changed while it was being shared. Check it, then share again.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1332,
+   "occurrence": 2,
+   "text": "Check it, then select Share again.",
+   "category": "user",
+   "flags": [],
+   "call": "changedText"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1333,
+   "occurrence": 2,
+   "text": "The album changed. Check it, then select Share again.",
+   "category": "user",
+   "flags": [],
+   "call": "setStatus"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1338,
+   "occurrence": 1,
+   "text": "Temporary files are being cleared. Wait a moment, then select Share again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1356,
+   "occurrence": 3,
+   "text": "The album is being discarded. Wait for it to finish.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1356,
+   "occurrence": 2,
+   "text": "The album is being shared. Wait for it to finish.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1359,
+   "occurrence": 1,
+   "text": "Edit album",
+   "category": "user",
+   "flags": [],
+   "call": "arg"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1359,
+   "occurrence": 1,
+   "text": "Edit as new album",
+   "category": "user",
+   "flags": [],
+   "call": "arg"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1359,
+   "occurrence": 1,
+   "text": "Share or discard the unfinished album first, then select %1 again.",
+   "category": "user",
+   "flags": [],
+   "call": "setStatus"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1418,
+   "occurrence": 2,
+   "text": "No copy left on this computer.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1455,
+   "occurrence": 1,
+   "text": "ui.page takes action and that action's fields.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1482,
+   "occurrence": 4,
+   "text": "The album is being discarded. Wait for it to finish.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1482,
+   "occurrence": 3,
+   "text": "The album is being shared. Wait for it to finish.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1484,
+   "occurrence": 2,
+   "text": "Images are still being added to the album. Wait for them, then try again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1489,
+   "occurrence": 1,
+   "text": "The album hasn't been read yet. Wait a moment, then try again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1498,
+   "occurrence": 1,
+   "text": "This item can't move: it has no copy left, or that place isn't in the album.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1499,
+   "occurrence": 3,
+   "text": "Remove",
+   "category": "user",
+   "flags": [],
+   "call": "question"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1499,
+   "occurrence": 1,
+   "text": "Remove this item? Its caption is lost.",
+   "category": "user",
+   "flags": [],
+   "call": "question"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1502,
+   "occurrence": 1,
+   "text": "Every item has a copy.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1502,
+   "occurrence": 1,
+   "text": "There are no earlier items to replace.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1503,
+   "occurrence": 4,
+   "text": "Remove",
+   "category": "user",
+   "flags": [],
+   "call": "question"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1503,
+   "occurrence": 1,
+   "text": "Remove %1 items? Their captions are lost.",
+   "category": "user",
+   "flags": [
+    "plural"
+   ],
+   "call": "question"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1503,
+   "occurrence": 2,
+   "text": "Remove this item? Its caption is lost.",
+   "category": "user",
+   "flags": [],
+   "call": "question"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1507,
+   "occurrence": 1,
+   "text": "This item has no copy left, so its caption can't change.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1510,
+   "occurrence": 1,
+   "text": "That destination can't show albums, or isn't saved.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1512,
+   "occurrence": 2,
+   "text": "This destination can't encrypt albums.",
+   "category": "user",
+   "flags": [],
+   "call": "toString"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1513,
+   "occurrence": 2,
+   "text": "Discard",
+   "category": "user",
+   "flags": [],
+   "call": "question"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 1513,
+   "occurrence": 1,
+   "text": "Discard this album? Its title and captions are lost.",
+   "category": "user",
+   "flags": [],
+   "call": "question"
+  },
+  {
+   "file": "src/ui/PreviewReader.cpp",
+   "line": 12,
+   "occurrence": 1,
+   "text": "png",
+   "category": "user",
+   "flags": [],
+   "call": "setFormat"
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 21,
+   "occurrence": 1,
+   "text": "QR code of the link",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 41,
+   "occurrence": 1,
+   "text": " — put.gd",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setWindowTitle"
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 41,
+   "occurrence": 1,
+   "text": "QR code: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setWindowTitle"
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 47,
+   "occurrence": 1,
+   "text": "meta",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 48,
+   "occurrence": 2,
+   "text": "meta",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 51,
+   "occurrence": 1,
+   "text": "Copy image",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 51,
+   "occurrence": 1,
+   "text": "Copy the QR code as a 1,024 px PNG",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 52,
+   "occurrence": 1,
+   "text": "Save QR code…",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 52,
+   "occurrence": 1,
+   "text": "Save the QR code as a 1,024 px PNG",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 52,
+   "occurrence": 1,
+   "text": "Save…",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 53,
+   "occurrence": 1,
+   "text": "Close",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 69,
+   "occurrence": 1,
+   "text": "Not copied because your clipboard changed.",
+   "category": "user",
+   "flags": [],
+   "call": "feedback"
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 69,
+   "occurrence": 1,
+   "text": "QR code copied.",
+   "category": "user",
+   "flags": [],
+   "call": "feedback"
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 69,
+   "occurrence": 2,
+   "text": "copied",
+   "category": "user",
+   "flags": [],
+   "call": "feedback"
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 69,
+   "occurrence": 1,
+   "text": "suppressed",
+   "category": "user",
+   "flags": [],
+   "call": "feedback"
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 75,
+   "occurrence": 1,
+   "text": " QR code.png",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "chooseSave"
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 79,
+   "occurrence": 1,
+   "text": "PNG image",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"PNG image\"` — save-dialog file filter name inside `chooser_->open(...)` — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 79,
+   "occurrence": 1,
+   "text": "Save QR code — put.gd",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "line": 88,
+   "occurrence": 1,
+   "text": "QR code saved.",
+   "category": "user",
+   "flags": [],
+   "call": "feedback"
+  },
+  {
+   "file": "src/ui/RegionOverlay.cpp",
+   "line": 46,
+   "occurrence": 1,
+   "text": "Capture region",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/RegionOverlay.cpp",
+   "line": 46,
+   "occurrence": 1,
+   "text": "Display %1",
+   "category": "user",
+   "flags": [],
+   "call": "describeRegion"
+  },
+  {
+   "file": "src/ui/RegionOverlay.cpp",
+   "line": 51,
+   "occurrence": 2,
+   "text": "Display %1",
+   "category": "user",
+   "flags": [],
+   "call": "describeRegion"
+  },
+  {
+   "file": "src/ui/RegionOverlay.cpp",
+   "line": 99,
+   "occurrence": 1,
+   "text": "Display changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/RegionOverlay.cpp",
+   "line": 99,
+   "occurrence": 2,
+   "text": "Display changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/RegionOverlay.cpp",
+   "line": 100,
+   "occurrence": 1,
+   "text": "Display geometry changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/RegionOverlay.cpp",
+   "line": 100,
+   "occurrence": 1,
+   "text": "Display rotation changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/RegionOverlay.cpp",
+   "line": 100,
+   "occurrence": 1,
+   "text": "Display scale changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/RegionOverlay.h",
+   "line": 15,
+   "occurrence": 1,
+   "text": "Region selection cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "line": 64,
+   "occurrence": 1,
+   "text": "logical px",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"px\"` — unit paired with `\"logical px\"` in region readout header — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "line": 64,
+   "occurrence": 1,
+   "text": "px",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"px\"` — unit paired with `\"logical px\"` in region readout header — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "line": 67,
+   "occurrence": 1,
+   "text": "Display 1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "line": 68,
+   "occurrence": 1,
+   "text": "%1 × %2 %3 · ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "notes": [
+    "gemini r2: `\"%1 × %2 %3 · \"` — selected-region size readout fragment (filed `ident` as `format-only`, while its else-branch `\"Entire display · %1 × %2 %3 · \"` is `user`) — `user`",
+    "sol r2: \"%1 × %2 %3 · \" / \"Entire display · %1 × %2 %3 · \" — context fragments followed by the independent acceptance instruction; both rows have `concat=False`. Lines 70–75 assemble acceptance, movement, next-display, cancellation and recording-ne"
+   ]
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "line": 68,
+   "occurrence": 1,
+   "text": "Entire display · %1 × %2 %3 · ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "notes": [
+    "gemini r2: `\"%1 × %2 %3 · \"` — selected-region size readout fragment (filed `ident` as `format-only`, while its else-branch `\"Entire display · %1 × %2 %3 · \"` is `user`) — `user`",
+    "sol r2: \"%1 × %2 %3 · \" / \"Entire display · %1 × %2 %3 · \" — context fragments followed by the independent acceptance instruction; both rows have `concat=False`. Lines 70–75 assemble acceptance, movement, next-display, cancellation and recording-ne"
+   ]
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "line": 70,
+   "occurrence": 1,
+   "text": "Enter to choose",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "line": 70,
+   "occurrence": 1,
+   "text": "Release to capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "line": 70,
+   "occurrence": 1,
+   "text": "Release to choose recording area",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "line": 71,
+   "occurrence": 1,
+   "text": "Enter to capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "line": 72,
+   "occurrence": 1,
+   "text": "Arrows move · Shift+arrows resize",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "line": 72,
+   "occurrence": 1,
+   "text": "Drag to select · ",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "opus r2: the region hint line built from 8 pieces (\" · \", \"Drag to select · \", \" · Tab next display\", \" · Esc to cancel\\n\", \"\\nStart recording comes next\"). Round 1 listed only `:64` (px) — **fragment**. The extension mirrors it (`extension.js:443–4"
+   ]
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "line": 73,
+   "occurrence": 1,
+   "text": " · Tab next display",
+   "category": "user",
+   "flags": [],
+   "notes": [
+    "opus r2: the region hint line built from 8 pieces (\" · \", \"Drag to select · \", \" · Tab next display\", \" · Esc to cancel\\n\", \"\\nStart recording comes next\"). Round 1 listed only `:64` (px) — **fragment**. The extension mirrors it (`extension.js:443–4"
+   ]
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "line": 74,
+   "occurrence": 1,
+   "text": " · Esc to cancel\n",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "line": 75,
+   "occurrence": 1,
+   "text": "\nStart recording comes next",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "line": 79,
+   "occurrence": 1,
+   "text": "No region selected.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "return",
+   "notes": [
+    "sol r2: \"No region selected.\" / \"Region %1 × %2 at %3, %4.\" — `regionDescription()` appends `regionInstructions()` to a separately rendered sentence. The first sentence rows have `concat=False`; include the outer accessible-description composition "
+   ]
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "line": 80,
+   "occurrence": 1,
+   "text": "Region %1 × %2 at %3, %4.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "return",
+   "notes": [
+    "sol r2: \"No region selected.\" / \"Region %1 × %2 at %3, %4.\" — `regionDescription()` appends `regionInstructions()` to a separately rendered sentence. The first sentence rows have `concat=False`; include the outer accessible-description composition "
+   ]
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "line": 149,
+   "occurrence": 1,
+   "text": "Drag to select · Esc to cancel",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/RegionSelector.h",
+   "line": 12,
+   "occurrence": 1,
+   "text": "Region selection cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 29,
+   "occurrence": 1,
+   "text": "Recognition stopped at its time or size limit, so part of the image was not read.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 30,
+   "occurrence": 1,
+   "text": "The image is over 24 megapixels, too large to read.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 31,
+   "occurrence": 1,
+   "text": "A pattern in your redaction list didn't finish in time.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 32,
+   "occurrence": 1,
+   "text": "Couldn't look up your account name in time.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 33,
+   "occurrence": 1,
+   "text": "A language chosen in Settings has no data installed, so text in it wasn't read.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 34,
+   "occurrence": 1,
+   "text": "Matching didn't finish in time.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 35,
+   "occurrence": 1,
+   "text": "The PaddleOCR model isn't downloaded yet. Download it in Settings → Text & redaction, or switch to Tesseract.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 36,
+   "occurrence": 1,
+   "text": "An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 37,
+   "occurrence": 1,
+   "text": "The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 38,
+   "occurrence": 1,
+   "text": "The PaddleOCR model folder failed safety checks. Check %1, or switch to Tesseract.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 39,
+   "occurrence": 1,
+   "text": "Text recognition is not available.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 40,
+   "occurrence": 1,
+   "text": "Text recognition failed.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 61,
+   "occurrence": 1,
+   "text": "Check before sharing — put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "setWindowTitle"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 61,
+   "occurrence": 1,
+   "text": "Check before uploading — put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "setWindowTitle"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 61,
+   "occurrence": 1,
+   "text": "Sensitive text found — put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "setWindowTitle"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 72,
+   "occurrence": 1,
+   "text": "Couldn't finish checking this capture",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 72,
+   "occurrence": 1,
+   "text": "Couldn't finish checking this item before sharing",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 72,
+   "occurrence": 1,
+   "text": "Sensitive text found",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 75,
+   "occurrence": 1,
+   "text": "This capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 75,
+   "occurrence": 1,
+   "text": "This image",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 76,
+   "occurrence": 1,
+   "text": "%1 shows %2.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 79,
+   "occurrence": 1,
+   "text": "put.gd already covered %1.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 82,
+   "occurrence": 1,
+   "text": " It hasn't been uploaded.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 82,
+   "occurrence": 1,
+   "text": " Nothing has been uploaded yet.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 82,
+   "occurrence": 1,
+   "text": " This album hasn't been shared yet.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 83,
+   "occurrence": 1,
+   "text": "body",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 88,
+   "occurrence": 1,
+   "text": "meta",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 90,
+   "occurrence": 1,
+   "text": " · Redact and upload or Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 90,
+   "occurrence": 1,
+   "text": " · Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 92,
+   "occurrence": 1,
+   "text": "Your choice applies to this item. Cancel shares nothing. The album stays on its History row behind Edit album.",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 92,
+   "occurrence": 1,
+   "text": "Your choice applies to this item. Cancel shares nothing. Your unfinished album stays.",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 92,
+   "occurrence": 2,
+   "text": "meta",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 92,
+   "occurrence": 1,
+   "text": "row",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 98,
+   "occurrence": 1,
+   "text": "The capture",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 98,
+   "occurrence": 1,
+   "text": "The capture with the suggested redactions",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 100,
+   "occurrence": 1,
+   "text": "Check the image before sharing. Detection can miss text.",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 100,
+   "occurrence": 1,
+   "text": "Check the image before uploading. Detection can miss text.",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 100,
+   "occurrence": 1,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 104,
+   "occurrence": 1,
+   "text": "Not sensitive",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 105,
+   "occurrence": 1,
+   "text": "Save a report for diagnostics that this isn't sensitive. The upload still waits for your choice.",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 105,
+   "occurrence": 1,
+   "text": "Save a report for diagnostics that this item isn't sensitive. It changes nothing in the album. Sharing still waits for your choice.",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 108,
+   "occurrence": 2,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 110,
+   "occurrence": 3,
+   "text": "meta",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 114,
+   "occurrence": 1,
+   "text": "Cancel",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 114,
+   "occurrence": 1,
+   "text": "Cancel sharing this album. It stays on its History row.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 114,
+   "occurrence": 1,
+   "text": "Cancel sharing this album. Your unfinished album stays.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 114,
+   "occurrence": 1,
+   "text": "Cancel upload. Saves locally if Keep a local copy is on.",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 116,
+   "occurrence": 1,
+   "text": "Open in editor",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 117,
+   "occurrence": 1,
+   "text": "Edit suggested redactions before uploading",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 121,
+   "occurrence": 1,
+   "text": "Continue with automatic redactions only",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 121,
+   "occurrence": 1,
+   "text": "Continue without redacting",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 121,
+   "occurrence": 1,
+   "text": "Upload anyway",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 122,
+   "occurrence": 1,
+   "text": "Keep only the automatic redactions in this item and go on",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 122,
+   "occurrence": 1,
+   "text": "Keep this item as it is and go on",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 122,
+   "occurrence": 1,
+   "text": "Upload capture without new redactions",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 122,
+   "occurrence": 1,
+   "text": "Upload with only automatic redactions applied",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 124,
+   "occurrence": 1,
+   "text": "Redact and continue",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 124,
+   "occurrence": 1,
+   "text": "Redact and upload",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 125,
+   "occurrence": 1,
+   "text": "Apply suggested redactions and upload now",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "line": 125,
+   "occurrence": 1,
+   "text": "Cover the suggested text in this item and go on",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 38,
+   "occurrence": 1,
+   "text": "This capture is %1 × %2 px (%3 megapixels), over the editor's %4-megapixel limit.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 42,
+   "occurrence": 1,
+   "text": " put.gd can't check an image this large for sensitive text.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 48,
+   "occurrence": 1,
+   "text": "To edit, capture a shorter part of the page. At this width, the limit is %1 px tall.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 53,
+   "occurrence": 1,
+   "text": "Too large to edit — put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "setWindowTitle"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 65,
+   "occurrence": 1,
+   "text": "Too large to edit",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 66,
+   "occurrence": 1,
+   "text": "body",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 70,
+   "occurrence": 1,
+   "text": "secondary",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 76,
+   "occurrence": 1,
+   "text": "meta",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 77,
+   "occurrence": 1,
+   "text": "Discard",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 77,
+   "occurrence": 1,
+   "text": "Discard the capture",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 78,
+   "occurrence": 1,
+   "text": "Save a copy…",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 78,
+   "occurrence": 1,
+   "text": "Save the capture to a file without editing",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 79,
+   "occurrence": 1,
+   "text": "Keep in archive",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 79,
+   "occurrence": 1,
+   "text": "Upload without editing",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 80,
+   "occurrence": 1,
+   "text": "Keep the capture in the local archive as it is",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 80,
+   "occurrence": 1,
+   "text": "Upload the capture as it is",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 108,
+   "occurrence": 1,
+   "text": "Close",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 108,
+   "occurrence": 2,
+   "text": "Discard",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 109,
+   "occurrence": 1,
+   "text": "Close without uploading. The saved copy stays.",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 109,
+   "occurrence": 1,
+   "text": "Close. The saved copy stays.",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 109,
+   "occurrence": 2,
+   "text": "Discard the capture",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 111,
+   "occurrence": 1,
+   "text": "Saving a copy…",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 112,
+   "occurrence": 1,
+   "text": "Couldn't save the copy: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 113,
+   "occurrence": 1,
+   "text": "Saved ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 116,
+   "occurrence": 1,
+   "text": "Save a copy failed",
+   "category": "user",
+   "flags": [],
+   "call": "setRevealTitle"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 118,
+   "occurrence": 1,
+   "text": "Save a copy failed. Press Enter to show the full text.",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 129,
+   "occurrence": 1,
+   "text": "PNG image",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"PNG image\"` — save-dialog file filter name inside `chooser_->open(...)` — `user`"
+   ]
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 129,
+   "occurrence": 1,
+   "text": "Save a copy — put.gd",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "line": 138,
+   "occurrence": 1,
+   "text": "png",
+   "category": "user",
+   "flags": [],
+   "call": "setDefaultSuffix"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 83,
+   "occurrence": 1,
+   "text": "\"> · </span>",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 83,
+   "occurrence": 1,
+   "text": "<span style=\"color:",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "occurrence": 1,
+   "text": "Advanced",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "occurrence": 1,
+   "text": "All items",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "occurrence": 1,
+   "text": "Capture",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "occurrence": 1,
+   "text": "Failed uploads",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "occurrence": 1,
+   "text": "General",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "occurrence": 1,
+   "text": "Hotkeys",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "occurrence": 1,
+   "text": "Images",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "occurrence": 1,
+   "text": "Other files",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "occurrence": 1,
+   "text": "Recordings",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "occurrence": 1,
+   "text": "Save & share",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 339,
+   "occurrence": 1,
+   "text": "Text & redaction",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 1806,
+   "occurrence": 1,
+   "text": "Couldn't open the browser",
+   "category": "user",
+   "flags": [],
+   "call": "QLabel"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 1811,
+   "occurrence": 1,
+   "text": "Copy link",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 1918,
+   "occurrence": 2,
+   "text": "meta",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 1963,
+   "occurrence": 1,
+   "text": "Enter",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 1963,
+   "occurrence": 1,
+   "text": "Space",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 2004,
+   "occurrence": 1,
+   "text": "Output details. Press Enter to show the full text.",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 2114,
+   "occurrence": 3,
+   "text": "body",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 2124,
+   "occurrence": 7,
+   "text": "quiet",
+   "category": "user",
+   "flags": [],
+   "call": "toolButton"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 2210,
+   "occurrence": 1,
+   "text": "Blurred text can sometimes be recovered.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 2221,
+   "occurrence": 1,
+   "text": "Switch to Redact",
+   "category": "user",
+   "flags": [],
+   "call": "toolButton"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 2223,
+   "occurrence": 1,
+   "text": "Existing blurs aren't converted",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 2224,
+   "occurrence": 1,
+   "text": "Blurred text can sometimes be recovered. Select Switch to Redact for secrets (existing blurs aren't converted).",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 2646,
+   "occurrence": 1,
+   "text": "Collapsed",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 2646,
+   "occurrence": 1,
+   "text": "Expanded",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 2822,
+   "occurrence": 1,
+   "text": "Application menu",
+   "category": "user",
+   "flags": [],
+   "call": "chromeButton"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 2854,
+   "occurrence": 1,
+   "text": "Minimize",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "chromeButton"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 2855,
+   "occurrence": 1,
+   "text": "Maximize",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "chromeButton"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 2856,
+   "occurrence": 1,
+   "text": "Close window",
+   "category": "user",
+   "flags": [],
+   "call": "chromeButton"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 2968,
+   "occurrence": 2,
+   "text": "Maximize",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 2968,
+   "occurrence": 1,
+   "text": "Restore",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 3044,
+   "occurrence": 2,
+   "text": "Minimize",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 3045,
+   "occurrence": 3,
+   "text": "Maximize",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 3045,
+   "occurrence": 2,
+   "text": "Restore",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 3050,
+   "occurrence": 1,
+   "text": "Close",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 3180,
+   "occurrence": 1,
+   "text": "Help for ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 3193,
+   "occurrence": 1,
+   "text": "Explanation shown. ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/ui/Ui.h",
+   "line": 164,
+   "occurrence": 1,
+   "text": "body",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "label",
+   "notes": [
+    "gemini r2: `\"body\"` — default `const char* role = \"body\"` token on `Ui::label()` declaration, filed `user` because `label` is in `UI_SINKS` — `ident`",
+    "gemini r2: `\"body\"` — default `const char* role = \"body\"` token on `Ui::label()` declaration, filed `user` because `label` is in `UI_SINKS` — `ident`",
+    "sol r2: \"body\" — default typography-role argument to `Ui::label`, not that label's text — **ident**, currently `user`."
+   ]
+  },
+  {
+   "file": "src/ui/Ui.h",
+   "line": 177,
+   "occurrence": 1,
+   "text": "Dismiss notice",
+   "category": "user",
+   "flags": [],
+   "call": "setDismissible"
+  },
+  {
+   "file": "src/ui/Ui.h",
+   "line": 277,
+   "occurrence": 1,
+   "text": "Show full text",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 32,
+   "occurrence": 1,
+   "text": "Hotkeys could not be paused. Try recording again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 42,
+   "occurrence": 1,
+   "text": "The interface is closing.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 44,
+   "occurrence": 1,
+   "text": "The interface connection is unavailable.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 56,
+   "occurrence": 1,
+   "text": "Still saving window state. Your draft is open. Try closing the window again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 63,
+   "occurrence": 2,
+   "text": "The interface is closing.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 115,
+   "occurrence": 1,
+   "text": "Upload didn't start — put.gd",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "notice"
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 118,
+   "occurrence": 1,
+   "text": "Choose what happens",
+   "category": "user",
+   "flags": [
+    "new"
+   ],
+   "call": "addButton"
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 155,
+   "occurrence": 1,
+   "text": "Couldn't restore your saved settings draft.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 164,
+   "occurrence": 1,
+   "text": "Couldn't restore your saved History state.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 266,
+   "occurrence": 1,
+   "text": "Error — put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "notice"
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 286,
+   "occurrence": 1,
+   "text": "Unexpected reply while pausing or restoring hotkeys.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 295,
+   "occurrence": 1,
+   "text": "A file chooser is already open.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 295,
+   "occurrence": 4,
+   "text": "message",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 308,
+   "occurrence": 1,
+   "text": "This window does not support that command version.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 309,
+   "occurrence": 1,
+   "text": "This window does not support that command.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 312,
+   "occurrence": 1,
+   "text": "Open the album before driving it.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 321,
+   "occurrence": 1,
+   "text": "Make an album from images is already open.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 325,
+   "occurrence": 1,
+   "text": "Open History before driving it.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 325,
+   "occurrence": 1,
+   "text": "Open put.gd's window before driving it.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 332,
+   "occurrence": 1,
+   "text": "Edit an image file is already open.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 339,
+   "occurrence": 1,
+   "text": "Upload files is already open.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 402,
+   "occurrence": 1,
+   "text": "Closing took too long. Your draft is still open. Try closing the window again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 414,
+   "occurrence": 1,
+   "text": "Couldn't save your draft. Keep this window open.",
+   "category": "user",
+   "flags": [],
+   "call": "toString"
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 414,
+   "occurrence": 4,
+   "text": "code",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "line": 465,
+   "occurrence": 1,
+   "text": "Save or clear unfinished credentials in Destinations before taking a screen capture.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/UiSession.cpp",
+   "line": 54,
+   "occurrence": 1,
+   "text": "put.gd isn't connected. Reopen Settings from the running app.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ViewState.cpp",
+   "line": 189,
+   "occurrence": 1,
+   "text": "Advanced",
+   "category": "ident",
+   "flags": [
+    "council",
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/ui/ViewState.cpp",
+   "line": 189,
+   "occurrence": 1,
+   "text": "Capture",
+   "category": "ident",
+   "flags": [
+    "council",
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/ui/ViewState.cpp",
+   "line": 189,
+   "occurrence": 1,
+   "text": "Errors",
+   "category": "ident",
+   "flags": [
+    "council",
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/ui/ViewState.cpp",
+   "line": 189,
+   "occurrence": 1,
+   "text": "General",
+   "category": "ident",
+   "flags": [
+    "council",
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/ui/ViewState.cpp",
+   "line": 189,
+   "occurrence": 1,
+   "text": "Output",
+   "category": "ident",
+   "flags": [
+    "council",
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/ui/ViewState.cpp",
+   "line": 189,
+   "occurrence": 1,
+   "text": "Shortcuts",
+   "category": "ident",
+   "flags": [
+    "council",
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/ui/ViewState.cpp",
+   "line": 189,
+   "occurrence": 1,
+   "text": "Text",
+   "category": "ident",
+   "flags": [
+    "council",
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/ui/ViewState.cpp",
+   "line": 215,
+   "occurrence": 1,
+   "text": "Window state is over the 8 MB limit. Keep this window open and reduce what it holds before closing.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ViewState.cpp",
+   "line": 218,
+   "occurrence": 2,
+   "text": "Window state is over the 8 MB limit. Keep this window open and reduce what it holds before closing.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ViewState.cpp",
+   "line": 219,
+   "occurrence": 1,
+   "text": "A request is still being processed. Wait for it to finish before closing this window.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ViewState.cpp",
+   "line": 220,
+   "occurrence": 1,
+   "text": "Your draft contains unsupported destination settings. Keep this window open and fix them before closing.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/ViewState.cpp",
+   "line": 227,
+   "occurrence": 1,
+   "text": "This window has unsupported settings or unsaved credential fields. Keep it open and fix or clear them before closing.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/ui/main.cpp",
+   "line": 25,
+   "occurrence": 1,
+   "text": "putgd-ui %s\n",
+   "category": "message",
+   "flags": [],
+   "call": "printf"
+  },
+  {
+   "file": "src/ui/main.cpp",
+   "line": 48,
+   "occurrence": 1,
+   "text": "Could not apply the editor allocation policy\n",
+   "category": "message",
+   "flags": [],
+   "call": "fputs"
+  }
+ ],
+ "excluded": [
+  {
+   "file": "src/ui/FileDialog.cpp",
+   "line": 211,
+   "occurrence": 1,
+   "text": "Response",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "connect",
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/FileDialog.cpp",
+   "line": 218,
+   "occurrence": 2,
+   "text": "Response",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "disconnect",
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 493,
+   "occurrence": 1,
+   "text": "item",
+   "category": "ident",
+   "flags": [],
+   "call": "arg",
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "line": 493,
+   "occurrence": 1,
+   "text": "items",
+   "category": "ident",
+   "flags": [],
+   "call": "arg",
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 51,
+   "occurrence": 1,
+   "text": "Google Cloud Storage",
+   "category": "name",
+   "flags": [],
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 609,
+   "occurrence": 1,
+   "text": "wasn't",
+   "category": "ident",
+   "flags": [],
+   "call": "arg",
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "line": 609,
+   "occurrence": 1,
+   "text": "weren't",
+   "category": "ident",
+   "flags": [],
+   "call": "arg",
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "line": 250,
+   "occurrence": 1,
+   "text": "%1: %2 moves, %3 paints, paint %4/%5 ms (avg/max)",
+   "category": "log",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r2: `\"%1: %2 moves, %3 paints, paint %4/%5 ms (avg/max)\"` — debug perf log format for `regionDebugLog`, filed `user` — `log`"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 609,
+   "occurrence": 1,
+   "text": "Fusion",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "create",
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 2895,
+   "occurrence": 1,
+   "text": "Hg",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "tightBoundingRect",
+   "scanner": "review"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 3114,
+   "occurrence": 1,
+   "text": "down",
+   "category": "ident",
+   "flags": [],
+   "call": "arg",
+   "scanner": "user"
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "line": 3114,
+   "occurrence": 1,
+   "text": "up",
+   "category": "ident",
+   "flags": [],
+   "call": "arg",
+   "scanner": "user"
+  }
+ ],
+ "unanchored": []
+}

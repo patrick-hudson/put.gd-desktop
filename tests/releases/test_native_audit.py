@@ -21,6 +21,7 @@ class NativeInventoryTests(unittest.TestCase):
         self.manifest = {"version": "0.1.2-rc.1", "gitCommit": "a" * 40, "dirty": False}
         self.write("usr/share/putgd/build-info.json", json.dumps(self.manifest))
         self.write("usr/share/putgd/dependency-lock.json", "{}")
+        self.write("usr/share/putgd/strings/en.cat", "PUTGDSTR")
         self.write("usr/share/doc/putgd/LICENSE", "MIT License\nCopyright (c) 2026 Patrick Hudson")
         for license_name in audit.SDK_LICENSES:
             self.write("usr/share/doc/putgd/" + license_name, "license")

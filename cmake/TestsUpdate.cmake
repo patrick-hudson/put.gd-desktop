@@ -35,6 +35,11 @@
   add_executable(test_update_service tests/unit/test_update_service.cpp)
   target_link_libraries(test_update_service PRIVATE putgd_app putgd_s3_runtime Qt6::Test)
   add_test(NAME update_service_schedule COMMAND test_update_service)
+  # The English string catalog's lookup (src/core/Strings.h): each install layout, damaged and
+  # foreign catalogs falling back to English, lookups before QCoreApplication.
+  add_executable(test_strings tests/unit/test_strings.cpp)
+  target_link_libraries(test_strings PRIVATE putgd_strings Qt6::Test)
+  add_test(NAME strings_catalog_contract COMMAND test_strings)
   add_executable(test_host_environment tests/unit/test_host_environment.cpp)
   target_link_libraries(test_host_environment PRIVATE putgd_core Qt6::Test)
   add_test(NAME host_environment_contract COMMAND test_host_environment)

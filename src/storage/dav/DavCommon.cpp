@@ -4,6 +4,7 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QStringList>
+#include "putgd/strings/storage.h"
 namespace putgd::dav {
 QJsonObject nextcloudDefaults() {
     return {{"server", ""}, {"folder", "put.gd"}, {"allowInsecureHttp", false}, {"accountName", ""}};
@@ -32,17 +33,36 @@ bool controlFree(const QString& text) {
 }
 // An address a destination keeps: http(s), a host, no user, query or fragment, and plain
 // HTTP only where the custom uploader's rule allows it (loopback, or the switch on).
-QString addressProblem(const QJsonValue& value, bool allowInsecure, bool required) {
-    if (value.isNull() && !required) return {};
-    if (!value.isString()) return QStringLiteral("enter an address");
+enum class AddressProblem { None, NotText, Missing, Shape, PlainHttp };
+AddressProblem addressProblem(const QJsonValue& value, bool allowInsecure, bool required) {
+    if (value.isNull() && !required) return AddressProblem::None;
+    if (!value.isString()) return AddressProblem::NotText;
     const auto text = value.toString();
-    if (text.isEmpty()) return required ? QStringLiteral("enter the server address") : QString();
+    if (text.isEmpty()) return required ? AddressProblem::Missing : AddressProblem::None;
     const QUrl url(text, QUrl::StrictMode);
     if (text.size() > 2048 || !url.isValid() || url.host().isEmpty() || !QStringList{"http", "https"}.contains(url.scheme()) || !url.userInfo().isEmpty() ||
         url.hasQuery() || url.hasFragment() || !controlFree(text))
-        return QStringLiteral("enter an https:// URL without a username, query, or fragment.");
-    if (!http::transportAllowed(url, allowInsecure))
-        return QStringLiteral("plain http:// requires Allow plain HTTP for this destination.");
+        return AddressProblem::Shape;
+    if (!http::transportAllowed(url, allowInsecure)) return AddressProblem::PlainHttp;
+    return AddressProblem::None;
+}
+// The settings error for an address problem; `link` when it is the Link address.
+QString addressMessage(AddressProblem problem, const QString& label, bool link) {
+    switch (problem) {
+    case AddressProblem::None: break;
+    case AddressProblem::NotText:
+        return link ? putgd::strings::storage::dav_common::settings_link_not_text(label)
+                    : putgd::strings::storage::dav_common::settings_address_not_text(label);
+    case AddressProblem::Missing:
+        return link ? putgd::strings::storage::dav_common::settings_link_missing(label)
+                    : putgd::strings::storage::dav_common::settings_address_missing(label);
+    case AddressProblem::Shape:
+        return link ? putgd::strings::storage::dav_common::settings_link_shape(label)
+                    : putgd::strings::storage::dav_common::settings_address_shape(label);
+    case AddressProblem::PlainHttp:
+        return link ? putgd::strings::storage::dav_common::settings_link_plain_http(label)
+                    : putgd::strings::storage::dav_common::settings_address_plain_http(label);
+    }
     return {};
 }
 }
@@ -84,37 +104,37 @@ Error validateSettings(const QString& provider, const QJsonObject& s) {
     const auto label = provider == nextcloudId ? QStringLiteral("Nextcloud") : QStringLiteral("WebDAV");
     // details.field names the setting, so Settings shows the message beside it and saves the rest.
     QString field;
-    const auto bad = [&](const QString& what) {
-        Error e{"webdav_settings_invalid", "Invalid " + label + " settings: " + what, {}};
+    const auto bad = [&](const QString& message) {
+        Error e{"webdav_settings_invalid", message, {}};
         if (!field.isEmpty()) e.details["field"] = field;
         return e;
     };
-    if (QStringList(s.keys()) != QStringList(defaults(provider).keys())) return bad("missing or unsupported fields");
+    if (QStringList(s.keys()) != QStringList(defaults(provider).keys())) return bad(putgd::strings::storage::dav_common::settings_fields(label));
     field = "allowInsecureHttp";
-    if (!s["allowInsecureHttp"].isBool()) return bad("Allow plain HTTP is true or false");
+    if (!s["allowInsecureHttp"].isBool()) return bad(putgd::strings::storage::dav_common::settings_allow_insecure(label));
     const bool insecure = s["allowInsecureHttp"].toBool();
     if (provider == nextcloudId) {
         // Empty until the user enters one: a new destination saves before it is set up.
         field = "server";
-        if (const auto problem = addressProblem(s["server"], insecure, false); !problem.isEmpty()) return bad(problem);
+        if (const auto problem = addressProblem(s["server"], insecure, false); problem != AddressProblem::None) return bad(addressMessage(problem, label, false));
         const auto server = s["server"].toString();
         if (!server.isEmpty() && (server.endsWith('/') || nextcloudServer(server) != server))
-            return bad("Server must be the base address of your Nextcloud install, such as https://cloud.example.com.");
+            return bad(putgd::strings::storage::dav_common::settings_server_base(label));
         field = "folder";
         const auto folder = s["folder"].toString();
         if (!s["folder"].isString() || folder.size() > maximumFolderChars || cleanFolder(folder) != folder || !controlFree(folder) || folder.contains('\\'))
-            return bad("Folder must be a relative path such as put.gd or Screenshots/put.gd, without a leading or trailing /.");
+            return bad(putgd::strings::storage::dav_common::settings_folder(label));
         field = "accountName";
         if (!s["accountName"].isString() || s["accountName"].toString().size() > 256 || !controlFree(s["accountName"].toString()))
-            return bad("the account name is text of up to 256 characters");
+            return bad(putgd::strings::storage::dav_common::settings_account_name(label));
         return {};
     }
     field = "address";
-    if (const auto problem = addressProblem(s["address"], insecure, false); !problem.isEmpty()) return bad(problem);
-    if (!s["address"].toString().isEmpty() && !s["address"].toString().endsWith('/')) return bad("Folder address must end with /.");
+    if (const auto problem = addressProblem(s["address"], insecure, false); problem != AddressProblem::None) return bad(addressMessage(problem, label, false));
+    if (!s["address"].toString().isEmpty() && !s["address"].toString().endsWith('/')) return bad(putgd::strings::storage::dav_common::settings_address_slash(label));
     field = "linkBase";
-    if (const auto problem = addressProblem(s["linkBase"], insecure, false); !problem.isEmpty()) { auto e = bad(problem); e.message = "Invalid " + label + " settings (Link address): " + problem; return e; }
-    if (s["linkBase"].isString() && s["linkBase"].toString().isEmpty()) return bad("leave the link address out (null) instead of empty");
+    if (const auto problem = addressProblem(s["linkBase"], insecure, false); problem != AddressProblem::None) return bad(addressMessage(problem, label, true));
+    if (s["linkBase"].isString() && s["linkBase"].toString().isEmpty()) return bad(putgd::strings::storage::dav_common::settings_link_empty(label));
     return {};
 }
 QUrl folderUrl(const QJsonObject& settings, const QString& provider, const QString& userId) {
@@ -214,6 +234,6 @@ bool plainHttpAddress(const QString& typed) {
 }
 QString signedInText(const QJsonObject& settings) {
     const auto name = settings["accountName"].toString();
-    return name.isEmpty() ? QStringLiteral("Signed out") : QStringLiteral("Signed in as ") + name;
+    return name.isEmpty() ? putgd::strings::storage::dav_common::signed_out() : putgd::strings::storage::dav_common::signed_in_as(name);
 }
 }

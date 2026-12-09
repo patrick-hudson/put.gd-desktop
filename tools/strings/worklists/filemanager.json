@@ -1,0 +1,155 @@
+{
+ "version": 1,
+ "area": "filemanager",
+ "commit": "ac785af31b5668aebb483122b191766aaadb90a7",
+ "summary": {
+  "rows": 8,
+  "categories": {
+   "user": 8
+  },
+  "flags": {
+   "council": 8,
+   "selfparse": 1
+  },
+  "excluded": 0,
+  "unanchored": 3
+ },
+ "rows": [
+  {
+   "file": "src/filemanager/fm-api.h",
+   "line": 14,
+   "occurrence": 1,
+   "text": "Upload with put.gd",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"Upload with put.gd\"` — Nautilus/Caja right-click menu item label (`PUTGD_FM_LABEL`, file skipped by `SKIP_FILES` in `scan.py`) — `user`",
+    "opus r1: `\"Upload with put.gd\"`, `\"Upload encrypted with put.gd\"` (`PUTGD_FM_LABEL`, `PUTGD_FM_ENCRYPTED_LABEL`, the Nautilus and Caja menu labels). Missing from the map because `scan.py` puts `fm-api.h` in `SKIP_FILES`. Should be `user`."
+   ]
+  },
+  {
+   "file": "src/filemanager/fm-api.h",
+   "line": 15,
+   "occurrence": 1,
+   "text": "Upload encrypted with put.gd",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"Upload encrypted with put.gd\"` — Nautilus/Caja right-click menu item label (`PUTGD_FM_ENCRYPTED_LABEL`, file skipped by `SKIP_FILES`) — `user`",
+    "opus r1: `\"Upload with put.gd\"`, `\"Upload encrypted with put.gd\"` (`PUTGD_FM_LABEL`, `PUTGD_FM_ENCRYPTED_LABEL`, the Nautilus and Caja menu labels). Missing from the map because `scan.py` puts `fm-api.h` in `SKIP_FILES`. Should be `user`."
+   ]
+  },
+  {
+   "file": "src/filemanager/menu-provider.c",
+   "line": 56,
+   "occurrence": 1,
+   "text": "Upload the selected items as encrypted links with put.gd",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "fm_menu_item_new",
+   "notes": [
+    "gemini r1: `\"Upload the selected items as encrypted links with put.gd\"`, `\"Upload the selected items with put.gd\"` — file-manager menu item descriptions misclassified `message` — `user`"
+   ]
+  },
+  {
+   "file": "src/filemanager/menu-provider.c",
+   "line": 57,
+   "occurrence": 1,
+   "text": "Upload the selected items with put.gd",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "fm_menu_item_new",
+   "notes": [
+    "gemini r1: `\"Upload the selected items as encrypted links with put.gd\"`, `\"Upload the selected items with put.gd\"` — file-manager menu item descriptions misclassified `message` — `user`"
+   ]
+  },
+  {
+   "file": "src/filemanager/peony-menu.cpp",
+   "line": 58,
+   "occurrence": 1,
+   "text": "put.gd Upload Menu Extension",
+   "category": "user",
+   "flags": [
+    "council",
+    "selfparse"
+   ],
+   "notes": [
+    "gemini r1: `\"put.gd Upload Menu Extension\"`, `\"Upload the selected items with put.gd\"`, `\"Upload with put.gd\"`, `\"Upload encrypted with put.gd\"` — Peony menu labels/descriptions misclassified `message` — `user`",
+    "opus r1: `\"put.gd Upload Menu Extension\"` is a plugin name, not menu text."
+   ]
+  },
+  {
+   "file": "src/filemanager/peony-menu.cpp",
+   "line": 59,
+   "occurrence": 1,
+   "text": "Upload the selected items with put.gd",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"put.gd Upload Menu Extension\"`, `\"Upload the selected items with put.gd\"`, `\"Upload with put.gd\"`, `\"Upload encrypted with put.gd\"` — Peony menu labels/descriptions misclassified `message` — `user`"
+   ]
+  },
+  {
+   "file": "src/filemanager/peony-menu.cpp",
+   "line": 75,
+   "occurrence": 1,
+   "text": "Upload with put.gd",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "action",
+   "notes": [
+    "gemini r1: `\"put.gd Upload Menu Extension\"`, `\"Upload the selected items with put.gd\"`, `\"Upload with put.gd\"`, `\"Upload encrypted with put.gd\"` — Peony menu labels/descriptions misclassified `message` — `user`"
+   ]
+  },
+  {
+   "file": "src/filemanager/peony-menu.cpp",
+   "line": 76,
+   "occurrence": 1,
+   "text": "Upload encrypted with put.gd",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "action",
+   "notes": [
+    "gemini r1: `\"put.gd Upload Menu Extension\"`, `\"Upload the selected items with put.gd\"`, `\"Upload with put.gd\"`, `\"Upload encrypted with put.gd\"` — Peony menu labels/descriptions misclassified `message` — `user`"
+   ]
+  }
+ ],
+ "excluded": [],
+ "unanchored": [
+  {
+   "file": "src/filemanager/putgd-kio.json",
+   "oldLine": 3,
+   "text": "Adds Upload encrypted with put.gd where the destination can encrypt",
+   "category": "user",
+   "kind": "json"
+  },
+  {
+   "file": "src/filemanager/putgd-kio.json",
+   "oldLine": 9,
+   "text": "Upload encrypted with put.gd",
+   "category": "user",
+   "kind": "json"
+  },
+  {
+   "file": "src/filemanager/putgd-peony.json",
+   "oldLine": 2,
+   "text": "put.gd Upload Menu Extension",
+   "category": "user",
+   "kind": "json"
+  }
+ ]
+}

@@ -1,0 +1,1346 @@
+{
+ "version": 1,
+ "area": "gnome",
+ "commit": "ac785af31b5668aebb483122b191766aaadb90a7",
+ "summary": {
+  "rows": 130,
+  "categories": {
+   "user": 130
+  },
+  "flags": {
+   "council": 1,
+   "new": 11
+  },
+  "excluded": 12,
+  "unanchored": 14
+ },
+ "rows": [
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 39,
+   "occurrence": 1,
+   "text": "<node><interface name=\"${}\">\n<method name=\"Hello\"><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"SetUiProcess\"><arg type=\"u\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"InvalidateCopy\"><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"Revision\"><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"Prepare\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"Preview\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"Acquire\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"Countdown\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"Read\"><arg type=\"s\" direction=\"in\"/><arg type=\"t\" direction=\"in\"/><arg type=\"u\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"Release\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"BeginCopy\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"t\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"WriteCopy\"><arg type=\"s\" direction=\"in\"/><arg type=\"t\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"CommitCopy\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"Bind\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"SelectArea\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"ShowRecordingFrame\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"HideRecordingFrame\"><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"RecordingWindows\"><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"WatchClicks\"><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"UnwatchClicks\"><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"WatchPointer\"><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"UnwatchPointer\"><arg type=\"s\" direction=\"out\"/></method>\n<signal name=\"Click\"><arg type=\"s\"/></signal>\n<signal name=\"Pointer\"><arg type=\"s\"/></signal>\n<signal name=\"Action\"><arg type=\"s\"/><arg type=\"s\"/></signal>\n<signal name=\"ClipboardChanged\"><arg type=\"t\"/></signal>\n<signal name=\"CapabilitiesChanged\"/>\n</interface></node>",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 82,
+   "occurrence": 1,
+   "text": "Resource limits exceed the control-message limit",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 86,
+   "occurrence": 1,
+   "text": "Invalid resource limits",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 89,
+   "occurrence": 1,
+   "text": "Configured transfer exceeds the bridge byte range",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 92,
+   "occurrence": 1,
+   "text": "Invalid supported image MIME list",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 94,
+   "occurrence": 1,
+   "text": "Invalid capture outcome",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 96,
+   "occurrence": 1,
+   "text": "Invalid region selection mode",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 99,
+   "occurrence": 1,
+   "text": "Invalid capture delay",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 102,
+   "occurrence": 1,
+   "text": "Invalid repeat area",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 104,
+   "occurrence": 1,
+   "text": "Invalid repeat layout",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 119,
+   "occurrence": 1,
+   "text": "Capture countdown",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 143,
+   "occurrence": 1,
+   "text": "Capturing in ${} · Click to cancel",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 164,
+   "occurrence": 1,
+   "text": "put.gd recording controls",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 293,
+   "occurrence": 1,
+   "text": "background-color: ${};",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 342,
+   "occurrence": 1,
+   "text": "Drag to select · Esc to cancel",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 353,
+   "occurrence": 1,
+   "text": "Invalid region theme token",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 354,
+   "occurrence": 1,
+   "text": "background-color: ${}; color: ${}; border: 1px solid ${}; border-radius: 999px; padding: 4px 12px; font-size: 10.5pt;",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 444,
+   "occurrence": 1,
+   "text": "Display 1",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r1: `\"Display 1\"` — fallback display label in selection overlay (nested template literal broke `lex_simple`, marked `ident`) — `user`"
+   ]
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 444,
+   "occurrence": 1,
+   "text": "Entire display · ",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 444,
+   "occurrence": 1,
+   "text": "logical px",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 444,
+   "occurrence": 1,
+   "text": "px",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 445,
+   "occurrence": 1,
+   "text": "Enter to choose",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 445,
+   "occurrence": 1,
+   "text": "Release to capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 445,
+   "occurrence": 1,
+   "text": "Release to choose recording area",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 446,
+   "occurrence": 1,
+   "text": "Enter to capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 447,
+   "occurrence": 1,
+   "text": " · Esc to cancel\\n",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 447,
+   "occurrence": 1,
+   "text": "Drag to select · ",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 448,
+   "occurrence": 1,
+   "text": " · Tab next display",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 448,
+   "occurrence": 1,
+   "text": "Arrows move · Shift+arrows resize",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 449,
+   "occurrence": 1,
+   "text": "\\nStart recording comes next",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 457,
+   "occurrence": 1,
+   "text": "Capture region",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 457,
+   "occurrence": 1,
+   "text": "Recording region",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 467,
+   "occurrence": 2,
+   "text": "Capture region",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 467,
+   "occurrence": 2,
+   "text": "Recording region",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 468,
+   "occurrence": 1,
+   "text": "border: 3px solid black; background-color: transparent;",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 470,
+   "occurrence": 1,
+   "text": "border: 1px solid white; background-color: transparent;",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 622,
+   "occurrence": 1,
+   "text": "Display ${}",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 627,
+   "occurrence": 1,
+   "text": "Region ${} × ${} at ${}, ${}.",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 660,
+   "occurrence": 1,
+   "text": "GNOME cannot acquire the selection input grab",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 748,
+   "occurrence": 1,
+   "text": "Get",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 770,
+   "occurrence": 1,
+   "text": "Id",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 786,
+   "occurrence": 1,
+   "text": "Title",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 786,
+   "occurrence": 2,
+   "text": "Title",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 829,
+   "occurrence": 3,
+   "text": "Title",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 933,
+   "occurrence": 1,
+   "text": "Display layout changed during capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 941,
+   "occurrence": 1,
+   "text": "The screen was locked when the capture delay ended, so nothing was captured.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 943,
+   "occurrence": 1,
+   "text": "GNOME session locked",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 958,
+   "occurrence": 1,
+   "text": "Resident application disconnected",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 985,
+   "occurrence": 2,
+   "text": "The screen was locked when the capture delay ended, so nothing was captured.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 987,
+   "occurrence": 1,
+   "text": "GNOME extension disabled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1012,
+   "occurrence": 1,
+   "text": "GNOME user session is unavailable",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1017,
+   "occurrence": 1,
+   "text": "Request is not from the resident GNOME bridge",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1034,
+   "occurrence": 1,
+   "text": "GNOME native request failed; inspect helper setup",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1036,
+   "occurrence": 1,
+   "text": "Error",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1043,
+   "occurrence": 1,
+   "text": "Request ID is invalid or already in use",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1044,
+   "occurrence": 1,
+   "text": "Too many pending GNOME bridge requests",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1048,
+   "occurrence": 1,
+   "text": "GNOME source acquisition timed out",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1057,
+   "occurrence": 1,
+   "text": "Request ID is stale or does not belong to this caller",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1061,
+   "occurrence": 1,
+   "text": "GNOME acquisition cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1094,
+   "occurrence": 1,
+   "text": "GNOME request cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1103,
+   "occurrence": 1,
+   "text": "Mutter display configuration is unavailable",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1109,
+   "occurrence": 1,
+   "text": "Mutter logical monitor metadata is unavailable",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1114,
+   "occurrence": 1,
+   "text": "Mutter current native monitor mode is unavailable",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1149,
+   "occurrence": 1,
+   "text": "Unknown GNOME source action",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1159,
+   "occurrence": 1,
+   "text": "Focus an external application window before capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1161,
+   "occurrence": 1,
+   "text": "Focused external window is unavailable",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1172,
+   "occurrence": 1,
+   "text": "The pointer is not over a monitor",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1185,
+   "occurrence": 1,
+   "text": "A countdown is already running for this request",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1193,
+   "occurrence": 1,
+   "text": "Capture countdown cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1194,
+   "occurrence": 3,
+   "text": "The screen was locked when the capture delay ended, so nothing was captured.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1202,
+   "occurrence": 1,
+   "text": "Countdown options exceed the control-message limit",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1204,
+   "occurrence": 2,
+   "text": "Invalid capture delay",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1208,
+   "occurrence": 1,
+   "text": "No enabled monitor is available",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1228,
+   "occurrence": 1,
+   "text": "Action",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1237,
+   "occurrence": 1,
+   "text": "GNOME could not freeze the hotkey source",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1240,
+   "occurrence": 2,
+   "text": "Action",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1295,
+   "occurrence": 1,
+   "text": "Region preview exceeds the control-message limit",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1298,
+   "occurrence": 2,
+   "text": "Invalid capture outcome",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1320,
+   "occurrence": 1,
+   "text": "Source request has already been consumed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1333,
+   "occurrence": 1,
+   "text": "Display layout changed before capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1343,
+   "occurrence": 1,
+   "text": "Frozen external window disappeared or changed geometry",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1347,
+   "occurrence": 1,
+   "text": "The focused window has no monitor",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1359,
+   "occurrence": 1,
+   "text": "Frozen window exceeds image limits",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1367,
+   "occurrence": 1,
+   "text": "Frozen window geometry changed during capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1372,
+   "occurrence": 1,
+   "text": "window-${}",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1377,
+   "occurrence": 2,
+   "text": "No enabled monitor is available",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1394,
+   "occurrence": 1,
+   "text": "Another GNOME region selection is active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1396,
+   "occurrence": 2,
+   "text": "Another GNOME region selection is active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1403,
+   "occurrence": 1,
+   "text": "GNOME could not freeze the desktop",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1414,
+   "occurrence": 1,
+   "text": "GNOME region selection cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1423,
+   "occurrence": 3,
+   "text": "Another GNOME region selection is active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1425,
+   "occurrence": 1,
+   "text": "Display layout changed during the capture delay",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1432,
+   "occurrence": 1,
+   "text": "There is no region to repeat yet. Capture a region first.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1434,
+   "occurrence": 1,
+   "text": "The monitor layout changed since the last region capture. Capture a region again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1438,
+   "occurrence": 1,
+   "text": "The remembered region lies outside the desktop",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1452,
+   "occurrence": 1,
+   "text": "Monitor capture exceeds image limits",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1458,
+   "occurrence": 1,
+   "text": "Frozen desktop does not cover the monitor",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1468,
+   "occurrence": 1,
+   "text": "Monitor frames exceed image limits",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1477,
+   "occurrence": 2,
+   "text": "Display layout changed during capture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1478,
+   "occurrence": 1,
+   "text": "Capture PNG exceeds image limits",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1499,
+   "occurrence": 1,
+   "text": "GNOME could not allocate the window texture",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1505,
+   "occurrence": 1,
+   "text": "GNOME could not allocate the window framebuffer",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1522,
+   "occurrence": 1,
+   "text": "Shell returned an invalid PNG",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1528,
+   "occurrence": 1,
+   "text": "Clipboard changed before source acquisition",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1540,
+   "occurrence": 1,
+   "text": "Clipboard has no supported files, image, or plain text",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1550,
+   "occurrence": 1,
+   "text": "Clipboard owner exceeded the five-second transfer deadline",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1563,
+   "occurrence": 1,
+   "text": "Clipboard owner did not complete its bounded transfer",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1568,
+   "occurrence": 1,
+   "text": "Clipboard owner changed during source acquisition",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1570,
+   "occurrence": 1,
+   "text": "Clipboard offer exceeds resource limits",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1578,
+   "occurrence": 1,
+   "text": "Clipboard file offer exceeds file-count limits",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1586,
+   "occurrence": 1,
+   "text": "Clipboard offers no usable local files, image, or plain text",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1593,
+   "occurrence": 1,
+   "text": "Transfer offset or chunk size is invalid",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1610,
+   "occurrence": 1,
+   "text": "Unsupported clipboard result MIME",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1611,
+   "occurrence": 1,
+   "text": "Clipboard result exceeds bridge limits",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1627,
+   "occurrence": 1,
+   "text": "Clipboard result chunk is invalid",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1631,
+   "occurrence": 1,
+   "text": "Clipboard result transfer offset is invalid",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1641,
+   "occurrence": 1,
+   "text": "Clipboard result transfer is incomplete",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1643,
+   "occurrence": 1,
+   "text": "Clipboard changed or a newer invocation superseded result copying",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1662,
+   "occurrence": 4,
+   "text": "Another GNOME region selection is active",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1663,
+   "occurrence": 1,
+   "text": "Invalid region appearance",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1676,
+   "occurrence": 2,
+   "text": "GNOME region selection cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1696,
+   "occurrence": 1,
+   "text": "/proc/${}/stat",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1853,
+   "occurrence": 1,
+   "text": "Recording frame exceeds the control-message limit",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1861,
+   "occurrence": 1,
+   "text": "Invalid recording frame",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1867,
+   "occurrence": 2,
+   "text": "GNOME extension disabled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1868,
+   "occurrence": 1,
+   "text": "The recording frame was hidden while its bar was placed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1870,
+   "occurrence": 2,
+   "text": "GNOME user session is unavailable",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1940,
+   "occurrence": 1,
+   "text": "Click",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1984,
+   "occurrence": 1,
+   "text": "Pointer",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 2047,
+   "occurrence": 1,
+   "text": "Shortcut configuration exceeds control-message limits",
+   "category": "user",
+   "flags": []
+  }
+ ],
+ "excluded": [
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 628,
+   "occurrence": 1,
+   "text": "No region selected.",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "opus r2: \"Region %1 × %2 at %3, %4.\" / \"No region selected.\" + \" \" + instructions — **fragment** (the ` ${instructions}` piece is filed `ident`)"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 757,
+   "occurrence": 1,
+   "text": "Native tray host unavailable",
+   "category": "dev",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r3: `\"Native tray host unavailable\"`, `\"Tray registration exceeds bound\"`, `\"Resident tray item is not unique\"`, `\"Invalid native tooltip\"`, `\"Native tooltip exceeds text bounds\"`, `\"Resident owner changed\"`, `\"Tray process changed\"`, `\"Invalid"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 759,
+   "occurrence": 1,
+   "text": "Tray registration exceeds bound",
+   "category": "dev",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r3: `\"Native tray host unavailable\"`, `\"Tray registration exceeds bound\"`, `\"Resident tray item is not unique\"`, `\"Invalid native tooltip\"`, `\"Native tooltip exceeds text bounds\"`, `\"Resident owner changed\"`, `\"Tray process changed\"`, `\"Invalid"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 774,
+   "occurrence": 1,
+   "text": "Resident tray item is not unique",
+   "category": "dev",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r3: `\"Native tray host unavailable\"`, `\"Tray registration exceeds bound\"`, `\"Resident tray item is not unique\"`, `\"Invalid native tooltip\"`, `\"Native tooltip exceeds text bounds\"`, `\"Resident owner changed\"`, `\"Tray process changed\"`, `\"Invalid"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 807,
+   "occurrence": 1,
+   "text": "Invalid native tooltip",
+   "category": "dev",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r3: `\"Native tray host unavailable\"`, `\"Tray registration exceeds bound\"`, `\"Resident tray item is not unique\"`, `\"Invalid native tooltip\"`, `\"Native tooltip exceeds text bounds\"`, `\"Resident owner changed\"`, `\"Tray process changed\"`, `\"Invalid"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 811,
+   "occurrence": 1,
+   "text": "Native tooltip exceeds text bounds",
+   "category": "dev",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r3: `\"Native tray host unavailable\"`, `\"Tray registration exceeds bound\"`, `\"Resident tray item is not unique\"`, `\"Invalid native tooltip\"`, `\"Native tooltip exceeds text bounds\"`, `\"Resident owner changed\"`, `\"Tray process changed\"`, `\"Invalid"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 824,
+   "occurrence": 1,
+   "text": "Resident owner changed",
+   "category": "dev",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r3: `\"Native tray host unavailable\"`, `\"Tray registration exceeds bound\"`, `\"Resident tray item is not unique\"`, `\"Invalid native tooltip\"`, `\"Native tooltip exceeds text bounds\"`, `\"Resident owner changed\"`, `\"Tray process changed\"`, `\"Invalid"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 827,
+   "occurrence": 1,
+   "text": "Tray process changed",
+   "category": "dev",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r3: `\"Native tray host unavailable\"`, `\"Tray registration exceeds bound\"`, `\"Resident tray item is not unique\"`, `\"Invalid native tooltip\"`, `\"Native tooltip exceeds text bounds\"`, `\"Resident owner changed\"`, `\"Tray process changed\"`, `\"Invalid"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 834,
+   "occurrence": 1,
+   "text": "Invalid tray title",
+   "category": "dev",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r3: `\"Native tray host unavailable\"`, `\"Tray registration exceeds bound\"`, `\"Resident tray item is not unique\"`, `\"Invalid native tooltip\"`, `\"Native tooltip exceeds text bounds\"`, `\"Resident owner changed\"`, `\"Tray process changed\"`, `\"Invalid"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 841,
+   "occurrence": 1,
+   "text": "Tray identity changed during read",
+   "category": "dev",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r3: `\"Native tray host unavailable\"`, `\"Tray registration exceeds bound\"`, `\"Resident tray item is not unique\"`, `\"Invalid native tooltip\"`, `\"Native tooltip exceeds text bounds\"`, `\"Resident owner changed\"`, `\"Tray process changed\"`, `\"Invalid"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1035,
+   "occurrence": 1,
+   "text": "control",
+   "category": "ident",
+   "flags": [],
+   "scanner": "user"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "line": 1232,
+   "occurrence": 3,
+   "text": "region",
+   "category": "ident",
+   "flags": [],
+   "scanner": "user"
+  }
+ ],
+ "unanchored": [
+  {
+   "file": "integrations/gnome/extension.js",
+   "oldLine": 39,
+   "text": "<node><interface name=\"${IFACE}\">\n<method name=\"Hello\"><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"SetUiProcess\"><arg type=\"u\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"InvalidateCopy\"><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"Revision\"><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"Prepare\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"Preview\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"Acquire\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"Countdown\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"Read\"><arg type=\"s\" direction=\"in\"/><arg type=\"t\" direction=\"in\"/><arg type=\"u\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"Release\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"BeginCopy\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"t\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"WriteCopy\"><arg type=\"s\" direction=\"in\"/><arg type=\"t\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"CommitCopy\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"Bind\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"SelectArea\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"ShowRecordingFrame\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"HideRecordingFrame\"><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"RecordingWindows\"><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"WatchClicks\"><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"UnwatchClicks\"><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"WatchPointer\"><arg type=\"s\" direction=\"out\"/></method>\n<method name=\"UnwatchPointer\"><arg type=\"s\" direction=\"out\"/></method>\n<signal name=\"Click\"><arg type=\"s\"/></signal>\n<signal name=\"Pointer\"><arg type=\"s\"/></signal>\n<signal name=\"Action\"><arg type=\"s\"/><arg type=\"s\"/></signal>\n<signal name=\"ClipboardChanged\"><arg type=\"t\"/></signal>\n<signal name=\"CapabilitiesChanged\"/>\n</interface></node>",
+   "category": "user",
+   "kind": "js"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "oldLine": 143,
+   "text": "Capturing in ${remaining} · Click to cancel",
+   "category": "user",
+   "kind": "js"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "oldLine": 353,
+   "text": "background-color: ${tokens.surfaceRaised}; color: ${tokens.text}; border: 1px solid ${tokens.borderStrong}; border-radius: 999px; padding: 4px 12px; font-size: 10.5pt;",
+   "category": "user",
+   "kind": "js"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "oldLine": 422,
+   "text": "${Math.round(size.width)} × ${Math.round(size.height)}",
+   "category": "user",
+   "kind": "js"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "oldLine": 443,
+   "text": " : ''}${selected ? '' : 'Entire display · '}${Math.round(size?.width ?? 0)} × ${Math.round(size?.height ?? 0)} ${output ? 'px' : 'logical px'} · ",
+   "category": "user",
+   "kind": "js"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "oldLine": 443,
+   "text": "${outputs.length > 1 ? ",
+   "category": "user",
+   "kind": "js"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "oldLine": 621,
+   "text": "Display ${index + 1}",
+   "category": "user",
+   "kind": "js"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "oldLine": 621,
+   "text": "— `Display ${index + 1}` — filed `ident/css`, but it is shown (passed to `Region",
+   "category": "user",
+   "kind": "council"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "oldLine": 621,
+   "text": "— `Display ${index + 1}` — filed `ident/css`, but it is shown (passed to `Region",
+   "category": "user",
+   "kind": "council"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "oldLine": 621,
+   "text": "— `` `Display ${index + 1}` `` — visible display label in selection overlay (fil",
+   "category": "user",
+   "kind": "council"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "oldLine": 621,
+   "text": "— `` `Display ${index + 1}` `` — visible display label in selection overlay (fil",
+   "category": "user",
+   "kind": "council"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "oldLine": 626,
+   "text": "Region ${rect.width} × ${rect.height} at ${rect.x}, ${rect.y}.",
+   "category": "user",
+   "kind": "js"
+  },
+  {
+   "file": "integrations/gnome/metadata.json",
+   "oldLine": 3,
+   "text": "put.gd native capture",
+   "category": "user",
+   "kind": "json"
+  },
+  {
+   "file": "integrations/gnome/metadata.json",
+   "oldLine": 4,
+   "text": "Native GNOME 50 capture, global actions and bounded background CLIPBOARD transfer for put.gd.",
+   "category": "user",
+   "kind": "json"
+  }
+ ]
+}

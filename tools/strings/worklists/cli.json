@@ -1,0 +1,1795 @@
+{
+ "version": 1,
+ "area": "cli",
+ "commit": "ac785af31b5668aebb483122b191766aaadb90a7",
+ "summary": {
+  "rows": 182,
+  "categories": {
+   "cli": 177,
+   "message": 5
+  },
+  "flags": {
+   "glued": 15,
+   "new": 7
+  },
+  "excluded": 14,
+  "unanchored": 0
+ },
+ "rows": [
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 92,
+   "occurrence": 1,
+   "text": "This album is damaged.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 98,
+   "occurrence": 1,
+   "text": "Something with that name is already there. Choose a new folder with -o.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 101,
+   "occurrence": 1,
+   "text": "Couldn't create the folder for the page.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 109,
+   "occurrence": 1,
+   "text": "Couldn't save an item of the page.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 114,
+   "occurrence": 2,
+   "text": "Couldn't save an item of the page.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 117,
+   "occurrence": 3,
+   "text": "Couldn't save an item of the page.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 122,
+   "occurrence": 1,
+   "text": "Couldn't save page.json.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 124,
+   "occurrence": 2,
+   "text": "Couldn't save page.json.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 129,
+   "occurrence": 1,
+   "text": "A file holding the link's passphrase",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 129,
+   "occurrence": 1,
+   "text": "Where to write the opened file, or the new folder for a page",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 130,
+   "occurrence": 1,
+   "text": "The link, including everything after #, or - to read it from standard input",
+   "category": "cli",
+   "flags": [],
+   "call": "addPositionalArgument"
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 131,
+   "occurrence": 1,
+   "text": "Usage: putgd-cli open URL|- [-o PATH] [--passphrase-file FILE] (a page opens into the new folder PATH: one file per item and page.json)",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 134,
+   "occurrence": 1,
+   "text": "Couldn't read the link.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 136,
+   "occurrence": 1,
+   "text": "The link must be an http or https address.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 141,
+   "occurrence": 1,
+   "text": "This page is larger than any encrypted-link page.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 142,
+   "occurrence": 1,
+   "text": "Couldn't download the link.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 150,
+   "occurrence": 1,
+   "text": "This page came over plain http, where anyone on the network path could replace it. Ask for an https link.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 154,
+   "occurrence": 1,
+   "text": "This link is missing its key. Use the full link, including everything after #.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 158,
+   "occurrence": 1,
+   "text": "Couldn't create a temporary file.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 162,
+   "occurrence": 1,
+   "text": "This link is incomplete or damaged.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 163,
+   "occurrence": 1,
+   "text": "Couldn't download the encrypted file beside the page.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 168,
+   "occurrence": 2,
+   "text": "This link is incomplete or damaged.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 172,
+   "occurrence": 1,
+   "text": "Couldn't read the temporary file.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 183,
+   "occurrence": 2,
+   "text": "Couldn't create a temporary file.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 186,
+   "occurrence": 1,
+   "text": "Couldn't write the opened file.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 189,
+   "occurrence": 2,
+   "text": "Couldn't read the temporary file.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 193,
+   "occurrence": 1,
+   "text": "A file with that name is already there. Choose another with -o.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 195,
+   "occurrence": 1,
+   "text": "Couldn't save the opened file.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 200,
+   "occurrence": 1,
+   "text": "Usage: putgd-cli --encrypt-probe URL (or - to read it from standard input)",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 202,
+   "occurrence": 1,
+   "text": "Couldn't read the address.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 204,
+   "occurrence": 1,
+   "text": "The address must be http or https.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 216,
+   "occurrence": 1,
+   "text": "Encrypt these uploads",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 216,
+   "occurrence": 1,
+   "text": "With --encrypt: a file holding the passphrase",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 217,
+   "occurrence": 1,
+   "text": "Correlation ID",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 217,
+   "occurrence": 1,
+   "text": "Session socket path",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 217,
+   "occurrence": 1,
+   "text": "The destination (default: the capture destination)",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 218,
+   "occurrence": 1,
+   "text": "Files to upload",
+   "category": "cli",
+   "flags": [],
+   "call": "addPositionalArgument"
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 220,
+   "occurrence": 1,
+   "text": "Usage: putgd-cli upload [--encrypt] [--passphrase-file FILE] [--profile ID] PATH...",
+   "category": "cli",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/cli/EncryptCommands.cpp",
+   "line": 222,
+   "occurrence": 1,
+   "text": "--passphrase-file needs --encrypt",
+   "category": "cli",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "line": 58,
+   "occurrence": 1,
+   "text": "This build has no usable release key",
+   "category": "cli",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "line": 62,
+   "occurrence": 1,
+   "text": "The signature file is malformed",
+   "category": "cli",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "line": 64,
+   "occurrence": 2,
+   "text": "The signature file is malformed",
+   "category": "cli",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "line": 66,
+   "occurrence": 1,
+   "text": "The signature uses an unknown algorithm",
+   "category": "cli",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "line": 67,
+   "occurrence": 1,
+   "text": "The signature was made with another key",
+   "category": "cli",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "line": 68,
+   "occurrence": 1,
+   "text": "This build can't check signatures",
+   "category": "cli",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "line": 72,
+   "occurrence": 1,
+   "text": "The signature doesn't match",
+   "category": "cli",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "line": 76,
+   "occurrence": 1,
+   "text": "The signature's trusted comment doesn't match",
+   "category": "cli",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 109,
+   "occurrence": 1,
+   "text": "PaddleOCR models are only supported on Linux.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 115,
+   "occurrence": 1,
+   "text": "Model pack has no files to download.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 124,
+   "occurrence": 1,
+   "text": "Model pack specification is invalid.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 157,
+   "occurrence": 1,
+   "text": "Model download cancelled.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 179,
+   "occurrence": 1,
+   "text": "The PaddleOCR model folder failed safety and ownership checks.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 186,
+   "occurrence": 1,
+   "text": "The PaddleOCR model folder failed safety checks.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 187,
+   "occurrence": 1,
+   "text": "Refused to overwrite unexpected file (%1) in the PaddleOCR model folder.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 192,
+   "occurrence": 1,
+   "text": "Couldn't inspect the PaddleOCR model folder.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 201,
+   "occurrence": 1,
+   "text": "Couldn't create temporary staging folder for the PaddleOCR model.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 207,
+   "occurrence": 1,
+   "text": "Couldn't open temporary staging folder for the PaddleOCR model.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 232,
+   "occurrence": 1,
+   "text": "Couldn't create pack ownership marker in staging.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 240,
+   "occurrence": 1,
+   "text": "Couldn't write pack ownership marker in staging.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 252,
+   "occurrence": 2,
+   "text": "Model download cancelled.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 261,
+   "occurrence": 1,
+   "text": "Couldn't create temporary file for %1.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 360,
+   "occurrence": 3,
+   "text": "Model download cancelled.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 366,
+   "occurrence": 1,
+   "text": "Couldn't write %1 to disk. Check free disk space and try again.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 374,
+   "occurrence": 1,
+   "text": "Downloaded %1 exceeded its expected size. Nothing was installed.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 381,
+   "occurrence": 1,
+   "text": "Downloading %1 timed out. Check your network connection and try again.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 388,
+   "occurrence": 1,
+   "text": "HTTP %1",
+   "category": "cli",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Couldn't download %1: %2.\"` embedding `\"HTTP %1\"`, `\"network error\"`, or Qt `NetworkError` text (`concat=False`; R2 only noted `:389` `\"network error\"`) — `cli`"
+   ]
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 389,
+   "occurrence": 1,
+   "text": "network error",
+   "category": "cli",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Couldn't download %1: %2.\"` embedding `\"HTTP %1\"`, `\"network error\"`, or Qt `NetworkError` text (`concat=False`; R2 only noted `:389` `\"network error\"`) — `cli`",
+    "gemini r3: `\"Couldn't download %1: %2.\"` embedding `\"HTTP %1\"`, `\"network error\"`, or Qt `NetworkError` text (`concat=False`; R2 only noted `:389` `\"network error\"`) — `cli`"
+   ]
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 391,
+   "occurrence": 1,
+   "text": "Couldn't download %1: %2.",
+   "category": "cli",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `\"Couldn't download %1: %2.\"` embedding `\"HTTP %1\"`, `\"network error\"`, or Qt `NetworkError` text (`concat=False`; R2 only noted `:389` `\"network error\"`) — `cli`"
+   ]
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 398,
+   "occurrence": 1,
+   "text": "Downloaded %1 was truncated (%2 of %3 bytes). Nothing was installed.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 406,
+   "occurrence": 1,
+   "text": "SHA-256 verification failed for %1. Nothing was installed.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 415,
+   "occurrence": 1,
+   "text": "Couldn't finalize verified %1 in staging.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 426,
+   "occurrence": 4,
+   "text": "Model download cancelled.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 445,
+   "occurrence": 5,
+   "text": "Model download cancelled.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 456,
+   "occurrence": 1,
+   "text": "Couldn't inspect the PaddleOCR model folder before publication.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 463,
+   "occurrence": 1,
+   "text": "Couldn't publish the verified PaddleOCR model pack.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 472,
+   "occurrence": 1,
+   "text": "Refused to replace an unsafe path at the PaddleOCR model folder.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 479,
+   "occurrence": 2,
+   "text": "The PaddleOCR model folder failed safety checks.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 480,
+   "occurrence": 2,
+   "text": "Refused to overwrite unexpected file (%1) in the PaddleOCR model folder.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 512,
+   "occurrence": 6,
+   "text": "Model download cancelled.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 525,
+   "occurrence": 1,
+   "text": "Atomic pack replacement isn't supported on this filesystem; delete the existing model before re-downloading.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 526,
+   "occurrence": 1,
+   "text": "Couldn't atomically replace the PaddleOCR model pack.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 534,
+   "occurrence": 1,
+   "text": "Atomic pack replacement isn't supported on this platform; delete the existing model before re-downloading.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 548,
+   "occurrence": 1,
+   "text": "Installed PaddleOCR model files failed post-install verification.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 579,
+   "occurrence": 1,
+   "text": "--model-dir takes a path",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 584,
+   "occurrence": 1,
+   "text": "Unknown option ",
+   "category": "cli",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r3: `QStringLiteral(\"Unknown option \") + arguments[i].left(40)` — glued CLI option error (sibling of `UpdateInstall.cpp:287`) — `cli`"
+   ]
+  },
+  {
+   "file": "src/cli/SessionRequest.cpp",
+   "line": 16,
+   "occurrence": 1,
+   "text": "put.gd isn't running. Start put.gd in this user session first.",
+   "category": "cli",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/cli/SessionRequest.cpp",
+   "line": 25,
+   "occurrence": 1,
+   "text": "Couldn't send the request to put.gd.",
+   "category": "cli",
+   "flags": [],
+   "call": "unknown"
+  },
+  {
+   "file": "src/cli/SessionRequest.cpp",
+   "line": 28,
+   "occurrence": 2,
+   "text": "Couldn't send the request to put.gd.",
+   "category": "cli",
+   "flags": [],
+   "call": "unknown"
+  },
+  {
+   "file": "src/cli/SessionRequest.cpp",
+   "line": 30,
+   "occurrence": 1,
+   "text": "Response from put.gd exceeds 16 MB.",
+   "category": "cli",
+   "flags": [],
+   "call": "unknown"
+  },
+  {
+   "file": "src/cli/SessionRequest.cpp",
+   "line": 30,
+   "occurrence": 1,
+   "text": "put.gd didn't return a complete response.",
+   "category": "cli",
+   "flags": [],
+   "call": "unknown"
+  },
+  {
+   "file": "src/cli/SessionRequest.cpp",
+   "line": 34,
+   "occurrence": 1,
+   "text": "Response from put.gd was invalid or didn't match the request.",
+   "category": "cli",
+   "flags": [],
+   "call": "unknown"
+  },
+  {
+   "file": "src/cli/SessionRequest.cpp",
+   "line": 39,
+   "occurrence": 1,
+   "text": "Couldn't read the passphrase file.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/SessionRequest.cpp",
+   "line": 45,
+   "occurrence": 1,
+   "text": "The passphrase file isn't UTF-8 text.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/SessionRequest.cpp",
+   "line": 48,
+   "occurrence": 1,
+   "text": "The passphrase file must hold one line of at most 1 KB.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateCheck.cpp",
+   "line": 33,
+   "occurrence": 1,
+   "text": "This installation does not update from put.gd's repository",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateCheck.cpp",
+   "line": 34,
+   "occurrence": 1,
+   "text": "No software updater is installed",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateCheck.cpp",
+   "line": 35,
+   "occurrence": 1,
+   "text": "Cannot start the software updater",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateCheck.cpp",
+   "line": 48,
+   "occurrence": 1,
+   "text": "This build does not check for updates",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateCheck.cpp",
+   "line": 58,
+   "occurrence": 1,
+   "text": "NetworkError %1",
+   "category": "cli",
+   "flags": [],
+   "notes": [
+    "opus r2: \"NetworkError %1\", `OcrModelDownload.cpp:389` \"network error\" — a sixth and seventh copy of the network-reason vocabulary."
+   ]
+  },
+  {
+   "file": "src/cli/UpdateCheck.cpp",
+   "line": 89,
+   "occurrence": 1,
+   "text": "The update feed is larger than 256 KB.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateCheck.cpp",
+   "line": 91,
+   "occurrence": 1,
+   "text": "Cannot read the update feed",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 63,
+   "occurrence": 1,
+   "text": "Cannot write the download",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 95,
+   "occurrence": 1,
+   "text": "Only AppImage builds install updates themselves",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 96,
+   "occurrence": 1,
+   "text": "method is auto, zsync or download",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 99,
+   "occurrence": 1,
+   "text": "Installing another channel's version is a channel switch, which must be asked for",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 106,
+   "occurrence": 1,
+   "text": " is older than this build (",
+   "category": "cli",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 106,
+   "occurrence": 1,
+   "text": "). Confirm before switching to an older version.",
+   "category": "cli",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 108,
+   "occurrence": 1,
+   "text": "This is the newest version on the channel",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 110,
+   "occurrence": 1,
+   "text": "This release doesn't include an AppImage to install.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 112,
+   "occurrence": 1,
+   "text": "The release's AppImage size is invalid.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 116,
+   "occurrence": 1,
+   "text": " update permalink, so it can't switch channels",
+   "category": "cli",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 116,
+   "occurrence": 1,
+   "text": "This AppImage doesn't follow put.gd's ",
+   "category": "cli",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r2: glued update errors (`\"There's no \" + channel + \" release yet\"`, `channel + \" \" + latest + \" is older...\"`, `\"This AppImage doesn't follow put.gd's \" + channel + \" update permalink...\"`, `\"The release's SHA256SUMS signature isn't valid (\" +"
+   ]
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 122,
+   "occurrence": 1,
+   "text": "An update is already installed. Restart put.gd to finish updating.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 130,
+   "occurrence": 1,
+   "text": "Cannot read the release's SHA256SUMS",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 138,
+   "occurrence": 1,
+   "text": "The release's SHA256SUMS has no signature. Your current AppImage wasn't changed.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 144,
+   "occurrence": 1,
+   "text": "the signature file is malformed",
+   "category": "cli",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 144,
+   "occurrence": 1,
+   "text": "the signature uses an unknown algorithm",
+   "category": "cli",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 144,
+   "occurrence": 1,
+   "text": "this build has no usable release key",
+   "category": "cli",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 145,
+   "occurrence": 1,
+   "text": "the signature doesn't match",
+   "category": "cli",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 145,
+   "occurrence": 1,
+   "text": "the signature was made with another key",
+   "category": "cli",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 145,
+   "occurrence": 1,
+   "text": "the signature's trusted comment doesn't match",
+   "category": "cli",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 145,
+   "occurrence": 1,
+   "text": "this build can't check signatures",
+   "category": "cli",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 146,
+   "occurrence": 1,
+   "text": "). Your current AppImage wasn't changed.",
+   "category": "cli",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 146,
+   "occurrence": 1,
+   "text": "The release's SHA256SUMS signature isn't valid (",
+   "category": "cli",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r2: glued update errors (`\"There's no \" + channel + \" release yet\"`, `channel + \" \" + latest + \" is older...\"`, `\"This AppImage doesn't follow put.gd's \" + channel + \" update permalink...\"`, `\"The release's SHA256SUMS signature isn't valid (\" +"
+   ]
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 147,
+   "occurrence": 1,
+   "text": "The SHA256SUMS signature is for a different release. Your current AppImage wasn't changed.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 149,
+   "occurrence": 1,
+   "text": "The release's SHA256SUMS doesn't list the AppImage",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 151,
+   "occurrence": 1,
+   "text": "The update feed and the release's SHA256SUMS don't match. Your current AppImage wasn't changed.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 173,
+   "occurrence": 1,
+   "text": "Couldn't remove an earlier update's temporary folder.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 176,
+   "occurrence": 1,
+   "text": "Couldn't create a temporary folder beside the AppImage.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 178,
+   "occurrence": 1,
+   "text": "Cannot save the update's state",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 233,
+   "occurrence": 1,
+   "text": "The zsync update didn't work: ",
+   "category": "cli",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 245,
+   "occurrence": 1,
+   "text": "Cannot write the download beside the AppImage",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 251,
+   "occurrence": 1,
+   "text": "HTTP %1",
+   "category": "cli",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r2: glued update errors (`\"There's no \" + channel + \" release yet\"`, `channel + \" \" + latest + \" is older...\"`, `\"This AppImage doesn't follow put.gd's \" + channel + \" update permalink...\"`, `\"The release's SHA256SUMS signature isn't valid (\" +"
+   ]
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 251,
+   "occurrence": 1,
+   "text": "larger than the release says",
+   "category": "cli",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r2: glued update errors (`\"There's no \" + channel + \" release yet\"`, `channel + \" \" + latest + \" is older...\"`, `\"This AppImage doesn't follow put.gd's \" + channel + \" update permalink...\"`, `\"The release's SHA256SUMS signature isn't valid (\" +"
+   ]
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 254,
+   "occurrence": 1,
+   "text": "the pkg.put.gd copy doesn't match SHA256SUMS",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 256,
+   "occurrence": 1,
+   "text": "The download doesn't match the release's SHA256SUMS. Your current AppImage wasn't changed.",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 259,
+   "occurrence": 1,
+   "text": "Cannot prepare the download beside the AppImage",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 265,
+   "occurrence": 1,
+   "text": "Cannot download the new version: ",
+   "category": "cli",
+   "flags": [
+    "glued"
+   ],
+   "notes": [
+    "gemini r2: glued update errors (`\"There's no \" + channel + \" release yet\"`, `channel + \" \" + latest + \" is older...\"`, `\"This AppImage doesn't follow put.gd's \" + channel + \" update permalink...\"`, `\"The release's SHA256SUMS signature isn't valid (\" +"
+   ]
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 289,
+   "occurrence": 1,
+   "text": "--method and --state take a value",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 292,
+   "occurrence": 1,
+   "text": "Unknown option ",
+   "category": "cli",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "Usage: putgd-cli page share ID[:CAPTION]... [--title T] [--profile ID] [--encrypt [--passphrase-file FILE]], or putgd-cli page inspect ID",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 30,
+   "occurrence": 1,
+   "text": "Share History items as one album, or read a shared album",
+   "category": "cli",
+   "flags": [],
+   "call": "setApplicationDescription"
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 31,
+   "occurrence": 1,
+   "text": "page share: the album's title (one line, at most 120 characters)",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 31,
+   "occurrence": 1,
+   "text": "page share: the destination (default: the capture destination)",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 32,
+   "occurrence": 1,
+   "text": "page share --encrypt: a file holding the passphrase",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 32,
+   "occurrence": 1,
+   "text": "page share: encrypt the album",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 33,
+   "occurrence": 1,
+   "text": "Correlation ID",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 33,
+   "occurrence": 1,
+   "text": "Session socket path",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 34,
+   "occurrence": 1,
+   "text": "This command",
+   "category": "cli",
+   "flags": [],
+   "call": "addPositionalArgument"
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 34,
+   "occurrence": 1,
+   "text": "share or inspect",
+   "category": "cli",
+   "flags": [],
+   "call": "addPositionalArgument"
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 35,
+   "occurrence": 1,
+   "text": "share: History IDs in album order, each with an optional :CAPTION (split at the first ':'); inspect: one album's History ID",
+   "category": "cli",
+   "flags": [],
+   "call": "addPositionalArgument"
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 47,
+   "occurrence": 1,
+   "text": "--passphrase-file needs --encrypt",
+   "category": "cli",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 51,
+   "occurrence": 1,
+   "text": "Each item is a History ID, optionally followed by :CAPTION",
+   "category": "cli",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 80,
+   "occurrence": 2,
+   "text": "Correlation ID",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 80,
+   "occurrence": 1,
+   "text": "JSON client for the resident put.gd session",
+   "category": "cli",
+   "flags": [],
+   "call": "setApplicationDescription"
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 80,
+   "occurrence": 1,
+   "text": "Read the JSON parameter object from standard input",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 80,
+   "occurrence": 2,
+   "text": "Session socket path",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 82,
+   "occurrence": 1,
+   "text": "diagnostics.bundle: failures and logs from this long ago (1m to 365d, default 7d)",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 82,
+   "occurrence": 1,
+   "text": "diagnostics.bundle: package one operation",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 83,
+   "occurrence": 1,
+   "text": "diagnostics.bundle: a .zip path or an existing folder (default: <archive>/diagnostics)",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 83,
+   "occurrence": 1,
+   "text": "diagnostics.bundle: keep file names, object keys and URLs instead of hashes",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 84,
+   "occurrence": 1,
+   "text": "diagnostics.bundle --upload: the destination (default: the capture destination)",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 84,
+   "occurrence": 1,
+   "text": "diagnostics.bundle: also upload the saved package to a working destination and return its link",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 85,
+   "occurrence": 1,
+   "text": "JSON parameter object (default {})",
+   "category": "cli",
+   "flags": [],
+   "call": "addPositionalArgument"
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 85,
+   "occurrence": 1,
+   "text": "Versioned session method",
+   "category": "cli",
+   "flags": [],
+   "call": "addPositionalArgument"
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 85,
+   "occurrence": 1,
+   "text": "diagnostics.bundle --upload: also copy the link to the clipboard",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 85,
+   "occurrence": 1,
+   "text": "diagnostics.bundle: also include the false-alarm reports, which hold unredacted pictures of the screen and the text read from them",
+   "category": "cli",
+   "flags": []
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 88,
+   "occurrence": 1,
+   "text": "Supply a method and optional JSON parameter object",
+   "category": "cli",
+   "flags": [],
+   "call": "error"
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 89,
+   "occurrence": 1,
+   "text": "Enter credentials in Destinations.",
+   "category": "cli",
+   "flags": [],
+   "call": "error"
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 90,
+   "occurrence": 1,
+   "text": "View credentials in Destinations.",
+   "category": "cli",
+   "flags": [],
+   "call": "error"
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 92,
+   "occurrence": 1,
+   "text": "errors.record is for put.gd's own windows; read the log with errors.list.",
+   "category": "cli",
+   "flags": [],
+   "call": "error"
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 93,
+   "occurrence": 1,
+   "text": "Do not combine --params-stdin with positional parameters",
+   "category": "cli",
+   "flags": [],
+   "call": "error"
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 95,
+   "occurrence": 1,
+   "text": "Cannot read JSON parameters from standard input",
+   "category": "cli",
+   "flags": [],
+   "call": "error"
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 96,
+   "occurrence": 1,
+   "text": "Request exceeds 1 MB.",
+   "category": "cli",
+   "flags": [],
+   "call": "error"
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 97,
+   "occurrence": 1,
+   "text": "Parameters must be a JSON object",
+   "category": "cli",
+   "flags": [],
+   "call": "error"
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 100,
+   "occurrence": 1,
+   "text": "--operation, --since, --include-names, --output, --upload, --profile, --copy-link and --false-alarm-reports belong to diagnostics.bundle without a JSON parameter object",
+   "category": "cli",
+   "flags": [],
+   "call": "error"
+  },
+  {
+   "file": "src/cli/main.cpp",
+   "line": 101,
+   "occurrence": 1,
+   "text": "--profile and --copy-link need --upload",
+   "category": "cli",
+   "flags": [],
+   "call": "error"
+  },
+  {
+   "file": "src/client/SessionClient.cpp",
+   "line": 116,
+   "occurrence": 1,
+   "text": "Too many requests are waiting for put.gd to answer.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/client/SessionClient.cpp",
+   "line": 123,
+   "occurrence": 1,
+   "text": "Request exceeds 1 MiB",
+   "category": "message",
+   "flags": [],
+   "call": "labels"
+  },
+  {
+   "file": "src/client/SessionClient.cpp",
+   "line": 313,
+   "occurrence": 1,
+   "text": "put.gd didn't respond in time.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/client/SessionClient.cpp",
+   "line": 315,
+   "occurrence": 1,
+   "text": "Couldn't reach put.gd, or the connection to it closed.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/client/SessionProtocol.cpp",
+   "line": 52,
+   "occurrence": 1,
+   "text": "Received an invalid response from put.gd.",
+   "category": "message",
+   "flags": []
+  }
+ ],
+ "excluded": [
+  {
+   "file": "src/cli/Minisign.cpp",
+   "line": 18,
+   "occurrence": 1,
+   "text": "trusted comment:",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "startsWith",
+   "notes": [
+    "gemini r2: `\"untrusted comment:\"`, `\"trusted comment:\"`, `\"trusted comment: \"` — minisign signature format prefixes filed `cli` — `ident`",
+    "gemini r2: `\"untrusted comment:\"`, `\"trusted comment:\"`, `\"trusted comment: \"` — minisign signature format prefixes filed `cli` — `ident`"
+   ],
+   "scanner": "cli"
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "line": 18,
+   "occurrence": 1,
+   "text": "untrusted comment:",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "startsWith",
+   "notes": [
+    "gemini r2: `\"untrusted comment:\"`, `\"trusted comment:\"`, `\"trusted comment: \"` — minisign signature format prefixes filed `cli` — `ident`"
+   ],
+   "scanner": "cli"
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "line": 62,
+   "occurrence": 1,
+   "text": "trusted comment: ",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "startsWith",
+   "notes": [
+    "gemini r2: `\"untrusted comment:\"`, `\"trusted comment:\"`, `\"trusted comment: \"` — minisign signature format prefixes filed `cli` — `ident`",
+    "gemini r2: `\"untrusted comment:\"`, `\"trusted comment:\"`, `\"trusted comment: \"` — minisign signature format prefixes filed `cli` — `ident`"
+   ],
+   "scanner": "cli"
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "line": 62,
+   "occurrence": 2,
+   "text": "untrusted comment:",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "startsWith",
+   "notes": [
+    "gemini r2: `\"untrusted comment:\"`, `\"trusted comment:\"`, `\"trusted comment: \"` — minisign signature format prefixes filed `cli` — `ident`"
+   ],
+   "scanner": "cli"
+  },
+  {
+   "file": "src/cli/Minisign.cpp",
+   "line": 74,
+   "occurrence": 2,
+   "text": "trusted comment: ",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "qstrlen",
+   "notes": [
+    "gemini r2: `\"untrusted comment:\"`, `\"trusted comment:\"`, `\"trusted comment: \"` — minisign signature format prefixes filed `cli` — `ident`",
+    "gemini r2: `\"untrusted comment:\"`, `\"trusted comment:\"`, `\"trusted comment: \"` — minisign signature format prefixes filed `cli` — `ident`"
+   ],
+   "scanner": "cli"
+  },
+  {
+   "file": "src/cli/OcrModelDownload.cpp",
+   "line": 437,
+   "occurrence": 1,
+   "text": "Simulated publication failure before atomic swap.",
+   "category": "dev",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r3: `\"Simulated publication failure before atomic swap.\"` — test-only fault-injection message (`failPublicationForTesting`), filed `cli` — `dev`"
+   ],
+   "scanner": "cli"
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 103,
+   "occurrence": 1,
+   "text": " release yet",
+   "category": "ident",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "notes": [
+    "gemini r2: glued update errors (`\"There's no \" + channel + \" release yet\"`, `channel + \" \" + latest + \" is older...\"`, `\"This AppImage doesn't follow put.gd's \" + channel + \" update permalink...\"`, `\"The release's SHA256SUMS signature isn't valid (\" +",
+    "opus r2: \"There's no \" + options.channel + \" release yet\" — the raw channel id (`nightly`/`stable`) is glued in as a word — ident leak plus **fragment**"
+   ],
+   "scanner": "cli"
+  },
+  {
+   "file": "src/cli/UpdateInstall.cpp",
+   "line": 103,
+   "occurrence": 1,
+   "text": "There's no ",
+   "category": "ident",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "notes": [
+    "gemini r2: glued update errors (`\"There's no \" + channel + \" release yet\"`, `channel + \" \" + latest + \" is older...\"`, `\"This AppImage doesn't follow put.gd's \" + channel + \" update permalink...\"`, `\"The release's SHA256SUMS signature isn't valid (\" +",
+    "opus r2: \"There's no \" + options.channel + \" release yet\" — the raw channel id (`nightly`/`stable`) is glued in as a word — ident leak plus **fragment**"
+   ],
+   "scanner": "cli"
+  },
+  {
+   "file": "src/cli/Zsync.cpp",
+   "line": 68,
+   "occurrence": 1,
+   "text": "Recompress",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "if",
+   "scanner": "review"
+  },
+  {
+   "file": "src/cli/Zsync.cpp",
+   "line": 75,
+   "occurrence": 2,
+   "text": "Safe",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/cli/Zsync.cpp",
+   "line": 296,
+   "occurrence": 1,
+   "text": "bytes after the range",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r2: `\"bytes after the range\"`, `\"no part boundary\"`, `\"bad part boundary\"`, `\"part headers too long\"` — internal `details[\"reason\"]` diagnostic values in `request.fail(\"range_invalid\", ...)`, filed `cli` — `ident`"
+   ],
+   "scanner": "cli"
+  },
+  {
+   "file": "src/cli/Zsync.cpp",
+   "line": 300,
+   "occurrence": 1,
+   "text": "no part boundary",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r2: `\"bytes after the range\"`, `\"no part boundary\"`, `\"bad part boundary\"`, `\"part headers too long\"` — internal `details[\"reason\"]` diagnostic values in `request.fail(\"range_invalid\", ...)`, filed `cli` — `ident`"
+   ],
+   "scanner": "cli"
+  },
+  {
+   "file": "src/cli/Zsync.cpp",
+   "line": 303,
+   "occurrence": 1,
+   "text": "bad part boundary",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r2: `\"bytes after the range\"`, `\"no part boundary\"`, `\"bad part boundary\"`, `\"part headers too long\"` — internal `details[\"reason\"]` diagnostic values in `request.fail(\"range_invalid\", ...)`, filed `cli` — `ident`"
+   ],
+   "scanner": "cli"
+  },
+  {
+   "file": "src/cli/Zsync.cpp",
+   "line": 308,
+   "occurrence": 1,
+   "text": "part headers too long",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "gemini r2: `\"bytes after the range\"`, `\"no part boundary\"`, `\"bad part boundary\"`, `\"part headers too long\"` — internal `details[\"reason\"]` diagnostic values in `request.fail(\"range_invalid\", ...)`, filed `cli` — `ident`"
+   ],
+   "scanner": "cli"
+  }
+ ],
+ "unanchored": []
+}

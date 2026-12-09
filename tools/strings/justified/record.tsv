@@ -1,0 +1,125 @@
+# record: catalog ids whose English has no single baseline literal, or differs from it (tools/strings/check_identical.py).
+# id<TAB>why
+record.filmstrip.cannot_open_the_working_clip_reason	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.filmstrip.cannot_read_the_working_clip_reason	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.frame_tap.the_frame_source_could_not_be_built	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.frame_tap.the_frame_source_could_not_be_started	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.frame_tap.the_frame_source_could_not_be_started_reason	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.frame_tap.the_source_sent_frames_a_second	Hand rewrite: .arg() with a field width/precision; the number is formatted before it is passed as a string param; English unchanged.
+record.frame_tap.the_loop_missed_share_of_the_frames	Hand rewrite: .arg() with a field width/precision; the number is formatted before it is passed as a string param; English unchanged.
+record.mask_names.redaction_number	Hand rewrite: "%1 %2" with "Redaction"/"Blur" made two whole names with a number param; English unchanged.
+record.mask_names.blur_number	Hand rewrite: "%1 %2" with "Redaction"/"Blur" made two whole names with a number param; English unchanged.
+record.media_probe.screen_recording_needs_an_h_264_encoder_none_works	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.mutter_screen_cast.mutter_refused_a_remote_desktop_session	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.mutter_screen_cast.mutters_remote_desktop_session_has_no_id	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.mutter_screen_cast.mutter_refused_a_screen_cast_session	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.mutter_screen_cast.mutter_could_not_start_the_screen_cast	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.portal_screen_cast.the_portal_gave_no_pipewire_connection	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.recording_pipeline.pipewire_is_not_reachable	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.clip_exporter.no_va_api_device_accepts_encoder	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.clip_exporter.cannot_open_the_video_encoder_name	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.kde_screencast.kwin_refused_the_screen_cast	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.kde_screencast.kwin_screen_casting_is_unavailable_reason	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.scroll_bar.height_px	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.scroll_bar.select_done_or_press_key	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.scroll_bar.select_done_or_press_keys	Hand rewrite: "%1 or %2" built from a comma join of key names; whole entry, the keys come in through putgd::strings::list with "or" ("A or B", "A, B or C", as the join did); English unchanged.
+record.filmstrip_timeline.more_covers_not_shown	Hand rewrite: "%1 more covers not shown: %2" read "1 more covers not shown" for one hidden cover; now a one/other plural ("1 more cover not shown").
+record.filmstrip_timeline.cover_name_span	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.filmstrip_timeline.time_span	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.smaller_video_mp4_h265	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.compatible_video_mp4_h264	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.compatible_video_mp4_h264_recommended	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.browser_video_webm_vp9	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.animated_webp_silent	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.gif_has_no_audio	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.webp_has_no_audio	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.audio_summary	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.click_highlights	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.recording_format_named	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.format_change_in_review	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.review_panel.time_span	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_panel.time_span_spoken	Hand rewrite: the row's accessible name used to replace the en dash in the shown span with " to " (self-parse); now its own entry; English unchanged.
+record.review_panel.time_range	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_panel.row_name_span	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_panel.reset_trim	Hand rewrite: "%1 %2" of a verb and a target made a whole action per row kind; English unchanged.
+record.review_panel.restore_cut	Hand rewrite: "%1 %2" of a verb and a target made a whole action per row kind; English unchanged.
+record.review_panel.remove_cover	Hand rewrite: "%1 %2" of a verb and a target made a whole action per row kind; English unchanged.
+record.review_panel.selected_range_length	Hand rewrite: a label + time glued sentence made one whole entry; English unchanged.
+record.review_panel.cut_range_left_out	Hand rewrite: a label + time glued sentence made one whole entry; English unchanged.
+record.review_panel.drag_a_bracket_to_trim	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.drag_key	Hand rewrite: a key label the scanner filed as an identity; it is shown text; English unchanged.
+record.review_panel.drag_across_the_filmstrip	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.start_or_end_the_selected_time	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.cut_the_selected_time	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.redact_or_blur_part_of_the_picture	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.ctrl_z_key	Hand rewrite: a key name the scanner filed as an identity; key names are user-facing labels; English unchanged.
+record.review_panel.gesture_keys_action	Hand rewrite: "%1: %2" made one entry; the keys' " or " join stays until the list helper lands (lead swaps it); English unchanged.
+record.review_panel.selected_time	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.place_or_cancel_the_cover_first	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.cut_selected_time_c	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.redact_an_area_removing_those_pixels	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.blur_an_area_for_the_selected_time	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.restore	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.restore_this_cut_to_the_clip	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.play_from_1_second_before_the_cut	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.blur_the_covered_area	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.blur_strength_range	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.until	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.shows_from_go	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.until_go	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.go_to_first_kept_covered_frame	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.go_to_last_kept_covered_frame	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.shows_from_time	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.until_time	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.time_as_m_ss_t	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.set_shows_from_to_playhead	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.set_until_to_playhead	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.set_shows_from_to_the_playhead_key	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.set_until_to_the_playhead_key	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.cut_starts_time	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.cut_ends_time	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.set_cut_starts_to_playhead	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.set_cut_ends_to_playhead	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.set_cut_start_to_the_playhead	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.set_cut_end_to_the_playhead	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_window.error_showing_an_earlier_frame	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_window.without_audio	Hand rewrite: the council flagged it beside a glued clause; whole clause entry; English unchanged.
+record.review_window.with_system_audio_and_microphone	Hand rewrite: "with " + the audio name re-cased with toLower() (sentence surgery) made clause forms; English unchanged.
+record.review_window.with_microphone	Hand rewrite: "with " + the audio name re-cased with toLower() (sentence surgery) made clause forms; English unchanged.
+record.review_window.with_system_audio	Hand rewrite: "with " + the audio name re-cased with toLower() (sentence surgery) made clause forms; English unchanged.
+record.review_window.that_change_wasnt_applied_reason	Hand rewrite: the refusal used to have its trailing full stops chopped and one put back ("That change wasn't applied: %1."), sentence surgery; the message now goes in whole. Same English for every refusal that ends with one full stop; a refusal without one no longer gains one.
+record.review_window.upload_didnt_start_because	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_window.the_clip_changed	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_window.animated_gif_limits	Hand rewrite: "%1 · no sound · …" with the format name passed to .arg() made one entry per format; English unchanged.
+record.review_window.animated_webp_limits	Hand rewrite: "%1 · no sound · …" with the format name passed to .arg() made one entry per format; English unchanged.
+record.review_window.destination_line	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_window.sharing_line	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_window.audio_line	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_window.destination_doesnt_accept_format	Hand rewrite: the sentence ended in a newline glued to the next line; the line join now adds it; English unchanged.
+record.review_window.problem_use_another_format	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_window.problem_trim_or_smaller_format	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_window.upload_to_summary	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_window.saved_name	Hand rewrite: a literal whose %1 was filled elsewhere made an entry with a param; English unchanged.
+record.review_window.earlier_copy_saved_name	Hand rewrite: a literal whose %1 was filled elsewhere made an entry with a param; English unchanged.
+record.review_window.export_failed_topic	Hand rewrite of a title + " — put.gd" glue: the topic, which core.window.title wraps into the same window title; English unchanged.
+record.review_window.recording_error_topic	Hand rewrite of a title + " — put.gd" glue: the topic, which core.window.title wraps into the same window title; English unchanged.
+record.review_window.timelinezoom_takes_a_level	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_window.setskimming_takes_on	Hand rewrite: the action name + " takes on true|false" made one entry per action; English unchanged.
+record.review_window.setsnapping_takes_on	Hand rewrite: the action name + " takes on true|false" made one entry per action; English unchanged.
+record.review_window.place_whole_recording	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_window.place_span	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_window.time_span	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_window.undo_cut	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_window.undo_cover	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_window.undo_trim	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_window.undid	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_window.redid	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_window.frame_error_file_missing	Hand rewrite: a literal whose %1 was filled elsewhere made an entry with a param; English unchanged.
+record.review_window.frame_error_permissions	Hand rewrite: a literal whose %1 was filled elsewhere made an entry with a param; English unchanged.
+record.review_window.frame_error_damaged	Hand rewrite: a literal whose %1 was filled elsewhere made an entry with a param; English unchanged.
+record.review_window.frame_error_no_video	Hand rewrite: a literal whose %1 was filled elsewhere made an entry with a param; English unchanged.
+record.review_window.frame_error_no_frame	Hand rewrite: a literal whose %1 was filled elsewhere made an entry with a param; English unchanged.
+record.review_window.frame_error_decode	Hand rewrite: a literal whose %1 was filled elsewhere made an entry with a param; English unchanged.
+record.review_window.couldnt_save_a_copy_there	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_window.couldnt_export_the_recording	Hand rewrite: prepend() of a fragment made one entry; English unchanged.
+record.review_window.speed	Hand rewrite: a glued sentence made one entry with params; English unchanged.

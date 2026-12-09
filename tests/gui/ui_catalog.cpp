@@ -298,9 +298,31 @@ QJsonObject inventory(QWidget& root){
  for(auto* s:root.findChildren<QShortcut*>()){if(s->key().isEmpty())continue;keys.append(QJsonObject{{"name",s->objectName()},{"text",s->whatsThis()},{"keys",QJsonArray{s->key().toString(QKeySequence::PortableText)}},{"enabled",s->isEnabled()},{"context",int(s->context())}});}
  return {{"width",root.width()},{"height",root.height()},{"class",QString::fromLatin1(root.metaObject()->className())},{"controls",controls},{"keys",keys}};
 }
+// Every string a capture's widgets hold, shown or not: the English string catalog's
+// migration compares this dump before and after (tools/strings/compare_renders.py), so
+// a moved string that changed shows by name even where no pixel does. A widget is named
+// by its path from the root: objectName, else class[index among same-class siblings].
+QJsonObject textDump(QWidget& root){
+ QJsonArray widgets;
+ auto pathOf=[&](QObject* o){QStringList parts;for(auto* at=o;at&&at!=&root;at=at->parent()){QString part=at->objectName();if(part.isEmpty()){int index=0;if(auto* parent=at->parent())for(auto* sibling:parent->children()){if(sibling==at)break;if(sibling->metaObject()==at->metaObject())++index;}part=QString::fromLatin1(at->metaObject()->className())+"["+QString::number(index)+"]";}parts.prepend(part);}return parts.join('/');};
+ auto put=[](QJsonObject& entry,const char* key,const QString& value){if(!value.isEmpty())entry[key]=value;};
+ auto strings=[&](QObject* o,const QString& path,bool visible){QJsonObject entry;for(const char* key:{"text","title","placeholderText","windowTitle","toolTip","statusTip","whatsThis","accessibleName","accessibleDescription","iconText"}){const auto value=o->property(key);if(value.metaType().id()==QMetaType::QString)put(entry,key,value.toString());}
+  if(auto* c=qobject_cast<QComboBox*>(o)){QJsonArray items;for(int i=0;i<c->count();++i)items.append(c->itemText(i));if(!items.isEmpty())entry["items"]=items;}
+  if(auto* t=qobject_cast<QTabBar*>(o)){QJsonArray tabs;for(int i=0;i<t->count();++i){QJsonObject tab;put(tab,"text",t->tabText(i));put(tab,"toolTip",t->tabToolTip(i));tabs.append(tab);}if(!tabs.isEmpty())entry["tabs"]=tabs;}
+  if(entry.isEmpty())return;entry["path"]=path;entry["class"]=QString::fromLatin1(o->metaObject()->className());entry["visible"]=visible;widgets.append(entry);};
+ strings(&root,QString(),root.isVisible());
+ for(auto* w:root.findChildren<QWidget*>())strings(w,pathOf(w),w->isVisibleTo(&root));
+ // Actions a widget shows but doesn't own (a menu's, a tool button's) count as its own.
+ const auto owned=root.findChildren<QAction*>();auto actions=owned;auto holders=root.findChildren<QWidget*>();holders.prepend(&root);
+ for(auto* w:holders)for(auto* a:w->actions())if(!actions.contains(a))actions.append(a);
+ for(auto* a:actions)if(!a->isSeparator())strings(a,owned.contains(a)?pathOf(a):"action:"+a->text(),a->isVisible());
+ return {{"class",QString::fromLatin1(root.metaObject()->className())},{"widgets",widgets}};
+}
 bool writeInventory(const QString& output,const QString& name,QWidget& root){
  QSaveFile f(catalogShard().path(output,name+".controls.json"));
- return f.open(QIODevice::WriteOnly)&&f.write(QJsonDocument(inventory(root)).toJson())>0&&f.commit();
+ QSaveFile text(catalogShard().path(output,name+".text.json"));
+ return f.open(QIODevice::WriteOnly)&&f.write(QJsonDocument(inventory(root)).toJson())>0&&f.commit()
+  &&text.open(QIODevice::WriteOnly)&&text.write(QJsonDocument(textDump(root)).toJson())>0&&text.commit();
 }
 bool saveDialog(const QString& output,const QString& name,QWidget& dialog,QJsonArray& captures){
  const auto image=dialog.grab();if(!image.save(catalogShard().path(output,name+".png"))||!writeInventory(output,name,dialog))return false;
@@ -1542,7 +1564,7 @@ int main(int argc,char** argv){
   window.findChild<QPushButton*>("chooseCommandOutput")->click();if(!save("main-output-recovery"))return 2;
   window.findChild<QCheckBox*>("overrideRecord")->click();regionProfile->setCurrentIndex(regionProfile->findData(QString{}));regionOverride->click();
   window.findChild<QToolButton*>("captureExceptionsToggle")->setChecked(false);
-  const FileDialog::Result failed{FileDialog::Result::Status::Failed,{},"The desktop's file chooser did not answer."},cancelled{};
+  const FileDialog::Result failed{FileDialog::Result::Status::Failed,{},"The desktop's file chooser did not answer.",{},"the desktop's file chooser did not answer"},cancelled{};
   window.settings()->folderChooserFinished("outputFolder","images",failed);putgd::test::settle(100);if(scroll)scroll->ensureWidgetVisible(window.findChild<QWidget*>("folderImages"),0,120);if(!save("55-folder-chooser-failed"))return 2;window.settings()->folderChooserFinished("outputFolder","images",cancelled);
   window.imageChooserFinished(failed);if(!save("56-edit-image-chooser-failed"))return 2;window.imageChooserFinished(cancelled);
   // The summary's full text opens from the keyboard in its own popup, over the window.
@@ -1861,7 +1883,7 @@ int main(int argc,char** argv){
   // Discard… asks first; the dialog alone, as the desktop shows it over the review.
   review.drive({{"action","discard"}});if(auto* box=review.findChild<QMessageBox*>("confirmAction")){if(!shot(*box,"41-review-discard-confirm"))return 2;}else return 2;review.drive({{"action","keepReviewing"}});
   // An export failure's Details: put.gd's error dialog over the review window.
-  review.showError("Export failed: The encoder stopped before the clip was finished (synthetic).");review.drive({{"action","showAdvice"}});
+  review.showExportError("The encoder stopped before the clip was finished (synthetic).");review.drive({{"action","showAdvice"}});
   if(auto* advice=review.findChild<QDialog*>("reviewAdvice")){putgd::test::settle(200);app.processEvents();if(!saveDialog(output,"41a-review-error-advice",*advice,captures))return 2;advice->close();}else return 2;
   review.showError({});
   // A clip over its destination's limit, said above Upload before anything exports: with a saved

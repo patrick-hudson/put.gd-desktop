@@ -16,6 +16,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QTimer>
+#include "putgd/strings/settings.h"
 namespace putgd {
 // Each poll of a running sign-in. A sign-in Settings didn't start in this window (it was reopened
 // meanwhile) is taken up as it stands: waiting, with Open browser again and Cancel, and no browser
@@ -49,9 +50,9 @@ void SettingsWindow::revokeBeforeRemoving(const QString& profileId) {
         if (guard->profileId_->text() != profileId) return;
         guard->davRemoving_ = profileId;
         if (auto* remove = guard->findControl<QPushButton*>("removeDestination")) remove->click();
-        if (!confirmed) guard->setupFeedback("Couldn't confirm that Nextcloud revoked the app password. If put.gd still appears under Personal settings → Security → Devices & sessions, remove it there.");
+        if (!confirmed) guard->setupFeedback(putgd::strings::settings::settings_dav::couldnt_confirm_that_nextcloud_revoked());
     };
-    setupFeedback(QString::fromUtf8("Signing out of Nextcloud…"));
+    setupFeedback(putgd::strings::settings::settings_dav::signing_out_of_nextcloud());
     settings_.request("setup.signOut", {{"profileId", profileId}, {"expectedRevision", settings_.revision()}}, this, [this, proceed](Error e, QJsonObject data) {
         if (e) { proceed(false); return; }
         const auto id = data["setupId"].toString();
@@ -124,7 +125,7 @@ bool SettingsWindow::davSetupFinished(const QJsonObject& job, const QJsonObject&
         if (data["setupId"] == davSignInSetup_ || job["setupId"] == davSignInSetup_) davSignInSetup_.clear();
         if (shown) dav_->setSignIn(DavDestinationPanel::SignIn::Idle);
         // Cancelled: its message also says when the app password just given couldn't be revoked.
-        if (error.code == "nextcloud_signin_cancelled") { setupFeedback(error.details.value("grantRevoked").toBool(true) ? QStringLiteral("Sign-in cancelled.") : error.message); return true; }
+        if (error.code == "nextcloud_signin_cancelled") { setupFeedback(error.details.value("grantRevoked").toBool(true) ? putgd::strings::settings::settings_dav::sign_in_cancelled() : error.message); return true; }
         // Signed in, but the server enforces link passwords: the account is shown, and the error said.
         if (error.code == "nextcloud_share_password_required" && error.details.value("credentialSaved").toBool()) {
             applyAccount(error.details.value("accountName").toString(error.details.value("userId").toString()));
@@ -132,14 +133,14 @@ bool SettingsWindow::davSetupFinished(const QJsonObject& job, const QJsonObject&
         }
         if (error) { status(error); return true; }
         const auto name = result["accountName"].toString(result["userId"].toString());
-        if (!applyAccount(name)) { setupFeedback("Signed in for the original destination. Select it again to see its account."); return true; }
+        if (!applyAccount(name)) { setupFeedback(putgd::strings::settings::settings_dav::in_the_original_destination_select()); return true; }
         refreshCredentialHint();
         const auto warning = result["revokeWarning"].toString();
-        if (!warning.isEmpty()) { setupFeedback("Signed in as " + name + ". " + warning); return true; }
+        if (!warning.isEmpty()) { setupFeedback(putgd::strings::settings::settings_dav::signed_in_as(name) + QLatin1Char(' ') + warning); return true; }
         setupFeedback(result["sharePasswordEnforced"].toBool()
-            ? "Signed in as " + name + ". This server requires a password on every public link, which put.gd doesn't set, so uploads there won't get a link."
-            : result["sharing"].isBool() && !result["sharing"].toBool() ? "Signed in as " + name + ". Public links are turned off on this server, so uploads won't get a link."
-            : "Signed in as " + name + ".", true);
+            ? putgd::strings::settings::settings_dav::signed_in_share_password(name)
+            : result["sharing"].isBool() && !result["sharing"].toBool() ? putgd::strings::settings::settings_dav::signed_in_sharing_off(name)
+            : putgd::strings::settings::settings_dav::signed_in_as(name), true);
         return true;
     }
     if (kind == "inspectAccount") {
@@ -149,8 +150,8 @@ bool SettingsWindow::davSetupFinished(const QJsonObject& job, const QJsonObject&
         if (provider == dav::nextcloudId) {
             const auto name = result["accountName"].toString(result["userId"].toString());
             applyAccount(name);
-            setupFeedback("Signed in as " + name + ".", true);
-        } else setupFeedback("Folder found.", true);
+            setupFeedback(putgd::strings::settings::settings_dav::signed_in_as(name), true);
+        } else setupFeedback(putgd::strings::settings::settings_dav::folder_found(), true);
         return true;
     }
     if (kind == "signOut") {
@@ -158,16 +159,15 @@ bool SettingsWindow::davSetupFinished(const QJsonObject& job, const QJsonObject&
         applyAccount({});
         refreshCredentialHint();
         const auto revokeError = result["revokeError"].toObject();
-        setupFeedback(result["revoked"].toBool() ? QStringLiteral("Signed out. put.gd's app password was revoked on the server.")
-                      : !revokeError.isEmpty() ? "Signed out here, but put.gd couldn't revoke its app password on the server (" + revokeError["message"].toString() +
-                                                     "). Revoke it in Nextcloud under Personal settings → Security."
-                                               : QStringLiteral("Signed out."), true);
+        setupFeedback(result["revoked"].toBool() ? putgd::strings::settings::settings_dav::out_put_gds_app_password()
+                      : !revokeError.isEmpty() ? putgd::strings::settings::settings_dav::revoke_failed(revokeError["message"].toString())
+                                               : putgd::strings::settings::settings_dav::out(), true);
         return true;
     }
     if (kind == "createFolder") {
         if (error) { status(error); return true; }
         if (shown) dav_->setFolderMissing(false);
-        setupFeedback(result["created"].toBool() ? QStringLiteral("Folder created. Test again to check it.") : QStringLiteral("The folder already exists."), true);
+        setupFeedback(result["created"].toBool() ? putgd::strings::settings::settings_dav::folder_created_test_again_to() : putgd::strings::settings::settings_dav::the_folder_already_exists(), true);
         return true;
     }
     if (kind == "storeCredentials" && !error && provider == dav::nextcloudId && shown) {
@@ -191,27 +191,27 @@ void SettingsWindow::davCommand(const QJsonObject& params, std::function<void(Er
     const auto action = params["action"].toString();
     const auto shown = [this](QWidget* widget) { return widget && widget->isVisibleTo(destinationPage_); };
     const auto usable = [&shown](QWidget* widget) { return shown(widget) && widget->isEnabled(); };
-    const Error unavailable{"control_unavailable", "That control isn't shown or can't be used for this destination right now.", {}};
-    if (!destinationPage_ || !destinationPage_->isVisible()) { reply({"ui_view_closed", "Open Destinations before driving it.", {}}, {}); return; }
+    const Error unavailable{"control_unavailable", putgd::strings::settings::settings_dav::that_control_isnt_shown_cant(), {}};
+    if (!destinationPage_ || !destinationPage_->isVisible()) { reply({"ui_view_closed", putgd::strings::settings::settings_dav::open_destinations_before_driving_it(), {}}, {}); return; }
     if (QApplication::activeModalWidget()) { reply(unavailable, {}); return; }
     if (action == "add") {
         const auto provider = params["provider"].toString();
         if (!usable(addDestination_)) { reply(unavailable, {}); return; }
         const auto count = profile_->count();
         addS3Profile(provider == dav::nextcloudId ? "Nextcloud" : "WebDAV", params["label"].toString(), provider);
-        if (profile_->count() == count) { reply({"profile_limit", "The destination could not be added.", {}}, {}); return; }
+        if (profile_->count() == count) { reply({"profile_limit", putgd::strings::settings::settings_dav::the_destination_could_be_added(), {}}, {}); return; }
         queueEdit(profileLabel_);
     } else {
         const auto requested = params["profileId"].toString();
         if (!requested.isEmpty() && requested != profileId_->text()) {
             const int index = profile_->findData(requested);
-            if (index < 0) { reply({"profile_not_found", "No destination has this ID.", {}}, {}); return; }
+            if (index < 0) { reply({"profile_not_found", putgd::strings::settings::settings_dav::no_destination_has_id(), {}}, {}); return; }
             if (!usable(destinationList_)) { reply(unavailable, {}); return; }
             profile_->setCurrentIndex(index);
         }
     }
     if (profileIndex_ < 0 || !dav::isDav(providerType_->currentData().toString())) {
-        reply({"dav_not_selected", "Select a Nextcloud or WebDAV destination in Destinations first, or name it with profileId.", {}}, {});
+        reply({"dav_not_selected", putgd::strings::settings::settings_dav::select_a_nextcloud_webdav_destination(), {}}, {});
         return;
     }
     const auto press = [&](const char* name) -> bool {
@@ -225,7 +225,7 @@ void SettingsWindow::davCommand(const QJsonObject& params, std::function<void(Er
         const bool nextcloud = dav_->provider() == dav::nextcloudId;
         if (field == "allowInsecureHttp") {
             auto* box = findControl<QCheckBox*>(nextcloud ? "nextcloudAllowHttp" : "webdavAllowHttp");
-            if (value != "true" && value != "false") { reply({"invalid_request", "Allow plain HTTP is true or false.", {}}, {}); return; }
+            if (value != "true" && value != "false") { reply({"invalid_request", putgd::strings::settings::settings_dav::allow_plain_http_is(), {}}, {}); return; }
             if (!usable(box)) { reply(unavailable, {}); return; }
             if (box->isChecked() != (value == "true")) box->click();
         } else {

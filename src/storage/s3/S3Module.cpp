@@ -22,10 +22,11 @@ extern "C" Q_DECL_EXPORT const putgd::S3ModuleApi* putgd_s3_module_v1() {
 #include <future>
 #include <mutex>
 #include <thread>
+#include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
 Error unavailable() {
-    return {"s3_module_unavailable", "S3 support is missing or doesn't match this build. Restart put.gd after an update, or reinstall put.gd if it stays unavailable.", {}};
+    return {"s3_module_unavailable", putgd::strings::storage::s3::s3_support_is_missing_doesnt(), {}};
 }
 }
 struct S3Module::State {

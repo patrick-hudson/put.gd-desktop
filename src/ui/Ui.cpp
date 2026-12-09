@@ -76,6 +76,9 @@
 #include <QTemporaryDir>
 #include <utility>
 #include <functional>
+#include "putgd/strings/history.h"
+#include "putgd/strings/settings.h"
+#include "putgd/strings/ui.h"
 
 namespace putgd::Ui {
 QString separatedLines(QStringList segments, const QFont& font, int width) {
@@ -336,8 +339,13 @@ int scaled(int pixels) { return int(std::lround(pixels * textScale() * applicati
 int railWidth() {
     const QFontMetrics metrics(labelFont(true));
     int text = 0;
-    for (const auto* name : {"All items", "Images", "Recordings", "Other files", "Failed uploads", "General", "Capture", "Save & share", "Text & redaction", "Hotkeys", "Advanced"})
-        text = std::max(text, metrics.horizontalAdvance(QString::fromLatin1(name)));
+    // The History and Settings rails' labels, from the entries those windows show.
+    namespace history = putgd::strings::history::window;
+    namespace settings = putgd::strings::settings::settings_window;
+    for (const auto& name : {history::all_items(), history::images(), history::recordings(), history::other_files(), history::failed_uploads(),
+                             settings::page_general(), settings::page_capture(), settings::save_share(), settings::page_text(), settings::hotkeys(),
+                             settings::page_advanced()})
+        text = std::max(text, metrics.horizontalAdvance(name));
     const int natural = 2 * space(Space::l) + 2 * space(Space::m) + scaled(Metric::icon) + space(Space::s) + text;
     return std::clamp(natural, Metric::sidebar, Metric::sidebar + 2 * space(Space::xl));
 }
@@ -1803,12 +1811,12 @@ BrowserFeedback::BrowserFeedback(QWidget* parent) : QWidget(parent) {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(2);
-    message_ = new QLabel("Couldn't open the browser", this);
+    message_ = new QLabel(putgd::strings::ui::ui::couldnt_open_the_browser(), this);
     message_->setWordWrap(true);
     message_->setTextFormat(Qt::PlainText);
     Ui::role(message_, "danger");
     layout->addWidget(message_);
-    copy_ = new QPushButton(Ui::icon("copy"), "Copy link", this);
+    copy_ = new QPushButton(Ui::icon("copy"), putgd::strings::ui::ui::copy_link(), this);
     Ui::role(copy_, "textAction");
     copy_->setProperty("uiFlush", true);
     layout->addWidget(copy_, 0, Qt::AlignLeft);
@@ -1960,7 +1968,7 @@ public:
         else QAccessibleWidget::doAction(action);
     }
     QStringList keyBindingsForAction(const QString& action) const override {
-        return action == QAccessibleActionInterface::pressAction() && label()->revealable() ? QStringList{"Enter", "Space"} : QAccessibleWidget::keyBindingsForAction(action);
+        return action == QAccessibleActionInterface::pressAction() && label()->revealable() ? QStringList{putgd::strings::ui::ui::enter(), putgd::strings::ui::ui::space()} : QAccessibleWidget::keyBindingsForAction(action);
     }
 private:
     ElidedLabel* label() const { return static_cast<ElidedLabel*>(widget()); }
@@ -2001,7 +2009,7 @@ void ElidedLabel::setRevealable(bool on) {
     setFocusPolicy(on ? Qt::StrongFocus : Qt::NoFocus);
     setCursor(on ? Qt::PointingHandCursor : Qt::ArrowCursor);
     setAttribute(Qt::WA_Hover, on);
-    setAccessibleDescription(on ? QStringLiteral("Output details. Press Enter to show the full text.") : QString());
+    setAccessibleDescription(on ? putgd::strings::ui::ui::output_details_press_enter_to() : QString());
     setMinimumHeight(on ? 32 : 0);
     updateGeometry();
     update();
@@ -2207,7 +2215,7 @@ void Banner::paintEvent(QPaintEvent*) {
     } else painter.drawImage(glyph, IconArt::symbol("alert", tone, std::max(1, (side + 23) / 24), tone));
 }
 QString blurWarningText() {
-    return QStringLiteral("Blurred text can sometimes be recovered.");
+    return putgd::strings::ui::ui::blurred_text_can_sometimes_be();
 }
 QWidget* blurWarning(const std::function<void()>& useRedact, QWidget* parent) {
     auto* warning = new QWidget(parent);
@@ -2218,10 +2226,10 @@ QWidget* blurWarning(const std::function<void()>& useRedact, QWidget* parent) {
     text->setObjectName("blurWarningText");
     layout->addWidget(text);
     // It switches tools; unlike the review's Use Redact it converts nothing.
-    auto* action = toolButton("Switch to Redact", {}, "textAction", warning);
+    auto* action = toolButton(putgd::strings::ui::ui::to_redact(), {}, "textAction", warning);
     action->setObjectName("useRedact");
-    action->setToolTip(QStringLiteral("Existing blurs aren't converted"));
-    action->setAccessibleDescription(QStringLiteral("Blurred text can sometimes be recovered. Select Switch to Redact for secrets (existing blurs aren't converted)."));
+    action->setToolTip(putgd::strings::ui::ui::existing_blurs_arent_converted());
+    action->setAccessibleDescription(putgd::strings::ui::ui::blurred_text_can_sometimes_be_2());
     action->setProperty("uiFlush", true);
     auto* actions = new QHBoxLayout;
     actions->setContentsMargins(text->contentsMargins().left(), 0, 0, 0);
@@ -2643,7 +2651,7 @@ void disclosure(QToolButton* button) {
     button->setFocusPolicy(Qt::StrongFocus);
     const auto sync = [button] {
         button->setIcon(chromeIcon(button->isChecked() ? QStringLiteral("chevron-down") : QStringLiteral("chevron-right")));
-        button->setAccessibleDescription(button->isChecked() ? QStringLiteral("Expanded") : QStringLiteral("Collapsed"));
+        button->setAccessibleDescription(button->isChecked() ? putgd::strings::ui::ui::expanded() : putgd::strings::ui::ui::collapsed());
     };
     sync();
     QObject::connect(button, &QToolButton::toggled, button, sync);
@@ -2819,7 +2827,7 @@ WindowHeader::WindowHeader(QWidget* window, QMenu* menu, Density density) : QWid
     auto* leading = new QHBoxLayout(leading_);
     leading->setContentsMargins(0, 0, 0, 0);
     leading->setSpacing(10);
-    menu_ = chromeButton(QStringLiteral("menu"), QStringLiteral("Application menu"), leading_);
+    menu_ = chromeButton(QStringLiteral("menu"), putgd::strings::ui::ui::application_menu(), leading_);
     menu_->setObjectName(QStringLiteral("applicationMenu"));
     menu_->setFocusPolicy(Qt::StrongFocus);
     menu_->setPopupMode(QToolButton::InstantPopup);
@@ -2851,9 +2859,9 @@ WindowHeader::WindowHeader(QWidget* window, QMenu* menu, Density density) : QWid
         }
         leading->insertWidget(0, leftButtons_);
         trailingRow_->addWidget(rightButtons_);
-        minimize_ = chromeButton(QStringLiteral("minimize"), QStringLiteral("Minimize"), trailing_);
-        maximize_ = chromeButton(QStringLiteral("maximize"), QStringLiteral("Maximize"), trailing_);
-        close_ = chromeButton(QStringLiteral("close"), QStringLiteral("Close window"), trailing_);
+        minimize_ = chromeButton(QStringLiteral("minimize"), putgd::strings::ui::ui::minimize(), trailing_);
+        maximize_ = chromeButton(QStringLiteral("maximize"), putgd::strings::ui::ui::maximize(), trailing_);
+        close_ = chromeButton(QStringLiteral("close"), putgd::strings::ui::ui::close_window(), trailing_);
         minimize_->setObjectName(QStringLiteral("windowMinimize"));
         maximize_->setObjectName(QStringLiteral("windowMaximize"));
         close_->setObjectName(QStringLiteral("windowClose"));
@@ -2965,7 +2973,7 @@ void WindowHeader::syncWindowState() {
     if (maximize_ && window_) {
         const bool maximized = window_->isMaximized();
         maximize_->setIcon(chromeIcon(maximized ? QStringLiteral("restore") : QStringLiteral("maximize")));
-        maximize_->setAccessibleName(maximized ? QStringLiteral("Restore") : QStringLiteral("Maximize"));
+        maximize_->setAccessibleName(maximized ? putgd::strings::ui::ui::restore() : putgd::strings::ui::ui::maximize());
         maximize_->setToolTip(maximize_->accessibleName());
     }
     if (leadingContent_) {
@@ -3041,13 +3049,13 @@ void WindowHeader::contextMenuEvent(QContextMenuEvent* event) {
     auto* menu = new QMenu(this);
     menu->setObjectName("windowContextMenu");
     menu->setAttribute(Qt::WA_DeleteOnClose);
-    menu->addAction("Minimize", window_, &QWidget::showMinimized);
-    menu->addAction(window_->isMaximized() ? "Restore" : "Maximize", this, [this] {
+    menu->addAction(putgd::strings::ui::ui::minimize(), window_, &QWidget::showMinimized);
+    menu->addAction(window_->isMaximized() ? putgd::strings::ui::ui::restore() : putgd::strings::ui::ui::maximize(), this, [this] {
         if (window_->isMaximized()) window_->showNormal();
         else window_->showMaximized();
     });
     menu->addSeparator();
-    menu->addAction("Close", window_, &QWidget::close);
+    menu->addAction(putgd::strings::ui::ui::close(), window_, &QWidget::close);
     menu->popup(event->globalPos());
     event->accept();
 }
@@ -3174,10 +3182,10 @@ protected:
 };
 }
 QToolButton* helpButton(const QString& title,const QString& description,QWidget* control,QWidget* parent){
- control->setToolTip(description);control->setAccessibleDescription(qobject_cast<QCheckBox*>(control)?title+". "+description:description);control->setProperty("settingDescription",control->accessibleDescription());
+ control->setToolTip(description);control->setAccessibleDescription(qobject_cast<QCheckBox*>(control)?putgd::strings::ui::ui::setting_description(title,description):description);control->setProperty("settingDescription",control->accessibleDescription());
  auto* button=new QToolButton(parent);button->setObjectName(control->objectName()+"Help");button->setProperty("settingHelpFor",control->objectName());button->setProperty("visualRole","quiet");button->setCheckable(true);button->setIcon(icon("info"));button->setProperty("uiIconBase",QSize(14,14));button->setIconSize(QSize(Ui::scaled(14),Ui::scaled(14)));
  // A quiet 14 px help glyph inside its 24 px pointer target.
- button->setFixedSize(Ui::scaled(24),Ui::scaled(24));button->setFocusPolicy(Qt::StrongFocus);button->setAccessibleName("Help for "+title);button->setAccessibleDescription(description);button->setToolTip(description);
+ button->setFixedSize(Ui::scaled(24),Ui::scaled(24));button->setFocusPolicy(Qt::StrongFocus);button->setAccessibleName(putgd::strings::ui::ui::help_for(title));button->setAccessibleDescription(description);button->setToolTip(description);
  QObject::connect(button,&QToolButton::toggled,button,[button,control,description](bool open){
   auto* note=button->property("inlineHelp").value<QLabel*>();
   if(!note){note=new FollowsWidth<QLabel>(description);note->setObjectName(control->objectName()+"HelpText");note->setTextFormat(Qt::PlainText);note->setWordWrap(true);note->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);role(note,"muted");bool placed=false;for(auto* row=control->parentWidget();row&&!placed;row=row->parentWidget())if(row->property("inlineHelpRow").toBool()){qobject_cast<QVBoxLayout*>(row->layout())->addWidget(note);placed=true;}
@@ -3190,7 +3198,7 @@ QToolButton* helpButton(const QString& title,const QString& description,QWidget*
    if(!placed){auto* field=control->parentWidget();while(field&&field->layout()&&!qobject_cast<QVBoxLayout*>(field->layout()))field=field->parentWidget();if(field&&qobject_cast<QVBoxLayout*>(field->layout()))qobject_cast<QVBoxLayout*>(field->layout())->addWidget(note);else{delete note;button->setChecked(false);return;}}
    button->setProperty("inlineHelp",QVariant::fromValue(note));
   }
-  note->setVisible(open);button->setAccessibleDescription(open?"Explanation shown. "+description:description);
+  note->setVisible(open);button->setAccessibleDescription(open?putgd::strings::ui::ui::explanation_shown(description):description);
  });return button;
 }
 namespace {
@@ -3211,7 +3219,7 @@ QWidget* settingLabel(const QString& title,const QString& description,QWidget* c
  layout->addStretch();return row;
 }
 QWidget* settingRow(const QString& title,const QString& description,QWidget* control,QWidget* parent){
- control->setAccessibleName(qobject_cast<QCheckBox*>(control)?static_cast<QCheckBox*>(control)->text():title);control->setToolTip(description);control->setAccessibleDescription(qobject_cast<QCheckBox*>(control)?title+". "+description:description);control->setProperty("settingDescription",control->accessibleDescription());
+ control->setAccessibleName(qobject_cast<QCheckBox*>(control)?static_cast<QCheckBox*>(control)->text():title);control->setToolTip(description);control->setAccessibleDescription(qobject_cast<QCheckBox*>(control)?putgd::strings::ui::ui::setting_description(title,description):description);control->setProperty("settingDescription",control->accessibleDescription());
  auto* row=new FollowsWidth<QWidget>(parent);row->setProperty("inlineHelpRow",true);row->setMinimumHeight(Ui::scaled(32));auto* column=new QVBoxLayout(row);column->setContentsMargins(0,0,0,0);column->setSpacing(space(Space::s));auto* layout=new QHBoxLayout;column->addLayout(layout);layout->setContentsMargins(0,0,0,0);layout->setSpacing(space(Space::xs));layout->addWidget(control);if(!description.trimmed().isEmpty()&&description.simplified()!=title.simplified())layout->addWidget(helpButton(title,description,control,row));layout->addStretch();return row;
 }
 namespace {

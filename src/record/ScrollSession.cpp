@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <utility>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 using scroll::FrameView;
@@ -186,7 +187,7 @@ SessionEnd ScrollSession::run(const std::atomic<bool>& stop, const std::atomic<b
             if (phase_ == Phase::ToTop) {
                 if (opts_.freshAtDoneMs > 0 && !source_.lost())
                     if (auto fresh = source_.freshFrame(opts_.freshAtDoneMs)) feed(*fresh);
-                endToTop(false, "the capture was finished on the way to the top");
+                endToTop(false, putgd::strings::record::scroll_session::the_capture_was_finished_on().toStdString());
             } else {
                 takeScreenAtDone();
             }
@@ -484,7 +485,7 @@ void ScrollSession::applyRequests() {
         if (!auto_) startAuto();
         return;
     }
-    if (phase_ == Phase::ToTop) endToTop(false, "auto-scroll was turned off on the way to the top");
+    if (phase_ == Phase::ToTop) endToTop(false, putgd::strings::record::scroll_session::scroll_was_turned_off_on().toStdString());
     auto_ = false;
     phase_ = Phase::Off;
     pausedBy_ = HandBack::None;
@@ -504,7 +505,7 @@ void ScrollSession::startAuto() {
         if (!injector_.waitReady(*stop_)) {
             if (!stopping()) {
                 notReady_ = true;
-                stats_.lastError = "a modifier key stayed down, so no wheel step was sent";
+                stats_.lastError = putgd::strings::record::scroll_session::a_modifier_key_stayed_down().toStdString();
             }
             return;
         }
@@ -557,7 +558,7 @@ void ScrollSession::startAuto() {
 
 void ScrollSession::handBack(HandBack why) {
     if (!auto_) return;
-    if (phase_ == Phase::ToTop) endToTop(false, why == HandBack::Pointer ? "the way to the top was paused by the mouse" : "the way to the top was interrupted");
+    if (phase_ == Phase::ToTop) endToTop(false, why == HandBack::Pointer ? putgd::strings::record::scroll_session::the_way_to_the_top().toStdString() : putgd::strings::record::scroll_session::the_way_to_the_top_2().toStdString());
     auto_ = false;
     phase_ = Phase::Off;
     pausedBy_ = why;
@@ -586,7 +587,7 @@ bool ScrollSession::injected(bool sent) {
     if (pausedNow()) handBack(HandBack::Pointer);
     else if (!stopping()) {
         failed_ = true;
-        stats_.lastError = "the desktop refused the scroll input";
+        stats_.lastError = putgd::strings::record::scroll_session::the_desktop_refused_the_scroll().toStdString();
     }
     return false;
 }
@@ -858,7 +859,7 @@ void ScrollSession::stillStep(int64_t now) {
         // (CodeRabbit on #1528).
         auto fresh = source_.freshFrame(2000);
         if (!fresh) {
-            stats_.lastError = "the frame source gave no frame after the last wheel steps, so the end of the page is not proven";
+            stats_.lastError = putgd::strings::record::scroll_session::the_frame_source_gave_no().toStdString();
             handBack(HandBack::NoMovement);
             return;
         }
@@ -916,8 +917,8 @@ void ScrollSession::toTopTick() {
     const int64_t now = clock_.nowMs();
     if (toTopSent_ < 0) {
         if (now < nextStepAt_) return;
-        if (now - toTopStart_ >= opts_.toTopLimitMs) { endToTop(false, "the page was still scrolling up when the time for the way to the top was over"); return; }
-        if (now - toTopRested_ >= opts_.toTopRestlessMs) { endToTop(false, "the page never came to rest on the way to the top, so its top cannot be told"); return; }
+        if (now - toTopStart_ >= opts_.toTopLimitMs) { endToTop(false, putgd::strings::record::scroll_session::the_page_was_still_scrolling().toStdString()); return; }
+        if (now - toTopRested_ >= opts_.toTopRestlessMs) { endToTop(false, putgd::strings::record::scroll_session::the_page_never_came_to().toStdString()); return; }
         if (digest_.empty()) return;  // the first look at the screen
         if (checkDigest_.empty()) checkDigest_ = digest_;
         toTopSent_ = now;
@@ -951,7 +952,7 @@ void ScrollSession::toTopTick() {
         }
         // Twice still: the screen itself must agree, not only the stream.
         auto fresh = source_.freshFrame(2000);
-        if (!fresh) { endToTop(false, "the frame source gave no fresh frame after the last steps up, so the top of the page is not proven"); return; }
+        if (!fresh) { endToTop(false, putgd::strings::record::scroll_session::the_frame_source_gave_no_2().toStdString()); return; }
         feed(*fresh);
         if (phase_ != Phase::ToTop) return;
         if (differingRows(digest_, checkDigest_) > samePictureRows) { toTopStill_ = 0; toTopMoved_ = true; checkDigest_ = digest_; return; }

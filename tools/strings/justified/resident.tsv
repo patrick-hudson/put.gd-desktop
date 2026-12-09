@@ -1,0 +1,140 @@
+# resident: catalog ids whose English has no single baseline literal, or differs from it (tools/strings/check_identical.py).
+# id<TAB>why
+resident.file_uploads.folder_has_more_than_max	A real plural: a Files in a batch limit of 1 now reads "more than 1 file" instead of "more than 1 files"; every other limit reads as before.
+resident.diagnostics_bundle.link_expires_in	A real plural: a link valid for 1 day now reads "expires in 1 day" instead of "1 days"; longer links read as before.
+resident.diagnostics_bundle.litterbox_12h	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.diagnostics_bundle.litterbox_1h	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.diagnostics_bundle.litterbox_24h	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.diagnostics_bundle.litterbox_72h	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.encrypt_check.html_served_without_type	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_manager_script.no_local_path	Moved out of the shell script template and filled in when put.gd writes the script, so the written script is byte-identical.
+resident.file_uploads.because_no_type	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.cant_make_encrypted_links	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.cant_show_albums	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.cant_take_encrypted_uploads	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.cant_take_uploads_check_destination	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.cant_take_uploads_check_destinations	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.copied_text_over_limit	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.copied_text_over_type_limit	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.didnt_start_many	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.didnt_start_one	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.file_over_limit	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.file_over_type_limit	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.kept_for_system_and_uploads	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.left_out	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.left_out_over_limit	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.more_problems	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.neither_makes_encrypted_links	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.neither_shows_albums	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.neither_takes_copied_text	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.refuses_copied_text	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.running_from_appimage	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.running_from_package	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.some_files_too_large	A real plural: one refused file of several now reads "1 of these 3 files is too large" instead of "are too large"; more than one reads as before.
+resident.file_uploads.some_left_out	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.some_left_out_over_limit	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.type_files	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.with_alternatives	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.file_uploads.with_recovery	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.helper_supervisor.recording_broke_protocol	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.recording_build_mismatch	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.recording_cannot_bootstrap	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.recording_cannot_send_appearance	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.recording_cannot_send_command	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.recording_command_no_answer	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.recording_flooded	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.recording_foreign_envelope	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.recording_no_answer	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.recording_no_session	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.recording_not_running	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.recording_not_started	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.recording_spoke_before_ready	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.recording_stopped	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.recording_unexpected_frame	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.recording_unknown_request	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.scroll_broke_protocol	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.scroll_build_mismatch	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.scroll_cannot_bootstrap	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.scroll_cannot_send_appearance	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.scroll_cannot_send_command	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.scroll_command_no_answer	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.scroll_flooded	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.scroll_foreign_envelope	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.scroll_no_answer	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.scroll_no_session	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.scroll_not_running	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.scroll_not_started	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.scroll_spoke_before_ready	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.scroll_stopped	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.scroll_unexpected_frame	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.helper_supervisor.scroll_unknown_request	A whole message per helper instead of the helper's noun glued into it; each reads as before.
+resident.history_service.also_remove_from_history	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.history_service.check_file	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.history_service.check_or_remove	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.history_service.effect_data_kept	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.history_service.effect_data_kept_because	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.history_service.not_checked	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.history_service.not_checked_because	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.history_service.restore_credentials	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.history_service.sentences	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.history_service.started_before_removal	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.history_service.started_other_credentials	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.local_server.reports_deleted	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.local_server.reports_not_all_deleted_either	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.local_server.request_too_large	Written with MiB or TiB and turned into MB or TB by ByteSize::labels at run time; the catalog holds the text shown, so the English is unchanged.
+resident.login_startup.entry_not_saved	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.login_startup.script_not_saved	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.main.host_key_not_saved	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.main.stale_resident	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.main.window_not_confirmed	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.add_album_destination_after	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.album_items	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.automatic_cleanup_left	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.change_sharing	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.changed_after_check	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.cleanup_left	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.incomplete_uploads	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.insecure_album_link	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.insecure_encrypted_link	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.its_parts_keep_storage	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.names_and_more	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.notes	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.or_turn_off_encrypt	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.or_without_encryption	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.reason_then	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.select_plain_upload_instead	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.takes_images_only	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.their_parts_keep_storage	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.turn_off_encrypt_to_upload	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.turn_off_encrypted_links	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.upload_without_encryption	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.uploads_at	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.uploads_in_bucket	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.uploads_in_buckets	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.uploads_up_to	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.page_service.item_cleaned_up	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.page_service.item_copy_gone	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.page_service.item_covered_gone	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.page_service.item_covered_lost	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.page_service.item_is_album	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.page_service.item_local_changed	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.page_service.item_local_moved	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.page_service.item_no_file	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.page_service.item_not_in_history	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.page_service.item_uploading	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.page_service.turn_off_encrypt_to_share	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.recording_service.save_copy_path	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.scroll_capture_service.lost_track	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.scroll_capture_service.notes	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.storage_locations.data_folder_locked	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.text_service.paddleocr_needs_onnx_runtime	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.update_service.channel_must_be_watched	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.update_service.check_channel_first	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.update_service.confirm_switch	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.update_service.no_release_yet	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.update_service.switch_older	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.upload_client.lines	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.upload_client.names_and_more	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.upload_client.network_items_unreachable	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.upload_client.no_gio	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.upload_client.usage	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.

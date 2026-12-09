@@ -22,7 +22,9 @@ public:
   // unknown. CreatedTipRole is the full timestamp behind the time column.
   SectionRole, DayCountRole, CreatedTipRole,
   // The primary action as a RowAction (int). Code decides by this, never by PrimaryActionRole's words.
-  PrimaryKindRole };
+  PrimaryKindRole,
+  // The detail line as facts (QVariant of QList<Fact>): SubtitleRole is their words joined with " · ".
+  FactsRole };
  // What a row's primary action does. Its label (PrimaryActionRole) is only what the button says.
  enum class RowAction { None, RetryDeletion, EditAlbum, RetryUpload, CopyResult, FinishShareLink, RetryLocalSave, CopyLink };
  explicit HistoryModel(UiSession&,QObject* parent=nullptr);
@@ -68,10 +70,42 @@ public:
  static bool refusedByRule(const QJsonObject& row);
  static QString refusalCause(const QJsonObject& row);
  static QString refusalProfile(const QJsonObject& row);
- static QString fileSize(qint64);static QString friendlyAction(const QString&);static QString statusText(const QJsonObject&);
+ static QString fileSize(qint64);static QString friendlyAction(const QString&);
+ // One fact of a row's detail line or status ("Uploaded", "Shared link", "PNG"), with what it is. The window lays
+ // facts out, colours and wraps them from these fields, never from their words.
+ enum class FactRole { Kind, Size, Count, Destination, Label, State };
+ enum class Tone { Neutral, Danger, Success };
+ struct Fact {
+  QString text;FactRole role=FactRole::State;Tone tone=Tone::Neutral;
+  // What it says, as code reads it ("uploaded", "shared_link", "error", "note"): equal keys say the same outcome.
+  QString key;
+  // A state word the row's status also says, shown in the outcome font.
+  bool outcome=false;
+ };
+ // The row's status as facts: its failure label first when it failed. failedTarget names where a failed upload
+ // was going: its label then reads "Upload to <name> failed".
+ static QList<Fact> statusFacts(const QJsonObject&,const QString& failedTarget={});
+ // Facts' words, joined with " · ".
+ static QString joined(const QList<Fact>&);
+ static QString statusText(const QJsonObject&);
  // failureLead is set when the text starts with the row's failure label (failureLabel).
  static QString statusText(const QJsonObject&,bool* failureLead);
+ // The remote or share state that outranks the upload's own outcome, as code reads it ("deletion_failed",
+ // "share_changed"), and its words; both empty when none does.
+ static QString remoteState(const QJsonObject&);
  static QString remoteStateText(const QJsonObject&);
+ // The inspector's state rows (Upload, Local copy, Link, Remote file) leave out what its outcome line and its
+ // no-local-copy note already say. Which they say is read from the keys of the facts they show, never their words.
+ enum class InspectorRow { Upload, LocalCopy, Link, Remote };
+ // What a list of shown facts says for record r: each fact's key, and "failure:upload" or "failure:local_save"
+ // when one is r's failure label.
+ static QSet<QString> saidKeys(const QList<Fact>& facts,const QJsonObject& r);
+ // Whether said (saidKeys of the outcome line and of a shown note) already says row's value for record r. link is
+ // the Link row's value as code reads it (inspectorLink).
+ static bool inspectorRowSaid(InspectorRow row,const QJsonObject& r,const QSet<QString>& said,const QString& link={});
+ // The Link row's value for r as code reads it: not_created, expired, created, not_given_out, not_finished, or
+ // share:<shareStatus>.
+ static QString inspectorLink(const QJsonObject& r);
  static bool localCopyUnavailable(const QJsonObject&);
  // A failure that stored no file, such as an image too large to edit. There is
  // nothing to upload, save or copy again; only a new capture can follow.
@@ -137,6 +171,11 @@ private:
  void rebuild();void loadThumbnail(const QString&)const;void nextThumbnail()const;bool scanDestinations()const;
  // One counts request per change of the page's files (never per progress update).
  void requestCounts();QString section(int row)const;QString destination(int row,bool* onDevice=nullptr)const;
+ // The detail line's facts: kind · size · count · destination · state.
+ QList<Fact> subtitleFacts(int row)const;
+ static QList<Fact> statusFactsOf(const QJsonObject&,const QString& failedTarget);
+ // Rows in the same section have the same key: "active", or the row's local date.
+ QString sectionKey(int row)const;
  // What the row offers and whether it failed: fixed until the next rebuild.
  struct RowFacts {bool active=false,failed=false,draggable=false;RowAction action=RowAction::None;QString primary;bool operator==(const RowFacts&)const=default;};
  static RowFacts rowFacts(const QJsonObject&);
@@ -150,3 +189,4 @@ private:
  mutable QCache<QString,QImage> thumbnails_{8192};mutable QStringList thumbnailQueue_;mutable QSet<QString> thumbnailRequested_;mutable int thumbnailsLoading_=0;mutable quint64 thumbnailTicket_=0;mutable QHash<QString,quint64> thumbnailTickets_;mutable quint64 thumbnailGeneration_=0;qint64 timesMinute_=0;
 };
 }
+Q_DECLARE_METATYPE(QList<putgd::HistoryModel::Fact>)

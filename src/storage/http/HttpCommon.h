@@ -36,6 +36,12 @@ inline QString dataSecretKey() { return QStringLiteral("data"); }
 QStringList secretKeys(const QJsonObject& settings);
 // A short name for a stored value, as Settings and messages show it ("header Authorization").
 QString secretLabel(const QString& key);
+// What a stored value is, so a message about it can be one whole sentence per kind: a
+// header, parameter or argument row's value, an Other secret value, or the request body.
+enum class SecretKind { Header, Parameter, Argument, Other, Body };
+SecretKind secretKind(const QString& key);
+// The stored value's own name: the row name after its list, empty for the request body.
+QString secretName(const QString& key);
 // What a file is to an uploader: image, text or file (anything else, recordings included).
 QString artifactKind(const QString& mime, const QString& category);
 // Whether this uploader takes that kind: "file" takes everything.

@@ -16,6 +16,7 @@
 #include <QTimer>
 #include <algorithm>
 #include <unistd.h>
+#include "putgd/strings/resident.h"
 namespace putgd {
 namespace {
 bool fields(const QJsonObject& object,const QStringList& required,const QStringList& optional={}) {
@@ -23,7 +24,7 @@ bool fields(const QJsonObject& object,const QStringList& required,const QStringL
  for(const auto& key:required)if(!object.contains(key))return false;
  return true;
 }
-Error invalid() {return {"invalid_request","Invalid request fields or parameter types",{}};}
+Error invalid() {return {"invalid_request",putgd::strings::resident::page_service::invalid_request_fields_parameter_types(),{}};}
 // One row's source, found without hashing: the page job checks every size and SHA-256 while it reads.
 struct Resolved {OperationService::PageSource source;QString reason;bool ineligible=false;QJsonObject record;QStringList operations;};
 class Sources {
@@ -45,7 +46,7 @@ public:
    if(path.isEmpty()||!file.isFile()||file.size()!=source.bytes){out.reason=QStringLiteral("copy_gone");return out;}
    source.path=path;source.offset=0;source.copy=true;return out;
   }
-  Error missing;if(id.isEmpty())missing={"history_not_found","History record not found",{}};else out.record=store_.detail(id,&missing);
+  Error missing;if(id.isEmpty())missing={"history_not_found",putgd::strings::resident::page_service::history_record_found(),{}};else out.record=store_.detail(id,&missing);
   auto& source=out.source;source.historyId=id;source.caption=row.value("caption").toString();
   source.name=row.value("name").toString();source.type=row.value("type").toString();source.sha256=expected;source.bytes=qint64(row.value("bytes").toDouble());
   // Edit as new page: the page's own copy of this item first. A covered copy is the only source of a redacted item:
@@ -134,20 +135,20 @@ qint64 draftBundleBytes(const QString& title,const QJsonArray& rows) {
  return OperationService::pageBundleBytes(QJsonObject{{"v",1},{"title",encrypt::pageTitle(title)},{"items",items}});
 }
 QString unavailableMessage(int index,const QString& name,const QString& reason) {
- const auto item=QStringLiteral("Item %1 (%2)").arg(index+1).arg(name);
- if(reason=="copy_gone")return item+QStringLiteral(" has no copy left: put.gd's copy of this image is gone. Add the image again.");
- if(reason=="cleaned_up")return item+QStringLiteral(" has no copy left on this computer. put.gd keeps uploaded files for a limited time unless Keep a local copy is on, and can't download them back.");
- if(reason=="local_moved")return item+QStringLiteral(" has no copy left: its local copy moved.");
- if(reason=="local_changed")return item+QStringLiteral(" has no copy left: its local copy changed.");
- if(reason=="covered_gone")return item+QStringLiteral(" has no copy left: the redacted copy the album held is gone.");
- if(reason=="covered_lost")return item+QStringLiteral(" has no copy left: its covered copy couldn't be saved, so it can't go in an album. Remove it, or add the item again to cover it again.");
- return item+QStringLiteral(" is no longer in History.");
+ const int place=int(index)+1;
+ if(reason=="copy_gone")return putgd::strings::resident::page_service::item_copy_gone(place,name);
+ if(reason=="cleaned_up")return putgd::strings::resident::page_service::item_cleaned_up(place,name);
+ if(reason=="local_moved")return putgd::strings::resident::page_service::item_local_moved(place,name);
+ if(reason=="local_changed")return putgd::strings::resident::page_service::item_local_changed(place,name);
+ if(reason=="covered_gone")return putgd::strings::resident::page_service::item_covered_gone(place,name);
+ if(reason=="covered_lost")return putgd::strings::resident::page_service::item_covered_lost(place,name);
+ return putgd::strings::resident::page_service::item_not_in_history(place,name);
 }
 QString ineligibleMessage(int index,const QString& name,const QString& reason) {
- const auto item=QStringLiteral("Item %1 (%2)").arg(index+1).arg(name);
- if(reason=="page")return item+QStringLiteral(" is an album. Albums can't go in an album.");
- if(reason=="running")return item+QStringLiteral(" is still uploading. Wait for it to finish.");
- return item+QStringLiteral(" has no file.");
+ const int place=int(index)+1;
+ if(reason=="page")return putgd::strings::resident::page_service::item_is_album(place,name);
+ if(reason=="running")return putgd::strings::resident::page_service::item_uploading(place,name);
+ return putgd::strings::resident::page_service::item_no_file(place,name);
 }
 QJsonObject sourceJson(const OperationService::PageSource& s) {
  QJsonObject out{{"historyId",s.historyId},{"operationId",s.operationId},{"path",s.path},{"sha256",s.sha256},{"name",s.name},{"type",s.type},{"caption",s.caption},{"bytes",double(s.bytes)},{"video",s.video},{"covered",s.covered},{"offset",double(s.offset)},{"copy",s.copy}};
@@ -254,7 +255,7 @@ Error PageService::persist(const QJsonObject& draft,qint64 revision) const {
  QSaveFile file(path_);
  if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(QJsonDocument(QJsonObject{{"revision",double(revision)},{"draft",draft},{"nextRowId",double(nextRowId_)}}).toJson(QJsonDocument::Compact))<0||!file.commit()){
   logging::warning(logOperation(),"Page draft not saved",{{"path",path_}});
-  return {"history_io","Couldn't save the unfinished album. Check free disk space and try again.",{}};
+  return {"history_io",putgd::strings::resident::page_service::couldnt_save_the_unfinished_album(),{}};
  }
  return {};
 }
@@ -380,7 +381,7 @@ void PageService::answerDraft(QJsonObject extra,JsonReply reply,const QJsonObjec
  });
 }
 void PageService::conflict(JsonReply reply) {
- answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict","The unfinished album changed since it was read. Check it, then share again.",{{"revision",current.value("revision")},{"current",current}}},{});});
+ answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict",putgd::strings::resident::page_service::the_unfinished_album_changed_since(),{{"revision",current.value("revision")},{"current",current}}},{});});
 }
 bool PageService::moved(const QJsonObject& snapshot,qint64 revision) const {
  if(revision_!=revision)return true;
@@ -397,7 +398,7 @@ void PageService::draft(const QString& action,const QJsonObject& params,JsonRepl
  // expectRevision is the same check under its documented name (#2179 round 6); a caller that sends neither keeps
  // the old behaviour (discard without one empties whatever the draft is).
  const auto expected=params.contains("expectRevision")?params.value("expectRevision"):params.value("revision");
- if((action=="set"||params.contains("revision")||params.contains("expectRevision"))&&qint64(expected.toDouble())!=revision_){answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict","The unfinished album changed since it was read. Read it again, then make the change.",{{"revision",current.value("revision")},{"current",current}}},{});});return;}
+ if((action=="set"||params.contains("revision")||params.contains("expectRevision"))&&qint64(expected.toDouble())!=revision_){answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict",putgd::strings::resident::page_service::the_unfinished_album_changed_since_2(),{{"revision",current.value("revision")},{"current",current}}},{});});return;}
  // The copies a set names are checked against the draft it is based on, once that is the current one: a stale set is a
  // conflict, never an unknown copy (Sol U2).
  if(action=="set")if(auto error=knownCopies(draft)){reply(error,{});return;}
@@ -449,7 +450,7 @@ void PageService::inspect(const QString& id,JsonReply reply) {
  const auto database=operations_.databasePath();
  operations_.background([database,id](Error& e){
   HistoryStore store(database);const auto record=store.detail(id,&e);if(e)return QJsonObject{};
-  if(record.value("mime").toString()!=QLatin1String(OperationService::pageMime)){e={"history_not_page","This History entry isn't an album.",{{"historyId",id}}};return QJsonObject{};}
+  if(record.value("mime").toString()!=QLatin1String(OperationService::pageMime)){e={"history_not_page",putgd::strings::resident::page_service::history_entry_isnt_an_album(),{{"historyId",id}}};return QJsonObject{};}
   const auto page=record.value("page").toObject();const auto manifest=page.value("manifest").toObject();
   const auto shown=manifest.value("items").toArray();const auto sources=page.value("items").toArray();
   QJsonArray items;
@@ -469,7 +470,7 @@ void PageService::inspect(const QString& id,JsonReply reply) {
 void PageService::share(const QJsonObject& params,JsonReply reply) {
  if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}
  // A page that starts while automatic cleanup runs stops it and waits, as Retry does.
- operations_.afterAutomaticCleanup([guarded=QPointer<PageService>(this),params,reply]{if(guarded)guarded->admit(params,reply);else reply({"cancelled","put.gd is shutting down.",{}},{});});
+ operations_.afterAutomaticCleanup([guarded=QPointer<PageService>(this),params,reply]{if(guarded)guarded->admit(params,reply);else reply({"cancelled",putgd::strings::resident::page_service::put_gd_is_shutting_down(),{}},{});});
 }
 void PageService::admit(const QJsonObject& params,JsonReply given) {
  const bool fromDraft=params.value("fromDraft").toBool();
@@ -487,12 +488,12 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
   // One share of a revision at a time: two at once (an agent's and the window's) would both pass the compare-and-swap
   // on the same revision and make two pages. The reservation ends with the answer, whichever it is; it never stops a
   // change to the draft.
-  if(sharing_.contains(revision_)){reply({"operation_busy","This album is already being shared. Wait a moment, then check it.",{}},{});return;}
+  if(sharing_.contains(revision_)){reply({"operation_busy",putgd::strings::resident::page_service::album_is_already_being_shared(),{}},{});return;}
   sharing_.insert(revision_);reply=[this,given,held=revision_](Error e,QJsonObject r){sharing_.remove(held);given(e,r);};
   // The draft as it was checked: an immutable snapshot. The share and its stored draft are this copy (rows, captions,
   // order, title, destination and Encrypt), never one read again later.
   draftAtAdmission=draft_;rows=draftAtAdmission.value("rows").toArray();
-  if(rows.isEmpty()){reply({"page_draft_empty","The album has no items. Add images, or items from History, first.",{}},{});return;}
+  if(rows.isEmpty()){reply({"page_draft_empty",putgd::strings::resident::page_service::the_album_has_no_items(),{}},{});return;}
   if(!params.contains("title"))title=draftAtAdmission.value("title").toString();
   if(profileId.isEmpty())profileId=draftAtAdmission.value("profileId").toString();
   if(!params.contains("encrypt"))choice=draftAtAdmission.value("encrypt");
@@ -527,11 +528,11 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
   // on this thread, where every draft write commits, so the draft can't move in between; it is checked again there.
   if(fromDraft&&moved(draftAtAdmission,startRevision)){conflict(reply);return;}
   const bool cleaning=cleanupAtStart||operations_.manualCleanupRunning();
-  const Error busy{"cleanup_busy","Temporary files are being cleared. Wait a moment, then select Share again.",{}};
+  const Error busy{"cleanup_busy",putgd::strings::resident::page_service::temporary_files_are_being_cleared(),{}};
   if(e){reply(cleaning&&e.code=="page_item_unavailable"?busy:e,{});return;}
-  if(profileId.isEmpty()){reply({"destination_required","Choose a destination for the album, or add one in Destinations.",{}},{});return;}
+  if(profileId.isEmpty()){reply({"destination_required",putgd::strings::resident::page_service::choose_a_destination_the_album(),{}},{});return;}
   QJsonObject destination;for(const auto& value:operations_.pageDestinations())if(value.toObject().value("profileId").toString()==profileId)destination=value.toObject();
-  if(destination.isEmpty()){reply({"profile_not_found","No destination has this ID",{{"profileId",profileId}}},{});return;}
+  if(destination.isEmpty()){reply({"profile_not_found",putgd::strings::resident::page_service::no_destination_has_id(),{{"profileId",profileId}}},{});return;}
   // A destination changed since the window showed it is a changed draft, before anything about the changed one (its
   // check gone stale, say) is said (Sol CR-08). Checked again with the draft below, at admission.
   const auto destinationMoved=[&]{return !shownFingerprint.isEmpty()&&destination.value("fingerprint").toString()!=shownFingerprint;};
@@ -539,7 +540,7 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
   if(destination.contains("pageUnavailable")){reply({"page_unavailable",destination.value("pageUnavailable").toString(),{{"profileId",profileId}}},{});return;}
   const auto label=destination.value("label").toString();const auto check=destination.value("check").toObject();
   if(check.value("state").toString()!="passed"){
-   const auto reason=check.value("state")=="failed"?QStringLiteral("%1 can't show an album: %2").arg(label,check.value("reason").toString()):QStringLiteral("%1 needs a passed Test upload and link before it can show an album.").arg(label);
+   const auto reason=check.value("state")=="failed"?putgd::strings::resident::page_service::cant_show_album(label,check.value("reason").toString()):putgd::strings::resident::page_service::label_needs_a_passed_test(label);
    reply({"page_check_required",reason,{{"profileId",profileId},{"state",check.value("state")}}},{});return;
   }
   // The manifest and the 64 MB limit, counted exactly as the bundle will hold them.
@@ -550,14 +551,14 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
   const QJsonObject manifest{{"v",1},{"title",title},{"items",shown}};
   const auto manifestBytes=OperationService::pageManifestBytes(manifest).size();
   const auto content=OperationService::pageBundleBytes(manifest);const auto limit=operations_.pageLimit();
-  if(manifestBytes>encrypt::maximumManifestBytes){reply({"page_too_large","The captions and names are too long for one album. Shorten some captions.",{{"manifestBytes",double(manifestBytes)},{"limitBytes",double(encrypt::maximumManifestBytes)},{"contentBytes",double(content)}}},{});return;}
+  if(manifestBytes>encrypt::maximumManifestBytes){reply({"page_too_large",putgd::strings::resident::page_service::the_captions_names_are_too(),{{"manifestBytes",double(manifestBytes)},{"limitBytes",double(encrypt::maximumManifestBytes)},{"contentBytes",double(content)}}},{});return;}
   if(content>limit){
    // The items that push it over: the largest first, until what is left fits.
    QList<int> order;for(int i=0;i<sources.size();++i)order.append(i);
    std::stable_sort(order.begin(),order.end(),[&](int a,int b){return sources[a].bytes>sources[b].bytes;});
    QJsonArray over;qint64 left=content;
    for(int i:order){if(left<=limit)break;over.append(QJsonObject{{"index",i},{"name",sources[i].name},{"bytes",double(sources[i].bytes)}});left-=sources[i].bytes;}
-   reply({"page_too_large",QStringLiteral("This album holds %1, %2 over the %3 limit. Remove an item, or share it on its own.").arg(ArtifactStore::sizeText(content),ArtifactStore::sizeText(content-limit),ArtifactStore::sizeText(limit)),
+   reply({"page_too_large",putgd::strings::resident::page_service::album_holds_content_limit_over(ArtifactStore::sizeText(content), ArtifactStore::sizeText(content-limit), ArtifactStore::sizeText(limit)),
     {{"contentBytes",double(content)},{"limitBytes",double(limit)},{"over",over}}},{});return;
   }
   // Every other rule of the format (names, types, captions), as the viewer will check them, after the size, so an item
@@ -567,8 +568,8 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
   const auto encryptState=destination.value("encrypt").toObject();
   const bool encrypt=choice.isBool()?choice.toBool():encryptState.value("mode").toString()!="off";
   if(encrypt){
-   if(!encryptState.value("available").toBool()){reply({"encrypt_unavailable",encryptState.value("reason").toString()+QStringLiteral(" Turn off Encrypt to share the album."),{{"profileId",profileId}}},{});return;}
-   if(encryptState.value("mode")=="passphrase"&&!encryptState.value("passphraseLoaded").toBool()&&passphrase.isEmpty()){reply({"encrypt_passphrase_locked","The Encrypted links passphrase isn't loaded. Unlock it in Destinations.",{{"profileId",profileId}}},{});return;}
+   if(!encryptState.value("available").toBool()){reply({"encrypt_unavailable",putgd::strings::resident::page_service::turn_off_encrypt_to_share(encryptState.value("reason").toString()),{{"profileId",profileId}}},{});return;}
+   if(encryptState.value("mode")=="passphrase"&&!encryptState.value("passphraseLoaded").toBool()&&passphrase.isEmpty()){reply({"encrypt_passphrase_locked",putgd::strings::resident::page_service::the_encrypted_links_passphrase_isnt(),{{"profileId",profileId}}},{});return;}
   }
   OperationService::PageAdmission admission;
   admission.sources=sources;admission.manifest=manifest;admission.title=title;admission.profileId=profileId;admission.contentBytes=content;admission.routedFrom=routedFrom;
@@ -626,7 +627,7 @@ Error PageService::knownCopies(QJsonObject& draft) const {
   auto row=rows[i].toObject();const auto id=row.value("copyId").toString();if(id.isEmpty())continue;
   // Only a copy this resident made, at the SHA-256 it recorded: an agent's set can't name any other file.
   const auto copy=copies_.constFind(id);
-  if(copy==copies_.cend()||copy->sha256!=row.value("sha256").toString())return {"invalid_request","An album row names an image copy put.gd doesn't have. Add the image again.",{{"index",int(i)}}};
+  if(copy==copies_.cend()||copy->sha256!=row.value("sha256").toString())return {"invalid_request",putgd::strings::resident::page_service::an_album_row_names_an(),{{"index",int(i)}}};
   row["bytes"]=double(copy->bytes);row["type"]=copy->type;row.remove("historyId");rows[i]=row;
  }
  draft["rows"]=rows;return {};

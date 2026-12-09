@@ -51,10 +51,12 @@ private slots:
         parent.show();
         for (const int key : {Qt::Key_Escape, Qt::Key_Return}) {
             pressInNext<QMessageBox>(key);
-            QVERIFY2(!Ui::confirm(&parent, "Discard recording — put.gd", "Discard this recording?\nDeletes it.", "Discard recording", true),
+            QVERIFY2(!Ui::confirm(&parent, "Discard recording", "Discard this recording?\nDeletes it.", "Discard recording", true),
                      key == Qt::Key_Escape ? "Escape chose the action" : "Enter chose the action");
         }
-        std::unique_ptr<QMessageBox> box(Ui::confirm(&parent, "Discard recording — put.gd", "Discard this recording?\nDeletes it.", "Discard recording", "Keep reviewing", true));
+        std::unique_ptr<QMessageBox> box(Ui::confirm(&parent, "Discard recording", "Discard this recording?\nDeletes it.", "Discard recording", "Keep reviewing", true));
+        // The topic names the window with the product, for window switchers and agents.
+        QCOMPARE(box->windowTitle(), QStringLiteral("Discard recording — put.gd"));
         auto* action = box->findChild<QPushButton*>("confirmDiscard");
         auto* keep = box->button(QMessageBox::Cancel);
         QVERIFY(action && keep);
@@ -84,8 +86,9 @@ private slots:
         action->click();
         QCOMPARE(box->result(), int(QMessageBox::Yes));
         // A one-line question is the explanation under the window's topic.
-        std::unique_ptr<QMessageBox> plain(Ui::confirm(&parent, "Clear logs — put.gd", "Delete every put.gd log file?", "Clear logs", "Cancel", true));
+        std::unique_ptr<QMessageBox> plain(Ui::confirm(&parent, "Clear logs", "Delete every put.gd log file?", "Clear logs", "Cancel", true));
         QCOMPARE(plain->text(), QStringLiteral("Clear logs"));
+        QCOMPARE(plain->windowTitle(), QStringLiteral("Clear logs — put.gd"));
         QCOMPARE(plain->informativeText(), QStringLiteral("Delete every put.gd log file?"));
     }
 
@@ -135,17 +138,19 @@ private slots:
         parent.show();
         pressInNext<QInputDialog>(Qt::Key_Escape);
         bool accepted = true;
-        QVERIFY(Ui::askText(&parent, "New Proton folder — put.gd", "Folder name", "put.gd", "Create folder", &accepted).isEmpty());
+        QVERIFY(Ui::askText(&parent, "New Proton folder", "Folder name", "put.gd", "Create folder", &accepted).isEmpty());
         QVERIFY(!accepted);
-        QString action;
+        QString action, title, heading;
         auto* timer = new QTimer(this);
         timer->setInterval(10);
-        connect(timer, &QTimer::timeout, timer, [timer, &action] {
+        connect(timer, &QTimer::timeout, timer, [timer, &action, &title, &heading] {
             auto* dialog = openDialog<QInputDialog>();
             if (!dialog) return;
             timer->deleteLater();
             auto* ok = dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
             action = ok->text();
+            title = dialog->windowTitle();
+            if (auto* label = dialog->findChild<QLabel*>(QStringLiteral("dialogHeading"))) heading = label->text();
             // A blank name does nothing, so the action waits for one.
             dialog->setTextValue("   ");
             if (ok->isEnabled()) action = QStringLiteral("enabled while blank");
@@ -153,16 +158,19 @@ private slots:
             QTest::keyClick(dialog->findChild<QLineEdit*>(), Qt::Key_Return);
         });
         timer->start();
-        QCOMPARE(Ui::askText(&parent, "New Proton folder — put.gd", "Folder name", "put.gd", "Create folder", &accepted), QStringLiteral("Shared"));
+        QCOMPARE(Ui::askText(&parent, "New Proton folder", "Folder name", "put.gd", "Create folder", &accepted), QStringLiteral("Shared"));
         QVERIFY(accepted);
         QCOMPARE(action, QStringLiteral("Create folder"));
+        // The topic heads the field and names the window with the product.
+        QCOMPARE(title, QStringLiteral("New Proton folder — put.gd"));
+        QCOMPARE(heading, QStringLiteral("New Proton folder"));
     }
 
     void colorPickerCancelsOnEscape() {
         QWidget parent;
         parent.show();
         pressInNext<QColorDialog>(Qt::Key_Escape);
-        QVERIFY(!Ui::chooseColor(Qt::red, &parent, "Custom color — put.gd").isValid());
+        QVERIFY(!Ui::chooseColor(Qt::red, &parent, "Custom color").isValid());
     }
 };
 

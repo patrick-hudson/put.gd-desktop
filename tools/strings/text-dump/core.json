@@ -1,0 +1,4741 @@
+{
+ "version": 1,
+ "ids": {
+  "core.artifact_store.a_queued_files_saved_details": "A queued file's saved details are invalid.",
+  "core.artifact_store.batch_is_over_the_largest": "This batch is over the Largest batch limit of %{max_batch_bytes}.",
+  "core.artifact_store.cannot_encode_image": "Cannot encode image",
+  "core.artifact_store.cannot_read_source_file": "Cannot read source file",
+  "core.artifact_store.cannot_read_the_folder_archive": "Cannot read the folder archive",
+  "core.artifact_store.cannot_store_the_video_preview": "Cannot store the video preview",
+  "core.artifact_store.couldnt_create_put_gds_queue": "Couldn't create put.gd's private queue folder.",
+  "core.artifact_store.couldnt_finish_preparing_the_upload": "Couldn't finish preparing the upload batch.",
+  "core.artifact_store.couldnt_finish_saving_the_queued": "Couldn't finish saving the queued file.",
+  "core.artifact_store.couldnt_read_the_saved_upload": "Couldn't read the saved upload batch details.",
+  "core.artifact_store.couldnt_read_the_source_file": "Couldn't read the source file.",
+  "core.artifact_store.couldnt_remove_the_queued_files": "Couldn't remove the queued files.",
+  "core.artifact_store.couldnt_save_a_copy_of": "Couldn't save a copy of this file for upload.",
+  "core.artifact_store.couldnt_save_the_upload_batch": "Couldn't save the upload batch details.",
+  "core.artifact_store.couldnt_write_the_queued_file": "Couldn't write the queued file.",
+  "core.artifact_store.enough_free_disk_space_needs": "Not enough free disk space. This needs %{required}, and %{available} is available in put.gd's data folder (%{free_bytes} free, with %{reserve_bytes} kept free for the system). Free up space and try again.",
+  "core.artifact_store.file_exceeds_the_upload_size": "This file exceeds the upload size limits.",
+  "core.artifact_store.file_is_expected_destination_accepts": "This file is %{expected}. This destination accepts files up to %{maximum_object_bytes}.",
+  "core.artifact_store.invalid_operation_id": "Invalid operation ID",
+  "core.artifact_store.left_is_bytes_destination_accepts": "%{name} is %{bytes}. This destination accepts files up to %{limit}.",
+  "core.artifact_store.left_is_bytes_the_largest": "%{name} is %{bytes}. The Largest file limit is %{limit}.",
+  "core.artifact_store.left_is_size_the_largest": "%{name} is %{size}. The Largest file limit is %{limit}.",
+  "core.artifact_store.left_was_moved_deleted_after": "%{name} was moved or deleted after it was copied. Copy it again from where it is now.",
+  "core.artifact_store.put_gds_saved_copy_of": "put.gd's saved copy of this file is missing.",
+  "core.artifact_store.put_gds_saved_copy_of_2": "put.gd's saved copy of this file changed.",
+  "core.artifact_store.queued_files_would_pass_the": "Queued files would pass the Space for queued files limit of %{pending_artifact_bytes}.",
+  "core.artifact_store.source_is_an_accessible_regular": "Source is not an accessible regular file",
+  "core.artifact_store.the_copied_text_is_empty": "The copied text is empty.",
+  "core.artifact_store.the_copied_text_is_size": "The copied text is %{size}, over the Clipboard text limit of %{clipboard_text_bytes}. Raise the limit in Settings → Advanced → Resource limits.",
+  "core.artifact_store.the_file_is_empty": "The file is empty.",
+  "core.artifact_store.the_image_is_larger_than": "The image is larger than the Largest image or Largest image size limit. Raise them in Settings → Advanced → Resource limits.",
+  "core.artifact_store.the_saved_upload_batch_details": "The saved upload batch details are invalid.",
+  "core.artifact_store.these_are_more_than_max": "These are more than %{max_files} files (the Files in a batch limit). Upload fewer at a time, or raise the limit in Settings → Advanced → Resource limits.",
+  "core.artifact_store.unsupported_recording_type": "Unsupported recording type",
+  "core.artifact_store.unsupported_source": "Unsupported source",
+  "core.byte_size.kb": "%{amount} KB",
+  "core.byte_size.under_hundredth_mb": "<0.01 MB",
+  "core.byte_size.under_tenth_kb": "<0.1 KB",
+  "core.byte_size.zero_kb": "0 KB",
+  "core.byte_size.zero_mb": "0 MB",
+  "core.capture_style.a_color_must_be_rrggbb": "A color must be #rrggbb.",
+  "core.capture_style.amber": "Amber",
+  "core.capture_style.capture_style_is_an_object": "Capture style is an object with enabled (true or false) and optional backdrop, padding, corners and shadow.",
+  "core.capture_style.choose": "Choose true or false.",
+  "core.capture_style.choose_a_picture_a_picture": "Choose a picture for a picture backdrop.",
+  "core.capture_style.clear": "Clear",
+  "core.capture_style.graphite": "Graphite",
+  "core.capture_style.padding_is_small_medium_large": "Padding is small, medium or large.",
+  "core.capture_style.paper": "Paper",
+  "core.capture_style.the_backdrop_is_an_object": "The backdrop is an object with kind (color, gradient, picture or none), optional color and colorEnd (#rrggbb), and picture (an absolute path) for kind picture.",
+  "core.capture_style.the_backdrop_is_color_gradient": "The backdrop is color, gradient, picture or none.",
+  "core.capture_style.the_backdrop_picture_is_an": "The backdrop picture is an absolute path of at most 4,096 characters.",
+  "core.clipboard_payload.couldnt_read_the_image_from": "Couldn't read the image from the clipboard.",
+  "core.clipboard_payload.the_clipboard_contains_a_link": "The clipboard contains a link that isn't a local file.",
+  "core.clipboard_payload.the_clipboard_image_exceeds_the": "The clipboard image exceeds the image size limit.",
+  "core.clipboard_payload.the_clipboard_is_empty_holds": "The clipboard is empty or holds something put.gd can't upload.",
+  "core.clipboard_payload.the_clipboard_text_exceeds_the": "The clipboard text exceeds the text size limit.",
+  "core.clipboard_payload.too_many_files": "Too many files",
+  "core.command_text.capture_delay_none": "Capture delay: none",
+  "core.command_text.capture_delay_seconds_s": "Capture delay: %{seconds}s",
+  "core.command_text.capture_delay_seconds_seconds": "Capture delay: %{seconds} seconds",
+  "core.command_text.captures_have_no_output": "Captures have no output",
+  "core.command_text.captures_save_locally": "Captures save locally",
+  "core.command_text.choose_a_destination": "Choose a destination",
+  "core.command_text.encoding_the_recording": "Encoding the recording",
+  "core.command_text.hotkeys_capture_at_once": "Hotkeys capture at once",
+  "core.command_text.local_only": "Local only",
+  "core.command_text.mixed_outputs": "Mixed outputs",
+  "core.command_text.none": "None",
+  "core.command_text.nothing_is_saved_uploaded": "Nothing is saved or uploaded",
+  "core.command_text.private_upload": "Private upload",
+  "core.command_text.private_upload_unavailable": "Private upload unavailable",
+  "core.command_text.ready_to_record": "Ready to record",
+  "core.command_text.recording": "Recording",
+  "core.command_text.recording_paused": "Recording paused",
+  "core.command_text.reviewing_the_recording": "Reviewing the recording",
+  "core.command_text.row": "%{actions}: %{outcome}",
+  "core.command_text.save_when_you_choose": "Save when you choose",
+  "core.command_text.saves_locally": "Saves locally",
+  "core.command_text.saving_a_copy_of_the": "Saving a copy of the recording",
+  "core.command_text.seconds_seconds": "%{seconds} seconds",
+  "core.command_text.setting_up_the_recording": "Setting up the recording",
+  "core.command_text.shared_link": "Shared link",
+  "core.command_text.stopping_the_recording": "Stopping the recording",
+  "core.command_text.upload_only": "Upload only",
+  "core.command_text.upload_when_you_choose": "Upload when you choose",
+  "core.command_text.uploads_right_away": "Uploads right away",
+  "core.command_text.waits_seconds_seconds_first": "Waits %{seconds} seconds first",
+  "core.credential_store.a_stored_value_is_too": "A stored value is too long",
+  "core.credential_store.choose_save_to_keychain_use": "Choose Save to keychain or Use for this session first.",
+  "core.credential_store.couldnt_access_the_system_keychain": "Couldn't access the system keychain. Unlock it, or use credentials for this session.",
+  "core.credential_store.couldnt_find_the_saved_credentials": "Couldn't find the saved credentials in the system keychain. Unlock it; if they're still missing, enter them again in Destinations, or use credentials for this session.",
+  "core.credential_store.credentials_changed_before_the_refreshed": "Credentials changed before the refreshed session could be saved.",
+  "core.credential_store.destinations_secret_values_cant_be": "This destination's secret values can't be over 128 KB together, including names.",
+  "core.credential_store.named_values_are_stored_without": "Named values are stored without an access key",
+  "core.credential_store.no_keychain_credentials_are_saved": "No keychain credentials are saved for this destination. Save them to the keychain, or use credentials for this session.",
+  "core.credential_store.no_stored_credentials_are_selected": "No stored credentials are selected.",
+  "core.credential_store.provide_an_access_key_secret": "Provide an access key and secret key",
+  "core.credential_store.the_system_keychain_was_updated": "The system keychain was updated, but cached credentials changed before the update could be committed.",
+  "core.credential_store.these_credentials_were_removed_put": "These credentials were removed while put.gd was reading them",
+  "core.credential_store.these_credentials_were_removed_put_2": "These credentials were removed while put.gd was saving them",
+  "core.destination_rules.data_sized": "Encrypted, this file's data uploads beside its page as a %{size} file.",
+  "core.destination_rules.data_up_to": "Encrypted, this file's data uploads beside its page as a file of up to %{size}.",
+  "core.destination_rules.page_sized": "Encrypted, this file uploads as a %{size} page.",
+  "core.destination_rules.page_up_to": "Encrypted, this file uploads as a page of up to %{size}.",
+  "core.destination_rules.refuses_bin": "%{destination} doesn't accept .bin files, and encrypted, a file over 64 MB uploads its data as a .bin file beside its page.",
+  "core.destination_rules.refuses_html": "%{destination} doesn't accept .html files, and encrypted, this file uploads as a .html page.",
+  "core.destination_rules.split_page_sized": "Encrypted, this file uploads as a %{size} page, with its data in a file beside it.",
+  "core.editor_job.another_decision_capture_is_still": "Another decision for this capture is still being answered",
+  "core.editor_job.capture_isnt_waiting_that_sensitive": "This capture isn't waiting for that sensitive text decision.",
+  "core.editor_job.couldnt_save_the_image_editing": "Couldn't save the image for editing. Check free disk space and try again.",
+  "core.editor_job.earlier_copies_are_still_being": "Earlier copies are still being delivered to the clipboard",
+  "core.editor_job.edit_discarded_the_upload_didnt": "Edit discarded. The upload didn't start.",
+  "core.editor_job.image_is_too_large_to": "This image is too large to edit. Use a smaller copy.",
+  "core.editor_job.put_gd_couldnt_check_the": "put.gd couldn't check the capture for sensitive text in time, so it wasn't uploaded",
+  "core.editor_job.reports_cant_be_saved_here": "Reports can't be saved here",
+  "core.editor_job.the_capture_is_still_being": "The capture is still being checked for sensitive text",
+  "core.editor_job.the_clipboard_is_available": "The clipboard is not available",
+  "core.editor_job.the_edit_was_already_submitted": "The edit was already submitted or discarded",
+  "core.editor_job.the_edited_image_could_be": "The edited image could not be prepared",
+  "core.editor_job.the_edited_image_the_clipboard": "The edited image for the clipboard is missing",
+  "core.editor_job.the_edited_image_the_clipboard_2": "The edited image for the clipboard is not private",
+  "core.editor_job.the_editor_closed_before_answering": "The editor closed before answering",
+  "core.editor_job.the_editor_did_answer_command": "The editor did not answer this command in time",
+  "core.editor_job.the_editor_returned_an_image": "The editor returned an image that is not a sanitized PNG",
+  "core.editor_job.the_editor_window_is_still": "The editor window is still opening",
+  "core.editor_job.the_editors_report_could_be": "The editor's report could not be read",
+  "core.editor_job.the_editors_staging_is_available": "The editor's private staging is not available",
+  "core.editor_job.the_image_could_be_opened": "The image could not be opened for editing",
+  "core.editor_job.the_image_editor_closed_with": "The image editor closed with an error after handing off the image. The upload didn't start.",
+  "core.editor_job.the_image_editor_could_start": "The image editor could not start",
+  "core.editor_job.the_image_editor_did_respond": "The image editor did not respond in time",
+  "core.editor_job.the_image_editor_is_available": "The image editor is not available on this platform",
+  "core.editor_job.the_image_editor_stopped_before": "The image editor stopped before handing off an image",
+  "core.editor_job.the_original_image_is_no": "The original image is no longer available",
+  "core.editor_job.the_previous_copy_is_still": "The previous copy is still being delivered to the clipboard",
+  "core.editor_job.the_previous_report_is_still": "The previous report is still being saved",
+  "core.editor_job.too_many_editor_commands_are": "Too many editor commands are waiting",
+  "core.editor_job.upload": "Upload",
+  "core.encrypt_job.a_plain_page_has_no": "A plain page has no passphrase.",
+  "core.encrypt_job.couldnt_build_the_page_because": "Couldn't build the page because putgd-cli is missing from this installation.",
+  "core.encrypt_job.couldnt_create_the_encrypted_files": "Couldn't create the encrypted file's working copy.",
+  "core.encrypt_job.couldnt_create_the_pages_working": "Couldn't create the page's working copy.",
+  "core.encrypt_job.couldnt_encrypt_the_file_because": "Couldn't encrypt the file because putgd-cli stopped unexpectedly.",
+  "core.encrypt_job.couldnt_encrypt_the_file_because_2": "Couldn't encrypt the file because putgd-cli is missing from this installation.",
+  "core.encrypt_job.couldnt_start_putgd_cli_to": "Couldn't start putgd-cli to encrypt the file.",
+  "core.encrypt_job.encryption_took_too_so_the": "Encryption took too long, so the upload didn't start.",
+  "core.encrypt_job.encryption_was_cancelled_so_the": "Encryption was cancelled, so the upload didn't start.",
+  "core.encrypt_job.put_gd_album": "put.gd album",
+  "core.encrypt_job.putgd_cli_returned_no_usable": "putgd-cli returned no usable key.",
+  "core.encrypt_job.the_encrypted_file_didnt_match": "The encrypted file didn't match what putgd-cli reported, so the upload didn't start.",
+  "core.encrypt_job.the_page_didnt_match_what": "The page didn't match what putgd-cli reported, so the upload didn't start.",
+  "core.folder_zip.cancelled": "Cancelled",
+  "core.folder_zip.cannot_create_the_archive_folder": "Cannot create the archive for %{folder_name}",
+  "core.folder_zip.cannot_read_name_code": "Cannot read %{name}: %{code}",
+  "core.folder_zip.cannot_start_compression": "Cannot start compression",
+  "core.folder_zip.cannot_write_the_archive_folder": "Cannot write the archive for %{folder_name}",
+  "core.folder_zip.cannot_zip_folder": "Cannot zip %{folder}",
+  "core.folder_zip.compression_failed": "Compression failed",
+  "core.folder_zip.display_has_a_name_that": "%{display} has a name that is not valid UTF-8",
+  "core.folder_zip.display_is_a_folder": "%{display} is not a folder",
+  "core.folder_zip.left_has_a_backslash_in": "%{name} has a backslash in its name, which a zip archive can't hold portably",
+  "core.folder_zip.left_has_a_name_that": "%{name} has a name that is not valid UTF-8",
+  "core.folder_zip.left_has_a_path_too": "%{name} has a path too long for a zip archive",
+  "core.folder_zip.name_changed_put_gd_was": "%{name} changed while put.gd was zipping it. Try again.",
+  "core.history_store.a_newer_deletion_of_file": "A newer deletion of this file took over. Check its entry in History.",
+  "core.history_store.an_earlier_deletion_of_file": "An earlier deletion of this file saved its progress. Select Retry deletion in History instead.",
+  "core.history_store.couldnt_read_save_history_free": "Couldn't read or save History. Free up disk space and try again.",
+  "core.history_store.couldnt_update_the_history_database": "Couldn't update the History database to the new format. Your earlier records were kept.",
+  "core.history_store.deletion_found": "Deletion not found",
+  "core.history_store.editing_was_interrupted_the_upload": "Editing was interrupted. The upload didn't start.",
+  "core.history_store.history_counts_take_at_most": "History counts take at most 64 days",
+  "core.history_store.history_database_was_created_by": "This History database was created by a newer version of put.gd.",
+  "core.history_store.history_page_must_be_between": "History page must be between 1 and 200 records",
+  "core.history_store.history_record_found": "History record not found",
+  "core.history_store.incomplete_error_log_entry": "Incomplete error log entry",
+  "core.history_store.incomplete_share_link_record": "Incomplete share link record.",
+  "core.history_store.interrupted_preparing_input_start_the": "Interrupted while preparing input. Start the action again.",
+  "core.history_store.invalid_recent_activity_limit": "Invalid recent activity limit",
+  "core.history_store.item_is_no_longer_in": "This item is no longer in History.",
+  "core.history_store.item_isnt_an_encrypted_link": "This item isn't an encrypted link.",
+  "core.history_store.operation_found": "Operation not found",
+  "core.history_store.recording_was_interrupted_the_upload": "Recording was interrupted. The upload didn't start.",
+  "core.history_store.share_link_request_found": "Share link request not found.",
+  "core.history_store.text_recognition_was_interrupted_nothing": "Text recognition was interrupted. Nothing was copied.",
+  "core.history_store.that_error_log_entry_no": "That error log entry no longer exists",
+  "core.history_store.the_destination_answered_with_a": "The destination answered with a plain http link, so put.gd kept the saved link: on plain http anyone on the network path could replace the page.",
+  "core.history_store.the_destinations_saved_link_uses": "The destination's saved link uses plain http, so put.gd forgot this encrypted link's key: on plain http anyone on the network path could replace the page. What was uploaded can't be opened; Delete removes it.",
+  "core.history_store.the_refreshed_link_didnt_match": "The refreshed link didn't match the uploaded file.",
+  "core.history_store.the_saved_link_changed_select": "The saved link changed. Select it again.",
+  "core.history_store.uploaded_file_record_found": "Uploaded file record not found.",
+  "core.image_job.couldnt_process_image": "Couldn't process this image.",
+  "core.image_job.image_could_be_decoded": "Image could not be decoded",
+  "core.image_job.image_processing_cancelled": "Image processing cancelled",
+  "core.image_job.image_processing_timed_out": "Image processing timed out",
+  "core.image_job.the_image_exceeds_the_image": "The image exceeds the image size limit.",
+  "core.image_types.choose_where_other_uploads_go": "Choose where other uploads go in Destinations → %{destination}, then upload again.",
+  "core.link_format.encrypted_file": "Encrypted file",
+  "core.local_archive.couldnt_save_a_local_copy": "Couldn't save a local copy. Check the folder, then select Retry local save.",
+  "core.log.couldnt_finish_clearing_the_logs": "Couldn't finish clearing the logs. Try again.",
+  "core.log.logging_is_running_in_process": "Logging is not running in this process",
+  "core.ort_loader.candidate_error": "%{library}: %{error}",
+  "core.ort_loader.candidate_invalid_ortapibase": "%{candidate}: invalid OrtApiBase",
+  "core.ort_loader.candidate_missing_ortgetapibase": "%{candidate}: missing OrtGetApiBase",
+  "core.ort_loader.candidate_onnx_runtime_ver_does": "%{candidate}: ONNX Runtime %{ver} does not support C API v%{k_ort_api_version}",
+  "core.paddle_model.another_paddleocr_model_operation_is": "Another PaddleOCR model operation is already running.",
+  "core.paddle_model.couldnt_acquire_the_paddleocr_model": "Couldn't acquire the PaddleOCR model reader fence.",
+  "core.paddle_model.couldnt_all_files_in_the": "Couldn't delete all files in the PaddleOCR model folder.",
+  "core.paddle_model.couldnt_create_the_paddleocr_model": "Couldn't create the PaddleOCR model folder.",
+  "core.paddle_model.couldnt_inspect_the_paddleocr_model": "Couldn't inspect the PaddleOCR model folder.",
+  "core.paddle_model.couldnt_lock_the_paddleocr_model": "Couldn't lock the PaddleOCR model folder.",
+  "core.paddle_model.couldnt_open_the_filesystem_root": "Couldn't open the filesystem root.",
+  "core.paddle_model.couldnt_open_the_paddleocr_model": "Couldn't open the PaddleOCR model folder.",
+  "core.paddle_model.couldnt_open_the_paddleocr_model_2": "Couldn't open the PaddleOCR model reader lock file.",
+  "core.paddle_model.couldnt_open_the_paddleocr_model_3": "Couldn't open the PaddleOCR model lock file.",
+  "core.paddle_model.install_libonnxruntime1_21_debian_libonnxruntime1": "Install libonnxruntime1.21 (Debian), libonnxruntime1.23 (Ubuntu), onnxruntime (Fedora, Arch), or use the put.gd AppImage.",
+  "core.paddle_model.model_lock_must_be_held": "Model lock must be held before acquiring the reader fence.",
+  "core.paddle_model.model_operation_cancelled": "Model operation cancelled.",
+  "core.paddle_model.paddleocr_model_management_is_only": "PaddleOCR model management is only available on Linux.",
+  "core.paddle_model.paddleocr_model_removal_is_only": "PaddleOCR model removal is only available on Linux.",
+  "core.paddle_model.paddleocr_text_recognition_is_currently": "PaddleOCR text recognition is currently reading the model pack; try again in a moment.",
+  "core.paddle_model.refused_to_a_model_folder": "Refused to delete a model folder with unsafe ownership or permissions.",
+  "core.paddle_model.refused_to_a_symbolic_link": "Refused to delete a symbolic link or non-directory at the model path.",
+  "core.paddle_model.refused_to_follow_a_symbolic": "Refused to follow a symbolic link at the model reader lock file.",
+  "core.paddle_model.refused_to_follow_a_symbolic_2": "Refused to follow a symbolic link at the model lock file.",
+  "core.paddle_model.refused_to_the_paddleocr_model": "Refused to delete the PaddleOCR model folder because it contains unexpected files (%{unexpected}).",
+  "core.paddle_model.the_paddleocr_model_folder": "the PaddleOCR model folder",
+  "core.paddle_model.the_paddleocr_model_folder_failed": "The PaddleOCR model folder failed safety and ownership checks.",
+  "core.paddle_model.the_paddleocr_model_folder_path": "The PaddleOCR model folder path is not valid.",
+  "core.paddle_model.the_paddleocr_model_folder_path_2": "The PaddleOCR model folder path contains a symbolic link or non-directory.",
+  "core.paddle_model.the_paddleocr_model_lock_changed": "The PaddleOCR model lock changed while acquiring it.",
+  "core.paddle_model.the_paddleocr_model_lock_file": "The PaddleOCR model lock file failed ownership checks.",
+  "core.paddle_model.the_paddleocr_model_parent_folder": "The PaddleOCR model parent folder failed safety and ownership checks.",
+  "core.paddle_model.the_paddleocr_model_parent_folder_2": "The PaddleOCR model parent folder failed safety checks.",
+  "core.paddle_model.the_paddleocr_model_reader_lock": "The PaddleOCR model reader lock file failed ownership checks.",
+  "core.paddle_model.the_paddleocr_model_reader_lock_2": "The PaddleOCR model reader lock changed while acquiring it.",
+  "core.poster_job.the_video_exceeds_the_preview": "The video exceeds the preview limits",
+  "core.poster_job.the_video_preview_could_be": "The video preview could not be made",
+  "core.poster_job.video_preview_cancelled": "Video preview cancelled",
+  "core.poster_job.video_preview_timed_out": "Video preview timed out",
+  "core.poster_job.video_previews_need_the_putgd": "Video previews need the putgd-record helper. Reinstall put.gd.",
+  "core.qr_image.file_has_no_link_to": "This file has no link to show as a QR code",
+  "core.qr_image.file_is_so_it_has": "This file is private, so it has no link for a QR code",
+  "core.qr_image.link_has_expired_cannot_be": "This link has expired and cannot be refreshed",
+  "core.qr_image.link_is_too_a_qr": "This link is too long for a QR code",
+  "core.qr_image.link_was_revoked": "This link was revoked",
+  "core.qr_image.the_uploaded_file_was_removed": "The uploaded file was removed",
+  "core.qr_image.there_is_no_link_to": "There is no link to put in a QR code",
+  "core.recording_model.a_cut_must_overlap_the": "A cut must overlap the clip",
+  "core.recording_model.a_mask_must_be_an": "A mask must be an object",
+  "core.recording_model.a_mask_must_be_at": "A mask must be at least 2 by 2 pixels",
+  "core.recording_model.a_mask_needs_rect_x": "A mask needs rect [x, y, width, height] with positive size",
+  "core.recording_model.a_recording_target_must_be": "A recording target must be an object",
+  "core.recording_model.a_region_rect_is_x": "A region rect is [x, y, width, height] with positive size",
+  "core.recording_model.adaptivefps_must_be_a_boolean": "adaptiveFps must be a boolean",
+  "core.recording_model.addcut_takes_start_end": "addCut takes start and end",
+  "core.recording_model.addmask_takes_a_mask": "addMask takes a mask",
+  "core.recording_model.audio_microphone_must_be_a": "audio.microphone must be a boolean",
+  "core.recording_model.audio_microphonedevice_is_the_name": "audio.microphoneDevice is the name of an input device, at most 256 characters",
+  "core.recording_model.audio_sources_can_only_be": "Audio sources can only be changed before recording starts. This recording is %{name}.",
+  "core.recording_model.audio_system_must_be_a": "audio.system must be a boolean",
+  "core.recording_model.audio_takes_system_microphone_booleans": "audio takes system and microphone booleans and an optional microphoneDevice",
+  "core.recording_model.cannot_command_a_recording_that": "Cannot %{command} a recording that is %{name}",
+  "core.recording_model.clickhighlights_must_be_a_boolean": "clickHighlights must be a boolean",
+  "core.recording_model.codec_is_valid_format": "Codec is not valid for this format",
+  "core.recording_model.cut_commands_need_a_cutid": "Cut commands need a cutId",
+  "core.recording_model.cut_start_end_must_be": "Cut start/end must be microseconds with end after start",
+  "core.recording_model.desktop_region_targets_take_no": "Desktop and region targets take no identity",
+  "core.recording_model.each_command_must_be_an": "Each command must be an object",
+  "core.recording_model.edit_op_must_be_settrim": "Edit op must be setTrim, resetTrim, addMask, updateMask, removeMask, addCut, updateCut, removeCut, undo or redo",
+  "core.recording_model.format_must_be_mp4_webm": "Format must be mp4, webm, gif or webp",
+  "core.recording_model.fps_must_be_an_integer": "fps must be an integer from 1 to 60",
+  "core.recording_model.gif_webp_are_silent_formats": "GIF and WebP are silent formats, so audio can't be included.",
+  "core.recording_model.mask_commands_need_a_maskid": "Mask commands need a maskId",
+  "core.recording_model.mask_kind_must_be_blur": "Mask kind must be blur or solid",
+  "core.recording_model.mask_rect_must_lie_inside": "Mask rect must lie inside the output canvas",
+  "core.recording_model.mask_start_end_must_be": "Mask start/end must be microseconds within the clip with end after start",
+  "core.recording_model.mask_strength_must_be_2": "Mask strength must be 2 to 64",
+  "core.recording_model.maxedge_must_be_an_integer": "maxEdge must be an integer from 16 to 8192",
+  "core.recording_model.no_cut_has_id": "No cut has this id",
+  "core.recording_model.no_mask_has_id": "No mask has this id",
+  "core.recording_model.only_region_targets_take_a": "Only region targets take a rect",
+  "core.recording_model.resettrim_takes_no_fields": "resetTrim takes no fields",
+  "core.recording_model.send_1_to_100_edit": "Send 1 to 100 edit commands",
+  "core.recording_model.settrim_takes_start_end": "setTrim takes start and end",
+  "core.recording_model.target_identity_must_be_a": "Target identity must be a nonempty string",
+  "core.recording_model.target_kind_must_be_monitor": "Target kind must be monitor, desktop, region or window",
+  "core.recording_model.the_cuts_would_leave_less": "The cuts would leave less than one frame in the clip",
+  "core.recording_model.the_recording_helper_cannot_command": "The recording helper cannot %{command} while %{phase}",
+  "core.recording_model.the_trimmed_clip_has_no": "The trimmed clip has no frames.",
+  "core.recording_model.the_trimmed_clip_must_contain": "The trimmed clip must contain at least one frame",
+  "core.recording_model.there_is_no_edit_history": "There is no edit history to step",
+  "core.recording_model.there_is_nothing_to_redo": "There is nothing to redo",
+  "core.recording_model.there_is_nothing_to_undo": "There is nothing to undo",
+  "core.recording_model.to_upper_exports_are_limited": "%{format} exports are limited to %{seconds} s. Trim or cut the clip to %{seconds} s or less.",
+  "core.recording_model.to_upper_exports_are_limited_2": "%{format} exports are limited to %{pixels} px. Set maxEdge to %{pixels} or less.",
+  "core.recording_model.trim_end_must_be_microseconds": "Trim end must be microseconds within the clip or null",
+  "core.recording_model.trim_start_must_be_microseconds": "Trim start must be microseconds within the clip",
+  "core.recording_model.undo_redo_are_sent_alone": "undo and redo are sent alone and take no fields",
+  "core.recording_model.unknown_mask_field": "Unknown mask field",
+  "core.recording_model.unknown_recording_command": "Unknown recording command",
+  "core.recording_model.unknown_recording_configuration_field": "Unknown recording configuration field",
+  "core.recording_model.unknown_recording_helper_command": "Unknown recording helper command",
+  "core.recording_model.unknown_recording_target_field": "Unknown recording target field",
+  "core.recording_model.you_can_add_at_most": "You can add at most 64 covers",
+  "core.recording_model.you_can_add_at_most_2": "You can add at most 64 cuts",
+  "core.sanitized_png.the_editor_returned_an_image": "The editor returned an image that is not a sanitized PNG",
+  "core.sensitive_text.covered_text": "Covered %{kinds}.",
+  "core.sensitive_text.name": "your username or name",
+  "core.settings.a_pattern_is_longer_than": "A pattern is longer than %{max_redact_pattern_length} characters",
+  "core.settings.action_fields_profile_references_are": "Action fields or profile references are invalid.",
+  "core.settings.add_ctrl_alt_meta_to": "Add Ctrl, Alt or Meta to %{key_text}.",
+  "core.settings.albums": "Albums",
+  "core.settings.animated_duration_must_be_1": "Animated export duration must be 1 to 86400 seconds.",
+  "core.settings.animated_size_must_be_16": "Animated export size must be 16 to 16384 pixels.",
+  "core.settings.appearance_takes_theme_system_dark": "Appearance takes theme (system, dark or light). Accent must be null and overrides must be {\"dark\": {}, \"light\": {}} until custom colors are supported.",
+  "core.settings.archive_settings_require_an_absolute": "Archive settings require an absolute default folder and four category overrides.",
+  "core.settings.capture_desktop": "Capture desktop",
+  "core.settings.capture_monitor": "Capture monitor",
+  "core.settings.capture_region": "Capture region",
+  "core.settings.capture_region_edit": "Capture region & edit",
+  "core.settings.capture_region_encrypted": "Capture region (encrypted)",
+  "core.settings.capture_scrolling_region": "Capture scrolling region",
+  "core.settings.capture_scrolling_region_edit": "Capture scrolling region & edit",
+  "core.settings.capture_scrolling_region_edit_only": "Capture scrolling region & edit only takes a hotkey. It uses the Capture region & edit output.",
+  "core.settings.capture_window": "Capture window",
+  "core.settings.choose": "Choose true or false.",
+  "core.settings.choose_0_3_5_10": "Choose 0, 3, 5 or 10 seconds for the capture delay.",
+  "core.settings.choose_2000_to_60000_pixels": "Choose 2000 to 60000 pixels.",
+  "core.settings.choose_30_60_frames_per": "Choose 30 or 60 frames per second for recordings.",
+  "core.settings.choose_a_valid_output_destination": "Choose a valid default output and destination.",
+  "core.settings.choose_each_link_list_upload": "Choose each_link or list for upload clipboard behavior.",
+  "core.settings.choose_link_markdown_html_the": "Choose link, markdown or html for the copied link format.",
+  "core.settings.choose_live_screenshot_first_region": "Choose live or screenshot_first for region selection.",
+  "core.settings.choose_off_on_on_with": "Choose Off, On or On with a passphrase for Encrypted links.",
+  "core.settings.choose_save_to_keychain_use": "Choose Save to keychain or Use for this session.",
+  "core.settings.choose_share_publication": "Choose default, share or private publication.",
+  "core.settings.choose_tesseract_paddle_the_text": "Choose tesseract or paddle for the text recognition engine.",
+  "core.settings.choose_uuid_string_random_names": "Choose uuid or string random names.",
+  "core.settings.choose_zip_files_folders_uploaded": "Choose zip or files for folders uploaded from a file manager.",
+  "core.settings.click_highlights_in_recordings_are": "Click highlights in recordings are true or false.",
+  "core.settings.configuration_has_missing_unsupported_fields": "Configuration has missing or unsupported fields.",
+  "core.settings.copy_image_from_region": "Copy image from region",
+  "core.settings.copy_image_only_takes_a": "Copy image only takes a hotkey and has no upload or local output.",
+  "core.settings.copy_text": "Copy text",
+  "core.settings.copy_text_from_region": "Copy text from region",
+  "core.settings.copy_text_only_takes_a": "Copy text only takes a hotkey and has no upload or local output.",
+  "core.settings.copy_to_clipboard": "Copy to clipboard",
+  "core.settings.define_exactly_region_window_desktop": "Define exactly region, window, desktop, clipboard, and optional edit, monitor, record, repeat, text, copyimage, scrolledit, regionencrypted, uploadfiles, uploadencrypted, album and albumimages actions.",
+  "core.settings.delaying_hotkey_captures_is": "Delaying hotkey captures is true or false.",
+  "core.settings.desktop": "Desktop",
+  "core.settings.destination_type_cant_encrypt_links": "This destination type can't encrypt links. Set Encrypted links to Off.",
+  "core.settings.diagnostics_preferences_hold_debuglogging_an": "Diagnostics preferences hold debugLogging (true or false) and an optional absolute packageFolder.",
+  "core.settings.each_profile_must_be_an": "Each profile must be an object.",
+  "core.settings.filename_templates_must_be_nonempty": "Filename templates must be nonempty strings.",
+  "core.settings.folder_overrides_must_be_null": "Folder overrides must be null or absolute paths.",
+  "core.settings.hotkeys_must_contain_one_valid": "Hotkeys must contain one valid key combination.",
+  "core.settings.inherited_actions_need_capture_defaults": "Inherited actions need capture defaults and no separate output values.",
+  "core.settings.log_retention_is_1_to": "Log retention is 1 to 365 days.",
+  "core.settings.make_an_album": "Make an album",
+  "core.settings.make_an_album_from_images": "Make an album from images…",
+  "core.settings.monitor": "Monitor",
+  "core.settings.notifications_launch_at_login_must": "Notifications and launch at login must be booleans.",
+  "core.settings.other_uploads_go_to_must": "Other uploads go to must name another saved destination.",
+  "core.settings.other_uploads_go_to_must_2": "Other uploads go to must name a destination that doesn't send its own uploads elsewhere.",
+  "core.settings.pattern_index_problem": "Pattern %{index}: %{problem}",
+  "core.settings.profile_fields_identifiers_are_invalid": "Profile fields or identifiers are invalid.",
+  "core.settings.profile_identifiers_must_be_unique": "Profile identifiers must be unique.",
+  "core.settings.profiles_must_be_an_array": "Profiles must be an array of at most 32 destinations.",
+  "core.settings.provider_validation_is_unavailable": "Provider validation is unavailable.",
+  "core.settings.put_gd_development_destination": "put.gd development destination",
+  "core.settings.quick_redact_patterns_invalid": "Quick redact patterns are an array of at most 50 regular expressions of up to 500 characters each.",
+  "core.settings.quick_redact_words_invalid": "Quick redact words are an array of at most 200 entries, each one word or phrase of 1 to 100 characters on one line.",
+  "core.settings.random_name_character_choices_are": "Random name character choices are true or false.",
+  "core.settings.random_names_are_4_to": "Random names are 4 to 64 characters long.",
+  "core.settings.recent_editor_colors_are_up": "Recent editor colors are up to 6 lowercase #rrggbb values.",
+  "core.settings.record_screen": "Record screen",
+  "core.settings.repeat_last_region": "Repeat last region",
+  "core.settings.repeat_last_region_only_takes": "Repeat last region only takes a hotkey. It uses the Capture region output.",
+  "core.settings.resource_limit_fields_are_incomplete": "Resource limit fields are incomplete.",
+  "core.settings.resource_limits_must_be_positive": "Resource limits must be positive bounded integers.",
+  "core.settings.retention_limits_are_invalid_to": "Retention limits are invalid. To turn off automatic expiry, change Keep history for to Forever (null in the configuration file).",
+  "core.settings.screen_capture": "Screen capture",
+  "core.settings.scrolling_region": "Scrolling region",
+  "core.settings.sensitive_text_check_invalid": "The sensitive text check must be an object with enabled (true or false) and kinds, with each of email, phone, ip, card, key, name and list set to off, warn or redact. An older categories list (one to seven of those names) may stay beside it.",
+  "core.settings.text_recognition_languages_are_one": "Text recognition languages are one to three different Tesseract language identifiers, such as eng or chi_sim.",
+  "core.settings.that_key": "that key",
+  "core.settings.that_key_cant_be_a": "That key can't be a hotkey.",
+  "core.settings.the_encrypted_links_passphrase_needs": "The Encrypted links passphrase needs its own keychain reference, not the destination's.",
+  "core.settings.the_encrypted_links_passphrase_needs_2": "The Encrypted links passphrase needs its own keychain reference, not another destination's.",
+  "core.settings.the_file_manager_menu_setting": "The file manager menu setting must be true or false.",
+  "core.settings.the_order_must_be_a": "The order must be a list of destination IDs.",
+  "core.settings.the_order_must_list_every": "The order must list every destination ID exactly once.",
+  "core.settings.the_pending_image_budget_must": "The pending image budget must be a positive bounded integer.",
+  "core.settings.the_recording_microphone_must_be": "The recording microphone must be an input device name of at most 256 characters. Leave it empty for System default.",
+  "core.settings.the_recording_microphone_toggle_is": "The recording microphone toggle is true or false.",
+  "core.settings.unhinged_mode_is": "Unhinged mode is true or false.",
+  "core.settings.unlocking_saved_credentials_at_startup": "Unlocking saved credentials at startup must be true or false.",
+  "core.settings.unsupported_configuration_version": "Unsupported configuration version.",
+  "core.settings.updates_hold_an_optional_check": "Updates hold an optional check (true or false) and channel (build, stable or nightly).",
+  "core.settings.upload": "Upload",
+  "core.settings.upload_clipboard": "Upload clipboard",
+  "core.settings.upload_encrypted_files": "Upload encrypted files…",
+  "core.settings.upload_files": "Upload files…",
+  "core.settings.upload_naming_collision_policy_is": "Upload naming or collision policy is invalid.",
+  "core.settings.upload_naming_contains_an_unsupported": "Upload naming contains an unsupported field.",
+  "core.settings.window": "Window",
+  "core.settings.word_index_problem": "Word %{index}: %{problem}",
+  "core.settings_service.another_process_is_saving_settings": "Another process is saving settings. Try again.",
+  "core.settings_service.cannot_read_the_configuration_file": "Cannot read the configuration file.",
+  "core.settings_service.choose_restore_a_configuration_in": "Choose or restore a configuration in setup.",
+  "core.settings_service.configuration_must_be_a_valid": "Configuration must be a valid JSON object.",
+  "core.settings_service.couldnt_create_put_gds_configuration": "Couldn't create put.gd's configuration folder.",
+  "core.settings_service.couldnt_lock_the_configuration_file": "Couldn't lock the configuration file for saving. Check folder permissions.",
+  "core.settings_service.couldnt_save_settings_your_earlier": "Couldn't save settings. Your earlier settings were kept.",
+  "core.settings_service.settings_changed_elsewhere_reload_them": "Settings changed elsewhere. Reload them before saving.",
+  "core.source_adapter.delayed_capture_is_available_on": "Delayed capture is not available on this desktop",
+  "core.source_adapter.the_compositor_refuses_screen_capture": "The compositor refuses screen capture to put.gd",
+  "core.source_adapter.the_monitor_layout_changed_since": "The monitor layout changed since the last region capture. Capture a region again.",
+  "core.source_adapter.the_screen_was_locked_when": "The screen was locked when the capture delay ended, so nothing was captured.",
+  "core.source_adapter.there_is_no_region_to": "There is no region to repeat yet. Capture a region first.",
+  "core.storage_provider.destination_provider_isnt_available_in": "This destination provider isn't available in this build of put.gd.",
+  "core.storage_provider.destination_type_cant_show_put": "This destination type can't show put.gd albums.",
+  "core.storage_provider.destination_type_doesnt_support_encrypted": "This destination type doesn't support encrypted links.",
+  "core.storage_provider.no_saved_link_credentials_are": "No saved link credentials are available",
+  "core.storage_provider.provider_cannot_create_revoke_share": "This provider cannot create or revoke share links",
+  "core.storage_provider.provider_cannot_refresh_an_expiring": "This provider cannot refresh an expiring link",
+  "core.storage_receipt.the_destination_returned_an_incomplete": "The destination returned an incomplete upload receipt.",
+  "core.text_job.an_older_paddleocr_model_pack": "An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract.",
+  "core.text_job.paddleocr_model_is_downloaded_download": "PaddleOCR model is not downloaded. Download it in Settings → Text & redaction, or switch to Tesseract.",
+  "core.text_job.paddleocrs_model_pack_does_support": "PaddleOCR's model pack does not support this language. Switch to Tesseract for other languages.",
+  "core.text_job.the_paddleocr_model_files_are": "The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract.",
+  "core.text_job.the_paddleocr_model_folder_failed": "The PaddleOCR model folder failed safety checks. Check %{effective_model_dir}, or switch to Tesseract.",
+  "core.text_job_protocol.a_pattern_has_a_line": "A pattern has a line break",
+  "core.text_job_protocol.a_pattern_is_empty": "A pattern is empty",
+  "core.text_job_protocol.a_pattern_is_longer_than": "A pattern is longer than %{max_redact_pattern_length} characters",
+  "core.text_job_protocol.an_entry_has_a_line": "An entry has a line break",
+  "core.text_job_protocol.an_entry_is_empty": "An entry is empty",
+  "core.text_job_protocol.an_entry_is_longer_than": "An entry is longer than %{max_redact_term_length} characters",
+  "core.text_job_protocol.an_entry_needs_a_letter": "An entry needs a letter or digit",
+  "core.text_job_protocol.copied_both": "Copied %{characters} and %{codes}",
+  "core.text_job_protocol.copy_failed": "Couldn't copy the text",
+  "core.text_job_protocol.no_text_found": "No text found",
+  "core.text_job_protocol.not_copied_clipboard_changed": "Text not copied because your clipboard changed",
+  "core.text_job_protocol.pattern_does_compile_error_string": "This pattern does not compile: %{error_string} at offset %{pattern_error_offset}",
+  "core.text_job_protocol.pattern_matches_empty_text": "This pattern matches empty text",
+  "core.text_job_protocol.still_running": "Text recognition is still running",
+  "core.text_job_protocol.text_recognition_cancelled": "Text recognition cancelled",
+  "core.text_job_protocol.text_recognition_could_read_the": "Text recognition could not read the image or write its result",
+  "core.text_job_protocol.text_recognition_data_language_is": "Text recognition data for this language is not installed",
+  "core.text_job_protocol.text_recognition_failed": "Text recognition failed",
+  "core.text_job_protocol.text_recognition_isnt_available_because": "Text recognition isn't available because this system can't confine the recognition helper.",
+  "core.text_job_protocol.text_recognition_needs_the_putgd": "Text recognition needs the putgd-ocr helper. Reinstall put.gd",
+  "core.text_job_protocol.text_recognition_needs_the_tesseract": "Text recognition needs the Tesseract English data. Install tesseract-ocr-eng (Debian, Ubuntu, Mint), tesseract-langpack-eng (Fedora) or tesseract-data-eng (Arch)",
+  "core.text_job_protocol.text_recognition_timed_out": "Text recognition timed out",
+  "core.text_job_protocol.the_image_is_too_large": "The image is too large for text recognition",
+  "core.text_job_protocol.the_text_recognition_helper_does": "The text recognition helper does not match this build of put.gd",
+  "core.update.invalid_release_file": "Invalid release file",
+  "core.update.the_update_channel_is_stable": "The update channel is stable or nightly",
+  "core.update.the_update_feed_is_a": "The update feed is not a JSON object",
+  "core.update.the_update_feed_is_another": "The update feed is for another channel",
+  "core.update.the_update_feed_names_an": "The update feed names an invalid version for its channel",
+  "core.update.the_update_feed_uses_an": "The update feed uses an unknown schema",
+  "core.update.the_update_feeds_release_is": "The update feed's release is neither an object nor null",
+  "core.update.the_update_feeds_tag_does": "The update feed's tag does not match its version",
+  "core.upload_naming.a_filename_cant_be_empty": "A filename can't be empty or contain path separators or control characters.",
+  "core.upload_naming.a_filename_contains_an_unknown": "A filename template contains an unknown or unclosed token",
+  "core.upload_naming.a_filename_contains_an_unmatched": "A filename template contains an unmatched closing brace"
+ },
+ "sources": [
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "%1: %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.row",
+   "qt": {
+    "actions": "%1",
+    "outcome": "%2"
+   }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "%1: %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.ort_loader.candidate_error",
+   "qt": {
+    "library": "%1",
+    "error": "%2"
+   }
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "%1 is %2. The Largest file limit is %3.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.artifact_store.left_is_size_the_largest",
+   "qt": {
+    "name": "%1",
+    "size": "%2",
+    "limit": "%3"
+   }
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "%1 is %2. The Largest file limit is %3.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.artifact_store.left_is_bytes_the_largest",
+   "qt": {
+    "name": "%1",
+    "bytes": "%2",
+    "limit": "%3"
+   }
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "%1 is %2. This destination accepts files up to %3.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.left_is_bytes_destination_accepts",
+   "qt": {
+    "name": "%1",
+    "bytes": "%2",
+    "limit": "%3"
+   }
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "%1 was moved or deleted after it was copied. Copy it again from where it is now.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.left_was_moved_deleted_after",
+   "qt": {
+    "name": "%1"
+   }
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "A queued file's saved details are invalid.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.a_queued_files_saved_details",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Cannot encode image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.cannot_encode_image",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Cannot read source file",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.cannot_read_source_file",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Cannot read the folder archive",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.cannot_read_the_folder_archive",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Cannot store the video preview",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.cannot_store_the_video_preview",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Couldn't create put.gd's private queue folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.couldnt_create_put_gds_queue",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Couldn't finish preparing the upload batch.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.couldnt_finish_preparing_the_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Couldn't finish saving the queued file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.couldnt_finish_saving_the_queued",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Couldn't read the saved upload batch details.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.couldnt_read_the_saved_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Couldn't read the source file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.couldnt_read_the_source_file",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Couldn't remove the queued files.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.couldnt_remove_the_queued_files",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Couldn't save a copy of this file for upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.couldnt_save_a_copy_of",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Couldn't save the upload batch details.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.couldnt_save_the_upload_batch",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Couldn't write the queued file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.couldnt_write_the_queued_file",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Invalid operation ID",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.invalid_operation_id",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Not enough free disk space. This needs %1, and %2 is available in put.gd's data folder (%3 free, with %4 kept free for the system). Free up space and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.enough_free_disk_space_needs",
+   "qt": {
+    "required": "%1",
+    "available": "%2",
+    "free_bytes": "%3",
+    "reserve_bytes": "%4"
+   }
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Queued files would pass the Space for queued files limit of %1.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.artifact_store.queued_files_would_pass_the",
+   "qt": {
+    "pending_artifact_bytes": "%1"
+   }
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Queued files would pass the Space for queued files limit of %1.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.artifact_store.queued_files_would_pass_the",
+   "qt": {
+    "pending_artifact_bytes": "%1"
+   }
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Source is not an accessible regular file",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.source_is_an_accessible_regular",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "The copied text is %1, over the Clipboard text limit of %2. Raise the limit in Settings → Advanced → Resource limits.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.the_copied_text_is_size",
+   "qt": {
+    "size": "%1",
+    "clipboard_text_bytes": "%2"
+   }
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "The copied text is empty.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.the_copied_text_is_empty",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "The file is empty.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.artifact_store.the_file_is_empty",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "The file is empty.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.artifact_store.the_file_is_empty",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "The image is larger than the Largest image or Largest image size limit. Raise them in Settings → Advanced → Resource limits.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.the_image_is_larger_than",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "The saved upload batch details are invalid.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.the_saved_upload_batch_details",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "These are more than %1 files (the Files in a batch limit). Upload fewer at a time, or raise the limit in Settings → Advanced → Resource limits.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.these_are_more_than_max",
+   "qt": {
+    "max_files": "%1"
+   }
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "This batch is over the Largest batch limit of %1.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.artifact_store.batch_is_over_the_largest",
+   "qt": {
+    "max_batch_bytes": "%1"
+   }
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "This batch is over the Largest batch limit of %1.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.artifact_store.batch_is_over_the_largest",
+   "qt": {
+    "max_batch_bytes": "%1"
+   }
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "This file exceeds the upload size limits.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.file_exceeds_the_upload_size",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "This file is %1. This destination accepts files up to %2.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.file_is_expected_destination_accepts",
+   "qt": {
+    "expected": "%1",
+    "maximum_object_bytes": "%2"
+   }
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Unsupported recording type",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.unsupported_recording_type",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "Unsupported source",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.unsupported_source",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "put.gd's saved copy of this file changed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.put_gds_saved_copy_of_2",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ArtifactStore.cpp",
+   "text": "put.gd's saved copy of this file is missing.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.artifact_store.put_gds_saved_copy_of",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "text": "%1 KB",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.byte_size.kb",
+   "qt": {
+    "amount": "%1"
+   }
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "text": "0 KB",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.byte_size.zero_kb",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "text": "0 MB",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.byte_size.zero_mb",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "text": "<0.01 MB",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.byte_size.under_hundredth_mb",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ByteSize.h",
+   "text": "<0.1 KB",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.byte_size.under_tenth_kb",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "text": "A color must be #rrggbb.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.capture_style.a_color_must_be_rrggbb",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "text": "Amber",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.capture_style.amber",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "text": "Capture style is an object with enabled (true or false) and optional backdrop, padding, corners and shadow.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.capture_style.capture_style_is_an_object",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "text": "Choose a picture for a picture backdrop.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.capture_style.choose_a_picture_a_picture",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "text": "Choose true or false.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.capture_style.choose",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "text": "Choose true or false.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.capture_style.choose",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "text": "Clear",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.capture_style.clear",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "text": "Graphite",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.capture_style.graphite",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "text": "Padding is small, medium or large.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.capture_style.padding_is_small_medium_large",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "text": "Paper",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.capture_style.paper",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "text": "The backdrop is an object with kind (color, gradient, picture or none), optional color and colorEnd (#rrggbb), and picture (an absolute path) for kind picture.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.capture_style.the_backdrop_is_an_object",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "text": "The backdrop is color, gradient, picture or none.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.capture_style.the_backdrop_is_color_gradient",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CaptureStyle.cpp",
+   "text": "The backdrop picture is an absolute path of at most 4,096 characters.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.capture_style.the_backdrop_picture_is_an",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ClipboardPayload.cpp",
+   "text": "Couldn't read the image from the clipboard.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.clipboard_payload.couldnt_read_the_image_from",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ClipboardPayload.cpp",
+   "text": "The clipboard contains a link that isn't a local file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.clipboard_payload.the_clipboard_contains_a_link",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ClipboardPayload.cpp",
+   "text": "The clipboard image exceeds the image size limit.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.clipboard_payload.the_clipboard_image_exceeds_the",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ClipboardPayload.cpp",
+   "text": "The clipboard is empty or holds something put.gd can't upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.clipboard_payload.the_clipboard_is_empty_holds",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ClipboardPayload.cpp",
+   "text": "The clipboard text exceeds the text size limit.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.clipboard_payload.the_clipboard_text_exceeds_the",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ClipboardPayload.cpp",
+   "text": "The clipboard text exceeds the text size limit.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.clipboard_payload.the_clipboard_text_exceeds_the",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ClipboardPayload.cpp",
+   "text": "Too many files",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.clipboard_payload.too_many_files",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "%1 seconds",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.seconds_seconds",
+   "qt": {
+    "seconds": "%1"
+   }
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Capture delay: %1 seconds",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.capture_delay_seconds_seconds",
+   "qt": {
+    "seconds": "%1"
+   }
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Capture delay: %1s",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.capture_delay_seconds_s",
+   "qt": {
+    "seconds": "%1"
+   }
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Capture delay: none",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.command_text.capture_delay_none",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Capture delay: none",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.command_text.capture_delay_none",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Captures have no output",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.captures_have_no_output",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Captures save locally",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.captures_save_locally",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Choose a destination",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.choose_a_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Encoding the recording",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.encoding_the_recording",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Hotkeys capture at once",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.hotkeys_capture_at_once",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Local only",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.command_text.local_only",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Mixed outputs",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.mixed_outputs",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "None",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.none",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Nothing is saved or uploaded",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.nothing_is_saved_uploaded",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Private upload",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.private_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Private upload unavailable",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.private_upload_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Ready to record",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.ready_to_record",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Recording",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.command_text.recording",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Recording",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.command_text.recording",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Recording paused",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.recording_paused",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Reviewing the recording",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.reviewing_the_recording",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Save when you choose",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.command_text.save_when_you_choose",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Save when you choose",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.command_text.save_when_you_choose",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Saves locally",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.saves_locally",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Saving a copy of the recording",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.saving_a_copy_of_the",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Setting up the recording",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.setting_up_the_recording",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Shared link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.shared_link",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Stopping the recording",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.stopping_the_recording",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Upload only",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.upload_only",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Upload when you choose",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.command_text.upload_when_you_choose",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Upload when you choose",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.command_text.upload_when_you_choose",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Uploads right away",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.uploads_right_away",
+   "qt": {}
+  },
+  {
+   "file": "src/core/CommandText.cpp",
+   "text": "Waits %1 seconds first",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.command_text.waits_seconds_seconds_first",
+   "qt": {
+    "seconds": "%1"
+   }
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "text": "%1 doesn't accept .bin files, and encrypted, a file over 64 MB uploads its data as a .bin file beside its page.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.destination_rules.refuses_bin",
+   "qt": {
+    "destination": "%1"
+   }
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "text": "%1 doesn't accept .html files, and encrypted, this file uploads as a .html page.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.destination_rules.refuses_html",
+   "qt": {
+    "destination": "%1"
+   }
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "text": "Encrypted, this file uploads as a %1 page, with its data in a file beside it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.destination_rules.split_page_sized",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "text": "Encrypted, this file uploads as a %1 page.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.destination_rules.page_sized",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "text": "Encrypted, this file uploads as a page of up to %1.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.destination_rules.page_up_to",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "text": "Encrypted, this file's data uploads beside its page as a %1 file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.destination_rules.data_sized",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/core/DestinationRules.h",
+   "text": "Encrypted, this file's data uploads beside its page as a file of up to %1.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.destination_rules.data_up_to",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "Another decision for this capture is still being answered",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.another_decision_capture_is_still",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "Couldn't save the image for editing. Check free disk space and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.couldnt_save_the_image_editing",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "Earlier copies are still being delivered to the clipboard",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.earlier_copies_are_still_being",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "Edit discarded. The upload didn't start.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.edit_discarded_the_upload_didnt",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "Reports can't be saved here",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.reports_cant_be_saved_here",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The capture is still being checked for sensitive text",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.the_capture_is_still_being",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The clipboard is not available",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.editor_job.the_clipboard_is_available",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The clipboard is not available",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.editor_job.the_clipboard_is_available",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The edit was already submitted or discarded",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.the_edit_was_already_submitted",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The edited image could not be prepared",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.the_edited_image_could_be",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The edited image for the clipboard is missing",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.editor_job.the_edited_image_the_clipboard",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The edited image for the clipboard is missing",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.editor_job.the_edited_image_the_clipboard",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The edited image for the clipboard is not private",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.the_edited_image_the_clipboard_2",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The editor closed before answering",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.the_editor_closed_before_answering",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The editor did not answer this command in time",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.the_editor_did_answer_command",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The editor returned an image that is not a sanitized PNG",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.editor_job.the_editor_returned_an_image",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The editor returned an image that is not a sanitized PNG",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.editor_job.the_editor_returned_an_image",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The editor window is still opening",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.the_editor_window_is_still",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The editor's private staging is not available",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.the_editors_staging_is_available",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The editor's report could not be read",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.the_editors_report_could_be",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The image could not be opened for editing",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.the_image_could_be_opened",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The image editor closed with an error after handing off the image. The upload didn't start.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.the_image_editor_closed_with",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The image editor could not start",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.the_image_editor_could_start",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The image editor did not respond in time",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.the_image_editor_did_respond",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The image editor is not available on this platform",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.the_image_editor_is_available",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The image editor stopped before handing off an image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.the_image_editor_stopped_before",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The original image is no longer available",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.editor_job.the_original_image_is_no",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The original image is no longer available",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.editor_job.the_original_image_is_no",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The previous copy is still being delivered to the clipboard",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.the_previous_copy_is_still",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "The previous report is still being saved",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.the_previous_report_is_still",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "This capture isn't waiting for that sensitive text decision.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.capture_isnt_waiting_that_sensitive",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "This image is too large to edit. Use a smaller copy.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.image_is_too_large_to",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "Too many editor commands are waiting",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.too_many_editor_commands_are",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "Upload",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.upload",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EditorJob.cpp",
+   "text": "put.gd couldn't check the capture for sensitive text in time, so it wasn't uploaded",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.editor_job.put_gd_couldnt_check_the",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "text": "A plain page has no passphrase.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.encrypt_job.a_plain_page_has_no",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "text": "Couldn't build the page because putgd-cli is missing from this installation.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.encrypt_job.couldnt_build_the_page_because",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "text": "Couldn't create the encrypted file's working copy.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.encrypt_job.couldnt_create_the_encrypted_files",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "text": "Couldn't create the page's working copy.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.encrypt_job.couldnt_create_the_pages_working",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "text": "Couldn't encrypt the file because putgd-cli is missing from this installation.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.encrypt_job.couldnt_encrypt_the_file_because_2",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "text": "Couldn't encrypt the file because putgd-cli stopped unexpectedly.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.encrypt_job.couldnt_encrypt_the_file_because",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "text": "Couldn't start putgd-cli to encrypt the file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.encrypt_job.couldnt_start_putgd_cli_to",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "text": "Encryption took too long, so the upload didn't start.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.encrypt_job.encryption_took_too_so_the",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "text": "Encryption was cancelled, so the upload didn't start.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.encrypt_job.encryption_was_cancelled_so_the",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "text": "The encrypted file didn't match what putgd-cli reported, so the upload didn't start.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.encrypt_job.the_encrypted_file_didnt_match",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "text": "The page didn't match what putgd-cli reported, so the upload didn't start.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.encrypt_job.the_page_didnt_match_what",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "text": "put.gd album",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.encrypt_job.put_gd_album",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "text": "putgd-cli returned no usable key.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.encrypt_job.putgd_cli_returned_no_usable",
+   "qt": {}
+  },
+  {
+   "file": "src/core/EncryptJob.cpp",
+   "text": "putgd-cli returned no usable key.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.encrypt_job.putgd_cli_returned_no_usable",
+   "qt": {}
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "text": "%1 changed while put.gd was zipping it. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.folder_zip.name_changed_put_gd_was",
+   "qt": {
+    "name": "%1"
+   }
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "text": "%1 has a backslash in its name, which a zip archive can't hold portably",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.folder_zip.left_has_a_backslash_in",
+   "qt": {
+    "name": "%1"
+   }
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "text": "%1 has a name that is not valid UTF-8",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.folder_zip.display_has_a_name_that",
+   "qt": {
+    "display": "%1"
+   }
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "text": "%1 has a name that is not valid UTF-8",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.folder_zip.left_has_a_name_that",
+   "qt": {
+    "name": "%1"
+   }
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "text": "%1 has a path too long for a zip archive",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.folder_zip.left_has_a_path_too",
+   "qt": {
+    "name": "%1"
+   }
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "text": "%1 is not a folder",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.folder_zip.display_is_a_folder",
+   "qt": {
+    "display": "%1"
+   }
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "text": "Cancelled",
+   "occurrence": 1,
+   "count": 3,
+   "id": "core.folder_zip.cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "text": "Cancelled",
+   "occurrence": 2,
+   "count": 3,
+   "id": "core.folder_zip.cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "text": "Cancelled",
+   "occurrence": 3,
+   "count": 3,
+   "id": "core.folder_zip.cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "text": "Cannot create the archive for %1",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.folder_zip.cannot_create_the_archive_folder",
+   "qt": {
+    "folder_name": "%1"
+   }
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "text": "Cannot create the archive for %1",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.folder_zip.cannot_create_the_archive_folder",
+   "qt": {
+    "folder_name": "%1"
+   }
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "text": "Cannot read %1: %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.folder_zip.cannot_read_name_code",
+   "qt": {
+    "name": "%1",
+    "code": "%2"
+   }
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "text": "Cannot start compression",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.folder_zip.cannot_start_compression",
+   "qt": {}
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "text": "Cannot start compression",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.folder_zip.cannot_start_compression",
+   "qt": {}
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "text": "Cannot write the archive for %1",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.folder_zip.cannot_write_the_archive_folder",
+   "qt": {
+    "folder_name": "%1"
+   }
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "text": "Cannot zip %1",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.folder_zip.cannot_zip_folder",
+   "qt": {
+    "folder": "%1"
+   }
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "text": "Compression failed",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.folder_zip.compression_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/core/FolderZip.cpp",
+   "text": "Compression failed",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.folder_zip.compression_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "A newer deletion of this file took over. Check its entry in History.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.a_newer_deletion_of_file",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "An earlier deletion of this file saved its progress. Select Retry deletion in History instead.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.an_earlier_deletion_of_file",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "Couldn't read or save History. Free up disk space and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.couldnt_read_save_history_free",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "Couldn't update the History database to the new format. Your earlier records were kept.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.couldnt_update_the_history_database",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "Deletion not found",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.deletion_found",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "Editing was interrupted. The upload didn't start.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.editing_was_interrupted_the_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "History counts take at most 64 days",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.history_counts_take_at_most",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "History page must be between 1 and 200 records",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.history_page_must_be_between",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "History record not found",
+   "occurrence": 1,
+   "count": 3,
+   "id": "core.history_store.history_record_found",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "History record not found",
+   "occurrence": 2,
+   "count": 3,
+   "id": "core.history_store.history_record_found",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "History record not found",
+   "occurrence": 3,
+   "count": 3,
+   "id": "core.history_store.history_record_found",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "Incomplete error log entry",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.incomplete_error_log_entry",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "Incomplete share link record.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.incomplete_share_link_record",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "Interrupted while preparing input. Start the action again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.interrupted_preparing_input_start_the",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "Invalid recent activity limit",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.invalid_recent_activity_limit",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "Operation not found",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.operation_found",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "Recording was interrupted. The upload didn't start.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.recording_was_interrupted_the_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "Share link request not found.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.share_link_request_found",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "Text recognition was interrupted. Nothing was copied.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.text_recognition_was_interrupted_nothing",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "That error log entry no longer exists",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.that_error_log_entry_no",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "The destination answered with a plain http link, so put.gd kept the saved link: on plain http anyone on the network path could replace the page.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.the_destination_answered_with_a",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "The destination's saved link uses plain http, so put.gd forgot this encrypted link's key: on plain http anyone on the network path could replace the page. What was uploaded can't be opened; Delete removes it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.the_destinations_saved_link_uses",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "The refreshed link didn't match the uploaded file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.the_refreshed_link_didnt_match",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "The saved link changed. Select it again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.the_saved_link_changed_select",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "This History database was created by a newer version of put.gd.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.history_database_was_created_by",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "This item is no longer in History.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.item_is_no_longer_in",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "This item isn't an encrypted link.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.item_isnt_an_encrypted_link",
+   "qt": {}
+  },
+  {
+   "file": "src/core/HistoryStore.cpp",
+   "text": "Uploaded file record not found.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.history_store.uploaded_file_record_found",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ImageJob.cpp",
+   "text": "Couldn't process this image.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.image_job.couldnt_process_image",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ImageJob.cpp",
+   "text": "Image could not be decoded",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.image_job.image_could_be_decoded",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ImageJob.cpp",
+   "text": "Image processing cancelled",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.image_job.image_processing_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ImageJob.cpp",
+   "text": "Image processing timed out",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.image_job.image_processing_timed_out",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ImageJob.cpp",
+   "text": "The image exceeds the image size limit.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.image_job.the_image_exceeds_the_image",
+   "qt": {}
+  },
+  {
+   "file": "src/core/ImageTypes.h",
+   "text": "Choose where other uploads go in Destinations → %1, then upload again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.image_types.choose_where_other_uploads_go",
+   "qt": {
+    "destination": "%1"
+   }
+  },
+  {
+   "file": "src/core/LinkFormat.cpp",
+   "text": "Encrypted file",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.link_format.encrypted_file",
+   "qt": {}
+  },
+  {
+   "file": "src/core/LinkFormat.cpp",
+   "text": "Encrypted file",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.link_format.encrypted_file",
+   "qt": {}
+  },
+  {
+   "file": "src/core/LocalArchive.cpp",
+   "text": "Couldn't save a local copy. Check the folder, then select Retry local save.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.local_archive.couldnt_save_a_local_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Log.cpp",
+   "text": "Couldn't finish clearing the logs. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.log.couldnt_finish_clearing_the_logs",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Log.cpp",
+   "text": "Logging is not running in this process",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.log.logging_is_running_in_process",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "Another PaddleOCR model operation is already running.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.another_paddleocr_model_operation_is",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "Couldn't acquire the PaddleOCR model reader fence.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.couldnt_acquire_the_paddleocr_model",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "Couldn't create the PaddleOCR model folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.couldnt_create_the_paddleocr_model",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "Couldn't delete all files in the PaddleOCR model folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.couldnt_all_files_in_the",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "Couldn't inspect the PaddleOCR model folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.couldnt_inspect_the_paddleocr_model",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "Couldn't lock the PaddleOCR model folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.couldnt_lock_the_paddleocr_model",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "Couldn't open the PaddleOCR model folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.couldnt_open_the_paddleocr_model",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "Couldn't open the PaddleOCR model lock file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.couldnt_open_the_paddleocr_model_3",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "Couldn't open the PaddleOCR model reader lock file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.couldnt_open_the_paddleocr_model_2",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "Couldn't open the filesystem root.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.couldnt_open_the_filesystem_root",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "Install libonnxruntime1.21 (Debian), libonnxruntime1.23 (Ubuntu), onnxruntime (Fedora, Arch), or use the put.gd AppImage.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.install_libonnxruntime1_21_debian_libonnxruntime1",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "Model lock must be held before acquiring the reader fence.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.model_lock_must_be_held",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "Model operation cancelled.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.model_operation_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "PaddleOCR model management is only available on Linux.",
+   "occurrence": 1,
+   "count": 3,
+   "id": "core.paddle_model.paddleocr_model_management_is_only",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "PaddleOCR model management is only available on Linux.",
+   "occurrence": 2,
+   "count": 3,
+   "id": "core.paddle_model.paddleocr_model_management_is_only",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "PaddleOCR model management is only available on Linux.",
+   "occurrence": 3,
+   "count": 3,
+   "id": "core.paddle_model.paddleocr_model_management_is_only",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "PaddleOCR model removal is only available on Linux.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.paddleocr_model_removal_is_only",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "PaddleOCR text recognition is currently reading the model pack; try again in a moment.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.paddleocr_text_recognition_is_currently",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "Refused to delete a model folder with unsafe ownership or permissions.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.refused_to_a_model_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "Refused to delete a symbolic link or non-directory at the model path.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.refused_to_a_symbolic_link",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "Refused to delete the PaddleOCR model folder because it contains unexpected files (%1).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.refused_to_the_paddleocr_model",
+   "qt": {
+    "unexpected": "%1"
+   }
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "Refused to follow a symbolic link at the model lock file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.refused_to_follow_a_symbolic_2",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "Refused to follow a symbolic link at the model reader lock file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.refused_to_follow_a_symbolic",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "The PaddleOCR model folder failed safety and ownership checks.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.the_paddleocr_model_folder_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "The PaddleOCR model folder path contains a symbolic link or non-directory.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.the_paddleocr_model_folder_path_2",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "The PaddleOCR model folder path is not valid.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.paddle_model.the_paddleocr_model_folder_path",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "The PaddleOCR model folder path is not valid.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.paddle_model.the_paddleocr_model_folder_path",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "The PaddleOCR model lock changed while acquiring it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.the_paddleocr_model_lock_changed",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "The PaddleOCR model lock file failed ownership checks.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.the_paddleocr_model_lock_file",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "The PaddleOCR model parent folder failed safety and ownership checks.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.the_paddleocr_model_parent_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "The PaddleOCR model parent folder failed safety checks.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.the_paddleocr_model_parent_folder_2",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "The PaddleOCR model reader lock changed while acquiring it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.the_paddleocr_model_reader_lock_2",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "The PaddleOCR model reader lock file failed ownership checks.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.the_paddleocr_model_reader_lock",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PaddleModel.cpp",
+   "text": "the PaddleOCR model folder",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.paddle_model.the_paddleocr_model_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PosterJob.cpp",
+   "text": "The video exceeds the preview limits",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.poster_job.the_video_exceeds_the_preview",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PosterJob.cpp",
+   "text": "The video preview could not be made",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.poster_job.the_video_preview_could_be",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PosterJob.cpp",
+   "text": "Video preview cancelled",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.poster_job.video_preview_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PosterJob.cpp",
+   "text": "Video preview timed out",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.poster_job.video_preview_timed_out",
+   "qt": {}
+  },
+  {
+   "file": "src/core/PosterJob.cpp",
+   "text": "Video previews need the putgd-record helper. Reinstall put.gd.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.poster_job.video_previews_need_the_putgd",
+   "qt": {}
+  },
+  {
+   "file": "src/core/QrImage.cpp",
+   "text": "The uploaded file was removed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.qr_image.the_uploaded_file_was_removed",
+   "qt": {}
+  },
+  {
+   "file": "src/core/QrImage.cpp",
+   "text": "There is no link to put in a QR code",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.qr_image.there_is_no_link_to",
+   "qt": {}
+  },
+  {
+   "file": "src/core/QrImage.cpp",
+   "text": "This file has no link to show as a QR code",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.qr_image.file_has_no_link_to",
+   "qt": {}
+  },
+  {
+   "file": "src/core/QrImage.cpp",
+   "text": "This file is private, so it has no link for a QR code",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.qr_image.file_is_so_it_has",
+   "qt": {}
+  },
+  {
+   "file": "src/core/QrImage.cpp",
+   "text": "This link has expired and cannot be refreshed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.qr_image.link_has_expired_cannot_be",
+   "qt": {}
+  },
+  {
+   "file": "src/core/QrImage.cpp",
+   "text": "This link is too long for a QR code",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.qr_image.link_is_too_a_qr",
+   "qt": {}
+  },
+  {
+   "file": "src/core/QrImage.cpp",
+   "text": "This link is too long for a QR code",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.qr_image.link_is_too_a_qr",
+   "qt": {}
+  },
+  {
+   "file": "src/core/QrImage.cpp",
+   "text": "This link was revoked",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.qr_image.link_was_revoked",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "%1 exports are limited to %2 px. Set maxEdge to %2 or less.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.to_upper_exports_are_limited_2",
+   "qt": {
+    "format": "%1",
+    "pixels": "%2"
+   }
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "%1 exports are limited to %2 s. Trim or cut the clip to %2 s or less.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.to_upper_exports_are_limited",
+   "qt": {
+    "format": "%1",
+    "seconds": "%2"
+   }
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "A cut must overlap the clip",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.a_cut_must_overlap_the",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "A mask must be an object",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.a_mask_must_be_an",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "A mask must be at least 2 by 2 pixels",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.a_mask_must_be_at",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "A mask needs rect [x, y, width, height] with positive size",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.a_mask_needs_rect_x",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "A recording target must be an object",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.a_recording_target_must_be",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "A region rect is [x, y, width, height] with positive size",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.a_region_rect_is_x",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Audio sources can only be changed before recording starts. This recording is %1.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.audio_sources_can_only_be",
+   "qt": {
+    "name": "%1"
+   }
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Cannot %1 a recording that is %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.cannot_command_a_recording_that",
+   "qt": {
+    "command": "%1",
+    "name": "%2"
+   }
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Codec is not valid for this format",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.codec_is_valid_format",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Cut commands need a cutId",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.cut_commands_need_a_cutid",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Cut start/end must be microseconds with end after start",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.cut_start_end_must_be",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Desktop and region targets take no identity",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.desktop_region_targets_take_no",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Each command must be an object",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.each_command_must_be_an",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Edit op must be setTrim, resetTrim, addMask, updateMask, removeMask, addCut, updateCut, removeCut, undo or redo",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.edit_op_must_be_settrim",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Format must be mp4, webm, gif or webp",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.format_must_be_mp4_webm",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "GIF and WebP are silent formats, so audio can't be included.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.recording_model.gif_webp_are_silent_formats",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "GIF and WebP are silent formats, so audio can't be included.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.recording_model.gif_webp_are_silent_formats",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Mask commands need a maskId",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.mask_commands_need_a_maskid",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Mask kind must be blur or solid",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.mask_kind_must_be_blur",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Mask rect must lie inside the output canvas",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.mask_rect_must_lie_inside",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Mask start/end must be microseconds within the clip with end after start",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.mask_start_end_must_be",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Mask strength must be 2 to 64",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.mask_strength_must_be_2",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "No cut has this id",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.no_cut_has_id",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "No mask has this id",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.no_mask_has_id",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Only region targets take a rect",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.only_region_targets_take_a",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Send 1 to 100 edit commands",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.send_1_to_100_edit",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Target identity must be a nonempty string",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.target_identity_must_be_a",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Target kind must be monitor, desktop, region or window",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.target_kind_must_be_monitor",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "The cuts would leave less than one frame in the clip",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.the_cuts_would_leave_less",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "The recording helper cannot %1 while %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.the_recording_helper_cannot_command",
+   "qt": {
+    "command": "%1",
+    "phase": "%2"
+   }
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "The trimmed clip has no frames.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.the_trimmed_clip_has_no",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "The trimmed clip must contain at least one frame",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.the_trimmed_clip_must_contain",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "There is no edit history to step",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.there_is_no_edit_history",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "There is nothing to redo",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.there_is_nothing_to_redo",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "There is nothing to undo",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.there_is_nothing_to_undo",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Trim end must be microseconds within the clip or null",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.trim_end_must_be_microseconds",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Trim start must be microseconds within the clip",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.trim_start_must_be_microseconds",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Unknown mask field",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.unknown_mask_field",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Unknown recording command",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.unknown_recording_command",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Unknown recording configuration field",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.unknown_recording_configuration_field",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Unknown recording helper command",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.unknown_recording_helper_command",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "Unknown recording target field",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.unknown_recording_target_field",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "You can add at most 64 covers",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.you_can_add_at_most",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "You can add at most 64 cuts",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.you_can_add_at_most_2",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "adaptiveFps must be a boolean",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.adaptivefps_must_be_a_boolean",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "addCut takes start and end",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.addcut_takes_start_end",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "addMask takes a mask",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.addmask_takes_a_mask",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "audio takes system and microphone booleans and an optional microphoneDevice",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.audio_takes_system_microphone_booleans",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "audio.microphone must be a boolean",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.audio_microphone_must_be_a",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "audio.microphoneDevice is the name of an input device, at most 256 characters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.audio_microphonedevice_is_the_name",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "audio.system must be a boolean",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.audio_system_must_be_a",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "clickHighlights must be a boolean",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.clickhighlights_must_be_a_boolean",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "fps must be an integer from 1 to 60",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.fps_must_be_an_integer",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "maxEdge must be an integer from 16 to 8192",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.maxedge_must_be_an_integer",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "resetTrim takes no fields",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.resettrim_takes_no_fields",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "setTrim takes start and end",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.settrim_takes_start_end",
+   "qt": {}
+  },
+  {
+   "file": "src/core/RecordingModel.cpp",
+   "text": "undo and redo are sent alone and take no fields",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.recording_model.undo_redo_are_sent_alone",
+   "qt": {}
+  },
+  {
+   "file": "src/core/SanitizedPng.cpp",
+   "text": "The editor returned an image that is not a sanitized PNG",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.sanitized_png.the_editor_returned_an_image",
+   "qt": {}
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "text": "Covered %1.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.sensitive_text.covered_text",
+   "qt": {
+    "kinds": "%1"
+   }
+  },
+  {
+   "file": "src/core/SensitiveText.cpp",
+   "text": "your username or name",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.sensitive_text.name",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "A pattern is longer than %1 characters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.a_pattern_is_longer_than",
+   "qt": {
+    "max_redact_pattern_length": "%1"
+   }
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Action fields or profile references are invalid.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.settings.action_fields_profile_references_are",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Action fields or profile references are invalid.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.settings.action_fields_profile_references_are",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Add Ctrl, Alt or Meta to %1.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.add_ctrl_alt_meta_to",
+   "qt": {
+    "key_text": "%1"
+   }
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Albums",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.albums",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Animated export duration must be 1 to 86400 seconds.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.animated_duration_must_be_1",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Animated export size must be 16 to 16384 pixels.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.animated_size_must_be_16",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Appearance takes theme (system, dark or light). Accent must be null and overrides must be {\"dark\": {}, \"light\": {}} until custom colors are supported.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.appearance_takes_theme_system_dark",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Archive settings require an absolute default folder and four category overrides.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.archive_settings_require_an_absolute",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Capture desktop",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.capture_desktop",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Capture monitor",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.capture_monitor",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Capture region",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.settings.capture_region",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Capture region",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.settings.capture_region",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Capture region & edit",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.settings.capture_region_edit",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Capture region & edit",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.settings.capture_region_edit",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Capture region (encrypted)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.capture_region_encrypted",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Capture scrolling region",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.capture_scrolling_region",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Capture scrolling region & edit",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.capture_scrolling_region_edit",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Capture scrolling region & edit only takes a hotkey. It uses the Capture region & edit output.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.capture_scrolling_region_edit_only",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Capture window",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.capture_window",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Choose 0, 3, 5 or 10 seconds for the capture delay.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.choose_0_3_5_10",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Choose 2000 to 60000 pixels.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.choose_2000_to_60000_pixels",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Choose 30 or 60 frames per second for recordings.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.choose_30_60_frames_per",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Choose Off, On or On with a passphrase for Encrypted links.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.choose_off_on_on_with",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Choose Save to keychain or Use for this session.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.choose_save_to_keychain_use",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Choose a valid default output and destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.choose_a_valid_output_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Choose default, share or private publication.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.choose_share_publication",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Choose each_link or list for upload clipboard behavior.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.choose_each_link_list_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Choose link, markdown or html for the copied link format.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.choose_link_markdown_html_the",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Choose live or screenshot_first for region selection.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.choose_live_screenshot_first_region",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Choose tesseract or paddle for the text recognition engine.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.choose_tesseract_paddle_the_text",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Choose true or false.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.settings.choose",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Choose true or false.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.settings.choose",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Choose uuid or string random names.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.choose_uuid_string_random_names",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Choose zip or files for folders uploaded from a file manager.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.choose_zip_files_folders_uploaded",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Click highlights in recordings are true or false.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.click_highlights_in_recordings_are",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Configuration has missing or unsupported fields.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.configuration_has_missing_unsupported_fields",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Copy image from region",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.copy_image_from_region",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Copy image only takes a hotkey and has no upload or local output.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.copy_image_only_takes_a",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Copy text",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.copy_text",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Copy text from region",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.copy_text_from_region",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Copy text only takes a hotkey and has no upload or local output.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.copy_text_only_takes_a",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Copy to clipboard",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.copy_to_clipboard",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Define exactly region, window, desktop, clipboard, and optional edit, monitor, record, repeat, text, copyimage, scrolledit, regionencrypted, uploadfiles, uploadencrypted, album and albumimages actions.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.define_exactly_region_window_desktop",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Delaying hotkey captures is true or false.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.delaying_hotkey_captures_is",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Desktop",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.desktop",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Diagnostics preferences hold debugLogging (true or false) and an optional absolute packageFolder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.diagnostics_preferences_hold_debuglogging_an",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Each profile must be an object.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.each_profile_must_be_an",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Filename templates must be nonempty strings.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.filename_templates_must_be_nonempty",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Folder overrides must be null or absolute paths.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.folder_overrides_must_be_null",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Hotkeys must contain one valid key combination.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.settings.hotkeys_must_contain_one_valid",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Hotkeys must contain one valid key combination.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.settings.hotkeys_must_contain_one_valid",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Inherited actions need capture defaults and no separate output values.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.inherited_actions_need_capture_defaults",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Log retention is 1 to 365 days.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.log_retention_is_1_to",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Make an album",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.settings.make_an_album",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Make an album",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.settings.make_an_album",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Make an album from images…",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.settings.make_an_album_from_images",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Make an album from images…",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.settings.make_an_album_from_images",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Monitor",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.monitor",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Notifications and launch at login must be booleans.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.notifications_launch_at_login_must",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Other uploads go to must name a destination that doesn't send its own uploads elsewhere.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.other_uploads_go_to_must_2",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Other uploads go to must name another saved destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.other_uploads_go_to_must",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Pattern %1: %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.pattern_index_problem",
+   "qt": {
+    "index": "%1",
+    "problem": "%2"
+   }
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Profile fields or identifiers are invalid.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.profile_fields_identifiers_are_invalid",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Profile identifiers must be unique.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.profile_identifiers_must_be_unique",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Profiles must be an array of at most 32 destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.profiles_must_be_an_array",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Provider validation is unavailable.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.provider_validation_is_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Quick redact patterns are an array of at most 50 regular expressions of up to 500 characters each.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.quick_redact_patterns_invalid",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Quick redact words are an array of at most 200 entries, each one word or phrase of 1 to 100 characters on one line.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.quick_redact_words_invalid",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Random name character choices are true or false.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.random_name_character_choices_are",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Random names are 4 to 64 characters long.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.random_names_are_4_to",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Recent editor colors are up to 6 lowercase #rrggbb values.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.recent_editor_colors_are_up",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Record screen",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.settings.record_screen",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Record screen",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.settings.record_screen",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Repeat last region",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.repeat_last_region",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Repeat last region only takes a hotkey. It uses the Capture region output.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.repeat_last_region_only_takes",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Resource limit fields are incomplete.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.resource_limit_fields_are_incomplete",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Resource limits must be positive bounded integers.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.resource_limits_must_be_positive",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Retention limits are invalid. To turn off automatic expiry, change Keep history for to Forever (null in the configuration file).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.retention_limits_are_invalid_to",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Screen capture",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.screen_capture",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Scrolling region",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.scrolling_region",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Text recognition languages are one to three different Tesseract language identifiers, such as eng or chi_sim.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.text_recognition_languages_are_one",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "That key can't be a hotkey.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.that_key_cant_be_a",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "The Encrypted links passphrase needs its own keychain reference, not another destination's.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.the_encrypted_links_passphrase_needs_2",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "The Encrypted links passphrase needs its own keychain reference, not the destination's.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.the_encrypted_links_passphrase_needs",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "The file manager menu setting must be true or false.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.the_file_manager_menu_setting",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "The order must be a list of destination IDs.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.the_order_must_be_a",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "The order must list every destination ID exactly once.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.the_order_must_list_every",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "The pending image budget must be a positive bounded integer.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.the_pending_image_budget_must",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "The recording microphone must be an input device name of at most 256 characters. Leave it empty for System default.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.the_recording_microphone_must_be",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "The recording microphone toggle is true or false.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.the_recording_microphone_toggle_is",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "The sensitive text check must be an object with enabled (true or false) and kinds, with each of email, phone, ip, card, key, name and list set to off, warn or redact. An older categories list (one to seven of those names) may stay beside it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.sensitive_text_check_invalid",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "This destination type can't encrypt links. Set Encrypted links to Off.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.destination_type_cant_encrypt_links",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Unhinged mode is true or false.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.unhinged_mode_is",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Unlocking saved credentials at startup must be true or false.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.unlocking_saved_credentials_at_startup",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Unsupported configuration version.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.unsupported_configuration_version",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Updates hold an optional check (true or false) and channel (build, stable or nightly).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.updates_hold_an_optional_check",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Upload",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.upload",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Upload clipboard",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.settings.upload_clipboard",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Upload clipboard",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.settings.upload_clipboard",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Upload encrypted files…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.upload_encrypted_files",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Upload files…",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.settings.upload_files",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Upload files…",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.settings.upload_files",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Upload naming contains an unsupported field.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.upload_naming_contains_an_unsupported",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Upload naming or collision policy is invalid.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.upload_naming_collision_policy_is",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Window",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.window",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "Word %1: %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.word_index_problem",
+   "qt": {
+    "index": "%1",
+    "problem": "%2"
+   }
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "put.gd development destination",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.put_gd_development_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Settings.cpp",
+   "text": "that key",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings.that_key",
+   "qt": {}
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "text": "Another process is saving settings. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings_service.another_process_is_saving_settings",
+   "qt": {}
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "text": "Cannot read the configuration file.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.settings_service.cannot_read_the_configuration_file",
+   "qt": {}
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "text": "Cannot read the configuration file.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.settings_service.cannot_read_the_configuration_file",
+   "qt": {}
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "text": "Choose or restore a configuration in setup.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings_service.choose_restore_a_configuration_in",
+   "qt": {}
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "text": "Configuration must be a valid JSON object.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings_service.configuration_must_be_a_valid",
+   "qt": {}
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "text": "Couldn't create put.gd's configuration folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings_service.couldnt_create_put_gds_configuration",
+   "qt": {}
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "text": "Couldn't lock the configuration file for saving. Check folder permissions.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings_service.couldnt_lock_the_configuration_file",
+   "qt": {}
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "text": "Couldn't save settings. Your earlier settings were kept.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings_service.couldnt_save_settings_your_earlier",
+   "qt": {}
+  },
+  {
+   "file": "src/core/SettingsService.cpp",
+   "text": "Settings changed elsewhere. Reload them before saving.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.settings_service.settings_changed_elsewhere_reload_them",
+   "qt": {}
+  },
+  {
+   "file": "src/core/SourceAdapter.h",
+   "text": "Delayed capture is not available on this desktop",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.source_adapter.delayed_capture_is_available_on",
+   "qt": {}
+  },
+  {
+   "file": "src/core/SourceAdapter.h",
+   "text": "The compositor refuses screen capture to put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.source_adapter.the_compositor_refuses_screen_capture",
+   "qt": {}
+  },
+  {
+   "file": "src/core/SourceAdapter.h",
+   "text": "The monitor layout changed since the last region capture. Capture a region again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.source_adapter.the_monitor_layout_changed_since",
+   "qt": {}
+  },
+  {
+   "file": "src/core/SourceAdapter.h",
+   "text": "The screen was locked when the capture delay ended, so nothing was captured.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.source_adapter.the_screen_was_locked_when",
+   "qt": {}
+  },
+  {
+   "file": "src/core/SourceAdapter.h",
+   "text": "There is no region to repeat yet. Capture a region first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.source_adapter.there_is_no_region_to",
+   "qt": {}
+  },
+  {
+   "file": "src/core/StorageProvider.cpp",
+   "text": "This destination provider isn't available in this build of put.gd.",
+   "occurrence": 1,
+   "count": 3,
+   "id": "core.storage_provider.destination_provider_isnt_available_in",
+   "qt": {}
+  },
+  {
+   "file": "src/core/StorageProvider.cpp",
+   "text": "This destination provider isn't available in this build of put.gd.",
+   "occurrence": 2,
+   "count": 3,
+   "id": "core.storage_provider.destination_provider_isnt_available_in",
+   "qt": {}
+  },
+  {
+   "file": "src/core/StorageProvider.cpp",
+   "text": "This destination provider isn't available in this build of put.gd.",
+   "occurrence": 3,
+   "count": 3,
+   "id": "core.storage_provider.destination_provider_isnt_available_in",
+   "qt": {}
+  },
+  {
+   "file": "src/core/StorageProvider.h",
+   "text": "No saved link credentials are available",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.storage_provider.no_saved_link_credentials_are",
+   "qt": {}
+  },
+  {
+   "file": "src/core/StorageProvider.h",
+   "text": "This destination type can't show put.gd albums.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.storage_provider.destination_type_cant_show_put",
+   "qt": {}
+  },
+  {
+   "file": "src/core/StorageProvider.h",
+   "text": "This destination type doesn't support encrypted links.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.storage_provider.destination_type_doesnt_support_encrypted",
+   "qt": {}
+  },
+  {
+   "file": "src/core/StorageProvider.h",
+   "text": "This provider cannot create or revoke share links",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.storage_provider.provider_cannot_create_revoke_share",
+   "qt": {}
+  },
+  {
+   "file": "src/core/StorageProvider.h",
+   "text": "This provider cannot refresh an expiring link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.storage_provider.provider_cannot_refresh_an_expiring",
+   "qt": {}
+  },
+  {
+   "file": "src/core/StorageReceipt.cpp",
+   "text": "The destination returned an incomplete upload receipt.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.storage_receipt.the_destination_returned_an_incomplete",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJob.cpp",
+   "text": "An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job.an_older_paddleocr_model_pack",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJob.cpp",
+   "text": "PaddleOCR model is not downloaded. Download it in Settings → Text & redaction, or switch to Tesseract.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job.paddleocr_model_is_downloaded_download",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJob.cpp",
+   "text": "PaddleOCR's model pack does not support this language. Switch to Tesseract for other languages.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job.paddleocrs_model_pack_does_support",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJob.cpp",
+   "text": "The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job.the_paddleocr_model_files_are",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJob.cpp",
+   "text": "The PaddleOCR model folder failed safety checks. Check %1, or switch to Tesseract.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job.the_paddleocr_model_folder_failed",
+   "qt": {
+    "effective_model_dir": "%1"
+   }
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "A pattern has a line break",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.a_pattern_has_a_line",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "A pattern is empty",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.a_pattern_is_empty",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "A pattern is longer than %1 characters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.a_pattern_is_longer_than",
+   "qt": {
+    "max_redact_pattern_length": "%1"
+   }
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "An entry has a line break",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.an_entry_has_a_line",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "An entry is empty",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.an_entry_is_empty",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "An entry is longer than %1 characters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.an_entry_is_longer_than",
+   "qt": {
+    "max_redact_term_length": "%1"
+   }
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "An entry needs a letter or digit",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.an_entry_needs_a_letter",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "Copied %1 and %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.copied_both",
+   "qt": {
+    "characters": "%1",
+    "codes": "%2"
+   }
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "Couldn't copy the text",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.copy_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "No text found",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.no_text_found",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "Text not copied because your clipboard changed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.not_copied_clipboard_changed",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "Text recognition cancelled",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.text_recognition_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "Text recognition could not read the image or write its result",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.text_recognition_could_read_the",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "Text recognition data for this language is not installed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.text_recognition_data_language_is",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "Text recognition failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.text_recognition_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "Text recognition isn't available because this system can't confine the recognition helper.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.text_recognition_isnt_available_because",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "Text recognition needs the Tesseract English data. Install tesseract-ocr-eng (Debian, Ubuntu, Mint), tesseract-langpack-eng (Fedora) or tesseract-data-eng (Arch)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.text_recognition_needs_the_tesseract",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "Text recognition needs the putgd-ocr helper. Reinstall put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.text_recognition_needs_the_putgd",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "Text recognition timed out",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.text_recognition_timed_out",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "The image is too large for text recognition",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.the_image_is_too_large",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "The text recognition helper does not match this build of put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.the_text_recognition_helper_does",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "This pattern does not compile: %1 at offset %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.pattern_does_compile_error_string",
+   "qt": {
+    "error_string": "%1",
+    "pattern_error_offset": "%2"
+   }
+  },
+  {
+   "file": "src/core/TextJobProtocol.cpp",
+   "text": "This pattern matches empty text",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.pattern_matches_empty_text",
+   "qt": {}
+  },
+  {
+   "file": "src/core/TextJobProtocol.h",
+   "text": "Text recognition is still running",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.text_job_protocol.still_running",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Update.cpp",
+   "text": "Invalid release file",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.update.invalid_release_file",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Update.cpp",
+   "text": "The update channel is stable or nightly",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.update.the_update_channel_is_stable",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Update.cpp",
+   "text": "The update feed is for another channel",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.update.the_update_feed_is_another",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Update.cpp",
+   "text": "The update feed is not a JSON object",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.update.the_update_feed_is_a",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Update.cpp",
+   "text": "The update feed names an invalid version for its channel",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.update.the_update_feed_names_an",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Update.cpp",
+   "text": "The update feed uses an unknown schema",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.update.the_update_feed_uses_an",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Update.cpp",
+   "text": "The update feed's release is neither an object nor null",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.update.the_update_feeds_release_is",
+   "qt": {}
+  },
+  {
+   "file": "src/core/Update.cpp",
+   "text": "The update feed's tag does not match its version",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.update.the_update_feeds_tag_does",
+   "qt": {}
+  },
+  {
+   "file": "src/core/UploadNaming.cpp",
+   "text": "A filename can't be empty or contain path separators or control characters.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.upload_naming.a_filename_cant_be_empty",
+   "qt": {}
+  },
+  {
+   "file": "src/core/UploadNaming.cpp",
+   "text": "A filename template contains an unknown or unclosed token",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.upload_naming.a_filename_contains_an_unknown",
+   "qt": {}
+  },
+  {
+   "file": "src/core/UploadNaming.cpp",
+   "text": "A filename template contains an unmatched closing brace",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.upload_naming.a_filename_contains_an_unmatched",
+   "qt": {}
+  },
+  {
+   "file": "src/ocr/OrtLoader.cpp",
+   "text": "%1: ONNX Runtime %2 does not support C API v%3",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.ort_loader.candidate_onnx_runtime_ver_does",
+   "qt": {
+    "candidate": "%1",
+    "ver": "%2",
+    "k_ort_api_version": "%3"
+   }
+  },
+  {
+   "file": "src/ocr/OrtLoader.cpp",
+   "text": "%1: invalid OrtApiBase",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.ort_loader.candidate_invalid_ortapibase",
+   "qt": {
+    "candidate": "%1"
+   }
+  },
+  {
+   "file": "src/ocr/OrtLoader.cpp",
+   "text": "%1: missing OrtGetApiBase",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.ort_loader.candidate_missing_ortgetapibase",
+   "qt": {
+    "candidate": "%1"
+   }
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "A stored value is too long",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.credential_store.a_stored_value_is_too",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "Choose Save to keychain or Use for this session first.",
+   "occurrence": 1,
+   "count": 3,
+   "id": "core.credential_store.choose_save_to_keychain_use",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "Choose Save to keychain or Use for this session first.",
+   "occurrence": 2,
+   "count": 3,
+   "id": "core.credential_store.choose_save_to_keychain_use",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "Choose Save to keychain or Use for this session first.",
+   "occurrence": 3,
+   "count": 3,
+   "id": "core.credential_store.choose_save_to_keychain_use",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "Couldn't access the system keychain. Unlock it, or use credentials for this session.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.credential_store.couldnt_access_the_system_keychain",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "Couldn't find the saved credentials in the system keychain. Unlock it; if they're still missing, enter them again in Destinations, or use credentials for this session.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.credential_store.couldnt_find_the_saved_credentials",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "Credentials changed before the refreshed session could be saved.",
+   "occurrence": 1,
+   "count": 4,
+   "id": "core.credential_store.credentials_changed_before_the_refreshed",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "Credentials changed before the refreshed session could be saved.",
+   "occurrence": 2,
+   "count": 4,
+   "id": "core.credential_store.credentials_changed_before_the_refreshed",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "Credentials changed before the refreshed session could be saved.",
+   "occurrence": 3,
+   "count": 4,
+   "id": "core.credential_store.credentials_changed_before_the_refreshed",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "Credentials changed before the refreshed session could be saved.",
+   "occurrence": 4,
+   "count": 4,
+   "id": "core.credential_store.credentials_changed_before_the_refreshed",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "Named values are stored without an access key",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.credential_store.named_values_are_stored_without",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "No keychain credentials are saved for this destination. Save them to the keychain, or use credentials for this session.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.credential_store.no_keychain_credentials_are_saved",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "No stored credentials are selected.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.credential_store.no_stored_credentials_are_selected",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "Provide an access key and secret key",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.credential_store.provide_an_access_key_secret",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "The system keychain was updated, but cached credentials changed before the update could be committed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.credential_store.the_system_keychain_was_updated",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "These credentials were removed while put.gd was reading them",
+   "occurrence": 1,
+   "count": 2,
+   "id": "core.credential_store.these_credentials_were_removed_put",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "These credentials were removed while put.gd was reading them",
+   "occurrence": 2,
+   "count": 2,
+   "id": "core.credential_store.these_credentials_were_removed_put",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "These credentials were removed while put.gd was saving them",
+   "occurrence": 1,
+   "count": 3,
+   "id": "core.credential_store.these_credentials_were_removed_put_2",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "These credentials were removed while put.gd was saving them",
+   "occurrence": 2,
+   "count": 3,
+   "id": "core.credential_store.these_credentials_were_removed_put_2",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "These credentials were removed while put.gd was saving them",
+   "occurrence": 3,
+   "count": 3,
+   "id": "core.credential_store.these_credentials_were_removed_put_2",
+   "qt": {}
+  },
+  {
+   "file": "src/secrets/CredentialStore.cpp",
+   "text": "This destination's secret values can't be over 128 KB together, including names.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "core.credential_store.destinations_secret_values_cant_be",
+   "qt": {}
+  }
+ ]
+}

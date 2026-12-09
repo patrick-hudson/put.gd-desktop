@@ -6,6 +6,7 @@
 #include <QPainter>
 #include <QThread>
 #include <algorithm>
+#include "putgd/strings/editor.h"
 
 namespace putgd {
 namespace {
@@ -62,7 +63,7 @@ void EditorTextRecognition::documentChanged() {
  signature_=signature;++revision_;
  if(cancel_)cancel_->store(true);
  layer_.clear();candidates_.clear();secretCodes_.clear();lineTops_.clear();truncated_=false;detection_=QJsonValue();state_="idle";error_={};
- for(auto& done:std::exchange(waiting_,{}))done({"edit_stale","A Redact mark or the crop changed before recognition finished",{}});
+ for(auto& done:std::exchange(waiting_,{}))done({"edit_stale",putgd::strings::editor::editor_text::a_redact_mark_the_crop(),{}});
  if(active_)start();
  emit changed();
 }
@@ -125,7 +126,7 @@ void EditorTextRecognition::run() {
 void EditorTextRecognition::finished(quint64 revision,Error error,std::shared_ptr<TextResult> result,const QStringList& kinds) {
  // A result for an older revision is rejected, whatever it holds.
  if(revision!=revision_){if(restart_)run();return;}
- if(error){fail(error.code=="cancelled"?Error{"edit_stale","Recognition was cancelled",{}}:error);return;}
+ if(error){fail(error.code=="cancelled"?Error{"edit_stale",putgd::strings::editor::editor_text::recognition_was_cancelled(),{}}:error);return;}
  const auto offset=doc_.crop().topLeft();const auto redactions=doc_.redactionRects();
  auto found=words(result->words,offset);auto every=words(result->candidates,offset);
  QList<editor::RecognizedCode> codes;

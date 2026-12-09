@@ -1,0 +1,8864 @@
+{
+ "version": 1,
+ "area": "record",
+ "commit": "ac785af31b5668aebb483122b191766aaadb90a7",
+ "summary": {
+  "rows": 952,
+  "categories": {
+   "ident": 6,
+   "message": 136,
+   "user": 810
+  },
+  "flags": {
+   "council": 64,
+   "glued": 78,
+   "new": 10,
+   "plural": 2,
+   "selfparse": 8
+  },
+  "excluded": 26,
+  "unanchored": 9
+ },
+ "rows": [
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 25,
+   "occurrence": 1,
+   "text": "No decoder for the clip's stream",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 27,
+   "occurrence": 1,
+   "text": "Cannot configure the decoder",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 30,
+   "occurrence": 1,
+   "text": "Cannot open the decoder",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 87,
+   "occurrence": 1,
+   "text": "Cannot open the clip",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 89,
+   "occurrence": 1,
+   "text": "Cannot read the clip's streams",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 92,
+   "occurrence": 1,
+   "text": "The clip has no video stream",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 94,
+   "occurrence": 1,
+   "text": "The clip has no audio stream; record with system audio",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 105,
+   "occurrence": 1,
+   "text": "Unexpected audio sample rate",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 108,
+   "occurrence": 1,
+   "text": "Cannot convert the audio",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 133,
+   "occurrence": 1,
+   "text": "The clip does not decode",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 138,
+   "occurrence": 1,
+   "text": "Unsupported video pixel format",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 165,
+   "occurrence": 1,
+   "text": "The clip is too short to measure",
+   "category": "user",
+   "flags": [],
+   "call": "missing"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 171,
+   "occurrence": 1,
+   "text": "No flashes in the video: put the marker clip in the recorded area",
+   "category": "user",
+   "flags": [],
+   "call": "missing"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 172,
+   "occurrence": 1,
+   "text": "The audio is silent: the marker's sound did not reach the recording",
+   "category": "user",
+   "flags": [],
+   "call": "missing"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 176,
+   "occurrence": 1,
+   "text": "Fewer than two flashes in the video",
+   "category": "user",
+   "flags": [],
+   "call": "missing"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 191,
+   "occurrence": 1,
+   "text": "No flash has a tone burst within half a period",
+   "category": "user",
+   "flags": [],
+   "call": "missing"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 210,
+   "occurrence": 1,
+   "text": "The marker lasts 2 to 600 seconds",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 211,
+   "occurrence": 1,
+   "text": "The audio delay is 0 to 999 ms",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 212,
+   "occurrence": 1,
+   "text": "The audio gap is 0 to 999 ms",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 214,
+   "occurrence": 1,
+   "text": "Cannot create the marker file",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 218,
+   "occurrence": 1,
+   "text": "A built-in FFmpeg encoder is missing",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 221,
+   "occurrence": 1,
+   "text": "Cannot allocate the encoder",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 224,
+   "occurrence": 1,
+   "text": "Cannot open the encoder",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 240,
+   "occurrence": 1,
+   "text": "Cannot write the marker file",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 241,
+   "occurrence": 1,
+   "text": "Cannot write the marker header",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 246,
+   "occurrence": 1,
+   "text": "The encoder refused a frame",
+   "category": "message",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 250,
+   "occurrence": 1,
+   "text": "Cannot write a marker packet",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 261,
+   "occurrence": 1,
+   "text": "Cannot allocate a frame",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 278,
+   "occurrence": 1,
+   "text": "Cannot allocate audio",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/AvSync.cpp",
+   "line": 293,
+   "occurrence": 1,
+   "text": "Cannot finish the marker file",
+   "category": "user",
+   "flags": [],
+   "call": "failed"
+  },
+  {
+   "file": "src/record/ClickCheck.cpp",
+   "line": 29,
+   "occurrence": 1,
+   "text": "The press at %1,%2 is outside the %3x%4 clip",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 105,
+   "occurrence": 1,
+   "text": "Cannot open the working clip",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 106,
+   "occurrence": 1,
+   "text": "Cannot read the working clip",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 109,
+   "occurrence": 1,
+   "text": "The working clip has no video",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 111,
+   "occurrence": 1,
+   "text": "Cannot decode the working clip",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 117,
+   "occurrence": 2,
+   "text": "Cannot decode the working clip",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 123,
+   "occurrence": 1,
+   "text": "Cannot decode the clip audio",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 137,
+   "occurrence": 1,
+   "text": "Cannot allocate a filter graph",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 140,
+   "occurrence": 1,
+   "text": "Cannot create the video source",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 143,
+   "occurrence": 1,
+   "text": "Cannot create the palette source",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 145,
+   "occurrence": 1,
+   "text": "Cannot create the video sink",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 154,
+   "occurrence": 1,
+   "text": "Invalid video filter graph",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 155,
+   "occurrence": 1,
+   "text": "Cannot configure the video filter graph",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 170,
+   "occurrence": 1,
+   "text": "Cannot create the audio source",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 171,
+   "occurrence": 1,
+   "text": "Cannot create the audio sink",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 179,
+   "occurrence": 1,
+   "text": "Invalid audio filter graph",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 180,
+   "occurrence": 1,
+   "text": "Cannot configure the audio filter graph",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 428,
+   "occurrence": 1,
+   "text": "No encoder is available for this format",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 436,
+   "occurrence": 1,
+   "text": "No VA-API device accepts ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 465,
+   "occurrence": 1,
+   "text": "Cannot open the video encoder ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 474,
+   "occurrence": 1,
+   "text": "Cannot create the video stream",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 482,
+   "occurrence": 1,
+   "text": "No audio encoder is available for this format",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 493,
+   "occurrence": 1,
+   "text": "Cannot open the audio encoder",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 495,
+   "occurrence": 1,
+   "text": "Cannot create the audio stream",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 504,
+   "occurrence": 1,
+   "text": "Couldn't send a video frame to the graphics card for encoding.",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 511,
+   "occurrence": 1,
+   "text": "Encoding failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 515,
+   "occurrence": 2,
+   "text": "Encoding failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 520,
+   "occurrence": 1,
+   "text": "Writing the output failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 549,
+   "occurrence": 2,
+   "text": "Cannot allocate a filter graph",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 558,
+   "occurrence": 1,
+   "text": "Cannot build the GIF palette graph",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 561,
+   "occurrence": 1,
+   "text": "Cannot keep a frame for the GIF palette",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 570,
+   "occurrence": 1,
+   "text": "Cannot build the GIF palette",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 573,
+   "occurrence": 1,
+   "text": "The trimmed clip produced no frames.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 574,
+   "occurrence": 1,
+   "text": "Unexpected GIF palette frame format",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 577,
+   "occurrence": 1,
+   "text": "Cannot allocate a frame for the GIF palette",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 588,
+   "occurrence": 2,
+   "text": "Cannot build the GIF palette",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 607,
+   "occurrence": 1,
+   "text": "Export cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 618,
+   "occurrence": 1,
+   "text": "Cannot reopen the working clip",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 631,
+   "occurrence": 1,
+   "text": "Reading the working clip failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 691,
+   "occurrence": 2,
+   "text": "Cannot reopen the working clip",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 699,
+   "occurrence": 2,
+   "text": "Reading the working clip failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 725,
+   "occurrence": 2,
+   "text": "The trimmed clip produced no frames.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 730,
+   "occurrence": 3,
+   "text": "Cannot reopen the working clip",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 746,
+   "occurrence": 1,
+   "text": "Filtering failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 756,
+   "occurrence": 2,
+   "text": "Filtering failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 761,
+   "occurrence": 1,
+   "text": "Decoding failed (%1, code %2)",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 769,
+   "occurrence": 3,
+   "text": "Filtering failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 783,
+   "occurrence": 2,
+   "text": "Export cancelled",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 786,
+   "occurrence": 3,
+   "text": "Reading the working clip failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 796,
+   "occurrence": 1,
+   "text": "input EOF",
+   "category": "user",
+   "flags": [],
+   "call": "finish"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 817,
+   "occurrence": 1,
+   "text": "last span",
+   "category": "user",
+   "flags": [],
+   "call": "finish"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 823,
+   "occurrence": 4,
+   "text": "Cannot reopen the working clip",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 829,
+   "occurrence": 1,
+   "text": "Cannot keep a decoded frame",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 849,
+   "occurrence": 1,
+   "text": "input done",
+   "category": "user",
+   "flags": [],
+   "call": "finish"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 902,
+   "occurrence": 1,
+   "text": "Cannot queue the clip audio",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 927,
+   "occurrence": 1,
+   "text": "Unexpected audio sample format",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 928,
+   "occurrence": 1,
+   "text": "Cannot cut the clip audio",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 949,
+   "occurrence": 2,
+   "text": "Cannot queue the clip audio",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 986,
+   "occurrence": 1,
+   "text": "The trimmed clip has no frames.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 989,
+   "occurrence": 3,
+   "text": "The trimmed clip produced no frames.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1001,
+   "occurrence": 1,
+   "text": "Cannot create the output container",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1014,
+   "occurrence": 1,
+   "text": "Cannot write the output file",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1017,
+   "occurrence": 1,
+   "text": "Cannot write the output header",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1039,
+   "occurrence": 1,
+   "text": "Cannot load the GIF palette",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1054,
+   "occurrence": 4,
+   "text": "The trimmed clip produced no frames.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1060,
+   "occurrence": 1,
+   "text": "The recording's audio track couldn't be found.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1091,
+   "occurrence": 1,
+   "text": "Cannot allocate the audio queue",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1100,
+   "occurrence": 1,
+   "text": "Cannot allocate audio",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1101,
+   "occurrence": 1,
+   "text": "Cannot read the audio queue",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1112,
+   "occurrence": 1,
+   "text": "Audio filtering failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1122,
+   "occurrence": 3,
+   "text": "Export cancelled",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1125,
+   "occurrence": 1,
+   "text": "Reading the clip audio failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1127,
+   "occurrence": 1,
+   "text": "Audio decoding failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1131,
+   "occurrence": 2,
+   "text": "Audio filtering failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1132,
+   "occurrence": 2,
+   "text": "Audio decoding failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1137,
+   "occurrence": 3,
+   "text": "Audio filtering failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1142,
+   "occurrence": 4,
+   "text": "Export cancelled",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1151,
+   "occurrence": 1,
+   "text": "Cannot finish the output file",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1158,
+   "occurrence": 1,
+   "text": "The export produced no file",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1205,
+   "occurrence": 1,
+   "text": "Cannot allocate the frame",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1207,
+   "occurrence": 1,
+   "text": "Cannot convert the frame",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1265,
+   "occurrence": 5,
+   "text": "Cannot reopen the working clip",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1275,
+   "occurrence": 4,
+   "text": "Reading the working clip failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1277,
+   "occurrence": 2,
+   "text": "Decoding failed (%1, code %2)",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1282,
+   "occurrence": 3,
+   "text": "Decoding failed (%1, code %2)",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1289,
+   "occurrence": 1,
+   "text": "No frame could be decoded at this time",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1310,
+   "occurrence": 6,
+   "text": "Cannot reopen the working clip",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1322,
+   "occurrence": 7,
+   "text": "Cannot reopen the working clip",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1336,
+   "occurrence": 5,
+   "text": "Reading the working clip failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1340,
+   "occurrence": 1,
+   "text": "Decoding failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/ClipExporter.cpp",
+   "line": 1344,
+   "occurrence": 2,
+   "text": "Decoding failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/DebugLog.cpp",
+   "line": 31,
+   "occurrence": 1,
+   "text": "crash: signal %d\n",
+   "category": "user",
+   "flags": [],
+   "call": "snprintf"
+  },
+  {
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 24,
+   "occurrence": 1,
+   "text": " rate-control=cqp init-qp=24",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 25,
+   "occurrence": 1,
+   "text": "videotestsrc num-buffers=2 ! video/x-raw,format=%1,width=%2,height=%3,framerate=30/1 ! %4%5 ! h264parse ! fakesink",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 32,
+   "occurrence": 1,
+   "text": "parse failed",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 38,
+   "occurrence": 1,
+   "text": "refused to start",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 50,
+   "occurrence": 1,
+   "text": "pipeline error",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 56,
+   "occurrence": 1,
+   "text": "no output within 4 s",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 64,
+   "occurrence": 1,
+   "text": "not built into this FFmpeg",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 71,
+   "occurrence": 1,
+   "text": "%1 is not installed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 79,
+   "occurrence": 1,
+   "text": "no VA-API device accepts it",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 137,
+   "occurrence": 1,
+   "text": "this FFmpeg has no H.264 decoder",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 147,
+   "occurrence": 1,
+   "text": "The AppImage tries your graphics driver's encoder (VA-API or NVIDIA NVENC) and then its own x264, and neither started here. Use the put.gd DEB or RPM package, and please report this.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 154,
+   "occurrence": 1,
+   "text": "Install Cisco's OpenH264 in place of Fedora's placeholder: sudo dnf install openh264 gstreamer1-plugin-openh264 (if the fedora-cisco-openh264 repository is off, first run sudo dnf config-manager setopt fedora-cisco-openh264.enabled=1).",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 158,
+   "occurrence": 1,
+   "text": "Install FFmpeg's codec library: sudo apt install libavcodec-extra.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 159,
+   "occurrence": 1,
+   "text": "Install an H.264 encoder: sudo apt install gstreamer1.0-plugins-ugly (x264), or gstreamer1.0-plugins-bad with your GPU's VA-API driver.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 161,
+   "occurrence": 1,
+   "text": "Install an FFmpeg build with an H.264 decoder.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 162,
+   "occurrence": 1,
+   "text": "Install a GStreamer H.264 encoder: x264enc, openh264enc or your GPU's VA-API encoder.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/Filmstrip.cpp",
+   "line": 64,
+   "occurrence": 1,
+   "text": "Cannot open the working clip",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Filmstrip.cpp",
+   "line": 68,
+   "occurrence": 1,
+   "text": "Cannot open the working clip: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/Filmstrip.cpp",
+   "line": 69,
+   "occurrence": 1,
+   "text": "Cannot read the working clip: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/Filmstrip.cpp",
+   "line": 72,
+   "occurrence": 1,
+   "text": "The working clip has no video",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Filmstrip.cpp",
+   "line": 75,
+   "occurrence": 1,
+   "text": "Cannot decode the working clip",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Filmstrip.cpp",
+   "line": 78,
+   "occurrence": 2,
+   "text": "Cannot decode the working clip",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Filmstrip.cpp",
+   "line": 457,
+   "occurrence": 1,
+   "text": "Reading the working clip failed",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/Filmstrip.cpp",
+   "line": 464,
+   "occurrence": 1,
+   "text": "No frame could be decoded at this time",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/Filmstrip.cpp",
+   "line": 478,
+   "occurrence": 1,
+   "text": "Cannot convert the frame",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 110,
+   "occurrence": 1,
+   "text": "Redaction Blur 0123456789",
+   "category": "user",
+   "flags": [],
+   "call": "tightBoundingRect"
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 175,
+   "occurrence": 1,
+   "text": "Cut · %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 237,
+   "occurrence": 1,
+   "text": "%1 of %2",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 272,
+   "occurrence": 1,
+   "text": "Drag to move this edge",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 273,
+   "occurrence": 1,
+   "text": "Drag to scrub",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 274,
+   "occurrence": 1,
+   "text": "Drag to move it in time",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 275,
+   "occurrence": 1,
+   "text": "Drag to scroll the timeline",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 276,
+   "occurrence": 1,
+   "text": "Opens the Edits list",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 336,
+   "occurrence": 1,
+   "text": "Recording timeline",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 337,
+   "occurrence": 1,
+   "text": "Click to move the playhead, drag to select time, drag a bracket to trim, or drag an edge or a cover to retime it",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 1133,
+   "occurrence": 1,
+   "text": "Trim start, %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 1134,
+   "occurrence": 1,
+   "text": "Trim end, %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 1135,
+   "occurrence": 1,
+   "text": "Playhead, %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 1136,
+   "occurrence": 1,
+   "text": "Selection start, %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 1137,
+   "occurrence": 1,
+   "text": "Selection end, %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 1138,
+   "occurrence": 1,
+   "text": "Cut, %1, %2 left out",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 1139,
+   "occurrence": 1,
+   "text": "Cut start edge, %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 1140,
+   "occurrence": 1,
+   "text": "Cut end edge, %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 1142,
+   "occurrence": 1,
+   "text": "%1 start edge, %2",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 1143,
+   "occurrence": 1,
+   "text": "%1 end edge, %2",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 1147,
+   "occurrence": 1,
+   "text": "%1 more covers not shown: %2",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 1150,
+   "occurrence": 1,
+   "text": "Visible part of the timeline, %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 1199,
+   "occurrence": 1,
+   "text": "recording time",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 1347,
+   "occurrence": 1,
+   "text": "No covers yet",
+   "category": "user",
+   "flags": [],
+   "call": "paintText"
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 1454,
+   "occurrence": 1,
+   "text": "%1 · %2 clip",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 1455,
+   "occurrence": 2,
+   "text": "%1 · %2 clip",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FormatBox.h",
+   "line": 22,
+   "occurrence": 1,
+   "text": "Recommended for browser sharing",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FormatBox.h",
+   "line": 22,
+   "occurrence": 1,
+   "text": "Smaller files · Limited browser compatibility",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FormatBox.h",
+   "line": 23,
+   "occurrence": 1,
+   "text": "Browser playback · Older Safari unsupported",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FormatBox.h",
+   "line": 24,
+   "occurrence": 1,
+   "text": "Silent animation · Larger files",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FormatBox.h",
+   "line": 24,
+   "occurrence": 1,
+   "text": "Silent animation · Smaller than GIF",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FrameTap.cpp",
+   "line": 35,
+   "occurrence": 1,
+   "text": "%llu %llu",
+   "category": "user",
+   "flags": [],
+   "call": "sscanf"
+  },
+  {
+   "file": "src/record/FrameTap.cpp",
+   "line": 48,
+   "occurrence": 1,
+   "text": " ! queue name=cq leaky=downstream max-size-buffers=2 max-size-bytes=0 max-size-time=0",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/FrameTap.cpp",
+   "line": 50,
+   "occurrence": 1,
+   "text": " ! videoconvert ! video/x-raw,format=BGRx ! appsink name=tap max-buffers=2 drop=true sync=false emit-signals=true enable-last-sample=false",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/FrameTap.cpp",
+   "line": 55,
+   "occurrence": 1,
+   "text": "The frame tap is already running",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/FrameTap.cpp",
+   "line": 61,
+   "occurrence": 1,
+   "text": "parse failed",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/FrameTap.cpp",
+   "line": 64,
+   "occurrence": 1,
+   "text": "The frame source could not be built: ",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/FrameTap.cpp",
+   "line": 104,
+   "occurrence": 1,
+   "text": "The frame source could not be started",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/FrameTap.cpp",
+   "line": 127,
+   "occurrence": 1,
+   "text": "the stream could not be linked again",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/FrameTap.cpp",
+   "line": 181,
+   "occurrence": 1,
+   "text": "the stream ended",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/FrameTap.cpp",
+   "line": 440,
+   "occurrence": 1,
+   "text": "the source sent %1 frames a second",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/FrameTap.cpp",
+   "line": 441,
+   "occurrence": 1,
+   "text": "the loop missed %1% of the frames",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/FrameTap.cpp",
+   "line": 455,
+   "occurrence": 1,
+   "text": "the source could not be started again at a lower rate",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 167,
+   "occurrence": 1,
+   "text": "Cannot connect to the Wayland compositor",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 170,
+   "occurrence": 1,
+   "text": "The Wayland connection failed",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 174,
+   "occurrence": 1,
+   "text": "The compositor does not offer ext-image-copy-capture-v1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 175,
+   "occurrence": 1,
+   "text": "The compositor does not offer ext-output-image-capture-source-manager-v1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 176,
+   "occurrence": 1,
+   "text": "The compositor does not offer wl_shm",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 177,
+   "occurrence": 1,
+   "text": "Output capture needs wl_output version 4 for output names",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 182,
+   "occurrence": 1,
+   "text": "Window recording needs ext-foreign-toplevel-image-capture-source-manager-v1, which this compositor does not offer (labwc 0.20 or later and Mir 2.29 or later have it)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 183,
+   "occurrence": 1,
+   "text": "Window recording needs ext-foreign-toplevel-list-v1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 184,
+   "occurrence": 1,
+   "text": "Recording the active window needs zwlr-foreign-toplevel-management-v1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 196,
+   "occurrence": 1,
+   "text": "The compositor offers no 32-bit shared-memory capture format",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 202,
+   "occurrence": 1,
+   "text": "The recorded window or output closed. The recording up to that point was kept.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 237,
+   "occurrence": 2,
+   "text": "The recorded window or output closed. The recording up to that point was kept.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 272,
+   "occurrence": 2,
+   "text": "The Wayland connection failed",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 274,
+   "occurrence": 1,
+   "text": "The compositor did not describe the capture buffers",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 310,
+   "occurrence": 1,
+   "text": "XX    X..X  ",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 474,
+   "occurrence": 1,
+   "text": "Cannot allocate capture buffers",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 486,
+   "occurrence": 1,
+   "text": "The Wayland connection for recording was lost",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 491,
+   "occurrence": 2,
+   "text": "The Wayland connection for recording was lost",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 521,
+   "occurrence": 1,
+   "text": "No window matches this identity. List windows with recording.windows.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 522,
+   "occurrence": 1,
+   "text": "put.gd does not record its own windows",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 529,
+   "occurrence": 1,
+   "text": "No monitor has this name.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 535,
+   "occurrence": 1,
+   "text": "The recording source could not be created",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 546,
+   "occurrence": 3,
+   "text": "The Wayland connection failed",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 563,
+   "occurrence": 2,
+   "text": "Cannot allocate capture buffers",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/KdeFakeInput.cpp",
+   "line": 31,
+   "occurrence": 1,
+   "text": "Cannot connect to the Wayland display",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/KdeFakeInput.cpp",
+   "line": 35,
+   "occurrence": 1,
+   "text": "The Wayland connection failed",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/KdeFakeInput.cpp",
+   "line": 36,
+   "occurrence": 1,
+   "text": "KWin does not offer org_kde_kwin_fake_input to this program (through Plasma 6.7 it needs the putgd-record desktop entry)",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/KdeFakeInput.cpp",
+   "line": 37,
+   "occurrence": 1,
+   "text": "KWin's org_kde_kwin_fake_input is too old for absolute pointer motion",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/KdeFakeInput.cpp",
+   "line": 43,
+   "occurrence": 1,
+   "text": "Scrolling capture",
+   "category": "user",
+   "flags": [],
+   "call": "org_kde_kwin_fake_input_authenticate"
+  },
+  {
+   "file": "src/record/KdeScreencast.cpp",
+   "line": 77,
+   "occurrence": 1,
+   "text": "KWin refused the screen cast: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/KdeScreencast.cpp",
+   "line": 82,
+   "occurrence": 1,
+   "text": "KWin closed the screen cast",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/KdeScreencast.cpp",
+   "line": 131,
+   "occurrence": 1,
+   "text": "KWin screen casting is unavailable: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/KdeScreencast.cpp",
+   "line": 132,
+   "occurrence": 1,
+   "text": "A KWin screen cast is already open",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/KdeScreencast.cpp",
+   "line": 135,
+   "occurrence": 1,
+   "text": "No connected monitor has this name.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/KdeScreencast.cpp",
+   "line": 164,
+   "occurrence": 2,
+   "text": "KWin screen casting is unavailable: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/KdeScreencast.cpp",
+   "line": 165,
+   "occurrence": 2,
+   "text": "A KWin screen cast is already open",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/KdeScreencast.cpp",
+   "line": 177,
+   "occurrence": 3,
+   "text": "KWin screen casting is unavailable: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/KdeScreencast.cpp",
+   "line": 178,
+   "occurrence": 3,
+   "text": "A KWin screen cast is already open",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/KdeScreencast.cpp",
+   "line": 179,
+   "occurrence": 1,
+   "text": "window %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/KdeScreencast.cpp",
+   "line": 189,
+   "occurrence": 1,
+   "text": "Screen cast cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/MaskNames.h",
+   "line": 12,
+   "occurrence": 1,
+   "text": "Blur",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "notes": [
+    "gemini r2: `QStringLiteral(\"%1 %2\").arg(kind).arg(number)` with `\"Redaction\"` / `\"Blur\"` — should be two whole templates `\"Redaction %{n}\"` / `\"Blur %{n}\"` — `user`"
+   ]
+  },
+  {
+   "file": "src/record/MaskNames.h",
+   "line": 12,
+   "occurrence": 1,
+   "text": "Redaction",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "notes": [
+    "gemini r2: `QStringLiteral(\"%1 %2\").arg(kind).arg(number)` with `\"Redaction\"` / `\"Blur\"` — should be two whole templates `\"Redaction %{n}\"` / `\"Blur %{n}\"` — `user`"
+   ]
+  },
+  {
+   "file": "src/record/MediaProbe.cpp",
+   "line": 225,
+   "occurrence": 1,
+   "text": "Recording the whole desktop only covers one monitor here. Record a monitor instead.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/MediaProbe.cpp",
+   "line": 247,
+   "occurrence": 1,
+   "text": "Click highlights need XInput 2.1 raw button events, and %1.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/MediaProbe.cpp",
+   "line": 265,
+   "occurrence": 1,
+   "text": "The compositor does not offer ext-image-copy-capture-v1",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/MediaProbe.cpp",
+   "line": 267,
+   "occurrence": 1,
+   "text": "Screen recording needs an H.264 decoder, and FFmpeg cannot open one here.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/MediaProbe.cpp",
+   "line": 268,
+   "occurrence": 1,
+   "text": "Screen recording needs an H.264 encoder, and none of the installed ones (%1) works here.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/MediaProbe.cpp",
+   "line": 269,
+   "occurrence": 1,
+   "text": "Screen recording needs an H.264 encoder, and none is available here.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/Microphones.cpp",
+   "line": 62,
+   "occurrence": 1,
+   "text": "The sound server did not answer, so no microphone can be opened.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/Microphones.cpp",
+   "line": 64,
+   "occurrence": 1,
+   "text": "The chosen device is an output's monitor, not a microphone.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/Microphones.cpp",
+   "line": 67,
+   "occurrence": 1,
+   "text": "The microphone chosen in Settings → Capture isn't connected.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/Microphones.cpp",
+   "line": 71,
+   "occurrence": 1,
+   "text": "No microphone is connected.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/Microphones.cpp",
+   "line": 75,
+   "occurrence": 1,
+   "text": "The system's default input is an output monitor, not a microphone. Plug in a microphone, or choose one in Settings → Capture.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/Microphones.cpp",
+   "line": 76,
+   "occurrence": 1,
+   "text": "The system has no default input. Choose a microphone in Settings → Capture.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/Microphones.cpp",
+   "line": 87,
+   "occurrence": 1,
+   "text": "This installation's GStreamer has no %1 element, which microphone recording needs.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Microphones.cpp",
+   "line": 125,
+   "occurrence": 1,
+   "text": "no microphone",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/Microphones.cpp",
+   "line": 126,
+   "occurrence": 1,
+   "text": "pulsesrc name=msrc device=%1 client-name=\"put.gd recording\" stream-properties=\"%2\" ! audioconvert ! audio/x-raw,format=F32LE,layout=interleaved,channels=1 ! fakesink name=sink sync=false async=false",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Microphones.cpp",
+   "line": 130,
+   "occurrence": 1,
+   "text": "parse failed",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/Microphones.cpp",
+   "line": 140,
+   "occurrence": 1,
+   "text": "the microphone could not be opened",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 69,
+   "occurrence": 1,
+   "text": "Mutter refused a remote desktop session: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 73,
+   "occurrence": 1,
+   "text": "Mutter's remote desktop session has no id: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 77,
+   "occurrence": 1,
+   "text": "Mutter refused a screen cast session: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 90,
+   "occurrence": 1,
+   "text": "A Mutter screen cast is already open",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 92,
+   "occurrence": 1,
+   "text": "Mutter has no monitor with this connector",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 92,
+   "occurrence": 1,
+   "text": "monitor '%1'",
+   "category": "user",
+   "flags": [],
+   "call": "create"
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 96,
+   "occurrence": 2,
+   "text": "A Mutter screen cast is already open",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 98,
+   "occurrence": 1,
+   "text": "Mutter refused the area",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 99,
+   "occurrence": 1,
+   "text": "area %1,%2 %3x%4",
+   "category": "user",
+   "flags": [],
+   "call": "create"
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 103,
+   "occurrence": 3,
+   "text": "A Mutter screen cast is already open",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 106,
+   "occurrence": 2,
+   "text": "Mutter refused the area",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 107,
+   "occurrence": 1,
+   "text": "linked area %1,%2 %3x%4",
+   "category": "user",
+   "flags": [],
+   "call": "create"
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 140,
+   "occurrence": 4,
+   "text": "A Mutter screen cast is already open",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 143,
+   "occurrence": 1,
+   "text": "Mutter has no window with this id",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 143,
+   "occurrence": 1,
+   "text": "window %1",
+   "category": "user",
+   "flags": [],
+   "call": "create"
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 151,
+   "occurrence": 1,
+   "text": "Mutter closed the screen cast",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 174,
+   "occurrence": 1,
+   "text": "Mutter could not start the screen cast: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 187,
+   "occurrence": 1,
+   "text": "Screen cast cancelled",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 141,
+   "occurrence": 1,
+   "text": "Microphone level",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 143,
+   "occurrence": 2,
+   "text": "Microphone level",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 172,
+   "occurrence": 1,
+   "text": "Smaller files, but Firefox and Chrome on Linux can't play H.265 links (Safari and Edge can). Use MP4 (H.264) for wider browser support.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 173,
+   "occurrence": 1,
+   "text": "Recommended for browser sharing.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 174,
+   "occurrence": 1,
+   "text": "VP9 with Opus audio. Plays in most browsers except older Safari.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 175,
+   "occurrence": 1,
+   "text": "Silent animation, up to 60 s and 1280 px",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 176,
+   "occurrence": 1,
+   "text": "Silent animated WebP, up to 60 s and 1280 px",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 181,
+   "occurrence": 1,
+   "text": "Compatible video",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 181,
+   "occurrence": 1,
+   "text": "Smaller video",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 182,
+   "occurrence": 1,
+   "text": "Browser video",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 183,
+   "occurrence": 1,
+   "text": "Animated GIF",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 183,
+   "occurrence": 1,
+   "text": "Animated WebP",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 186,
+   "occurrence": 1,
+   "text": " — MP4 (H.264)",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 186,
+   "occurrence": 1,
+   "text": " — MP4 (H.265)",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 187,
+   "occurrence": 1,
+   "text": " — WebM (VP9)",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 188,
+   "occurrence": 1,
+   "text": " — silent",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 191,
+   "occurrence": 1,
+   "text": " · Recommended",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 205,
+   "occurrence": 1,
+   "text": "Display %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 213,
+   "occurrence": 1,
+   "text": "Recording region",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 290,
+   "occurrence": 1,
+   "text": "Display changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 291,
+   "occurrence": 2,
+   "text": "Display changed during region selection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 452,
+   "occurrence": 1,
+   "text": " · ",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "call": "lastIndexOf",
+   "notes": [
+    "opus r3: `format_->currentText().section(\" — \",0,0)` (the same pattern as `FormatBox.h:94`, but a separate site). `:642` — `options_.targetLabel.section(\" · \",-1)` measures the last part of a display label. — **selfparse**"
+   ]
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 459,
+   "occurrence": 1,
+   "text": "System audio",
+   "category": "user",
+   "flags": [],
+   "call": "QCheckBox"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 461,
+   "occurrence": 1,
+   "text": "Microphone",
+   "category": "user",
+   "flags": [],
+   "call": "QCheckBox"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 468,
+   "occurrence": 1,
+   "text": "Recording format",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 469,
+   "occurrence": 1,
+   "text": "Recording and export format",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 490,
+   "occurrence": 1,
+   "text": "Start recording",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 493,
+   "occurrence": 1,
+   "text": "Pause",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 495,
+   "occurrence": 1,
+   "text": "Resume",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 497,
+   "occurrence": 1,
+   "text": "Stop recording",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 500,
+   "occurrence": 1,
+   "text": "Cancel",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 502,
+   "occurrence": 1,
+   "text": "Cancel recording",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 505,
+   "occurrence": 1,
+   "text": "Discard this recording?",
+   "category": "user",
+   "flags": [],
+   "call": "QLabel"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 508,
+   "occurrence": 1,
+   "text": "Keep recording",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 510,
+   "occurrence": 1,
+   "text": "Discard recording",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 577,
+   "occurrence": 1,
+   "text": "Paused",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 577,
+   "occurrence": 1,
+   "text": "Ready to record",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 577,
+   "occurrence": 1,
+   "text": "Recording",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 577,
+   "occurrence": 1,
+   "text": "Stopping…",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 585,
+   "occurrence": 2,
+   "text": "System audio",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 585,
+   "occurrence": 1,
+   "text": "System audio (video only)",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 586,
+   "occurrence": 1,
+   "text": "GIF and WebP have no audio",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 586,
+   "occurrence": 1,
+   "text": "Record system audio",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 586,
+   "occurrence": 1,
+   "text": "Recording system audio",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 586,
+   "occurrence": 1,
+   "text": "System audio off",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 590,
+   "occurrence": 2,
+   "text": "Microphone",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 590,
+   "occurrence": 1,
+   "text": "No microphone",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 596,
+   "occurrence": 2,
+   "text": "GIF and WebP have no audio",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 597,
+   "occurrence": 1,
+   "text": "No microphone available",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 598,
+   "occurrence": 1,
+   "text": "Recording from %1. The microphone stays open while this is on.",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 599,
+   "occurrence": 1,
+   "text": "Record audio from %1",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 607,
+   "occurrence": 1,
+   "text": "%1 has no audio",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 614,
+   "occurrence": 1,
+   "text": "Microphone disconnected",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 614,
+   "occurrence": 1,
+   "text": "System audio · microphone disconnected",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 615,
+   "occurrence": 1,
+   "text": "No audio",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 615,
+   "occurrence": 1,
+   "text": "System audio and microphone",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 615,
+   "occurrence": 1,
+   "text": "With microphone",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 615,
+   "occurrence": 1,
+   "text": "With system audio",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 617,
+   "occurrence": 1,
+   "text": "Audio: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 619,
+   "occurrence": 2,
+   "text": " · ",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "call": "setToolTip",
+   "notes": [
+    "opus r3: `format_->currentText().section(\" — \",0,0)` (the same pattern as `FormatBox.h:94`, but a separate site). `:642` — `options_.targetLabel.section(\" · \",-1)` measures the last part of a display label. — **selfparse**"
+   ]
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 619,
+   "occurrence": 3,
+   "text": " · ",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "call": "setToolTip",
+   "notes": [
+    "opus r3: `format_->currentText().section(\" — \",0,0)` (the same pattern as `FormatBox.h:94`, but a separate site). `:642` — `options_.targetLabel.section(\" · \",-1)` measures the last part of a display label. — **selfparse**"
+   ]
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 622,
+   "occurrence": 1,
+   "text": "Click highlights",
+   "category": "user",
+   "flags": [],
+   "call": "append"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 623,
+   "occurrence": 4,
+   "text": " · ",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "call": "join",
+   "notes": [
+    "opus r3: `format_->currentText().section(\" — \",0,0)` (the same pattern as `FormatBox.h:94`, but a separate site). `:642` — `options_.targetLabel.section(\" · \",-1)` measures the last part of a display label. — **selfparse**"
+   ]
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 625,
+   "occurrence": 1,
+   "text": "Recording format: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 626,
+   "occurrence": 1,
+   "text": "\nChange the export format in review",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 627,
+   "occurrence": 2,
+   "text": "Cancel",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 627,
+   "occurrence": 1,
+   "text": "Discard…",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 628,
+   "occurrence": 1,
+   "text": "Keep paused",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 628,
+   "occurrence": 2,
+   "text": "Keep recording",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 640,
+   "occurrence": 2,
+   "text": "Cancel recording",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 640,
+   "occurrence": 2,
+   "text": "Discard recording",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 660,
+   "occurrence": 5,
+   "text": " · ",
+   "category": "ident",
+   "flags": [
+    "selfparse"
+   ],
+   "call": "section",
+   "notes": [
+    "opus r3: `format_->currentText().section(\" — \",0,0)` (the same pattern as `FormatBox.h:94`, but a separate site). `:642` — `options_.targetLabel.section(\" · \",-1)` measures the last part of a display label. — **selfparse**"
+   ]
+  },
+  {
+   "file": "src/record/Overlays.h",
+   "line": 52,
+   "occurrence": 1,
+   "text": "Region selection cancelled.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/PortalScreenCast.cpp",
+   "line": 80,
+   "occurrence": 1,
+   "text": "%1 failed: %2",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/PortalScreenCast.cpp",
+   "line": 91,
+   "occurrence": 1,
+   "text": "A portal session is already open",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/PortalScreenCast.cpp",
+   "line": 98,
+   "occurrence": 1,
+   "text": "The portal refused to create a screen cast session",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/PortalScreenCast.cpp",
+   "line": 100,
+   "occurrence": 1,
+   "text": "The portal returned no session handle",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/PortalScreenCast.cpp",
+   "line": 111,
+   "occurrence": 1,
+   "text": "Screen sharing was cancelled before recording started.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/PortalScreenCast.cpp",
+   "line": 112,
+   "occurrence": 1,
+   "text": "The portal refused the requested sources",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/PortalScreenCast.cpp",
+   "line": 116,
+   "occurrence": 2,
+   "text": "Screen sharing was cancelled before recording started.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/PortalScreenCast.cpp",
+   "line": 117,
+   "occurrence": 1,
+   "text": "Screen sharing did not start",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/PortalScreenCast.cpp",
+   "line": 121,
+   "occurrence": 1,
+   "text": "The portal shared no stream",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/PortalScreenCast.cpp",
+   "line": 125,
+   "occurrence": 1,
+   "text": "The portal gave no PipeWire connection: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/PortalScreenCast.cpp",
+   "line": 140,
+   "occurrence": 3,
+   "text": "Screen sharing was cancelled before recording started.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/Poster.cpp",
+   "line": 39,
+   "occurrence": 1,
+   "text": "Out of memory",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/Poster.cpp",
+   "line": 45,
+   "occurrence": 1,
+   "text": "Not a supported video file",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/Poster.cpp",
+   "line": 46,
+   "occurrence": 1,
+   "text": "Cannot read the video",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/Poster.cpp",
+   "line": 49,
+   "occurrence": 1,
+   "text": "The file has no video",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/Poster.cpp",
+   "line": 51,
+   "occurrence": 1,
+   "text": "The video has no frame size",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/Poster.cpp",
+   "line": 52,
+   "occurrence": 1,
+   "text": "The video frame exceeds the pixel limit",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/Poster.cpp",
+   "line": 54,
+   "occurrence": 1,
+   "text": "Cannot decode the video",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/Poster.cpp",
+   "line": 68,
+   "occurrence": 2,
+   "text": "Cannot decode the video",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/Poster.cpp",
+   "line": 76,
+   "occurrence": 1,
+   "text": "No decoder for this video",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/Poster.cpp",
+   "line": 182,
+   "occurrence": 2,
+   "text": "Out of memory",
+   "category": "user",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/Poster.cpp",
+   "line": 204,
+   "occurrence": 1,
+   "text": "No frame could be decoded",
+   "category": "message",
+   "flags": [],
+   "call": "fail"
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 123,
+   "occurrence": 1,
+   "text": "Couldn't finish saving the recording.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 152,
+   "occurrence": 1,
+   "text": "The window closed before recording started",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 176,
+   "occurrence": 1,
+   "text": "No usable recording was saved.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 197,
+   "occurrence": 1,
+   "text": "Region %1×%2",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 198,
+   "occurrence": 1,
+   "text": "Monitor %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 199,
+   "occurrence": 1,
+   "text": "Window %1×%2",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 200,
+   "occurrence": 1,
+   "text": "Whole desktop",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 231,
+   "occurrence": 1,
+   "text": "Audio sources can only be changed before you select Record.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 233,
+   "occurrence": 1,
+   "text": "GIF and WebP are silent",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 234,
+   "occurrence": 1,
+   "text": "System audio cannot be recorded here",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 238,
+   "occurrence": 1,
+   "text": "No microphone can be opened",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 248,
+   "occurrence": 1,
+   "text": "Invalid edit",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 279,
+   "occurrence": 1,
+   "text": "Invalid saved-copy result",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 287,
+   "occurrence": 1,
+   "text": "text",
+   "category": "user",
+   "flags": [],
+   "call": "setNotice"
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 301,
+   "occurrence": 1,
+   "text": "The review window is not open",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 315,
+   "occurrence": 1,
+   "text": "The compositor has reported no pointer position for this recording (labwc reports it only for an output with a hardware cursor), so clicks cannot be highlighted",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 335,
+   "occurrence": 1,
+   "text": "Unknown recording helper command",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 447,
+   "occurrence": 1,
+   "text": "The staging directory is missing",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 463,
+   "occurrence": 1,
+   "text": "Microphone recording is not available on this installation.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 471,
+   "occurrence": 1,
+   "text": "Recording cancelled before the capture source opened.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 488,
+   "occurrence": 1,
+   "text": "Region selection cancelled before recording started.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 545,
+   "occurrence": 1,
+   "text": "This desktop has no region selector for recordings. Specify the region with target.rect.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 550,
+   "occurrence": 1,
+   "text": "select takes a rectangle of at least 4 x 4 pixels",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 555,
+   "occurrence": 1,
+   "text": "No region selection is open",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 587,
+   "occurrence": 1,
+   "text": "The portal does not offer this kind of screen cast",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 615,
+   "occurrence": 1,
+   "text": "A GNOME window identity is Mutter's window id",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 678,
+   "occurrence": 1,
+   "text": "A region recording must stay on one monitor. Select a region inside a single monitor.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 681,
+   "occurrence": 1,
+   "text": "No monitor has this name",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 683,
+   "occurrence": 1,
+   "text": "Recording the whole desktop only covers one monitor here. Record a monitor instead.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 724,
+   "occurrence": 1,
+   "text": "The region is not on the shared monitor",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 748,
+   "occurrence": 2,
+   "text": "Recording cancelled before the capture source opened.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 846,
+   "occurrence": 1,
+   "text": "Recording is already starting",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 847,
+   "occurrence": 1,
+   "text": "The session already recorded",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 858,
+   "occurrence": 1,
+   "text": "Recording cancelled before it started.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 894,
+   "occurrence": 1,
+   "text": "No H.264 encoder is installed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 908,
+   "occurrence": 1,
+   "text": "Nothing is recording",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 921,
+   "occurrence": 2,
+   "text": "No usable recording was saved.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 1025,
+   "occurrence": 1,
+   "text": "Nothing to preview before stop",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 1028,
+   "occurrence": 1,
+   "text": "Invalid preview request",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 1035,
+   "occurrence": 1,
+   "text": "Cannot encode the preview",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 1039,
+   "occurrence": 1,
+   "text": "Nothing to export before stop",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 1040,
+   "occurrence": 1,
+   "text": "An export is already running",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 1048,
+   "occurrence": 1,
+   "text": "Invalid export request",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 1071,
+   "occurrence": 1,
+   "text": "Exporting %1…",
+   "category": "user",
+   "flags": [],
+   "call": "setExporting"
+  },
+  {
+   "file": "src/record/RecordSession.cpp",
+   "line": 1079,
+   "occurrence": 1,
+   "text": "Export failed: %1",
+   "category": "user",
+   "flags": [],
+   "call": "showError"
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 50,
+   "occurrence": 1,
+   "text": "%1 bitrate=%2 key-int-max=%3 b-frames=0",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 52,
+   "occurrence": 1,
+   "text": "vaapih264enc rate-control=cqp init-qp=24 keyframe-period=%1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 57,
+   "occurrence": 1,
+   "text": "x264enc speed-preset=%1 bitrate=%2 key-int-max=%3 bframes=0 threads=%4 sliced-threads=false rc-lookahead=10 sync-lookahead=0",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 58,
+   "occurrence": 1,
+   "text": "openh264enc bitrate=%1 gop-size=%2 complexity=low multi-thread=%3",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 69,
+   "occurrence": 1,
+   "text": " ! queue name=cq leaky=downstream max-size-buffers=3 max-size-bytes=0 max-size-time=0",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 70,
+   "occurrence": 1,
+   "text": " ! queue name=eq max-size-buffers=3 max-size-bytes=0 max-size-time=0",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 71,
+   "occurrence": 1,
+   "text": " ! videoconvert n-threads=%1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 96,
+   "occurrence": 1,
+   "text": " provide-clock=false stream-properties=\"%1\"",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 97,
+   "occurrence": 1,
+   "text": " pulsesrc name=%1 device=%2%5 ! audioconvert ! audioresample ! %3 ! identity name=%4 silent=true",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 100,
+   "occurrence": 1,
+   "text": " ! audioconvert ! audio/x-raw,rate=48000,channels=2 ! %1 name=aenc ! aacparse ! queue name=aq max-size-buffers=0 max-size-bytes=0 max-size-time=2000000000 ! mux.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 153,
+   "occurrence": 1,
+   "text": "%1/%2/%3 ms (n=%4)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 483,
+   "occurrence": 1,
+   "text": "PipeWire is not reachable: ",
+   "category": "message",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 492,
+   "occurrence": 1,
+   "text": " ! videoscale ! video/x-raw,width=%1,height=%2,pixel-aspect-ratio=1/1",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 512,
+   "occurrence": 1,
+   "text": " ! video/x-raw,pixel-aspect-ratio=1/1",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 513,
+   "occurrence": 1,
+   "text": " ! videocrop name=wcrop",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 515,
+   "occurrence": 1,
+   "text": " ! videoscale add-borders=true ! video/x-raw,width=%1,height=%2,pixel-aspect-ratio=1/1",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 529,
+   "occurrence": 1,
+   "text": " ! %1 name=venc ! h264parse ! queue name=vq max-size-buffers=0 max-size-bytes=0 max-size-time=2000000000 ! matroskamux name=mux ! filesink name=sink location=%2",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 529,
+   "occurrence": 1,
+   "text": " ! videorate ! video/x-raw,format=%1,framerate=%2/1",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 533,
+   "occurrence": 1,
+   "text": " audiomixer name=amix latency=150000000",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 534,
+   "occurrence": 1,
+   "text": " ! queue name=asq max-size-buffers=0 max-size-bytes=0 max-size-time=1000000000 ! amix.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 535,
+   "occurrence": 1,
+   "text": " ! queue name=msq max-size-buffers=0 max-size-bytes=0 max-size-time=1000000000 ! amix.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 539,
+   "occurrence": 1,
+   "text": " pulsesrc name=asrc device=%1 ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 ! %2 name=aenc ! aacparse ! queue name=aq max-size-buffers=0 max-size-bytes=0 max-size-time=2000000000 ! mux.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 543,
+   "occurrence": 1,
+   "text": "parse failed",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 624,
+   "occurrence": 1,
+   "text": "probe attach failed",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 661,
+   "occurrence": 1,
+   "text": "%1 refused to start",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 728,
+   "occurrence": 1,
+   "text": "The pipeline is already running",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 729,
+   "occurrence": 1,
+   "text": "Invalid pipeline options",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 740,
+   "occurrence": 1,
+   "text": "No AAC encoder is available for the recording's audio",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 741,
+   "occurrence": 1,
+   "text": "The microphone must name an input device",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 752,
+   "occurrence": 1,
+   "text": "The microphone could not be opened",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 757,
+   "occurrence": 1,
+   "text": "Couldn't open the microphone. This recording has no microphone audio.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 762,
+   "occurrence": 1,
+   "text": "No H.264 encoder could start the capture",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 792,
+   "occurrence": 1,
+   "text": "Nothing is recording",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 797,
+   "occurrence": 2,
+   "text": "Nothing is recording",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 820,
+   "occurrence": 1,
+   "text": "The microphone disconnected. The rest of the recording has no microphone audio.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 831,
+   "occurrence": 3,
+   "text": "Nothing is recording",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 832,
+   "occurrence": 1,
+   "text": "Already stopping",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 867,
+   "occurrence": 1,
+   "text": "stop: drain timed out with nothing written",
+   "category": "user",
+   "flags": [],
+   "call": "debugLog"
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 870,
+   "occurrence": 1,
+   "text": "Stopping the recording timed out before the video finished saving.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 902,
+   "occurrence": 1,
+   "text": "Recording failed. The video stream ended before its first frame and couldn't be started again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 909,
+   "occurrence": 2,
+   "text": "The microphone disconnected. The rest of the recording has no microphone audio.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 917,
+   "occurrence": 1,
+   "text": "Capture failed: %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 938,
+   "occurrence": 1,
+   "text": "The disk filled up before the recording could finish saving. No reviewable recording was saved. Free up space and try again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 960,
+   "occurrence": 3,
+   "text": "The microphone disconnected. The rest of the recording has no microphone audio.",
+   "category": "user",
+   "flags": [],
+   "call": "loseMicrophone"
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 967,
+   "occurrence": 4,
+   "text": "The microphone disconnected. The rest of the recording has no microphone audio.",
+   "category": "user",
+   "flags": [],
+   "call": "loseMicrophone"
+  },
+  {
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 1066,
+   "occurrence": 1,
+   "text": "PipeWire isn't running, so the screen couldn't be recorded. Try again once it's back.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 75,
+   "occurrence": 1,
+   "text": "Blurred text can sometimes be recovered. Use Redact for secrets.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 76,
+   "occurrence": 1,
+   "text": "Covered pixels are removed from the saved and uploaded clip.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 156,
+   "occurrence": 1,
+   "text": "Selected",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 157,
+   "occurrence": 1,
+   "text": "quiet",
+   "category": "user",
+   "flags": [],
+   "call": "toolButton"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 190,
+   "occurrence": 2,
+   "text": "Selected",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 301,
+   "occurrence": 1,
+   "text": "Edits panel",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 445,
+   "occurrence": 1,
+   "text": "Frame %1",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 450,
+   "occurrence": 1,
+   "text": "Excluded from output",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 470,
+   "occurrence": 2,
+   "text": "Frame %1",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 587,
+   "occurrence": 1,
+   "text": "Edits",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 640,
+   "occurrence": 1,
+   "text": "meta",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 650,
+   "occurrence": 1,
+   "text": "<span style=\"font-family:'%1'\">%2 – %3</span>%4",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "call": "setText",
+   "notes": [
+    "gemini r1: `\"<span style=\\\"font-family:'%1'\\\">%2 – %3</span>%4\"` — rich-text label format classified `ident` (`css`) — `user`"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 652,
+   "occurrence": 1,
+   "text": "%1 to %2%3",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 663,
+   "occurrence": 1,
+   "text": "No edits yet",
+   "category": "user",
+   "flags": [],
+   "call": "heading"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 664,
+   "occurrence": 1,
+   "text": "Upload sends the whole clip.",
+   "category": "user",
+   "flags": [],
+   "call": "sentence"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 668,
+   "occurrence": 1,
+   "text": "Drag a bracket to trim the ends, or set them at the playhead",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 669,
+   "occurrence": 1,
+   "text": "Drag across the filmstrip to select time",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 670,
+   "occurrence": 1,
+   "text": "Start or end the selected time at the playhead",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 671,
+   "occurrence": 1,
+   "text": "Cut the selected time",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 671,
+   "occurrence": 1,
+   "text": "Del",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 672,
+   "occurrence": 1,
+   "text": "Redact or blur part of the picture for that time",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 673,
+   "occurrence": 1,
+   "text": "Undo any edit",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 690,
+   "occurrence": 1,
+   "text": "micro",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 697,
+   "occurrence": 3,
+   "text": "meta",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 708,
+   "occurrence": 1,
+   "text": "Selected time",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "heading"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 712,
+   "occurrence": 1,
+   "text": "Cut",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "makeButton"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 712,
+   "occurrence": 2,
+   "text": "Cut",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "makeButton"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 713,
+   "occurrence": 1,
+   "text": "Redact",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "makeButton"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 713,
+   "occurrence": 2,
+   "text": "Redact",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "makeButton"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 714,
+   "occurrence": 1,
+   "text": "Blur",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "makeButton"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 714,
+   "occurrence": 2,
+   "text": "Blur",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "makeButton"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 715,
+   "occurrence": 1,
+   "text": "Cut selected time (C)",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 715,
+   "occurrence": 1,
+   "text": "Place or cancel the cover first",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 718,
+   "occurrence": 1,
+   "text": "Redact an area for the selected time range, removing those pixels (X)",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 719,
+   "occurrence": 1,
+   "text": "Blur an area for the selected time range (B). Blurred text can sometimes be recovered.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 752,
+   "occurrence": 3,
+   "text": "Cut",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "heading"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 753,
+   "occurrence": 1,
+   "text": " · %1 left out of the clip.",
+   "category": "user",
+   "flags": [],
+   "call": "spanLine"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 756,
+   "occurrence": 1,
+   "text": "Restore",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "call": "makeButton"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 756,
+   "occurrence": 2,
+   "text": "Restore",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "call": "makeButton"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 757,
+   "occurrence": 1,
+   "text": "Play across",
+   "category": "user",
+   "flags": [],
+   "call": "makeButton"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 757,
+   "occurrence": 2,
+   "text": "Play across",
+   "category": "user",
+   "flags": [],
+   "call": "makeButton"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 759,
+   "occurrence": 1,
+   "text": "Restore this cut to the clip",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 760,
+   "occurrence": 1,
+   "text": "Play from 1 second before the cut",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 784,
+   "occurrence": 2,
+   "text": "Excluded from output",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 784,
+   "occurrence": 4,
+   "text": "meta",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 791,
+   "occurrence": 1,
+   "text": "Cover",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 791,
+   "occurrence": 5,
+   "text": "meta",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 796,
+   "occurrence": 1,
+   "text": "Cover type",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 802,
+   "occurrence": 3,
+   "text": "Blur",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 802,
+   "occurrence": 3,
+   "text": "Redact",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 804,
+   "occurrence": 1,
+   "text": "Blur the covered area. Blurred text can sometimes be recovered.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 804,
+   "occurrence": 1,
+   "text": "Permanently cover the area",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 819,
+   "occurrence": 1,
+   "text": "Strength",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 820,
+   "occurrence": 1,
+   "text": "Blur strength",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 821,
+   "occurrence": 1,
+   "text": "Blur strength, 2 to 64",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 822,
+   "occurrence": 2,
+   "text": "Blur strength, 2 to 64",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 837,
+   "occurrence": 1,
+   "text": "Shows from",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 837,
+   "occurrence": 1,
+   "text": "Until",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 848,
+   "occurrence": 1,
+   "text": "Go to first kept covered frame (Home)",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 849,
+   "occurrence": 1,
+   "text": "Go to last kept covered frame (End)",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 851,
+   "occurrence": 3,
+   "text": "Excluded from output",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 863,
+   "occurrence": 1,
+   "text": " time",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleName",
+   "notes": [
+    "gemini r1: `replace(\"–\", \" to \")`, `g.keys.join(\" or \")`, `edge + \" time\"` — screen-reader accessible text glue (all marked `ident`) — `user`"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 864,
+   "occurrence": 1,
+   "text": "Time as m:ss.t in original recording time. Snaps to the nearest frame.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 865,
+   "occurrence": 3,
+   "text": "Frame %1",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 880,
+   "occurrence": 1,
+   "text": "Set %1 to playhead",
+   "category": "user",
+   "flags": [],
+   "call": "makeButton"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 880,
+   "occurrence": 1,
+   "text": "Set to playhead",
+   "category": "user",
+   "flags": [],
+   "call": "makeButton"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 881,
+   "occurrence": 1,
+   "text": "Set %1 to the playhead (%2)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 892,
+   "occurrence": 1,
+   "text": "Ends",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 892,
+   "occurrence": 1,
+   "text": "Starts",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 897,
+   "occurrence": 6,
+   "text": "meta",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 904,
+   "occurrence": 1,
+   "text": "Cut %1 time",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 905,
+   "occurrence": 2,
+   "text": "Time as m:ss.t in original recording time. Snaps to the nearest frame.",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleDescription"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 906,
+   "occurrence": 4,
+   "text": "Frame %1",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 921,
+   "occurrence": 1,
+   "text": "Set cut %1 to playhead",
+   "category": "user",
+   "flags": [],
+   "call": "makeButton"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 921,
+   "occurrence": 2,
+   "text": "Set to playhead",
+   "category": "user",
+   "flags": [],
+   "call": "makeButton"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 922,
+   "occurrence": 1,
+   "text": "Set cut %1 to the playhead",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setToolTip",
+   "notes": [
+    "opus r3: \"Set cut %1 to the playhead\" with `%1` = \"start\"/\"end\". — **noun slot**"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 941,
+   "occurrence": 5,
+   "text": "Frame %1",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 954,
+   "occurrence": 2,
+   "text": "Edits",
+   "category": "user",
+   "flags": [],
+   "call": "label"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 963,
+   "occurrence": 1,
+   "text": "Trim",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 964,
+   "occurrence": 4,
+   "text": "Cut",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 976,
+   "occurrence": 1,
+   "text": "Remove",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 976,
+   "occurrence": 1,
+   "text": "Reset",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 976,
+   "occurrence": 3,
+   "text": "Restore",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 1049,
+   "occurrence": 2,
+   "text": "Trim",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 1050,
+   "occurrence": 5,
+   "text": "Cut",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 1089,
+   "occurrence": 3,
+   "text": "Edits",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 85,
+   "occurrence": 1,
+   "text": "Local only",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 85,
+   "occurrence": 1,
+   "text": "Private upload",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 85,
+   "occurrence": 1,
+   "text": "Shared link",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 85,
+   "occurrence": 1,
+   "text": "Upload only",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 110,
+   "occurrence": 1,
+   "text": "Project a…",
+   "category": "user",
+   "flags": [],
+   "call": "horizontalAdvance"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 142,
+   "occurrence": 1,
+   "text": "Preview is silent",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 317,
+   "occurrence": 1,
+   "text": " Showing an earlier frame (%1).",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 343,
+   "occurrence": 1,
+   "text": "No cover selected.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 346,
+   "occurrence": 1,
+   "text": "%1 selected: %2 × %3 at %4, %5. Arrows move, Shift+arrows resize, Ctrl+arrows 10 px; Delete removes, Escape deselects.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 350,
+   "occurrence": 1,
+   "text": "Drag on the frame to place the blur",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 350,
+   "occurrence": 1,
+   "text": "Drag on the frame to place the redaction",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 949,
+   "occurrence": 1,
+   "text": "Microphone",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 949,
+   "occurrence": 1,
+   "text": "System audio and microphone",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 950,
+   "occurrence": 1,
+   "text": "System audio",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 959,
+   "occurrence": 1,
+   "text": "no sound",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 960,
+   "occurrence": 1,
+   "text": "no audio recorded",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 961,
+   "occurrence": 1,
+   "text": "without audio",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 968,
+   "occurrence": 1,
+   "text": "Review recording — put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "setWindowTitle"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 982,
+   "occurrence": 1,
+   "text": "Review recording",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 983,
+   "occurrence": 2,
+   "text": "Review recording",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 989,
+   "occurrence": 3,
+   "text": "Review recording",
+   "category": "user",
+   "flags": [],
+   "call": "QLabel"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 992,
+   "occurrence": 1,
+   "text": "Not uploaded",
+   "category": "user",
+   "flags": [],
+   "call": "QLabel"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1014,
+   "occurrence": 2,
+   "text": "quiet",
+   "category": "user",
+   "flags": [],
+   "call": "toolButton"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1025,
+   "occurrence": 1,
+   "text": "Select",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1025,
+   "occurrence": 1,
+   "text": "Select (V)",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1028,
+   "occurrence": 1,
+   "text": "Cut",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1028,
+   "occurrence": 2,
+   "text": "Cut",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1028,
+   "occurrence": 1,
+   "text": "Cut selected time (C)",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1030,
+   "occurrence": 1,
+   "text": "Redact",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1030,
+   "occurrence": 2,
+   "text": "Redact",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1030,
+   "occurrence": 1,
+   "text": "Redact an area for the selected time range, or the whole recording (X)",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1033,
+   "occurrence": 1,
+   "text": "Blur",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1033,
+   "occurrence": 2,
+   "text": "Blur",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1033,
+   "occurrence": 1,
+   "text": "Blur an area for the selected time range, or the whole recording (B). Blurred text can sometimes be recovered.",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1036,
+   "occurrence": 1,
+   "text": "Undo",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1036,
+   "occurrence": 1,
+   "text": "Undo (Ctrl+Z)",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1038,
+   "occurrence": 1,
+   "text": "Redo",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1038,
+   "occurrence": 1,
+   "text": "Redo (Ctrl+Shift+Z)",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1040,
+   "occurrence": 1,
+   "text": "Fit · 100%",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1040,
+   "occurrence": 1,
+   "text": "Picture zoom",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1040,
+   "occurrence": 1,
+   "text": "Zoom video",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1045,
+   "occurrence": 1,
+   "text": "Fit",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1048,
+   "occurrence": 1,
+   "text": "Edits",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1048,
+   "occurrence": 2,
+   "text": "Edits",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1048,
+   "occurrence": 1,
+   "text": "Show edits panel",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1106,
+   "occurrence": 1,
+   "text": "Why the recording stopped",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1121,
+   "occurrence": 1,
+   "text": "Cancel",
+   "category": "user",
+   "flags": [],
+   "call": "setAction"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1121,
+   "occurrence": 1,
+   "text": "Esc",
+   "category": "user",
+   "flags": [],
+   "call": "setAction"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1123,
+   "occurrence": 1,
+   "text": "Cancel cover placement (Esc)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1128,
+   "occurrence": 1,
+   "text": "Blurred text can sometimes be recovered. Use Redact for secrets.",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1132,
+   "occurrence": 1,
+   "text": "Retry preview",
+   "category": "user",
+   "flags": [],
+   "call": "setAction"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1134,
+   "occurrence": 1,
+   "text": "Retry loading this frame",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1150,
+   "occurrence": 1,
+   "text": "Recording frame",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1160,
+   "occurrence": 1,
+   "text": "Play",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1160,
+   "occurrence": 1,
+   "text": "Play silent preview (Space)",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1164,
+   "occurrence": 1,
+   "text": "Playback speed",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1164,
+   "occurrence": 1,
+   "text": "Playback speed: 0.5× to 4× (L plays faster)",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1185,
+   "occurrence": 1,
+   "text": "Previous frame",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1185,
+   "occurrence": 1,
+   "text": "Previous frame (,)",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1187,
+   "occurrence": 1,
+   "text": "Next frame",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1187,
+   "occurrence": 1,
+   "text": "Next frame (.)",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1193,
+   "occurrence": 1,
+   "text": "Clip time",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1194,
+   "occurrence": 1,
+   "text": "clip time",
+   "category": "user",
+   "flags": [],
+   "call": "QLabel"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1199,
+   "occurrence": 1,
+   "text": "Show the frame under the pointer as it rests on the timeline (S)",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1199,
+   "occurrence": 1,
+   "text": "Skim",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1199,
+   "occurrence": 2,
+   "text": "Skim",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1202,
+   "occurrence": 1,
+   "text": "Snap",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1202,
+   "occurrence": 2,
+   "text": "Snap",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1202,
+   "occurrence": 1,
+   "text": "Snap edges to the playhead, trim ends, cuts, covers and the selection (N); hold Ctrl while dragging to place freely",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1205,
+   "occurrence": 2,
+   "text": "Fit",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1205,
+   "occurrence": 1,
+   "text": "Zoom the timeline",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1205,
+   "occurrence": 1,
+   "text": "Zoom the timeline: Fit, or a closer level (= and -, Shift+Z fits)",
+   "category": "user",
+   "flags": [],
+   "call": "tool"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1264,
+   "occurrence": 3,
+   "text": "quiet",
+   "category": "user",
+   "flags": [],
+   "call": "toolButton"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1266,
+   "occurrence": 1,
+   "text": "Output format",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1284,
+   "occurrence": 1,
+   "text": "Include %1",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1288,
+   "occurrence": 1,
+   "text": "Discard…",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1290,
+   "occurrence": 1,
+   "text": "Discard recording and edits",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1292,
+   "occurrence": 1,
+   "text": "Save a copy…",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1295,
+   "occurrence": 1,
+   "text": "Save edited clip to a file",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1316,
+   "occurrence": 1,
+   "text": "Upload",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1321,
+   "occurrence": 1,
+   "text": "Upload edited clip (Ctrl+Enter). Preview is silent, but video formats keep recorded audio.",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1331,
+   "occurrence": 1,
+   "text": "Upload to",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1341,
+   "occurrence": 1,
+   "text": "Encrypt",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1354,
+   "occurrence": 1,
+   "text": "Encrypt this upload. Only someone with the full link can open it",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1423,
+   "occurrence": 1,
+   "text": "Details…",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1783,
+   "occurrence": 3,
+   "text": "Fit",
+   "category": "user",
+   "flags": [],
+   "call": "addAction"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1827,
+   "occurrence": 1,
+   "text": "your last change wasn't confirmed in time",
+   "category": "user",
+   "flags": [],
+   "call": "cancelUpload"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1830,
+   "occurrence": 2,
+   "text": "your last change wasn't confirmed in time",
+   "category": "user",
+   "flags": [],
+   "call": "cancelSaveCopy"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2247,
+   "occurrence": 1,
+   "text": "No cut has this ID",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2251,
+   "occurrence": 1,
+   "text": "The frame at the playhead isn't shown yet. Try again once it is.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2278,
+   "occurrence": 1,
+   "text": "a change wasn't applied",
+   "category": "user",
+   "flags": [],
+   "call": "cancelUpload"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2279,
+   "occurrence": 2,
+   "text": "a change wasn't applied",
+   "category": "user",
+   "flags": [],
+   "call": "cancelSaveCopy"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2295,
+   "occurrence": 1,
+   "text": "Trim start must be before the trim end",
+   "category": "user",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2301,
+   "occurrence": 2,
+   "text": "The frame at the playhead isn't shown yet. Try again once it is.",
+   "category": "user",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2303,
+   "occurrence": 1,
+   "text": "Trim end must be after the trim start",
+   "category": "user",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2310,
+   "occurrence": 1,
+   "text": "Select a cover to set its times",
+   "category": "user",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2313,
+   "occurrence": 1,
+   "text": "The cover must start before it ends",
+   "category": "user",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2318,
+   "occurrence": 3,
+   "text": "The frame at the playhead isn't shown yet. Try again once it is.",
+   "category": "user",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2320,
+   "occurrence": 1,
+   "text": "The cover must end after it starts",
+   "category": "user",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2449,
+   "occurrence": 1,
+   "text": "That change wasn't applied.",
+   "category": "user",
+   "flags": [],
+   "call": "showError"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2449,
+   "occurrence": 1,
+   "text": "That change wasn't applied: %1.",
+   "category": "user",
+   "flags": [
+    "selfparse"
+   ],
+   "call": "showError",
+   "notes": [
+    "opus r3: `while(why.endsWith('.')) why.chop(1)`, then embedded in \"That change wasn't applied: %1.\". — **surgery**"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2453,
+   "occurrence": 3,
+   "text": "a change wasn't applied",
+   "category": "user",
+   "flags": [],
+   "call": "cancelUpload"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2454,
+   "occurrence": 4,
+   "text": "a change wasn't applied",
+   "category": "user",
+   "flags": [],
+   "call": "cancelSaveCopy"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2491,
+   "occurrence": 1,
+   "text": "Dismiss",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2508,
+   "occurrence": 2,
+   "text": "Dismiss",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2509,
+   "occurrence": 1,
+   "text": "Try again",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2574,
+   "occurrence": 1,
+   "text": "Upload already waiting for your last change to be saved.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2582,
+   "occurrence": 1,
+   "text": "Couldn't apply an edit, so the upload didn't start. Check your edits, then select Upload again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2608,
+   "occurrence": 1,
+   "text": "The upload didn't start because %1. Select Upload again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2608,
+   "occurrence": 1,
+   "text": "the clip changed",
+   "category": "user",
+   "flags": [],
+   "call": "arg"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2673,
+   "occurrence": 2,
+   "text": "Cut selected time (C)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2673,
+   "occurrence": 1,
+   "text": "Select a time range on the timeline to cut (C)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2676,
+   "occurrence": 1,
+   "text": "Fit · %1%",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2686,
+   "occurrence": 1,
+   "text": "rec %1 · excluded",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2687,
+   "occurrence": 2,
+   "text": "clip time",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2687,
+   "occurrence": 1,
+   "text": "clip · rec %1",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2688,
+   "occurrence": 1,
+   "text": "Edited clip time / length. Original recording: %1 of %2.",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2689,
+   "occurrence": 1,
+   "text": ", excluded from output",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2691,
+   "occurrence": 1,
+   "text": "Pause",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2691,
+   "occurrence": 2,
+   "text": "Play",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2692,
+   "occurrence": 1,
+   "text": "Pause preview (Space)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2692,
+   "occurrence": 2,
+   "text": "Play silent preview (Space)",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2694,
+   "occurrence": 4,
+   "text": "Fit",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2707,
+   "occurrence": 1,
+   "text": "%1 · no sound · at most %2 s, %3 px",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2707,
+   "occurrence": 1,
+   "text": "Animated GIF",
+   "category": "user",
+   "flags": [],
+   "call": "arg"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2707,
+   "occurrence": 1,
+   "text": "Animated WebP",
+   "category": "user",
+   "flags": [],
+   "call": "arg"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2723,
+   "occurrence": 1,
+   "text": "%1 doesn't accept %2, so this clip goes to %3, where it sends other uploads.\n",
+   "category": "user",
+   "flags": [
+    "new"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2724,
+   "occurrence": 1,
+   "text": "\nAudio: ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2724,
+   "occurrence": 1,
+   "text": "\nSharing: ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2724,
+   "occurrence": 1,
+   "text": "Destination: ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2735,
+   "occurrence": 1,
+   "text": "Place or cancel the cover first",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2735,
+   "occurrence": 2,
+   "text": "Upload edited clip (Ctrl+Enter). Preview is silent, but video formats keep recorded audio.",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2784,
+   "occurrence": 1,
+   "text": "This clip",
+   "category": "user",
+   "flags": [],
+   "call": "warning"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2784,
+   "occurrence": 1,
+   "text": "recording.",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "warning"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2832,
+   "occurrence": 1,
+   "text": " Trim it or use a smaller format.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2832,
+   "occurrence": 1,
+   "text": " Use another format.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2834,
+   "occurrence": 1,
+   "text": "Upload to %1 instead",
+   "category": "user",
+   "flags": [],
+   "call": "setAction"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2851,
+   "occurrence": 1,
+   "text": "Upload to: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2873,
+   "occurrence": 1,
+   "text": "%1 can't take encrypted uploads.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2916,
+   "occurrence": 1,
+   "text": "Earlier copy saved: %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2916,
+   "occurrence": 1,
+   "text": "Saved %1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2918,
+   "occurrence": 1,
+   "text": "Copy path",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2918,
+   "occurrence": 3,
+   "text": "Dismiss",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2918,
+   "occurrence": 1,
+   "text": "Show in folder",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2923,
+   "occurrence": 1,
+   "text": "Use MP4 (H.264)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2927,
+   "occurrence": 1,
+   "text": "Use MP4 (H.264) for broader playback compatibility.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2935,
+   "occurrence": 1,
+   "text": "%1 is limited to %2 s and the clip is %3. Trim or cut it to %2 s or less before exporting.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2936,
+   "occurrence": 1,
+   "text": "Keep the first %1 s",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2943,
+   "occurrence": 1,
+   "text": "%1 is limited to %2 px, and this recording is %3 × %4 px. Choose a smaller size or another format before exporting.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2961,
+   "occurrence": 1,
+   "text": "No space left",
+   "category": "user",
+   "flags": [],
+   "call": "contains"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2962,
+   "occurrence": 1,
+   "text": "Disk is full. Free up space, then try again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2963,
+   "occurrence": 1,
+   "text": "Permission denied",
+   "category": "user",
+   "flags": [],
+   "call": "contains"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2964,
+   "occurrence": 1,
+   "text": "Couldn't save the copy because permission was denied. Choose another location, then try again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2968,
+   "occurrence": 1,
+   "text": "Couldn't export the recording: ",
+   "category": "user",
+   "flags": [],
+   "call": "prepend"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2984,
+   "occurrence": 2,
+   "text": "Place or cancel the cover first",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3116,
+   "occurrence": 1,
+   "text": "Export failed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3116,
+   "occurrence": 1,
+   "text": "Recording error",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3117,
+   "occurrence": 1,
+   "text": " — put.gd",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "setWindowTitle"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3142,
+   "occurrence": 1,
+   "text": ": ",
+   "category": "ident",
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "call": "startsWith",
+   "notes": [
+    "opus r2: also does `shown.startsWith(title + \": \")` and strips the title from its own composed message — **selfparse**"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3160,
+   "occurrence": 1,
+   "text": "Close",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3164,
+   "occurrence": 2,
+   "text": "Try again",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3299,
+   "occurrence": 1,
+   "text": "encrypt takes on: true or false",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3301,
+   "occurrence": 1,
+   "text": "This recording has no upload destination",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3304,
+   "occurrence": 1,
+   "text": "Encrypt can't change while an export runs",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3310,
+   "occurrence": 1,
+   "text": "No discard confirmation is open",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3314,
+   "occurrence": 1,
+   "text": "The discard confirmation is open; answer it first (keepReviewing or confirmDiscard)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3318,
+   "occurrence": 1,
+   "text": "The review controls are disabled while an export runs",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3319,
+   "occurrence": 1,
+   "text": "The review window is closed",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3320,
+   "occurrence": 1,
+   "text": "The Save copy dialog is open; close it first (closeFileDialog)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3323,
+   "occurrence": 1,
+   "text": "destination takes profileId: a saved destination's ID, or \"\" for the recording's own",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3324,
+   "occurrence": 1,
+   "text": "This recording has no other destination to choose",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3329,
+   "occurrence": 1,
+   "text": "No saved destination with this ID can take this recording",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3330,
+   "occurrence": 1,
+   "text": "%1 can't take encrypted uploads. Turn off Encrypt or choose another destination.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3331,
+   "occurrence": 1,
+   "text": "Encrypted, this recording uploads as a page with a data file beside it, which %1's links can't serve. Turn off Encrypt or choose another destination.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3339,
+   "occurrence": 3,
+   "text": "Place or cancel the cover first",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3340,
+   "occurrence": 1,
+   "text": "A chosen copy is waiting for your last change to be saved",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3341,
+   "occurrence": 1,
+   "text": "Couldn't apply an edit, so no copy was saved. Check your edits, then select Save a copy… again.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3346,
+   "occurrence": 1,
+   "text": "There is no failed export to retry",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3348,
+   "occurrence": 4,
+   "text": "Place or cancel the cover first",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3349,
+   "occurrence": 1,
+   "text": "Wait until your last change is saved, then try again",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3364,
+   "occurrence": 1,
+   "text": "There is no error to explain",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3370,
+   "occurrence": 1,
+   "text": "Save a copy first",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3377,
+   "occurrence": 1,
+   "text": "Couldn't open the folder. Copy the path and open it in your file manager.",
+   "category": "user",
+   "flags": [],
+   "call": "showError"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3390,
+   "occurrence": 1,
+   "text": "seek takes a clip time in microseconds within the recording",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3399,
+   "occurrence": 1,
+   "text": "speed is 0.5, 1, 2 or 4",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3413,
+   "occurrence": 1,
+   "text": "addMask takes kind blur|solid and an optional rect [x, y, width, height] in canvas pixels",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3415,
+   "occurrence": 1,
+   "text": "The cover rect must lie inside the canvas",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3422,
+   "occurrence": 1,
+   "text": "No mask has this ID",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3430,
+   "occurrence": 1,
+   "text": "placeMask takes exactly one of rect [x, y, width, height] or, while placing, at [x, y]",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3431,
+   "occurrence": 1,
+   "text": "Arm Redact or Blur to draw a box, or select a mask first",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3436,
+   "occurrence": 1,
+   "text": "placeMask at takes [x, y] in canvas pixels inside the canvas",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3441,
+   "occurrence": 1,
+   "text": "placeMask takes rect [x, y, width, height] in canvas pixels, or while placing at [x, y]",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3443,
+   "occurrence": 1,
+   "text": "The mask rect must lie inside the canvas",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3452,
+   "occurrence": 1,
+   "text": "Select a blur (or arm Blur) first",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3458,
+   "occurrence": 1,
+   "text": "The clip is within the format's length limit",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3472,
+   "occurrence": 1,
+   "text": "Select a blur mask first",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3473,
+   "occurrence": 1,
+   "text": "strength is 2 to 64",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3478,
+   "occurrence": 1,
+   "text": "Select a mask first",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3496,
+   "occurrence": 1,
+   "text": "selectRange takes start < end, in microseconds within the recording",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3497,
+   "occurrence": 5,
+   "text": "Place or cancel the cover first",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3503,
+   "occurrence": 6,
+   "text": "Place or cancel the cover first",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3504,
+   "occurrence": 1,
+   "text": "Select time on the filmstrip to cut it",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3510,
+   "occurrence": 2,
+   "text": "No cut has this ID",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3513,
+   "occurrence": 1,
+   "text": "adjustCut takes start < end, in microseconds within the recording",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3518,
+   "occurrence": 1,
+   "text": "Nothing is kept to play",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3525,
+   "occurrence": 7,
+   "text": "Place or cancel the cover first",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3526,
+   "occurrence": 1,
+   "text": "There is nothing to redo",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3526,
+   "occurrence": 1,
+   "text": "There is nothing to undo",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3532,
+   "occurrence": 1,
+   "text": "No cover is being placed",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3540,
+   "occurrence": 1,
+   "text": "selectEdit takes kind cut|cover|trim and the editId of an edit in the Edits list (a trim has none)",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3545,
+   "occurrence": 1,
+   "text": "There are no edits to step through",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3551,
+   "occurrence": 1,
+   "text": "Select a cover first",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3552,
+   "occurrence": 1,
+   "text": "edge is start or end",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3554,
+   "occurrence": 1,
+   "text": "setCoverEdge takes edge start|end and a recording time in microseconds",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3556,
+   "occurrence": 1,
+   "text": "The cover's time fields are not shown",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3561,
+   "occurrence": 2,
+   "text": "Select a cover first",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3564,
+   "occurrence": 1,
+   "text": "The cover is excluded from the output",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3567,
+   "occurrence": 2,
+   "text": "edge is start or end",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3572,
+   "occurrence": 1,
+   "text": "coverKind takes kind solid|blur",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3579,
+   "occurrence": 1,
+   "text": "The timeline is being dragged; zoom is ignored until the drag ends",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3587,
+   "occurrence": 1,
+   "text": "timelineZoom takes a level of timeline.zoomLevels: %1 (1 is Fit)",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3599,
+   "occurrence": 1,
+   "text": " takes on true|false",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3606,
+   "occurrence": 1,
+   "text": "markSelection takes edge start|end",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3607,
+   "occurrence": 8,
+   "text": "Place or cancel the cover first",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3615,
+   "occurrence": 1,
+   "text": "editPoint takes delta 1 or -1",
+   "category": "message",
+   "flags": [
+    "council"
+   ],
+   "call": "invalid",
+   "notes": [
+    "gemini r1: `\"editPoint takes delta 1 or -1\"` — review command error message (`identifier list`) — `message`"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3623,
+   "occurrence": 3,
+   "text": "Select a cover first",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3625,
+   "occurrence": 1,
+   "text": "retimeCover takes start < end, in microseconds within the recording",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3632,
+   "occurrence": 1,
+   "text": "Every cover is shown in the lanes",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3638,
+   "occurrence": 1,
+   "text": "viewerZoom takes mode fit|actual",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3645,
+   "occurrence": 3,
+   "text": "No cut has this ID",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3646,
+   "occurrence": 1,
+   "text": "setCutEdge takes edge start|end",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3647,
+   "occurrence": 9,
+   "text": "Place or cancel the cover first",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3654,
+   "occurrence": 1,
+   "text": "scrollTimeline takes start in microseconds within the recording",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3655,
+   "occurrence": 1,
+   "text": "The timeline is at Fit: the whole recording is in view",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3660,
+   "occurrence": 1,
+   "text": "viewerPan takes dx and dy in source pixels",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3661,
+   "occurrence": 1,
+   "text": "The picture is at Fit; set viewerZoom actual before panning",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3667,
+   "occurrence": 1,
+   "text": "frameStep takes delta 1 or -1",
+   "category": "message",
+   "flags": [
+    "council"
+   ],
+   "call": "invalid",
+   "notes": [
+    "gemini r1: `\"frameStep takes delta 1 or -1\"` — review command error message (`identifier list`) — `message`"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3673,
+   "occurrence": 1,
+   "text": "skim takes a recording time in microseconds",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3674,
+   "occurrence": 1,
+   "text": "The timeline skims only while paused",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3675,
+   "occurrence": 1,
+   "text": "Skimming is off (S); turn it on with setSkimming first",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3681,
+   "occurrence": 1,
+   "text": "panel takes open true|false",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3682,
+   "occurrence": 1,
+   "text": "The Edits panel is shown beside the viewer at this window size; make the window smaller to fold it",
+   "category": "user",
+   "flags": [],
+   "call": "state"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3688,
+   "occurrence": 1,
+   "text": "resize takes width and height in pixels, 200 to 16000",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3695,
+   "occurrence": 1,
+   "text": "setTrim takes start < end (end null: the recording's end), in microseconds within the recording",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3703,
+   "occurrence": 1,
+   "text": "This output format is not offered",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3705,
+   "occurrence": 1,
+   "text": "Unknown review action",
+   "category": "user",
+   "flags": [],
+   "call": "invalid"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3799,
+   "occurrence": 1,
+   "text": "Arrows move the box · Esc for frames",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3804,
+   "occurrence": 1,
+   "text": "Draw the blur (text can be recovered)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3804,
+   "occurrence": 1,
+   "text": "Draw the redaction",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3805,
+   "occurrence": 1,
+   "text": " · whole recording",
+   "category": "user",
+   "flags": [
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3807,
+   "occurrence": 1,
+   "text": "Loading the frame to draw on…",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3835,
+   "occurrence": 1,
+   "text": "Cut ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3842,
+   "occurrence": 2,
+   "text": "Cut ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3845,
+   "occurrence": 1,
+   "text": "Trim ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3847,
+   "occurrence": 1,
+   "text": "Redid: ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3847,
+   "occurrence": 1,
+   "text": "Undid: ",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3859,
+   "occurrence": 1,
+   "text": "Couldn't show the frame at %1. The recording file is missing.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3860,
+   "occurrence": 1,
+   "text": "Couldn't read the recording at %1. Check file permissions.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3861,
+   "occurrence": 1,
+   "text": "Couldn't read the recording at %1. The file may be damaged.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3862,
+   "occurrence": 1,
+   "text": "Couldn't show the frame at %1. The recording has no readable video track.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3863,
+   "occurrence": 1,
+   "text": "No frame at %1. Try a nearby frame.",
+   "category": "user",
+   "flags": [
+    "selfparse"
+   ]
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3864,
+   "occurrence": 1,
+   "text": "Couldn't decode the frame at %1. Select Retry preview.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3994,
+   "occurrence": 2,
+   "text": "Couldn't apply an edit, so no copy was saved. Check your edits, then select Save a copy… again.",
+   "category": "user",
+   "flags": [],
+   "call": "showError"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3998,
+   "occurrence": 1,
+   "text": "Save a copy — put.gd",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 4000,
+   "occurrence": 1,
+   "text": "Couldn't save a copy there: ",
+   "category": "user",
+   "flags": [
+    "glued"
+   ],
+   "call": "showError"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 4002,
+   "occurrence": 3,
+   "text": "Couldn't apply an edit, so no copy was saved. Check your edits, then select Save a copy… again.",
+   "category": "user",
+   "flags": [],
+   "call": "showError"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 4019,
+   "occurrence": 1,
+   "text": "No copy was saved because %1. Check your edits, then select Save a copy… again.",
+   "category": "user",
+   "flags": [],
+   "call": "showError"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 4082,
+   "occurrence": 1,
+   "text": "Delete doesn't restore a cut — use Restore or Ctrl+Z",
+   "category": "user",
+   "flags": [],
+   "call": "showNote"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 4115,
+   "occurrence": 2,
+   "text": "Delete doesn't restore a cut — use Restore or Ctrl+Z",
+   "category": "user",
+   "flags": [],
+   "call": "showNote"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 4151,
+   "occurrence": 1,
+   "text": "Speed %1",
+   "category": "user",
+   "flags": [],
+   "call": "showNote"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 4154,
+   "occurrence": 1,
+   "text": "Paused",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "call": "showNote"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 4172,
+   "occurrence": 2,
+   "text": "Speed %1",
+   "category": "user",
+   "flags": [],
+   "call": "showNote"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 4262,
+   "occurrence": 1,
+   "text": "Discard recording — put.gd",
+   "category": "user",
+   "flags": [],
+   "call": "confirm"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 4263,
+   "occurrence": 1,
+   "text": "Discard this recording and its edits?\nDeletes the recording along with its trim, cuts, and covers. Copies you saved stay.",
+   "category": "user",
+   "flags": [],
+   "call": "confirm"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 4264,
+   "occurrence": 1,
+   "text": "Discard recording",
+   "category": "user",
+   "flags": [],
+   "call": "confirm"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 4264,
+   "occurrence": 1,
+   "text": "Keep reviewing",
+   "category": "user",
+   "flags": [],
+   "call": "confirm"
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 41,
+   "occurrence": 1,
+   "text": "Height so far",
+   "category": "user",
+   "flags": [],
+   "call": "setAccessibleName"
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 47,
+   "occurrence": 1,
+   "text": "Auto-scroll",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 51,
+   "occurrence": 1,
+   "text": "Scroll automatically. Move the mouse to pause.",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 53,
+   "occurrence": 1,
+   "text": "Done",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 55,
+   "occurrence": 1,
+   "text": "Finish capture",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 57,
+   "occurrence": 1,
+   "text": "Cancel",
+   "category": "user",
+   "flags": [],
+   "call": "QPushButton"
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 59,
+   "occurrence": 1,
+   "text": "Discard this capture",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 85,
+   "occurrence": 1,
+   "text": " px",
+   "category": "user",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "notes": [
+    "gemini r1: `\" px\"` — height readout unit — `user`",
+    "opus r1: (`\" px\"`), `integrations/gnome/extension.js:443` (`'Display 1'`, `'px'`, `'logical px'`) and `:621` (`` `Display ${index + 1}` ``, filed `css`) are visible units and labels. Should be `user`."
+   ]
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 90,
+   "occurrence": 1,
+   "text": "Select Done to finish",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 91,
+   "occurrence": 1,
+   "text": "Select Done, or press %1",
+   "category": "user",
+   "flags": [
+    "plural"
+   ]
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 92,
+   "occurrence": 1,
+   "text": "Select Done, or press %1 or %2",
+   "category": "user",
+   "flags": [
+    "plural"
+   ]
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 93,
+   "occurrence": 1,
+   "text": "Scroll the page",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 94,
+   "occurrence": 1,
+   "text": "Following",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 97,
+   "occurrence": 1,
+   "text": "Auto-scroll lost the page",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 97,
+   "occurrence": 1,
+   "text": "Scroll back a little",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 98,
+   "occurrence": 1,
+   "text": "Lost the page",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 98,
+   "occurrence": 2,
+   "text": "Scroll back a little",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 99,
+   "occurrence": 1,
+   "text": "Move the mouse to pause",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 99,
+   "occurrence": 1,
+   "text": "Scrolling to the top…",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 100,
+   "occurrence": 1,
+   "text": "Auto-scrolling",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "sol r1: \"Auto-scrolling\" — live capture bar status returned by `words()` — **user** (currently **ident**)."
+   ]
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 100,
+   "occurrence": 2,
+   "text": "Move the mouse to pause",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 102,
+   "occurrence": 1,
+   "text": "Nothing scrolled here",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 102,
+   "occurrence": 1,
+   "text": "Scroll the page yourself",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 103,
+   "occurrence": 1,
+   "text": "Found the page again",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 103,
+   "occurrence": 1,
+   "text": "Scroll, or select Auto-scroll",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 104,
+   "occurrence": 1,
+   "text": "Paused (scrolled)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 104,
+   "occurrence": 2,
+   "text": "Scroll, or select Auto-scroll",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 105,
+   "occurrence": 1,
+   "text": "Paused (mouse moved)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 105,
+   "occurrence": 3,
+   "text": "Scroll, or select Auto-scroll",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 107,
+   "occurrence": 1,
+   "text": "Auto-scroll in a moment…",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 107,
+   "occurrence": 1,
+   "text": "Let go of the mouse",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 108,
+   "occurrence": 1,
+   "text": "Saving…",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 109,
+   "occurrence": 1,
+   "text": "Ready",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 179,
+   "occurrence": 1,
+   "text": "Pause auto-scroll",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ScrollBar.cpp",
+   "line": 179,
+   "occurrence": 2,
+   "text": "Scroll automatically. Move the mouse to pause.",
+   "category": "user",
+   "flags": [],
+   "call": "setToolTip"
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 386,
+   "occurrence": 1,
+   "text": "The helper has no prepared scroll capture",
+   "category": "user",
+   "flags": [],
+   "call": "stateError"
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 389,
+   "occurrence": 1,
+   "text": "select takes rect: [x, y, width, height]",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 390,
+   "occurrence": 1,
+   "text": "No region selection is open",
+   "category": "user",
+   "flags": [],
+   "call": "stateError"
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 391,
+   "occurrence": 1,
+   "text": "A selection is already being applied",
+   "category": "user",
+   "flags": [],
+   "call": "stateError"
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 403,
+   "occurrence": 1,
+   "text": "Nothing is ready to capture",
+   "category": "user",
+   "flags": [],
+   "call": "stateError"
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 409,
+   "occurrence": 1,
+   "text": "Nothing is being captured",
+   "category": "user",
+   "flags": [],
+   "call": "stateError"
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 410,
+   "occurrence": 1,
+   "text": "autoScroll takes on: true or false",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 423,
+   "occurrence": 1,
+   "text": "pointer takes at: [x, y] and t",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 447,
+   "occurrence": 1,
+   "text": "Unknown scroll capture command",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 451,
+   "occurrence": 1,
+   "text": "The helper already has a scroll capture",
+   "category": "user",
+   "flags": [],
+   "call": "stateError"
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 453,
+   "occurrence": 1,
+   "text": "The staging directory is missing",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 460,
+   "occurrence": 1,
+   "text": "Invalid scroll capture request",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 476,
+   "occurrence": 1,
+   "text": "Esc",
+   "category": "user",
+   "flags": [
+    "council"
+   ]
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 498,
+   "occurrence": 1,
+   "text": "Region selection cancelled.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 538,
+   "occurrence": 1,
+   "text": "This desktop has no region selector for scrolling capture.",
+   "category": "user",
+   "flags": [],
+   "call": "unavailable"
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 562,
+   "occurrence": 1,
+   "text": "The region must be at least %1 px in each direction",
+   "category": "user",
+   "flags": [],
+   "call": "region"
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 580,
+   "occurrence": 1,
+   "text": "The region must stay on one monitor.",
+   "category": "user",
+   "flags": [],
+   "call": "region"
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 642,
+   "occurrence": 1,
+   "text": "Scrolling capture cancelled before it started.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 698,
+   "occurrence": 1,
+   "text": "No screen capture source is available for this desktop.",
+   "category": "user",
+   "flags": [],
+   "call": "unavailable"
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 704,
+   "occurrence": 2,
+   "text": "Scrolling capture cancelled before it started.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 705,
+   "occurrence": 1,
+   "text": "This desktop doesn't allow put.gd to scroll automatically.",
+   "category": "user",
+   "flags": [],
+   "call": "unavailable"
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 767,
+   "occurrence": 1,
+   "text": "Scrolling capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 768,
+   "occurrence": 2,
+   "text": "Nothing is being captured",
+   "category": "user",
+   "flags": [],
+   "call": "stateError"
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 769,
+   "occurrence": 1,
+   "text": "The capture is already stopping",
+   "category": "user",
+   "flags": [],
+   "call": "stateError"
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 794,
+   "occurrence": 2,
+   "text": "Scrolling capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1133,
+   "occurrence": 1,
+   "text": "moved with nothing sent",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1134,
+   "occurrence": 1,
+   "text": "not at its rest",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1135,
+   "occurrence": 1,
+   "text": "on the watch",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1250,
+   "occurrence": 3,
+   "text": "Scrolling capture cancelled.",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1262,
+   "occurrence": 1,
+   "text": "The capture was stopped before anything was captured",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1430,
+   "occurrence": 1,
+   "text": "Couldn't write the capture to its staging file because the disk is full. Free up space and try again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1430,
+   "occurrence": 1,
+   "text": "The capture could not be written to its staging file",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1439,
+   "occurrence": 1,
+   "text": "The desktop refused the scroll input",
+   "category": "message",
+   "flags": [],
+   "call": "unavailable"
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1440,
+   "occurrence": 1,
+   "text": "A modifier key stayed held down, so auto-scroll couldn't start. Release the keys and try again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1441,
+   "occurrence": 1,
+   "text": "The display changed during the capture",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1442,
+   "occurrence": 1,
+   "text": "The frame stream ended during the capture",
+   "category": "message",
+   "flags": [],
+   "call": "unavailable"
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1443,
+   "occurrence": 1,
+   "text": "The screen capture stream didn't send a frame in time. Try again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1449,
+   "occurrence": 1,
+   "text": "The capture's staging file could not be read",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1507,
+   "occurrence": 1,
+   "text": "nobody scrolled or used the bar for %1 minutes, so the capture ended there",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1508,
+   "occurrence": 1,
+   "text": "the capture was finished while put.gd could not find its place on the page; the image ends where it last could",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1509,
+   "occurrence": 1,
+   "text": "auto-scroll stopped where the page showed nothing: a blank stretch taller than the region looks like the end of the page; if the page goes on, scroll past it yourself",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1515,
+   "occurrence": 1,
+   "text": "Couldn't write the captured PNG. Check free disk space and try again.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 1515,
+   "occurrence": 1,
+   "text": "The encoded PNG exceeded its size limit.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollInjectors.cpp",
+   "line": 19,
+   "occurrence": 1,
+   "text": "Mutter's RemoteDesktop service is not on the session bus (%1)",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollInjectors.cpp",
+   "line": 79,
+   "occurrence": 1,
+   "text": "GStreamer's ximagesrc, videoconvert and appsink are needed",
+   "category": "user",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/record/ScrollInjectors.cpp",
+   "line": 87,
+   "occurrence": 1,
+   "text": "GStreamer's appsrc, videocrop, videoconvert and appsink are needed",
+   "category": "user",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/record/ScrollInjectors.cpp",
+   "line": 90,
+   "occurrence": 1,
+   "text": "zwlr_virtual_pointer_manager_v1 version 1 cannot map a pointer to one of several outputs",
+   "category": "user",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/record/ScrollInjectors.cpp",
+   "line": 101,
+   "occurrence": 1,
+   "text": "KWin screen casting is unavailable: %1",
+   "category": "user",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/record/ScrollInjectors.cpp",
+   "line": 102,
+   "occurrence": 1,
+   "text": "The PipeWire session and GStreamer's pipewiresrc are needed",
+   "category": "user",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/record/ScrollInjectors.cpp",
+   "line": 106,
+   "occurrence": 1,
+   "text": "This build has no KWin screen cast",
+   "category": "user",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/record/ScrollInjectors.cpp",
+   "line": 118,
+   "occurrence": 1,
+   "text": "Mutter's screen cast service is unavailable: %1",
+   "category": "user",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/record/ScrollInjectors.cpp",
+   "line": 119,
+   "occurrence": 2,
+   "text": "The PipeWire session and GStreamer's pipewiresrc are needed",
+   "category": "user",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/record/ScrollInjectors.cpp",
+   "line": 120,
+   "occurrence": 1,
+   "text": "Mutter's RemoteDesktop service is unavailable: %1",
+   "category": "user",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/record/ScrollInjectors.cpp",
+   "line": 123,
+   "occurrence": 1,
+   "text": "No display session",
+   "category": "user",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/record/ScrollInjectors.cpp",
+   "line": 123,
+   "occurrence": 1,
+   "text": "This desktop has no dialog-free frame stream",
+   "category": "user",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/record/ScrollInjectors.cpp",
+   "line": 131,
+   "occurrence": 1,
+   "text": "This desktop has no region selector for scrolling capture.",
+   "category": "user",
+   "flags": [],
+   "call": "refuse"
+  },
+  {
+   "file": "src/record/ScrollSession.cpp",
+   "line": 189,
+   "occurrence": 1,
+   "text": "the capture was finished on the way to the top",
+   "category": "user",
+   "flags": [],
+   "call": "endToTop"
+  },
+  {
+   "file": "src/record/ScrollSession.cpp",
+   "line": 487,
+   "occurrence": 1,
+   "text": "auto-scroll was turned off on the way to the top",
+   "category": "user",
+   "flags": [],
+   "call": "endToTop"
+  },
+  {
+   "file": "src/record/ScrollSession.cpp",
+   "line": 507,
+   "occurrence": 1,
+   "text": "a modifier key stayed down, so no wheel step was sent",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollSession.cpp",
+   "line": 560,
+   "occurrence": 1,
+   "text": "the way to the top was interrupted",
+   "category": "message",
+   "flags": [],
+   "call": "endToTop"
+  },
+  {
+   "file": "src/record/ScrollSession.cpp",
+   "line": 560,
+   "occurrence": 1,
+   "text": "the way to the top was paused by the mouse",
+   "category": "message",
+   "flags": [],
+   "call": "endToTop"
+  },
+  {
+   "file": "src/record/ScrollSession.cpp",
+   "line": 589,
+   "occurrence": 1,
+   "text": "the desktop refused the scroll input",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollSession.cpp",
+   "line": 861,
+   "occurrence": 1,
+   "text": "the frame source gave no frame after the last wheel steps, so the end of the page is not proven",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/ScrollSession.cpp",
+   "line": 919,
+   "occurrence": 1,
+   "text": "the page was still scrolling up when the time for the way to the top was over",
+   "category": "user",
+   "flags": [],
+   "call": "endToTop"
+  },
+  {
+   "file": "src/record/ScrollSession.cpp",
+   "line": 920,
+   "occurrence": 1,
+   "text": "the page never came to rest on the way to the top, so its top cannot be told",
+   "category": "user",
+   "flags": [],
+   "call": "endToTop"
+  },
+  {
+   "file": "src/record/ScrollSession.cpp",
+   "line": 954,
+   "occurrence": 1,
+   "text": "the frame source gave no fresh frame after the last steps up, so the top of the page is not proven",
+   "category": "user",
+   "flags": [],
+   "call": "endToTop"
+  },
+  {
+   "file": "src/record/SourceDescription.h",
+   "line": 18,
+   "occurrence": 1,
+   "text": "ximagesrc name=src xid=%1 use-damage=false show-pointer=%2 ! video/x-raw,framerate=%3/1",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "sol r2: \"ximagesrc name=src xid=%1 use-damage=false show-pointer=%2 ! video/x-raw,framerate=%3/1\" — GStreamer pipeline syntax — **ident**, currently `user`. Same issue for the rectangle pipeline at line 19, appsrc pipeline at line 24, and videocrop"
+   ]
+  },
+  {
+   "file": "src/record/WaylandAcquisition.cpp",
+   "line": 25,
+   "occurrence": 1,
+   "text": "no PipeWire socket in the session",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/WaylandAcquisition.cpp",
+   "line": 29,
+   "occurrence": 1,
+   "text": "the PipeWire socket path is too long",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/WaylandAcquisition.cpp",
+   "line": 43,
+   "occurrence": 1,
+   "text": "%1 name=src %2path=%3 min-buffers=1 %4keepalive-time=1000 resend-last=true",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/WaylandAcquisition.h",
+   "line": 70,
+   "occurrence": 1,
+   "text": " ! video/x-raw,max-framerate=0/1",
+   "category": "user",
+   "flags": [
+    "council"
+   ],
+   "notes": [
+    "sol r2: \" ! video/x-raw,max-framerate=0/1\" — GStreamer caps clause — **ident**, currently `user`."
+   ]
+  },
+  {
+   "file": "src/record/X11Clicks.cpp",
+   "line": 14,
+   "occurrence": 1,
+   "text": "no X server connection",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/X11Clicks.cpp",
+   "line": 23,
+   "occurrence": 1,
+   "text": "the X server has no XInput 2.1",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/X11Clicks.cpp",
+   "line": 32,
+   "occurrence": 1,
+   "text": "the X server refused raw button events",
+   "category": "message",
+   "flags": [],
+   "call": "setupXInput"
+  },
+  {
+   "file": "src/record/X11EscapeWatch.cpp",
+   "line": 34,
+   "occurrence": 1,
+   "text": "the X server refused raw key events",
+   "category": "message",
+   "flags": [],
+   "call": "setupXInput"
+  },
+  {
+   "file": "src/record/X11ScrollInjector.cpp",
+   "line": 17,
+   "occurrence": 1,
+   "text": "Cannot connect to the X11 display",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/X11ScrollInjector.cpp",
+   "line": 20,
+   "occurrence": 1,
+   "text": "The X11 display has no screen",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/X11ScrollInjector.cpp",
+   "line": 23,
+   "occurrence": 1,
+   "text": "The X server has no XTEST extension",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/X11ScrollInjector.cpp",
+   "line": 25,
+   "occurrence": 1,
+   "text": "The X server did not answer for XTEST",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/X11Targets.cpp",
+   "line": 21,
+   "occurrence": 1,
+   "text": "Cannot connect to the X11 display",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/X11Targets.cpp",
+   "line": 31,
+   "occurrence": 1,
+   "text": "The window isn't visible on this display.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/X11Targets.cpp",
+   "line": 38,
+   "occurrence": 1,
+   "text": "A native X11 session is unavailable",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/X11Targets.cpp",
+   "line": 52,
+   "occurrence": 1,
+   "text": "No connected monitor has this name.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/X11Targets.cpp",
+   "line": 55,
+   "occurrence": 1,
+   "text": "The region must stay inside the desktop area.",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/X11Targets.cpp",
+   "line": 58,
+   "occurrence": 1,
+   "text": "Window targets need an X window id on X11",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/X11Targets.cpp",
+   "line": 60,
+   "occurrence": 1,
+   "text": "Window identity must be a decimal or 0x-prefixed X window id",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/X11Targets.cpp",
+   "line": 63,
+   "occurrence": 1,
+   "text": "Unknown target kind",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/X11Targets.cpp",
+   "line": 65,
+   "occurrence": 1,
+   "text": "The recorded area is too small",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/XInputSetup.h",
+   "line": 11,
+   "occurrence": 1,
+   "text": "no X server connection",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/XInputSetup.h",
+   "line": 13,
+   "occurrence": 1,
+   "text": "the X server has no XInput extension",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/XInputSetup.h",
+   "line": 18,
+   "occurrence": 1,
+   "text": "the X server has no XInput 2.1",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/XInputSetup.h",
+   "line": 21,
+   "occurrence": 1,
+   "text": "no X screen",
+   "category": "user",
+   "flags": []
+  },
+  {
+   "file": "src/record/main.cpp",
+   "line": 54,
+   "occurrence": 1,
+   "text": "putgd-record %s\n",
+   "category": "message",
+   "flags": [],
+   "call": "printf"
+  },
+  {
+   "file": "src/record/main.cpp",
+   "line": 98,
+   "occurrence": 1,
+   "text": "putgd-duration-ms",
+   "category": "user",
+   "flags": [],
+   "call": "setText"
+  },
+  {
+   "file": "src/record/main.cpp",
+   "line": 114,
+   "occurrence": 1,
+   "text": "frame %dx%d at %lld us\n",
+   "category": "message",
+   "flags": [],
+   "call": "printf"
+  },
+  {
+   "file": "src/record/main.cpp",
+   "line": 149,
+   "occurrence": 1,
+   "text": "motion=%.3f compared=%d samples=%d durationMs=%lld size=%dx%d\n",
+   "category": "message",
+   "flags": [],
+   "call": "printf"
+  },
+  {
+   "file": "src/record/main.cpp",
+   "line": 182,
+   "occurrence": 1,
+   "text": "timed out",
+   "category": "message",
+   "flags": []
+  },
+  {
+   "file": "src/record/main.cpp",
+   "line": 187,
+   "occurrence": 1,
+   "text": "filmstrip: %s (%d of %d tiles)\n",
+   "category": "message",
+   "flags": [],
+   "call": "fprintf"
+  },
+  {
+   "file": "src/record/main.cpp",
+   "line": 212,
+   "occurrence": 1,
+   "text": "usage: --av-sync CLIP [--tone HZ]...\n",
+   "category": "message",
+   "flags": [],
+   "call": "fprintf"
+  },
+  {
+   "file": "src/record/main.cpp",
+   "line": 231,
+   "occurrence": 1,
+   "text": "usage: --click-check CLIP FROM_MS,TO_MS,X,Y...\n",
+   "category": "message",
+   "flags": [],
+   "call": "fprintf"
+  },
+  {
+   "file": "src/record/main.cpp",
+   "line": 256,
+   "occurrence": 1,
+   "text": "unknown export option %s\n",
+   "category": "message",
+   "flags": [],
+   "call": "fprintf"
+  },
+  {
+   "file": "src/record/main.cpp",
+   "line": 268,
+   "occurrence": 1,
+   "text": "encoder=%s audio=%s frames=%d size=%dx%d durationMs=%lld bytes=%lld wallMs=%lld speed=%.2fx\n",
+   "category": "message",
+   "flags": [],
+   "call": "printf"
+  }
+ ],
+ "excluded": [
+  {
+   "file": "src/record/Microphones.cpp",
+   "line": 36,
+   "occurrence": 1,
+   "text": "Source",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "strstr",
+   "scanner": "review"
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 71,
+   "occurrence": 1,
+   "text": "Closed",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "connect",
+   "scanner": "review"
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 80,
+   "occurrence": 2,
+   "text": "Closed",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "connect",
+   "scanner": "review"
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 152,
+   "occurrence": 3,
+   "text": "Closed",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "disconnect",
+   "scanner": "review"
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 153,
+   "occurrence": 4,
+   "text": "Closed",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "disconnect",
+   "scanner": "review"
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 179,
+   "occurrence": 5,
+   "text": "Closed",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "disconnect",
+   "scanner": "review"
+  },
+  {
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 182,
+   "occurrence": 6,
+   "text": "Closed",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "disconnect",
+   "scanner": "review"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "line": 607,
+   "occurrence": 4,
+   "text": "gif",
+   "category": "ident",
+   "flags": [],
+   "call": "arg",
+   "scanner": "user"
+  },
+  {
+   "file": "src/record/PortalScreenCast.cpp",
+   "line": 30,
+   "occurrence": 1,
+   "text": "Get",
+   "category": "ident",
+   "flags": [],
+   "call": "call",
+   "scanner": "review"
+  },
+  {
+   "file": "src/record/PortalScreenCast.cpp",
+   "line": 67,
+   "occurrence": 1,
+   "text": "Response",
+   "category": "ident",
+   "flags": [],
+   "call": "connect",
+   "scanner": "review"
+  },
+  {
+   "file": "src/record/PortalScreenCast.cpp",
+   "line": 114,
+   "occurrence": 1,
+   "text": "Start",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "call": "request",
+   "scanner": "review"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 841,
+   "occurrence": 2,
+   "text": "Until",
+   "category": "ident",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 880,
+   "occurrence": 1,
+   "text": "Playhead",
+   "category": "ident",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "call": "makeButton",
+   "scanner": "review"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 921,
+   "occurrence": 2,
+   "text": "Playhead",
+   "category": "ident",
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "call": "makeButton",
+   "scanner": "review"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 922,
+   "occurrence": 2,
+   "text": "end",
+   "category": "ident",
+   "flags": [
+    "glued"
+   ],
+   "call": "arg",
+   "notes": [
+    "opus r3: \"Set cut %1 to the playhead\" with `%1` = \"start\"/\"end\". — **noun slot**"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 922,
+   "occurrence": 2,
+   "text": "start",
+   "category": "ident",
+   "flags": [
+    "glued"
+   ],
+   "call": "arg",
+   "notes": [
+    "opus r3: \"Set cut %1 to the playhead\" with `%1` = \"start\"/\"end\". — **noun slot**"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2707,
+   "occurrence": 2,
+   "text": "gif",
+   "category": "ident",
+   "flags": [],
+   "call": "arg",
+   "scanner": "user"
+  },
+  {
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 476,
+   "occurrence": 1,
+   "text": "Esc\n",
+   "category": "ident",
+   "flags": [
+    "glued"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/record/ScrollSession.cpp",
+   "line": 41,
+   "occurrence": 1,
+   "text": "Finished",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/record/ScrollSession.cpp",
+   "line": 42,
+   "occurrence": 1,
+   "text": "Idle",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/record/ScrollSession.cpp",
+   "line": 43,
+   "occurrence": 1,
+   "text": "Forgotten",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/record/ScrollSession.cpp",
+   "line": 46,
+   "occurrence": 1,
+   "text": "Capped",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/record/ScrollSession.cpp",
+   "line": 47,
+   "occurrence": 1,
+   "text": "Discarded",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "review"
+  },
+  {
+   "file": "src/record/SourceDescription.h",
+   "line": 19,
+   "occurrence": 1,
+   "text": "ximagesrc name=src use-damage=false show-pointer=%1 startx=%2 starty=%3 endx=%4 endy=%5 ! video/x-raw,framerate=%6/1",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/record/SourceDescription.h",
+   "line": 24,
+   "occurrence": 1,
+   "text": "appsrc name=src is-live=true format=time do-timestamp=false leaky-type=downstream max-buffers=2 caps=\"%1\"",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "user"
+  },
+  {
+   "file": "src/record/SourceDescription.h",
+   "line": 28,
+   "occurrence": 1,
+   "text": " ! videocrop left=%1 top=%2 right=%3 bottom=%4",
+   "category": "ident",
+   "flags": [
+    "council"
+   ],
+   "scanner": "user"
+  }
+ ],
+ "unanchored": [
+  {
+   "file": "src/record/Overlays.cpp",
+   "oldLine": 179,
+   "text": "Compatible video — MP4 (H.264) · Recommended",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "oldLine": 179,
+   "text": "Smaller video — MP4 (H.265)",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "oldLine": 180,
+   "text": "Browser video — WebM (VP9)",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/record/Overlays.cpp",
+   "oldLine": 182,
+   "text": "Animated WebP — silent",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/record/Overlays.h",
+   "oldLine": 33,
+   "text": "put.gd recording controls",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "oldLine": 3841,
+   "text": "Cannot open",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "oldLine": 3841,
+   "text": "Cannot read",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "oldLine": 3842,
+   "text": "The working clip has no video",
+   "category": "user",
+   "kind": "cpp"
+  },
+  {
+   "file": "src/record/ReviewWindow.cpp",
+   "oldLine": 3843,
+   "text": "No frame",
+   "category": "user",
+   "kind": "cpp"
+  }
+ ]
+}

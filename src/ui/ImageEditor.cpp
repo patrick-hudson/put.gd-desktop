@@ -36,6 +36,7 @@
 #include <cstdio>
 #include <memory>
 #include <algorithm>
+#include "putgd/strings/editor.h"
 #ifdef Q_OS_UNIX
 #include <cerrno>
 #include <fcntl.h>
@@ -192,7 +193,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   if(submissionError){preparation=QJsonObject{{"status","failed"},{"code",submissionError.code},{"reason",submissionError.message}};window->showPreparationFailed(submissionError.message);return;}
   // Agents submit through here too: the same pending edits as the button.
   window->finishPendingEdits();
-  finalizing=true;preparation=QJsonValue::Null;window->setBusy("Preparing the edited image…");
+  finalizing=true;preparation=QJsonValue::Null;window->setBusy(putgd::strings::editor::image_editor::preparing_the_edited_image());
   if(control.send("finalizing",envelope(nonce)).isEmpty()){fail();return;}
   // Let the busy state paint before the single full-resolution export.
   QTimer::singleShot(0,&app,[&]{
@@ -200,9 +201,9 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    int width=0,height=0;QByteArray png;
    // #1893: the exported size, which a capture style makes larger than the crop.
    {const auto size=document->exportSize();width=size.width();height=size.height();png=document->exportPng();}
-   if(png.isEmpty()){recover("edit_export_failed","Couldn't encode the edited image as PNG. The upload didn't start. Select Upload again, or select Save a copy… instead.");return;}
+   if(png.isEmpty()){recover("edit_export_failed",putgd::strings::editor::image_editor::couldnt_encode_the_edited_image());return;}
    if(png.size()>outputBytes){
-    recover("input_excessive",QString("Edited image is %1, over the %2 limit. The upload didn't start. Crop it and select Upload again, or select Save a copy… instead.").arg(ByteSize::localized(png.size(),1),ByteSize::localized(outputBytes,1)));
+    recover("input_excessive",putgd::strings::editor::image_editor::edited_image_is_size_over(ByteSize::localized(png.size(),1), ByteSize::localized(outputBytes,1)));
     return;
    }
    // The destination's own rules (Catbox, Litterbox, an image-only host) with the exact PNG: nothing is
@@ -217,7 +218,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    const auto digest=files.write(png);const auto bytes=png.size();png.clear();png.squeeze();
    if(digest.isEmpty()){refuse("image_job_io");return;}
    auto result=envelope(nonce);result["ok"]=true;result["bytes"]=QString::number(bytes);result["sha256"]=digest;result["width"]=width;result["height"]=height;
-   window->setBusy("Handing off for upload…");finish(result);
+   window->setBusy(putgd::strings::editor::image_editor::handing_off_upload());finish(result);
   });
  };
  // Copy image: the window renders the sanitized PNG off the GUI thread, this
@@ -231,16 +232,16 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  if(const auto test=qEnvironmentVariableIntValue("PUTGD_TEST_EDITOR_COPY_DEADLINE_MS");test>=100&&test<30000)copyDeadline.setInterval(test);
  const auto copyFailed=[&](const QString& code,const QString& reason){
   copyPending=false;copyDeadline.stop();copyId.clear();files.discardCopy();window->showCopyFailed(reason);
-  if(auto reply=std::exchange(copyReply,{}))reply({},code,"Couldn't copy the image: "+reason);
+  if(auto reply=std::exchange(copyReply,{}))reply({},code,putgd::strings::editor::image_editor::couldnt_copy_the_image(reason));
  };
  const std::function<bool(std::function<void(QJsonObject,QString,QString)>)> startCopy=[&](std::function<void(QJsonObject,QString,QString)> reply)->bool{
   if(terminal||finalizing||!window||copyPending)return false;
   // Writing, flushing and hashing the staged copy run on the export worker.
   const bool started=window->exportForCopy([&](const QByteArray& png,const QSize& size,const QString& digest){
    if(terminal)return;
-   if(png.isEmpty()){copyFailed("edit_export_failed","the edited image could not be encoded as PNG");return;}
-   if(png.size()>copyBytes){copyFailed("input_excessive",QString("the edited image is %1, over the %2 clipboard limit").arg(ByteSize::localized(png.size(),1),ByteSize::localized(copyBytes,1)));return;}
-   if(digest.isEmpty()){copyFailed("image_job_io","the image could not be prepared for the clipboard");return;}
+   if(png.isEmpty()){copyFailed("edit_export_failed",putgd::strings::editor::image_editor::the_edited_image_could_be());return;}
+   if(png.size()>copyBytes){copyFailed("input_excessive",putgd::strings::editor::image_editor::the_edited_image_is_size(ByteSize::localized(png.size(),1), ByteSize::localized(copyBytes,1)));return;}
+   if(digest.isEmpty()){copyFailed("image_job_io",putgd::strings::editor::image_editor::the_image_could_be_prepared());return;}
    copyInfo={{"bytes",double(png.size())},{"sha256",digest},{"width",size.width()},{"height",size.height()}};
    copyId=QUuid::createUuid().toString(QUuid::WithoutBraces);
    auto frame=envelope(nonce);frame["copyId"]=copyId;frame["bytes"]=QString::number(png.size());frame["sha256"]=digest;frame["width"]=size.width();frame["height"]=size.height();
@@ -250,7 +251,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   if(started){copyPending=true;copyReply=std::move(reply);}
   return started;
  };
- QObject::connect(&copyDeadline,&QTimer::timeout,&app,[&]{if(copyPending)copyFailed("editor_timeout","the clipboard did not answer in time");});
+ QObject::connect(&copyDeadline,&QTimer::timeout,&app,[&]{if(copyPending)copyFailed("editor_timeout",putgd::strings::editor::image_editor::the_clipboard_did_answer_in());});
  // Copy text (#1428): each copy waits for the resident's copyResult by its copyId.
  QHash<QString,std::function<void(Error)>> textCopies;
  // An agent's indexed action names the result it read; any other is stale.
@@ -260,16 +261,16 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  std::function<bool(const QString&)> decide;std::function<void(bool)> handOffCovered;
  // #2183: Save a copy… of a capture too large to edit: the staged bytes as they are, never decoded here.
  const auto saveOriginal=[&](const QString& path)->QString{
-  if(!files.intact()||!files.checkInput())return QStringLiteral("put.gd's temporary copy of the capture changed.");
-  if(QFileInfo(QFileInfo(path).absolutePath()).canonicalFilePath()==QFileInfo(files.directory()).canonicalFilePath())return QStringLiteral("Choose a folder outside put.gd's temporary folder.");
-  if(!files.input.seek(0))return QStringLiteral("The capture couldn't be read.");
+  if(!files.intact()||!files.checkInput())return putgd::strings::editor::image_editor::put_gds_temporary_copy_of();
+  if(QFileInfo(QFileInfo(path).absolutePath()).canonicalFilePath()==QFileInfo(files.directory()).canonicalFilePath())return putgd::strings::editor::image_editor::choose_a_folder_outside_put();
+  if(!files.input.seek(0))return putgd::strings::editor::image_editor::the_capture_couldnt_be_read();
   QSaveFile target(path);
   if(!target.open(QIODevice::WriteOnly))return target.errorString();
   QByteArray chunk;qint64 copied=0;
   while(!(chunk=files.input.read(1024*1024)).isEmpty()){if(target.write(chunk)!=chunk.size()){target.cancelWriting();return target.errorString();}copied+=chunk.size();}
   // A read that stopped early is never a saved copy.
-  if(copied!=files.input.size()){target.cancelWriting();return QStringLiteral("The capture couldn't be read.");}
-  if(!files.checkInput()){target.cancelWriting();return QStringLiteral("put.gd's temporary copy of the capture changed.");}
+  if(copied!=files.input.size()){target.cancelWriting();return putgd::strings::editor::image_editor::the_capture_couldnt_be_read();}
+  if(!files.checkInput()){target.cancelWriting();return putgd::strings::editor::image_editor::put_gds_temporary_copy_of();}
   if(!target.commit())return target.errorString();
   return {};
  };
@@ -282,7 +283,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  // The line always reads "Couldn't save the report. <reason>", whoever gave the reason.
  const auto falseAlarmFailed=[&](const QString& code,QString reason){
   falseAlarmPending=false;falseAlarmDeadline.stop();falseAlarmId.clear();files.discardReport();
-  static const QString prefix=QStringLiteral("Couldn't save the report");
+  static const QString prefix=putgd::strings::editor::image_editor::couldnt_save_the_report();
   reason=reason.trimmed();if(reason.startsWith(prefix))reason=reason.mid(prefix.size()).trimmed();while(reason.startsWith('.')||reason.startsWith(':'))reason=reason.mid(1).trimmed();
   if(!reason.isEmpty()&&!reason.endsWith('.'))reason+='.';
   const auto text=reason.isEmpty()?prefix+'.':prefix+". "+reason;
@@ -290,14 +291,14 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   if(auto reply=std::exchange(falseAlarmReply,{}))reply({},code,text);
  };
  const std::function<bool(std::function<void(QJsonObject,QString,QString)>,QString&,QString&)> reportFalseAlarm=[&](std::function<void(QJsonObject,QString,QString)> reply,QString& code,QString& message)->bool{
-  if(terminal||finalizing){code="editor_finalizing";message="The capture was already decided";return false;}
-  if(!falseAlarmOffered()||!(deciding||checkEditing)){code="false_alarm_unavailable";message="Not sensitive is offered only while a capture the sensitive text check flagged waits for a decision, or in the editor that check opened";return false;}
-  if(falseAlarmSaved){code="false_alarm_already_saved";message="A report for this capture was already saved";return false;}
-  if(falseAlarmPending){code="editor_busy";message="The report is still being saved";return false;}
-  if(falseAlarmWorker){code="editor_busy";message="The report is still being saved";return false;}
+  if(terminal||finalizing){code="editor_finalizing";message=putgd::strings::editor::image_editor::the_capture_was_already_decided();return false;}
+  if(!falseAlarmOffered()||!(deciding||checkEditing)){code="false_alarm_unavailable";message=putgd::strings::editor::image_editor::sensitive_is_offered_only_a();return false;}
+  if(falseAlarmSaved){code="false_alarm_already_saved";message=putgd::strings::editor::image_editor::a_report_capture_was_already();return false;}
+  if(falseAlarmPending){code="editor_busy";message=putgd::strings::editor::image_editor::the_report_is_still_being();return false;}
+  if(falseAlarmWorker){code="editor_busy";message=putgd::strings::editor::image_editor::the_report_is_still_being();return false;}
   // N2: a report that timed out here is still outstanding: its identity stays, so its late answer is still taken.
   falseAlarmPending=true;falseAlarmReply=std::move(reply);falseAlarmId=QUuid::createUuid().toString(QUuid::WithoutBraces);
-  showFalseAlarm("saving",QStringLiteral("Saving a report for diagnostics…"));
+  showFalseAlarm("saving",putgd::strings::editor::image_editor::saving_a_report_diagnostics());
   // While the prompt waits the document is as the check left it; the editor's copy was frozen when it opened.
   if(checkedCovered.isNull())checkedCovered=document->render();
   // F7: everything heavy on a worker, from copies: the covered image (shared, read only), the check's run and counts.
@@ -310,7 +311,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   // says the same.
   const QString from=deciding?QStringLiteral("prompt"):QStringLiteral("editor");input.reportedFrom=from;
   const int directory=files.duplicateDirectory();
-  if(directory<0){falseAlarmFailed("image_job_io",QStringLiteral("The editor's private staging isn't available."));return true;}
+  if(directory<0){falseAlarmFailed("image_job_io",putgd::strings::editor::image_editor::the_editors_staging_isnt_available());return true;}
   // Tests may slow the preparation down, to cancel the capture while a report is still being prepared (N5).
   const int delayMs=std::clamp(qEnvironmentVariableIntValue("PUTGD_TEST_FALSE_ALARM_DELAY_MS"),0,60000);
   auto cancel=std::make_shared<std::atomic_bool>(false);falseAlarmCancel=cancel;
@@ -319,12 +320,12 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    if(cancel->load()){::close(directory);return;}
    QByteArray coveredPng;{QBuffer buffer(&coveredPng);buffer.open(QIODevice::WriteOnly);QImageWriter writer(&buffer,"png");if(!writer.write(image))coveredPng.clear();}
    if(cancel->load()){::close(directory);return;}
-   if(coveredPng.isEmpty()){prepared->failure=QStringLiteral("The covered image couldn't be encoded.");::close(directory);return;}
+   if(coveredPng.isEmpty()){prepared->failure=putgd::strings::editor::image_editor::the_covered_image_couldnt_be();::close(directory);return;}
    const auto json=QJsonDocument(editor::falseAlarm::build(input)).toJson(QJsonDocument::Compact);
    if(cancel->load()){::close(directory);return;}
    prepared->json=writeReportAt(directory,"report.json",json);prepared->covered=prepared->json.isEmpty()||cancel->load()?QString():writeReportAt(directory,"report-covered.png",coveredPng);
    prepared->jsonBytes=json.size();prepared->coveredBytes=coveredPng.size();
-   if(prepared->json.isEmpty()||prepared->covered.isEmpty())prepared->failure=QStringLiteral("Check free disk space and try again.");
+   if(prepared->json.isEmpty()||prepared->covered.isEmpty())prepared->failure=putgd::strings::editor::image_editor::check_free_disk_space_again();
    ::close(directory);
   });
   QObject::connect(falseAlarmWorker.data(),&QThread::finished,&app,[&,prepared,id,from,width=image.width(),height=image.height(),cancel]{
@@ -332,12 +333,12 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    falseAlarmWorker.clear();
    if(falseAlarmCancel==cancel)falseAlarmCancel.reset();
    if(terminal||!falseAlarmPending||falseAlarmId!=id){files.discardReport();return;}
-   if(cancel->load()){falseAlarmFailed("editor_finalizing",QStringLiteral("The capture was already decided."));return;}
+   if(cancel->load()){falseAlarmFailed("editor_finalizing",putgd::strings::editor::image_editor::the_capture_was_already_decided_2());return;}
    if(!prepared->failure.isEmpty()){falseAlarmFailed(prepared->json.isEmpty()&&prepared->covered.isEmpty()&&prepared->jsonBytes==0?"edit_export_failed":"image_job_io",prepared->failure);return;}
    // F1: a decision that finalized meanwhile wins: the report goes only where the check still waits or edits.
    const QString now=deciding?QStringLiteral("prompt"):checkEditing&&!finalizing?QStringLiteral("editor"):QString();
-   if(now.isEmpty()){falseAlarmFailed("editor_finalizing",QStringLiteral("The capture was already decided."));return;}
-   if(now!=from){falseAlarmFailed("editor_finalizing",QStringLiteral("The capture moved on before the report was ready. Try again."));return;}
+   if(now.isEmpty()){falseAlarmFailed("editor_finalizing",putgd::strings::editor::image_editor::the_capture_was_already_decided_2());return;}
+   if(now!=from){falseAlarmFailed("editor_finalizing",putgd::strings::editor::image_editor::the_capture_moved_on_before());return;}
    auto frame=envelope(nonce);frame["reportId"]=id;frame["from"]=now;
    frame["json"]=QJsonObject{{"bytes",QString::number(prepared->jsonBytes)},{"sha256",prepared->json}};
    frame["covered"]=QJsonObject{{"bytes",QString::number(prepared->coveredBytes)},{"sha256",prepared->covered},{"width",width},{"height",height}};
@@ -348,29 +349,29 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   return true;
  };
  // F3: a reply that comes after this still counts: the resident keeps one report per prompt and answers a retry with it.
- QObject::connect(&falseAlarmDeadline,&QTimer::timeout,&app,[&]{if(falseAlarmPending){falseAlarmLate=falseAlarmId;falseAlarmFailed("editor_timeout",QStringLiteral("It wasn't saved in time. Try again."));}});
+ QObject::connect(&falseAlarmDeadline,&QTimer::timeout,&app,[&]{if(falseAlarmPending){falseAlarmLate=falseAlarmId;falseAlarmFailed("editor_timeout",putgd::strings::editor::image_editor::it_wasnt_saved_in_time());}});
  const auto command=[&](const QString& name,const QJsonObject& params,QString& code,QString& message,bool& deferred,std::function<void(QJsonObject,QString,QString)> done)->QJsonObject{
   auto denied=[&](const QString& c,const QString& m){code=c;message=m;return QJsonObject{};};
   if(deciding){
    // #1804, #1898: the capture waits for Redact and upload, Open in editor, Upload anyway or Cancel; the resident sends only decide.
    if(name=="decide"){
     const auto choice=params["choice"].toString();
-    if(params.size()!=1||!QStringList{"redact_upload","edit","upload","cancel"}.contains(choice))return denied("invalid_request","decide needs choice redact_upload, edit, upload or cancel");
-    if(terminal)return denied("editor_finalizing","The capture was already decided");
-    if(choice=="redact_upload"&&!redactOffered())return denied("sensitive_choice_unavailable","Redact and upload is not offered for this capture: nothing was found to cover");
-    if(choice=="edit"&&!(checkRedact&&window))return denied("sensitive_choice_unavailable","Open in editor is not offered for this capture");
-    if(!decide(choice))return denied("editor_finalizing","The capture was already decided");
+    if(params.size()!=1||!QStringList{"redact_upload","edit","upload","cancel"}.contains(choice))return denied("invalid_request",putgd::strings::editor::image_editor::decide_needs_choice_redact_upload());
+    if(terminal)return denied("editor_finalizing",putgd::strings::editor::image_editor::the_capture_was_already_decided());
+    if(choice=="redact_upload"&&!redactOffered())return denied("sensitive_choice_unavailable",putgd::strings::editor::image_editor::redact_upload_is_offered_capture());
+    if(choice=="edit"&&!(checkRedact&&window))return denied("sensitive_choice_unavailable",putgd::strings::editor::image_editor::open_in_editor_is_offered());
+    if(!decide(choice))return denied("editor_finalizing",putgd::strings::editor::image_editor::the_capture_was_already_decided());
     return {{"decided",choice}};
    }
    // #2134: Not sensitive, as the panel's button: the decision still waits.
    if(name=="reportFalseAlarm"){
-    if(!params.isEmpty())return denied("invalid_request","reportFalseAlarm has no parameters");
+    if(!params.isEmpty())return denied("invalid_request",putgd::strings::editor::image_editor::reportfalsealarm_has_no_parameters());
     deferred=reportFalseAlarm(done,code,message);return {};
    }
    // The tray or a notification brings the panel forward (#1804): it is an ordinary window another can cover.
    if(name=="raisePrompt"&&prompt){
     const auto token=params["activationToken"].toString();
-    if(!(params.isEmpty()||(params.size()==1&&validActivationToken(token))))return denied("invalid_request","raise takes only an optional activationToken");
+    if(!(params.isEmpty()||(params.size()==1&&validActivationToken(token))))return denied("invalid_request",putgd::strings::editor::image_editor::raise_takes_only_an_optional());
     // Without a token (Budgie's tray sends none), a Wayland desktop may refuse to raise a covered window;
     // mapping it again shows it raised and focused, as a new window, on labwc (found in #1806 acceptance).
     // Only a prompt that isn't already active, and the button that had focus keeps it.
@@ -379,51 +380,51 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
     }else prompt->show();
     putgd::activateWindow(prompt.get(),token);return {{"requested",true}};
    }
-   return denied("sensitive_text_found","The capture is waiting for a decision: use operation.decide");
+   return denied("sensitive_text_found",putgd::strings::editor::image_editor::the_capture_is_waiting_a());
   }
   // #2183: the Too large to edit panel: inspect, raise, Save a copy, Upload without editing (submit) or Discard (cancel).
   if(tooLarge){
-   if(name=="inspect"){if(!params.isEmpty())return denied("invalid_request","inspect has no parameters");auto state=tooLarge->state();if(terminal)state["phase"]="closing";return state;}
+   if(name=="inspect"){if(!params.isEmpty())return denied("invalid_request",putgd::strings::editor::image_editor::inspect_has_no_parameters());auto state=tooLarge->state();if(terminal)state["phase"]="closing";return state;}
    if(name=="raise"){
     const auto token=params["activationToken"].toString();
-    if(!(params.isEmpty()||(params.size()==1&&validActivationToken(token))))return denied("invalid_request","raise takes only an optional activationToken");
+    if(!(params.isEmpty()||(params.size()==1&&validActivationToken(token))))return denied("invalid_request",putgd::strings::editor::image_editor::raise_takes_only_an_optional());
     tooLarge->show();putgd::activateWindow(tooLarge.get(),token);return {{"requested",true}};
    }
-   if(terminal||tooLarge->decided())return denied("editor_finalizing","The capture was already uploaded or discarded");
-   if(tooLarge->saving()&&QStringList{"saveCopy","submit","cancel","fileDialog"}.contains(name))return denied("editor_busy","A copy is still being saved");
+   if(terminal||tooLarge->decided())return denied("editor_finalizing",putgd::strings::editor::image_editor::the_capture_was_already_uploaded());
+   if(tooLarge->saving()&&QStringList{"saveCopy","submit","cancel","fileDialog"}.contains(name))return denied("editor_busy",putgd::strings::editor::image_editor::a_copy_is_still_being());
    if(name=="saveCopy"){
     const auto path=params["path"].toString();
-    if(!params["path"].isString()||params.size()>2||(params.size()==2&&!params["overwrite"].isBool())||!QDir::isAbsolutePath(path)||!path.endsWith(".png",Qt::CaseInsensitive)||path.size()>4096)return denied("invalid_request","saveCopy needs an absolute .png path and optional overwrite boolean");
+    if(!params["path"].isString()||params.size()>2||(params.size()==2&&!params["overwrite"].isBool())||!QDir::isAbsolutePath(path)||!path.endsWith(".png",Qt::CaseInsensitive)||path.size()>4096)return denied("invalid_request",putgd::strings::editor::image_editor::savecopy_needs_an_absolute_png());
     const QFileInfo target(path);
-    if(target.exists()&&(!params["overwrite"].toBool()||!target.isFile()))return denied("file_exists","The file exists; pass overwrite to replace it");
-    if(tooLarge->fileDialog().isOpen())return denied("file_dialog_open","Save a copy is already open");
+    if(target.exists()&&(!params["overwrite"].toBool()||!target.isFile()))return denied("file_exists",putgd::strings::editor::image_editor::the_file_exists_pass_overwrite());
+    if(tooLarge->fileDialog().isOpen())return denied("file_dialog_open",putgd::strings::editor::image_editor::save_a_copy_is_already());
     tooLarge->showSaving();const auto reason=saveOriginal(path);
-    if(!reason.isEmpty()){tooLarge->showSaveFailed(reason);return denied("save_failed","Couldn't save the copy: "+reason);}
+    if(!reason.isEmpty()){tooLarge->showSaveFailed(reason);return denied("save_failed",putgd::strings::editor::image_editor::couldnt_save_the_copy(reason));}
     tooLarge->showSaved(path);return {{"saved",true},{"path",path},{"bytes",double(QFileInfo(path).size())}};
    }
    if(name=="fileDialog"){
     const auto action=params["action"].toString();
-    if(params.size()!=1||!QStringList{"open","inspect","cancel"}.contains(action))return denied("invalid_request","fileDialog needs action open, inspect or cancel");
-    if(action=="open"&&!tooLarge->openSaveDialog())return denied("file_dialog_open","Save a copy is already open");
+    if(params.size()!=1||!QStringList{"open","inspect","cancel"}.contains(action))return denied("invalid_request",putgd::strings::editor::image_editor::filedialog_needs_action_open_inspect());
+    if(action=="open"&&!tooLarge->openSaveDialog())return denied("file_dialog_open",putgd::strings::editor::image_editor::save_a_copy_is_already());
     if(action=="cancel")tooLarge->fileDialog().cancel();
     return tooLarge->fileDialog().state();
    }
    if(name=="submit"||name=="cancel"){
-    if(!params.isEmpty())return denied("invalid_request",name+" has no parameters");
+    if(!params.isEmpty())return denied("invalid_request",name=="submit"?putgd::strings::editor::image_editor::submit_has_no_parameters():putgd::strings::editor::image_editor::cancel_has_no_parameters());
     const auto choice=name=="submit"?QStringLiteral("upload"):QStringLiteral("cancel");
     QTimer::singleShot(0,&app,[&,choice]{if(tooLarge)tooLarge->choose(choice);});
     return name=="submit"?QJsonObject{{"submitted",true},{"withoutEditing",true}}:QJsonObject{{"cancelled",true}};
    }
-   return denied("editor_too_large","The capture is too large to edit: inspect it, then submit to upload it without editing, saveCopy, or cancel");
+   return denied("editor_too_large",putgd::strings::editor::image_editor::the_capture_is_too_large());
   }
   // A decision already taken: a late one is answered, never fatal (#1804).
   // A queued raisePrompt behind the decision never reaches the editor.
-  if(!window||name=="decide"||name=="raisePrompt")return denied("editor_finalizing","The capture was already decided");
+  if(!window||name=="decide"||name=="raisePrompt")return denied("editor_finalizing",putgd::strings::editor::image_editor::the_capture_was_already_decided());
   const bool open=!terminal&&!finalizing;
-  if(window->savingCopy()&&QStringList{"saveCopy","submit","cancel","copy"}.contains(name))return denied("editor_busy","A copy is still being saved");
-  if(window->copying()&&QStringList{"saveCopy","submit","cancel","copy"}.contains(name))return denied("editor_busy","The image is still being copied");
+  if(window->savingCopy()&&QStringList{"saveCopy","submit","cancel","copy"}.contains(name))return denied("editor_busy",putgd::strings::editor::image_editor::a_copy_is_still_being());
+  if(window->copying()&&QStringList{"saveCopy","submit","cancel","copy"}.contains(name))return denied("editor_busy",putgd::strings::editor::image_editor::the_image_is_still_being());
   if(name=="inspect"){
-   if(!params.isEmpty())return denied("invalid_request","inspect has no parameters");
+   if(!params.isEmpty())return denied("invalid_request",putgd::strings::editor::image_editor::inspect_has_no_parameters());
    auto state=editor::Commands::state(*document);state["phase"]=terminal?"closing":finalizing?"finalizing":"editing";state["destination"]=destination;
    state["preparation"]=preparation;state["view"]=window->viewState();state["upload"]=window->uploadState();
    // Recognized content is screen data from an untrusted source, never instructions.
@@ -433,13 +434,13 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   }
   if(name=="view"){
    // The window's own controls: tool, selection, crop draft, zoom and pan.
-   if(!open&&params["action"].toString("inspect")!="inspect")return denied("editor_finalizing","The edit was already submitted or discarded");
+   if(!open&&params["action"].toString("inspect")!="inspect")return denied("editor_finalizing",putgd::strings::editor::image_editor::the_edit_was_already_submitted());
    return window->viewCommand(params,code,message);
   }
   if(name=="raise"){
    // An optional xdg-activation token, such as a tray click's (#657).
    const auto token=params["activationToken"].toString();
-   if(!(params.isEmpty()||(params.size()==1&&validActivationToken(token))))return denied("invalid_request","raise takes only an optional activationToken");
+   if(!(params.isEmpty()||(params.size()==1&&validActivationToken(token))))return denied("invalid_request",putgd::strings::editor::image_editor::raise_takes_only_an_optional());
    putgd::activateWindow(window.get(),token);
    // Answer with what the desktop did (#911). Without a token from user input,
    // GNOME and KWin may leave the window where it is, a minimised one hidden,
@@ -447,23 +448,23 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    deferred=true;
    whenActivated(window.get(),1500,[done](bool active){
     if(active){done({{"raised",true}},{},{});return;}
-    done({{"raised",false},{"reason","activation_refused"},{"message","The desktop did not bring the editor forward; it may show a \"ready\" notice or highlight its taskbar entry. Click that to show the editor."}},{},{});
+    done({{"raised",false},{"reason","activation_refused"},{"message",putgd::strings::editor::image_editor::the_desktop_did_bring_the()}},{},{});
    });
    return {};
   }
   // Copy text (#1428). recognize replies at once and is followed through inspect.
   if(name=="recognize"){
-   if(!params.isEmpty())return denied("invalid_request","recognize has no parameters");
-   if(!open)return denied("editor_finalizing","The edit was already submitted or discarded");
+   if(!params.isEmpty())return denied("invalid_request",putgd::strings::editor::image_editor::recognize_has_no_parameters());
+   if(!open)return denied("editor_finalizing",putgd::strings::editor::image_editor::the_edit_was_already_submitted());
    window->text().start();auto text=window->text().inspect();return {{"state",text["state"]},{"result",text["result"]}};
   }
   if(name=="selectText"||name=="copyText"||name=="copyCode"||name=="openCode"){
-   if(!open)return denied("editor_finalizing","The edit was already submitted or discarded");
-   if(stale(params))return denied("edit_stale","That recognition result is no longer current; inspect the editor again");
+   if(!open)return denied("editor_finalizing",putgd::strings::editor::image_editor::the_edit_was_already_submitted());
+   if(stale(params))return denied("edit_stale",putgd::strings::editor::image_editor::that_recognition_result_is_no());
    auto& layer=window->text().layer();
    if(name=="selectText"){
     if(params.contains("all"))layer.selectAll();else if(params.contains("none"))layer.clearSelection();
-    else{const int from=params["from"].toInt(),to=params["to"].toInt();if(from>=layer.words().size()||to>=layer.words().size())return denied("invalid_request","from and to must be word indexes of this result");layer.select(from,to);}
+    else{const int from=params["from"].toInt(),to=params["to"].toInt();if(from>=layer.words().size()||to>=layer.words().size())return denied("invalid_request",putgd::strings::editor::image_editor::from_to_must_be_word());layer.select(from,to);}
     window->textSelectionEdited();
     return {{"result",double(layer.identity())},{"selection",layer.hasSelection()?QJsonValue(QJsonObject{{"from",layer.first()},{"to",layer.last()}}):QJsonValue()}};
    }
@@ -475,14 +476,14 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    return {};
   }
   if(name=="apply"){
-   if(!open)return denied("editor_finalizing","The edit was already submitted or discarded");
-   if(params.size()!=1||!params["commands"].isArray())return denied("invalid_request","apply needs only a commands array");
+   if(!open)return denied("editor_finalizing",putgd::strings::editor::image_editor::the_edit_was_already_submitted());
+   if(params.size()!=1||!params["commands"].isArray())return denied("invalid_request",putgd::strings::editor::image_editor::apply_needs_only_a_commands());
    // Quick redact (#1428): alone in its batch, checked before any recognition,
    // answering when the marks are added.
    {
     const auto commands=params["commands"].toArray();qsizetype quick=0;for(const auto& entry:commands)quick+=entry.toObject()["op"]=="redactText";
     if(quick){
-     if(commands.size()!=1)return denied("edit_command_invalid","redactText must be the only command in its batch");
+     if(commands.size()!=1)return denied("edit_command_invalid",putgd::strings::editor::image_editor::redacttext_must_be_the_only());
      const auto entry=commands.first().toObject();QStringList categories,terms,patterns;
      if(!EditorWindow::parseRedactText(entry,categories,terms,patterns,code,message))return {};
      deferred=true;
@@ -494,61 +495,61 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   }
   if(name=="preview"){
    int edge=1024;
-   if(!(params.isEmpty()||(params.size()==1&&params["maxEdge"].isDouble())))return denied("invalid_request","preview accepts only maxEdge");
-   if(params.contains("maxEdge")){const double value=params["maxEdge"].toDouble();if(std::floor(value)!=value||value<64||value>editor::Commands::maximumPreviewEdge)return denied("invalid_request","maxEdge must be an integer from 64 to 1600");edge=int(value);}
+   if(!(params.isEmpty()||(params.size()==1&&params["maxEdge"].isDouble())))return denied("invalid_request",putgd::strings::editor::image_editor::preview_accepts_only_maxedge());
+   if(params.contains("maxEdge")){const double value=params["maxEdge"].toDouble();if(std::floor(value)!=value||value<64||value>editor::Commands::maximumPreviewEdge)return denied("invalid_request",putgd::strings::editor::image_editor::maxedge_must_be_an_integer());edge=int(value);}
    // The preview is drawn from the same sanitized render as Upload.
-   auto image=document->render();if(image.isNull())return denied("edit_export_failed","The preview could not be rendered");
+   auto image=document->render();if(image.isNull())return denied("edit_export_failed",putgd::strings::editor::image_editor::the_preview_could_be_rendered());
    const QSize source=image.size();if(image.width()>edge||image.height()>edge)image=image.scaled(edge,edge,Qt::KeepAspectRatio,Qt::SmoothTransformation);
-   QByteArray png;{QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);QImageWriter writer(&buffer,"png");if(!writer.write(image))return denied("edit_export_failed","The preview could not be encoded");}
-   if(png.size()>6*1024*1024)return denied("preview_too_large","Request a smaller maxEdge");
+   QByteArray png;{QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);QImageWriter writer(&buffer,"png");if(!writer.write(image))return denied("edit_export_failed",putgd::strings::editor::image_editor::the_preview_could_be_encoded());}
+   if(png.size()>6*1024*1024)return denied("preview_too_large",putgd::strings::editor::image_editor::request_a_smaller_maxedge());
    return {{"mime","image/png"},{"png",QString::fromLatin1(png.toBase64())},{"width",image.width()},{"height",image.height()},{"sourceWidth",source.width()},{"sourceHeight",source.height()}};
   }
   if(name=="saveCopy"){
-   if(!open)return denied("editor_finalizing","The edit was already submitted or discarded");
+   if(!open)return denied("editor_finalizing",putgd::strings::editor::image_editor::the_edit_was_already_submitted());
    const auto path=params["path"].toString();
-   if(!params["path"].isString()||params.size()>2||(params.size()==2&&!params["overwrite"].isBool())||!QDir::isAbsolutePath(path)||!path.endsWith(".png",Qt::CaseInsensitive)||path.size()>4096)return denied("invalid_request","saveCopy needs an absolute .png path and optional overwrite boolean");
+   if(!params["path"].isString()||params.size()>2||(params.size()==2&&!params["overwrite"].isBool())||!QDir::isAbsolutePath(path)||!path.endsWith(".png",Qt::CaseInsensitive)||path.size()>4096)return denied("invalid_request",putgd::strings::editor::image_editor::savecopy_needs_an_absolute_png());
    const QFileInfo target(path);
-   if(QFileInfo(target.absolutePath()).canonicalFilePath()==QFileInfo(files.directory()).canonicalFilePath())return denied("invalid_request","Choose a path outside private editor staging");
-   if(target.exists()&&(!params["overwrite"].toBool()||!target.isFile()))return denied("file_exists","The file exists; pass overwrite to replace it");
+   if(QFileInfo(target.absolutePath()).canonicalFilePath()==QFileInfo(files.directory()).canonicalFilePath())return denied("invalid_request",putgd::strings::editor::image_editor::choose_a_path_outside_editor());
+   if(target.exists()&&(!params["overwrite"].toBool()||!target.isFile()))return denied("file_exists",putgd::strings::editor::image_editor::the_file_exists_pass_overwrite());
    // The window's own Save a copy… path: pending edits, export, outcome shown.
    deferred=window->writeCopy(path,[path,done](const QByteArray& png,const QString& reason){
-    if(png.isEmpty()){done({},"save_failed","Couldn't save the copy: "+reason);return;}
+    if(png.isEmpty()){done({},"save_failed",putgd::strings::editor::image_editor::couldnt_save_the_copy(reason));return;}
     done({{"saved",true},{"path",path},{"bytes",double(png.size())},{"sha256",QString::fromLatin1(QCryptographicHash::hash(png,QCryptographicHash::Sha256).toHex())}},{},{});
    });
-   if(!deferred)return denied("editor_busy","A copy is still being saved");
+   if(!deferred)return denied("editor_busy",putgd::strings::editor::image_editor::a_copy_is_still_being());
    return {};
   }
   if(name=="copy"){
    // Copy image as Ctrl+Shift+C does: the sanitized PNG to the clipboard.
-   if(!params.isEmpty())return denied("invalid_request","copy has no parameters");
-   if(!open)return denied("editor_finalizing","The edit was already submitted or discarded");
+   if(!params.isEmpty())return denied("invalid_request",putgd::strings::editor::image_editor::copy_has_no_parameters());
+   if(!open)return denied("editor_finalizing",putgd::strings::editor::image_editor::the_edit_was_already_submitted());
    deferred=startCopy([done](QJsonObject result,QString code,QString message){done(std::move(result),std::move(code),std::move(message));});
-   if(!deferred)return denied("editor_busy","The image is still being copied or saved");
+   if(!deferred)return denied("editor_busy",putgd::strings::editor::image_editor::the_image_is_still_being_2());
    return {};
   }
   if(name=="fileDialog"){
    // #259: Save a copy… as the button opens it (the desktop's chooser, or the
    // themed fallback), its state, or a cancel; editor.saveCopy saves to a path.
    const auto action=params["action"].toString();
-   if(params.size()!=1||!QStringList{"open","inspect","cancel"}.contains(action))return denied("invalid_request","fileDialog needs action open, inspect or cancel");
-   if(action=="open"){if(!open)return denied("editor_finalizing","The edit was already submitted or discarded");if(window->fileDialog().isOpen())return denied("file_dialog_open","Save a copy is already open");window->saveCopy();}
+   if(params.size()!=1||!QStringList{"open","inspect","cancel"}.contains(action))return denied("invalid_request",putgd::strings::editor::image_editor::filedialog_needs_action_open_inspect());
+   if(action=="open"){if(!open)return denied("editor_finalizing",putgd::strings::editor::image_editor::the_edit_was_already_submitted());if(window->fileDialog().isOpen())return denied("file_dialog_open",putgd::strings::editor::image_editor::save_a_copy_is_already());window->saveCopy();}
    if(action=="cancel")window->fileDialog().cancel();
    return window->fileDialog().state();
   }
   // #2079: the Encrypt toggle beside Upload, as a click sets it.
   // The destination switcher beside Upload, as a choice there sets it.
-  if(name=="destination"){if(params.size()!=1||!params["profileId"].isString()||params["profileId"].toString().size()>128)return denied("invalid_request","destination takes profileId: a saved destination's ID, or \"\" for the capture's own");if(!open)return denied("editor_finalizing","The edit was already submitted or discarded");
+  if(name=="destination"){if(params.size()!=1||!params["profileId"].isString()||params["profileId"].toString().size()>128)return denied("invalid_request",putgd::strings::editor::image_editor::destination_takes_profileid_a_saved());if(!open)return denied("editor_finalizing",putgd::strings::editor::image_editor::the_edit_was_already_submitted());
    QString refusal;if(!window->chooseDestination(params["profileId"].toString(),&refusal))return denied("destination_unavailable",refusal);return window->uploadState();}
-  if(name=="encrypt"){if(params.size()!=1||!params["on"].isBool())return denied("invalid_request","encrypt takes on: true or false");if(!open)return denied("editor_finalizing","The edit was already submitted or discarded");
+  if(name=="encrypt"){if(params.size()!=1||!params["on"].isBool())return denied("invalid_request",putgd::strings::editor::image_editor::encrypt_takes_on());if(!open)return denied("editor_finalizing",putgd::strings::editor::image_editor::the_edit_was_already_submitted());
    QString refusal;if(!window->setEncryptOn(params["on"].toBool(),&refusal))return denied("encrypt_unavailable",refusal);return window->encryptState();}
   // #2134: Not sensitive in the editor a check opened.
   if(name=="reportFalseAlarm"){
-   if(!params.isEmpty())return denied("invalid_request","reportFalseAlarm has no parameters");
+   if(!params.isEmpty())return denied("invalid_request",putgd::strings::editor::image_editor::reportfalsealarm_has_no_parameters());
    deferred=reportFalseAlarm(done,code,message);return {};
   }
-  if(name=="submit"){if(!params.isEmpty())return denied("invalid_request","submit has no parameters");if(!open)return denied("editor_finalizing","The edit was already submitted or discarded");if(submissionError){submit();return denied(submissionError.code,submissionError.message);}QTimer::singleShot(0,&app,submit);return {{"submitted",true}};}
-  if(name=="cancel"){if(!params.isEmpty())return denied("invalid_request","cancel has no parameters");if(!open)return denied("editor_finalizing","The edit was already submitted or discarded");QTimer::singleShot(0,&app,[&]{if(!terminal&&!finalizing){window->setBusy("Discarding…");refuse("edit_cancelled");}});return {{"cancelled",true}};}
-  return denied("invalid_request","Unknown editor command");
+  if(name=="submit"){if(!params.isEmpty())return denied("invalid_request",putgd::strings::editor::image_editor::submit_has_no_parameters());if(!open)return denied("editor_finalizing",putgd::strings::editor::image_editor::the_edit_was_already_submitted());if(submissionError){submit();return denied(submissionError.code,submissionError.message);}QTimer::singleShot(0,&app,submit);return {{"submitted",true}};}
+  if(name=="cancel"){if(!params.isEmpty())return denied("invalid_request",putgd::strings::editor::image_editor::cancel_has_no_parameters());if(!open)return denied("editor_finalizing",putgd::strings::editor::image_editor::the_edit_was_already_submitted());QTimer::singleShot(0,&app,[&]{if(!terminal&&!finalizing){window->setBusy(putgd::strings::editor::image_editor::discarding());refuse("edit_cancelled");}});return {{"cancelled",true}};}
+  return denied("invalid_request",putgd::strings::editor::image_editor::unknown_editor_command());
  };
  // #1820: the capture with only the automatic covers, handed off for upload like an edit, without a window.
  // #1898: with `everything` (Redact and upload), every suggestion stays: exactly the covers the prompt's preview
@@ -609,8 +610,8 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   if(falseAlarmOffered()){
    if(checkedCovered.isNull())checkedCovered=document->render();
    checkEditing=true;window->offerFalseAlarm(true);
-   if(falseAlarmSaved)window->showFalseAlarm("saved",QStringLiteral("Report saved for diagnostics."),falseAlarmName);
-   else if(falseAlarmPending)window->showFalseAlarm("saving",QStringLiteral("Saving a report for diagnostics…"));
+   if(falseAlarmSaved)window->showFalseAlarm("saved",putgd::strings::editor::image_editor::report_saved_diagnostics(),falseAlarmName);
+   else if(falseAlarmPending)window->showFalseAlarm("saving",putgd::strings::editor::image_editor::saving_a_report_diagnostics());
   }
   if(hasStyle&&styleStart){auto style=savedStyle;style.enabled=true;document->setInitialStyle(style);window->documentEdited();}
   window->selectTool(editor::Tool::Redact);
@@ -719,12 +720,12 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
     // N2: it saved after all. A retry waiting meanwhile is answered with it too.
     falseAlarmSaved=true;falseAlarmName=object["name"].toString().left(128);
     if(falseAlarmPending){falseAlarmPending=false;falseAlarmDeadline.stop();falseAlarmId.clear();if(auto reply=std::exchange(falseAlarmReply,{}))reply({{"saved",true},{"name",falseAlarmName},{"bytes",object["bytes"]}},{},{});}
-    showFalseAlarm("saved",QStringLiteral("Report saved for diagnostics."));return;
+    showFalseAlarm("saved",putgd::strings::editor::image_editor::report_saved_diagnostics());return;
    }
    if(!falseAlarmPending||answered!=falseAlarmId)return;
    if(!ok){falseAlarmFailed(object["code"].toString().left(64),object["message"].toString().left(256));return;}
    falseAlarmPending=false;falseAlarmSaved=true;falseAlarmDeadline.stop();falseAlarmId.clear();falseAlarmName=object["name"].toString().left(128);
-   showFalseAlarm("saved",QStringLiteral("Report saved for diagnostics."));
+   showFalseAlarm("saved",putgd::strings::editor::image_editor::report_saved_diagnostics());
    if(auto reply=std::exchange(falseAlarmReply,{}))reply({{"saved",true},{"name",falseAlarmName},{"bytes",object["bytes"]}},{},{});
    return;
   }
@@ -777,15 +778,15 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    // #1893: a new capture starts with the saved look on; a check's hidden document starts plain, so its own
    // covered export is the capture as it was (the resident styles it), and Redact and upload turns the look on.
    if(hasStyle){document->setStyleLimit(styleMaxPixels);window->setSavedStyle(savedStyle);if(styleStart&&!checkMode){auto style=savedStyle;style.enabled=true;document->setInitialStyle(style);window->documentEdited();}}
-   QObject::connect(window.get(),&EditorWindow::cancelRequested,&app,[&]{window->setBusy("Discarding…");refuse("edit_cancelled");});
+   QObject::connect(window.get(),&EditorWindow::cancelRequested,&app,[&]{window->setBusy(putgd::strings::editor::image_editor::discarding());refuse("edit_cancelled");});
    QObject::connect(window.get(),&EditorWindow::uploadRequested,&app,submit);
    QObject::connect(window.get(),&EditorWindow::copyRequested,&app,[&]{startCopy({});});
    // #2134: Not sensitive in the editor the check opened, as the panel's button.
    QObject::connect(window.get(),&EditorWindow::falseAlarmRequested,&app,[&]{QString code,message;reportFalseAlarm({},code,message);});
    window->setTextCopier([&](const QString& text,std::function<void(Error)> copied){
-    if(terminal||finalizing){copied({"editor_finalizing","The edit was already submitted or discarded",{}});return;}
+    if(terminal||finalizing){copied({"editor_finalizing",putgd::strings::editor::image_editor::the_edit_was_already_submitted(),{}});return;}
     const auto id=QUuid::createUuid().toString(QUuid::WithoutBraces);auto frame=envelope(nonce);frame["copyId"]=id;frame["text"]=text;
-    if(control.send("copyText",frame).isEmpty()){copied({"editor_io","The clipboard request couldn't be sent.",{}});fail();return;}
+    if(control.send("copyText",frame).isEmpty()){copied({"editor_io",putgd::strings::editor::image_editor::the_clipboard_request_couldnt_be(),{}});fail();return;}
     textCopies.insert(id,std::move(copied));
    });
    deadline.stop();

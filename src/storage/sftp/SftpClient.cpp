@@ -4,6 +4,7 @@
 #include <cerrno>
 #include <poll.h>
 #include <unistd.h>
+#include "putgd/strings/storage.h"
 namespace putgd::sftp {
 namespace {
 // No reply for this long means the connection is gone; ssh's own keepalive ends a dead one sooner.
@@ -14,13 +15,13 @@ constexpr qsizetype receiveBudget = 1024 * 1024;
 constexpr quint64 maximumChunk = 64 * 1024;
 // A WRITE or READ packet's bytes besides its data: length, type, id, handle string, offset, length.
 quint64 overhead(quint64 handleBytes) { return 4 + 1 + 4 + 4 + handleBytes + 8 + 4 + 64; }
-Error cancelledError() { return {"cancelled", "Cancelled", {}}; }
+Error cancelledError() { return {"cancelled", putgd::strings::storage::sftp::cancelled(), {}}; }
 }
 Error Client::lost() {
     broken_ = true;
     if (!protocolError_.isEmpty()) return {"sftp_protocol", protocolError_, {}};
     // ssh's own words stay out of the error: they can name hosts, users and paths.
-    return {"sftp_connection_lost", "The connection to the server ended before it answered.", {}};
+    return {"sftp_connection_lost", putgd::strings::storage::sftp_client::the_connection_to_the_server(), {}};
 }
 Error Client::pump(int milliseconds) {
     if (broken_) return lost();
@@ -50,7 +51,7 @@ Error Client::pump(int milliseconds) {
         if (!reply) { protocolError_ = error; return lost(); }
         // Each outstanding request is answered exactly once; nothing else may arrive.
         if (!outstanding_.erase(reply->id)) {
-            protocolError_ = QStringLiteral("The server sent an unexpected SFTP reply.");
+            protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_an_unexpected();
             return lost();
         }
         if (abandoned_.erase(reply->id)) continue;  // a request given up on (a cancelled write)
@@ -109,7 +110,7 @@ Error Client::await(quint32 id, wire::Reply& reply, int deadlineMs) {
             abandoned_.insert(id);
             return cancelledError();
         }
-        if (waited.elapsed() > deadlineMs) { broken_ = true; return {"sftp_timeout", "The server stopped responding.", {}}; }
+        if (waited.elapsed() > deadlineMs) { broken_ = true; return {"sftp_timeout", putgd::strings::storage::sftp_client::the_server_stopped_responding(), {}}; }
         if (auto e = pump(100)) return e;
     }
 }
@@ -138,8 +139,8 @@ Error Client::handshake(bool& noise) {
         if (!error.isEmpty()) { noise = true; protocolError_ = error; return lost(); }
         if (!packet) continue;
         const auto reply = wire::parse(*packet, &error);
-        if (!reply || reply->type != wire::Version) { noise = true; protocolError_ = error.isEmpty() ? QStringLiteral("The server did not start SFTP") : error; return lost(); }
-        if (reply->version != 3) { protocolError_ = QStringLiteral("The server answered with SFTP version %1, but put.gd requires SFTP version 3.").arg(reply->version); return lost(); }
+        if (!reply || reply->type != wire::Version) { noise = true; protocolError_ = error.isEmpty() ? putgd::strings::storage::sftp_client::the_server_did_start_sftp() : error; return lost(); }
+        if (reply->version != 3) { protocolError_ = putgd::strings::storage::sftp_client::the_server_answered_with_sftp(reply->version); return lost(); }
         extensions_ = reply->extensions;
         break;
     }
@@ -148,9 +149,9 @@ Error Client::handshake(bool& noise) {
         if (auto e = request(id, wire::extended(id, "limits@openssh.com", {}))) return e;
         wire::Reply reply;
         if (auto e = await(id, reply)) return e;
-        if (reply.type != wire::ExtendedReply) { protocolError_ = QStringLiteral("The server sent an unexpected reply to limits@openssh.com."); return lost(); }
+        if (reply.type != wire::ExtendedReply) { protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_an_unexpected_2(); return lost(); }
         const auto l = wire::limits(reply.data);
-        if (!l) { protocolError_ = QStringLiteral("The server sent malformed SFTP transfer limits."); return lost(); }
+        if (!l) { protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_malformed_sftp(); return lost(); }
         // Zero means no limit of that kind; a packet limit bounds the data with the header around it.
         auto fit = [&](quint64 data) {
             auto chunk = data ? qMin(data, maximumChunk) : maximumChunk;
@@ -159,7 +160,7 @@ Error Client::handshake(bool& noise) {
         };
         writeChunk_ = fit(l->write);
         readChunk_ = fit(l->read);
-        if (writeChunk_ < 512 || readChunk_ < 512) { protocolError_ = QStringLiteral("The server's SFTP packet limits are too small to upload files."); return lost(); }
+        if (writeChunk_ < 512 || readChunk_ < 512) { protocolError_ = putgd::strings::storage::sftp_client::the_servers_sftp_packet_limits(); return lost(); }
     }
     return {};
 }
@@ -168,7 +169,7 @@ bool Client::has(const char* extension, const char* version) const {
     return false;
 }
 Error Client::statusOnly(const wire::Reply& reply, Status& status) {
-    if (reply.type != wire::Status) { protocolError_ = QStringLiteral("The server sent an unexpected SFTP reply."); return lost(); }
+    if (reply.type != wire::Status) { protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_an_unexpected(); return lost(); }
     status = {reply.code, reply.message};
     return {};
 }
@@ -187,7 +188,7 @@ Error Client::realpath(const QByteArray& path, QByteArray& absolute, Status& sta
     wire::Reply reply;
     if (auto e = await(id, reply)) return e;
     if (reply.type == wire::Status) { status = {reply.code == wire::Ok ? quint32(wire::Failure) : reply.code, reply.message}; return {}; }
-    if (reply.type != wire::Name || reply.names.size() != 1) { protocolError_ = QStringLiteral("The server sent an unexpected reply to a path lookup."); return lost(); }
+    if (reply.type != wire::Name || reply.names.size() != 1) { protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_an_unexpected_3(); return lost(); }
     absolute = reply.names.first().name;
     status = {};
     return {};
@@ -200,7 +201,7 @@ Error Client::lstat(const QByteArray& path, wire::Attributes& attributes, Status
     wire::Reply reply;
     if (auto e = await(id, reply)) return e;
     if (reply.type == wire::Status) { status = {reply.code == wire::Ok ? quint32(wire::Failure) : reply.code, reply.message}; return {}; }
-    if (reply.type != wire::Attrs) { protocolError_ = QStringLiteral("The server sent an unexpected reply to a file check."); return lost(); }
+    if (reply.type != wire::Attrs) { protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_an_unexpected_4(); return lost(); }
     attributes = reply.attributes;
     status = {};
     return {};
@@ -213,7 +214,7 @@ Error Client::fstat(const QByteArray& handle, wire::Attributes& attributes, Stat
     wire::Reply reply;
     if (auto e = await(id, reply, int(qMax<qint64>(0, deadlineMs - budget.elapsed())))) return e;
     if (reply.type == wire::Status) { status = {reply.code == wire::Ok ? quint32(wire::Failure) : reply.code, reply.message}; return {}; }
-    if (reply.type != wire::Attrs) { protocolError_ = QStringLiteral("The server sent an unexpected reply to a file check."); return lost(); }
+    if (reply.type != wire::Attrs) { protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_an_unexpected_4(); return lost(); }
     attributes = reply.attributes;
     status = {};
     return {};
@@ -224,7 +225,7 @@ Error Client::openExclusive(const QByteArray& path, QByteArray& handle, Status& 
     wire::Reply reply;
     if (auto e = await(id, reply, deadlineMs)) return e;
     if (reply.type == wire::Status) { status = {reply.code == wire::Ok ? quint32(wire::Failure) : reply.code, reply.message}; return {}; }
-    if (reply.type != wire::Handle) { protocolError_ = QStringLiteral("The server sent an unexpected reply to a file open."); return lost(); }
+    if (reply.type != wire::Handle) { protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_an_unexpected_5(); return lost(); }
     handle = reply.handle;
     status = {};
     return {};
@@ -235,7 +236,7 @@ Error Client::openRead(const QByteArray& path, QByteArray& handle, Status& statu
     wire::Reply reply;
     if (auto e = await(id, reply)) return e;
     if (reply.type == wire::Status) { status = {reply.code == wire::Ok ? quint32(wire::Failure) : reply.code, reply.message}; return {}; }
-    if (reply.type != wire::Handle) { protocolError_ = QStringLiteral("The server sent an unexpected reply to a file open."); return lost(); }
+    if (reply.type != wire::Handle) { protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_an_unexpected_5(); return lost(); }
     handle = reply.handle;
     status = {};
     return {};
@@ -256,7 +257,7 @@ Error Client::write(const QByteArray& handle, QIODevice& source, qint64 total, Q
         while (offset < total && int(inFlight.size()) < window && status.code == wire::Ok) {
             chunk.resize(qsizetype(qMin<qint64>(qint64(writeChunk_), total - offset)));
             const auto read = source.read(chunk.data(), chunk.size());
-            if (read != chunk.size()) { give(); return {"artifact_changed", "The file changed or could not be read while it was uploading", {}}; }
+            if (read != chunk.size()) { give(); return {"artifact_changed", putgd::strings::storage::sftp_client::the_file_changed_could_be(), {}}; }
             hash.addData(QByteArrayView(chunk.constData(), read));
             const auto id = nextId();
             if (auto e = request(id, wire::write(id, handle, quint64(offset), chunk.constData(), quint32(read)))) { give(); return e; }
@@ -271,7 +272,7 @@ Error Client::write(const QByteArray& handle, QIODevice& source, qint64 total, Q
             if (found == replies_.end()) { ++it; continue; }
             const auto reply = std::move(found->second);
             replies_.erase(found);
-            if (reply.type != wire::Status) { protocolError_ = QStringLiteral("The server sent an unexpected reply to a file write."); return lost(); }
+            if (reply.type != wire::Status) { protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_an_unexpected_6(); return lost(); }
             if (reply.code != wire::Ok && status.code == wire::Ok) status = {reply.code, reply.message};
             // Only bytes the server confirmed count as sent.
             if (reply.code == wire::Ok) acknowledged += it->second;
@@ -280,7 +281,7 @@ Error Client::write(const QByteArray& handle, QIODevice& source, qint64 total, Q
         }
         if (answered) progress.restart();
         else if (eof_) { give(); return lost(); }
-        else if (progress.elapsed() > replyDeadlineMs) { give(); broken_ = true; return {"sftp_timeout", "The server stopped acknowledging the upload", {}}; }
+        else if (progress.elapsed() > replyDeadlineMs) { give(); broken_ = true; return {"sftp_timeout", putgd::strings::storage::sftp_client::the_server_stopped_acknowledging_the(), {}}; }
         if (status.code != wire::Ok && inFlight.empty()) return {};
         if (sent && answered) sent(acknowledged);
     }
@@ -301,7 +302,7 @@ Error Client::readHash(const QByteArray& handle, qint64 bound, QCryptographicHas
             status = {reply.code, reply.message};
             return {};
         }
-        if (reply.type != wire::Data || reply.data.isEmpty() || quint64(reply.data.size()) > readChunk_) { protocolError_ = QStringLiteral("The server sent an unexpected reply to a file read."); return lost(); }
+        if (reply.type != wire::Data || reply.data.isEmpty() || quint64(reply.data.size()) > readChunk_) { protocolError_ = putgd::strings::storage::sftp_client::the_server_sent_an_unexpected_7(); return lost(); }
         hash.addData(reply.data);
         size += reply.data.size();
         offset += quint64(reply.data.size());

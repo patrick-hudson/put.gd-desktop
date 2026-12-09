@@ -6,7 +6,7 @@
 add_library(putgd_imgur_rules STATIC src/storage/imgur/ImgurCommon.cpp)
 set_target_properties(putgd_imgur_rules PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(putgd_imgur_rules PUBLIC src)
-target_link_libraries(putgd_imgur_rules PUBLIC putgd_build_options Qt6::Core)
+target_link_libraries(putgd_imgur_rules PUBLIC putgd_build_options putgd_strings Qt6::Core)
 add_library(putgd_imgur STATIC src/storage/imgur/ImgurProvider.cpp)
 target_link_libraries(putgd_imgur PRIVATE putgd_provider_exchange PUBLIC putgd_imgur_rules putgd_core PRIVATE Qt6::Core)
 add_executable(putgd-imgur-worker src/storage/imgur/ImgurWorkerMain.cpp src/storage/imgur/ImgurBrowser.cpp)

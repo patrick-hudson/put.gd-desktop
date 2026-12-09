@@ -1,0 +1,5131 @@
+{
+ "version": 1,
+ "ids": {
+  "editor.blur_radius.blur_radius": "Blur radius",
+  "editor.blur_radius.blur_radius_in_image_pixels": "Blur radius in image pixels, %{minimum} to %{maximum}",
+  "editor.blur_radius.px": "px",
+  "editor.editor_canvas.annotation_text": "Annotation text",
+  "editor.editor_canvas.arrow": "Arrow",
+  "editor.editor_canvas.blur": "Blur",
+  "editor.editor_canvas.ellipse": "Ellipse",
+  "editor.editor_canvas.from_x_y_to_x": "from %{x}, %{y} to %{x_2}, %{y_2}",
+  "editor.editor_canvas.highlight": "Highlight",
+  "editor.editor_canvas.image_being_edited": "Image being edited",
+  "editor.editor_canvas.line": "Line",
+  "editor.editor_canvas.mark": "Mark",
+  "editor.editor_canvas.no_marks": "No marks.",
+  "editor.editor_canvas.number_shape_centred_at_x": "number %{shape} centred at x %{x}, y %{y}, %{width} px across",
+  "editor.editor_canvas.pen_stroke": "Pen stroke",
+  "editor.editor_canvas.rectangle": "Rectangle",
+  "editor.editor_canvas.redaction": "Redaction",
+  "editor.editor_canvas.select_affected_text": "Select affected text",
+  "editor.editor_canvas.some_text_will_be_cut": "Some text will be cut off by this crop",
+  "editor.editor_canvas.some_text_will_be_cut_2": "Some text will be cut off in the saved image",
+  "editor.editor_canvas.step": "Step",
+  "editor.editor_canvas.text_at_x_x_y": "\"%{text}\" at x %{x}, y %{y}, %{font_pixels} px",
+  "editor.editor_canvas.text_label": "Text label",
+  "editor.editor_canvas.text_will_be_cut_off": "Text will be cut off",
+  "editor.editor_canvas.type_then_press_enter": "Type, then press Enter",
+  "editor.editor_canvas.x_x_y_y_width": "x %{x}, y %{y}, %{width} × %{height} px",
+  "editor.editor_commands.a_pen_stroke_needs_points": "A pen stroke needs points",
+  "editor.editor_commands.a_pen_stroke_uses_points": "A pen stroke uses points",
+  "editor.editor_commands.a_redaction_is_always_opaque": "A redaction is always opaque black and a blur has no color",
+  "editor.editor_commands.a_step_needs_at_x": "A step needs at [x, y]",
+  "editor.editor_commands.a_step_uses_an_at": "A step uses an at point (its centre) and an optional size",
+  "editor.editor_commands.add_needs_only_a_shape": "add needs only a shape object",
+  "editor.editor_commands.an_existing_shape_cannot_change": "An existing shape cannot change kind",
+  "editor.editor_commands.arrow_points_must_differ": "Arrow points must differ",
+  "editor.editor_commands.at_lies_outside_the_image": "at lies outside the image",
+  "editor.editor_commands.at_must_be_x_y": "at must be [x, y]",
+  "editor.editor_commands.backdrop_must_be_an_object": "backdrop must be an object",
+  "editor.editor_commands.blur_strength_must_be_an": "Blur strength must be an integer from 2 to 64",
+  "editor.editor_commands.box_shapes_need_rect": "Box shapes need rect",
+  "editor.editor_commands.box_shapes_use_rect": "Box shapes use rect",
+  "editor.editor_commands.color_must_be_rrggbb": "Color must be #RRGGBB",
+  "editor.editor_commands.command_index_value": "Command %{index}: %{value}",
+  "editor.editor_commands.crop_lies_outside_the_image": "Crop lies outside the image",
+  "editor.editor_commands.crop_needs_rect_x_y": "crop needs rect [x, y, width, height]",
+  "editor.editor_commands.each_command_must_be_an": "Each command must be an object",
+  "editor.editor_commands.font_must_be_a_family": "font must be a family name of at most 100 printable characters; empty means the default",
+  "editor.editor_commands.from_must_be_x_y": "from must be [x, y]",
+  "editor.editor_commands.line_points_must_differ": "Line points must differ",
+  "editor.editor_commands.no_shape_has_id": "No shape has this id",
+  "editor.editor_commands.no_text_at_that_point": "No text at that point",
+  "editor.editor_commands.number_must_be_an_integer": "number must be an integer from 1 to 999",
+  "editor.editor_commands.only_pen_strokes_have_points": "Only pen strokes have points",
+  "editor.editor_commands.only_steps_have_a_number": "Only steps have a number and a size",
+  "editor.editor_commands.only_text_shapes_have_a": "Only text shapes have a font",
+  "editor.editor_commands.only_text_shapes_have_text": "Only text shapes have text",
+  "editor.editor_commands.op_must_be_add_update": "op must be add, update, remove, crop, resetCrop, undo, redo or style",
+  "editor.editor_commands.points_must_be_1_to": "points must be 1 to 2000 [x, y] points",
+  "editor.editor_commands.rect_must_be_x_y": "rect must be [x, y, width, height] with positive size",
+  "editor.editor_commands.remove_needs_shapeid": "remove needs shapeId",
+  "editor.editor_commands.resetcrop_has_no_fields": "resetCrop has no fields",
+  "editor.editor_commands.shape_has_unsupported_fields": "Shape has unsupported fields",
+  "editor.editor_commands.shape_kind_must_be_redact": "Shape kind must be redact, blur, arrow, line, rectangle, ellipse, pen, step, text or highlight",
+  "editor.editor_commands.shape_lies_outside_the_image": "Shape lies outside the image",
+  "editor.editor_commands.size_must_be_an_integer": "size must be an integer from 16 to 256 pixels",
+  "editor.editor_commands.snap_applies_to_highlights_must": "snap applies to highlights and must be none, text, word or line",
+  "editor.editor_commands.snap_word_line_needs_at": "snap word or line needs at [x, y]",
+  "editor.editor_commands.snap_word_line_takes_an": "snap word or line takes an at point, not rect",
+  "editor.editor_commands.style_applies_to_blurs_must": "style applies to blurs and must be blur or pixelate",
+  "editor.editor_commands.style_needs_at_least_one": "style needs at least one of enabled, preset, backdrop, padding, corners and shadow",
+  "editor.editor_commands.supply_1_to_100_commands": "Supply 1 to 100 commands",
+  "editor.editor_commands.text_must_be_one_nonempty": "Text must be one nonempty line of at most 500 characters",
+  "editor.editor_commands.text_needs_at_text": "Text needs at and text",
+  "editor.editor_commands.text_size_must_be_an": "Text size must be an integer from 8 to 200 pixels",
+  "editor.editor_commands.text_uses_an_at_point": "Text uses an at point; its box follows the text",
+  "editor.editor_commands.to_must_be_x_y": "to must be [x, y]",
+  "editor.editor_commands.update_needs_shapeid_a_shape": "update needs shapeId and a shape object",
+  "editor.editor_commands.width_must_be_an_integer": "Width must be an integer from 1 to 64",
+  "editor.editor_text.a_redact_mark_the_crop": "A Redact mark or the crop changed before recognition finished",
+  "editor.editor_text.recognition_was_cancelled": "Recognition was cancelled",
+  "editor.editor_window.a_binary_code_is_neither": "A binary code is neither copied nor shown",
+  "editor.editor_window.a_code_that_holds_a": "A code that holds a secret is not copied for an agent",
+  "editor.editor_window.a_mark_is_being_dragged": "A mark is being dragged. Try again when the drag ends.",
+  "editor.editor_window.a_mark_was_still_being": "A mark was still being dragged, so nothing was added. Try again.",
+  "editor.editor_window.a_mark_was_still_being_2": "A mark was still being dragged while Quick redact waited",
+  "editor.editor_window.a_redact_mark_the_crop": "A Redact mark or the crop changed while Quick redact was matching",
+  "editor.editor_window.a_redaction_the_crop_changed": "A redaction or the crop changed, so nothing was added. Try again.",
+  "editor.editor_window.a_visual_effect_only": "a visual effect only",
+  "editor.editor_window.action_must_be_a_string": "action must be a string",
+  "editor.editor_window.add_a_backdrop_padding_rounded": "Add a backdrop, padding, rounded corners, and a shadow",
+  "editor.editor_window.add_suggested_redact_marks_by": "Add suggested Redact marks by type",
+  "editor.editor_window.add_words_patterns_in_settings": "Add words or patterns in Settings → Text & redaction → My redaction list",
+  "editor.editor_window.all_of_these": "All of these",
+  "editor.editor_window.apply_crop": "Apply crop",
+  "editor.editor_window.apply_crop_enter": "Apply crop (Enter)",
+  "editor.editor_window.arrow": "Arrow",
+  "editor.editor_window.arrow_head_x": "Arrow head X",
+  "editor.editor_window.arrow_head_y": "Arrow head Y",
+  "editor.editor_window.arrow_tail_x": "Arrow tail X",
+  "editor.editor_window.arrow_tail_y": "Arrow tail Y",
+  "editor.editor_window.arrows": "Arrows",
+  "editor.editor_window.aztec_code": "Aztec code",
+  "editor.editor_window.black": "Black",
+  "editor.editor_window.block_size": "Block size",
+  "editor.editor_window.blue": "Blue",
+  "editor.editor_window.blur": "Blur",
+  "editor.editor_window.blur_radius": "Blur radius",
+  "editor.editor_window.blur_style": "Blur style",
+  "editor.editor_window.blur_style_blur": "Blur style: blur",
+  "editor.editor_window.blur_style_pixelate": "Blur style: pixelate",
+  "editor.editor_window.blurstyle_needs_style_blur_pixelate": "blurStyle needs style blur or pixelate",
+  "editor.editor_window.cancel": "Cancel",
+  "editor.editor_window.cancel_crop": "Cancel crop",
+  "editor.editor_window.cancel_crop_esc": "Cancel crop (Esc)",
+  "editor.editor_window.card_numbers": "Card numbers",
+  "editor.editor_window.check_the_image_before_uploading": "Check the image before uploading. Detection can miss text.",
+  "editor.editor_window.choose_another_location": "Choose another location…",
+  "editor.editor_window.choose_redact_blur_arrow_line": "Choose redact, blur, arrow, line, rectangle, ellipse, pen, highlight or step first; add text with editor.apply",
+  "editor.editor_window.clear_quick_redact_suggestions_keeping": "Clear Quick redact suggestions, keeping marks you drew",
+  "editor.editor_window.click_a_mark_to_select": "Click a mark to select it.",
+  "editor.editor_window.click_the_image_to_place": "Click the image to place a label. Enter finishes the text.",
+  "editor.editor_window.click_to_drop_the_next": "Click to drop the next numbered step. Numbers count up; set the next one below.",
+  "editor.editor_window.close_editor": "Close editor",
+  "editor.editor_window.codes": "Codes",
+  "editor.editor_window.color": "Color",
+  "editor.editor_window.copied_what": "Copied %{what}",
+  "editor.editor_window.copy": "Copy",
+  "editor.editor_window.copy_all_recognized_text_qr": "Copy all recognized text and QR code content",
+  "editor.editor_window.copy_all_text": "Copy all text",
+  "editor.editor_window.copy_edited_image_to_clipboard": "Copy edited image to clipboard (Ctrl+Shift+C)",
+  "editor.editor_window.copy_full_file_path": "Copy full file path",
+  "editor.editor_window.copy_full_path": "Copy full path",
+  "editor.editor_window.copy_image": "Copy image",
+  "editor.editor_window.copy_path": "Copy path",
+  "editor.editor_window.copy_selected_text_ctrl_c": "Copy selected text (Ctrl+C)",
+  "editor.editor_window.copy_selection": "Copy selection",
+  "editor.editor_window.copy_text": "Copy text",
+  "editor.editor_window.copying": "Copying…",
+  "editor.editor_window.couldnt_open_folder": "Couldn't open folder",
+  "editor.editor_window.couldnt_open_the_folder_select": "Couldn't open the folder. Select Copy path instead.",
+  "editor.editor_window.couldnt_open_the_link": "Couldn't open the link.",
+  "editor.editor_window.couldnt_open_the_link_on": "Couldn't open the link on this desktop.",
+  "editor.editor_window.couldnt_save_reason": "Couldn't save: %{reason}",
+  "editor.editor_window.couldnt_save_where_why": "Couldn't save %{where}: %{why}.",
+  "editor.editor_window.covers_with_an_opaque_redaction": "covers with an opaque redaction",
+  "editor.editor_window.crop": "Crop",
+  "editor.editor_window.crop_area": "Crop area",
+  "editor.editor_window.custom_color": "Custom color",
+  "editor.editor_window.custom_color_topic": "Custom color",
+  "editor.editor_window.cycle_marks": "Cycle marks",
+  "editor.editor_window.delete_key": "Delete",
+  "editor.editor_window.deselect": "Deselect",
+  "editor.editor_window.details": "Details",
+  "editor.editor_window.diameter": "Diameter",
+  "editor.editor_window.discard_edits": "Discard edits",
+  "editor.editor_window.discard_edits_close": "Discard edits and close",
+  "editor.editor_window.discard_edits_close_your_unsaved": "Discard edits and close?\nYour unsaved edits will be lost. Copies you saved stay.",
+  "editor.editor_window.discard_edits_close_your_unsaved_2": "Discard edits and close?\nYour unsaved edits will be lost.",
+  "editor.editor_window.discard_edits_topic": "Discard edits",
+  "editor.editor_window.discard_has_no_other_parameters": "discard has no other parameters",
+  "editor.editor_window.dismiss_save_feedback": "Dismiss save feedback",
+  "editor.editor_window.dismisssavedcopy_has_no_other_parameters": "dismissSavedCopy has no other parameters",
+  "editor.editor_window.drag_across_text_to_highlight": "Drag across text to highlight it; the box snaps to the lines. Click a word, double-click a line, Shift-click to add a word. Hold Alt for a free box.",
+  "editor.editor_window.drag_across_words_to_select": "Drag across words to select them. Shift+click extends, double-click takes the line, Ctrl+A takes everything, Ctrl+C copies.",
+  "editor.editor_window.drag_from_the_tail_to": "Drag from the tail to the point of the arrow.",
+  "editor.editor_window.drag_over_an_area_to": "Drag over an area to blur it.",
+  "editor.editor_window.drag_over_an_area_to_2": "Drag over an area to pixelate it.",
+  "editor.editor_window.drag_over_information_to_cover": "Drag over private information to cover it with a redaction, an opaque black box.",
+  "editor.editor_window.drag_to_choose_the_area": "Drag to choose the area to keep, or set it below, then apply the crop.",
+  "editor.editor_window.drag_to_circle_a_with": "Drag to circle a detail with an outline. Hold Shift for a circle.",
+  "editor.editor_window.drag_to_draw_a_straight": "Drag to draw a straight line. Hold Shift to keep it at 45°.",
+  "editor.editor_window.drag_to_draw_freehand": "Drag to draw freehand.",
+  "editor.editor_window.drag_to_frame_a_with": "Drag to frame a detail with an outline.",
+  "editor.editor_window.drag_to_move_it": "Drag to move it.",
+  "editor.editor_window.edit_has_no_other_destination": "This edit has no other destination to choose.",
+  "editor.editor_window.edit_has_no_upload_destination": "This edit has no upload destination.",
+  "editor.editor_window.edit_image": "Edit image",
+  "editor.editor_window.edit_image_topic": "Edit image",
+  "editor.editor_window.ellipse": "Ellipse",
+  "editor.editor_window.email_addresses": "Email addresses",
+  "editor.editor_window.encrypt": "Encrypt",
+  "editor.editor_window.encrypt_cant_be_changed_right": "Encrypt can't be changed right now.",
+  "editor.editor_window.encrypt_upload_only_someone_with": "Encrypt this upload. Only someone with the full link can open it",
+  "editor.editor_window.encrypted_image_uploads_as_a": "Encrypted, this image uploads as a page with a data file beside it, which %{label}'s links can't serve. Turn off Encrypt or choose another destination.",
+  "editor.editor_window.end_x": "End X",
+  "editor.editor_window.end_y": "End Y",
+  "editor.editor_window.entry_in_the_center_of": "%{entry} in the center of the image (Insert)",
+  "editor.editor_window.escape": "Escape",
+  "editor.editor_window.file": "This file",
+  "editor.editor_window.fit": "Fit",
+  "editor.editor_window.fit_percent": "Fit · %{percent}%",
+  "editor.editor_window.focus_properties": "Focus properties",
+  "editor.editor_window.font": "Font",
+  "editor.editor_window.geometry_needs_rect_x_y": "geometry needs rect [x, y, width, height]",
+  "editor.editor_window.geometrydetails_has_no_other_parameters": "geometryDetails has no other parameters",
+  "editor.editor_window.green": "Green",
+  "editor.editor_window.head_x": "Head X",
+  "editor.editor_window.head_y": "Head Y",
+  "editor.editor_window.height": "Height",
+  "editor.editor_window.highlight": "Highlight",
+  "editor.editor_window.image": "This image",
+  "editor.editor_window.image_copied": "Image copied",
+  "editor.editor_window.insert": "Insert",
+  "editor.editor_window.inspect_has_no_other_parameters": "inspect has no other parameters",
+  "editor.editor_window.ip_addresses": "IP addresses",
+  "editor.editor_window.keep_editing": "Keep editing",
+  "editor.editor_window.keyboard_help": "Keyboard help",
+  "editor.editor_window.keyboardhelp_has_no_other_parameters": "keyboardHelp has no other parameters",
+  "editor.editor_window.keys_tokens": "Keys and tokens",
+  "editor.editor_window.label_cant_take_encrypted_uploads": "%{label} can't take encrypted uploads. Turn off Encrypt or choose another destination.",
+  "editor.editor_window.large": "Large",
+  "editor.editor_window.line": "Line",
+  "editor.editor_window.line_end_x": "Line end X",
+  "editor.editor_window.line_end_y": "Line end Y",
+  "editor.editor_window.line_start_x": "Line start X",
+  "editor.editor_window.line_start_y": "Line start Y",
+  "editor.editor_window.line_width": "Line width",
+  "editor.editor_window.look": "Look",
+  "editor.editor_window.mark": "Mark",
+  "editor.editor_window.medium": "Medium",
+  "editor.editor_window.medium_4_px": "Medium · 4 px",
+  "editor.editor_window.micro_qr_code": "Micro QR code",
+  "editor.editor_window.move": "Move",
+  "editor.editor_window.move_10_px": "Move 10 px",
+  "editor.editor_window.my_redaction_list": "My redaction list",
+  "editor.editor_window.my_username_name": "My username and name",
+  "editor.editor_window.name_in_image_pixels_minimum": "%{name} in image pixels, %{minimum_blur} to %{maximum_blur}",
+  "editor.editor_window.next_number": "Next number",
+  "editor.editor_window.next_step_number": "Next step number",
+  "editor.editor_window.no_annotation_text_will_be": "No annotation text will be clipped",
+  "editor.editor_window.no_discard_confirmation_is_open": "No discard confirmation is open",
+  "editor.editor_window.no_matches_found_check_the": "No matches found. Check the image manually.",
+  "editor.editor_window.no_save_failure_details_are": "No save failure details are showing",
+  "editor.editor_window.no_saved_destination_with_id": "No saved destination with this ID can take this image.",
+  "editor.editor_window.no_shape_has_id": "No shape has this id",
+  "editor.editor_window.no_text_found": "No text found",
+  "editor.editor_window.no_text_was_found": "No text was found",
+  "editor.editor_window.nothing_is_waiting_keep_editing": "Nothing is waiting for Keep editing",
+  "editor.editor_window.number": "Number",
+  "editor.editor_window.off": "Off",
+  "editor.editor_window.off_the_image_is_saved": "Off: the image is saved and uploaded as it is.",
+  "editor.editor_window.on": "On",
+  "editor.editor_window.only_an_http_https_link": "Only an http or https link opens",
+  "editor.editor_window.open_link": "Open link",
+  "editor.editor_window.orange": "Orange",
+  "editor.editor_window.padding": "Padding",
+  "editor.editor_window.padding_a_backdrop_rounded_corners": "padding, a backdrop, rounded corners and a shadow",
+  "editor.editor_window.pan_canvas": "Pan canvas",
+  "editor.editor_window.pan_canvas_farther": "Pan canvas farther",
+  "editor.editor_window.pan_needs_delta_dx_dy": "pan needs delta [dx, dy] in canvas pixels",
+  "editor.editor_window.path_copied": "Path copied",
+  "editor.editor_window.pen": "Pen",
+  "editor.editor_window.pen_stroke": "Pen stroke",
+  "editor.editor_window.phone_numbers": "Phone numbers",
+  "editor.editor_window.pixelate": "Pixelate",
+  "editor.editor_window.pixelated_text_can_sometimes_be": "Pixelated text can sometimes be recovered.",
+  "editor.editor_window.pixelation": "Pixelation",
+  "editor.editor_window.place_arrow": "Place arrow",
+  "editor.editor_window.place_blur": "Place blur",
+  "editor.editor_window.place_ellipse": "Place ellipse",
+  "editor.editor_window.place_has_no_other_parameters": "place has no other parameters",
+  "editor.editor_window.place_highlight": "Place highlight",
+  "editor.editor_window.place_line": "Place line",
+  "editor.editor_window.place_mark": "Place mark",
+  "editor.editor_window.place_pen_stroke": "Place pen stroke",
+  "editor.editor_window.place_pixelation": "Place pixelation",
+  "editor.editor_window.place_rectangle": "Place rectangle",
+  "editor.editor_window.place_redaction": "Place redaction",
+  "editor.editor_window.place_step": "Place step",
+  "editor.editor_window.place_text_label": "Place text label",
+  "editor.editor_window.png_image": "PNG image",
+  "editor.editor_window.position_size": "Position and size",
+  "editor.editor_window.propertieswidth_needs_pixels_from_200": "propertiesWidth needs pixels from 200 to 10000; the panel is capped at one third of the window",
+  "editor.editor_window.puts_the_image_on_a": "Puts the image on a backdrop with padding, rounded corners and a shadow when you save or upload it. The image itself isn't changed.",
+  "editor.editor_window.qr_code": "QR code",
+  "editor.editor_window.quick_redact": "Quick redact",
+  "editor.editor_window.quick_redact_added_no_marks": "Quick redact added no marks because the edit was submitted or discarded.",
+  "editor.editor_window.quick_redact_is_already_waiting": "Quick redact is already waiting for recognition",
+  "editor.editor_window.reads_the_original_image_marks": "Reads the original image. Marks you added are not included, and Blur does not hide text from it.",
+  "editor.editor_window.reads_the_text_in_the": "reads the text in the image",
+  "editor.editor_window.recent_custom_colors": "Recent custom colors",
+  "editor.editor_window.recognizing": "Recognizing…",
+  "editor.editor_window.rect_values_must_be_integers": "rect values must be integers",
+  "editor.editor_window.rectangle": "Rectangle",
+  "editor.editor_window.red": "Red",
+  "editor.editor_window.redact": "Redact",
+  "editor.editor_window.redaction": "Redaction",
+  "editor.editor_window.redacttext_key_entry_index_error": "redactText %{key} entry %{index}: %{error}",
+  "editor.editor_window.redacttext_key_must_be_strings": "redactText %{key} must be strings (entry %{index})",
+  "editor.editor_window.redacttext_terms_patterns_need_the": "redactText terms and patterns need the list category",
+  "editor.editor_window.redo_2": "Redo",
+  "editor.editor_window.redo_ctrl_shift_z": "Redo (Ctrl+Shift+Z)",
+  "editor.editor_window.remove_mark": "Remove mark",
+  "editor.editor_window.remove_selected_mark": "Remove selected mark (Delete)",
+  "editor.editor_window.remove_suggestions": "Remove suggestions",
+  "editor.editor_window.removemark_has_no_other_parameters": "removeMark has no other parameters",
+  "editor.editor_window.removesuggestions_has_no_other_parameters": "removeSuggestions has no other parameters",
+  "editor.editor_window.resize": "Resize",
+  "editor.editor_window.resize_10_px": "Resize 10 px",
+  "editor.editor_window.save_a_copy": "Save a copy…",
+  "editor.editor_window.save_a_copy_failed": "Save a copy failed",
+  "editor.editor_window.save_a_copy_first": "Save a copy first",
+  "editor.editor_window.save_a_copy_topic": "Save a copy",
+  "editor.editor_window.save_a_report_diagnostics_that": "Save a report for diagnostics that the check found something that isn't sensitive",
+  "editor.editor_window.save_edited_image_to_a": "Save edited image to a file (Ctrl+S)",
+  "editor.editor_window.save_failure_details": "Save failure details",
+  "editor.editor_window.save_to": "Save to",
+  "editor.editor_window.saved_a_copy": "Saved a copy",
+  "editor.editor_window.saved_an_earlier_copy": "Saved an earlier copy",
+  "editor.editor_window.saved_copy_actions": "Saved copy actions",
+  "editor.editor_window.saved_look": "Saved look",
+  "editor.editor_window.savedetails_has_no_other_parameters": "saveDetails has no other parameters",
+  "editor.editor_window.saving_a_copy": "Saving a copy…",
+  "editor.editor_window.select": "Select",
+  "editor.editor_window.select_a_mark_choose_crop": "Select a mark or choose Crop first",
+  "editor.editor_window.select_a_mark_first": "Select a mark first",
+  "editor.editor_window.select_move": "Select and move",
+  "editor.editor_window.select_needs_shapeid_null_to": "select needs shapeId, or null to clear the selection",
+  "editor.editor_window.selectaffectedtext_has_no_other_parameters": "selectAffectedText has no other parameters",
+  "editor.editor_window.sensitive": "Not sensitive",
+  "editor.editor_window.shapeid_must_be_a_shape": "shapeId must be a shape id or null",
+  "editor.editor_window.shared_link": "Shared link",
+  "editor.editor_window.show_in_folder": "Show in folder",
+  "editor.editor_window.size": "Size",
+  "editor.editor_window.size_in_image_pixels": "Size in image pixels",
+  "editor.editor_window.small": "Small",
+  "editor.editor_window.square_circle_45_line": "Square, circle, 45° line",
+  "editor.editor_window.start_x": "Start X",
+  "editor.editor_window.start_y": "Start Y",
+  "editor.editor_window.step": "Step",
+  "editor.editor_window.step_number": "Step number",
+  "editor.editor_window.stepnumber_needs_number_from_1": "stepNumber needs number from 1 to 999",
+  "editor.editor_window.style": "Style",
+  "editor.editor_window.style_image": "Style this image",
+  "editor.editor_window.style_look": "Style look",
+  "editor.editor_window.style_padding": "Style padding",
+  "editor.editor_window.tab": "Tab",
+  "editor.editor_window.tail_x": "Tail X",
+  "editor.editor_window.tail_y": "Tail Y",
+  "editor.editor_window.text_copied_because_your_clipboard": "Text not copied because your clipboard changed",
+  "editor.editor_window.text_label": "Text",
+  "editor.editor_window.text_size_in_image_pixels": "Text size in image pixels",
+  "editor.editor_window.that_geometry_is_empty_unchanged": "That geometry is empty, unchanged or outside the image",
+  "editor.editor_window.the_clipboard_is_available": "The clipboard is not available",
+  "editor.editor_window.the_code": "the code",
+  "editor.editor_window.the_copy": "the copy",
+  "editor.editor_window.the_covered_pixels_are_removed": "The covered pixels are removed from saved and uploaded images.",
+  "editor.editor_window.the_discard_confirmation_is_open": "The discard confirmation is open; answer it first (keepEditing or confirmDiscard)",
+  "editor.editor_window.the_edit_was_already_submitted": "The edit was already submitted or discarded",
+  "editor.editor_window.the_edited_image_could_be": "the edited image could not be encoded",
+  "editor.editor_window.the_text_was_cut_at": "The text was cut at a size or time limit.",
+  "editor.editor_window.there_are_no_suggested_marks": "There are no suggested marks to remove",
+  "editor.editor_window.there_is_no_code_with": "There is no code with that index",
+  "editor.editor_window.there_is_no_mark_to": "There is no mark to select",
+  "editor.editor_window.there_is_no_recognized_text": "There is no recognized text to copy",
+  "editor.editor_window.thick_8_px": "Thick · 8 px",
+  "editor.editor_window.thin_2_px": "Thin · 2 px",
+  "editor.editor_window.too_large_to_style_the": "Too large to style: the image is saved and uploaded as it is.",
+  "editor.editor_window.undo_2": "Undo",
+  "editor.editor_window.undo_ctrl_z": "Undo (Ctrl+Z)",
+  "editor.editor_window.upload": "Upload",
+  "editor.editor_window.upload_edited_image_ctrl_enter": "Upload edited image (Ctrl+Enter)",
+  "editor.editor_window.upload_failed": "Upload failed",
+  "editor.editor_window.upload_to_label": "Upload to %{label}",
+  "editor.editor_window.upload_to_label_instead": "Upload to %{label} instead",
+  "editor.editor_window.uploaded": "Not uploaded",
+  "editor.editor_window.use_words_patterns_from_settings": "Use words and patterns from Settings → Text & redaction → My redaction list",
+  "editor.editor_window.white": "White",
+  "editor.editor_window.width": "Width",
+  "editor.editor_window.width_height_px_becomes_width": "%{width} × %{height} px becomes %{width_2} × %{height_2} px.",
+  "editor.editor_window.x": "X",
+  "editor.editor_window.x_position": "X position",
+  "editor.editor_window.y": "Y",
+  "editor.editor_window.y_position": "Y position",
+  "editor.editor_window.yellow": "Yellow",
+  "editor.editor_window.your_redaction_list_is_empty": "Your redaction list is empty. Add words in Settings → Text & redaction → My redaction list.",
+  "editor.editor_window.zoom": "Zoom",
+  "editor.editor_window.zoom_ctrl_plus_ctrl_minus": "Zoom (Ctrl+plus, Ctrl+minus), fit (Ctrl+0), or 100% (Ctrl+1)",
+  "editor.editor_window.zoom_in": "Zoom in",
+  "editor.editor_window.zoom_needs_percent_from_2": "zoom needs percent from 2 to 3200",
+  "editor.editor_window.zoom_out": "Zoom out",
+  "editor.image_editor.a_copy_is_still_being": "A copy is still being saved",
+  "editor.image_editor.a_report_capture_was_already": "A report for this capture was already saved",
+  "editor.image_editor.apply_needs_only_a_commands": "apply needs only a commands array",
+  "editor.image_editor.cancel_has_no_parameters": "cancel has no parameters",
+  "editor.image_editor.check_free_disk_space_again": "Check free disk space and try again.",
+  "editor.image_editor.choose_a_folder_outside_put": "Choose a folder outside put.gd's temporary folder.",
+  "editor.image_editor.choose_a_path_outside_editor": "Choose a path outside private editor staging",
+  "editor.image_editor.copy_has_no_parameters": "copy has no parameters",
+  "editor.image_editor.couldnt_encode_the_edited_image": "Couldn't encode the edited image as PNG. The upload didn't start. Select Upload again, or select Save a copy… instead.",
+  "editor.image_editor.couldnt_save_the_report": "Couldn't save the report",
+  "editor.image_editor.decide_needs_choice_redact_upload": "decide needs choice redact_upload, edit, upload or cancel",
+  "editor.image_editor.destination_takes_profileid_a_saved": "destination takes profileId: a saved destination's ID, or \"\" for the capture's own",
+  "editor.image_editor.discarding": "Discarding…",
+  "editor.image_editor.edited_image_is_size_over": "Edited image is %{size}, over the %{output_bytes} limit. The upload didn't start. Crop it and select Upload again, or select Save a copy… instead.",
+  "editor.image_editor.encrypt_takes_on": "encrypt takes on: true or false",
+  "editor.image_editor.filedialog_needs_action_open_inspect": "fileDialog needs action open, inspect or cancel",
+  "editor.image_editor.from_to_must_be_word": "from and to must be word indexes of this result",
+  "editor.image_editor.handing_off_upload": "Handing off for upload…",
+  "editor.image_editor.inspect_has_no_parameters": "inspect has no parameters",
+  "editor.image_editor.it_wasnt_saved_in_time": "It wasn't saved in time. Try again.",
+  "editor.image_editor.maxedge_must_be_an_integer": "maxEdge must be an integer from 64 to 1600",
+  "editor.image_editor.open_in_editor_is_offered": "Open in editor is not offered for this capture",
+  "editor.image_editor.preparing_the_edited_image": "Preparing the edited image…",
+  "editor.image_editor.preview_accepts_only_maxedge": "preview accepts only maxEdge",
+  "editor.image_editor.put_gds_temporary_copy_of": "put.gd's temporary copy of the capture changed.",
+  "editor.image_editor.raise_takes_only_an_optional": "raise takes only an optional activationToken",
+  "editor.image_editor.recognize_has_no_parameters": "recognize has no parameters",
+  "editor.image_editor.redact_upload_is_offered_capture": "Redact and upload is not offered for this capture: nothing was found to cover",
+  "editor.image_editor.redacttext_must_be_the_only": "redactText must be the only command in its batch",
+  "editor.image_editor.report_saved_diagnostics": "Report saved for diagnostics.",
+  "editor.image_editor.reportfalsealarm_has_no_parameters": "reportFalseAlarm has no parameters",
+  "editor.image_editor.request_a_smaller_maxedge": "Request a smaller maxEdge",
+  "editor.image_editor.save_a_copy_is_already": "Save a copy is already open",
+  "editor.image_editor.savecopy_needs_an_absolute_png": "saveCopy needs an absolute .png path and optional overwrite boolean",
+  "editor.image_editor.saving_a_report_diagnostics": "Saving a report for diagnostics…",
+  "editor.image_editor.sensitive_is_offered_only_a": "Not sensitive is offered only while a capture the sensitive text check flagged waits for a decision, or in the editor that check opened",
+  "editor.image_editor.submit_has_no_parameters": "submit has no parameters",
+  "editor.image_editor.that_recognition_result_is_no": "That recognition result is no longer current; inspect the editor again",
+  "editor.image_editor.the_capture_couldnt_be_read": "The capture couldn't be read.",
+  "editor.image_editor.the_capture_is_too_large": "The capture is too large to edit: inspect it, then submit to upload it without editing, saveCopy, or cancel",
+  "editor.image_editor.the_capture_is_waiting_a": "The capture is waiting for a decision: use operation.decide",
+  "editor.image_editor.the_capture_moved_on_before": "The capture moved on before the report was ready. Try again.",
+  "editor.image_editor.the_capture_was_already_decided": "The capture was already decided",
+  "editor.image_editor.the_capture_was_already_decided_2": "The capture was already decided.",
+  "editor.image_editor.the_capture_was_already_uploaded": "The capture was already uploaded or discarded",
+  "editor.image_editor.the_clipboard_did_answer_in": "the clipboard did not answer in time",
+  "editor.image_editor.the_clipboard_request_couldnt_be": "The clipboard request couldn't be sent.",
+  "editor.image_editor.the_covered_image_couldnt_be": "The covered image couldn't be encoded.",
+  "editor.image_editor.the_desktop_did_bring_the": "The desktop did not bring the editor forward; it may show a \"ready\" notice or highlight its taskbar entry. Click that to show the editor.",
+  "editor.image_editor.the_edit_was_already_submitted": "The edit was already submitted or discarded",
+  "editor.image_editor.the_edited_image_could_be": "the edited image could not be encoded as PNG",
+  "editor.image_editor.the_edited_image_is_size": "the edited image is %{size}, over the %{copy_bytes} clipboard limit",
+  "editor.image_editor.the_editors_staging_isnt_available": "The editor's private staging isn't available.",
+  "editor.image_editor.the_file_exists_pass_overwrite": "The file exists; pass overwrite to replace it",
+  "editor.image_editor.the_image_could_be_prepared": "the image could not be prepared for the clipboard",
+  "editor.image_editor.the_image_is_still_being": "The image is still being copied",
+  "editor.image_editor.the_image_is_still_being_2": "The image is still being copied or saved",
+  "editor.image_editor.the_preview_could_be_encoded": "The preview could not be encoded",
+  "editor.image_editor.the_preview_could_be_rendered": "The preview could not be rendered",
+  "editor.image_editor.the_report_is_still_being": "The report is still being saved",
+  "editor.image_editor.unknown_editor_command": "Unknown editor command",
+  "editor.quick_redact.aws_access_key_ids": "AWS access key IDs",
+  "editor.quick_redact.discord_bot_tokens_age_secret": "Discord bot tokens, age secret keys, Tailscale keys and kubeadm tokens",
+  "editor.quick_redact.github_tokens_ghp_gho_ghu": "GitHub tokens (ghp_, gho_, ghu_, ghs_, ghr_, github_pat_)",
+  "editor.quick_redact.gitlab_tokens_glpat_the_other": "GitLab tokens (glpat- and the other gl prefixes)",
+  "editor.quick_redact.json_web_tokens": "JSON web tokens",
+  "editor.quick_redact.n2fa_qr_code_withheld": "[2FA QR code withheld]",
+  "editor.quick_redact.n2fa_setup_keys_recovery_codes": "2FA setup keys, recovery codes and numbered seed phrases",
+  "editor.quick_redact.openai_anthropic_google_hugging_face": "OpenAI, Anthropic, Google, Hugging Face, npm, PyPI, SendGrid, DigitalOcean, Shopify, Twilio, Mailgun, Square, Docker Hub, Grafana, Vault, Postman, New Relic, Linear, Atlassian and Sentry tokens",
+  "editor.quick_redact.passwords_in_command_line_flags": "Passwords in command-line flags (--password=, mysql -p…, curl -u user:password) and in cookies",
+  "editor.quick_redact.passwords_in_connection_strings_postgres": "Passwords in connection strings (postgres://user:password@…)",
+  "editor.quick_redact.pem_key_blocks": "PEM private-key blocks",
+  "editor.quick_redact.qr_code_with_a_key": "[QR code with a key withheld]",
+  "editor.quick_redact.qr_codes_holding_a_2fa": "QR codes holding a 2FA secret, a Wi-Fi password or a key",
+  "editor.quick_redact.slack_discord_teams_zapier_google": "Slack, Discord, Teams, Zapier, Google Chat and Azure webhook URLs, and Telegram bot tokens",
+  "editor.quick_redact.slack_tokens_xox_xapp": "Slack tokens (xox…, xapp-)",
+  "editor.quick_redact.stripe_secret_keys_sk_rk": "Stripe secret keys (sk_, rk_, whsec_)",
+  "editor.quick_redact.unbroken_hex_base64_runs_of": "Unbroken hex or base64 runs of 32 characters or more, except digests beside a hash word",
+  "editor.quick_redact.values_beside_below_a_password": "Values beside or below a password, key or Wi-Fi label, in several languages",
+  "editor.quick_redact.values_of_secret_named_settings": "Values of secret-named settings (PASSWORD=, API_KEY:, \"client_secret\": …)",
+  "editor.quick_redact.wi_fi_qr_code_withheld": "[Wi-Fi QR code withheld]"
+ },
+ "sources": [
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "\"%1\" at x %2, y %3, %4 px",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.text_at_x_x_y",
+   "qt": {
+    "text": "%1",
+    "x": "%2",
+    "y": "%3",
+    "font_pixels": "%4"
+   }
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "Annotation text",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.annotation_text",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "Arrow",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.arrow",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "Blur",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.blur",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "Ellipse",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.ellipse",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "Highlight",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.highlight",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "Image being edited",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.image_being_edited",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "Line",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.line",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "Mark",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.mark",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "No marks.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.no_marks",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "Pen stroke",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.pen_stroke",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "Rectangle",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.rectangle",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "Redaction",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.redaction",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "Select affected text",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.select_affected_text",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "Some text will be cut off by this crop",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.some_text_will_be_cut",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "Some text will be cut off in the saved image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.some_text_will_be_cut_2",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "Step",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.step",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "Text label",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.text_label",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "Text will be cut off",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.text_will_be_cut_off",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "Type, then press Enter",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.type_then_press_enter",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "from %1, %2 to %3, %4",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.from_x_y_to_x",
+   "qt": {
+    "x": "%1",
+    "y": "%2",
+    "x_2": "%3",
+    "y_2": "%4"
+   }
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "number %1 centred at x %2, y %3, %4 px across",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.number_shape_centred_at_x",
+   "qt": {
+    "shape": "%1",
+    "x": "%2",
+    "y": "%3",
+    "width": "%4"
+   }
+  },
+  {
+   "file": "src/editor/EditorCanvas.cpp",
+   "text": "x %1, y %2, %3 × %4 px",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_canvas.x_x_y_y_width",
+   "qt": {
+    "x": "%1",
+    "y": "%2",
+    "width": "%3",
+    "height": "%4"
+   }
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "A pen stroke needs points",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.a_pen_stroke_needs_points",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "A pen stroke uses points",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.a_pen_stroke_uses_points",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "A redaction is always opaque black and a blur has no color",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.a_redaction_is_always_opaque",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "A step needs at [x, y]",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.a_step_needs_at_x",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "A step uses an at point (its centre) and an optional size",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.a_step_uses_an_at",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "An existing shape cannot change kind",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.an_existing_shape_cannot_change",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Arrow points must differ",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.arrow_points_must_differ",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Blur strength must be an integer from 2 to 64",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.blur_strength_must_be_an",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Box shapes need rect",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.box_shapes_need_rect",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Box shapes use rect",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.box_shapes_use_rect",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Color must be #RRGGBB",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.color_must_be_rrggbb",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Command %1: %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.command_index_value",
+   "qt": {
+    "index": "%1",
+    "value": "%2"
+   }
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Crop lies outside the image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.crop_lies_outside_the_image",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Each command must be an object",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.each_command_must_be_an",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Line points must differ",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.line_points_must_differ",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "No shape has this id",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_commands.no_shape_has_id",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "No shape has this id",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_commands.no_shape_has_id",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "No text at that point",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.no_text_at_that_point",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Only pen strokes have points",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.only_pen_strokes_have_points",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Only steps have a number and a size",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.only_steps_have_a_number",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Only text shapes have a font",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.only_text_shapes_have_a",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Only text shapes have text",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.only_text_shapes_have_text",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Shape has unsupported fields",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.shape_has_unsupported_fields",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Shape kind must be redact, blur, arrow, line, rectangle, ellipse, pen, step, text or highlight",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.shape_kind_must_be_redact",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Shape lies outside the image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.shape_lies_outside_the_image",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Supply 1 to 100 commands",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.supply_1_to_100_commands",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Text must be one nonempty line of at most 500 characters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.text_must_be_one_nonempty",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Text needs at and text",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.text_needs_at_text",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Text size must be an integer from 8 to 200 pixels",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.text_size_must_be_an",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Text uses an at point; its box follows the text",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.text_uses_an_at_point",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "Width must be an integer from 1 to 64",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.width_must_be_an_integer",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "add needs only a shape object",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.add_needs_only_a_shape",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "at lies outside the image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.at_lies_outside_the_image",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "at must be [x, y]",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_commands.at_must_be_x_y",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "at must be [x, y]",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_commands.at_must_be_x_y",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "backdrop must be an object",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.backdrop_must_be_an_object",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "crop needs rect [x, y, width, height]",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.crop_needs_rect_x_y",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "font must be a family name of at most 100 printable characters; empty means the default",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.font_must_be_a_family",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "from must be [x, y]",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.from_must_be_x_y",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "number must be an integer from 1 to 999",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.number_must_be_an_integer",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "op must be add, update, remove, crop, resetCrop, undo, redo or style",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.op_must_be_add_update",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "points must be 1 to 2000 [x, y] points",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_commands.points_must_be_1_to",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "points must be 1 to 2000 [x, y] points",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_commands.points_must_be_1_to",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "rect must be [x, y, width, height] with positive size",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.rect_must_be_x_y",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "remove needs shapeId",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.remove_needs_shapeid",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "resetCrop has no fields",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.resetcrop_has_no_fields",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "size must be an integer from 16 to 256 pixels",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.size_must_be_an_integer",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "snap applies to highlights and must be none, text, word or line",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.snap_applies_to_highlights_must",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "snap word or line needs at [x, y]",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.snap_word_line_needs_at",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "snap word or line takes an at point, not rect",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.snap_word_line_takes_an",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "style applies to blurs and must be blur or pixelate",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.style_applies_to_blurs_must",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "style needs at least one of enabled, preset, backdrop, padding, corners and shadow",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.style_needs_at_least_one",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "to must be [x, y]",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.to_must_be_x_y",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/EditorCommands.cpp",
+   "text": "update needs shapeId and a shape object",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_commands.update_needs_shapeid_a_shape",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "2FA setup keys, recovery codes and numbered seed phrases",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.n2fa_setup_keys_recovery_codes",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "AWS access key IDs",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.aws_access_key_ids",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "Discord bot tokens, age secret keys, Tailscale keys and kubeadm tokens",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.discord_bot_tokens_age_secret",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "GitHub tokens (ghp_, gho_, ghu_, ghs_, ghr_, github_pat_)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.github_tokens_ghp_gho_ghu",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "GitLab tokens (glpat- and the other gl prefixes)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.gitlab_tokens_glpat_the_other",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "JSON web tokens",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.json_web_tokens",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "OpenAI, Anthropic, Google, Hugging Face, npm, PyPI, SendGrid, DigitalOcean, Shopify, Twilio, Mailgun, Square, Docker Hub, Grafana, Vault, Postman, New Relic, Linear, Atlassian and Sentry tokens",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.openai_anthropic_google_hugging_face",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "PEM private-key blocks",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.pem_key_blocks",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "Passwords in command-line flags (--password=, mysql -p…, curl -u user:password) and in cookies",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.passwords_in_command_line_flags",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "Passwords in connection strings (postgres://user:password@…)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.passwords_in_connection_strings_postgres",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "QR codes holding a 2FA secret, a Wi-Fi password or a key",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.qr_codes_holding_a_2fa",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "Slack tokens (xox…, xapp-)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.slack_tokens_xox_xapp",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "Slack, Discord, Teams, Zapier, Google Chat and Azure webhook URLs, and Telegram bot tokens",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.slack_discord_teams_zapier_google",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "Stripe secret keys (sk_, rk_, whsec_)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.stripe_secret_keys_sk_rk",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "Unbroken hex or base64 runs of 32 characters or more, except digests beside a hash word",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.unbroken_hex_base64_runs_of",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "Values beside or below a password, key or Wi-Fi label, in several languages",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.values_beside_below_a_password",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "Values of secret-named settings (PASSWORD=, API_KEY:, \"client_secret\": …)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.values_of_secret_named_settings",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "[2FA QR code withheld]",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.n2fa_qr_code_withheld",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "[QR code with a key withheld]",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.qr_code_with_a_key",
+   "qt": {}
+  },
+  {
+   "file": "src/editor/QuickRedact.cpp",
+   "text": "[Wi-Fi QR code withheld]",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.quick_redact.wi_fi_qr_code_withheld",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/BlurRadius.h",
+   "text": "Blur radius",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.blur_radius.blur_radius",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/BlurRadius.h",
+   "text": "Blur radius",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.blur_radius.blur_radius",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/BlurRadius.h",
+   "text": "Blur radius",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.blur_radius.blur_radius",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/BlurRadius.h",
+   "text": "Blur radius in image pixels, %1 to %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.blur_radius.blur_radius_in_image_pixels",
+   "qt": {
+    "minimum": "%1",
+    "maximum": "%2"
+   }
+  },
+  {
+   "file": "src/ui/BlurRadius.h",
+   "text": "px",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.blur_radius.px",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorText.cpp",
+   "text": "A Redact mark or the crop changed before recognition finished",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_text.a_redact_mark_the_crop",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorText.cpp",
+   "text": "Recognition was cancelled",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_text.recognition_was_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "%1 can't take encrypted uploads. Turn off Encrypt or choose another destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.label_cant_take_encrypted_uploads",
+   "qt": {
+    "label": "%1"
+   }
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "%1 in image pixels, %2 to %3",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.name_in_image_pixels_minimum",
+   "qt": {
+    "name": "%1",
+    "minimum_blur": "%2",
+    "maximum_blur": "%3"
+   }
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "%1 in the center of the image (Insert)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.entry_in_the_center_of",
+   "qt": {
+    "entry": "%1"
+   }
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "%1 × %2 px becomes %3 × %4 px.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.width_height_px_becomes_width",
+   "qt": {
+    "width": "%1",
+    "height": "%2",
+    "width_2": "%3",
+    "height_2": "%4"
+   }
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "A Redact mark or the crop changed while Quick redact was matching",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.a_redact_mark_the_crop",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "A binary code is neither copied nor shown",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.a_binary_code_is_neither",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "A code that holds a secret is not copied for an agent",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.a_code_that_holds_a",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "A mark is being dragged. Try again when the drag ends.",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.editor_window.a_mark_is_being_dragged",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "A mark is being dragged. Try again when the drag ends.",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.editor_window.a_mark_is_being_dragged",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "A mark is being dragged. Try again when the drag ends.",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.editor_window.a_mark_is_being_dragged",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "A mark was still being dragged while Quick redact waited",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.a_mark_was_still_being_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "A mark was still being dragged, so nothing was added. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.a_mark_was_still_being",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "A redaction or the crop changed, so nothing was added. Try again.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.a_redaction_the_crop_changed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "A redaction or the crop changed, so nothing was added. Try again.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.a_redaction_the_crop_changed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Add a backdrop, padding, rounded corners, and a shadow",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.add_a_backdrop_padding_rounded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Add suggested Redact marks by type",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.add_suggested_redact_marks_by",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Add words or patterns in Settings → Text & redaction → My redaction list",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.add_words_patterns_in_settings",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "All of these",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.all_of_these",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Apply crop",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.apply_crop",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Apply crop (Enter)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.apply_crop_enter",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Arrow",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.editor_window.arrow",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Arrow",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.editor_window.arrow",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Arrow",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.editor_window.arrow",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Arrow head X",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.arrow_head_x",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Arrow head Y",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.arrow_head_y",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Arrow tail X",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.arrow_tail_x",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Arrow tail Y",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.arrow_tail_y",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Arrows",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.arrows",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Aztec code",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.aztec_code",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Black",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.black",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Block size",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.block_size",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Blue",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.blue",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Blur",
+   "occurrence": 1,
+   "count": 4,
+   "id": "editor.editor_window.blur",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Blur",
+   "occurrence": 2,
+   "count": 4,
+   "id": "editor.editor_window.blur",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Blur",
+   "occurrence": 3,
+   "count": 4,
+   "id": "editor.editor_window.blur",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Blur",
+   "occurrence": 4,
+   "count": 4,
+   "id": "editor.editor_window.blur",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Blur radius",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.blur_radius",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Blur style",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.blur_style",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Blur style: blur",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.blur_style_blur",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Blur style: pixelate",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.blur_style_pixelate",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Cancel",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.editor_window.cancel",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Cancel",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.editor_window.cancel",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Cancel",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.editor_window.cancel",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Cancel crop",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.cancel_crop",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Cancel crop (Esc)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.cancel_crop_esc",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Card numbers",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.card_numbers",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Check the image before uploading. Detection can miss text.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.check_the_image_before_uploading",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Choose another location…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.choose_another_location",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Choose redact, blur, arrow, line, rectangle, ellipse, pen, highlight or step first; add text with editor.apply",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.choose_redact_blur_arrow_line",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Clear Quick redact suggestions, keeping marks you drew",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.clear_quick_redact_suggestions_keeping",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Click a mark to select it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.click_a_mark_to_select",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Click the image to place a label. Enter finishes the text.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.click_the_image_to_place",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Click to drop the next numbered step. Numbers count up; set the next one below.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.click_to_drop_the_next",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Close editor",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.close_editor",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Codes",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.codes",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Color",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.color",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copied %1",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.copied_what",
+   "qt": {
+    "what": "%1"
+   }
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copy",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copy all recognized text and QR code content",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.copy_all_recognized_text_qr",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copy all text",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.copy_all_text",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copy edited image to clipboard (Ctrl+Shift+C)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.copy_edited_image_to_clipboard",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copy full file path",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.copy_full_file_path",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copy full path",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.copy_full_path",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copy image",
+   "occurrence": 1,
+   "count": 6,
+   "id": "editor.editor_window.copy_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copy image",
+   "occurrence": 2,
+   "count": 6,
+   "id": "editor.editor_window.copy_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copy image",
+   "occurrence": 3,
+   "count": 6,
+   "id": "editor.editor_window.copy_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copy image",
+   "occurrence": 4,
+   "count": 6,
+   "id": "editor.editor_window.copy_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copy image",
+   "occurrence": 5,
+   "count": 6,
+   "id": "editor.editor_window.copy_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copy image",
+   "occurrence": 6,
+   "count": 6,
+   "id": "editor.editor_window.copy_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copy path",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.editor_window.copy_path",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copy path",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.editor_window.copy_path",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copy path",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.editor_window.copy_path",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copy selected text (Ctrl+C)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.copy_selected_text_ctrl_c",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copy selection",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.copy_selection",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copy text",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.copy_text",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copy text",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.copy_text",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Copying…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.copying",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Couldn't open folder",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.couldnt_open_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Couldn't open the folder. Select Copy path instead.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.couldnt_open_the_folder_select",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Couldn't open the link on this desktop.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.couldnt_open_the_link_on",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Couldn't open the link.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.couldnt_open_the_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Couldn't save %1: %2.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.couldnt_save_where_why",
+   "qt": {
+    "where": "%1",
+    "why": "%2"
+   }
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Couldn't save: %1",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.couldnt_save_reason",
+   "qt": {
+    "reason": "%1"
+   }
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Crop",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.crop",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Crop",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.crop",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Crop area",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.crop_area",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Custom color",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.custom_color",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Custom color",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.custom_color",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Custom color — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.custom_color_topic",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Cycle marks",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.cycle_marks",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Delete",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.delete_key",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Deselect",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.deselect",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Details",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Diameter",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.diameter",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Diameter",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.diameter",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Discard edits",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.discard_edits",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Discard edits and close",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.discard_edits_close",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Discard edits and close?\nYour unsaved edits will be lost.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.discard_edits_close_your_unsaved_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Discard edits and close?\nYour unsaved edits will be lost. Copies you saved stay.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.discard_edits_close_your_unsaved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Discard edits — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.discard_edits_topic",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Dismiss save feedback",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.dismiss_save_feedback",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Drag across text to highlight it; the box snaps to the lines. Click a word, double-click a line, Shift-click to add a word. Hold Alt for a free box.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.drag_across_text_to_highlight",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Drag across words to select them. Shift+click extends, double-click takes the line, Ctrl+A takes everything, Ctrl+C copies.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.drag_across_words_to_select",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Drag from the tail to the point of the arrow.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.drag_from_the_tail_to",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Drag over an area to blur it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.drag_over_an_area_to",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Drag over an area to pixelate it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.drag_over_an_area_to_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Drag over private information to cover it with a redaction, an opaque black box.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.drag_over_information_to_cover",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Drag to choose the area to keep, or set it below, then apply the crop.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.drag_to_choose_the_area",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Drag to circle a detail with an outline. Hold Shift for a circle.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.drag_to_circle_a_with",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Drag to draw a straight line. Hold Shift to keep it at 45°.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.drag_to_draw_a_straight",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Drag to draw freehand.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.drag_to_draw_freehand",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Drag to frame a detail with an outline.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.drag_to_frame_a_with",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Drag to move it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.drag_to_move_it",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Edit image",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.editor_window.edit_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Edit image",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.editor_window.edit_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Edit image",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.editor_window.edit_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Edit image — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.edit_image_topic",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Ellipse",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.editor_window.ellipse",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Ellipse",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.editor_window.ellipse",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Ellipse",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.editor_window.ellipse",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Email addresses",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.email_addresses",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Encrypt",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.encrypt",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Encrypt can't be changed right now.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.encrypt_cant_be_changed_right",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Encrypt this upload. Only someone with the full link can open it",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.encrypt_upload_only_someone_with",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Encrypted, this image uploads as a page with a data file beside it, which %1's links can't serve. Turn off Encrypt or choose another destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.encrypted_image_uploads_as_a",
+   "qt": {
+    "label": "%1"
+   }
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "End X",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.end_x",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "End Y",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.end_y",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Escape",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.escape",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Fit",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.fit",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Fit · %1%",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.fit_percent",
+   "qt": {
+    "percent": "%1"
+   }
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Focus properties",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.focus_properties",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Font",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.font",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Font",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.font",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Green",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.green",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Head X",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.head_x",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Head Y",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.head_y",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Height",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.height",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Height",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.height",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Highlight",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.editor_window.highlight",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Highlight",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.editor_window.highlight",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Highlight",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.editor_window.highlight",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "IP addresses",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.ip_addresses",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Image copied",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.image_copied",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Image copied",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.image_copied",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Insert",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.insert",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Keep editing",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.keep_editing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Keep editing",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.keep_editing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Keyboard help",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.editor_window.keyboard_help",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Keyboard help",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.editor_window.keyboard_help",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Keyboard help",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.editor_window.keyboard_help",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Keys and tokens",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.keys_tokens",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Large",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.large",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Line",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.editor_window.line",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Line",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.editor_window.line",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Line",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.editor_window.line",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Line end X",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.line_end_x",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Line end Y",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.line_end_y",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Line start X",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.line_start_x",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Line start Y",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.line_start_y",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Line width",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.line_width",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Line width",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.line_width",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Look",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.look",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Mark",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.mark",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Medium",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.medium",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Medium · 4 px",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.medium_4_px",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Micro QR code",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.micro_qr_code",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Move",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.move",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Move 10 px",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.move_10_px",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "My redaction list",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.my_redaction_list",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "My username and name",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.my_username_name",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Next number",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.next_number",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Next number",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.next_number",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Next step number",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.next_step_number",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Next step number",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.next_step_number",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "No annotation text will be clipped",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.no_annotation_text_will_be",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "No discard confirmation is open",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.no_discard_confirmation_is_open",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "No matches found. Check the image manually.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.no_matches_found_check_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "No save failure details are showing",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.no_save_failure_details_are",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "No saved destination with this ID can take this image.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.no_saved_destination_with_id",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "No shape has this id",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.no_shape_has_id",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "No text found",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.no_text_found",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "No text was found",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.no_text_was_found",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Not sensitive",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.sensitive",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Not uploaded",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.editor_window.uploaded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Not uploaded",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.editor_window.uploaded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Not uploaded",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.editor_window.uploaded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Nothing is waiting for Keep editing",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.nothing_is_waiting_keep_editing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Number",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.number",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Off",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.off",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Off: the image is saved and uploaded as it is.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.off_the_image_is_saved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "On",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.on",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Only an http or https link opens",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.only_an_http_https_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Open link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.open_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Orange",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.orange",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "PNG image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.png_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Padding",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.padding",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Pan canvas",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.pan_canvas",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Pan canvas farther",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.pan_canvas_farther",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Path copied",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.path_copied",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Pen",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.pen",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Pen",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.pen",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Pen stroke",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.pen_stroke",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Phone numbers",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.phone_numbers",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Pixelate",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.pixelate",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Pixelate",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.pixelate",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Pixelated text can sometimes be recovered.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.pixelated_text_can_sometimes_be",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Pixelation",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.pixelation",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Place arrow",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.place_arrow",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Place blur",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.place_blur",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Place ellipse",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.place_ellipse",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Place highlight",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.place_highlight",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Place line",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.place_line",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Place mark",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.place_mark",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Place pen stroke",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.place_pen_stroke",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Place pixelation",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.place_pixelation",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Place rectangle",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.place_rectangle",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Place redaction",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.place_redaction",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Place step",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.place_step",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Place text label",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.place_text_label",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Position and size",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.position_size",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Puts the image on a backdrop with padding, rounded corners and a shadow when you save or upload it. The image itself isn't changed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.puts_the_image_on_a",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "QR code",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.qr_code",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Quick redact",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.quick_redact",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Quick redact",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.quick_redact",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Quick redact added no marks because the edit was submitted or discarded.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.quick_redact_added_no_marks",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Quick redact added no marks because the edit was submitted or discarded.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.quick_redact_added_no_marks",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Quick redact is already waiting for recognition",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.quick_redact_is_already_waiting",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Reads the original image. Marks you added are not included, and Blur does not hide text from it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.reads_the_original_image_marks",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Recent custom colors",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.recent_custom_colors",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Recognizing…",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.recognizing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Recognizing…",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.recognizing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Rectangle",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.editor_window.rectangle",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Rectangle",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.editor_window.rectangle",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Rectangle",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.editor_window.rectangle",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Red",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.red",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Redact",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.redact",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Redact",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.redact",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Redaction",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.redaction",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Redo",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.redo_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Redo (Ctrl+Shift+Z)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.redo_ctrl_shift_z",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Remove mark",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.remove_mark",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Remove mark",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.remove_mark",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Remove selected mark (Delete)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.remove_selected_mark",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Remove suggestions",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.remove_suggestions",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Resize",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.resize",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Resize 10 px",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.resize_10_px",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Save a copy failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.save_a_copy_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Save a copy first",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.save_a_copy_first",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Save a copy — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.save_a_copy_topic",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Save a copy…",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.save_a_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Save a copy…",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.save_a_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Save a report for diagnostics that the check found something that isn't sensitive",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.save_a_report_diagnostics_that",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Save edited image to a file (Ctrl+S)",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.save_edited_image_to_a",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Save edited image to a file (Ctrl+S)",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.save_edited_image_to_a",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Save failure details",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.save_failure_details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Save to",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.save_to",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Saved a copy",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.saved_a_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Saved an earlier copy",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.saved_an_earlier_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Saved copy actions",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.saved_copy_actions",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Saved copy actions",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.saved_copy_actions",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Saved look",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.saved_look",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Saving a copy…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.saving_a_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Select",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.select",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Select",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.select",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Select a mark first",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.select_a_mark_first",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Select a mark or choose Crop first",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.select_a_mark_choose_crop",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Select and move",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.select_move",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Shared link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.shared_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Show in folder",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.show_in_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Show in folder",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.show_in_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Size",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.size",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Size",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.size",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Size in image pixels",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.size_in_image_pixels",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Small",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.small",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Square, circle, 45° line",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.square_circle_45_line",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Start X",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.start_x",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Start Y",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.start_y",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Step",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.step",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Step number",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.editor_window.step_number",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Step number",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.editor_window.step_number",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Step number",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.editor_window.step_number",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Style",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.editor_window.style",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Style",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.editor_window.style",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Style",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.editor_window.style",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Style look",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.style_look",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Style padding",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.style_padding",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Style this image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.style_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Tab",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.tab",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Tail X",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.tail_x",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Tail Y",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.tail_y",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Text",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.editor_window.text_label",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Text",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.editor_window.text_label",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Text",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.editor_window.text_label",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Text not copied because your clipboard changed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.text_copied_because_your_clipboard",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Text size in image pixels",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.text_size_in_image_pixels",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "That geometry is empty, unchanged or outside the image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.that_geometry_is_empty_unchanged",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "The clipboard is not available",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.the_clipboard_is_available",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "The clipboard is not available",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.the_clipboard_is_available",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "The covered pixels are removed from saved and uploaded images.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.the_covered_pixels_are_removed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "The discard confirmation is open; answer it first (keepEditing or confirmDiscard)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.the_discard_confirmation_is_open",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "The edit was already submitted or discarded",
+   "occurrence": 1,
+   "count": 4,
+   "id": "editor.editor_window.the_edit_was_already_submitted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "The edit was already submitted or discarded",
+   "occurrence": 2,
+   "count": 4,
+   "id": "editor.editor_window.the_edit_was_already_submitted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "The edit was already submitted or discarded",
+   "occurrence": 3,
+   "count": 4,
+   "id": "editor.editor_window.the_edit_was_already_submitted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "The edit was already submitted or discarded",
+   "occurrence": 4,
+   "count": 4,
+   "id": "editor.editor_window.the_edit_was_already_submitted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "The text was cut at a size or time limit.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.the_text_was_cut_at",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "There are no suggested marks to remove",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.there_are_no_suggested_marks",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "There is no code with that index",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.there_is_no_code_with",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "There is no code with that index",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.there_is_no_code_with",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "There is no mark to select",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.there_is_no_mark_to",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "There is no recognized text to copy",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.there_is_no_recognized_text",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Thick · 8 px",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.thick_8_px",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Thin · 2 px",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.thin_2_px",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "This edit has no other destination to choose.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.edit_has_no_other_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "This edit has no upload destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.edit_has_no_upload_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "This image",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.editor_window.image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "This image",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.editor_window.image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "This image",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.editor_window.image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Too large to style: the image is saved and uploaded as it is.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.too_large_to_style_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Undo",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.undo_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Undo (Ctrl+Z)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.undo_ctrl_z",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Upload",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Upload edited image (Ctrl+Enter)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.upload_edited_image_ctrl_enter",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Upload failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.upload_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Upload to %1",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.upload_to_label",
+   "qt": {
+    "label": "%1"
+   }
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Upload to %1 instead",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.upload_to_label_instead",
+   "qt": {
+    "label": "%1"
+   }
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Use words and patterns from Settings → Text & redaction → My redaction list",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.use_words_patterns_from_settings",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "White",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.white",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Width",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.width",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Width",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.width",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "X",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.editor_window.x",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "X",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.editor_window.x",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "X",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.editor_window.x",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "X position",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.x_position",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "X position",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.x_position",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Y",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.y",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Y",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.y",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Y position",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.y_position",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Y position",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.y_position",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Yellow",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.yellow",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Your redaction list is empty. Add words in Settings → Text & redaction → My redaction list.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.your_redaction_list_is_empty",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Zoom",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.editor_window.zoom",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Zoom",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.editor_window.zoom",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Zoom (Ctrl+plus, Ctrl+minus), fit (Ctrl+0), or 100% (Ctrl+1)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.zoom_ctrl_plus_ctrl_minus",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Zoom in",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.zoom_in",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "Zoom out",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.zoom_out",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "a visual effect only",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.a_visual_effect_only",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "action must be a string",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.action_must_be_a_string",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "blurStyle needs style blur or pixelate",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.blurstyle_needs_style_blur_pixelate",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "covers with an opaque redaction",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.covers_with_an_opaque_redaction",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "discard has no other parameters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.discard_has_no_other_parameters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "dismissSavedCopy has no other parameters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.dismisssavedcopy_has_no_other_parameters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "geometry needs rect [x, y, width, height]",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.geometry_needs_rect_x_y",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "geometryDetails has no other parameters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.geometrydetails_has_no_other_parameters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "inspect has no other parameters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.inspect_has_no_other_parameters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "keyboardHelp has no other parameters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.keyboardhelp_has_no_other_parameters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "padding, a backdrop, rounded corners and a shadow",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.padding_a_backdrop_rounded_corners",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "pan needs delta [dx, dy] in canvas pixels",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.pan_needs_delta_dx_dy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "place has no other parameters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.place_has_no_other_parameters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "propertiesWidth needs pixels from 200 to 10000; the panel is capped at one third of the window",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.propertieswidth_needs_pixels_from_200",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "reads the text in the image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.reads_the_text_in_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "rect values must be integers",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.rect_values_must_be_integers",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "redactText %1 entry %2: %3",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.redacttext_key_entry_index_error",
+   "qt": {
+    "key": "%1",
+    "index": "%2",
+    "error": "%3"
+   }
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "redactText %1 must be strings (entry %2)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.redacttext_key_must_be_strings",
+   "qt": {
+    "key": "%1",
+    "index": "%2"
+   }
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "redactText terms and patterns need the list category",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.redacttext_terms_patterns_need_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "removeMark has no other parameters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.removemark_has_no_other_parameters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "removeSuggestions has no other parameters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.removesuggestions_has_no_other_parameters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "saveDetails has no other parameters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.savedetails_has_no_other_parameters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "select needs shapeId, or null to clear the selection",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.select_needs_shapeid_null_to",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "selectAffectedText has no other parameters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.selectaffectedtext_has_no_other_parameters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "shapeId must be a shape id or null",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.shapeid_must_be_a_shape",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "stepNumber needs number from 1 to 999",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.stepnumber_needs_number_from_1",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "the code",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.the_code",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "the copy",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.the_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "the edited image could not be encoded",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.the_edited_image_could_be",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.cpp",
+   "text": "zoom needs percent from 2 to 3200",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.zoom_needs_percent_from_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/EditorWindow.h",
+   "text": "This file",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.editor_window.file",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "A copy is still being saved",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.image_editor.a_copy_is_still_being",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "A copy is still being saved",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.image_editor.a_copy_is_still_being",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "A copy is still being saved",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.image_editor.a_copy_is_still_being",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "A report for this capture was already saved",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.a_report_capture_was_already",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Check free disk space and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.check_free_disk_space_again",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Choose a folder outside put.gd's temporary folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.choose_a_folder_outside_put",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Choose a path outside private editor staging",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.choose_a_path_outside_editor",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Couldn't encode the edited image as PNG. The upload didn't start. Select Upload again, or select Save a copy… instead.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.couldnt_encode_the_edited_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Couldn't save the report",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.couldnt_save_the_report",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Discarding…",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.image_editor.discarding",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Discarding…",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.image_editor.discarding",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Edited image is %1, over the %2 limit. The upload didn't start. Crop it and select Upload again, or select Save a copy… instead.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.edited_image_is_size_over",
+   "qt": {
+    "size": "%1",
+    "output_bytes": "%2"
+   }
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Handing off for upload…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.handing_off_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "It wasn't saved in time. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.it_wasnt_saved_in_time",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Not sensitive is offered only while a capture the sensitive text check flagged waits for a decision, or in the editor that check opened",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.sensitive_is_offered_only_a",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Open in editor is not offered for this capture",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.open_in_editor_is_offered",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Preparing the edited image…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.preparing_the_edited_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Redact and upload is not offered for this capture: nothing was found to cover",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.redact_upload_is_offered_capture",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Report saved for diagnostics.",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.image_editor.report_saved_diagnostics",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Report saved for diagnostics.",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.image_editor.report_saved_diagnostics",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Report saved for diagnostics.",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.image_editor.report_saved_diagnostics",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Request a smaller maxEdge",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.request_a_smaller_maxedge",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Save a copy is already open",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.image_editor.save_a_copy_is_already",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Save a copy is already open",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.image_editor.save_a_copy_is_already",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Save a copy is already open",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.image_editor.save_a_copy_is_already",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Saving a report for diagnostics…",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.image_editor.saving_a_report_diagnostics",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Saving a report for diagnostics…",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.image_editor.saving_a_report_diagnostics",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "That recognition result is no longer current; inspect the editor again",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.that_recognition_result_is_no",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The capture couldn't be read.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.image_editor.the_capture_couldnt_be_read",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The capture couldn't be read.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.image_editor.the_capture_couldnt_be_read",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The capture is too large to edit: inspect it, then submit to upload it without editing, saveCopy, or cancel",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.the_capture_is_too_large",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The capture is waiting for a decision: use operation.decide",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.the_capture_is_waiting_a",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The capture moved on before the report was ready. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.the_capture_moved_on_before",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The capture was already decided",
+   "occurrence": 1,
+   "count": 4,
+   "id": "editor.image_editor.the_capture_was_already_decided",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The capture was already decided",
+   "occurrence": 2,
+   "count": 4,
+   "id": "editor.image_editor.the_capture_was_already_decided",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The capture was already decided",
+   "occurrence": 3,
+   "count": 4,
+   "id": "editor.image_editor.the_capture_was_already_decided",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The capture was already decided",
+   "occurrence": 4,
+   "count": 4,
+   "id": "editor.image_editor.the_capture_was_already_decided",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The capture was already decided.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.image_editor.the_capture_was_already_decided_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The capture was already decided.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.image_editor.the_capture_was_already_decided_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The capture was already uploaded or discarded",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.the_capture_was_already_uploaded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The clipboard request couldn't be sent.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.the_clipboard_request_couldnt_be",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The covered image couldn't be encoded.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.the_covered_image_couldnt_be",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The desktop did not bring the editor forward; it may show a \"ready\" notice or highlight its taskbar entry. Click that to show the editor.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.the_desktop_did_bring_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The edit was already submitted or discarded",
+   "occurrence": 1,
+   "count": 12,
+   "id": "editor.image_editor.the_edit_was_already_submitted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The edit was already submitted or discarded",
+   "occurrence": 2,
+   "count": 12,
+   "id": "editor.image_editor.the_edit_was_already_submitted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The edit was already submitted or discarded",
+   "occurrence": 3,
+   "count": 12,
+   "id": "editor.image_editor.the_edit_was_already_submitted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The edit was already submitted or discarded",
+   "occurrence": 4,
+   "count": 12,
+   "id": "editor.image_editor.the_edit_was_already_submitted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The edit was already submitted or discarded",
+   "occurrence": 5,
+   "count": 12,
+   "id": "editor.image_editor.the_edit_was_already_submitted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The edit was already submitted or discarded",
+   "occurrence": 6,
+   "count": 12,
+   "id": "editor.image_editor.the_edit_was_already_submitted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The edit was already submitted or discarded",
+   "occurrence": 7,
+   "count": 12,
+   "id": "editor.image_editor.the_edit_was_already_submitted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The edit was already submitted or discarded",
+   "occurrence": 8,
+   "count": 12,
+   "id": "editor.image_editor.the_edit_was_already_submitted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The edit was already submitted or discarded",
+   "occurrence": 9,
+   "count": 12,
+   "id": "editor.image_editor.the_edit_was_already_submitted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The edit was already submitted or discarded",
+   "occurrence": 10,
+   "count": 12,
+   "id": "editor.image_editor.the_edit_was_already_submitted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The edit was already submitted or discarded",
+   "occurrence": 11,
+   "count": 12,
+   "id": "editor.image_editor.the_edit_was_already_submitted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The edit was already submitted or discarded",
+   "occurrence": 12,
+   "count": 12,
+   "id": "editor.image_editor.the_edit_was_already_submitted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The editor's private staging isn't available.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.the_editors_staging_isnt_available",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The file exists; pass overwrite to replace it",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.image_editor.the_file_exists_pass_overwrite",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The file exists; pass overwrite to replace it",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.image_editor.the_file_exists_pass_overwrite",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The image is still being copied",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.the_image_is_still_being",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The image is still being copied or saved",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.the_image_is_still_being_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The preview could not be encoded",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.the_preview_could_be_encoded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The preview could not be rendered",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.the_preview_could_be_rendered",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The report is still being saved",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.image_editor.the_report_is_still_being",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "The report is still being saved",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.image_editor.the_report_is_still_being",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "Unknown editor command",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.unknown_editor_command",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "apply needs only a commands array",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.apply_needs_only_a_commands",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "cancel has no parameters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.cancel_has_no_parameters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "copy has no parameters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.copy_has_no_parameters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "decide needs choice redact_upload, edit, upload or cancel",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.decide_needs_choice_redact_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "destination takes profileId: a saved destination's ID, or \"\" for the capture's own",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.destination_takes_profileid_a_saved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "encrypt takes on: true or false",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.encrypt_takes_on",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "fileDialog needs action open, inspect or cancel",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.image_editor.filedialog_needs_action_open_inspect",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "fileDialog needs action open, inspect or cancel",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.image_editor.filedialog_needs_action_open_inspect",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "from and to must be word indexes of this result",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.from_to_must_be_word",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "inspect has no parameters",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.image_editor.inspect_has_no_parameters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "inspect has no parameters",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.image_editor.inspect_has_no_parameters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "maxEdge must be an integer from 64 to 1600",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.maxedge_must_be_an_integer",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "preview accepts only maxEdge",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.preview_accepts_only_maxedge",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "put.gd's temporary copy of the capture changed.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.image_editor.put_gds_temporary_copy_of",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "put.gd's temporary copy of the capture changed.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.image_editor.put_gds_temporary_copy_of",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "raise takes only an optional activationToken",
+   "occurrence": 1,
+   "count": 3,
+   "id": "editor.image_editor.raise_takes_only_an_optional",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "raise takes only an optional activationToken",
+   "occurrence": 2,
+   "count": 3,
+   "id": "editor.image_editor.raise_takes_only_an_optional",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "raise takes only an optional activationToken",
+   "occurrence": 3,
+   "count": 3,
+   "id": "editor.image_editor.raise_takes_only_an_optional",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "recognize has no parameters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.recognize_has_no_parameters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "redactText must be the only command in its batch",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.redacttext_must_be_the_only",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "reportFalseAlarm has no parameters",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.image_editor.reportfalsealarm_has_no_parameters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "reportFalseAlarm has no parameters",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.image_editor.reportfalsealarm_has_no_parameters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "saveCopy needs an absolute .png path and optional overwrite boolean",
+   "occurrence": 1,
+   "count": 2,
+   "id": "editor.image_editor.savecopy_needs_an_absolute_png",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "saveCopy needs an absolute .png path and optional overwrite boolean",
+   "occurrence": 2,
+   "count": 2,
+   "id": "editor.image_editor.savecopy_needs_an_absolute_png",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "submit has no parameters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.submit_has_no_parameters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "the clipboard did not answer in time",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.the_clipboard_did_answer_in",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "the edited image could not be encoded as PNG",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.the_edited_image_could_be",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "the edited image is %1, over the %2 clipboard limit",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.the_edited_image_is_size",
+   "qt": {
+    "size": "%1",
+    "copy_bytes": "%2"
+   }
+  },
+  {
+   "file": "src/ui/ImageEditor.cpp",
+   "text": "the image could not be prepared for the clipboard",
+   "occurrence": 1,
+   "count": 1,
+   "id": "editor.image_editor.the_image_could_be_prepared",
+   "qt": {}
+  }
+ ]
+}

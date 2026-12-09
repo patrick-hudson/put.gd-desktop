@@ -1,0 +1,2529 @@
+{
+ "version": 2,
+ "entries": [
+  {
+   "id": "core.artifact_store.folder",
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 197,
+   "text": " (folder)",
+   "occurrence": 1,
+   "category": "message",
+   "english": " (folder)",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: folder totals",
+   "count": 1
+  },
+  {
+   "id": "core.artifact_store.name_can_zip_to_up",
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 197,
+   "text": "%1 can zip to up to %2",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{name} can zip to up to %{final_bound}",
+   "params": [
+    {
+     "name": "name",
+     "type": "string",
+     "expr": "name",
+     "qt": "%1"
+    },
+    {
+     "name": "final_bound",
+     "type": "string",
+     "expr": "size(plan.finalBound)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "hand: folder totals"
+  },
+  {
+   "id": "core.artifact_store.name_totals_source_bytes",
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 197,
+   "text": "%1 totals %2",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{name} totals %{source_bytes}",
+   "params": [
+    {
+     "name": "name",
+     "type": "string",
+     "expr": "name",
+     "qt": "%1"
+    },
+    {
+     "name": "source_bytes",
+     "type": "string",
+     "expr": "size(plan.sourceBytes)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "council",
+    "plural-candidate"
+   ],
+   "count": 1,
+   "refuse": "hand: folder totals"
+  },
+  {
+   "id": "core.artifact_store.totals_destination_accepts_files_up",
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 205,
+   "text": "%1. This destination accepts files up to %2.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{totals}. This destination accepts files up to %{maximum_object_bytes}.",
+   "params": [
+    {
+     "name": "totals",
+     "type": "string",
+     "expr": "totals",
+     "qt": "%1"
+    },
+    {
+     "name": "maximum_object_bytes",
+     "type": "string",
+     "expr": "size(maximumObjectBytes)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "council"
+   ],
+   "count": 2,
+   "refuse": "hand: folder totals"
+  },
+  {
+   "id": "core.artifact_store.totals_the_largest_file_limit",
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 210,
+   "text": "%1. The Largest file limit is %2.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{totals}. The Largest file limit is %{max_file_bytes}.",
+   "params": [
+    {
+     "name": "totals",
+     "type": "string",
+     "expr": "totals",
+     "qt": "%1"
+    },
+    {
+     "name": "max_file_bytes",
+     "type": "string",
+     "expr": "size(limits.maxFileBytes)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "council"
+   ],
+   "count": 2,
+   "refuse": "hand: folder totals"
+  },
+  {
+   "id": "core.artifact_store.totals_batch_would_pass_the",
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 211,
+   "text": "%1. This batch would pass the Largest batch limit of %2.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{totals}. This batch would pass the Largest batch limit of %{max_batch_bytes}.",
+   "params": [
+    {
+     "name": "totals",
+     "type": "string",
+     "expr": "totals",
+     "qt": "%1"
+    },
+    {
+     "name": "max_batch_bytes",
+     "type": "string",
+     "expr": "size(limits.maxBatchBytes)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: folder totals"
+  },
+  {
+   "id": "core.artifact_store.zipped_destination_accepts_files_up",
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 212,
+   "text": "%1. This destination accepts files up to %2.",
+   "occurrence": 2,
+   "category": "message",
+   "english": "%{zipped}. This destination accepts files up to %{maximum_object_bytes}.",
+   "params": [
+    {
+     "name": "zipped",
+     "type": "string",
+     "expr": "zipped",
+     "qt": "%1"
+    },
+    {
+     "name": "maximum_object_bytes",
+     "type": "string",
+     "expr": "size(maximumObjectBytes)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "council"
+   ],
+   "count": 2,
+   "refuse": "hand: folder totals"
+  },
+  {
+   "id": "core.artifact_store.zipped_the_largest_file_limit",
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 213,
+   "text": "%1. The Largest file limit is %2.",
+   "occurrence": 2,
+   "category": "message",
+   "english": "%{zipped}. The Largest file limit is %{max_file_bytes}.",
+   "params": [
+    {
+     "name": "zipped",
+     "type": "string",
+     "expr": "zipped",
+     "qt": "%1"
+    },
+    {
+     "name": "max_file_bytes",
+     "type": "string",
+     "expr": "size(limits.maxFileBytes)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "council"
+   ],
+   "count": 2,
+   "refuse": "hand: folder totals"
+  },
+  {
+   "id": "core.artifact_store.raise_it_in_settings_advanced",
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 290,
+   "text": " Raise it in Settings → Advanced → Resource limits.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " Raise it in Settings → Advanced → Resource limits.",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.artifact_store.file_is_expected_the_largest",
+   "file": "src/core/ArtifactStore.cpp",
+   "line": 290,
+   "text": "This file is %1. The Largest file limit is %2.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "This file is %{expected}. The Largest file limit is %{max_file_bytes}.",
+   "params": [
+    {
+     "name": "expected",
+     "type": "string",
+     "expr": "size(expected)",
+     "qt": "%1"
+    },
+    {
+     "name": "max_file_bytes",
+     "type": "string",
+     "expr": "size(limits.maxFileBytes)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.byte_size.gb",
+   "file": "src/core/ByteSize.h",
+   "line": 66,
+   "text": " GB",
+   "occurrence": 1,
+   "category": "user",
+   "english": " GB",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: size labels from whole catalog entries",
+   "count": 3
+  },
+  {
+   "id": "core.byte_size.mb",
+   "file": "src/core/ByteSize.h",
+   "line": 66,
+   "text": " MB",
+   "occurrence": 1,
+   "category": "user",
+   "english": " MB",
+   "params": [],
+   "flags": [
+    "council",
+    "selfparse"
+   ],
+   "refuse": "hand: size labels from whole catalog entries",
+   "count": 3
+  },
+  {
+   "id": "core.byte_size.n0_01_mb",
+   "file": "src/core/ByteSize.h",
+   "line": 69,
+   "text": "<0.01 MB",
+   "occurrence": 1,
+   "category": "user",
+   "english": "<0.01 MB",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "hand: size labels from whole catalog entries"
+  },
+  {
+   "id": "core.byte_size.n0_kb",
+   "file": "src/core/ByteSize.h",
+   "line": 86,
+   "text": "0 KB",
+   "occurrence": 1,
+   "category": "user",
+   "english": "0 KB",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 2,
+   "refuse": "hand: size labels from whole catalog entries"
+  },
+  {
+   "id": "core.byte_size.n0_1_kb",
+   "file": "src/core/ByteSize.h",
+   "line": 87,
+   "text": "<0.1 KB",
+   "occurrence": 1,
+   "category": "user",
+   "english": "<0.1 KB",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 2,
+   "refuse": "hand: size labels from whole catalog entries"
+  },
+  {
+   "id": "core.byte_size.bytes_kb",
+   "file": "src/core/ByteSize.h",
+   "line": 88,
+   "text": "%1 KB",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{bytes} KB",
+   "params": [
+    {
+     "name": "bytes",
+     "type": "string",
+     "expr": "QString::number(double(bytes) / 1024, 'f', bytes < 10 * 1024 ? 1 : 0)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "hand: size labels from whole catalog entries"
+  },
+  {
+   "id": "core.byte_size.n0_kb",
+   "file": "src/core/ByteSize.h",
+   "line": 95,
+   "text": "0 KB",
+   "occurrence": 2,
+   "category": "user",
+   "english": "0 KB",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 2,
+   "refuse": "hand: size labels from whole catalog entries"
+  },
+  {
+   "id": "core.byte_size.n0_1_kb",
+   "file": "src/core/ByteSize.h",
+   "line": 96,
+   "text": "<0.1 KB",
+   "occurrence": 2,
+   "category": "user",
+   "english": "<0.1 KB",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 2,
+   "refuse": "hand: size labels from whole catalog entries"
+  },
+  {
+   "id": "core.byte_size.eb",
+   "file": "src/core/ByteSize.h",
+   "line": 97,
+   "text": "EB",
+   "occurrence": 1,
+   "category": "user",
+   "english": "EB",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: size labels from whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.byte_size.gb_2",
+   "file": "src/core/ByteSize.h",
+   "line": 97,
+   "text": "GB",
+   "occurrence": 1,
+   "category": "user",
+   "english": "GB",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: size labels from whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.byte_size.kb",
+   "file": "src/core/ByteSize.h",
+   "line": 97,
+   "text": "KB",
+   "occurrence": 1,
+   "category": "user",
+   "english": "KB",
+   "params": [],
+   "flags": [
+    "council",
+    "selfparse"
+   ],
+   "refuse": "hand: size labels from whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.byte_size.mb_2",
+   "file": "src/core/ByteSize.h",
+   "line": 97,
+   "text": "MB",
+   "occurrence": 1,
+   "category": "user",
+   "english": "MB",
+   "params": [],
+   "flags": [
+    "council",
+    "selfparse"
+   ],
+   "refuse": "hand: size labels from whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.byte_size.pb",
+   "file": "src/core/ByteSize.h",
+   "line": 97,
+   "text": "PB",
+   "occurrence": 1,
+   "category": "user",
+   "english": "PB",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: size labels from whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.byte_size.tb",
+   "file": "src/core/ByteSize.h",
+   "line": 97,
+   "text": "TB",
+   "occurrence": 1,
+   "category": "user",
+   "english": "TB",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: size labels from whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.byte_size.n0_mb",
+   "file": "src/core/ByteSize.h",
+   "line": 109,
+   "text": "0 MB",
+   "occurrence": 1,
+   "category": "user",
+   "english": "0 MB",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "hand: size labels from whole catalog entries"
+  },
+  {
+   "id": "core.byte_size.tb_2",
+   "file": "src/core/ByteSize.h",
+   "line": 111,
+   "text": " TB",
+   "occurrence": 1,
+   "category": "user",
+   "english": " TB",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: size labels from whole catalog entries",
+   "count": 2
+  },
+  {
+   "id": "core.byte_size.gb",
+   "file": "src/core/ByteSize.h",
+   "line": 112,
+   "text": " GB",
+   "occurrence": 2,
+   "category": "user",
+   "english": " GB",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: size labels from whole catalog entries",
+   "count": 3
+  },
+  {
+   "id": "core.byte_size.mb",
+   "file": "src/core/ByteSize.h",
+   "line": 113,
+   "text": " MB",
+   "occurrence": 2,
+   "category": "user",
+   "english": " MB",
+   "params": [],
+   "flags": [
+    "council",
+    "selfparse"
+   ],
+   "refuse": "hand: size labels from whole catalog entries",
+   "count": 3
+  },
+  {
+   "id": "core.byte_size.gb",
+   "file": "src/core/ByteSize.h",
+   "line": 116,
+   "text": " GB",
+   "occurrence": 3,
+   "category": "user",
+   "english": " GB",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: size labels from whole catalog entries",
+   "count": 3
+  },
+  {
+   "id": "core.byte_size.kb_2",
+   "file": "src/core/ByteSize.h",
+   "line": 116,
+   "text": " KB",
+   "occurrence": 1,
+   "category": "user",
+   "english": " KB",
+   "params": [],
+   "flags": [
+    "council",
+    "selfparse"
+   ],
+   "refuse": "hand: size labels from whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.byte_size.mb",
+   "file": "src/core/ByteSize.h",
+   "line": 116,
+   "text": " MB",
+   "occurrence": 3,
+   "category": "user",
+   "english": " MB",
+   "params": [],
+   "flags": [
+    "council",
+    "selfparse"
+   ],
+   "refuse": "hand: size labels from whole catalog entries",
+   "count": 3
+  },
+  {
+   "id": "core.byte_size.tb_2",
+   "file": "src/core/ByteSize.h",
+   "line": 116,
+   "text": " TB",
+   "occurrence": 2,
+   "category": "user",
+   "english": " TB",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: size labels from whole catalog entries",
+   "count": 2
+  },
+  {
+   "id": "core.command_text.local_only",
+   "file": "src/core/CommandText.cpp",
+   "line": 21,
+   "text": "Local only",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Local only",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 2
+  },
+  {
+   "id": "core.command_text.local_only",
+   "file": "src/core/CommandText.cpp",
+   "line": 21,
+   "text": "Local only",
+   "occurrence": 2,
+   "category": "message",
+   "english": "Local only",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 2
+  },
+  {
+   "id": "core.command_text.upload_unavailable",
+   "file": "src/core/CommandText.cpp",
+   "line": 30,
+   "text": "Private upload unavailable",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Private upload unavailable",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.command_text.local_copy",
+   "file": "src/core/CommandText.cpp",
+   "line": 31,
+   "text": " + local copy",
+   "occurrence": 1,
+   "category": "user",
+   "english": " + local copy",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.command_text.no_local_copy",
+   "file": "src/core/CommandText.cpp",
+   "line": 58,
+   "text": " · No local copy",
+   "occurrence": 1,
+   "category": "user",
+   "english": " · No local copy",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.command_text.all_actions",
+   "file": "src/core/CommandText.cpp",
+   "line": 80,
+   "text": "All actions: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "All actions: ",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.command_text.text",
+   "file": "src/core/CommandText.cpp",
+   "line": 80,
+   "text": "Default: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Default: ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.command_text.capture_output",
+   "file": "src/core/CommandText.cpp",
+   "line": 89,
+   "text": "Capture output: ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Capture output: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.command_text.output",
+   "file": "src/core/CommandText.cpp",
+   "line": 90,
+   "text": "Output: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Output: ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.destination_rules.file",
+   "file": "src/core/DestinationRules.h",
+   "line": 53,
+   "text": "This file",
+   "occurrence": 1,
+   "category": "user",
+   "english": "This file",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: whole size-limit sentences"
+  },
+  {
+   "id": "core.destination_rules.destination",
+   "file": "src/core/DestinationRules.h",
+   "line": 58,
+   "text": "This destination",
+   "occurrence": 1,
+   "category": "message",
+   "english": "This destination",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "hand: whole size-limit sentences"
+  },
+  {
+   "id": "core.destination_rules.files",
+   "file": "src/core/DestinationRules.h",
+   "line": 61,
+   "text": " files",
+   "occurrence": 1,
+   "category": "message",
+   "english": " files",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: whole size-limit sentences",
+   "count": 1
+  },
+  {
+   "id": "core.destination_rules.files_2",
+   "file": "src/core/DestinationRules.h",
+   "line": 61,
+   "text": "files",
+   "occurrence": 1,
+   "category": "message",
+   "english": "files",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: whole size-limit sentences",
+   "count": 1
+  },
+  {
+   "id": "core.destination_rules.file_is_bytes_who_accepts",
+   "file": "src/core/DestinationRules.h",
+   "line": 62,
+   "text": "%1 %2 %3. %4 accepts %5 up to %6.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{file} %{is} %{bytes}. %{who} accepts %{kind} up to %{limit}.",
+   "params": [
+    {
+     "name": "file",
+     "type": "string",
+     "expr": "file",
+     "qt": "%1"
+    },
+    {
+     "name": "is",
+     "type": "string",
+     "expr": "estimated ? QStringLiteral(\"may be about\") : QStringLiteral(\"is\")",
+     "qt": "%2"
+    },
+    {
+     "name": "bytes",
+     "type": "string",
+     "expr": "ByteSize::fileSummary(bytes)",
+     "qt": "%3"
+    },
+    {
+     "name": "who",
+     "type": "string",
+     "expr": "who",
+     "qt": "%4"
+    },
+    {
+     "name": "kind",
+     "type": "string",
+     "expr": "kind",
+     "qt": "%5"
+    },
+    {
+     "name": "limit",
+     "type": "string",
+     "expr": "ByteSize::fileSummary(limit)",
+     "qt": "%6"
+    }
+   ],
+   "flags": [
+    "plural-candidate"
+   ],
+   "refuse": "hand: whole size-limit sentences",
+   "count": 1
+  },
+  {
+   "id": "core.destination_rules.is",
+   "file": "src/core/DestinationRules.h",
+   "line": 62,
+   "text": "is",
+   "occurrence": 1,
+   "category": "message",
+   "english": "is",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: whole size-limit sentences",
+   "count": 1
+  },
+  {
+   "id": "core.destination_rules.may_be_about",
+   "file": "src/core/DestinationRules.h",
+   "line": 62,
+   "text": "may be about",
+   "occurrence": 1,
+   "category": "message",
+   "english": "may be about",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: whole size-limit sentences",
+   "count": 1
+  },
+  {
+   "id": "core.destination_rules.destination",
+   "file": "src/core/DestinationRules.h",
+   "line": 75,
+   "text": "This destination",
+   "occurrence": 2,
+   "category": "message",
+   "english": "This destination",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "hand: whole size-limit sentences"
+  },
+  {
+   "id": "core.destination_rules.who_doesnt_accept_bin_files",
+   "file": "src/core/DestinationRules.h",
+   "line": 77,
+   "text": "%1 doesn't accept .bin files, and encrypted, a file over 64 MB uploads its data as a .bin file beside its page.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{who} doesn't accept .bin files, and encrypted, a file over 64 MB uploads its data as a .bin file beside its page.",
+   "params": [
+    {
+     "name": "who",
+     "type": "string",
+     "expr": "who",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: whole size-limit sentences",
+   "count": 1
+  },
+  {
+   "id": "core.destination_rules.who_doesnt_accept_html_files",
+   "file": "src/core/DestinationRules.h",
+   "line": 78,
+   "text": "%1 doesn't accept .html files, and encrypted, this file uploads as a .html page.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{who} doesn't accept .html files, and encrypted, this file uploads as a .html page.",
+   "params": [
+    {
+     "name": "who",
+     "type": "string",
+     "expr": "who",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: whole size-limit sentences",
+   "count": 1
+  },
+  {
+   "id": "core.destination_rules.files_3",
+   "file": "src/core/DestinationRules.h",
+   "line": 81,
+   "text": " files ",
+   "occurrence": 1,
+   "category": "message",
+   "english": " files ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: whole size-limit sentences",
+   "count": 1
+  },
+  {
+   "id": "core.destination_rules.files_4",
+   "file": "src/core/DestinationRules.h",
+   "line": 81,
+   "text": "files ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "files ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: whole size-limit sentences",
+   "count": 1
+  },
+  {
+   "id": "core.destination_rules.encrypted_files_data_uploads_beside_2",
+   "file": "src/core/DestinationRules.h",
+   "line": 83,
+   "text": "Encrypted, this file's data uploads beside its page as a %1 file.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Encrypted, this file's data uploads beside its page as a %{amount} file.",
+   "params": [
+    {
+     "name": "amount",
+     "type": "string",
+     "expr": "amount",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: whole size-limit sentences"
+  },
+  {
+   "id": "core.destination_rules.encrypted_files_data_uploads_beside",
+   "file": "src/core/DestinationRules.h",
+   "line": 83,
+   "text": "Encrypted, this file's data uploads beside its page as a file of up to %1.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Encrypted, this file's data uploads beside its page as a file of up to %{amount}.",
+   "params": [
+    {
+     "name": "amount",
+     "type": "string",
+     "expr": "amount",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: whole size-limit sentences"
+  },
+  {
+   "id": "core.destination_rules.encrypted_file_uploads_as_a",
+   "file": "src/core/DestinationRules.h",
+   "line": 84,
+   "text": "Encrypted, this file uploads as a %1 page, with its data in a file beside it.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Encrypted, this file uploads as a %{amount} page, with its data in a file beside it.",
+   "params": [
+    {
+     "name": "amount",
+     "type": "string",
+     "expr": "amount",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: whole size-limit sentences"
+  },
+  {
+   "id": "core.destination_rules.encrypted_file_uploads_as_a_3",
+   "file": "src/core/DestinationRules.h",
+   "line": 85,
+   "text": "Encrypted, this file uploads as a %1 page.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Encrypted, this file uploads as a %{amount} page.",
+   "params": [
+    {
+     "name": "amount",
+     "type": "string",
+     "expr": "amount",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: whole size-limit sentences"
+  },
+  {
+   "id": "core.destination_rules.encrypted_file_uploads_as_a_2",
+   "file": "src/core/DestinationRules.h",
+   "line": 85,
+   "text": "Encrypted, this file uploads as a page of up to %1.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Encrypted, this file uploads as a page of up to %{amount}.",
+   "params": [
+    {
+     "name": "amount",
+     "type": "string",
+     "expr": "amount",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: whole size-limit sentences"
+  },
+  {
+   "id": "core.destination_rules.sent_who_accepts_kind_up",
+   "file": "src/core/DestinationRules.h",
+   "line": 86,
+   "text": "%1 %2 accepts %3up to %4.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "%{sent} %{who} accepts %{kind}up to %{limit}.",
+   "params": [
+    {
+     "name": "sent",
+     "type": "string",
+     "expr": "sent",
+     "qt": "%1"
+    },
+    {
+     "name": "who",
+     "type": "string",
+     "expr": "who",
+     "qt": "%2"
+    },
+    {
+     "name": "kind",
+     "type": "string",
+     "expr": "kind",
+     "qt": "%3"
+    },
+    {
+     "name": "limit",
+     "type": "string",
+     "expr": "ByteSize::fileSummary(limit)",
+     "qt": "%4"
+    }
+   ],
+   "flags": [
+    "plural-candidate"
+   ],
+   "refuse": "hand: whole size-limit sentences",
+   "count": 1
+  },
+  {
+   "id": "core.editor_job.putgd_ui_edit_image",
+   "file": "src/core/EditorJob.cpp",
+   "line": 270,
+   "text": "putgd-ui --edit-image",
+   "occurrence": 1,
+   "category": "message",
+   "english": "putgd-ui --edit-image",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: helper name in log lines"
+  },
+  {
+   "id": "core.history_store.id_text_primary_key_operation",
+   "file": "src/core/HistoryStore.cpp",
+   "line": 100,
+   "text": "(id TEXT PRIMARY KEY, operation_id TEXT NOT NULL,item_id TEXT NOT NULL,created TEXT NOT NULL,name TEXT NOT NULL,mime TEXT NOT NULL,category TEXT NOT NULL,profile_id TEXT NOT NULL,upload_status TEXT NOT NULL,local_status TEXT NOT NULL,remote_status TEXT NOT NULL,data BLOB NOT NULL,UNIQUE(operation_id,item_id))",
+   "occurrence": 1,
+   "category": "message",
+   "english": "(id TEXT PRIMARY KEY, operation_id TEXT NOT NULL,item_id TEXT NOT NULL,created TEXT NOT NULL,name TEXT NOT NULL,mime TEXT NOT NULL,category TEXT NOT NULL,profile_id TEXT NOT NULL,upload_status TEXT NOT NULL,local_status TEXT NOT NULL,remote_status TEXT NOT NULL,data BLOB NOT NULL,UNIQUE(operation_id,item_id))",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: SQL",
+   "count": 1
+  },
+  {
+   "id": "core.history_store.where_1_1",
+   "file": "src/core/HistoryStore.cpp",
+   "line": 375,
+   "text": " WHERE 1=1",
+   "occurrence": 1,
+   "category": "message",
+   "english": " WHERE 1=1",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: SQL",
+   "count": 1
+  },
+  {
+   "id": "core.history_store.category_in_text_other",
+   "file": "src/core/HistoryStore.cpp",
+   "line": 380,
+   "text": " AND category IN ('text','other')",
+   "occurrence": 1,
+   "category": "message",
+   "english": " AND category IN ('text','other')",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: SQL",
+   "count": 1
+  },
+  {
+   "id": "core.history_store.upload_status_in_failed_unknown",
+   "file": "src/core/HistoryStore.cpp",
+   "line": 384,
+   "text": " AND upload_status IN ('failed','unknown')",
+   "occurrence": 1,
+   "category": "message",
+   "english": " AND upload_status IN ('failed','unknown')",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: SQL",
+   "count": 1
+  },
+  {
+   "id": "core.history_store.upload_status_uploaded_remote_status",
+   "file": "src/core/HistoryStore.cpp",
+   "line": 386,
+   "text": " AND upload_status='uploaded' AND remote_status IN ('present','not_requested')",
+   "occurrence": 1,
+   "category": "message",
+   "english": " AND upload_status='uploaded' AND remote_status IN ('present','not_requested')",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: SQL",
+   "count": 1
+  },
+  {
+   "id": "core.history_store.remote_status_in_removed_already",
+   "file": "src/core/HistoryStore.cpp",
+   "line": 387,
+   "text": " AND remote_status IN ('removed','already_missing')",
+   "occurrence": 1,
+   "category": "message",
+   "english": " AND remote_status IN ('removed','already_missing')",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: SQL",
+   "count": 1
+  },
+  {
+   "id": "core.history_store.remote_status_in_present_requested",
+   "file": "src/core/HistoryStore.cpp",
+   "line": 388,
+   "text": " AND remote_status NOT IN ('present','not_requested','removed','already_missing')",
+   "occurrence": 1,
+   "category": "message",
+   "english": " AND remote_status NOT IN ('present','not_requested','removed','already_missing')",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: SQL",
+   "count": 1
+  },
+  {
+   "id": "core.history_store.created_2",
+   "file": "src/core/HistoryStore.cpp",
+   "line": 390,
+   "text": " AND created<=?",
+   "occurrence": 1,
+   "category": "message",
+   "english": " AND created<=?",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: SQL",
+   "count": 1
+  },
+  {
+   "id": "core.history_store.created",
+   "file": "src/core/HistoryStore.cpp",
+   "line": 390,
+   "text": " AND created>=?",
+   "occurrence": 1,
+   "category": "message",
+   "english": " AND created>=?",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: SQL",
+   "count": 1
+  },
+  {
+   "id": "core.history_store.created_created_id",
+   "file": "src/core/HistoryStore.cpp",
+   "line": 391,
+   "text": " AND (created<? OR (created=? AND id>?))",
+   "occurrence": 1,
+   "category": "message",
+   "english": " AND (created<? OR (created=? AND id>?))",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: SQL",
+   "count": 1
+  },
+  {
+   "id": "core.history_store.name_like_escape_mime_application",
+   "file": "src/core/HistoryStore.cpp",
+   "line": 394,
+   "text": " AND (name LIKE ? ESCAPE '\\' OR (mime='application/vnd.putgd.page' AND name LIKE 'Page · %' AND COALESCE(trim(json_extract(data,'$.page.manifest.title')),'')='' AND 'Album · '||substr(name,8) LIKE ? ESCAPE '\\'))",
+   "occurrence": 1,
+   "category": "message",
+   "english": " AND (name LIKE ? ESCAPE '\\' OR (mime='application/vnd.putgd.page' AND name LIKE 'Page · %' AND COALESCE(trim(json_extract(data,'$.page.manifest.title')),'')='' AND 'Album · '||substr(name,8) LIKE ? ESCAPE '\\'))",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: SQL",
+   "count": 1
+  },
+  {
+   "id": "core.history_store.where_upload_status_uploaded_created",
+   "file": "src/core/HistoryStore.cpp",
+   "line": 465,
+   "text": " WHERE upload_status='uploaded' AND created<? AND id NOT IN (SELECT history_id FROM deletion_targets WHERE active=1) AND id NOT IN (SELECT id FROM item_state WHERE json_extract(data,'$.shareStatus') IN ('pending','unknown'))",
+   "occurrence": 1,
+   "category": "message",
+   "english": " WHERE upload_status='uploaded' AND created<? AND id NOT IN (SELECT history_id FROM deletion_targets WHERE active=1) AND id NOT IN (SELECT id FROM item_state WHERE json_extract(data,'$.shareStatus') IN ('pending','unknown'))",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: SQL",
+   "count": 1
+  },
+  {
+   "id": "core.history_store.where_id_in_select_history",
+   "file": "src/core/HistoryStore.cpp",
+   "line": 474,
+   "text": " WHERE id NOT IN (SELECT history_id FROM deletion_targets WHERE active=1) AND id NOT IN (SELECT id FROM item_state WHERE json_extract(data,'$.shareStatus') IN ('pending','unknown'))",
+   "occurrence": 1,
+   "category": "message",
+   "english": " WHERE id NOT IN (SELECT history_id FROM deletion_targets WHERE active=1) AND id NOT IN (SELECT id FROM item_state WHERE json_extract(data,'$.shareStatus') IN ('pending','unknown'))",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: SQL",
+   "count": 1
+  },
+  {
+   "id": "core.history_store.id_in_select_history_id",
+   "file": "src/core/HistoryStore.cpp",
+   "line": 514,
+   "text": " AND id NOT IN (SELECT history_id FROM deletion_targets WHERE active=1) AND id NOT IN (SELECT id FROM item_state WHERE json_extract(data,'$.shareStatus') IN ('pending','unknown'))",
+   "occurrence": 1,
+   "category": "message",
+   "english": " AND id NOT IN (SELECT history_id FROM deletion_targets WHERE active=1) AND id NOT IN (SELECT id FROM item_state WHERE json_extract(data,'$.shareStatus') IN ('pending','unknown'))",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: SQL",
+   "count": 1
+  },
+  {
+   "id": "core.history_store.json_extract_e_data_field",
+   "file": "src/core/HistoryStore.cpp",
+   "line": 776,
+   "text": "json_extract(e.data,'%1') LIKE ? ESCAPE '\\'",
+   "occurrence": 1,
+   "category": "message",
+   "english": "json_extract(e.data,'%{field}') LIKE ? ESCAPE '\\'",
+   "params": [
+    {
+     "name": "field",
+     "type": "string",
+     "expr": "QLatin1String(field)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "literal: SQL",
+   "count": 1
+  },
+  {
+   "id": "core.image_format.x89png_r_x1a",
+   "file": "src/core/ImageFormat.h",
+   "line": 13,
+   "text": "\\x89PNG\\r\n\\x1a\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "\\x89PNG\\r\n\\x1a\n",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: PNG file signature bytes",
+   "count": 1
+  },
+  {
+   "id": "core.link_format.a_href_url_name_a",
+   "file": "src/core/LinkFormat.cpp",
+   "line": 78,
+   "text": "<a href=\"%1\">%2</a>",
+   "occurrence": 1,
+   "category": "message",
+   "english": "<a href=\"%{url}\">%{name}</a>",
+   "params": [
+    {
+     "name": "url",
+     "type": "string",
+     "expr": "html(url)",
+     "qt": "%1"
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "expr": "html(name)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: HTML link markup"
+  },
+  {
+   "id": "core.link_format.img_src_url_alt_name",
+   "file": "src/core/LinkFormat.cpp",
+   "line": 78,
+   "text": "<img src=\"%1\" alt=\"%2\">",
+   "occurrence": 1,
+   "category": "message",
+   "english": "<img src=\"%{url}\" alt=\"%{name}\">",
+   "params": [
+    {
+     "name": "url",
+     "type": "string",
+     "expr": "html(url)",
+     "qt": "%1"
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "expr": "html(name)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: HTML link markup"
+  },
+  {
+   "id": "core.log.n1_redacted",
+   "file": "src/core/Log.cpp",
+   "line": 56,
+   "text": "\\1 <redacted>",
+   "occurrence": 1,
+   "category": "message",
+   "english": "\\1 <redacted>",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: log redaction"
+  },
+  {
+   "id": "core.log.logs_cleared",
+   "file": "src/core/Log.cpp",
+   "line": 263,
+   "text": "Logs cleared",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Logs cleared",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: log record"
+  },
+  {
+   "id": "core.log.putgd_debug_debug",
+   "file": "src/core/Log.cpp",
+   "line": 331,
+   "text": "putgd.*.debug=true\ndefault.debug=true",
+   "occurrence": 1,
+   "category": "message",
+   "english": "putgd.*.debug=true\ndefault.debug=true",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: Qt logging filter rules"
+  },
+  {
+   "id": "core.log.putgd_crash_end",
+   "file": "src/core/Log.cpp",
+   "line": 406,
+   "text": "putgd-crash\tend",
+   "occurrence": 1,
+   "category": "message",
+   "english": "putgd-crash\tend",
+   "params": [],
+   "flags": [],
+   "refuse": "literal: crash record marker read back from the log",
+   "count": 1
+  },
+  {
+   "id": "core.log.helper_exited",
+   "file": "src/core/Log.cpp",
+   "line": 444,
+   "text": "Helper exited",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Helper exited",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: log record"
+  },
+  {
+   "id": "core.log.helper_killed_by_put_gd",
+   "file": "src/core/Log.cpp",
+   "line": 447,
+   "text": "Helper killed by put.gd",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Helper killed by put.gd",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: log record"
+  },
+  {
+   "id": "core.log.helper_stopped_by_put_gd",
+   "file": "src/core/Log.cpp",
+   "line": 448,
+   "text": "Helper stopped by put.gd",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Helper stopped by put.gd",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: log record"
+  },
+  {
+   "id": "core.log.helper_killed_from_outside_put",
+   "file": "src/core/Log.cpp",
+   "line": 453,
+   "text": "Helper killed from outside put.gd",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Helper killed from outside put.gd",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: log record"
+  },
+  {
+   "id": "core.log.helper_crashed",
+   "file": "src/core/Log.cpp",
+   "line": 455,
+   "text": "Helper crashed",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Helper crashed",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: log record"
+  },
+  {
+   "id": "core.paddle_model_manifest.pp_ocrv6_tiny",
+   "file": "src/core/PaddleModelManifest.h",
+   "line": 20,
+   "text": "PP-OCRv6 Tiny",
+   "occurrence": 1,
+   "category": "message",
+   "english": "PP-OCRv6 Tiny",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "literal: model pack name, a brand",
+   "count": 1
+  },
+  {
+   "id": "core.sensitive_text.card_numbers",
+   "file": "src/core/SensitiveText.cpp",
+   "line": 11,
+   "text": " card numbers",
+   "occurrence": 1,
+   "category": "message",
+   "english": " card numbers",
+   "params": [],
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.sensitive_text.card_number",
+   "file": "src/core/SensitiveText.cpp",
+   "line": 11,
+   "text": "card number",
+   "occurrence": 1,
+   "category": "message",
+   "english": "card number",
+   "params": [],
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.sensitive_text.keys_tokens",
+   "file": "src/core/SensitiveText.cpp",
+   "line": 12,
+   "text": " keys or tokens",
+   "occurrence": 1,
+   "category": "message",
+   "english": " keys or tokens",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.sensitive_text.key_token",
+   "file": "src/core/SensitiveText.cpp",
+   "line": 12,
+   "text": "key or token",
+   "occurrence": 1,
+   "category": "message",
+   "english": "key or token",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.sensitive_text.email_addresses",
+   "file": "src/core/SensitiveText.cpp",
+   "line": 13,
+   "text": " email addresses",
+   "occurrence": 1,
+   "category": "message",
+   "english": " email addresses",
+   "params": [],
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.sensitive_text.email_address",
+   "file": "src/core/SensitiveText.cpp",
+   "line": 13,
+   "text": "email address",
+   "occurrence": 1,
+   "category": "message",
+   "english": "email address",
+   "params": [],
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.sensitive_text.phone_numbers",
+   "file": "src/core/SensitiveText.cpp",
+   "line": 14,
+   "text": " phone numbers",
+   "occurrence": 1,
+   "category": "message",
+   "english": " phone numbers",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.sensitive_text.phone_number",
+   "file": "src/core/SensitiveText.cpp",
+   "line": 14,
+   "text": "phone number",
+   "occurrence": 1,
+   "category": "message",
+   "english": "phone number",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.sensitive_text.ip_addresses",
+   "file": "src/core/SensitiveText.cpp",
+   "line": 15,
+   "text": " IP addresses",
+   "occurrence": 1,
+   "category": "message",
+   "english": " IP addresses",
+   "params": [],
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.sensitive_text.ip_address",
+   "file": "src/core/SensitiveText.cpp",
+   "line": 15,
+   "text": "IP address",
+   "occurrence": 1,
+   "category": "message",
+   "english": "IP address",
+   "params": [],
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.sensitive_text.your_username_name",
+   "file": "src/core/SensitiveText.cpp",
+   "line": 16,
+   "text": "your username or name",
+   "occurrence": 1,
+   "category": "message",
+   "english": "your username or name",
+   "params": [],
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.sensitive_text.entries_from_your_redaction_list",
+   "file": "src/core/SensitiveText.cpp",
+   "line": 17,
+   "text": " entries from your redaction list",
+   "occurrence": 1,
+   "category": "message",
+   "english": " entries from your redaction list",
+   "params": [],
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.sensitive_text.entry_from_your_redaction_list",
+   "file": "src/core/SensitiveText.cpp",
+   "line": 17,
+   "text": "entry from your redaction list",
+   "occurrence": 1,
+   "category": "message",
+   "english": "entry from your redaction list",
+   "params": [],
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.sensitive_text.n2fa_qr_codes",
+   "file": "src/core/SensitiveText.cpp",
+   "line": 18,
+   "text": " 2FA QR codes",
+   "occurrence": 1,
+   "category": "message",
+   "english": " 2FA QR codes",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.sensitive_text.n2fa_qr_code",
+   "file": "src/core/SensitiveText.cpp",
+   "line": 18,
+   "text": "2FA QR code",
+   "occurrence": 1,
+   "category": "message",
+   "english": "2FA QR code",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.sensitive_text.wi_fi_qr_codes",
+   "file": "src/core/SensitiveText.cpp",
+   "line": 19,
+   "text": " Wi-Fi QR codes",
+   "occurrence": 1,
+   "category": "message",
+   "english": " Wi-Fi QR codes",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.sensitive_text.wi_fi_qr_code",
+   "file": "src/core/SensitiveText.cpp",
+   "line": 19,
+   "text": "Wi-Fi QR code",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Wi-Fi QR code",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.sensitive_text.qr_codes_with_keys",
+   "file": "src/core/SensitiveText.cpp",
+   "line": 20,
+   "text": " QR codes with keys",
+   "occurrence": 1,
+   "category": "message",
+   "english": " QR codes with keys",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.sensitive_text.qr_code_with_a_key",
+   "file": "src/core/SensitiveText.cpp",
+   "line": 20,
+   "text": "QR code with a key",
+   "occurrence": 1,
+   "category": "message",
+   "english": "QR code with a key",
+   "params": [],
+   "flags": [
+    "glued",
+    "selfparse"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.settings.only_takes_a_hotkey",
+   "file": "src/core/Settings.cpp",
+   "line": 457,
+   "text": " only takes a hotkey.",
+   "occurrence": 1,
+   "category": "message",
+   "english": " only takes a hotkey.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.settings.file_batch_queued_file_limits",
+   "file": "src/core/Settings.cpp",
+   "line": 534,
+   "text": "File, batch and queued-file limits must be a positive size up to 1 TiB, \"auto\" or null for no limit.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "File, batch and queued-file limits must be a positive size up to 1 TiB, \"auto\" or null for no limit.",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: shown text with TB"
+  },
+  {
+   "id": "core.settings.log_storage_is_1_mib",
+   "file": "src/core/Settings.cpp",
+   "line": 551,
+   "text": "Log storage is 1 MiB to 1 GiB.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Log storage is 1 MiB to 1 GiB.",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: shown text with MB"
+  },
+  {
+   "id": "core.settings.quick_redact_words_are_an",
+   "file": "src/core/Settings.cpp",
+   "line": 641,
+   "text": "Quick redact words are an array of at most 200 entries, each one word or phrase of 1 to 100 characters on one line.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Quick redact words are an array of at most 200 entries, each one word or phrase of 1 to 100 characters on one line.",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.settings.quick_redact_patterns_are_an",
+   "file": "src/core/Settings.cpp",
+   "line": 653,
+   "text": "Quick redact patterns are an array of at most 50 regular expressions of up to 500 characters each.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Quick redact patterns are an array of at most 50 regular expressions of up to 500 characters each.",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.settings.the_sensitive_text_check_must",
+   "file": "src/core/Settings.cpp",
+   "line": 670,
+   "text": "The sensitive text check must be an object with enabled (true or false) and kinds, with each of email, phone, ip, card, key, name and list set to off, warn or redact. An older categories list (one to seven of those names) may stay beside it.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "The sensitive text check must be an object with enabled (true or false) and kinds, with each of email, phone, ip, card, key, name and list set to off, warn or redact. An older categories list (one to seven of those names) may stay beside it.",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.settings_service.configuration_exceeds_the_1_mib",
+   "file": "src/core/SettingsService.cpp",
+   "line": 26,
+   "text": "Configuration exceeds the 1 MiB limit.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Configuration exceeds the 1 MiB limit.",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "hand: shown text with MB"
+  },
+  {
+   "id": "core.settings_service.configuration_exceeds_the_1_mib",
+   "file": "src/core/SettingsService.cpp",
+   "line": 29,
+   "text": "Configuration exceeds the 1 MiB limit.",
+   "occurrence": 2,
+   "category": "message",
+   "english": "Configuration exceeds the 1 MiB limit.",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "hand: shown text with MB"
+  },
+  {
+   "id": "core.settings_service.configuration_exceeds_the_1_mib",
+   "file": "src/core/SettingsService.cpp",
+   "line": 100,
+   "text": "Configuration exceeds the 1 MiB limit.",
+   "occurrence": 3,
+   "category": "message",
+   "english": "Configuration exceeds the 1 MiB limit.",
+   "params": [],
+   "flags": [],
+   "count": 3,
+   "refuse": "hand: shown text with MB"
+  },
+  {
+   "id": "core.storage_provider.destination",
+   "file": "src/core/StorageProvider.cpp",
+   "line": 69,
+   "text": "This destination",
+   "occurrence": 1,
+   "category": "message",
+   "english": "This destination",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: whole size-limit sentences"
+  },
+  {
+   "id": "core.storage_provider.files_without_an_extension",
+   "file": "src/core/StorageProvider.cpp",
+   "line": 70,
+   "text": "files without an extension",
+   "occurrence": 1,
+   "category": "message",
+   "english": "files without an extension",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.storage_provider.doesnt_accept",
+   "file": "src/core/StorageProvider.cpp",
+   "line": 72,
+   "text": " doesn't accept ",
+   "occurrence": 1,
+   "category": "message",
+   "english": " doesn't accept ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.storage_provider.file_is_bytes_who_accepts",
+   "file": "src/core/StorageProvider.cpp",
+   "line": 77,
+   "text": "This file is %1. %2 accepts %3up to %4.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "This file is %{bytes}. %{who} accepts %{files}up to %{limit}.",
+   "params": [
+    {
+     "name": "bytes",
+     "type": "string",
+     "expr": "ByteSize::fileSummary(bytes)",
+     "qt": "%1"
+    },
+    {
+     "name": "who",
+     "type": "string",
+     "expr": "who",
+     "qt": "%2"
+    },
+    {
+     "name": "files",
+     "type": "string",
+     "expr": "typed?kind+\" \":QStringLiteral(\"files \")",
+     "qt": "%3"
+    },
+    {
+     "name": "limit",
+     "type": "string",
+     "expr": "ByteSize::fileSummary(limit)",
+     "qt": "%4"
+    }
+   ],
+   "flags": [
+    "plural-candidate"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.system_updates.update_manager",
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 15,
+   "text": "Update Manager",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Update Manager",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: application name"
+  },
+  {
+   "id": "core.system_updates.gnome_software",
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 17,
+   "text": "GNOME Software",
+   "occurrence": 1,
+   "category": "message",
+   "english": "GNOME Software",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: application name"
+  },
+  {
+   "id": "core.system_updates.sudo_pacman_key_lsign_key",
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 56,
+   "text": "sudo pacman-key --lsign-key ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "sudo pacman-key --lsign-key ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: shell command the user runs",
+   "count": 1
+  },
+  {
+   "id": "core.system_updates.sudo_apt_update",
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 57,
+   "text": "sudo apt update",
+   "occurrence": 1,
+   "category": "message",
+   "english": "sudo apt update",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: shell command the user runs"
+  },
+  {
+   "id": "core.system_updates.sudo_pacman_syuu_putgd",
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 61,
+   "text": "sudo pacman -Syuu putgd",
+   "occurrence": 1,
+   "category": "message",
+   "english": "sudo pacman -Syuu putgd",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: shell command the user runs"
+  },
+  {
+   "id": "core.system_updates.sudo_apt_install_allow_downgrades",
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 62,
+   "text": "sudo apt install --allow-downgrades putgd/",
+   "occurrence": 1,
+   "category": "message",
+   "english": "sudo apt install --allow-downgrades putgd/",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "literal: shell command the user runs",
+   "count": 1
+  },
+  {
+   "id": "core.system_updates.sudo_dnf_distro_sync_refresh",
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 62,
+   "text": "sudo dnf distro-sync --refresh putgd",
+   "occurrence": 1,
+   "category": "message",
+   "english": "sudo dnf distro-sync --refresh putgd",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: shell command the user runs"
+  },
+  {
+   "id": "core.system_updates.sudo_apt_update_sudo_apt",
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 117,
+   "text": "sudo apt update && sudo apt upgrade",
+   "occurrence": 1,
+   "category": "message",
+   "english": "sudo apt update && sudo apt upgrade",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: shell command the user runs"
+  },
+  {
+   "id": "core.system_updates.sudo_dnf_upgrade_refresh",
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 117,
+   "text": "sudo dnf upgrade --refresh",
+   "occurrence": 1,
+   "category": "message",
+   "english": "sudo dnf upgrade --refresh",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: shell command the user runs"
+  },
+  {
+   "id": "core.system_updates.sudo_pacman_syu",
+   "file": "src/core/SystemUpdates.cpp",
+   "line": 117,
+   "text": "sudo pacman -Syu",
+   "occurrence": 1,
+   "category": "message",
+   "english": "sudo pacman -Syu",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "literal: shell command the user runs"
+  },
+  {
+   "id": "core.text_job.to_tesseract",
+   "file": "src/core/TextJob.cpp",
+   "line": 209,
+   "text": "), or switch to Tesseract.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "), or switch to Tesseract.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.text_job.paddleocr_could_start_check_that",
+   "file": "src/core/TextJob.cpp",
+   "line": 209,
+   "text": "PaddleOCR could not start. Check that ONNX Runtime is installed (",
+   "occurrence": 1,
+   "category": "message",
+   "english": "PaddleOCR could not start. Check that ONNX Runtime is installed (",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.text_job_protocol.code",
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 232,
+   "text": "code",
+   "occurrence": 1,
+   "category": "user",
+   "english": "code",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "literal: JSON key"
+  },
+  {
+   "id": "core.text_job_protocol.code",
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 240,
+   "text": "code",
+   "occurrence": 2,
+   "category": "user",
+   "english": "code",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "literal: JSON key"
+  },
+  {
+   "id": "core.text_job_protocol.s",
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 340,
+   "text": "s",
+   "occurrence": 1,
+   "category": "user",
+   "english": "s",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.text_job_protocol.no_text_found",
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 342,
+   "text": "No text found",
+   "occurrence": 1,
+   "category": "message",
+   "english": "No text found",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: copy summary"
+  },
+  {
+   "id": "core.text_job_protocol.text_copied_because_your_clipboard",
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 343,
+   "text": "Text not copied because your clipboard changed",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Text not copied because your clipboard changed",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "hand: copy summary"
+  },
+  {
+   "id": "core.text_job_protocol.suppressed",
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 343,
+   "text": "suppressed",
+   "occurrence": 1,
+   "category": "user",
+   "english": "suppressed",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: copy summary",
+   "count": 1
+  },
+  {
+   "id": "core.text_job_protocol.couldnt_copy_the_text",
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 344,
+   "text": "Couldn't copy the text",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Couldn't copy the text",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "hand: copy summary"
+  },
+  {
+   "id": "core.text_job_protocol.copied_character_code",
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 345,
+   "text": "Copied %1 and %2",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Copied %{character} and %{code}",
+   "params": [
+    {
+     "name": "character",
+     "type": "string",
+     "expr": "plural(characters,\"character\")",
+     "qt": "%1"
+    },
+    {
+     "name": "code",
+     "type": "string",
+     "expr": "plural(codes,\"code\")",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: copy summary",
+   "count": 1
+  },
+  {
+   "id": "core.text_job_protocol.character",
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 345,
+   "text": "character",
+   "occurrence": 1,
+   "category": "user",
+   "english": "character",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 2,
+   "refuse": "hand: copy summary"
+  },
+  {
+   "id": "core.text_job_protocol.code",
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 345,
+   "text": "code",
+   "occurrence": 3,
+   "category": "user",
+   "english": "code",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "hand: copy summary"
+  },
+  {
+   "id": "core.text_job_protocol.copied_code",
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 346,
+   "text": "Copied %1",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Copied %{code}",
+   "params": [
+    {
+     "name": "code",
+     "type": "string",
+     "expr": "characters?plural(characters,\"character\"):plural(codes,\"code\")",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: copy summary",
+   "count": 1
+  },
+  {
+   "id": "core.text_job_protocol.character",
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 346,
+   "text": "character",
+   "occurrence": 2,
+   "category": "user",
+   "english": "character",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 2,
+   "refuse": "hand: copy summary"
+  },
+  {
+   "id": "core.text_job_protocol.code",
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 346,
+   "text": "code",
+   "occurrence": 4,
+   "category": "user",
+   "english": "code",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "hand: copy summary"
+  },
+  {
+   "id": "core.text_job_protocol.size_last_data_are_missing",
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 347,
+   "text": " (%1 and %2 data are missing)",
+   "occurrence": 1,
+   "category": "user",
+   "english": " (%{size} and %{last} data are missing)",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "missing.mid(0,missing.size()-1).join(\", \")",
+     "qt": "%1"
+    },
+    {
+     "name": "last",
+     "type": "string",
+     "expr": "missing.last()",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "council",
+    "plural"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.text_job_protocol.missing_data_is_missing",
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 347,
+   "text": " (%1 data is missing)",
+   "occurrence": 1,
+   "category": "user",
+   "english": " (%{missing} data is missing)",
+   "params": [
+    {
+     "name": "missing",
+     "type": "string",
+     "expr": "missing.first()",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "council",
+    "plural"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.text_job_protocol.text",
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 347,
+   "text": ", ",
+   "occurrence": 1,
+   "category": "user",
+   "english": ", ",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.text_job_protocol.the_text_was_cut_at",
+   "file": "src/core/TextJobProtocol.cpp",
+   "line": 348,
+   "text": "\nThe text was cut at a size or time limit.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "\nThe text was cut at a size or time limit.",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.text_job_protocol.text_recognition_is_still_running",
+   "file": "src/core/TextJobProtocol.h",
+   "line": 189,
+   "text": "Text recognition is still running",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Text recognition is still running",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.update.must_be_an_https_url",
+   "file": "src/core/Update.cpp",
+   "line": 44,
+   "text": " must be an https URL, or http on a loopback address",
+   "occurrence": 1,
+   "category": "message",
+   "english": " must be an https URL, or http on a loopback address",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  },
+  {
+   "id": "core.ort_loader.dlopen_failed",
+   "file": "src/ocr/OrtLoader.cpp",
+   "line": 214,
+   "text": "dlopen failed",
+   "occurrence": 1,
+   "category": "message",
+   "english": "dlopen failed",
+   "params": [],
+   "flags": [],
+   "refuse": "hand: rewritten as whole catalog entries",
+   "count": 1
+  }
+ ]
+}

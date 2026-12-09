@@ -1,0 +1,3822 @@
+{
+ "version": 1,
+ "ids": {
+  "ui.about_window.about_put_gd": "About put.gd",
+  "ui.about_window.build_details": "Build details",
+  "ui.about_window.build_state": "Build state",
+  "ui.about_window.clean_source_tree": "Clean source tree",
+  "ui.about_window.close": "Close",
+  "ui.about_window.commit": "Commit",
+  "ui.about_window.copied": "Copied",
+  "ui.about_window.copy_build_details": "Copy build details",
+  "ui.about_window.modified_source_tree": "Modified source tree",
+  "ui.about_window.put_gd_website": "put.gd website",
+  "ui.about_window.screen_capture_file_sharing": "Screen capture and file sharing",
+  "ui.about_window.unknown": "Unknown",
+  "ui.countdown_pill.capture_countdown": "Capture countdown",
+  "ui.countdown_pill.capturing_in_remaining_click_to": "Capturing in %{remaining} · Click to cancel",
+  "ui.dialog.add_to_custom_colors_2": "&Add to custom colors",
+  "ui.dialog.cancel": "Cancel",
+  "ui.dialog.error": "Error",
+  "ui.dialog.help": "Help",
+  "ui.dialog.help_topic": "Help",
+  "ui.dialog.pick_screen_color_2": "&Pick screen color",
+  "ui.dialog.use_color": "Use color",
+  "ui.dialog.warning": "Warning",
+  "ui.file_dialog.a_chosen_location_is_a": "A chosen location is not a local file.",
+  "ui.file_dialog.the_chosen_location_is_a": "The chosen location is not a local file.",
+  "ui.file_dialog.the_window_closed": "The window closed.",
+  "ui.main_window.about_put_gd": "About put.gd",
+  "ui.main_window.add_a_countdown_before_captures": "Add a countdown before captures",
+  "ui.main_window.again": "Try again",
+  "ui.main_window.all_files": "All files",
+  "ui.main_window.capture_all_enabled_monitors_including": "Capture all enabled monitors, including desktop panels.",
+  "ui.main_window.capture_delay_in_the_status": "• Capture delay in the status bar applies to every capture except scrolling capture and recording.",
+  "ui.main_window.capture_region_encrypted": "Capture region (encrypted)",
+  "ui.main_window.capture_the_active_app_window": "Capture the active app window, including its frame where supported.",
+  "ui.main_window.capture_the_monitor_the_pointer": "Capture the monitor the pointer is on, at its native size.",
+  "ui.main_window.capture_upload_actions": "Capture and upload actions",
+  "ui.main_window.captures_have_no_output_choose": "New captures have no output. Choose a destination or turn on Keep a local copy.",
+  "ui.main_window.change_output": "Change output",
+  "ui.main_window.changes_saved": "Changes not saved",
+  "ui.main_window.check_updates": "Check for updates",
+  "ui.main_window.choose_files_on_computer_to": "Choose files on this computer to upload. Choosing them starts the upload.",
+  "ui.main_window.copy_a_selected_regions_image": "Copy a selected region's image to the clipboard only\nNot added to History. The sensitive text check doesn't run.",
+  "ui.main_window.copy_image_from_region": "Copy image from region",
+  "ui.main_window.copy_image_from_region_still": "Copy image from region still works from this button's menu.",
+  "ui.main_window.copy_release_link": "Copy release link",
+  "ui.main_window.delay_wait_hotkeys": "Wait %{seconds} seconds before captures (hotkeys wait too)",
+  "ui.main_window.delay_wait_not_hotkeys": "Wait %{seconds} seconds before captures (hotkeys capture immediately)",
+  "ui.main_window.desktop_capture": "Desktop capture",
+  "ui.main_window.destination_doesnt_support_uploads_change": "This destination doesn't support private uploads. Change Sharing or Destination in Settings → Save & share.",
+  "ui.main_window.destinations": "Destinations",
+  "ui.main_window.dismiss": "Dismiss",
+  "ui.main_window.dismiss_action_error": "Dismiss action error",
+  "ui.main_window.dismiss_release_link_notification": "Dismiss release link notification",
+  "ui.main_window.drag_to_select_a_screen": "Drag to select a screen region (Esc to cancel). Open its menu for Repeat last region.",
+  "ui.main_window.each_button_saves_finished_settings": "• Each button saves finished Settings edits, then starts its action.",
+  "ui.main_window.edit_an_image_file": "Edit an image file…",
+  "ui.main_window.edit_an_image_file_topic": "Edit an image file",
+  "ui.main_window.edit_clipboard_image": "Edit clipboard image",
+  "ui.main_window.error_topic": "Error",
+  "ui.main_window.exceptions": "Exceptions",
+  "ui.main_window.files_destination_takes": "Files this destination takes",
+  "ui.main_window.history": "History",
+  "ui.main_window.how_capture_actions_work": "How capture actions work",
+  "ui.main_window.images": "Images",
+  "ui.main_window.keep_local_copies": "Keep local copies",
+  "ui.main_window.main_navigation": "Main navigation",
+  "ui.main_window.make_an_album_from_images": "Make an album from images",
+  "ui.main_window.monitor_capture": "Monitor capture",
+  "ui.main_window.open_settings_save_share_to": "Open Settings → Save & share to change the output",
+  "ui.main_window.put_images_into_one_album": "Put images into one album with one link. Open its menu to add images from this computer; images dropped here are added too. Nothing is shared until you select Share.",
+  "ui.main_window.quit_put_gd": "Quit put.gd",
+  "ui.main_window.region_capture": "Region capture",
+  "ui.main_window.review_destination": "Review destination",
+  "ui.main_window.screen_captures_hide_window_clipboard": "• Screen captures hide this window. Clipboard uploads keep it open.",
+  "ui.main_window.select_a_screen_region_copy": "Select a screen region and copy the text in it. Open its menu for Copy image from region.",
+  "ui.main_window.select_a_screen_region_to": "Select a screen region to redact, blur, crop, or annotate before uploading. Open its menu for Capture scrolling region & edit, or to edit an existing image; a PNG or JPEG dropped here opens too.",
+  "ui.main_window.select_a_screen_region_to_2": "Select a screen region to record. Stopping opens the review window before uploading.",
+  "ui.main_window.select_a_scrollable_area_scroll": "Select a scrollable area. Auto-scroll stops at the bottom. Select Done to finish manually.",
+  "ui.main_window.select_the_output_summary_in": "• Select the output summary in the status bar to see where each action goes. Results and recovery steps are in History.",
+  "ui.main_window.settings": "Settings",
+  "ui.main_window.settings_save_automatically": "Settings save automatically",
+  "ui.main_window.settings_save_share_sets_the": "• Settings → Save & share sets the destination and Keep a local copy. With neither on, capture actions are unavailable, except Copy text and Copy image from region, which only use the clipboard.",
+  "ui.main_window.settings_save_status": "Settings save status",
+  "ui.main_window.shared_uploads_copy_a_link": "• Shared uploads copy a link. Private uploads create none.",
+  "ui.main_window.store_clear_unfinished_credentials_before": "• Store or clear unfinished credentials before a screen capture.",
+  "ui.main_window.the_upload_destination_is_unavailable": "The upload destination is unavailable. Choose an output in Settings → Save & share.",
+  "ui.main_window.unfinished_album_no_items_yet": "Unfinished album: no items yet, not shared yet. Select to continue it.",
+  "ui.main_window.update_available": "Update available",
+  "ui.main_window.upload_copied_local_files_an": "Upload copied local files, an image, or plain text, in that order. Text URLs are uploaded as text. Open its menu to upload files from this computer.",
+  "ui.main_window.upload_encrypted_files": "Upload encrypted files…",
+  "ui.main_window.upload_encrypted_files_topic": "Upload encrypted files",
+  "ui.main_window.upload_files_topic": "Upload files",
+  "ui.main_window.window_capture": "Window capture",
+  "ui.page_composer.a_folder": "a folder",
+  "ui.page_composer.add_images": "Add images…",
+  "ui.page_composer.add_images_from_computer": "Add images from this computer",
+  "ui.page_composer.adding_images": "Adding images…",
+  "ui.page_composer.again": "Try again",
+  "ui.page_composer.album": "Album",
+  "ui.page_composer.album_title": "Album title",
+  "ui.page_composer.album_topic": "Album",
+  "ui.page_composer.albums_hold_up_to_64": "Albums hold up to 64 MB.",
+  "ui.page_composer.an_album": "an album",
+  "ui.page_composer.an_image": "not an image",
+  "ui.page_composer.anyone_with_the_link_can": "Anyone with the link can open this album.",
+  "ui.page_composer.cant_be_read": "can't be read",
+  "ui.page_composer.caption_lost_one": "The caption for %{name} couldn't be kept; that item was removed.",
+  "ui.page_composer.caption_optional": "Caption (optional)",
+  "ui.page_composer.captions_lost_many": "The captions for %{names} couldn't be kept; those items were removed.",
+  "ui.page_composer.changed_before_share": "The album's %{what} changed before it was shared. Check it, then select Share again.",
+  "ui.page_composer.changed_check_share": "The album changed. Check it, then select Share again.",
+  "ui.page_composer.changed_discard_again": "The album changed. Check it, then discard it again.",
+  "ui.page_composer.changed_part.content": "content",
+  "ui.page_composer.changed_part.destination": "destination",
+  "ui.page_composer.changed_part.encrypt": "Encrypt choice",
+  "ui.page_composer.changed_part.items": "items",
+  "ui.page_composer.changed_since_confirmed": "The album changed since it was confirmed. Check it, then discard it again.",
+  "ui.page_composer.changed_while_sharing": "The album changed while it was being shared. Check it, then share again.",
+  "ui.page_composer.check_then_share": "Check it, then select Share again.",
+  "ui.page_composer.choose_at_least_one_image": "Choose at least one image.",
+  "ui.page_composer.couldnt_be_copied": "couldn't be copied",
+  "ui.page_composer.couldnt_read_the_album_retrying": "Couldn't read the album. Retrying…",
+  "ui.page_composer.couldnt_save_the_album_save": "Couldn't save the album. %{save_error}",
+  "ui.page_composer.covered_copy_saved": "covered copy not saved",
+  "ui.page_composer.custom_uploader": "Custom uploader",
+  "ui.page_composer.destination_cant_encrypt_albums": "This destination can't encrypt albums.",
+  "ui.page_composer.discard": "Discard",
+  "ui.page_composer.discard_album": "Discard album",
+  "ui.page_composer.discard_album_2": "Discard album…",
+  "ui.page_composer.discard_album_3": "Discard this album",
+  "ui.page_composer.discard_album_asks_first_because": "Discard this album. Asks first because it has a title or captions",
+  "ui.page_composer.discard_album_its_title_captions_2": "Discard this album? Its title and captions are lost.",
+  "ui.page_composer.discard_album_topic": "Discard album",
+  "ui.page_composer.discard_question": "Discard this album?\nIts title and captions are lost.",
+  "ui.page_composer.discard_was_cancelled": "Discard was cancelled.",
+  "ui.page_composer.discarding": "Discarding…",
+  "ui.page_composer.drag_to_reorder": "Drag to reorder",
+  "ui.page_composer.empty_new": "No items yet. Add images, or select items in History and choose Make an album.",
+  "ui.page_composer.empty_typed": "No items yet. Add images, or select items in History and choose Add to unfinished album.",
+  "ui.page_composer.encrypt": "Encrypt",
+  "ui.page_composer.encrypt_album_only_someone_with": "Encrypt this album. Only someone with the full link can open it",
+  "ui.page_composer.encrypt_passphrase": "Encrypt (passphrase)",
+  "ui.page_composer.encrypt_passphrase_tooltip": "Encrypt this album. Opening it needs the full link and the passphrase",
+  "ui.page_composer.encrypted_it_also_needs_the": "Encrypted. It also needs the passphrase.",
+  "ui.page_composer.encrypted_only_someone_with_the": "Encrypted. Only someone with the full link can open it.",
+  "ui.page_composer.every_item_has_a_copy": "Every item has a copy.",
+  "ui.page_composer.goes_to_instead": "%{destination} can't show an album, so this album goes to %{fallback}.",
+  "ui.page_composer.gone_cant_show_an_album": "%{gone} can't show an album any more. Choose another destination.",
+  "ui.page_composer.item_cant_move_it_has": "This item can't move: it has no copy left, or that place isn't in the album.",
+  "ui.page_composer.item_has_no_copy_left": "This item has no copy left, so its caption can't change.",
+  "ui.page_composer.left_out.empty": "empty",
+  "ui.page_composer.left_out.item": "%{name} (%{reason})",
+  "ui.page_composer.left_out.line": "%{count} left out: %{items}.",
+  "ui.page_composer.left_out.over_limit": "over the %{limit} album limit",
+  "ui.page_composer.loading_the_album": "Loading the album.",
+  "ui.page_composer.local_copy_moved_changed": "local copy moved or changed",
+  "ui.page_composer.move_down_2": "Move down",
+  "ui.page_composer.move_down_alt_down": "Move down (Alt+Down)",
+  "ui.page_composer.move_to_bottom": "Move to bottom",
+  "ui.page_composer.move_to_top": "Move to top",
+  "ui.page_composer.move_up_2": "Move up",
+  "ui.page_composer.move_up_alt_up": "Move up (Alt+Up)",
+  "ui.page_composer.named_size": "%{name} (%{size})",
+  "ui.page_composer.no_copy_left": "no copy left",
+  "ui.page_composer.no_copy_left_2": "No copy left",
+  "ui.page_composer.no_copy_left_on_computer": "No copy left on this computer.",
+  "ui.page_composer.no_deletion_url": "This uploader has no deletion URL, so put.gd can't delete the album later.",
+  "ui.page_composer.no_destination": "None of your destinations can show an album. Albums need an S3, Cloudflare R2, Backblaze B2, WebDAV or custom uploader destination, or SFTP with a Link address.",
+  "ui.page_composer.no_file": "no file",
+  "ui.page_composer.not_loaded": "The album hasn't loaded yet. Wait a moment, then try again.",
+  "ui.page_composer.nothing_was_shared": "Nothing was shared.",
+  "ui.page_composer.off": "Off",
+  "ui.page_composer.on": "On",
+  "ui.page_composer.open_destinations": "Open Destinations",
+  "ui.page_composer.open_destinations_to_test": "Open Destinations to test",
+  "ui.page_composer.open_destinations_to_unlock": "Open Destinations to unlock",
+  "ui.page_composer.open_history": "Open History",
+  "ui.page_composer.over_limit_alone_many": "%{names} are over %{limit}, so they can't go in an album. Share them on their own.",
+  "ui.page_composer.over_limit_alone_one": "%{name} is over %{limit}, so it can't go in an album. Share it on its own.",
+  "ui.page_composer.put_gds_copy_of_image": "put.gd's copy of this image is gone. Add the image again.",
+  "ui.page_composer.reading_the_album": "Reading the album…",
+  "ui.page_composer.redacted_copy_gone": "redacted copy gone",
+  "ui.page_composer.remove_2": "Remove",
+  "ui.page_composer.remove_both": "Remove both",
+  "ui.page_composer.remove_from_album": "Remove from album",
+  "ui.page_composer.remove_it": "Remove it",
+  "ui.page_composer.remove_item_its_caption_is_2": "Remove this item? Its caption is lost.",
+  "ui.page_composer.remove_those": "Remove those",
+  "ui.page_composer.remove_those_size": "Remove those %{size}",
+  "ui.page_composer.remove_title_many": "Remove items",
+  "ui.page_composer.remove_title_one": "Remove item",
+  "ui.page_composer.removed_destination": "Removed destination",
+  "ui.page_composer.removed_from_history": "removed from History",
+  "ui.page_composer.replace_the_earlier_n": "Replace the earlier %{n}",
+  "ui.page_composer.replace_the_earlier_size": "Replace the earlier %{size}",
+  "ui.page_composer.row.caption_name": "Caption for item %{number}, %{name}",
+  "ui.page_composer.row.covered_gone": "The redacted copy made for this album was cleaned up, and put.gd never uses the original instead.",
+  "ui.page_composer.row.covered_lost": "The covered copy of %{name} couldn't be saved, so it can't go in an album. Remove it, or add the item again to cover it again.",
+  "ui.page_composer.row.local_changed": "The local copy changed since it was captured, so it can't go in an album.",
+  "ui.page_composer.row.local_moved": "The local copy moved, so it can't go in an album.",
+  "ui.page_composer.run_test": "Run Test upload and link for %{destination}. It must pass before you can share an album.",
+  "ui.page_composer.share_album": "Share album",
+  "ui.page_composer.share_album_ctrl_enter": "Share album (Ctrl+Enter)",
+  "ui.page_composer.share_to": "Share to",
+  "ui.page_composer.sharing": "Sharing…",
+  "ui.page_composer.sharing_makes_a_link_the": "Sharing makes a new link. The earlier album stays until you delete it.",
+  "ui.page_composer.still_adding": "Images are still being added to the album. Wait for them, then try again.",
+  "ui.page_composer.still_uploading": "still uploading",
+  "ui.page_composer.temporary_files_are_being_cleared": "Temporary files are being cleared. Wait a moment, then select Share again.",
+  "ui.page_composer.that_destination_cant_show_albums": "That destination can't show albums, or isn't saved.",
+  "ui.page_composer.the_64_mb_album_limit": "the 64 MB album limit",
+  "ui.page_composer.the_album_hasnt_been_read": "The album hasn't been read yet. Wait a moment, then try again.",
+  "ui.page_composer.the_album_is_being_discarded": "The album is being discarded. Wait for it to finish.",
+  "ui.page_composer.the_album_is_being_discarded_2": "The album is being discarded.",
+  "ui.page_composer.the_album_is_being_shared": "The album is being shared. Wait for it to finish.",
+  "ui.page_composer.the_album_keeps_its_own": "The album keeps its own copies of these items.",
+  "ui.page_composer.the_destination_album_was_going": "The destination this album was going to is gone. Choose another destination.",
+  "ui.page_composer.the_encrypted_links_passphrase_isnt": "The Encrypted links passphrase isn't loaded. Unlock it in Destinations.",
+  "ui.page_composer.there_are_no_earlier_items": "There are no earlier items to replace.",
+  "ui.page_composer.title_optional": "Title (optional)",
+  "ui.page_composer.to": "To",
+  "ui.page_composer.too_large_an_album": "too large for an album",
+  "ui.page_composer.too_long": "The captions and names are too long for one album. Shorten some captions.",
+  "ui.page_composer.ui_page_takes_action_that": "ui.page takes action and that action's fields.",
+  "ui.page_composer.unfinished_album_shared_yet": "Unfinished album · not shared yet",
+  "ui.page_composer.upload_size": "Upload size: %{size} (albums store content as text)",
+  "ui.page_composer.uploader_takes_albums_up_to": "This uploader takes albums up to %{limit}.",
+  "ui.page_composer.uploaders_limit_album_limit": "this uploader's %{limit} album limit",
+  "ui.qr_code_window.close": "Close",
+  "ui.qr_code_window.copied_because_your_clipboard_changed": "Not copied because your clipboard changed.",
+  "ui.qr_code_window.copy_image": "Copy image",
+  "ui.qr_code_window.copy_the_qr_code_as": "Copy the QR code as a 1,024 px PNG",
+  "ui.qr_code_window.png_image": "PNG image",
+  "ui.qr_code_window.qr_code_copied": "QR code copied.",
+  "ui.qr_code_window.qr_code_of_the_link": "QR code of the link",
+  "ui.qr_code_window.qr_code_saved": "QR code saved.",
+  "ui.qr_code_window.save": "Save…",
+  "ui.qr_code_window.save_qr_code": "Save QR code…",
+  "ui.qr_code_window.save_qr_code_topic": "Save QR code",
+  "ui.qr_code_window.save_the_qr_code_as": "Save the QR code as a 1,024 px PNG",
+  "ui.region_overlay.capture_region": "Capture region",
+  "ui.region_overlay.display_active_screen": "Display %{active_screen}",
+  "ui.region_overlay.display_changed_during_region_selection": "Display changed during region selection",
+  "ui.region_overlay.display_geometry_changed_during_region": "Display geometry changed during region selection",
+  "ui.region_overlay.display_rotation_changed_during_region": "Display rotation changed during region selection",
+  "ui.region_overlay.display_scale_changed_during_region": "Display scale changed during region selection",
+  "ui.region_overlay.region_selection_cancelled": "Region selection cancelled.",
+  "ui.region_selection.display_1": "Display 1",
+  "ui.region_selection.drag_to_select_esc_to": "Drag to select · Esc to cancel",
+  "ui.region_selection.enter_to_capture": "Enter to capture",
+  "ui.region_selection.enter_to_choose": "Enter to choose",
+  "ui.region_selection.help": "Arrows move · Shift+arrows resize",
+  "ui.region_selection.logical_px": "logical px",
+  "ui.region_selection.px": "px",
+  "ui.region_selection.release_to_capture": "Release to capture",
+  "ui.region_selection.release_to_choose_recording_area": "Release to choose recording area",
+  "ui.region_selector.region_selection_cancelled": "Region selection cancelled.",
+  "ui.sensitive_prompt.a_language_chosen_in_settings": "A language chosen in Settings has no data installed, so text in it wasn't read.",
+  "ui.sensitive_prompt.a_pattern_in_your_redaction": "A pattern in your redaction list didn't finish in time.",
+  "ui.sensitive_prompt.already_covered": "put.gd already covered %{covered}.",
+  "ui.sensitive_prompt.an_older_paddleocr_model_pack": "An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract.",
+  "ui.sensitive_prompt.apply_suggested_redactions_upload_now": "Apply suggested redactions and upload now",
+  "ui.sensitive_prompt.cancel": "Cancel",
+  "ui.sensitive_prompt.cancel_sharing_album_it_stays": "Cancel sharing this album. It stays on its History row.",
+  "ui.sensitive_prompt.cancel_sharing_album_your_unfinished": "Cancel sharing this album. Your unfinished album stays.",
+  "ui.sensitive_prompt.cancel_upload_saves_locally_keep": "Cancel upload. Saves locally if Keep a local copy is on.",
+  "ui.sensitive_prompt.capture": "This capture",
+  "ui.sensitive_prompt.check_before_sharing_topic": "Check before sharing",
+  "ui.sensitive_prompt.check_before_uploading_topic": "Check before uploading",
+  "ui.sensitive_prompt.check_the_image_before_sharing": "Check the image before sharing. Detection can miss text.",
+  "ui.sensitive_prompt.check_the_image_before_uploading": "Check the image before uploading. Detection can miss text.",
+  "ui.sensitive_prompt.couldnt_finish_checking_capture": "Couldn't finish checking this capture",
+  "ui.sensitive_prompt.couldnt_finish_checking_item_before": "Couldn't finish checking this item before sharing",
+  "ui.sensitive_prompt.couldnt_look_up_your_account": "Couldn't look up your account name in time.",
+  "ui.sensitive_prompt.cover_the_suggested_text_in": "Cover the suggested text in this item and go on",
+  "ui.sensitive_prompt.edit_suggested_redactions_before_uploading": "Edit suggested redactions before uploading",
+  "ui.sensitive_prompt.image": "This image",
+  "ui.sensitive_prompt.keep_item_as_it_is": "Keep this item as it is and go on",
+  "ui.sensitive_prompt.keep_only_the_automatic_redactions": "Keep only the automatic redactions in this item and go on",
+  "ui.sensitive_prompt.matching_didnt_finish_in_time": "Matching didn't finish in time.",
+  "ui.sensitive_prompt.open_in_editor": "Open in editor",
+  "ui.sensitive_prompt.recognition_stopped_at_its_time": "Recognition stopped at its time or size limit, so part of the image was not read.",
+  "ui.sensitive_prompt.redact": "Redact and continue",
+  "ui.sensitive_prompt.redact_upload": "Redact and upload",
+  "ui.sensitive_prompt.save_a_report_diagnostics_that": "Save a report for diagnostics that this item isn't sensitive. It changes nothing in the album. Sharing still waits for your choice.",
+  "ui.sensitive_prompt.save_a_report_diagnostics_that_2": "Save a report for diagnostics that this isn't sensitive. The upload still waits for your choice.",
+  "ui.sensitive_prompt.sensitive": "Not sensitive",
+  "ui.sensitive_prompt.sensitive_text_found": "Sensitive text found",
+  "ui.sensitive_prompt.sensitive_text_found_topic": "Sensitive text found",
+  "ui.sensitive_prompt.subject_shows_codes": "%{subject} shows %{codes}.",
+  "ui.sensitive_prompt.text_recognition_failed": "Text recognition failed.",
+  "ui.sensitive_prompt.text_recognition_is_available": "Text recognition is not available.",
+  "ui.sensitive_prompt.the_capture": "The capture",
+  "ui.sensitive_prompt.the_capture_with_the_suggested": "The capture with the suggested redactions",
+  "ui.sensitive_prompt.the_image_is_over_24": "The image is over 24 megapixels, too large to read.",
+  "ui.sensitive_prompt.the_paddleocr_model_files_are": "The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract.",
+  "ui.sensitive_prompt.the_paddleocr_model_folder_failed": "The PaddleOCR model folder failed safety checks. Check %{display_directory}, or switch to Tesseract.",
+  "ui.sensitive_prompt.the_paddleocr_model_isnt_downloaded": "The PaddleOCR model isn't downloaded yet. Download it in Settings → Text & redaction, or switch to Tesseract.",
+  "ui.sensitive_prompt.upload_anyway": "Upload anyway",
+  "ui.sensitive_prompt.upload_capture_without_redactions": "Upload capture without new redactions",
+  "ui.sensitive_prompt.upload_with_only_automatic_redactions": "Upload with only automatic redactions applied",
+  "ui.sensitive_prompt.with_automatic_redactions_only": "Continue with automatic redactions only",
+  "ui.sensitive_prompt.without_redacting": "Continue without redacting",
+  "ui.sensitive_prompt.your_choice_applies_to_item": "Your choice applies to this item. Cancel shares nothing. The album stays on its History row behind Edit album.",
+  "ui.sensitive_prompt.your_choice_applies_to_item_2": "Your choice applies to this item. Cancel shares nothing. Your unfinished album stays.",
+  "ui.too_large_prompt.close": "Close",
+  "ui.too_large_prompt.close_the_saved_copy_stays": "Close. The saved copy stays.",
+  "ui.too_large_prompt.close_without_uploading_the_saved": "Close without uploading. The saved copy stays.",
+  "ui.too_large_prompt.discard": "Discard",
+  "ui.too_large_prompt.discard_the_capture": "Discard the capture",
+  "ui.too_large_prompt.keep_in_archive": "Keep in archive",
+  "ui.too_large_prompt.keep_the_capture_in_the": "Keep the capture in the local archive as it is",
+  "ui.too_large_prompt.png_image": "PNG image",
+  "ui.too_large_prompt.save_a_copy": "Save a copy…",
+  "ui.too_large_prompt.save_a_copy_failed": "Save a copy failed",
+  "ui.too_large_prompt.save_a_copy_failed_press": "Save a copy failed. Press Enter to show the full text.",
+  "ui.too_large_prompt.save_a_copy_topic": "Save a copy",
+  "ui.too_large_prompt.save_the_capture_to_a": "Save the capture to a file without editing",
+  "ui.too_large_prompt.saving_a_copy": "Saving a copy…",
+  "ui.too_large_prompt.summary": "This capture is %{width} × %{height} px (%{megapixels} megapixels), over the editor's %{limit}-megapixel limit.",
+  "ui.too_large_prompt.to_edit_capture_a_shorter": "To edit, capture a shorter part of the page. At this width, the limit is %{fits} px tall.",
+  "ui.too_large_prompt.too_large_to_edit": "Too large to edit",
+  "ui.too_large_prompt.too_large_to_edit_topic": "Too large to edit",
+  "ui.too_large_prompt.upload_the_capture_as_it": "Upload the capture as it is",
+  "ui.too_large_prompt.upload_without_editing": "Upload without editing",
+  "ui.ui.application_menu": "Application menu",
+  "ui.ui.blurred_text_can_sometimes_be": "Blurred text can sometimes be recovered.",
+  "ui.ui.blurred_text_can_sometimes_be_2": "Blurred text can sometimes be recovered. Select Switch to Redact for secrets (existing blurs aren't converted).",
+  "ui.ui.close": "Close",
+  "ui.ui.close_window": "Close window",
+  "ui.ui.collapsed": "Collapsed",
+  "ui.ui.copy_link": "Copy link",
+  "ui.ui.couldnt_open_the_browser": "Couldn't open the browser",
+  "ui.ui.dismiss_notice": "Dismiss notice",
+  "ui.ui.enter": "Enter",
+  "ui.ui.existing_blurs_arent_converted": "Existing blurs aren't converted",
+  "ui.ui.expanded": "Expanded",
+  "ui.ui.maximize": "Maximize",
+  "ui.ui.minimize": "Minimize",
+  "ui.ui.output_details_press_enter_to": "Output details. Press Enter to show the full text.",
+  "ui.ui.restore": "Restore",
+  "ui.ui.show_full_text": "Show full text",
+  "ui.ui.space": "Space",
+  "ui.ui.to_redact": "Switch to Redact",
+  "ui.ui_application_controller.a_file_chooser_is_already": "A file chooser is already open.",
+  "ui.ui_application_controller.choose_what_happens": "Choose what happens",
+  "ui.ui_application_controller.closing_took_too_your_draft": "Closing took too long. Your draft is still open. Try closing the window again.",
+  "ui.ui_application_controller.couldnt_restore_your_saved_history": "Couldn't restore your saved History state.",
+  "ui.ui_application_controller.couldnt_restore_your_saved_settings": "Couldn't restore your saved settings draft.",
+  "ui.ui_application_controller.couldnt_save_your_draft_keep": "Couldn't save your draft. Keep this window open.",
+  "ui.ui_application_controller.edit_an_image_file_is": "Edit an image file is already open.",
+  "ui.ui_application_controller.error_topic": "Error",
+  "ui.ui_application_controller.hotkeys_could_be_paused_recording": "Hotkeys could not be paused. Try recording again.",
+  "ui.ui_application_controller.make_an_album_from_images": "Make an album from images is already open.",
+  "ui.ui_application_controller.open_history_before_driving_it": "Open History before driving it.",
+  "ui.ui_application_controller.open_put_gds_window_before": "Open put.gd's window before driving it.",
+  "ui.ui_application_controller.open_the_album_before_driving": "Open the album before driving it.",
+  "ui.ui_application_controller.save_clear_unfinished_credentials_in": "Save or clear unfinished credentials in Destinations before taking a screen capture.",
+  "ui.ui_application_controller.still_saving_window_state_your": "Still saving window state. Your draft is open. Try closing the window again.",
+  "ui.ui_application_controller.the_interface_connection_is_unavailable": "The interface connection is unavailable.",
+  "ui.ui_application_controller.the_interface_is_closing": "The interface is closing.",
+  "ui.ui_application_controller.unexpected_reply_pausing_restoring_hotkeys": "Unexpected reply while pausing or restoring hotkeys.",
+  "ui.ui_application_controller.upload_didnt_start_topic": "Upload didn't start",
+  "ui.ui_application_controller.upload_files_is_already_open": "Upload files is already open.",
+  "ui.ui_application_controller.window_does_support_that_command": "This window does not support that command version.",
+  "ui.ui_application_controller.window_does_support_that_command_2": "This window does not support that command.",
+  "ui.ui_session.put_gd_isnt_connected_reopen": "put.gd isn't connected. Reopen Settings from the running app.",
+  "ui.view_state.a_request_is_still_being": "A request is still being processed. Wait for it to finish before closing this window.",
+  "ui.view_state.window_has_unsupported_settings_unsaved": "This window has unsupported settings or unsaved credential fields. Keep it open and fix or clear them before closing.",
+  "ui.view_state.window_state_is_over_the": "Window state is over the 8 MB limit. Keep this window open and reduce what it holds before closing.",
+  "ui.view_state.your_draft_contains_unsupported_destination": "Your draft contains unsupported destination settings. Keep this window open and fix them before closing."
+ },
+ "sources": [
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "text": "About put.gd",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.about_window.about_put_gd",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "text": "About put.gd",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.about_window.about_put_gd",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "text": "Build details",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.about_window.build_details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "text": "Build state",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.about_window.build_state",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "text": "Clean source tree",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.about_window.clean_source_tree",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "text": "Close",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.about_window.close",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "text": "Commit",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.about_window.commit",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "text": "Copied",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.about_window.copied",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "text": "Copied",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.about_window.copied",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "text": "Copy build details",
+   "occurrence": 1,
+   "count": 3,
+   "id": "ui.about_window.copy_build_details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "text": "Copy build details",
+   "occurrence": 2,
+   "count": 3,
+   "id": "ui.about_window.copy_build_details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "text": "Copy build details",
+   "occurrence": 3,
+   "count": 3,
+   "id": "ui.about_window.copy_build_details",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "text": "Modified source tree",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.about_window.modified_source_tree",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "text": "Screen capture and file sharing",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.about_window.screen_capture_file_sharing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "text": "Unknown",
+   "occurrence": 1,
+   "count": 3,
+   "id": "ui.about_window.unknown",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "text": "Unknown",
+   "occurrence": 2,
+   "count": 3,
+   "id": "ui.about_window.unknown",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "text": "Unknown",
+   "occurrence": 3,
+   "count": 3,
+   "id": "ui.about_window.unknown",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/AboutWindow.cpp",
+   "text": "put.gd website",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.about_window.put_gd_website",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/CountdownPill.h",
+   "text": "Capture countdown",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.countdown_pill.capture_countdown",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/CountdownPill.h",
+   "text": "Capturing in %1 · Click to cancel",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.countdown_pill.capturing_in_remaining_click_to",
+   "qt": {
+    "remaining": "%1"
+   }
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "text": "&Add to custom colors",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.dialog.add_to_custom_colors_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "text": "&Pick screen color",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.dialog.pick_screen_color_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "text": "Cancel",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.dialog.cancel",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "text": "Cancel",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.dialog.cancel",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "text": "Error",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.dialog.error",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "text": "Help",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.dialog.help",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "text": "Help — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.dialog.help_topic",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "text": "Use color",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.dialog.use_color",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Dialog.cpp",
+   "text": "Warning",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.dialog.warning",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/FileDialog.cpp",
+   "text": "A chosen location is not a local file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.file_dialog.a_chosen_location_is_a",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/FileDialog.cpp",
+   "text": "The chosen location is not a local file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.file_dialog.the_chosen_location_is_a",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/FileDialog.cpp",
+   "text": "The window closed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.file_dialog.the_window_closed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "About put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.about_put_gd",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Add a countdown before captures",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.add_a_countdown_before_captures",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "All files",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.main_window.all_files",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "All files",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.main_window.all_files",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Capture all enabled monitors, including desktop panels.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.capture_all_enabled_monitors_including",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Capture and upload actions",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.capture_upload_actions",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Capture region (encrypted)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.capture_region_encrypted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Capture the active app window, including its frame where supported.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.capture_the_active_app_window",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Capture the monitor the pointer is on, at its native size.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.capture_the_monitor_the_pointer",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Change output",
+   "occurrence": 1,
+   "count": 3,
+   "id": "ui.main_window.change_output",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Change output",
+   "occurrence": 2,
+   "count": 3,
+   "id": "ui.main_window.change_output",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Change output",
+   "occurrence": 3,
+   "count": 3,
+   "id": "ui.main_window.change_output",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Changes not saved",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.changes_saved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Check for updates",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.check_updates",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Choose files on this computer to upload. Choosing them starts the upload.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.choose_files_on_computer_to",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Copy a selected region's image to the clipboard only\nNot added to History. The sensitive text check doesn't run.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.copy_a_selected_regions_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Copy image from region",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.copy_image_from_region",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Copy release link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.copy_release_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Desktop capture",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.desktop_capture",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Destinations",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.destinations",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Dismiss",
+   "occurrence": 1,
+   "count": 3,
+   "id": "ui.main_window.dismiss",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Dismiss",
+   "occurrence": 2,
+   "count": 3,
+   "id": "ui.main_window.dismiss",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Dismiss",
+   "occurrence": 3,
+   "count": 3,
+   "id": "ui.main_window.dismiss",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Dismiss action error",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.dismiss_action_error",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Dismiss release link notification",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.dismiss_release_link_notification",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Drag to select a screen region (Esc to cancel). Open its menu for Repeat last region.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.drag_to_select_a_screen",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Edit an image file — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.edit_an_image_file_topic",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Edit an image file…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.edit_an_image_file",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Edit clipboard image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.edit_clipboard_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Error — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.error_topic",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Exceptions",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.exceptions",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Files this destination takes",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.files_destination_takes",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "History",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.history",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "How capture actions work",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.main_window.how_capture_actions_work",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "How capture actions work",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.main_window.how_capture_actions_work",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Images",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.main_window.images",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Images",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.main_window.images",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Keep local copies",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.keep_local_copies",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Main navigation",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.main_navigation",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Make an album from images — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.make_an_album_from_images",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Monitor capture",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.monitor_capture",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "New captures have no output. Choose a destination or turn on Keep a local copy.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.captures_have_no_output_choose",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Open Settings → Save & share to change the output",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.open_settings_save_share_to",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Put images into one album with one link. Open its menu to add images from this computer; images dropped here are added too. Nothing is shared until you select Share.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.put_images_into_one_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Quit put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.quit_put_gd",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Region capture",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.region_capture",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Review destination",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.review_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Select a screen region and copy the text in it. Open its menu for Copy image from region.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.select_a_screen_region_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Select a screen region to record. Stopping opens the review window before uploading.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.select_a_screen_region_to_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Select a screen region to redact, blur, crop, or annotate before uploading. Open its menu for Capture scrolling region & edit, or to edit an existing image; a PNG or JPEG dropped here opens too.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.select_a_screen_region_to",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Select a scrollable area. Auto-scroll stops at the bottom. Select Done to finish manually.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.select_a_scrollable_area_scroll",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Settings",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.settings",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Settings save automatically",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.settings_save_automatically",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Settings save status",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.settings_save_status",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "The upload destination is unavailable. Choose an output in Settings → Save & share.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.the_upload_destination_is_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "This destination doesn't support private uploads. Change Sharing or Destination in Settings → Save & share.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.destination_doesnt_support_uploads_change",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Try again",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.again",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Unfinished album: no items yet, not shared yet. Select to continue it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.unfinished_album_no_items_yet",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Update available",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.update_available",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Upload copied local files, an image, or plain text, in that order. Text URLs are uploaded as text. Open its menu to upload files from this computer.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.upload_copied_local_files_an",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Upload encrypted files — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.upload_encrypted_files_topic",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Upload encrypted files…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.upload_encrypted_files",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Upload files — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.upload_files_topic",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Window capture",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.window_capture",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "• Capture delay in the status bar applies to every capture except scrolling capture and recording.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.capture_delay_in_the_status",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "• Each button saves finished Settings edits, then starts its action.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.each_button_saves_finished_settings",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "• Screen captures hide this window. Clipboard uploads keep it open.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.screen_captures_hide_window_clipboard",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "• Select the output summary in the status bar to see where each action goes. Results and recovery steps are in History.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.select_the_output_summary_in",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "• Settings → Save & share sets the destination and Keep a local copy. With neither on, capture actions are unavailable, except Copy text and Copy image from region, which only use the clipboard.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.settings_save_share_sets_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "• Shared uploads copy a link. Private uploads create none.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.shared_uploads_copy_a_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "• Store or clear unfinished credentials before a screen capture.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.store_clear_unfinished_credentials_before",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "%1 can't show an album any more. Choose another destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.gone_cant_show_an_album",
+   "qt": {
+    "gone": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Add images from this computer",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.add_images_from_computer",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Add images…",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.add_images",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Add images…",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.page_composer.add_images",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Adding images…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.adding_images",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Album",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Album",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.page_composer.album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Album title",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.album_title",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Album — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.album_topic",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Albums hold up to 64 MB.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.albums_hold_up_to_64",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Anyone with the link can open this album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.anyone_with_the_link_can",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Caption (optional)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.caption_optional",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Choose at least one image.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.choose_at_least_one_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Couldn't read the album. Retrying…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.couldnt_read_the_album_retrying",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Couldn't save the album. %1",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.couldnt_save_the_album_save",
+   "qt": {
+    "save_error": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Custom uploader",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.custom_uploader",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Discard",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.discard",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Discard",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.page_composer.discard",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Discard album",
+   "occurrence": 1,
+   "count": 3,
+   "id": "ui.page_composer.discard_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Discard album",
+   "occurrence": 2,
+   "count": 3,
+   "id": "ui.page_composer.discard_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Discard album",
+   "occurrence": 3,
+   "count": 3,
+   "id": "ui.page_composer.discard_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Discard album — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.discard_album_topic",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Discard album…",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.discard_album_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Discard album…",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.page_composer.discard_album_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Discard this album",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.discard_album_3",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Discard this album. Asks first because it has a title or captions",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.discard_album_asks_first_because",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Discard this album? Its title and captions are lost.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.discard_album_its_title_captions_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Discard was cancelled.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.discard_was_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Discarding…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.discarding",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Drag to reorder",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.drag_to_reorder",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Drag to reorder",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.page_composer.drag_to_reorder",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Encrypt",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.encrypt",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Encrypt",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.page_composer.encrypt",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Encrypt (passphrase)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.encrypt_passphrase",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Encrypt this album. Only someone with the full link can open it",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.encrypt_album_only_someone_with",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Encrypted. It also needs the passphrase.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.encrypted_it_also_needs_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Encrypted. Only someone with the full link can open it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.encrypted_only_someone_with_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Every item has a copy.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.every_item_has_a_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Loading the album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.loading_the_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Move down",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.move_down_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Move down (Alt+Down)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.move_down_alt_down",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Move to bottom",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.move_to_bottom",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Move to top",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.move_to_top",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Move up",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.move_up_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Move up (Alt+Up)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.move_up_alt_up",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "No copy left",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.no_copy_left_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "No copy left on this computer.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.no_copy_left_on_computer",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "No copy left on this computer.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.page_composer.no_copy_left_on_computer",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Nothing was shared.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.nothing_was_shared",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "On",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.on",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Open Destinations",
+   "occurrence": 1,
+   "count": 6,
+   "id": "ui.page_composer.open_destinations",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Open Destinations",
+   "occurrence": 2,
+   "count": 6,
+   "id": "ui.page_composer.open_destinations",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Open Destinations",
+   "occurrence": 3,
+   "count": 6,
+   "id": "ui.page_composer.open_destinations",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Open Destinations",
+   "occurrence": 4,
+   "count": 6,
+   "id": "ui.page_composer.open_destinations",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Open Destinations",
+   "occurrence": 5,
+   "count": 6,
+   "id": "ui.page_composer.open_destinations",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Open Destinations",
+   "occurrence": 6,
+   "count": 6,
+   "id": "ui.page_composer.open_destinations",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Open Destinations to test",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.open_destinations_to_test",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Open Destinations to unlock",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.open_destinations_to_unlock",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Open History",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.open_history",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Reading the album…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.reading_the_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Remove",
+   "occurrence": 1,
+   "count": 4,
+   "id": "ui.page_composer.remove_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Remove",
+   "occurrence": 2,
+   "count": 4,
+   "id": "ui.page_composer.remove_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Remove",
+   "occurrence": 3,
+   "count": 4,
+   "id": "ui.page_composer.remove_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Remove",
+   "occurrence": 4,
+   "count": 4,
+   "id": "ui.page_composer.remove_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Remove both",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.remove_both",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Remove both",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.page_composer.remove_both",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Remove from album",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.remove_from_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Remove it",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.remove_it",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Remove items — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.remove_title_many",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Remove this item? Its caption is lost.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.remove_item_its_caption_is_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Remove those",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.remove_those",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Remove those %1",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.remove_those_size",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Remove those %1",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.page_composer.remove_those_size",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Removed destination",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.removed_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Replace the earlier %1",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.replace_the_earlier_size",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Replace the earlier %1",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.page_composer.replace_the_earlier_n",
+   "qt": {
+    "n": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Share album",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.share_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Share album (Ctrl+Enter)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.share_album_ctrl_enter",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Share to",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.share_to",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Sharing makes a new link. The earlier album stays until you delete it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.sharing_makes_a_link_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Sharing…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.sharing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Temporary files are being cleared. Wait a moment, then select Share again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.temporary_files_are_being_cleared",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "That destination can't show albums, or isn't saved.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.that_destination_cant_show_albums",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The Encrypted links passphrase isn't loaded. Unlock it in Destinations.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.the_encrypted_links_passphrase_isnt",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album hasn't been read yet. Wait a moment, then try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.the_album_hasnt_been_read",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album is being discarded.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.the_album_is_being_discarded_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album is being discarded. Wait for it to finish.",
+   "occurrence": 1,
+   "count": 4,
+   "id": "ui.page_composer.the_album_is_being_discarded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album is being discarded. Wait for it to finish.",
+   "occurrence": 2,
+   "count": 4,
+   "id": "ui.page_composer.the_album_is_being_discarded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album is being discarded. Wait for it to finish.",
+   "occurrence": 3,
+   "count": 4,
+   "id": "ui.page_composer.the_album_is_being_discarded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album is being discarded. Wait for it to finish.",
+   "occurrence": 4,
+   "count": 4,
+   "id": "ui.page_composer.the_album_is_being_discarded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album is being shared. Wait for it to finish.",
+   "occurrence": 1,
+   "count": 3,
+   "id": "ui.page_composer.the_album_is_being_shared",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album is being shared. Wait for it to finish.",
+   "occurrence": 2,
+   "count": 3,
+   "id": "ui.page_composer.the_album_is_being_shared",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album is being shared. Wait for it to finish.",
+   "occurrence": 3,
+   "count": 3,
+   "id": "ui.page_composer.the_album_is_being_shared",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album keeps its own copies of these items.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.the_album_keeps_its_own",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The destination this album was going to is gone. Choose another destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.the_destination_album_was_going",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "There are no earlier items to replace.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.there_are_no_earlier_items",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "This destination can't encrypt albums.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.destination_cant_encrypt_albums",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "This destination can't encrypt albums.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.page_composer.destination_cant_encrypt_albums",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "This item can't move: it has no copy left, or that place isn't in the album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.item_cant_move_it_has",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "This item has no copy left, so its caption can't change.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.item_has_no_copy_left",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "This uploader takes albums up to %1.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.uploader_takes_albums_up_to",
+   "qt": {
+    "limit": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Title (optional)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.title_optional",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "To",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.to",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Try again",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.again",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Unfinished album · not shared yet",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.unfinished_album_shared_yet",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "a folder",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.a_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "an album",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.an_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "can't be read",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.cant_be_read",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "couldn't be copied",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.couldnt_be_copied",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "covered copy not saved",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.covered_copy_saved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "local copy moved or changed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.local_copy_moved_changed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "no copy left",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.no_copy_left",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "no file",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.no_file",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "not an image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.an_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "put.gd's copy of this image is gone. Add the image again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.put_gds_copy_of_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "redacted copy gone",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.redacted_copy_gone",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "removed from History",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.removed_from_history",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "still uploading",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.still_uploading",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "the 64 MB album limit",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.the_64_mb_album_limit",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "this uploader's %1 album limit",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.uploaders_limit_album_limit",
+   "qt": {
+    "limit": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "too large for an album",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.too_large_an_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "ui.page takes action and that action's fields.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.ui_page_takes_action_that",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "text": "Close",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.qr_code_window.close",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "text": "Copy image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.qr_code_window.copy_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "text": "Copy the QR code as a 1,024 px PNG",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.qr_code_window.copy_the_qr_code_as",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "text": "Not copied because your clipboard changed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.qr_code_window.copied_because_your_clipboard_changed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "text": "PNG image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.qr_code_window.png_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "text": "QR code copied.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.qr_code_window.qr_code_copied",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "text": "QR code of the link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.qr_code_window.qr_code_of_the_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "text": "QR code saved.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.qr_code_window.qr_code_saved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "text": "Save QR code — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.qr_code_window.save_qr_code_topic",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "text": "Save QR code…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.qr_code_window.save_qr_code",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "text": "Save the QR code as a 1,024 px PNG",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.qr_code_window.save_the_qr_code_as",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/QrCodeWindow.cpp",
+   "text": "Save…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.qr_code_window.save",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/RegionOverlay.cpp",
+   "text": "Capture region",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.region_overlay.capture_region",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/RegionOverlay.cpp",
+   "text": "Display %1",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.region_overlay.display_active_screen",
+   "qt": {
+    "active_screen": "%1"
+   }
+  },
+  {
+   "file": "src/ui/RegionOverlay.cpp",
+   "text": "Display %1",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.region_overlay.display_active_screen",
+   "qt": {
+    "active_screen": "%1"
+   }
+  },
+  {
+   "file": "src/ui/RegionOverlay.cpp",
+   "text": "Display changed during region selection",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.region_overlay.display_changed_during_region_selection",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/RegionOverlay.cpp",
+   "text": "Display changed during region selection",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.region_overlay.display_changed_during_region_selection",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/RegionOverlay.cpp",
+   "text": "Display geometry changed during region selection",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.region_overlay.display_geometry_changed_during_region",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/RegionOverlay.cpp",
+   "text": "Display rotation changed during region selection",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.region_overlay.display_rotation_changed_during_region",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/RegionOverlay.cpp",
+   "text": "Display scale changed during region selection",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.region_overlay.display_scale_changed_during_region",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/RegionOverlay.h",
+   "text": "Region selection cancelled.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.region_overlay.region_selection_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "text": "Display 1",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.region_selection.display_1",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "text": "Drag to select · Esc to cancel",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.region_selection.drag_to_select_esc_to",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "text": "Enter to capture",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.region_selection.enter_to_capture",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "text": "Enter to choose",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.region_selection.enter_to_choose",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "text": "Release to capture",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.region_selection.release_to_capture",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "text": "Release to choose recording area",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.region_selection.release_to_choose_recording_area",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "text": "logical px",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.region_selection.logical_px",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "text": "px",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.region_selection.px",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/RegionSelector.h",
+   "text": "Region selection cancelled.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.region_selector.region_selection_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "%1 shows %2.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.subject_shows_codes",
+   "qt": {
+    "subject": "%1",
+    "codes": "%2"
+   }
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "A language chosen in Settings has no data installed, so text in it wasn't read.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.a_language_chosen_in_settings",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "A pattern in your redaction list didn't finish in time.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.a_pattern_in_your_redaction",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.an_older_paddleocr_model_pack",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Apply suggested redactions and upload now",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.apply_suggested_redactions_upload_now",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Cancel",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.cancel",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Cancel sharing this album. It stays on its History row.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.cancel_sharing_album_it_stays",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Cancel sharing this album. Your unfinished album stays.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.cancel_sharing_album_your_unfinished",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Cancel upload. Saves locally if Keep a local copy is on.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.cancel_upload_saves_locally_keep",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Check before sharing — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.check_before_sharing_topic",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Check before uploading — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.check_before_uploading_topic",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Check the image before sharing. Detection can miss text.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.check_the_image_before_sharing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Check the image before uploading. Detection can miss text.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.check_the_image_before_uploading",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Continue with automatic redactions only",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.with_automatic_redactions_only",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Continue without redacting",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.without_redacting",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Couldn't finish checking this capture",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.couldnt_finish_checking_capture",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Couldn't finish checking this item before sharing",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.couldnt_finish_checking_item_before",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Couldn't look up your account name in time.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.couldnt_look_up_your_account",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Cover the suggested text in this item and go on",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.cover_the_suggested_text_in",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Edit suggested redactions before uploading",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.edit_suggested_redactions_before_uploading",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Keep only the automatic redactions in this item and go on",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.keep_only_the_automatic_redactions",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Keep this item as it is and go on",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.keep_item_as_it_is",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Matching didn't finish in time.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.matching_didnt_finish_in_time",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Not sensitive",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.sensitive",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Open in editor",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.open_in_editor",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Recognition stopped at its time or size limit, so part of the image was not read.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.recognition_stopped_at_its_time",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Redact and continue",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.redact",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Redact and upload",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.redact_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Save a report for diagnostics that this isn't sensitive. The upload still waits for your choice.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.save_a_report_diagnostics_that_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Save a report for diagnostics that this item isn't sensitive. It changes nothing in the album. Sharing still waits for your choice.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.save_a_report_diagnostics_that",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Sensitive text found",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.sensitive_text_found",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Sensitive text found — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.sensitive_text_found_topic",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Text recognition failed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.text_recognition_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Text recognition is not available.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.text_recognition_is_available",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.the_paddleocr_model_files_are",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "The PaddleOCR model folder failed safety checks. Check %1, or switch to Tesseract.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.the_paddleocr_model_folder_failed",
+   "qt": {
+    "display_directory": "%1"
+   }
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "The PaddleOCR model isn't downloaded yet. Download it in Settings → Text & redaction, or switch to Tesseract.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.the_paddleocr_model_isnt_downloaded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "The capture",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.the_capture",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "The capture with the suggested redactions",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.the_capture_with_the_suggested",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "The image is over 24 megapixels, too large to read.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.the_image_is_over_24",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "This capture",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.capture",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "This image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Upload anyway",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.upload_anyway",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Upload capture without new redactions",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.upload_capture_without_redactions",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Upload with only automatic redactions applied",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.upload_with_only_automatic_redactions",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Your choice applies to this item. Cancel shares nothing. The album stays on its History row behind Edit album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.your_choice_applies_to_item",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "Your choice applies to this item. Cancel shares nothing. Your unfinished album stays.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.your_choice_applies_to_item_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "Close",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.too_large_prompt.close",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "Close without uploading. The saved copy stays.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.too_large_prompt.close_without_uploading_the_saved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "Close. The saved copy stays.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.too_large_prompt.close_the_saved_copy_stays",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "Discard",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.too_large_prompt.discard",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "Discard",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.too_large_prompt.discard",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "Discard the capture",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.too_large_prompt.discard_the_capture",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "Discard the capture",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.too_large_prompt.discard_the_capture",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "Keep in archive",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.too_large_prompt.keep_in_archive",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "Keep the capture in the local archive as it is",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.too_large_prompt.keep_the_capture_in_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "PNG image",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.too_large_prompt.png_image",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "Save a copy failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.too_large_prompt.save_a_copy_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "Save a copy failed. Press Enter to show the full text.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.too_large_prompt.save_a_copy_failed_press",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "Save a copy — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.too_large_prompt.save_a_copy_topic",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "Save a copy…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.too_large_prompt.save_a_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "Save the capture to a file without editing",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.too_large_prompt.save_the_capture_to_a",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "Saving a copy…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.too_large_prompt.saving_a_copy",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "To edit, capture a shorter part of the page. At this width, the limit is %1 px tall.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.too_large_prompt.to_edit_capture_a_shorter",
+   "qt": {
+    "fits": "%1"
+   }
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "Too large to edit",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.too_large_prompt.too_large_to_edit",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "Too large to edit — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.too_large_prompt.too_large_to_edit_topic",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "Upload the capture as it is",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.too_large_prompt.upload_the_capture_as_it",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "Upload without editing",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.too_large_prompt.upload_without_editing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Application menu",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui.application_menu",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Blurred text can sometimes be recovered.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui.blurred_text_can_sometimes_be",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Blurred text can sometimes be recovered. Select Switch to Redact for secrets (existing blurs aren't converted).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui.blurred_text_can_sometimes_be_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Close",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui.close",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Close window",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui.close_window",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Collapsed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui.collapsed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Copy link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui.copy_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Couldn't open the browser",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui.couldnt_open_the_browser",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Enter",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui.enter",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Existing blurs aren't converted",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui.existing_blurs_arent_converted",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Expanded",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui.expanded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Maximize",
+   "occurrence": 1,
+   "count": 3,
+   "id": "ui.ui.maximize",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Maximize",
+   "occurrence": 2,
+   "count": 3,
+   "id": "ui.ui.maximize",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Maximize",
+   "occurrence": 3,
+   "count": 3,
+   "id": "ui.ui.maximize",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Minimize",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.ui.minimize",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Minimize",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.ui.minimize",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Output details. Press Enter to show the full text.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui.output_details_press_enter_to",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Restore",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.ui.restore",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Restore",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.ui.restore",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Space",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui.space",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.cpp",
+   "text": "Switch to Redact",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui.to_redact",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.h",
+   "text": "Dismiss notice",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui.dismiss_notice",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/Ui.h",
+   "text": "Show full text",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui.show_full_text",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "A file chooser is already open.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.a_file_chooser_is_already",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "Choose what happens",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.choose_what_happens",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "Closing took too long. Your draft is still open. Try closing the window again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.closing_took_too_your_draft",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "Couldn't restore your saved History state.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.couldnt_restore_your_saved_history",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "Couldn't restore your saved settings draft.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.couldnt_restore_your_saved_settings",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "Couldn't save your draft. Keep this window open.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.couldnt_save_your_draft_keep",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "Edit an image file is already open.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.edit_an_image_file_is",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "Error — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.error_topic",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "Hotkeys could not be paused. Try recording again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.hotkeys_could_be_paused_recording",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "Make an album from images is already open.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.make_an_album_from_images",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "Open History before driving it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.open_history_before_driving_it",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "Open put.gd's window before driving it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.open_put_gds_window_before",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "Open the album before driving it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.open_the_album_before_driving",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "Save or clear unfinished credentials in Destinations before taking a screen capture.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.save_clear_unfinished_credentials_in",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "Still saving window state. Your draft is open. Try closing the window again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.still_saving_window_state_your",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "The interface connection is unavailable.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.the_interface_connection_is_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "The interface is closing.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.ui_application_controller.the_interface_is_closing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "The interface is closing.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.ui_application_controller.the_interface_is_closing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "This window does not support that command version.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.window_does_support_that_command",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "This window does not support that command.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.window_does_support_that_command_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "Unexpected reply while pausing or restoring hotkeys.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.unexpected_reply_pausing_restoring_hotkeys",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "Upload didn't start — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.upload_didnt_start_topic",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/UiApplicationController.cpp",
+   "text": "Upload files is already open.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_application_controller.upload_files_is_already_open",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/UiSession.cpp",
+   "text": "put.gd isn't connected. Reopen Settings from the running app.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.ui_session.put_gd_isnt_connected_reopen",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ViewState.cpp",
+   "text": "A request is still being processed. Wait for it to finish before closing this window.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.view_state.a_request_is_still_being",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ViewState.cpp",
+   "text": "This window has unsupported settings or unsaved credential fields. Keep it open and fix or clear them before closing.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.view_state.window_has_unsupported_settings_unsaved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ViewState.cpp",
+   "text": "Window state is over the 8 MB limit. Keep this window open and reduce what it holds before closing.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.view_state.window_state_is_over_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ViewState.cpp",
+   "text": "Window state is over the 8 MB limit. Keep this window open and reduce what it holds before closing.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "ui.view_state.window_state_is_over_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/ViewState.cpp",
+   "text": "Your draft contains unsupported destination settings. Keep this window open and fix them before closing.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.view_state.your_draft_contains_unsupported_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Copy image from region still works from this button's menu.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.copy_image_from_region_still",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Wait %1 seconds before captures (hotkeys wait too)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.delay_wait_hotkeys",
+   "qt": {
+    "seconds": "%1"
+   }
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Wait %1 seconds before captures (hotkeys capture immediately)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.delay_wait_not_hotkeys",
+   "qt": {
+    "seconds": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The caption for %1 couldn't be kept; that item was removed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.caption_lost_one",
+   "qt": {
+    "name": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The captions for %1 couldn't be kept; those items were removed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.captions_lost_many",
+   "qt": {
+    "names": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album's %1 changed before it was shared. Check it, then select Share again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.changed_before_share",
+   "qt": {
+    "what": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album changed. Check it, then select Share again.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.changed_check_share",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album changed. Check it, then discard it again.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.changed_discard_again",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "content",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.changed_part.content",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "destination",
+   "occurrence": 1,
+   "count": 7,
+   "id": "ui.page_composer.changed_part.destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Encrypt choice",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.changed_part.encrypt",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "items",
+   "occurrence": 1,
+   "count": 3,
+   "id": "ui.page_composer.changed_part.items",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album changed since it was confirmed. Check it, then discard it again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.changed_since_confirmed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album changed while it was being shared. Check it, then share again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.changed_while_sharing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Check it, then select Share again.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.check_then_share",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Discard this album?\nIts title and captions are lost.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.discard_question",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "No items yet. Add images, or select items in History and choose Make an album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.empty_new",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "No items yet. Add images, or select items in History and choose Add to unfinished album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.empty_typed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Encrypt this album. Opening it needs the full link and the passphrase",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.encrypt_passphrase_tooltip",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "%1 can't show an album, so this album goes to %2.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.goes_to_instead",
+   "qt": {
+    "destination": "%1",
+    "fallback": "%2"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "empty",
+   "occurrence": 1,
+   "count": 3,
+   "id": "ui.page_composer.left_out.empty",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "%1 (%2)",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.left_out.item",
+   "qt": {
+    "name": "%1",
+    "reason": "%2"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "%1 left out: %2.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.left_out.line",
+   "qt": {
+    "count": "%1",
+    "items": "%2"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "over the %1 album limit",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.left_out.over_limit",
+   "qt": {
+    "limit": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "%1 (%2)",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.named_size",
+   "qt": {
+    "name": "%1",
+    "size": "%2"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "This uploader has no deletion URL, so put.gd can't delete the album later.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.no_deletion_url",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "None of your destinations can show an album. Albums need an S3, Cloudflare R2, Backblaze B2, WebDAV or custom uploader destination, or SFTP with a Link address.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.no_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album hasn't loaded yet. Wait a moment, then try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.not_loaded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Off",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.off",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "%1 are over %2, so they can't go in an album. Share them on their own.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.over_limit_alone_many",
+   "qt": {
+    "names": "%1",
+    "limit": "%2"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "%1 is over %2, so it can't go in an album. Share it on its own.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.over_limit_alone_one",
+   "qt": {
+    "name": "%1",
+    "limit": "%2"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Remove item — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.remove_title_one",
+   "qt": {},
+   "wrap": "core.window.title"
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Caption for item %1, %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.row.caption_name",
+   "qt": {
+    "number": "%1",
+    "name": "%2"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The redacted copy made for this album was cleaned up, and put.gd never uses the original instead.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.row.covered_gone",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The covered copy of %1 couldn't be saved, so it can't go in an album. Remove it, or add the item again to cover it again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.row.covered_lost",
+   "qt": {
+    "name": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The local copy changed since it was captured, so it can't go in an album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.row.local_changed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The local copy moved, so it can't go in an album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.row.local_moved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Run Test upload and link for %1. It must pass before you can share an album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.run_test",
+   "qt": {
+    "destination": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Images are still being added to the album. Wait for them, then try again.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.still_adding",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The captions and names are too long for one album. Shorten some captions.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.too_long",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Upload size: %1 (albums store content as text)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.upload_size",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "text": "Arrows move · Shift+arrows resize",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.region_selection.help",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "put.gd already covered %1.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.already_covered",
+   "qt": {
+    "covered": "%1"
+   }
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "This capture is %1 × %2 px (%3 megapixels), over the editor's %4-megapixel limit.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.too_large_prompt.summary",
+   "qt": {
+    "width": "%1",
+    "height": "%2",
+    "megapixels": "%3",
+    "limit": "%4"
+   }
+  }
+ ]
+}

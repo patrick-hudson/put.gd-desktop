@@ -1,5 +1,6 @@
 #include "ScrollHelperBackend.h"
 #include <QCoreApplication>
+#include "putgd/strings/resident.h"
 
 namespace putgd {
 namespace {
@@ -29,15 +30,15 @@ HelperPolicy policy() {
     p.prefix = "scroll";
     p.process = "putgd-record (scroll)";
     p.session = "scroll";
-    p.lost = "captured";
-    p.discarded = "The scrolling capture was cancelled.";
-    p.active = {"scroll_active", "A scrolling capture is already running. Stop or cancel it first.", {}};
+    p.kind = HelperKind::Scroll;
+    p.discarded = putgd::strings::resident::scroll_helper_backend::the_scrolling_capture_was_cancelled();
+    p.active = {"scroll_active", putgd::strings::resident::scroll_helper_backend::a_scrolling_capture_is_already(), {}};
     // A helper that stopped answering may still be turning the wheel: end it.
     p.timeoutEndsHelper = true;
     p.error = scrollError;
     p.probe.argument = "--scroll-capabilities";
     p.probe.limit = 64 * 1024;
-    p.probe.unavailableLog = "Scrolling capture is unavailable";
+    p.probe.unavailableLog = putgd::strings::resident::scroll_helper_backend::scrolling_capture_is_unavailable();
     p.probe.unavailable = [](const QString& reason) { return QJsonObject{{"available", false}, {"reason", reason}}; };
     p.probe.accept = [](const QJsonObject& probed) {
         if (!validCapabilities(probed)) return QJsonObject{};
@@ -54,7 +55,7 @@ QString defaultPath(QString path) { return path.isEmpty() ? QCoreApplication::ap
 ScrollHelperBackend::ScrollHelperBackend(QString helperPath, QObject* parent) : QObject(parent), helper_(policy(), defaultPath(std::move(helperPath))) {}
 void ScrollHelperBackend::setTimeouts(int startupMs, int commandMs) { helper_.setStartupMs(startupMs); commandMs_ = commandMs; }
 void ScrollHelperBackend::prepare(const QString& id, const QJsonObject& params, const QString& staging, Reply reply) {
-    if (!helper_.executable()) { reply({"scroll_unavailable", "Scrolling capture isn't available because putgd-record is missing. Reinstall put.gd.", {{"reason", "recording_helper_missing"}}}, {}); return; }
+    if (!helper_.executable()) { reply({"scroll_unavailable", putgd::strings::resident::scroll_helper_backend::scrolling_capture_isnt_available_because(), {{"reason", "recording_helper_missing"}}}, {}); return; }
     auto prepared = params;
     prepared["id"] = id;
     prepared["staging"] = staging;

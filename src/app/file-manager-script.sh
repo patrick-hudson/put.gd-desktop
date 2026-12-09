@@ -68,7 +68,7 @@ if [ "$kind" = nautilus ] && [ -z "${NAUTILUS_SCRIPT_SELECTED_FILE_PATHS-}" ] &&
 fi
 # Nautilus passes no arguments when any selected item has no local path.
 if [ "$#" -eq 0 ]; then
-    notify 'These items have no local path'
+    notify __PUTGD_NO_LOCAL_PATH__
     exit 0
 fi
 # Names may be relative to the folder the file manager runs this script in.

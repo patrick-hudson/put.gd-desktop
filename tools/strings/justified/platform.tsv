@@ -1,0 +1,30 @@
+# platform: catalog ids whose English has no single baseline literal, or differs from it (tools/strings/check_identical.py).
+# id<TAB>why
+platform.budgie_clicks.cannot_read_config	Hand rewrite of "labwc's configuration " + path + " …" glued error; one entry with a path param; English unchanged.
+platform.budgie_clicks.cannot_write_config	Hand rewrite of "labwc's configuration " + path + " …" glued error; one entry with a path param; English unchanged.
+platform.budgie_clicks.config_missing	Hand rewrite of "labwc's configuration " + path + " …" glued error; one entry with a path param; English unchanged.
+platform.budgie_clicks.config_read_only	Hand rewrite of "labwc's configuration " + path + " …" glued error; one entry with a path param; English unchanged.
+platform.budgie_clicks.config_too_large	Hand rewrite of "labwc's configuration " + path + " …" glued error; one entry with a path param; English unchanged.
+platform.budgie_shortcuts.cannot_export	Hand rewrite of "Cannot export " + path + " on the session bus"; English unchanged.
+platform.budgie_shortcuts.hotkeys_unavailable	Hand rewrite of "Hotkeys are unavailable. " + reason + "."; English unchanged.
+platform.budgie_shortcuts.hotkeys_unavailable_portal	Hand rewrite of "Hotkeys are unavailable. " + reason + ". " + portalReason + "."; English unchanged.
+platform.budgie_shortcuts.service_taken	Hand rewrite of service + " is already owned on the session bus: " + error; English unchanged.
+platform.gnome_extension_setup.extension_failed	Hand rewrite of "GNOME Shell could not start the put.gd extension%1" with "." as the arg; English unchanged.
+platform.gnome_extension_setup.extension_failed_with	Hand rewrite of "GNOME Shell could not start the put.gd extension%1" with ": %1" as the arg; English unchanged.
+platform.hyprland_shortcuts.already_bound_lua	Hand rewrite of "Hyprland already binds this key: " + "a Lua bind"; English unchanged.
+platform.image_copy_capture.global_withdrawn	Hand rewrite of name + " was withdrawn by the compositor"; English unchanged.
+platform.labwc_bridge_backend.bind_name	Hand rewrite of "put.gd: " + label for the Budgie keybinding name; English unchanged.
+platform.labwc_bridge_backend.cannot_read	Hand rewrite of a glued labwc bridge error ("Cannot read " + path, "rc.xml is not well-formed: " + error, "gsettings did not answer within " + n + " s", "Budgie's labwc configuration " + path + " does not exist"); English unchanged.
+platform.labwc_bridge_backend.config_missing	Hand rewrite of a glued labwc bridge error ("Cannot read " + path, "rc.xml is not well-formed: " + error, "gsettings did not answer within " + n + " s", "Budgie's labwc configuration " + path + " does not exist"); English unchanged.
+platform.labwc_bridge_backend.gsettings_timed_out	Hand rewrite of a glued labwc bridge error ("Cannot read " + path, "rc.xml is not well-formed: " + error, "gsettings did not answer within " + n + " s", "Budgie's labwc configuration " + path + " does not exist"); English unchanged.
+platform.labwc_bridge_backend.rc_not_well_formed	Hand rewrite of a glued labwc bridge error ("Cannot read " + path, "rc.xml is not well-formed: " + error, "gsettings did not answer within " + n + " s", "Budgie's labwc configuration " + path + " does not exist"); English unchanged.
+platform.hyprland_clicks.lua_bind_refused	Hand rewrite of a glued "…: " + Hyprland reply, strerror text or permission rule; one entry with it as a param; English unchanged.
+platform.hyprland_ipc.cannot_connect	Hand rewrite of a glued "…: " + Hyprland reply, strerror text or permission rule; one entry with it as a param; English unchanged.
+platform.hyprland_ipc.reply_failed_with	Hand rewrite of a glued "…: " + Hyprland reply, strerror text or permission rule; one entry with it as a param; English unchanged.
+platform.hyprland_ipc.request_refused	Hand rewrite of a glued "…: " + Hyprland reply, strerror text or permission rule; one entry with it as a param; English unchanged.
+platform.hyprland_shortcuts.already_bound	Hand rewrite of a glued "…: " + Hyprland reply, strerror text or permission rule; one entry with it as a param; English unchanged.
+platform.hyprland_shortcuts.already_bound_lua	Hand rewrite of a glued "…: " + Hyprland reply, strerror text or permission rule; one entry with it as a param; English unchanged.
+platform.hyprland_shortcuts.bind_refused	Hand rewrite of a glued "…: " + Hyprland reply, strerror text or permission rule; one entry with it as a param; English unchanged.
+platform.hyprland_shortcuts.legacy_parser	Hand rewrite of a glued "…: " + Hyprland reply, strerror text or permission rule; one entry with it as a param; English unchanged.
+platform.hyprland_shortcuts.reload_refused	Hand rewrite of a glued "…: " + Hyprland reply, strerror text or permission rule; one entry with it as a param; English unchanged.
+platform.hyprland_source_adapter.capture_denied	Hand rewrite of a glued "…: " + Hyprland reply, strerror text or permission rule; one entry with it as a param; English unchanged.

@@ -13,6 +13,7 @@ extern "C" {
 #include <libavutil/frame.h>
 #include <libswscale/swscale.h>
 }
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
@@ -36,22 +37,22 @@ struct Decoder {
         if (format) avformat_close_input(&format);
     }
     Error open(const QString& path, qint64 maxPixels, bool allCores) {
-        if (!packet || !frame) return fail("Out of memory");
+        if (!packet || !frame) return fail(putgd::strings::record::poster::out_of_memory());
         AVDictionary* options = nullptr;
         av_dict_set(&options, "protocol_whitelist", "file", 0);
         av_dict_set(&options, "format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,ogg", 0);
         const int opened = avformat_open_input(&format, QFile::encodeName(path).constData(), nullptr, &options);
         av_dict_free(&options);
-        if (opened < 0) return fail("Not a supported video file");
-        if (avformat_find_stream_info(format, nullptr) < 0) return fail("Cannot read the video");
+        if (opened < 0) return fail(putgd::strings::record::poster::a_supported_video_file());
+        if (avformat_find_stream_info(format, nullptr) < 0) return fail(putgd::strings::record::poster::cannot_read_the_video());
         const AVCodec* decoder = nullptr;
         index = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
-        if (index < 0 || !decoder || (format->streams[index]->disposition & AV_DISPOSITION_ATTACHED_PIC)) return fail("The file has no video");
+        if (index < 0 || !decoder || (format->streams[index]->disposition & AV_DISPOSITION_ATTACHED_PIC)) return fail(putgd::strings::record::poster::the_file_has_no_video());
         const auto* parameters = format->streams[index]->codecpar;
-        if (parameters->width < 1 || parameters->height < 1) return fail("The video has no frame size");
-        if (qint64(parameters->width) * parameters->height > maxPixels) return {"input_excessive", "The video frame exceeds the pixel limit", {}};
+        if (parameters->width < 1 || parameters->height < 1) return fail(putgd::strings::record::poster::the_video_has_no_frame());
+        if (qint64(parameters->width) * parameters->height > maxPixels) return {"input_excessive", putgd::strings::record::poster::the_video_frame_exceeds_the(), {}};
         video = avcodec_alloc_context3(decoder);
-        if (!video || avcodec_parameters_to_context(video, parameters) < 0) return fail("Cannot decode the video");
+        if (!video || avcodec_parameters_to_context(video, parameters) < 0) return fail(putgd::strings::record::poster::cannot_decode_the_video());
         // The decoder refuses any later frame over the limit, whatever the header said.
         video->max_pixels = maxPixels;
         // Two threads leave the desktop its cores. Unhinged mode (#1937) uses one
@@ -65,7 +66,7 @@ struct Decoder {
             if (count != threads) {
                 avcodec_free_context(&video);
                 video = avcodec_alloc_context3(decoder);
-                if (!video || avcodec_parameters_to_context(video, parameters) < 0) return fail("Cannot decode the video");
+                if (!video || avcodec_parameters_to_context(video, parameters) < 0) return fail(putgd::strings::record::poster::cannot_decode_the_video());
                 video->max_pixels = maxPixels;
             }
             video->thread_count = count;
@@ -73,7 +74,7 @@ struct Decoder {
             if (avcodec_open2(video, decoder, nullptr) == 0) return {};
             if (count == 2) break;
         }
-        return fail("No decoder for this video");
+        return fail(putgd::strings::record::poster::no_decoder_video());
     }
     qint64 durationUs() const {
         const auto* stream = format->streams[index];
@@ -179,7 +180,7 @@ Error renderPoster(const QString& input, int maxEdge, qint64 maxPixels, Poster& 
     QList<qint64> times{out.durationUs > 0 ? std::min<qint64>(1'000'000, out.durationUs / 2) : 0};
     if (out.durationUs > 0) for (const qint64 t : {out.durationUs / 4, out.durationUs / 2}) if (t > times.last()) times.append(t);
     AVFrame* frame = av_frame_alloc();
-    if (!frame) return fail("Out of memory");
+    if (!frame) return fail(putgd::strings::record::poster::out_of_memory());
     for (const auto t : times) {
         if (!decoder.frameAt(t, frame)) continue;
         const auto image = toImage(frame, aspect, rotation, maxEdge);
@@ -201,6 +202,6 @@ Error renderPoster(const QString& input, int maxEdge, qint64 maxPixels, Poster& 
     frame = av_frame_alloc();
     if (frame && first.frameAt(0, frame)) out.image = toImage(frame, aspect, rotation, maxEdge);
     av_frame_free(&frame);
-    return out.image.isNull() ? fail("No frame could be decoded") : Error{};
+    return out.image.isNull() ? fail(putgd::strings::record::poster::no_frame_could_be_decoded()) : Error{};
 }
 }

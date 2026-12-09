@@ -1,0 +1,3666 @@
+# resident: The resident: src/app, src/main.cpp, src/ipc.
+# Every id here starts with resident. The entry format is in tools/strings/generate.py.
+
+[resident.app_image_install.cannot_prepare_the_version_beside]
+text = "Cannot prepare the new version beside the AppImage"
+context = "Message text from src/app/AppImageInstall.cpp."
+
+[resident.app_image_install.couldnt_create_a_backup_of]
+text = "Couldn't create a backup of the current AppImage."
+context = "Message text from src/app/AppImageInstall.cpp."
+
+[resident.app_image_install.couldnt_find_the_appimage_file]
+text = "Couldn't find the AppImage file to replace."
+context = "Message text from src/app/AppImageInstall.cpp."
+
+[resident.app_image_install.couldnt_replace_the_appimage_with]
+text = "Couldn't replace the AppImage with the new version."
+context = "Message text from src/app/AppImageInstall.cpp."
+
+[resident.app_image_install.in_app_updates_replace_appimages]
+text = "In-app updates replace AppImages on Linux only"
+context = "Message text from src/app/AppImageInstall.cpp."
+
+[resident.app_image_install.put_gd_cant_write_to]
+text = "put.gd can't write to the AppImage's folder"
+context = "Message text from src/app/AppImageInstall.cpp."
+
+[resident.app_image_install.put_gd_is_running_from]
+text = "put.gd is not running from an AppImage file"
+context = "Message text from src/app/AppImageInstall.cpp."
+
+[resident.app_image_install.the_appimage_belongs_to_another]
+text = "The AppImage belongs to another user, so put.gd won't replace it"
+context = "Message text from src/app/AppImageInstall.cpp."
+
+[resident.app_image_install.the_appimage_put_gd_is]
+text = "The AppImage put.gd is running from is missing or invalid."
+context = "Message text from src/app/AppImageInstall.cpp."
+
+[resident.app_image_install.the_appimages_folder_is_on]
+text = "The AppImage's folder is on a read-only file system"
+context = "Message text from src/app/AppImageInstall.cpp."
+
+[resident.app_image_install.the_downloaded_file_isnt_an]
+text = "The downloaded file isn't an AppImage. Your current AppImage wasn't changed."
+context = "Message text from src/app/AppImageInstall.cpp."
+
+[resident.app_image_install.the_version_doesnt_match_channels]
+text = "The new version doesn't match this channel's update metadata. Your current AppImage wasn't changed."
+context = "Message text from src/app/AppImageInstall.cpp."
+
+[resident.app_image_install.the_version_doesnt_match_the]
+text = "The new version doesn't match the release's SHA256SUMS. Your current AppImage wasn't changed."
+context = "Message text from src/app/AppImageInstall.cpp."
+
+[resident.app_image_install.there_isnt_enough_free_space]
+text = "There isn't enough free space beside the AppImage for the new version"
+context = "Message text from src/app/AppImageInstall.cpp."
+
+[resident.app_image_install.too_many_older_appimage_backups]
+text = "Too many older AppImage backups are in this folder. Remove old backup files and try again."
+context = "Message text from src/app/AppImageInstall.cpp."
+
+[resident.capture_control.the_capture_helper_connection_failed]
+text = "The capture helper connection failed"
+context = "Message text from src/ipc/CaptureControl.cpp."
+
+[resident.diagnostics_bundle.a_diagnostics_package_is_already]
+text = "A diagnostics package is already being created. Try again when it finishes."
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.a_file_already_exists_at]
+text = "A file already exists at that path. Choose another name or a folder."
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.anonymous_catbox_uploads_cant_be]
+text = "Anonymous Catbox uploads can't be deleted, so put.gd doesn't send a diagnostics package there. Choose another destination, or switch this one to uploads with your userhash."
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.anyone_with_the_catbox_link]
+text = "Anyone with the Catbox link can download this package until you delete it in History."
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.anyone_with_the_dropbox_link]
+text = "Anyone with the Dropbox link can download this package until you revoke the link or delete the file in History."
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.anyone_with_the_google_drive]
+text = "Anyone with the Google Drive link can download this package until you revoke the link or delete the file in History."
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.proton_link_expires]
+text = "Anyone with the link can download this package until the link expires in %{days} days."
+params = {days = "int"}
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.anyone_with_the_link_can_2]
+text = "Anyone with the link can download this package until your Uguu server removes it. put.gd can't delete it; delete it on the server when it is no longer needed."
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.cannot_create_the_diagnostics_folder]
+text = "Cannot create the diagnostics folder"
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.cannot_write_the_diagnostics_package]
+text = "Cannot write the diagnostics package"
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.connection_test_failed_destination_so]
+text = "Connection test failed for this destination, so the upload didn't start."
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.couldnt_upload_the_diagnostics_package]
+text = "Couldn't upload the diagnostics package. The local copy was saved."
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.diagnostics_bundle_takes_operation_an]
+text = "diagnostics.bundle takes operation (an ID), since (1m to 365d, such as 7d or 24h), includeNames, output (an absolute .zip path or folder), preview, falseAlarmReports, and upload with profileId and copyLink"
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.no_destination_has_id]
+text = "No destination has this ID"
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.no_upload_destination_is_set]
+text = "No upload destination is set up"
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.no_upload_destination_is_set_2]
+text = "No upload destination is set up, so the upload didn't start. The package was saved locally."
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.on_a_read_bucket_anyone]
+text = "On a public-read bucket, anyone with the link can download this package. Delete it from History when it is no longer needed."
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.resident_cannot_test_destinations]
+text = "This resident cannot test destinations"
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.the_diagnostics_package_uploaded_but]
+text = "The diagnostics package uploaded, but this destination doesn't create links."
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.the_last_upload_to_destination]
+text = "The last upload to this destination failed due to a credential or configuration error, so the upload didn't start. Fix the destination in Destinations, then try again."
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.the_output_folder_does_exist]
+text = "The output folder does not exist"
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.diagnostics_bundle.the_output_path_must_be]
+text = "The output path must be a folder or end in .zip"
+context = "Message text from src/app/DiagnosticsBundle.cpp."
+
+[resident.encrypt_check.couldnt_find_a_free_name]
+text = "Couldn't find a free name for the test page."
+context = "Message text from src/app/EncryptCheck.cpp."
+
+[resident.encrypt_check.couldnt_open_the_test_pages]
+text = "Couldn't open the test page's link."
+context = "Message text from src/app/EncryptCheck.cpp."
+
+[resident.encrypt_check.couldnt_write_the_test_page]
+text = "Couldn't write the test page."
+context = "Message text from src/app/EncryptCheck.cpp."
+
+[resident.encrypt_check.destination_gives_no_link_an]
+text = "This destination gives no link for an upload."
+context = "Message text from src/app/EncryptCheck.cpp."
+
+[resident.encrypt_check.the_destination_changed_the_test]
+text = "The destination changed the test page's bytes, so put.gd's encrypted links and albums can't open there."
+context = "Message text from src/app/EncryptCheck.cpp."
+
+[resident.encrypt_check.the_destination_makes_browsers_download]
+text = "The destination makes browsers download .html files instead of opening them."
+context = "Message text from src/app/EncryptCheck.cpp."
+
+[resident.encrypt_check.the_destinations_settings_revision_is]
+text = "The destination's settings revision is missing."
+context = "Message text from src/app/EncryptCheck.cpp."
+
+[resident.encrypt_check.the_link_address_isnt_https]
+text = "The link address isn't https. On plain http anyone on the network path could replace the page."
+context = "Message text from src/app/EncryptCheck.cpp."
+
+[resident.encrypt_check.the_link_ends_on_a]
+text = "The link ends on a plain http address. On plain http anyone on the network path could replace the page."
+context = "Message text from src/app/EncryptCheck.cpp."
+
+[resident.encrypt_check.the_test_page_didnt_upload]
+text = "The test page didn't upload."
+context = "Message text from src/app/EncryptCheck.cpp."
+
+[resident.error_log.copied]
+text = "Copied"
+context = "User text from src/app/ErrorLog.cpp."
+
+[resident.error_log.couldnt_confirm_whether_the_file]
+text = "Couldn't confirm whether the file was deleted. Check the destination before retrying."
+context = "Message text from src/app/ErrorLog.cpp."
+
+[resident.error_log.credentials_loaded]
+text = "Credentials loaded"
+context = "Message text from src/app/ErrorLog.cpp."
+
+[resident.error_log.custom_uploader]
+text = "Custom uploader"
+context = "User text from src/app/ErrorLog.cpp."
+
+[resident.error_log.deleted_from_the_destination]
+text = "Deleted from the destination"
+context = "Message text from src/app/ErrorLog.cpp."
+
+[resident.error_log.destination_cant_safely_the_recorded]
+text = "This destination can't safely delete the recorded file."
+context = "Message text from src/app/ErrorLog.cpp."
+
+[resident.error_log.finished]
+text = "Finished"
+context = "User text from src/app/ErrorLog.cpp."
+
+[resident.error_log.link_changed]
+text = "Link changed"
+context = "Message text from src/app/ErrorLog.cpp."
+
+[resident.error_log.link_created]
+text = "Link created"
+context = "Message text from src/app/ErrorLog.cpp."
+
+[resident.error_log.only_some_of_the_links]
+text = "Only some of the links were copied to the clipboard."
+context = "Message text from src/app/ErrorLog.cpp."
+
+[resident.error_log.removed_from_history]
+text = "Removed from History"
+context = "Message text from src/app/ErrorLog.cpp."
+
+[resident.error_log.saved]
+text = "Saved"
+context = "User text from src/app/ErrorLog.cpp."
+
+[resident.error_log.test_connection_passed]
+text = "Test connection passed"
+context = "Message text from src/app/ErrorLog.cpp."
+
+[resident.error_log.the_deletion_failed]
+text = "The deletion failed."
+context = "Message text from src/app/ErrorLog.cpp."
+
+[resident.error_log.the_error_log_queue_is]
+text = "The error log queue is full, so this entry wasn't saved."
+context = "Message text from src/app/ErrorLog.cpp."
+
+[resident.error_log.the_file_at_the_destination]
+text = "The file at the destination changed after upload, so it wasn't deleted."
+context = "Message text from src/app/ErrorLog.cpp."
+
+[resident.error_log.the_file_is_hidden_but]
+text = "The file is hidden, but an older version is still stored at the destination."
+context = "Message text from src/app/ErrorLog.cpp."
+
+[resident.error_log.the_file_was_deleted_but]
+text = "The file was deleted, but an earlier version is still stored at the destination."
+context = "Message text from src/app/ErrorLog.cpp."
+
+[resident.error_log.the_link_couldnt_be_copied]
+text = "The link couldn't be copied to the clipboard."
+context = "Message text from src/app/ErrorLog.cpp."
+
+[resident.error_log.uploaded]
+text = "Uploaded"
+context = "User text from src/app/ErrorLog.cpp."
+
+[resident.false_alarm_reports.a_alarm_report_needs_the]
+text = "A false-alarm report needs the original image"
+context = "Message text from src/app/FalseAlarmReports.cpp."
+
+[resident.false_alarm_reports.couldnt_save_the_report_again]
+text = "Couldn't save the report. Try again."
+context = "Message text from src/app/FalseAlarmReports.cpp."
+
+[resident.false_alarm_reports.couldnt_save_the_report_check]
+text = "Couldn't save the report. Check free disk space and try again."
+context = "Message text from src/app/FalseAlarmReports.cpp."
+
+[resident.false_alarm_reports.couldnt_save_the_report_the]
+text = "Couldn't save the report: the diagnostics folder isn't available."
+context = "Message text from src/app/FalseAlarmReports.cpp."
+
+[resident.false_alarm_reports.the_editors_report_is_in]
+text = "The editor's report is not in the expected form"
+context = "Message text from src/app/FalseAlarmReports.cpp."
+
+[resident.file_manager_integration.cannot_move_a_changed_file]
+text = "Cannot move a changed file manager entry aside"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.cannot_move_a_changed_file_2]
+text = "Cannot move a changed file manager script aside"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.cannot_move_a_replaced_file]
+text = "Cannot move a replaced file manager entry aside"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.cannot_remove_a_file_manager]
+text = "Cannot remove a file manager entry"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.cannot_remove_the_file_manager]
+text = "Cannot remove the file manager record"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.cannot_remove_the_file_managers]
+text = "Cannot remove the file manager's encrypted-entry marker"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.cannot_remove_the_file_managers_2]
+text = "Cannot remove the file manager's images-only marker"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.cannot_update_the_appimages_file]
+text = "Cannot update the AppImage's file manager record"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.cannot_update_the_appimages_file_2]
+text = "Cannot update the AppImage's file manager launcher"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.cannot_write_a_file_manager]
+text = "Cannot write a file manager entry"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.cannot_write_cosmic_files_context]
+text = "Cannot write COSMIC Files' context actions"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.cannot_write_the_file_manager]
+text = "Cannot write the file manager launcher"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.cannot_write_the_file_manager_2]
+text = "Cannot write the file manager record"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.cannot_write_the_file_manager_3]
+text = "Cannot write the file manager version stamp"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.cannot_write_the_file_managers]
+text = "Cannot write the file manager's encrypted-entry marker"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.cannot_write_the_file_managers_2]
+text = "Cannot write the file manager's images-only marker"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.couldnt_back_up_cosmic_files]
+text = "Couldn't back up COSMIC Files context actions."
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.couldnt_read_cosmic_files_context]
+text = "Couldn't read COSMIC Files context actions. Left the file unchanged."
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.couldnt_update_cosmic_files_context]
+text = "Couldn't update COSMIC Files context actions."
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.couldnt_watch_appimage_being_deleted]
+text = "Couldn't watch for this AppImage being deleted, so its file manager menu entries may stay behind if you remove it. Selecting one later cleans them up."
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.file_manager_integration_needs_absolute]
+text = "File manager integration needs absolute XDG directories"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.file_manager_integration_needs_an]
+text = "File manager integration needs an accessible AppImage file"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.the_appimage_discovery_script_is]
+text = "The AppImage discovery script is missing"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.the_file_manager_launcher_is]
+text = "The file manager launcher is missing"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.the_file_manager_launcher_is_2]
+text = "The file manager launcher is not managed by put.gd"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.the_file_managers_encrypted_entry]
+text = "The file manager's encrypted-entry marker isn't a file put.gd can replace"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_manager_integration.the_file_managers_images_only]
+text = "The file manager's images-only marker isn't a file put.gd can replace"
+context = "Message text from src/app/FileManagerIntegration.cpp."
+
+[resident.file_uploads.choose_a_destination_in_settings]
+text = "Choose a default destination in Settings → Save & share, then try again."
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.enough_free_disk_space_upload]
+text = "Not enough free disk space. This upload needs %{disk_bytes}. The disk with put.gd's data folder has %{free_bytes} free, and put.gd reserves %{kept}. Free up at least %{step} and try again."
+params = {disk_bytes = "string", free_bytes = "string", kept = "string", step = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.left_cant_serve_an_encrypted]
+text = "%{destination} can't serve an encrypted file this large, which uploads as a page with its data in a file beside it."
+params = {destination = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.name_cant_take_encrypted_uploads]
+text = "%{name} can't take encrypted uploads. Turn off Encrypt or choose another destination."
+params = {name = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.name_doesnt_support_uploads_choose]
+text = "%{name} doesn't support private uploads. Choose another destination."
+params = {name = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.name_is_bytes_over_the]
+text = "%{name} is %{bytes}, over the Largest file limit of %{limit}, so it wasn't sent."
+params = {name = "string", bytes = "string", limit = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.name_is_bytes_own_accepts]
+text = "%{name} is %{bytes} and %{own} accepts files up to %{limit}, so it wasn't sent."
+params = {name = "string", bytes = "string", own = "string", limit = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.name_is_too_large_own]
+text = "%{name} is too large for %{own}, so it wasn't sent."
+params = {name = "string", own = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.no_destination_has_id]
+text = "No destination has this ID"
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.no_upload_destination_is_set]
+text = "No upload destination is set up. Add one in Destinations, then try again."
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.upload_to_name]
+text = "Private upload to %{name}"
+params = {name = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.upload_to_name_2]
+text = "Upload to %{name}"
+params = {name = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.upload_to_name_shared_link]
+text = "Upload to %{name} · Shared link"
+params = {name = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.helper_supervisor.malformed_helper_error]
+text = "Malformed helper error"
+context = "Message text from src/app/HelperSupervisor.cpp."
+
+[resident.helper_supervisor.malformed_helper_result]
+text = "Malformed helper result"
+context = "Message text from src/app/HelperSupervisor.cpp."
+
+[resident.helper_supervisor.put_gd_is_shutting_down]
+text = "put.gd is shutting down."
+context = "Message text from src/app/HelperSupervisor.cpp."
+
+[resident.history_service.a_deletion_of_file_is]
+text = "A deletion of this file is already running or didn't finish. Check its status in History."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.a_previous_share_link_change]
+text = "A previous share link change is still pending or unconfirmed. Wait for it or inspect the link before changing it again."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.albums_cant_go_in_an]
+text = "Albums can't go in an album."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.already_sent_deletion_cant_be]
+text = "Already sent deletion can't be rolled back"
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.an_earlier_deletion_of_file]
+text = "An earlier deletion of this file saved its progress. Select Retry deletion in History instead."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.copies_already_cached_by_browsers]
+text = "Copies already cached by browsers or a CDN can stay visible for a while"
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.couldnt_confirm_that_the_share]
+text = "Couldn't confirm that the share link belongs to this uploaded file."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.couldnt_confirm_the_original_uploaded]
+text = "Couldn't confirm the original uploaded file, so its link wasn't refreshed."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.couldnt_confirm_whether_the_file]
+text = "Couldn't confirm whether the file at the destination is still the one put.gd uploaded."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.couldnt_confirm_whether_the_file_2]
+text = "Couldn't confirm whether the file was deleted."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.credentials_destination_are_unavailable_restore]
+text = "Credentials for this destination are unavailable. Restore them in Destinations."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.deletion_is_already_running]
+text = "This deletion is already running."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.deletion_isnt_running]
+text = "This deletion isn't running."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.destination_cant_safely_file]
+text = "This destination can't safely delete this file."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.destination_doesnt_support_managing_share]
+text = "This destination doesn't support managing share links."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.destination_is_unavailable_restore_access]
+text = "Destination is unavailable. Restore access to it in Destinations."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.driver_progress_a_version]
+text = "Driver progress requires a version"
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.duplicate_history_id]
+text = "Duplicate history ID"
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.entry_has_no_file]
+text = "This entry has no file."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.files_destination_used_credentials_one]
+text = "This file's destination used credentials for one session only. Enter them again in Destinations."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.files_destination_was_removed_add]
+text = "This file's destination was removed. Add a destination for the same %{name} account and folder to unlock its credentials."
+params = {name = "string"}
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.files_destination_was_removed_add_2]
+text = "This file's destination was removed. Add a destination for the same %{name} account and folder to manage its share link."
+params = {name = "string"}
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.files_destination_was_removed_so]
+text = "This file's destination was removed, so put.gd can't delete it there. The file stays at the destination. Add a destination for the same place to delete it, or select Remove from History only."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.files_destination_was_removed_the]
+text = "This file's destination was removed. The file stays at the destination."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.invalid_link_expiration]
+text = "Invalid link expiration"
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.invalid_sharing_action]
+text = "Invalid sharing action"
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.item_isnt_uploaded_is_no]
+text = "This item isn't uploaded or is no longer available at the destination."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.link_is_no_longer_available]
+text = "This link is no longer available."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.only_completed_uploads_can_be]
+text = "Only completed uploads can be deleted from their destination."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.put_gd_is_quitting]
+text = "put.gd is quitting"
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.put_gd_is_quitting_again]
+text = "put.gd is quitting. Try again after it restarts."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.put_gd_quit_before_confirming]
+text = "put.gd quit before confirming whether the file was deleted. Select Retry deletion to check again."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.put_gd_quit_before_confirming_2]
+text = "put.gd quit before confirming whether the data file was deleted. Select Retry deletion to check again."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.put_gds_copy_was_cleaned]
+text = "put.gd's copy was cleaned up, so this can't go in an album. Turn on Keep a local copy to keep future uploads."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.resident_has_no_graphical_interface]
+text = "This resident has no graphical interface"
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.save_a_qr_code_to]
+text = "Save a QR code to an absolute .png path"
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.select_between_1_1000_confirmed]
+text = "Select between 1 and 1000 confirmed uploads"
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.sharing_options_contain_unsupported_fields]
+text = "Sharing options contain unsupported fields"
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.the_encrypted_page_was_deleted]
+text = "The encrypted page was deleted, but put.gd quit before confirming whether its data file was deleted. Select Retry deletion to check again."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.the_encrypted_page_was_deleted_2]
+text = "The encrypted page was deleted, but put.gd quit before it could delete its data file. Select Retry deletion."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.the_encrypted_page_was_deleted_3]
+text = "The encrypted page was deleted. The file beside it changed at the destination, so put.gd left it."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.the_encrypted_page_was_deleted_4]
+text = "The encrypted page was deleted, but put.gd couldn't confirm whether its data file was deleted. Select Retry deletion to check again."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.the_encrypted_page_was_deleted_5]
+text = "The encrypted page was deleted, but its data file beside it wasn't. It holds only encrypted data. Select Retry deletion."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.the_file_at_the_destination]
+text = "The file at the destination changed, so it wasn't deleted."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.the_file_exists_pass_overwrite]
+text = "The file exists; pass overwrite to replace it"
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.the_files_to_their_status]
+text = "The files to delete or their status changed. Review the confirmation and try again."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.the_local_copy_moved_changed]
+text = "The local copy moved or changed, so it can't go in an album."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.the_qr_code_could_be]
+text = "The QR code could not be encoded"
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.the_qr_code_could_be_2]
+text = "The QR code could not be saved"
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.upload_is_running_history_is]
+text = "This upload is running, or History is already changing it. Wait a moment, then select Forget key again."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.upload_is_still_running]
+text = "This upload is still running."
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.history_service.use_a_keychain_password_reference]
+text = "Use a keychain password reference"
+context = "Message text from src/app/HistoryService.cpp."
+
+[resident.local_server.a_newer_deletion_of_file]
+text = "A newer deletion of this file took over. Retry or check it from the file's entry in History."
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.a_resident_process_already_owns]
+text = "A resident process already owns this session"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.cannot_create_runtime_directory]
+text = "Cannot create runtime directory"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.cannot_establish_whether_the_existing]
+text = "Cannot establish whether the existing session is stale"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.cannot_listen_on_user_session]
+text = "Cannot listen on user session socket"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.cannot_remove_stale_session_socket]
+text = "Cannot remove stale session socket"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.cannot_restrict_runtime_permissions]
+text = "Cannot restrict runtime permissions"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.couldnt_open_the_link_in]
+text = "Couldn't open the link in your browser."
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.couldnt_remove_file_from_history]
+text = "Couldn't remove this file from History because a share link change hasn't finished. Check its link in History first."
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.couldnt_remove_file_from_history_2]
+text = "Couldn't remove this file from History because an earlier deletion may have reached the destination. Check the file there first."
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.couldnt_remove_file_from_history_3]
+text = "Couldn't remove this file from History because a deletion or share link change started."
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.error_log_entry_doesnt_offer]
+text = "This error log entry doesn't offer that step"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.existing_endpoint_is_an_owned]
+text = "Existing endpoint is not an owned session socket"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.files_destination_is_back_in]
+text = "This file's destination is back in Destinations, so put.gd can delete it there. Delete it from History instead."
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.invalid_request_fields_parameter_types]
+text = "Invalid request fields or parameter types"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.it_worked_when_tried_again]
+text = "It worked when tried again"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.item_is_no_longer_in]
+text = "This item is no longer in History."
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.link_is_no_longer_available]
+text = "This link is no longer available."
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.logs_cleared_but_the_alarm]
+text = "Logs cleared, but the false-alarm reports folder isn't put.gd's own folder, so its reports weren't deleted."
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.no_destination_has_id]
+text = "No destination has this ID."
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.no_user_runtime_directory]
+text = "No user runtime directory"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.reports_cant_be_saved_here]
+text = "Reports can't be saved here"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.request_must_be_a_json]
+text = "Request must be a JSON object"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.request_schemaversion_must_be_1]
+text = "Request schemaVersion must be 1"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.request_targets_a_different_resident]
+text = "Request targets a different resident session"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.resident_cannot_create_diagnostics_packages]
+text = "This resident cannot create diagnostics packages"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.resident_cannot_import_an_uploader]
+text = "This resident cannot import an uploader file"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.resident_cannot_manage_paddleocr_models]
+text = "This resident cannot manage PaddleOCR models"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.resident_cannot_open_a_file]
+text = "This resident cannot open a file manager"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.resident_cannot_open_links]
+text = "This resident cannot open links"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.resident_cant_share_albums]
+text = "This resident can't share albums."
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.resident_does_check_updates]
+text = "This resident does not check for updates"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.resident_has_no_application_quit]
+text = "This resident has no application quit handler"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.resident_has_no_graphical_interface]
+text = "This resident has no graphical interface"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.resident_has_no_interface_view]
+text = "This resident has no interface view state"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.resident_has_no_setup_service]
+text = "This resident has no setup service"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.resident_has_no_shortcut_backend]
+text = "This resident has no shortcut backend."
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.resident_keeps_no_error_log]
+text = "This resident keeps no error log"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.runtime_directory_has_a_different]
+text = "Runtime directory has a different owner"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.runtime_directory_must_be_a]
+text = "Runtime directory must not be a symbolic link"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.settings_changed_elsewhere_reload_before]
+text = "Settings changed elsewhere. Reload before saving."
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.the_error_log_queue_is]
+text = "The error log queue is full, so this entry wasn't saved."
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.unknown_deletion_method]
+text = "Unknown deletion method"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.unknown_operation_method]
+text = "Unknown operation method"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.local_server.unknown_session_method]
+text = "Unknown session method"
+context = "Message text from src/app/LocalServer.cpp."
+
+[resident.login_startup.an_existing_login_startup_entry]
+text = "An existing login startup entry is not managed by put.gd"
+context = "Message text from src/app/LoginStartup.cpp."
+
+[resident.login_startup.an_existing_login_startup_script]
+text = "An existing login startup script is not managed by put.gd"
+context = "Message text from src/app/LoginStartup.cpp."
+
+[resident.login_startup.cannot_configure_the_user_login]
+text = "Cannot configure the user login startup monitor"
+context = "Message text from src/app/LoginStartup.cpp."
+
+[resident.login_startup.cannot_create_login_startup_directory]
+text = "Cannot create login startup directory"
+context = "Message text from src/app/LoginStartup.cpp."
+
+[resident.login_startup.cannot_create_login_startup_script]
+text = "Cannot create login startup script directory"
+context = "Message text from src/app/LoginStartup.cpp."
+
+[resident.login_startup.cannot_read_login_startup_entry]
+text = "Cannot read login startup entry"
+context = "Message text from src/app/LoginStartup.cpp."
+
+[resident.login_startup.cannot_read_login_startup_script]
+text = "Cannot read login startup script"
+context = "Message text from src/app/LoginStartup.cpp."
+
+[resident.login_startup.cannot_remove_login_startup_entry]
+text = "Cannot remove login startup entry"
+context = "Message text from src/app/LoginStartup.cpp."
+
+[resident.login_startup.cannot_remove_login_startup_script]
+text = "Cannot remove login startup script"
+context = "Message text from src/app/LoginStartup.cpp."
+
+[resident.login_startup.login_startup_an_absolute_executable]
+text = "Login startup requires an absolute executable path"
+context = "Message text from src/app/LoginStartup.cpp."
+
+[resident.login_startup.login_startup_an_absolute_script]
+text = "Login startup requires an absolute script path"
+context = "Message text from src/app/LoginStartup.cpp."
+
+[resident.login_startup.login_startup_an_accessible_appimage]
+text = "Login startup requires an accessible AppImage file"
+context = "Message text from src/app/LoginStartup.cpp."
+
+[resident.login_startup.login_startup_an_accessible_executable]
+text = "Login startup requires an accessible executable"
+context = "Message text from src/app/LoginStartup.cpp."
+
+[resident.login_startup.login_startup_script_is_managed]
+text = "Login startup script is not managed by put.gd"
+context = "Message text from src/app/LoginStartup.cpp."
+
+[resident.main.a_recording_is_running_install]
+text = "A recording is running. Install the update after it finishes"
+context = "Message text from src/main.cpp."
+
+[resident.main.a_scrolling_capture_is_running]
+text = "A scrolling capture is running. Install the update after it finishes"
+context = "Message text from src/main.cpp."
+
+[resident.main.an_upload_is_running_install]
+text = "An upload is running. Install the update after it finishes"
+context = "Message text from src/main.cpp."
+
+[resident.main.couldnt_create_the_destination_test]
+text = "Couldn't create the destination test folder."
+context = "Message text from src/main.cpp."
+
+[resident.main.couldnt_open_the_destination_test]
+text = "Couldn't open the destination test log."
+context = "Message text from src/main.cpp."
+
+[resident.main.couldnt_read_the_destination_test]
+text = "Couldn't read the destination test log."
+context = "Message text from src/main.cpp."
+
+[resident.main.couldnt_save_the_destination_test]
+text = "Couldn't save the destination test log."
+context = "Message text from src/main.cpp."
+
+[resident.main.couldnt_write_the_destination_test]
+text = "Couldn't write the destination test log to disk."
+context = "Message text from src/main.cpp."
+
+[resident.main.credentials_were_stored_during_the]
+text = "New credentials were stored during the check. Test again."
+context = "Message text from src/main.cpp."
+
+[resident.main.desktop_does_support_restoring_hotkeys]
+text = "This desktop does not support restoring hotkeys."
+context = "Message text from src/main.cpp."
+
+[resident.main.destination_doesnt_support_connection_tests]
+text = "This destination doesn't support connection tests."
+context = "Message text from src/main.cpp."
+
+[resident.main.destination_is_unavailable]
+text = "This destination is unavailable."
+context = "Message text from src/main.cpp."
+
+[resident.main.hotkey_recording_is_unavailable_in]
+text = "Hotkey recording is unavailable in this session."
+context = "Message text from src/main.cpp."
+
+[resident.main.imgur_has_no_setup_step]
+text = "Imgur has no setup step of this kind"
+context = "Message text from src/main.cpp."
+
+[resident.main.no_put_gd_installed_gnome]
+text = "no put.gd-installed GNOME extension copy was found."
+context = "Message text from src/main.cpp."
+
+[resident.main.provider_has_no_account_setup]
+text = "This provider has no account setup"
+context = "Message text from src/main.cpp."
+
+[resident.main.put_gd_is_reading_its]
+text = "put.gd is reading its saved credentials"
+context = "Message text from src/main.cpp."
+
+[resident.main.put_gd_opened_imgur_com]
+text = "put.gd opened imgur.com/upload, but couldn't copy the image. Open it from History, or drag the file into the page."
+context = "Message text from src/main.cpp."
+
+[resident.main.removed_the_gnome_extension_copy]
+text = "Removed the GNOME extension copy installed by put.gd. Log out and back in to unload it."
+context = "Message text from src/main.cpp."
+
+[resident.main.show_upload_history]
+text = "Show upload history"
+context = "Message text from src/main.cpp."
+
+[resident.main.show_upload_history_same_as]
+text = "Show upload history (same as --history)"
+context = "Message text from src/main.cpp."
+
+[resident.main.start_in_tray_after_setup]
+text = "Start in tray after setup"
+context = "Message text from src/main.cpp."
+
+[resident.main.the_destination_test_log_is]
+text = "The destination test log is invalid. The existing log was kept."
+context = "Message text from src/main.cpp."
+
+[resident.main.the_destination_test_recorded_too]
+text = "The destination test recorded too many steps and stopped."
+context = "Message text from src/main.cpp."
+
+[resident.main.the_destination_test_was_cancelled]
+text = "The destination test was cancelled before every check finished."
+context = "Message text from src/main.cpp."
+
+[resident.main.the_destination_was_removed_its]
+text = "The destination was removed while its host key was trusted"
+context = "Message text from src/main.cpp."
+
+[resident.main.the_test_file_may_be]
+text = "The test file may not be reachable or may still be at the destination. Check the destination and remove the test file if it is still there."
+context = "Message text from src/main.cpp."
+
+[resident.main.the_test_file_may_be_2]
+text = "The test file may not be reachable, may still be in Google Drive, or the resumable upload check didn't complete. Check Google Drive and test again."
+context = "Message text from src/main.cpp."
+
+[resident.main.the_test_file_may_be_3]
+text = "The test file may not be reachable or may still be in your Dropbox App folder. Check Dropbox and test again."
+context = "Message text from src/main.cpp."
+
+[resident.main.the_test_image_may_have]
+text = "The test image may not have uploaded or may still be on Imgur. Check its link and test again."
+context = "Message text from src/main.cpp."
+
+[resident.main.unknown_shortcut_control_action]
+text = "Unknown shortcut control action."
+context = "Message text from src/main.cpp."
+
+[resident.ocr_model_service.cancel_the_active_model_download]
+text = "Cancel the active model download before deleting the model."
+context = "Message text from src/app/OcrModelService.cpp."
+
+[resident.ocr_model_service.couldnt_start_the_paddleocr_model]
+text = "Couldn't start the PaddleOCR model downloader."
+context = "Message text from src/app/OcrModelService.cpp."
+
+[resident.ocr_model_service.installed_paddleocr_model_files_failed]
+text = "Installed PaddleOCR model files failed verification."
+context = "Message text from src/app/OcrModelService.cpp."
+
+[resident.ocr_model_service.model_download_cancelled]
+text = "Model download cancelled."
+context = "Message text from src/app/OcrModelService.cpp."
+
+[resident.ocr_model_service.put_gd_is_shutting_down]
+text = "put.gd is shutting down"
+context = "Message text from src/app/OcrModelService.cpp."
+
+[resident.ocr_model_service.the_paddleocr_model_downloader_stopped]
+text = "The PaddleOCR model downloader stopped unexpectedly."
+context = "Message text from src/app/OcrModelService.cpp."
+
+[resident.ocr_model_service.the_paddleocr_model_folder_failed]
+text = "The PaddleOCR model folder failed safety checks. Check %{model_dir}."
+params = {model_dir = "string"}
+context = "Message text from src/app/OcrModelService.cpp."
+
+[resident.ocr_model_service.the_paddleocr_model_is_already]
+text = "The PaddleOCR model is already downloading."
+context = "Message text from src/app/OcrModelService.cpp."
+
+[resident.operation_clipboard.a_link_was_created_but]
+text = "A link was created, but it wasn't copied automatically. Copy it from History."
+context = "Message text from src/app/OperationClipboard.cpp."
+
+[resident.operation_clipboard.no_successful_links_to_copy]
+text = "No successful links to copy"
+context = "Message text from src/app/OperationClipboard.cpp."
+
+[resident.operation_clipboard.wasnt_copied_because_your_clipboard]
+text = "Wasn't copied because your clipboard changed, another copy started or the action was cancelled."
+context = "Message text from src/app/OperationClipboard.cpp."
+
+[resident.operation_image_copy.a_scrolling_capture_is_already]
+text = "A scrolling capture is already running. Stop or cancel it first."
+context = "Message text from src/app/OperationImageCopy.cpp."
+
+[resident.operation_image_copy.another_capture_selection_countdown_is]
+text = "Another capture selection or countdown is already in progress. Finish or cancel it first."
+context = "Message text from src/app/OperationImageCopy.cpp."
+
+[resident.operation_image_copy.capture_cancelled]
+text = "Capture cancelled"
+context = "Message text from src/app/OperationImageCopy.cpp."
+
+[resident.operation_image_copy.capture_stopped_because_put_gd]
+text = "Capture stopped because put.gd is shutting down."
+context = "Message text from src/app/OperationImageCopy.cpp."
+
+[resident.operation_image_copy.copies_image]
+text = "Copies image"
+context = "Message text from src/app/OperationImageCopy.cpp."
+
+[resident.operation_image_copy.copy_image_from_region_isnt]
+text = "Copy image from region isn't available on this desktop yet."
+context = "Message text from src/app/OperationImageCopy.cpp."
+
+[resident.operation_image_copy.copy_image_is_already_selecting]
+text = "Copy image is already selecting a region. Finish or cancel it first."
+context = "Message text from src/app/OperationImageCopy.cpp."
+
+[resident.operation_image_copy.couldnt_encode_the_image]
+text = "Couldn't encode the image."
+context = "Message text from src/app/OperationImageCopy.cpp."
+
+[resident.operation_image_copy.desktop_cant_select_a_region]
+text = "This desktop can't select a region"
+context = "Message text from src/app/OperationImageCopy.cpp."
+
+[resident.operation_image_copy.the_copyimage_action_takes_delayseconds]
+text = "The copyimage action takes delaySeconds 0, 3, 5 or 10"
+context = "Message text from src/app/OperationImageCopy.cpp."
+
+[resident.operation_image_copy.the_selected_region_delivered_no]
+text = "The selected region delivered no image"
+context = "Message text from src/app/OperationImageCopy.cpp."
+
+[resident.operation_image_copy.the_selected_region_exceeds_the]
+text = "The selected region exceeds the image size limit."
+context = "Message text from src/app/OperationImageCopy.cpp."
+
+[resident.operation_image_copy.there_isnt_enough_memory_to]
+text = "There isn't enough memory to copy this image."
+context = "Message text from src/app/OperationImageCopy.cpp."
+
+[resident.operation_image_copy.too_many_actions_are_in]
+text = "Too many actions are in progress. Wait for some to finish, or raise Queued actions in Settings → Advanced → Resource limits."
+context = "Message text from src/app/OperationImageCopy.cpp."
+
+[resident.operation_service.a_file_in_batch_still]
+text = "A file in this batch still needs to be uploaded. Select Retry upload instead."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.a_file_with_name_already]
+text = "A file with this name already exists, and put.gd couldn't confirm whether it's from this upload. Check the destination before retrying."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.a_recording_is_already_running]
+text = "A recording is already running. Stop or cancel it before editing."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.a_recording_is_already_running_2]
+text = "A recording is already running. Stop or cancel it first."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.a_scrolling_capture_is_already]
+text = "A scrolling capture is already running. Stop or cancel it first."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.album_wasnt_checked_sensitive_text]
+text = "This album wasn't checked for sensitive text, so it can't be retried. Select Edit album to share it again."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.albums_passphrase_came_with_its]
+text = "This album's passphrase came with its request and isn't kept, so it can't be built again. Select Edit album to share it again."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.allow_s3_abortmultipartupload_put_gds]
+text = "Allow s3:AbortMultipartUpload for put.gd's access key, or add a lifecycle rule to the bucket that aborts incomplete multipart uploads after a few days."
+context = "User text from src/app/OperationService.cpp."
+
+[resident.operation_service.already_sent_network_requests_cannot]
+text = "Already sent network requests cannot be rolled back"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.an_image_edit_is_already]
+text = "An image edit is already open. Finish or cancel it before recording."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.an_image_edit_is_already_2]
+text = "An image edit is already open. Finish or cancel it first."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.an_image_editor_sensitive_text]
+text = "An image editor or sensitive-text check is active. Finish it before deleting the model."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.another_capture_selection_countdown_is]
+text = "Another capture selection or countdown is already in progress. Finish or cancel it first."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.cancelled_checking_an_unused_file]
+text = "Cancelled while checking for an unused file name. Select Retry upload to try again."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.cannot_create_the_journal_lock]
+text = "Cannot create the journal lock file"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.cannot_read_image_file]
+text = "Cannot read this image file"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.cannot_read_the_image_file]
+text = "Cannot read the image file"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.capture_cancelled]
+text = "Capture cancelled"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.capture_isnt_set_to_upload]
+text = "This capture isn't set to upload, so it can't go to another destination. Choose a destination in Settings → Save & share."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.capture_scrolling_region_edit_takes]
+text = "Capture scrolling region & edit takes no parameters"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.capture_stopped_because_put_gd]
+text = "Capture stopped because put.gd is shutting down."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.captures_route_cant_change_so]
+text = "This capture's route can't change, so it can't go to another destination."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.capturestyle_is_an_edit_of]
+text = "captureStyle is true or false, for an edit of a file"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.check_that_put_gds_account]
+text = "Check that put.gd's account may cancel uploads at the destination."
+context = "User text from src/app/OperationService.cpp."
+
+[resident.operation_service.checking_the_local_file_took]
+text = "Checking the local file took too long."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.choice_is_redact_upload_edit]
+text = "choice is redact_upload, edit, upload or cancel"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.copies_text]
+text = "Copies text"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.copy_image_needs_a_local]
+text = "Copy image needs a local copy of this image. Turn on Keep a local copy in Settings → Save & share for future captures."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.copy_image_operation_has_already]
+text = "This Copy image operation has already ended"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.copy_text_from_a_region]
+text = "Copy text from a region is not available on this desktop yet"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.copy_text_needs_a_local]
+text = "Copy text needs a local copy of this image. Turn on Keep a local copy in Settings → Save & share for future captures."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_apply_capture_style_so]
+text = "Couldn't apply capture style, so the unstyled capture was kept."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_check_sensitive_text_so]
+text = "Couldn't check for sensitive text, so the upload didn't start. %{message}"
+params = {message = "string"}
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_check_sensitive_text_so_2]
+text = "Couldn't check for sensitive text, so the upload didn't start."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_check_whether_the_encrypted]
+text = "Couldn't check whether the encrypted link's data file name is free at the destination. Try again."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_check_whether_the_file]
+text = "Couldn't check whether the file name is already taken at the destination. Check the destination and try again."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_check_whether_the_renamed]
+text = "Couldn't check whether the renamed file is available at the destination."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_confirm_that_the_share]
+text = "Couldn't confirm that the share link belongs to this uploaded file."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_confirm_whether_the_earlier]
+text = "Couldn't confirm whether the earlier upload succeeded. Check the destination before selecting Retry upload."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_confirm_whether_the_encrypted]
+text = "Couldn't confirm whether the encrypted link's data file was uploaded. Check the destination before selecting Retry upload."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_copy_the_saved_image]
+text = "Couldn't copy the saved image because it isn't a valid PNG."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_create_put_gds_data]
+text = "Couldn't create put.gd's data folder."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_find_an_unused_file]
+text = "Couldn't find an unused file name after 32 tries. Rename the file or change When a name exists in Settings → Save & share."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_find_an_unused_file_2]
+text = "Couldn't find an unused file name after 32 tries."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_keep_the_redacted_copy]
+text = "Couldn't keep the redacted copy for the album. Check free disk space and try again."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_keep_the_redacted_copy_2]
+text = "Couldn't keep the redacted copy for the album."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_prepare_the_local_image]
+text = "Couldn't prepare the local image for copying."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_read_the_local_copy]
+text = "Couldn't read the local copy of this image."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_read_the_redacted_copy]
+text = "Couldn't read the redacted copy for the album."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_read_the_saved_file]
+text = "Couldn't read the saved file to copy it."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_replace_the_existing_file]
+text = "Couldn't replace the existing file because it changed at the destination. Check the destination and try again."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_save_the_redacted_image]
+text = "Couldn't save the redacted image for upload. Check free disk space and try again."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_save_the_report_capture]
+text = "Couldn't save the report: this capture has no sensitive text warning open."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_save_the_report_reports]
+text = "Couldn't save the report: reports aren't available here."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_save_uploads_result_to]
+text = "Couldn't save this upload's result to History. Restart put.gd to finish saving it, then try again."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_verify_the_existing_file]
+text = "Couldn't verify the existing file before overwriting it, so the upload didn't start."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.couldnt_write_the_album_check]
+text = "Couldn't write the album. Check free disk space and try again."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.delayseconds_applies_to_an_edit]
+text = "delaySeconds applies to an edit of a region, window or desktop capture"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.delayseconds_is_0_3_5]
+text = "delaySeconds is 0, 3, 5 or 10, for region, window, monitor, desktop, repeat and edit captures"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.desktop_cannot_read_source]
+text = "This desktop cannot read this source"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.destination]
+text = "This destination"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.destination_doesnt_support_the_selected]
+text = "This destination doesn't support the selected When a name exists setting. Change it in Settings → Save & share."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.destination_doesnt_support_uploads_change]
+text = "This destination doesn't support private uploads. Change Sharing or Destination in Settings → Save & share."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.destination_is_unavailable]
+text = "This destination is unavailable."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.destination_is_unavailable_restore_access]
+text = "Destination is unavailable. Restore access to it in Destinations."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.destinations_label]
+text = "Destinations → %{label}"
+params = {label = "string"}
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.edit_sources_are_region_window]
+text = "Edit sources are region, window, desktop, clipboard, or file with an absolute path"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.encrypt_can_change_once_the]
+text = "Encrypt can change once the editor is open. Select Open in editor, or start the capture with Encrypt on."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.encrypt_can_change_once_the_2]
+text = "Encrypt can change once the recording is in review."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.encrypt_cant_change_an_runs]
+text = "Encrypt can't change while an export runs."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.encrypt_is]
+text = "encrypt is true or false"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.encrypted_files_open_only_from]
+text = "Encrypted files open only from their link, and Sharing is set to Private upload. Change Sharing in Settings → Save & share, or turn off Encrypt to upload it privately."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.encrypted_files_open_only_from_2]
+text = "Encrypted files open only from their link, and Sharing is set to Private upload. Change Sharing in Settings → Save & share, or select Upload with put.gd instead."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.encrypted_files_open_only_from_3]
+text = "Encrypted files open only from their link, and Sharing is set to Private upload. Change Sharing in Settings → Save & share, or turn off Encrypted links for this destination."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.encrypted_links_arent_available_upload]
+text = "Encrypted links aren't available for this upload."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.encrypted_links_need_an_upload]
+text = "Encrypted links need an upload destination."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.every_generated_file_name_was]
+text = "Every generated file name was already taken at the destination."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.file_of_files]
+text = "File %{index} of %{count}: %{file_name}"
+params = {index = "int", count = "int", file_name = "string"}
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.file_is_already_being_saved]
+text = "This file is already being saved or uploaded."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.file_is_too_large_to]
+text = "This file is too large to encrypt (2 GB limit). Turn off Encrypt to upload it as an ordinary link."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.files_over_64_mb_are]
+text = "Files over 64 MB are encrypted as a page and a data file beside it, which this destination's links can't serve. Turn off Encrypt to upload it as an ordinary link."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.from_takes_some_of_these]
+text = "%{from} takes some of these files, and the others go to %{profile_id}. Upload them with Upload files… to send each where it goes."
+params = {from = "string", profile_id = "string"}
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.give_put_gds_b2_application]
+text = "Give put.gd's B2 application key writeFiles, or cancel the unfinished large file in the Backblaze web console."
+context = "User text from src/app/OperationService.cpp."
+
+[resident.operation_service.give_put_gds_google_cloud]
+text = "Give put.gd's Google Cloud Service Account storage.objects.delete on the bucket, or add a lifecycle rule to abort incomplete multipart uploads."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.give_put_gds_r2_api]
+text = "Give put.gd's R2 API token Object Read & Write on the bucket, or add a lifecycle rule to the bucket that aborts incomplete multipart uploads after a few days."
+context = "User text from src/app/OperationService.cpp."
+
+[resident.operation_service.history_is_changing_upload_again]
+text = "History is changing this upload. Try again in a moment."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.history_record_found]
+text = "History record not found"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.image_file_is_too_large]
+text = "This image file is too large to edit"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.image_is_too_large_to]
+text = "This image is too large to copy to the clipboard."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.image_wasnt_copied_because_your]
+text = "Image wasn't copied because your clipboard changed or another copy started."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.invalid_scroll_action_parameters]
+text = "Invalid scroll action parameters"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.item_has_no_available_link]
+text = "This item has no available link."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.link_wasnt_copied_because_another]
+text = "Link wasn't copied because another copy or action started."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.place_of_places]
+text = "%{place} of %{count}"
+params = {place = "int", count = "int"}
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.memory_queued_images_is_full]
+text = "Memory for queued images is full. Wait for current images to finish, or raise Memory for queued images in Settings → Advanced → Resource limits."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.multiple_files_in_batch_map]
+text = "Multiple files in this batch map to the same name at the destination. Rename them and try again."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.name_changed_after_its_encrypted]
+text = "%{name} changed after its encrypted-page check. Select Test upload and link in %{label} again."
+params = {name = "string", label = "string"}
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.name_needs_a_passed_test]
+text = "%{name} needs a passed Test upload and link before it can show an album. Select Test upload and link in %{label}, then select Retry upload."
+params = {name = "string", label = "string"}
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.name_needs_one_passed_test]
+text = "%{name} needs one passed Test upload and link before it can encrypt. It checks that encrypted pages open over https (or over http on this computer). Select it in %{label}."
+params = {name = "string", label = "string"}
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.neither_own_nor_left_supports]
+text = "Neither %{first} nor %{second} supports private uploads."
+params = {first = "string", second = "string"}
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.neither_the_stored_file_nor]
+text = "Neither the stored file nor a local copy is available"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.no_destination_has_id]
+text = "No destination has this ID"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.no_open_editor_has_operation]
+text = "No open editor has this operation ID"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.no_output_enabled_save_a]
+text = "No output enabled · Save a copy is available"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.no_output_is_enabled_choose]
+text = "No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Save & share."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.nothing_is_copied_unless_the]
+text = "Nothing is copied unless the image already reached the clipboard"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.only_an_active_operations_files]
+text = "Only an active operation's files can be cancelled one at a time"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.only_file_stops_already_sent]
+text = "Only this file stops; already sent network requests cannot be rolled back"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.opens_the_image_editor]
+text = "Opens the image editor"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.operation_has_no_sensitive_text]
+text = "This operation has no sensitive text warning waiting, and no editor that check opened"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.operation_is_waiting_a_sensitive]
+text = "This operation is not waiting for a sensitive text decision"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.other_previews_are_still_loading]
+text = "Other previews are still loading. Select the item again in a moment."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.own_doesnt_support_uploads]
+text = "%{own} doesn't support private uploads."
+params = {own = "string"}
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.own_encrypts_with_a_passphrase]
+text = "%{own} encrypts with a passphrase, and %{link}, where its encrypted uploads go, doesn't. Turn on a passphrase for Encrypted links in Destinations → %{link}, or upload without encryption."
+params = {own = "string", link = "string"}
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.preview_cancelled]
+text = "Preview cancelled"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.previews_are_made_images_videos]
+text = "Previews are made for images and videos only"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.previous_attempt_is_still_finishing]
+text = "Previous attempt is still finishing. Wait a moment and try again."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.put_gd_is_closing_so]
+text = "put.gd is closing, so the report wasn't saved."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.put_gd_is_shutting_down]
+text = "put.gd is shutting down."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.qr_code_wasnt_copied_because]
+text = "QR code wasn't copied because your clipboard changed or another copy started."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.reports_cant_be_saved_here]
+text = "Reports can't be saved here"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.retry_didnt_start_left_message]
+text = "Retry didn't start. %{name}: %{message}"
+params = {name = "string", message = "string"}
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.save_to_the_local_archive]
+text = "Save to the local archive"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.saved_without_capture_style_because]
+text = "Saved without capture style because the styled image exceeds your image limits."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.saved_without_capture_style_because_2]
+text = "Saved without capture style because the styled image was too large to store or upload."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.saves_locally]
+text = "Saves locally"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.screen_capture_clipboard_access_arent]
+text = "Screen capture and clipboard access aren't available on this desktop."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.sensitivetext_is_prompt_report]
+text = "sensitiveText is prompt or report"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.sharing_was_cancelled_before_the]
+text = "Sharing was cancelled before the album was uploaded. Select Edit album to share it."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.sign_in_to_dropbox_again]
+text = "Sign in to Dropbox again if needed; unfinished Dropbox upload sessions expire automatically after 48 hours."
+context = "User text from src/app/OperationService.cpp."
+
+[resident.operation_service.sign_in_to_google_drive]
+text = "Sign in to Google Drive again if needed; unfinished resumable upload sessions expire automatically after a week."
+context = "User text from src/app/OperationService.cpp."
+
+[resident.operation_service.synthetic_failure_keeping_the_redacted]
+text = "Synthetic failure while keeping the redacted copy."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.synthetic_readback_failure]
+text = "Synthetic readback failure"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.temporary_files_are_being_cleared]
+text = "Temporary files are being cleared. Wait a moment and try again."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.text_recognition_is_currently_running]
+text = "Text recognition is currently running. Wait for it to finish before deleting the model."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.text_recognition_method_is_built]
+text = "This text recognition method is not built yet"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.text_recognition_reads_an_image]
+text = "Text recognition reads an image, or one PNG or JPEG file"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.text_recognition_stops_nothing_is]
+text = "Text recognition stops; nothing is copied"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.that_operation_has_finished_there]
+text = "That operation has finished, or there is none with this ID."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_albums_file_was_cleaned]
+text = "The album's file was cleaned up. Select Edit album to build it again."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_backdrop_picture_couldnt_be]
+text = "The backdrop picture couldn't be read, so put.gd used Graphite."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_cached_preview_is_invalid]
+text = "The cached preview is invalid and could not be safely removed"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_capture_is_still_being]
+text = "The capture is still being checked for sensitive text"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_clipboard_changed_before_the]
+text = "The clipboard changed before the text was copied"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_destinations_reply_didnt_match]
+text = "The destination's reply didn't match this upload. Check the destination before retrying."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_editor_closed_before_the]
+text = "The editor closed before the image was copied"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_editor_closed_before_the_2]
+text = "The editor closed before the text was copied"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_editor_needs_exactly_one]
+text = "The editor needs exactly one static PNG or JPEG image"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_editor_opens_png_jpeg]
+text = "The editor opens static PNG or JPEG files"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_encrypted_links_passphrase_isnt]
+text = "The Encrypted links passphrase isn't loaded. Unlock it in Destinations, then upload again."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_encrypted_links_passphrase_isnt_2]
+text = "The Encrypted links passphrase isn't loaded. Unlock it in Destinations, then select Retry upload."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_encrypted_links_random_data]
+text = "The encrypted link's random data file name is already taken at the destination, so the upload didn't finish."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_image_preview_could_be]
+text = "The image preview could not be made"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_local_copy_of_image]
+text = "The local copy of this image changed since it was saved."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_local_file_changed_since]
+text = "The local file changed since it was uploaded."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_local_file_upload_is]
+text = "The local file for this upload is gone, so it can't be retried. Start a new capture or upload."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_preview_will_be_ready]
+text = "The preview will be ready once the upload finishes."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_record_action_takes_mode]
+text = "The record action takes mode open or toggle"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_recording_its_working_clip]
+text = "The recording and its working clip are discarded"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_redacted_items_made_album]
+text = "The redacted items made this album %{content}, over the %{limit} limit, so nothing was shared. Select Edit album to remove an item."
+params = {content = "string", limit = "string"}
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_report_is_still_being]
+text = "The report is still being saved"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_saved_file_changed_before]
+text = "The saved file changed before it could be copied."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_scrolling_capture_couldnt_be]
+text = "The scrolling capture couldn't be read for upload. Try again."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_selection_ends_nothing_is]
+text = "The selection ends; nothing is copied"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_stored_file_is_no]
+text = "The stored file is no longer available"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.the_text_action_takes_delayseconds]
+text = "The text action takes delaySeconds 0, 3, 5 or 10"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.thumbnails_are_turned_off_raise]
+text = "Thumbnails are turned off. Raise Thumbnail cache in Settings → Advanced → Resource limits to turn them on."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.too_many_actions_are_in]
+text = "Too many actions are in progress. Wait for some to finish, or raise Queued actions in Settings → Advanced → Resource limits."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.unknown_sharing_action]
+text = "Unknown sharing action"
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.upload_cancelled_before_it_started]
+text = "Upload cancelled before it started. Select Retry upload to try again."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.upload_cancelled_select_retry_upload]
+text = "Upload cancelled. Select Retry upload to upload this file."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.upload_didnt_start_because_put]
+text = "Upload didn't start because put.gd couldn't record the rest of this request. Upload the files again."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.upload_has_already_finished_cant]
+text = "This upload has already finished and can't be cancelled."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.upload_has_already_started_so]
+text = "This upload has already started, so Encrypt can't change now."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.upload_is_already_running]
+text = "This upload is already running."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.upload_to_label]
+text = "Private upload to %{label}"
+params = {label = "string"}
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.upload_to_label_2]
+text = "Upload to %{label}"
+params = {label = "string"}
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.upload_to_label_shared_link]
+text = "Upload to %{label} · Shared link"
+params = {label = "string"}
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.upload_was_interrupted_before_it]
+text = "Upload was interrupted before it finished. Select Retry upload in History."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.uploaded_the_destination_chosen_in]
+text = "Not uploaded: the destination chosen in the editor couldn't take it (%{message}). It was kept on this computer."
+params = {message = "string"}
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.uploads_passphrase_came_with_the]
+text = "This upload's passphrase came with the request and isn't kept, so it can't be encrypted now. Upload the file again with its passphrase."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.wait_action_to_finish_before]
+text = "Wait for this action to finish before copying its result."
+context = "Message text from src/app/OperationService.cpp."
+
+[resident.operation_service.wait_resident_journal_recovery]
+text = "Wait for resident journal recovery"
+context = "Message text from src/app/OperationService.h."
+
+[resident.page_service.album_holds_content_limit_over]
+text = "This album holds %{content}, %{limit} over the %{limit_2} limit. Remove an item, or share it on its own."
+params = {content = "string", limit = "string", limit_2 = "string"}
+context = "Message text from src/app/PageService.cpp."
+
+[resident.page_service.album_is_already_being_shared]
+text = "This album is already being shared. Wait a moment, then check it."
+context = "Message text from src/app/PageService.cpp."
+
+[resident.page_service.an_album_row_names_an]
+text = "An album row names an image copy put.gd doesn't have. Add the image again."
+context = "Message text from src/app/PageService.cpp."
+
+[resident.page_service.choose_a_destination_the_album]
+text = "Choose a destination for the album, or add one in Destinations."
+context = "Message text from src/app/PageService.cpp."
+
+[resident.page_service.couldnt_save_the_unfinished_album]
+text = "Couldn't save the unfinished album. Check free disk space and try again."
+context = "Message text from src/app/PageService.cpp."
+
+[resident.page_service.history_entry_isnt_an_album]
+text = "This History entry isn't an album."
+context = "Message text from src/app/PageService.cpp."
+
+[resident.page_service.history_record_found]
+text = "History record not found"
+context = "Message text from src/app/PageService.cpp."
+
+[resident.page_service.invalid_request_fields_parameter_types]
+text = "Invalid request fields or parameter types"
+context = "Message text from src/app/PageService.cpp."
+
+[resident.page_service.label_needs_a_passed_test]
+text = "%{label} needs a passed Test upload and link before it can show an album."
+params = {label = "string"}
+context = "Message text from src/app/PageService.cpp."
+
+[resident.page_service.no_destination_has_id]
+text = "No destination has this ID"
+context = "Message text from src/app/PageService.cpp."
+
+[resident.page_service.put_gd_is_shutting_down]
+text = "put.gd is shutting down."
+context = "Message text from src/app/PageService.cpp."
+
+[resident.page_service.temporary_files_are_being_cleared]
+text = "Temporary files are being cleared. Wait a moment, then select Share again."
+context = "Message text from src/app/PageService.cpp."
+
+[resident.page_service.the_album_has_no_items]
+text = "The album has no items. Add images, or items from History, first."
+context = "Message text from src/app/PageService.cpp."
+
+[resident.page_service.the_captions_names_are_too]
+text = "The captions and names are too long for one album. Shorten some captions."
+context = "Message text from src/app/PageService.cpp."
+
+[resident.page_service.the_encrypted_links_passphrase_isnt]
+text = "The Encrypted links passphrase isn't loaded. Unlock it in Destinations."
+context = "Message text from src/app/PageService.cpp."
+
+[resident.page_service.the_unfinished_album_changed_since]
+text = "The unfinished album changed since it was read. Check it, then share again."
+context = "Message text from src/app/PageService.cpp."
+
+[resident.page_service.the_unfinished_album_changed_since_2]
+text = "The unfinished album changed since it was read. Read it again, then make the change."
+context = "Message text from src/app/PageService.cpp."
+
+[resident.recording_backend.microphone_recording_is_available_on]
+text = "Microphone recording is not available on this installation."
+context = "Message text from src/app/RecordingBackend.h."
+
+[resident.recording_backend.screen_recording_is_available_on]
+text = "Screen recording is not available on this installation"
+context = "Message text from src/app/RecordingBackend.h."
+
+[resident.recording_helper_backend.a_recording_is_already_running]
+text = "A recording is already running. Stop or cancel it first."
+context = "Message text from src/app/RecordingHelperBackend.cpp."
+
+[resident.recording_helper_backend.screen_recording_is_unavailable]
+text = "Screen recording is unavailable"
+context = "Message text from src/app/RecordingHelperBackend.cpp."
+
+[resident.recording_helper_backend.the_microphone_list_could_be]
+text = "The microphone list could not be read."
+context = "Message text from src/app/RecordingHelperBackend.cpp."
+
+[resident.recording_helper_backend.the_recording_session_was_discarded]
+text = "The recording session was discarded"
+context = "Message text from src/app/RecordingHelperBackend.cpp."
+
+[resident.recording_service.a_recording_is_already_running]
+text = "A recording is already running. Stop or cancel it first."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.an_is_running_so_the]
+text = "An export is running, so the change wasn't applied"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.an_is_still_finishing_again]
+text = "An export is still finishing. Try again when it's done."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.another_is_running_so_one]
+text = "Another export is running, so this one didn't start. Try again when it finishes."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.another_recording_command_is_still]
+text = "Another recording command is still being acknowledged"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.cannot_write_the_copy]
+text = "Cannot write the copy"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.click_highlights_are_available_a]
+text = "Click highlights are not available for a %{kind} recording on this desktop"
+params = {kind = "string"}
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.click_highlights_are_available_on]
+text = "Click highlights are not available on this desktop"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.codec_is_supported_here]
+text = "This codec is not supported here"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.couldnt_create_the_temporary_recording]
+text = "Couldn't create the temporary recording folder."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.desktop_does_list_windows_recording]
+text = "This desktop does not list windows for recording; a window target without an identity records the focused window"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.desktop_doesnt_report_mouse_clicks]
+text = "This desktop doesn't report mouse clicks to put.gd, so click highlights aren't available."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.desktop_doesnt_report_pointer_position]
+text = "This desktop doesn't report pointer position for recordings, so click highlights aren't available."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.device_is_the_name_of]
+text = "device is the name of an input device"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.edit_takes_the_current_revision]
+text = "edit takes the current revision and 1 to 100 commands"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.encrypt_is]
+text = "encrypt is true or false"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.enough_free_disk_space_to]
+text = "Not enough free disk space to record. %{free_bytes} is free, put.gd reserves %{reserved_bytes} for the system, and a recording needs %{minimum_budget_bytes} more. Free up at least %{shortfall} and try again."
+params = {free_bytes = "string", reserved_bytes = "string", minimum_budget_bytes = "string", shortfall = "string"}
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.format_audio_changed_since_the]
+text = "Format or audio changed since the upload failed, so the upload didn't start. Select Upload again."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.format_audio_changed_since_the_2]
+text = "Format or audio changed since the export failed. Select Save a copy… again."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.free_up_space_in_put]
+text = "Free up space in put.gd's data folder, then record again"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.free_up_space_in_put_2]
+text = "Free up space in put.gd's data folder before the next recording"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.free_up_space_in_put_3]
+text = "Free up space in put.gd's data folder before exporting or recording again"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.microphone_recording_is_available_on]
+text = "Microphone recording is not available on this installation."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.microphone_recording_is_supported_here]
+text = "Microphone recording is not supported here"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.no_active_recording_has_id]
+text = "No active recording has this ID"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.no_external_window_has_focus]
+text = "No external window has focus; focus one or pass its identity from recording.windows"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.no_external_window_has_identity]
+text = "No external window has this identity; recording.windows lists them"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.no_microphone_is_available]
+text = "No microphone is available."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.no_recording_is_active]
+text = "No recording is active"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.no_region_selection_is_open]
+text = "No region selection is open"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.output_format_is_supported_here]
+text = "This output format is not supported here"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.pipewire_stopped_the_recording_was]
+text = "PipeWire stopped while the recording was starting. Try again."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.preview_takes_a_clip_time]
+text = "preview takes a clip time in microseconds and an optional maxEdge of 64 to 1600"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.profileid_names_a_saved_destination]
+text = "profileId names a saved destination"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.put_gd_is_shutting_down]
+text = "put.gd is shutting down."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.put_gds_own_windows_are]
+text = "put.gd's own windows are not recorded; focus another window or pass its identity from recording.windows"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.raise_largest_file_in_settings]
+text = "Raise Largest file in Settings → Advanced → Resource limits to record longer."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.recording_cancelled]
+text = "Recording cancelled."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.recording_source_isnt_supported_on]
+text = "This recording source isn't supported on this desktop."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.recording_stopped_at_at_because]
+text = "Recording stopped at %{at} because the disk is nearly full. Free up disk space before recording again (%{free_bytes} free, %{reserved_bytes} reserved, %{budget} recording limit). The clip so far is ready for review."
+params = {at = "string", free_bytes = "string", reserved_bytes = "string", budget = "string"}
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.recording_stopped_at_at_because_2]
+text = "Recording stopped at %{at} because the disk is nearly full. Free up disk space before recording again (%{budget} recording limit). The clip so far is ready for review."
+params = {at = "string", budget = "string"}
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.recording_stopped_at_at_because_4]
+text = "Recording stopped at %{at} because it reached the Largest file limit (%{max_file}, stopping at %{budget} to leave room to finish). Raise Largest file in Settings → Advanced → Resource limits to record longer. The clip so far is ready for review."
+params = {at = "string", max_file = "string", budget = "string"}
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.region_selection_cancelled]
+text = "Region selection cancelled."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.screen_recording_is_available_on]
+text = "Screen recording is not available on this installation"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.select_takes_rect_x_y]
+text = "select takes rect [x, y, width, height] with a positive size"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.system_audio_capture_is_supported]
+text = "System audio capture is not supported here"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.the_audio_sources_can_be]
+text = "The audio sources can be changed only while the recording is ready"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.the_desktop_shell_returned_an]
+text = "The desktop shell returned an invalid selection"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.the_edit_proposal_is_malformed]
+text = "The edit proposal is malformed"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.the_edit_revision_moved_inspect]
+text = "The edit revision moved; inspect and retry"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.the_edit_was_answered]
+text = "The edit was not answered"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.the_edits_changed_before_change]
+text = "The edits changed before this change arrived, so it wasn't applied"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.the_exported_clip_exceeds_the]
+text = "The exported clip exceeds the Largest file limit. Trim it, change format, or raise Largest file in Settings → Advanced → Resource limits."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.the_file_already_exists_pass]
+text = "The file already exists; pass overwrite to replace it"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.the_produced_no_file]
+text = "The export produced no file"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.the_recording_ended]
+text = "The recording ended"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.the_recording_ended_before_it]
+text = "The recording ended before it started."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.the_recording_ended_without_a]
+text = "The recording ended without a usable clip"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.the_recording_helper_failed]
+text = "The recording helper failed"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.the_recording_helper_stopped_responding]
+text = "The recording helper stopped responding, so the recording could not be kept"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.the_recording_session_has_ended]
+text = "The recording session has ended."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.the_review_controls_are_disabled]
+text = "The review controls are disabled while an export runs"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.the_screen_stream_ended_the]
+text = "The screen stream ended while the recording was starting. Try again."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.there_is_no_failed_to]
+text = "There is no failed export to retry"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.unknown_recording_command]
+text = "Unknown recording command"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.upload_cant_go_to_another]
+text = "This upload can't go to another destination."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.upload_didnt_start_because_format]
+text = "Upload didn't start because format or audio changed. Select Upload again."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.upload_takes_the_edit_revision]
+text = "upload takes the edit revision it was reviewed at"
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.your_edits_changed_since_the]
+text = "Your edits changed since the upload failed, so the upload didn't start. Select Upload to upload the updated clip."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.recording_service.your_edits_changed_so_the]
+text = "Your edits changed, so the upload didn't start. Check your edits, then select Upload again."
+context = "Message text from src/app/RecordingService.cpp."
+
+[resident.scroll_backend.scrolling_capture_is_available_on]
+text = "Scrolling capture is not available on this installation"
+context = "Message text from src/app/ScrollBackend.h."
+
+[resident.scroll_capture_service.a_scroll_command_is_pending]
+text = "A scroll command is pending"
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_capture_service.a_scrolling_capture_is_already]
+text = "A scrolling capture is already running. Stop or cancel it first."
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_capture_service.command_is_unavailable_in_state]
+text = "Command is unavailable in this state"
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_capture_service.could_reach_the_top_of]
+text = "Could not reach the top of the page. The image starts partway down."
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_capture_service.desktop_doesnt_have_a_region]
+text = "This desktop doesn't have a region selector for scrolling capture."
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_capture_service.finished_by_itself_after_10]
+text = "Finished by itself after 10 minutes without scrolling."
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_capture_service.invalid_scrolling_capture_parameters]
+text = "Invalid scrolling capture parameters"
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_capture_service.lost_track_of_the_page]
+text = "Lost track of the page before finishing. The image ends where it last matched."
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_capture_service.no_output_is_enabled_choose]
+text = "No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Save & share."
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_capture_service.no_scrolling_capture_has_id]
+text = "No scrolling capture has this ID"
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_capture_service.nothing_was_scrolled_10_minutes]
+text = "Nothing was scrolled for 10 minutes, so the capture ended without an image."
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_capture_service.put_gd_is_shutting_down]
+text = "put.gd is shutting down."
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_capture_service.scroll_stopped_where_the_page]
+text = "Auto-scroll stopped where the page showed nothing. If the page goes on, scroll past the blank part yourself."
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_capture_service.scrolling_capture_cancelled]
+text = "Scrolling capture cancelled."
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_capture_service.scrolling_capture_ended]
+text = "Scrolling capture ended"
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_capture_service.scrolling_capture_is_unavailable]
+text = "Scrolling capture is unavailable"
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_capture_service.scrolling_capture_produced_an_invalid]
+text = "Scrolling capture produced an invalid image. Try again."
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_capture_service.session_ended]
+text = "Session ended"
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_capture_service.stopped_at_cap_px_the]
+text = "Stopped at %{cap} px. The page continues below."
+params = {cap = "string"}
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_capture_service.the_capture_is_stopping]
+text = "The capture is stopping"
+context = "Message text from src/app/ScrollCaptureService.cpp."
+
+[resident.scroll_helper_backend.a_scrolling_capture_is_already]
+text = "A scrolling capture is already running. Stop or cancel it first."
+context = "Message text from src/app/ScrollHelperBackend.cpp."
+
+[resident.scroll_helper_backend.scrolling_capture_is_unavailable]
+text = "Scrolling capture is unavailable"
+context = "Message text from src/app/ScrollHelperBackend.cpp."
+
+[resident.scroll_helper_backend.scrolling_capture_isnt_available_because]
+text = "Scrolling capture isn't available because putgd-record is missing. Reinstall put.gd."
+context = "Message text from src/app/ScrollHelperBackend.cpp."
+
+[resident.scroll_helper_backend.the_scrolling_capture_was_cancelled]
+text = "The scrolling capture was cancelled."
+context = "Message text from src/app/ScrollHelperBackend.cpp."
+
+[resident.setup_service.account_setup_is_unavailable]
+text = "Account setup is unavailable"
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.another_setup_step_is_already]
+text = "Another setup step is already running. Wait for it to finish."
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.cancelled_credentials_werent_changed]
+text = "Cancelled. Credentials weren't changed."
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.choose_on_with_a_passphrase]
+text = "Choose On with a passphrase for Encrypted links on this destination first."
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.destination_has_no_secret_values]
+text = "This destination has no secret values to store"
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.destination_has_no_stored_secret]
+text = "This destination has no stored secret key"
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.destination_is_saved_yet]
+text = "This destination is not saved yet"
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.destination_stores_an_access_key]
+text = "This destination stores an access key and secret key"
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.destination_stores_named_values_an]
+text = "This destination stores named values, not an access key"
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.enter_all_required_secrets_destination]
+text = "Enter all required secrets for this destination, or select Unlock saved credentials first."
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.fix_the_settings_error_before]
+text = "Fix the settings error before continuing."
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.fix_the_settings_error_before_2]
+text = "Fix the settings error before viewing credentials."
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.invalid_setup_fields_parameter_types]
+text = "Invalid setup fields or parameter types"
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.only_google_drive_dropbox_destinations]
+text = "Only Google Drive and Dropbox destinations support sign-out options."
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.resident_has_no_destination_test]
+text = "This resident has no destination test"
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.save_the_destination_before_showing]
+text = "Save the destination before showing credentials"
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.save_the_destination_first]
+text = "Save the destination first."
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.select_unlock_saved_credentials_first]
+text = "Select Unlock saved credentials first so storing an App key doesn't erase your saved Dropbox sign-in. Credentials weren't changed."
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.select_unlock_saved_credentials_first_2]
+text = "Select Unlock saved credentials first so storing an OAuth client doesn't erase your saved Google Drive sign-in. Credentials weren't changed."
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.select_unlock_saved_credentials_first_3]
+text = "Select Unlock saved credentials first, or enter both the password and the key passphrase so storing one doesn't erase the other. Credentials weren't changed."
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.select_unlock_saved_credentials_first_4]
+text = "Select Unlock saved credentials first, or enter credentials and select Use for this session."
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.settings_changed_elsewhere_reload_before]
+text = "Settings changed elsewhere. Reload before continuing."
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.settings_changed_elsewhere_save_reload]
+text = "Settings changed elsewhere. Save or reload before continuing."
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.setup_job_is_no_longer]
+text = "Setup job is no longer available in this resident"
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.the_connection_test_passed_but]
+text = "The connection test passed, but the encrypted-link check was cancelled. Test again to check encrypted links."
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.setup_service.the_destination_changed_during_the]
+text = "The destination changed during the test. Test again."
+context = "Message text from src/app/SetupService.cpp."
+
+[resident.stdio_device.cannot_open_interface_control_pipes]
+text = "Cannot open interface control pipes"
+context = "Message text from src/ipc/StdioDevice.cpp."
+
+[resident.stdio_device.interface_control_pipes_are_implemented]
+text = "Interface control pipes are not implemented on this platform"
+context = "Message text from src/ipc/StdioDevice.cpp."
+
+[resident.storage_locations.cannot_create_the_journal_lock]
+text = "Cannot create the journal lock file"
+context = "Message text from src/app/StorageLocations.cpp."
+
+[resident.storage_locations.cannot_create_the_put_gd]
+text = "Cannot create the put.gd data folder"
+context = "Message text from src/app/StorageLocations.cpp."
+
+[resident.storage_locations.cannot_remove_the_emptied_staging]
+text = "Cannot remove the emptied staging folder"
+context = "Message text from src/app/StorageLocations.cpp."
+
+[resident.storage_locations.cannot_resolve_the_put_gd]
+text = "Cannot resolve the put.gd configuration and data folders"
+context = "Message text from src/app/StorageLocations.cpp."
+
+[resident.storage_locations.couldnt_move_put_gds_files]
+text = "Couldn't move put.gd's files into their new folder. Remaining files stay staged and moving resumes at the next start."
+context = "Message text from src/app/StorageLocations.cpp."
+
+[resident.storage_locations.moving_put_gds_files_was]
+text = "Moving put.gd's files was interrupted. It will resume the next time put.gd starts."
+context = "Message text from src/app/StorageLocations.cpp."
+
+[resident.text_service.an_older_paddleocr_model_pack]
+text = "An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract."
+context = "Message text from src/app/TextService.cpp."
+
+[resident.text_service.invalid_text_recognition_parameters]
+text = "Invalid text recognition parameters"
+context = "Message text from src/app/TextService.cpp."
+
+[resident.text_service.operation_found]
+text = "Operation not found"
+context = "Message text from src/app/TextService.cpp."
+
+[resident.text_service.paddleocr_model_is_downloaded_download]
+text = "PaddleOCR model is not downloaded. Download it in Settings → Text & redaction, or switch to Tesseract."
+context = "Message text from src/app/TextService.cpp."
+
+[resident.text_service.paddleocrs_model_pack_does_support]
+text = "PaddleOCR's model pack does not support this language. Switch to Tesseract for other languages."
+context = "Message text from src/app/TextService.cpp."
+
+[resident.text_service.source_holds_no_image_to]
+text = "This source holds no image to read"
+context = "Message text from src/app/TextService.cpp."
+
+[resident.text_service.the_paddleocr_model_files_are]
+text = "The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract."
+context = "Message text from src/app/TextService.cpp."
+
+[resident.text_service.the_paddleocr_model_folder_failed]
+text = "The PaddleOCR model folder failed safety checks. Check %{default_directory}, or switch to Tesseract."
+params = {default_directory = "string"}
+context = "Message text from src/app/TextService.cpp."
+
+[resident.text_service.the_source_answered_before_it]
+text = "The source answered before it was asked"
+context = "Message text from src/app/TextService.cpp."
+
+[resident.ui_control.the_interface_connection_failed_reopen]
+text = "The interface connection failed. Reopen the window from the tray."
+context = "Message text from src/ipc/UiControl.cpp."
+
+[resident.ui_process_controller.close_some_windows_reduce_the]
+text = "Close some windows or reduce the draft before closing this window."
+context = "Message text from src/app/UiProcessController.cpp."
+
+[resident.ui_process_controller.hotkey_recording_is_unavailable_in]
+text = "Hotkey recording is unavailable in this session."
+context = "Message text from src/app/UiProcessController.cpp."
+
+[resident.ui_process_controller.open_put_gds_window_before]
+text = "Open put.gd's window before driving it."
+context = "Message text from src/app/UiProcessController.cpp."
+
+[resident.ui_process_controller.the_installed_ui_version_does]
+text = "The installed UI version does not match the running app. Restart put.gd after pending uploads finish."
+context = "Message text from src/app/UiProcessController.cpp."
+
+[resident.ui_process_controller.the_window_closed_before_answering]
+text = "The window closed before answering."
+context = "Message text from src/app/UiProcessController.cpp."
+
+[resident.ui_process_controller.the_window_could_be_opened]
+text = "The window could not be opened. Try opening it again from the tray."
+context = "Message text from src/app/UiProcessController.cpp."
+
+[resident.ui_process_controller.the_window_did_answer_in]
+text = "The window did not answer in time. Check it before retrying."
+context = "Message text from src/app/UiProcessController.cpp."
+
+[resident.update_service.an_update_is_already_being]
+text = "An update is already being installed"
+context = "Message text from src/app/UpdateService.cpp."
+
+[resident.update_service.an_update_is_already_installed]
+text = "An update is already installed. Restart put.gd to finish updating"
+context = "Message text from src/app/UpdateService.cpp."
+
+[resident.update_service.an_update_is_being_installed]
+text = "An update is being installed"
+context = "Message text from src/app/UpdateService.cpp."
+
+[resident.update_service.build_does_check_updates]
+text = "This build does not check for updates"
+context = "Message text from src/app/UpdateService.cpp."
+
+[resident.update_service.cannot_start_the_update_check]
+text = "Cannot start the update check"
+context = "Message text from src/app/UpdateService.cpp."
+
+[resident.update_service.cannot_start_the_update_install]
+text = "Cannot start the update install"
+context = "Message text from src/app/UpdateService.cpp."
+
+[resident.update_service.channel_is_stable_nightly_allowolder]
+text = "channel is stable or nightly and allowOlder true or false"
+context = "Message text from src/app/UpdateService.cpp."
+
+[resident.update_service.couldnt_restart_put_gd_start]
+text = "Couldn't restart put.gd. Start it manually from your applications menu"
+context = "Message text from src/app/UpdateService.cpp."
+
+[resident.update_service.couldnt_start_the_software_updater]
+text = "Couldn't start the software updater"
+context = "Message text from src/app/UpdateService.cpp."
+
+[resident.update_service.installing_an_update_needs_confirm]
+text = "Installing an update needs confirm: true"
+context = "Message text from src/app/UpdateService.cpp."
+
+[resident.update_service.method_is_zsync_download]
+text = "method is auto, zsync or download"
+context = "Message text from src/app/UpdateService.cpp."
+
+[resident.update_service.no_installed_update_is_waiting]
+text = "No installed update is waiting for a restart"
+context = "Message text from src/app/UpdateService.cpp."
+
+[resident.update_service.only_an_appimage_installs_updates]
+text = "Only an AppImage installs updates itself"
+context = "Message text from src/app/UpdateService.cpp."
+
+[resident.update_service.restarting_needs_confirm]
+text = "Restarting needs confirm: true"
+context = "Message text from src/app/UpdateService.cpp."
+
+[resident.update_service.the_software_updater_could_be]
+text = "The software updater could not be started"
+context = "Message text from src/app/UpdateService.cpp."
+
+[resident.update_service.the_update_check_stopped_unexpectedly]
+text = "The update check stopped unexpectedly"
+context = "Message text from src/app/UpdateService.cpp."
+
+[resident.update_service.the_update_installer_stopped_unexpectedly]
+text = "The update installer stopped unexpectedly"
+context = "Message text from src/app/UpdateService.cpp."
+
+[resident.update_service.update_install_takes_confirm_method]
+text = "update.install takes confirm, method, channel and allowOlder"
+context = "Message text from src/app/UpdateService.cpp."
+
+[resident.upload_client.cannot_exchange_a_complete_response]
+text = "Cannot exchange a complete response with the resident"
+context = "Message text from src/app/UploadClient.cpp."
+
+[resident.upload_client.couldnt_find_the_put_gd]
+text = "Couldn't find the put.gd AppImage. Start put.gd once, then try again."
+context = "Message text from src/app/UploadClient.cpp."
+
+[resident.upload_client.couldnt_read_these_items_because]
+text = "Couldn't read these items because they have no local path: %{others}"
+params = {others = "string"}
+context = "Message text from src/app/UploadClient.cpp."
+
+[resident.upload_client.dismiss]
+text = "Dismiss"
+context = "User text from src/app/UploadClient.cpp."
+
+[resident.upload_client.no_files_were_selected]
+text = "No files were selected."
+context = "Message text from src/app/UploadClient.cpp."
+
+[resident.upload_client.put_gd_didnt_confirm_the]
+text = "put.gd didn't confirm the upload. Check History before trying again."
+context = "User text from src/app/UploadClient.cpp."
+
+[resident.upload_client.put_gd_didnt_start_open]
+text = "put.gd didn't start. Open it from your applications menu, then try again."
+context = "Message text from src/app/UploadClient.cpp."
+
+[resident.upload_client.put_gd_is_still_starting]
+text = "put.gd is still starting. Try again in a moment."
+context = "Message text from src/app/UploadClient.cpp."
+
+[resident.upload_client.put_gd_isnt_responding_again]
+text = "put.gd isn't responding. Try again in a moment."
+context = "Message text from src/app/UploadClient.cpp."
+
+[resident.upload_client.put_gd_stopped_before_the]
+text = "put.gd stopped before the upload finished. Check History, then try again."
+context = "User text from src/app/UploadClient.cpp."
+
+[resident.upload_client.put_gd_stopped_responding_before]
+text = "put.gd stopped responding before it confirmed the upload. Check History before trying again."
+context = "Message text from src/app/UploadClient.cpp."
+
+[resident.upload_client.put_gd_was_just_updated]
+text = "put.gd was just updated. Select Quit put.gd in the tray menu or the main window, or log out and back in, then try again."
+context = "Message text from src/app/UploadClient.cpp."
+
+[resident.upload_client.put_gd_was_updated_quit]
+text = "put.gd was updated. Quit put.gd and open it again, then try again."
+context = "Message text from src/app/UploadClient.cpp."
+
+[resident.upload_client.resident_request_exceeded_its_deadline]
+text = "Resident request exceeded its deadline"
+context = "Message text from src/app/UploadClient.cpp."
+
+[resident.upload_client.too_many_items_were_selected]
+text = "Too many items were selected at once (%{size}). Select fewer, or upload their folder instead."
+params = {size = "int"}
+context = "Message text from src/app/UploadClient.cpp."
+
+[resident.upload_client.upload_didnt_start]
+text = "Upload didn't start"
+context = "User text from src/app/UploadClient.cpp."
+
+[resident.upload_client.upload_interrupted]
+text = "Upload interrupted"
+context = "User text from src/app/UploadClient.cpp."
+
+[resident.upload_client.upload_status_unknown]
+text = "Upload status unknown"
+context = "User text from src/app/UploadClient.cpp."
+
+[resident.file_uploads.cant_be_read]
+text = "can't be read"
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.contains_no_files_to_upload]
+text = "contains no files to upload"
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.exceeds_the_files_in_a]
+text = "exceeds the Files in a batch limit of %{max_files}"
+params = {max_files = "int"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.folder_could_zip_to_bound]
+text = "folder could zip to %{bound} (this destination's limit is %{object_limit})"
+params = {bound = "string", object_limit = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.folder_could_zip_to_bound_2]
+text = "folder could zip to %{bound} (exceeds the Largest file limit of %{max_file_bytes})"
+params = {bound = "string", max_file_bytes = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.folder_has_more_than_max]
+one = "folder has more than %{max_files} file (the Files in a batch limit). Upload it as a .zip, or raise the limit in Settings → Advanced → Resource limits."
+other = "folder has more than %{max_files} files (the Files in a batch limit). Upload it as a .zip, or raise the limit in Settings → Advanced → Resource limits."
+count = "max_files"
+params = {max_files = "int"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.is_a_regular_file_folder]
+text = "is not a regular file or folder"
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.is_an_absolute_path]
+text = "is not an absolute path"
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.is_empty]
+text = "is empty"
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.is_size_destinations_limit_is]
+text = "is %{size} (this destination's limit is %{object_limit})"
+params = {size = "string", object_limit = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.is_size_exceeds_the_largest]
+text = "is %{size} (exceeds the Largest file limit of %{max_file_bytes})"
+params = {size = "string", max_file_bytes = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.name_contains_a_control_character]
+text = "name contains a control character, newline, or backslash"
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.no_longer_exists]
+text = "no longer exists"
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.totals_batch_exceeds_the_largest]
+text = "totals %{batch} (exceeds the Largest batch limit of %{max_batch_bytes})"
+params = {batch = "string", max_batch_bytes = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.running_from_appimage]
+text = "put.gd is already running from the AppImage. Quit it first from the tray menu or window, or use that installation's menu entry."
+context = "Refusal when a file manager's upload asks the installed package while the AppImage's put.gd is running."
+
+[resident.file_uploads.running_from_package]
+text = "put.gd is already running from the installed package. Quit it first from the tray menu or window, or use that installation's menu entry."
+context = "Refusal when a file manager's upload asks the AppImage while the installed package's put.gd is running."
+
+[resident.file_uploads.problem_line]
+text = "%{name}: %{reason}"
+params = {name = "path", reason = "string"}
+context = "One line of a list of selected files that can't upload: name is the file's name, reason a lower-case predicate about it (\\\"can't be read\\\", \\\"is empty\\\") or a whole sentence from a destination's rules."
+
+[resident.file_uploads.more_problems]
+text = "%{problems}\n… and %{count} more"
+params = {problems = "string", count = "int"}
+context = "A list of files that can't upload, cut short: problems is the lines shown, count how many more there are."
+
+[resident.file_uploads.didnt_start_one]
+text = "Upload didn't start. %{problem}"
+params = {problem = "string"}
+context = "Refusal for a file selection with one problem: problem is its line (resident.file_uploads.problem_line)."
+
+[resident.file_uploads.didnt_start_many]
+text = "Upload didn't start.\n%{problems}"
+params = {problems = "string"}
+context = "Refusal for a file selection with several problems: problems is their lines, one per line."
+
+[resident.file_uploads.kept_for_system]
+text = "%{reserve} for the system"
+params = {reserve = "string"}
+context = "What put.gd keeps free on the disk, inside resident.file_uploads.enough_free_disk_space_upload."
+
+[resident.file_uploads.kept_for_system_and_uploads]
+text = "%{reserve} for the system and %{reserved} for uploads in progress"
+params = {reserve = "string", reserved = "string"}
+context = "What put.gd keeps free on the disk, inside resident.file_uploads.enough_free_disk_space_upload."
+
+[resident.file_uploads.another_saved_destination]
+text = "another saved destination"
+context = "The last item of a list of destinations that would take a file, when there are more than three (\\\"Files, Imgur, S3 or another saved destination\\\")."
+
+[resident.file_uploads.with_alternatives]
+text = "%{message} You can upload it to %{destinations} instead."
+params = {message = "string", destinations = "string"}
+context = "A refusal followed by the saved destinations that would take the file: destinations are their names joined with \\\"or\\\"."
+
+[resident.file_uploads.cant_take_encrypted_uploads]
+text = "%{name} can't take encrypted uploads."
+params = {name = "string"}
+context = "A destination that can take this upload only without encryption: name is its name. The sentence before advice."
+
+[resident.file_uploads.doesnt_support_private_uploads]
+text = "%{name} doesn't support private uploads."
+params = {name = "string"}
+context = "A destination that can take this upload only as a shared one: name is its name. The sentence before advice."
+
+[resident.file_uploads.cant_take_uploads_check_destinations]
+text = "%{name} can't take uploads right now. Check it in Destinations."
+params = {name = "string"}
+context = "A destination with no saved label that can't take uploads: name is its ID."
+
+[resident.file_uploads.with_recovery]
+text = "%{cause} %{recovery}"
+params = {cause = "string", recovery = "string"}
+context = "A destination rule's refusal: cause says what refused the upload, recovery what to do (core's Other uploads advice)."
+
+[resident.file_uploads.files_without_extension]
+text = "files without an extension"
+context = "A kind of file, inside a refusal (\\\"Imgur doesn't accept files without an extension.\\\")."
+
+[resident.file_uploads.type_files]
+text = ".%{extension} files"
+params = {extension = "code"}
+context = "A kind of file by its extension without the dot, inside a refusal (\\\".mp4 files\\\")."
+
+[resident.file_uploads.two_and_more]
+text = "%{first}, %{second} and %{count} more"
+params = {first = "string", second = "string", count = "int"}
+context = "Two file names and how many more there are, inside a refusal."
+
+[resident.file_uploads.these_files]
+text = "these %{count} files (%{names})"
+params = {count = "int", names = "string"}
+context = "All of a request's refused files, inside a refusal: count is at least 2, names a short list of them."
+
+[resident.file_uploads.some_of_these_files]
+text = "%{count} of these %{total} files (%{names})"
+params = {count = "int", total = "int", names = "string"}
+context = "Some of a request's files, inside a refusal: count of total refused, names a short list of them."
+
+[resident.file_uploads.because_no_copied_text]
+text = "doesn't accept copied text"
+context = "Why an upload went to another destination, after that destination's name in resident.file_uploads.destination_changed."
+
+[resident.file_uploads.because_no_type]
+text = "doesn't accept %{files}"
+params = {files = "string"}
+context = "Why an upload went to another destination, after that destination's name: files is a kind of file (\\\".mp4 files\\\")."
+
+[resident.file_uploads.because_no_files]
+text = "doesn't accept these files"
+context = "Why an upload went to another destination, after that destination's name."
+
+[resident.file_uploads.because_no_encrypted_links]
+text = "can't make encrypted links"
+context = "Why an upload went to another destination, after that destination's name."
+
+[resident.file_uploads.because_no_albums]
+text = "can't show albums"
+context = "Why an upload went to another destination, after that destination's name."
+
+[resident.file_uploads.destination_changed]
+text = "Destination changed to %{to} because %{from} %{reason}."
+params = {to = "string", from = "string", reason = "string"}
+context = "History note when an upload went to the destination its own one sends other uploads to: reason is a predicate about from (\\\"doesn't accept .mp4 files\\\")."
+
+[resident.file_uploads.refuses_copied_text]
+text = "%{destination} doesn't accept copied text."
+params = {destination = "string"}
+context = "A destination that refuses copied text."
+
+[resident.file_uploads.refuses_files]
+text = "%{destination} doesn't accept %{files}."
+params = {destination = "string", files = "string"}
+context = "A destination that refuses some files: files is a kind of file or a short list (resident.file_uploads.these_files)."
+
+[resident.file_uploads.neither_takes_copied_text]
+text = "Neither %{first} nor %{second} accepts copied text."
+params = {first = "string", second = "string"}
+context = "Neither a destination nor the one it sends other uploads to takes copied text."
+
+[resident.file_uploads.neither_takes_files]
+text = "Neither %{first} nor %{second} accepts %{files}."
+params = {first = "string", second = "string", files = "string"}
+context = "Neither a destination nor the one it sends other uploads to takes these files."
+
+[resident.file_uploads.cant_take_this_upload]
+text = "%{destination} can't take this upload."
+params = {destination = "string"}
+context = "The destination other uploads go to can't take this upload, for no reason it gives."
+
+[resident.file_uploads.copied_text_over_limit]
+text = "The copied text is %{size} and %{destination} accepts files up to %{limit}."
+params = {size = "string", destination = "string", limit = "string"}
+context = "Copied text too large for the destination other uploads go to."
+
+[resident.file_uploads.copied_text_over_type_limit]
+text = "The copied text is %{size} and %{destination} accepts %{files} up to %{limit}."
+params = {size = "string", destination = "string", files = "string", limit = "string"}
+context = "Copied text too large for the destination other uploads go to: files is the kind of file whose limit applies."
+
+[resident.file_uploads.file_over_limit]
+text = "%{name} is %{size} and %{destination} accepts files up to %{limit}."
+params = {name = "path", size = "string", destination = "string", limit = "string"}
+context = "A file too large for the destination other uploads go to."
+
+[resident.file_uploads.file_over_type_limit]
+text = "%{name} is %{size} and %{destination} accepts %{files} up to %{limit}."
+params = {name = "path", size = "string", destination = "string", files = "string", limit = "string"}
+context = "A file too large for the destination other uploads go to: files is the kind of file whose limit applies."
+
+[resident.file_uploads.these_files_too_large]
+text = "These %{count} files are too large for %{destination} (up to %{limit})."
+params = {count = "int", destination = "string", limit = "string"}
+context = "All of a request's files, at least 2, too large for the destination other uploads go to."
+
+[resident.file_uploads.some_files_too_large]
+one = "%{count} of these %{total} files is too large for %{destination} (up to %{limit})."
+other = "%{count} of these %{total} files are too large for %{destination} (up to %{limit})."
+count = "count"
+params = {count = "int", total = "int", destination = "string", limit = "string"}
+context = "Some of a request's files too large for the destination other uploads go to."
+
+[resident.file_uploads.some_left_out_over_limit]
+text = "%{count} of these %{total} files are too large for %{destination} (up to %{limit}), so they weren't sent."
+params = {count = "int", total = "int", destination = "string", limit = "string"}
+context = "Files left out of an upload, at least 2, for the destination's size limit; the rest were sent."
+
+[resident.file_uploads.left_out_over_limit]
+text = "These %{count} files are too large for %{destination} (up to %{limit}), so they weren't sent."
+params = {count = "int", destination = "string", limit = "string"}
+context = "Files left out of an upload, at least 2, for the destination's size limit."
+
+[resident.file_uploads.some_left_out]
+text = "%{count} of these %{total} files are too large to upload (%{names}), so they weren't sent."
+params = {count = "int", total = "int", names = "string"}
+context = "Files left out of an upload, at least 2, for different limits: names is a short list of them."
+
+[resident.file_uploads.left_out]
+text = "These %{count} files are too large to upload (%{names}), so they weren't sent."
+params = {count = "int", names = "string"}
+context = "Files left out of an upload, at least 2, for different limits: names is a short list of them."
+
+[resident.file_uploads.cant_make_encrypted_links]
+text = "%{destination} can't make encrypted links."
+params = {destination = "string"}
+context = "A destination that can't make encrypted links."
+
+[resident.file_uploads.cant_show_albums]
+text = "%{destination} can't show albums."
+params = {destination = "string"}
+context = "A destination that can't show albums."
+
+[resident.file_uploads.neither_makes_encrypted_links]
+text = "Neither %{first} nor %{second} can make encrypted links."
+params = {first = "string", second = "string"}
+context = "Neither a destination nor the one it sends other uploads to can make encrypted links."
+
+[resident.file_uploads.neither_shows_albums]
+text = "Neither %{first} nor %{second} can show albums."
+params = {first = "string", second = "string"}
+context = "Neither a destination nor the one it sends other uploads to can show albums."
+
+[resident.file_uploads.cant_take_uploads_check_destination]
+text = "%{name} can't take uploads right now. Check it in Destinations → %{destination}."
+params = {name = "string", destination = "string"}
+context = "A destination that can't take uploads: name is its name, destination its label in Destinations."
+
+[resident.operation_service.file_moved]
+text = "%{name} was moved or deleted. Select it again from where it is now."
+params = {name = "path"}
+context = "A selected file that is gone before its upload started."
+
+[resident.operation_service.files_moved]
+text = "%{count} files were moved or deleted (%{names}). Select them again from where they are now."
+params = {count = "int", names = "string"}
+context = "Selected files, at least 2, that are gone before their upload started: names lists up to three."
+
+[resident.operation_service.names_and_more]
+text = "%{names} and more"
+params = {names = "string"}
+context = "A list of file names cut short, inside resident.operation_service.files_moved."
+
+[resident.operation_service.destinations]
+text = "Destinations"
+context = "The Destinations tab, named where to fix something (\\\"select Test upload and link in Destinations\\\")."
+
+[resident.operation_service.encrypt_check_failed]
+text = "%{destination} didn't pass the encrypted-page check: %{reason} Fix that, then select Test upload and link in %{page}."
+params = {destination = "string", reason = "string", page = "string"}
+context = "Encrypted upload refused: reason is the check's own sentence, page where the destination is (resident.operation_service.destinations_label)."
+
+[resident.operation_service.or_without_encryption]
+text = "%{reason} Or upload it without encryption."
+params = {reason = "string"}
+context = "An encrypted upload refused: reason is the refusal's sentence, then the way out."
+
+[resident.operation_service.upload_without_encryption]
+text = "%{reason} Upload it without encryption."
+params = {reason = "string"}
+context = "An encrypted upload refused where encrypting can't work: reason is the refusal's sentence."
+
+[resident.operation_service.uploads_right_away_to]
+text = "Uploads right away to %{destination} · %{mode}"
+params = {destination = "string", mode = "string"}
+context = "What a capture will do, shown while it is taken: mode is the output mode words (\\\"Shared link\\\")."
+
+[resident.operation_service.too_large_to_edit_sent]
+text = "Too large to edit (%{width} × %{height} px), so it was sent without editing."
+params = {width = "string", height = "string"}
+context = "Note on an upload whose image was too large for the editor: width and height are pixel counts."
+
+[resident.operation_service.too_large_to_edit_kept]
+text = "Too large to edit (%{width} × %{height} px), so it was kept without editing."
+params = {width = "string", height = "string"}
+context = "Note on a local save whose image was too large for the editor: width and height are pixel counts."
+
+[resident.operation_service.notes]
+text = "%{first} %{second}"
+params = {first = "string", second = "string"}
+context = "Two whole notes on one operation, side by side."
+
+[resident.operation_service.select_plain_upload_instead]
+text = "%{reason} Select Upload with put.gd instead."
+params = {reason = "string"}
+context = "An encrypted file manager upload refused: reason is the refusal's sentence, then the menu entry that works."
+
+[resident.operation_service.turn_off_encrypted_links]
+text = "%{reason} Turn off Encrypted links for this destination."
+params = {reason = "string"}
+context = "An encrypted upload refused: reason is the refusal's sentence, then the setting that fixes it."
+
+[resident.operation_service.change_sharing]
+text = "%{cause} Change Sharing or Destination in Settings → Save & share."
+params = {cause = "string"}
+context = "A private upload refused: cause says which destination can't, then where to fix it."
+
+[resident.operation_service.turn_off_encrypt_to_upload]
+text = "%{reason} Turn off Encrypt to upload it."
+params = {reason = "string"}
+context = "An encrypted upload refused: reason is the destination type's own sentence."
+
+[resident.operation_service.or_turn_off_encrypt]
+text = "%{reason} Or turn off Encrypt to upload it as an ordinary link."
+params = {reason = "string"}
+context = "An encrypted upload refused until its destination passes the encrypted-page check: reason says that."
+
+[resident.operation_service.album_items]
+one = "Album · %{count} item"
+other = "Album · %{count} items"
+count = "count"
+params = {count = "int"}
+context = "History name of an album with no title: count is how many items it holds."
+
+[resident.operation_service.item_of]
+text = "Item %{index} of %{count}: %{name}"
+params = {index = "int", count = "int", name = "string"}
+context = "One item of an album being built, in its progress list."
+
+[resident.operation_service.item_copy_unreadable]
+text = "Item %{index} (%{name}) has no copy left: the album's copy of it couldn't be read."
+params = {index = "int", name = "string"}
+context = "Album refusal: index is the item's place in the album, name its file name."
+
+[resident.operation_service.item_no_copy]
+text = "Item %{index} (%{name}) has no copy left on this computer, so the upload didn't start. Select Edit album to fix it."
+params = {index = "int", name = "string"}
+context = "Album refusal: index is the item's place in the album, name its file name."
+
+[resident.operation_service.item_changed]
+text = "Item %{index} (%{name}) changed after you selected Share, so the upload didn't start. Select Edit album to fix it."
+params = {index = "int", name = "string"}
+context = "Album refusal: index is the item's place in the album, name its file name."
+
+[resident.operation_service.changed_after_check]
+text = "%{name}: changed after the sensitive text check, so the upload didn't start. Upload it again to recheck."
+params = {name = "path"}
+context = "A file that changed after its sensitive text check: name is its file name."
+
+[resident.operation_service.insecure_encrypted_link]
+text = "The destination answered with a plain http link, so put.gd didn't give out this encrypted link: on plain http anyone on the network path could replace the page. Its key was forgotten, so what was uploaded can't be opened; Delete removes it. Check the destination's link address, then select Test upload and link in %{page}."
+params = {page = "string"}
+context = "An encrypted link not given out: page is where the destination is (resident.operation_service.destinations_label)."
+
+[resident.operation_service.insecure_album_link]
+text = "The destination answered with a plain http link, so put.gd didn't give out this album: on plain http anyone on the network path could replace the page. Check the destination's link address, then select Test upload and link in %{page}."
+params = {page = "string"}
+context = "An album link not given out: page is where the destination is."
+
+[resident.operation_service.add_album_destination]
+text = "Add a destination that can show albums, such as S3 or WebDAV, in Destinations."
+context = "Why Make an album is unavailable when no saved destination shows albums."
+
+[resident.operation_service.add_album_destination_after]
+text = "%{reason} Add a destination that can show albums, such as S3 or WebDAV, in Destinations."
+params = {reason = "string"}
+context = "Why Make an album is unavailable: reason is the one destination's own sentence."
+
+[resident.operation_service.takes_images_only]
+text = "%{destination} takes images only, so %{what} can't upload."
+params = {destination = "string", what = "string"}
+context = "An action an image-only destination can't take: what is the kind of upload (resident.operation_service.other_files, captures)."
+
+[resident.operation_service.takes_files_only]
+text = "%{destination} takes %{types} files only, so %{what} can't upload."
+params = {destination = "string", types = "string", what = "string"}
+context = "An action a destination that takes some types can't take: types lists them (core's type phrase), what is the kind of upload."
+
+[resident.operation_service.other_files]
+text = "other files"
+context = "A kind of upload, inside resident.operation_service.takes_images_only: files other than images."
+
+[resident.operation_service.copied_text_and_other_files]
+text = "copied text and other files"
+context = "A kind of upload, inside resident.operation_service.takes_images_only."
+
+[resident.operation_service.recordings]
+text = "MP4 and WebM recordings"
+context = "A kind of upload, inside resident.operation_service.takes_images_only."
+
+[resident.operation_service.captures]
+text = "captures"
+context = "A kind of upload, inside resident.operation_service.takes_images_only: screen captures."
+
+[resident.operation_service.incomplete_uploads]
+one = "an incomplete upload"
+other = "%{count} incomplete uploads"
+count = "count"
+params = {count = "int"}
+context = "What cleanup couldn't cancel at a destination, inside resident.operation_service.cleanup_left."
+
+[resident.operation_service.uploads_in_bucket]
+text = "%{uploads} in bucket %{bucket}"
+params = {uploads = "string", bucket = "code"}
+context = "Incomplete uploads and the storage bucket they are in."
+
+[resident.operation_service.uploads_in_buckets]
+text = "%{uploads} in %{count} buckets (%{buckets})"
+params = {uploads = "string", count = "int", buckets = "string"}
+context = "Incomplete uploads and the storage buckets, at least 2, they are in."
+
+[resident.operation_service.uploads_at]
+text = "%{uploads} at %{destinations}"
+params = {uploads = "string", destinations = "string"}
+context = "Incomplete uploads and the destinations they are at."
+
+[resident.operation_service.uploads_up_to]
+text = "%{uploads} (up to %{size} of stored parts)"
+params = {uploads = "string", size = "string"}
+context = "Incomplete uploads and how much storage their parts can hold."
+
+[resident.operation_service.its_parts_keep_storage]
+text = "Its parts keep using storage. %{hint}"
+params = {hint = "string"}
+context = "After cleanup couldn't cancel one incomplete upload: hint is what to grant the destination."
+
+[resident.operation_service.their_parts_keep_storage]
+text = "Their parts keep using storage. %{hint}"
+params = {hint = "string"}
+context = "After cleanup couldn't cancel several incomplete uploads: hint is what to grant the destination."
+[resident.operation_service.reason_then]
+text = "%{reason} %{advice}"
+params = {reason = "string", advice = "string"}
+context = "The destination's own reason, then put.gd's advice."
+
+[resident.operation_service.automatic_cleanup_left]
+text = "Automatic cleanup could not cancel %{uploads}. %{advice} put.gd tries again at each cleanup."
+params = {uploads = "string", advice = "string"}
+context = "Notice after automatic cleanup left incomplete uploads at a destination."
+
+[resident.operation_service.cleanup_left]
+text = "Cleanup could not cancel %{uploads}. %{advice} put.gd tries again at each cleanup."
+params = {uploads = "string", advice = "string"}
+context = "Notice after a cleanup you started left incomplete uploads at a destination."
+
+[resident.helper_supervisor.recording_no_answer]
+text = "The recording helper did not answer in time"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_flooded]
+text = "The recording helper flooded its diagnostics"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_broke_protocol]
+text = "The recording helper broke its control protocol"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_cannot_bootstrap]
+text = "Cannot bootstrap the recording helper"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_not_started]
+text = "The recording helper could not be started"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_cannot_send_appearance]
+text = "Cannot send the appearance to the recording helper"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_no_session]
+text = "No recording helper owns this session"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_not_running]
+text = "The recording helper is not running"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_cannot_send_command]
+text = "Cannot send a command to the recording helper"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_command_no_answer]
+text = "The recording helper did not answer %{command} in time"
+params = {command = "code"}
+context = "Error from put.gd's recording helper (putgd-record). command is the command it was sent."
+
+[resident.helper_supervisor.recording_foreign_envelope]
+text = "The recording helper answered with a foreign envelope"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_build_mismatch]
+text = "The recording helper doesn't match this build of put.gd. Reinstall put.gd and restart it."
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_spoke_before_ready]
+text = "The recording helper spoke before ready"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_unknown_request]
+text = "The recording helper answered an unknown request"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_unexpected_frame]
+text = "Unexpected recording helper frame"
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.recording_stopped]
+text = "The recording helper stopped unexpectedly. Nothing was uploaded."
+context = "Error from put.gd's recording helper (putgd-record)."
+
+[resident.helper_supervisor.scroll_no_answer]
+text = "The scroll capture helper did not answer in time"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_flooded]
+text = "The scroll capture helper flooded its diagnostics"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_broke_protocol]
+text = "The scroll capture helper broke its control protocol"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_cannot_bootstrap]
+text = "Cannot bootstrap the scroll capture helper"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_not_started]
+text = "The scroll capture helper could not be started"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_cannot_send_appearance]
+text = "Cannot send the appearance to the scroll capture helper"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_no_session]
+text = "No scroll capture helper owns this session"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_not_running]
+text = "The scroll capture helper is not running"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_cannot_send_command]
+text = "Cannot send a command to the scroll capture helper"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_command_no_answer]
+text = "The scroll capture helper did not answer %{command} in time"
+params = {command = "code"}
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture). command is the command it was sent."
+
+[resident.helper_supervisor.scroll_foreign_envelope]
+text = "The scroll capture helper answered with a foreign envelope"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_build_mismatch]
+text = "The scroll capture helper doesn't match this build of put.gd. Reinstall put.gd and restart it."
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_spoke_before_ready]
+text = "The scroll capture helper spoke before ready"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_unknown_request]
+text = "The scroll capture helper answered an unknown request"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_unexpected_frame]
+text = "Unexpected scroll capture helper frame"
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.helper_supervisor.scroll_stopped]
+text = "The scroll capture helper stopped unexpectedly. Nothing was captured."
+context = "Error from put.gd's scroll capture helper (putgd-record in scroll capture)."
+
+[resident.history_service.sentences]
+text = "%{first} %{second}"
+params = {first = "string", second = "string"}
+context = "Two or more whole sentences of one message, side by side."
+
+[resident.history_service.started_other_credentials]
+text = "This deletion started with different credentials, so it won't continue with the current ones."
+context = "Why a deletion stopped after its destination's credentials changed."
+
+[resident.history_service.started_before_removal]
+text = "This deletion started before its destination was removed, so it won't continue through the re-added destination."
+context = "Why a deletion stopped after its destination was removed and added again."
+
+[resident.history_service.file_still_there]
+text = "The file is still at the destination. Open Advanced file details for its exact name and version, delete it there yourself, then select Retry deletion to confirm it is gone."
+context = "A stopped deletion whose file is still at the destination."
+
+[resident.history_service.not_checked]
+text = "Couldn't check whether the file is still there. Select Retry deletion to check again."
+context = "A stopped deletion whose file couldn't be looked for."
+
+[resident.history_service.not_checked_because]
+text = "Couldn't check whether the file is still there (%{reason}). Select Retry deletion to check again."
+params = {reason = "string"}
+context = "A stopped deletion whose file couldn't be looked for: reason is the destination's own message."
+
+[resident.history_service.check_or_remove]
+text = "Check the file at the destination, or select Remove from History only."
+context = "A stopped deletion that History can forget."
+
+[resident.history_service.check_file]
+text = "Check the file at the destination. Remove from History only isn't available while the file may still be there."
+context = "A stopped deletion whose file may still be there."
+
+[resident.history_service.restore_credentials]
+text = "Restore the original credentials in Destinations to finish it."
+context = "After a deletion stopped by changed credentials."
+
+[resident.history_service.also_remove_from_history]
+text = "You can also select Remove from History only."
+context = "After a stopped deletion that History can forget."
+
+[resident.history_service.effect_data_kept]
+text = "%{effect} The encrypted link's data file beside it stays at the destination, because put.gd can't delete it safely there. It holds only encrypted data. Someone who saved the page and has the full link (and its passphrase, if it has one) can still open it until you delete the file there yourself."
+params = {effect = "string"}
+context = "Delete confirmation for an encrypted link whose data file stays: effect is the destination's own sentence about deleting."
+
+[resident.history_service.effect_data_kept_because]
+text = "%{effect} The encrypted link's data file beside it stays at the destination, because put.gd can't delete it safely there. %{reason} It holds only encrypted data. Someone who saved the page and has the full link (and its passphrase, if it has one) can still open it until you delete the file there yourself."
+params = {effect = "string", reason = "string"}
+context = "Delete confirmation for an encrypted link whose data file stays: effect is the destination's own sentence about deleting, reason why it can't remove the data file."
+
+[resident.page_service.item_copy_gone]
+text = "Item %{index} (%{name}) has no copy left: put.gd's copy of this image is gone. Add the image again."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.item_cleaned_up]
+text = "Item %{index} (%{name}) has no copy left on this computer. put.gd keeps uploaded files for a limited time unless Keep a local copy is on, and can't download them back."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.item_local_moved]
+text = "Item %{index} (%{name}) has no copy left: its local copy moved."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.item_local_changed]
+text = "Item %{index} (%{name}) has no copy left: its local copy changed."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.item_covered_gone]
+text = "Item %{index} (%{name}) has no copy left: the redacted copy the album held is gone."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.item_covered_lost]
+text = "Item %{index} (%{name}) has no copy left: its covered copy couldn't be saved, so it can't go in an album. Remove it, or add the item again to cover it again."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.item_not_in_history]
+text = "Item %{index} (%{name}) is no longer in History."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.item_is_album]
+text = "Item %{index} (%{name}) is an album. Albums can't go in an album."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.item_uploading]
+text = "Item %{index} (%{name}) is still uploading. Wait for it to finish."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.item_no_file]
+text = "Item %{index} (%{name}) has no file."
+params = {index = "int", name = "string"}
+context = "Why an item can't go in an album: index is its place in the album, name its file name."
+
+[resident.page_service.cant_show_album]
+text = "%{destination} can't show an album: %{reason}"
+params = {destination = "string", reason = "string"}
+context = "Album refused: reason is the destination's encrypted-page check's own sentence."
+
+[resident.page_service.turn_off_encrypt_to_share]
+text = "%{reason} Turn off Encrypt to share the album."
+params = {reason = "string"}
+context = "An encrypted album refused: reason is why the destination can't encrypt."
+
+[resident.local_server.request_too_large]
+text = "Request exceeds 1 MB"
+context = "Error when a session request is larger than put.gd reads."
+
+[resident.local_server.reports_not_all_deleted_either]
+text = "%{message} The false-alarm reports weren't all deleted either."
+params = {message = "string"}
+context = "Clearing logs failed, and some false-alarm reports were left: message is the logs' own error."
+
+[resident.local_server.reports_deleted]
+one = "%{message} %{count} false-alarm report was deleted."
+other = "%{message} %{count} false-alarm reports were deleted."
+count = "count"
+params = {count = "int", message = "string"}
+context = "Clearing logs failed, but false-alarm reports were deleted: message is the logs' own error, count how many reports."
+
+[resident.local_server.report_folders_left]
+text = "Logs cleared, but %{count} false-alarm report folder(s) couldn't be deleted."
+params = {count = "int"}
+context = "Logs cleared while some false-alarm report folders stayed."
+
+[resident.upload_client.request_too_large]
+text = "Request exceeds 1 MiB"
+context = "Error from the file manager client when a request is larger than put.gd reads."
+
+[resident.upload_client.names_and_more]
+text = "%{names} and %{count} more"
+params = {names = "string", count = "int"}
+context = "A list of selected items cut short: names are the first eight, count how many more."
+
+[resident.upload_client.no_gio]
+text = "Couldn't resolve these locations because gio isn't available: %{items}. Install gio, or upload from the file's own folder."
+params = {items = "string"}
+context = "File manager upload refused: items lists the locations only gio could read."
+
+[resident.upload_client.lines]
+text = "%{first}\n%{second}"
+params = {first = "string", second = "string"}
+context = "Two whole refusals of one file manager upload, on separate lines."
+
+[resident.upload_client.network_items_unreachable]
+text = "Couldn't reach these network items (%{items}). The share may be disconnected, or gvfsd-fuse stopped. Reconnect it, or log out and back in, then try again."
+params = {items = "string"}
+context = "File manager upload refused: items lists up to eight network items whose share is gone. gvfsd-fuse is a program's name."
+
+[resident.upload_client.usage]
+text = "Usage: putgd --upload [--encrypt] -- <absolute paths or URIs>"
+context = "putgd --upload's usage line. The command and options are typed as is."
+
+[resident.update_service.no_release_yet]
+text = "There's no %{channel} release yet, so there is nothing to switch to"
+params = {channel = "code"}
+context = "Update install refusal: channel is the update channel (stable or nightly)."
+
+[resident.update_service.check_channel_first]
+text = "Check the %{channel} channel first. Select Check now before switching"
+params = {channel = "code"}
+context = "Update install refusal before a channel switch was checked: channel is stable or nightly."
+
+[resident.update_service.channel_must_be_watched]
+text = "channel must be the channel put.gd watches, %{channel}"
+params = {channel = "code"}
+context = "update.install refusal for agents: the channel parameter names another channel than the watched one."
+
+[resident.update_service.confirm_switch]
+text = "This is a switch to %{channel} %{version}; confirm it with channel: \"%{channel}\""
+params = {channel = "code", version = "code"}
+context = "update.install refusal for agents: a channel switch needs the channel named. channel: \"…\" is the parameter as typed."
+
+[resident.update_service.switch_older]
+text = "%{channel} %{version} is older than this build (%{current}); switching to it needs allowOlder: true"
+params = {channel = "code", version = "code", current = "code"}
+context = "update.install refusal for agents. allowOlder: true is the parameter as typed."
+
+[resident.storage_locations.data_folder_locked]
+text = "Couldn't lock put.gd's data folder. If no other put.gd is running, quit put.gd, remove %{path} and start put.gd again."
+params = {path = "path"}
+context = "Startup error when another put.gd holds the data folder's lock: path is the lock file."
+
+[resident.text_service.paddleocr_needs_onnx_runtime]
+text = "PaddleOCR needs ONNX Runtime. %{hint} Or switch to Tesseract."
+params = {hint = "string"}
+context = "Text recognition error: hint is core.paddle_model's list of packages to install."
+
+[resident.recording_service.stopped_disk_low]
+text = "Recording stopped at %{at} because free disk space ran low. Free up disk space before exporting or recording again (%{free} free, %{reserved} reserved, %{needed} needed to finish and copy the clip). The clip so far is kept for private review."
+params = {at = "string", free = "string", reserved = "string", needed = "string"}
+context = "Recording stopped for low disk space: at is the clip time it stopped at, the rest are sizes."
+
+[resident.scroll_capture_service.lost_track]
+one = "Lost track of the page once while scrolling. Check the image for missing sections."
+other = "Lost track of the page %{count} times while scrolling. Check the image for missing sections."
+count = "count"
+params = {count = "int"}
+context = "Note on a scrolling capture that lost its place and found it again: count is how many times."
+
+[resident.scroll_capture_service.notes]
+text = "%{first} %{second}"
+params = {first = "string", second = "string"}
+context = "Two whole notes on one scrolling capture, side by side."
+
+[resident.encrypt_check.test_page_http_status]
+text = "The test page's link answered HTTP %{status}."
+params = {status = "int"}
+context = "Encrypted-page check failure: status is the HTTP status code."
+
+[resident.encrypt_check.html_served_as]
+text = "The destination serves .html files as %{type}, so browsers won't open put.gd's encrypted links or albums."
+params = {type = "code"}
+context = "Encrypted-page check failure: type is the content type the server sent (text/plain)."
+
+[resident.encrypt_check.html_served_without_type]
+text = "The destination serves .html files as no type, so browsers won't open put.gd's encrypted links or albums."
+context = "Encrypted-page check failure when the server sent no content type."
+
+[resident.diagnostics_bundle.litterbox_1h]
+text = "Anyone with the Litterbox link can download this package until Litterbox deletes it, 1 hour after the upload. It can't be deleted sooner."
+context = "Warning before a diagnostics package is uploaded to Litterbox set to keep files 1 hour."
+
+[resident.diagnostics_bundle.litterbox_12h]
+text = "Anyone with the Litterbox link can download this package until Litterbox deletes it, 12 hours after the upload. It can't be deleted sooner."
+context = "Warning before a diagnostics package is uploaded to Litterbox set to keep files 12 hours."
+
+[resident.diagnostics_bundle.litterbox_24h]
+text = "Anyone with the Litterbox link can download this package until Litterbox deletes it, 24 hours after the upload. It can't be deleted sooner."
+context = "Warning before a diagnostics package is uploaded to Litterbox set to keep files 24 hours."
+
+[resident.diagnostics_bundle.litterbox_72h]
+text = "Anyone with the Litterbox link can download this package until Litterbox deletes it, 72 hours after the upload. It can't be deleted sooner."
+context = "Warning before a diagnostics package is uploaded to Litterbox set to keep files 72 hours."
+
+[resident.diagnostics_bundle.link_expires_in]
+one = "Anyone with the link can download this package until the link expires in %{count} day. Delete it from History when it is no longer needed."
+other = "Anyone with the link can download this package until the link expires in %{count} days. Delete it from History when it is no longer needed."
+count = "count"
+params = {count = "int"}
+context = "Warning before a diagnostics package is uploaded with a link that expires: count is the link's lifetime in days."
+
+[resident.login_startup.entry_not_saved]
+text = "Couldn't save the login startup entry."
+context = "Error when put.gd can't write its login startup entry."
+
+[resident.login_startup.script_not_saved]
+text = "Couldn't save the login startup script."
+context = "Error when the AppImage can't write its login startup script."
+
+[resident.main.launcher_error]
+text = "%{code}: %{message}"
+params = {code = "code", message = "string"}
+context = "A launcher failure on standard error: code is the failure code, message the sentence."
+
+[resident.main.stale_resident]
+text = "An earlier put.gd process from an ended login session didn't stop. Close it and start put.gd again."
+context = "Launcher failure, after the code stale_resident."
+
+[resident.main.ui_incompatible]
+text = "The installed UI version does not match the running app. Restart put.gd after pending uploads finish."
+context = "Launcher failure, after the code ui_incompatible."
+
+[resident.main.window_not_confirmed]
+text = "Couldn't confirm that the window opened. Try opening it again. If this continues, restart put.gd."
+context = "Launcher failure, after its code."
+
+[resident.main.host_key_not_saved]
+text = "The host key was trusted, but couldn't be saved to this destination: %{reason} Test the destination again."
+params = {reason = "string"}
+context = "SFTP host key trust that couldn't be saved: reason is the settings error's own sentence."
+
+[resident.file_manager_integration.script_name]
+text = "Upload with put.gd"
+translate = false
+context = "The file name of put.gd's Nautilus, Caja and desktop-icons script. An identity on disk: put.gd finds its own script by this name."
+
+[resident.file_manager_integration.encrypted_script_name]
+text = "Upload encrypted with put.gd"
+translate = false
+context = "The file name of put.gd's encrypted-upload file manager script. An identity on disk: put.gd finds its own script by this name."
+
+[resident.file_manager_integration.menu_label]
+text = "Upload with put.gd"
+translate = false
+context = "The file manager menu entry put.gd writes into the files it owns; it recognizes those files by their exact text."
+
+[resident.file_manager_integration.encrypted_menu_label]
+text = "Upload encrypted with put.gd"
+translate = false
+context = "The encrypted file manager menu entry put.gd writes into the files it owns; it recognizes those files by their exact text."
+
+[resident.operation_service.because_no_private_uploads]
+text = "doesn't support private uploads"
+context = "Why an upload went to another destination, after that destination's name in resident.file_uploads.destination_changed."
+
+[resident.file_manager_script.no_local_path]
+text = "These items have no local path"
+context = "Notification from put.gd's Nautilus script when the file manager passed items with no local path (network or virtual locations)."
+
+[resident.helper_supervisor.unexpected_ready_frame]
+text = "Unexpected ready frame"
+context = "Error when put.gd's recording or scroll capture helper says it is ready a second time."
+
+[resident.recording_service.save_copy_path]
+text = "saveCopy needs an absolute path ending in .%{extension}"
+params = {extension = "code"}
+context = "recording.saveCopy refusal for agents: extension is the recording format's (mp4, webm). saveCopy is the command as typed."

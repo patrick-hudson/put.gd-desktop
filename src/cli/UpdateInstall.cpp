@@ -26,6 +26,7 @@
 #include <climits>
 #include <cstdio>
 #include <cstring>
+#include "putgd/strings/cli.h"
 namespace putgd {
 namespace {
 constexpr qint64 maximumSumsBytes=1024*1024,maximumSignatureBytes=16*1024;
@@ -60,7 +61,7 @@ QByteArray fetch(QNetworkAccessManager& network,const QUrl& url,qint64 limit,QIO
   transfer.bytes+=chunk.size();
   if(transfer.bytes>limit){transfer.tooLarge=true;reply->abort();return;}
   if(hash)hash->addData(chunk);
-  if(sink){if(sink->write(chunk)!=chunk.size()){transfer.network="Cannot write the download";reply->abort();}}
+  if(sink){if(sink->write(chunk)!=chunk.size()){transfer.network=putgd::strings::cli::update_install::cannot_write_the_download();reply->abort();}}
   else body+=chunk;
  };
  QObject::connect(reply,&QNetworkReply::readyRead,reply,drain);
@@ -92,34 +93,34 @@ QJsonObject installUpdate(const update::Build& build,const InstallOptions& optio
   for(auto it=extra.begin();it!=extra.end();++it)line[it.key()]=it.value();
   emitLine(line);
  };
- if(build.target!="appimage"||!build.supported){error={"update_install_unavailable","Only AppImage builds install updates themselves",{{"packageTarget",build.target},{"reason",build.reason}}};return {};}
- if(!QStringList{"auto","zsync","download"}.contains(options.method)){error={"invalid_request","method is auto, zsync or download",{}};return {};}
+ if(build.target!="appimage"||!build.supported){error={"update_install_unavailable",putgd::strings::cli::update_install::only_appimage_builds_install_updates(),{{"packageTarget",build.target},{"reason",build.reason}}};return {};}
+ if(!QStringList{"auto","zsync","download"}.contains(options.method)){error={"invalid_request",putgd::strings::cli::update_install::method_is_zsync_download(),{}};return {};}
  // Another channel's image is a switch, never an update (#344).
  const bool switching=options.channel!=build.channel;
- if(switching&&!options.switchChannel){error={"update_switch_confirm_required","Installing another channel's version is a channel switch, which must be asked for",{{"channel",options.channel},{"buildChannel",build.channel}}};return {};}
+ if(switching&&!options.switchChannel){error={"update_switch_confirm_required",putgd::strings::cli::update_install::installing_another_channels_version_is(),{{"channel",options.channel},{"buildChannel",build.channel}}};return {};}
  progress("checking",{},0,0);
  const auto check=fetchUpdate(build,options.channel,error);if(error)return {};
  if(switching) {
-  if(!check["latest"].isString()){error={"update_no_release","There's no "+options.channel+" release yet",{{"channel",options.channel}}};return {};}
+  if(!check["latest"].isString()){error={"update_no_release",putgd::strings::cli::update_install::no_release_yet(options.channel),{{"channel",options.channel}}};return {};}
   const auto order=update::compareVersions(check["latest"].toString(),build.version);
   if(order&&*order<0&&!options.allowOlder){
-   error={"update_switch_older",options.channel+" "+check["latest"].toString()+" is older than this build ("+build.version+"). Confirm before switching to an older version.",{{"latest",check["latest"]},{"current",build.version}}};return {};
+   error={"update_switch_older",putgd::strings::cli::update_install::switch_older(options.channel,check["latest"].toString(),build.version),{{"latest",check["latest"]},{"current",build.version}}};return {};
   }
- } else if(!check["updateAvailable"].toBool()){error={"update_not_available","This is the newest version on the channel",{{"current",build.version},{"latest",check["latest"]}}};return {};}
+ } else if(!check["updateAvailable"].toBool()){error={"update_not_available",putgd::strings::cli::update_install::is_the_newest_version_on(),{{"current",build.version},{"latest",check["latest"]}}};return {};}
  const auto asset=check["asset"].toObject();const auto tag=check["tag"].toString(),version=check["latest"].toString(),name=asset["name"].toString();
- if(asset.isEmpty()||!name.endsWith(".AppImage")){error={"update_install_unavailable","This release doesn't include an AppImage to install.",{{"tag",tag}}};return {};}
+ if(asset.isEmpty()||!name.endsWith(".AppImage")){error={"update_install_unavailable",putgd::strings::cli::update_install::release_doesnt_include_an_appimage(),{{"tag",tag}}};return {};}
  const auto size=asset["size"].toInteger();
- if(size<=0||size>appimage::maximumImageBytes){error={"update_verification_failed","The release's AppImage size is invalid.",{{"size",size}}};return {};}
+ if(size<=0||size>appimage::maximumImageBytes){error={"update_verification_failed",putgd::strings::cli::update_install::the_releases_appimage_size_is(),{{"size",size}}};return {};}
  auto image=appimage::inspect(options.image,size,error,options.access);if(error)return {};
  // What the new image must embed: the same channel's permalink, or the target's.
  const auto information=switching?update::switchedUpdateInformation(image.updateInformation,build.channel,options.channel):image.updateInformation;
- if(information.isEmpty()){error={"update_install_unavailable","This AppImage doesn't follow put.gd's "+build.channel+" update permalink, so it can't switch channels",{{"updateInformation",image.updateInformation}}};return {};}
+ if(information.isEmpty()){error={"update_install_unavailable",putgd::strings::cli::update_install::no_channel_permalink(build.channel),{{"updateInformation",image.updateInformation}}};return {};}
  auto state=appimage::readState(options.stateRoot);
  // Reconcile an obsolete install record (settled, moved-back backup, or
  // externally replaced image) before checking whether a restart is still due.
  appimage::reconcileObsolete(state,image.path,build.version);
  if(appimage::restartRequired(state,image.path,build.version)){
-  error={"update_restart_required","An update is already installed. Restart put.gd to finish updating.",{{"installed",state.value("installed").toObject()["version"]}}};return {};
+  error={"update_restart_required",putgd::strings::cli::update_install::an_update_is_already_installed(),{{"installed",state.value("installed").toObject()["version"]}}};return {};
  }
 
  // The release's own list, over TLS from the release, is the authority.
@@ -127,7 +128,7 @@ QJsonObject installUpdate(const update::Build& build,const InstallOptions& optio
  QNetworkAccessManager network;
  const auto sumsUrl=update::releaseFileUrl(tag,"SHA256SUMS",error);if(error)return {};
  Transfer sumsTransfer;const auto sums=fetch(network,sumsUrl,maximumSumsBytes,nullptr,nullptr,{},sumsTransfer);
- if(!sumsTransfer.ok){error={"update_sums_unavailable","Cannot read the release's SHA256SUMS",transferDetails(sumsUrl,sumsTransfer)};return {};}
+ if(!sumsTransfer.ok){error={"update_sums_unavailable",putgd::strings::cli::update_install::cannot_read_the_releases_sha256sums(),transferDetails(sumsUrl,sumsTransfer)};return {};}
  // The release signer's signature over exactly these bytes, by the release's
  // channel key: a SHA256SUMS that is unsigned, signed by another key (the
  // other channel's too) or for another release is refused.
@@ -135,20 +136,20 @@ QJsonObject installUpdate(const update::Build& build,const InstallOptions& optio
  Transfer signatureTransfer;const auto signature=fetch(network,signatureUrl,maximumSignatureBytes,nullptr,nullptr,{},signatureTransfer);
  if(!signatureTransfer.ok){
   auto details=transferDetails(signatureUrl,signatureTransfer);details["check"]="missing";
-  error={"update_signature_invalid","The release's SHA256SUMS has no signature. Your current AppImage wasn't changed.",details};return {};
+  error={"update_signature_invalid",putgd::strings::cli::update_install::the_releases_sha256sums_has_no(),details};return {};
  }
  const auto key=options.publicKeys.value(options.channel,minisign::releaseKey(options.channel));
  QString trusted;
  if(auto failed=minisign::verify(sums,signature,key,&trusted)){
   // The reason inside the sentence, by the check that failed (minisign's details.check), never by recasing its message.
-  static const QHash<QString,QString> reasons{{"key","this build has no usable release key"},{"format","the signature file is malformed"},{"algorithm","the signature uses an unknown algorithm"},
-   {"keyId","the signature was made with another key"},{"unavailable","this build can't check signatures"},{"signature","the signature doesn't match"},{"trustedComment","the signature's trusted comment doesn't match"}};
-  error=failed;error.message="The release's SHA256SUMS signature isn't valid ("+reasons.value(failed.details.value("check").toString(),failed.message)+"). Your current AppImage wasn't changed.";return {};}
- if(trusted!="put.gd "+tag+" "+options.channel){error={"update_signature_invalid","The SHA256SUMS signature is for a different release. Your current AppImage wasn't changed.",{{"check","release"},{"trustedComment",trusted}}};return {};}
+  static const QHash<QString,QString> reasons{{"key",putgd::strings::cli::update_install::build_has_no_usable_release()},{"format",putgd::strings::cli::update_install::the_signature_file_is_malformed()},{"algorithm",putgd::strings::cli::update_install::the_signature_uses_an_unknown()},
+   {"keyId",putgd::strings::cli::update_install::the_signature_was_made_with()},{"unavailable",putgd::strings::cli::update_install::build_cant_check_signatures()},{"signature",putgd::strings::cli::update_install::the_signature_doesnt_match()},{"trustedComment",putgd::strings::cli::update_install::the_signatures_trusted_comment_doesnt()}};
+  error=failed;error.message=putgd::strings::cli::update_install::signature_invalid(reasons.value(failed.details.value("check").toString(),failed.message));return {};}
+ if(trusted!="put.gd "+tag+" "+options.channel){error={"update_signature_invalid",putgd::strings::cli::update_install::the_sha256sums_signature_is_a(),{{"check","release"},{"trustedComment",trusted}}};return {};}
  const auto expected=appimage::sumsLine(sums,name);
- if(expected.isEmpty()){error={"update_sums_unavailable","The release's SHA256SUMS doesn't list the AppImage",{{"name",name}}};return {};}
+ if(expected.isEmpty()){error={"update_sums_unavailable",putgd::strings::cli::update_install::the_releases_sha256sums_doesnt_list(),{{"name",name}}};return {};}
  if(asset.contains("sha256")&&asset["sha256"].toString()!=expected){
-  error={"update_verification_failed","The update feed and the release's SHA256SUMS don't match. Your current AppImage wasn't changed.",{{"feed",asset["sha256"]},{"sums",expected}}};return {};
+  error={"update_verification_failed",putgd::strings::cli::update_install::the_update_feed_the_releases(),{{"feed",asset["sha256"]},{"sums",expected}}};return {};
  }
  QJsonObject result{{"installed",false},{"version",version},{"tag",tag},{"previousVersion",build.version},{"image",image.path},{"sha256",expected},{"method",QJsonValue()},
   {"zsync",QJsonValue()},{"backup",QJsonValue()},{"signature",QJsonObject{{"trustedComment",trusted}}},
@@ -170,12 +171,12 @@ QJsonObject installUpdate(const update::Build& build,const InstallOptions& optio
  // in another folder (the image moved) doesn't block this image's update.
  if(const auto earlier=state["staging"].toString();!earlier.isEmpty()&&!appimage::removeStaging(earlier)
     &&QFileInfo(QFileInfo(earlier).absolutePath()).canonicalFilePath()==QFileInfo(image.directory).canonicalFilePath()){
-  error={"update_install_failed","Couldn't remove an earlier update's temporary folder.",{{"staging",earlier}}};return {};
+  error={"update_install_failed",putgd::strings::cli::update_install::couldnt_remove_an_earlier_updates(),{{"staging",earlier}}};return {};
  }
  QTemporaryDir staging(QDir(image.directory).filePath(QString(appimage::stagingPrefix)+"XXXXXX"));
- if(!staging.isValid()){error={"update_image_not_writable","Couldn't create a temporary folder beside the AppImage.",{{"directory",image.directory}}};return {};}
+ if(!staging.isValid()){error={"update_image_not_writable",putgd::strings::cli::update_install::couldnt_create_a_temporary_folder(),{{"directory",image.directory}}};return {};}
  state["staging"]=staging.path();state["backup"]=QJsonValue();
- if(!appimage::writeState(options.stateRoot,state)){error={"update_install_failed","Cannot save the update's state",{}};return {};}
+ if(!appimage::writeState(options.stateRoot,state)){error={"update_install_failed",putgd::strings::cli::update_install::cannot_save_the_updates_state(),{}};return {};}
  const auto clearStaging=[&]{auto current=appimage::readState(options.stateRoot);current["staging"]=QJsonValue();appimage::writeState(options.stateRoot,current);};
  const auto candidatePath=QDir(staging.path()).filePath(name);
  QString candidate;QJsonObject zsync;
@@ -230,7 +231,7 @@ QJsonObject installUpdate(const update::Build& build,const InstallOptions& optio
   zsync["used"]=!candidate.isEmpty();zsync["seconds"]=double(took.elapsed())/1000;
   if(candidate.isEmpty()){zsync["fallbackReason"]=reason;if(!details.isEmpty())zsync["details"]=details;}
   result["zsync"]=zsync;
-  if(candidate.isEmpty()&&options.method=="zsync"){QFile::remove(candidatePath);clearStaging();error={"update_zsync_failed","The zsync update didn't work: "+reason,{{"zsync",zsync}}};return {};}
+  if(candidate.isEmpty()&&options.method=="zsync"){QFile::remove(candidatePath);clearStaging();error={"update_zsync_failed",putgd::strings::cli::update_install::zsync_failed(reason),{{"zsync",zsync}}};return {};}
  }
 
  if(candidate.isEmpty()) {
@@ -242,27 +243,27 @@ QJsonObject installUpdate(const update::Build& build,const InstallOptions& optio
    Error urlError;const auto url=source=="release"?update::releaseFileUrl(tag,name,urlError):update::mirrorFileUrl(tag,name,urlError);
    if(urlError)continue;
    QFile file(part);
-   if(!file.open(QIODevice::WriteOnly|QIODevice::Truncate)){clearStaging();error={"update_image_not_writable","Cannot write the download beside the AppImage",{{"directory",image.directory}}};return {};}
+   if(!file.open(QIODevice::WriteOnly|QIODevice::Truncate)){clearStaging();error={"update_image_not_writable",putgd::strings::cli::update_install::cannot_write_the_download_beside(),{{"directory",image.directory}}};return {};}
    QCryptographicHash hash(QCryptographicHash::Sha256);Transfer transfer;
    progress("download",source,0,size);
    fetch(network,url,size,&file,&hash,[&](qint64 received,qint64){progress("download",source,received,size);},transfer);
    file.close();downloaded+=transfer.bytes;
    attempts.append(QJsonObject{{"source",source},{"transfer",transferDetails(url,transfer)}});
-   if(!transfer.ok||transfer.bytes!=size){lastFailure=transfer.tooLarge?"larger than the release says":transfer.network.isEmpty()?QString("HTTP %1").arg(transfer.status):transfer.network;continue;}
+   if(!transfer.ok||transfer.bytes!=size){lastFailure=transfer.tooLarge?putgd::strings::cli::update_install::larger_than_release():transfer.network.isEmpty()?putgd::strings::cli::update_install::http_status(transfer.status):transfer.network;continue;}
    // A mirror copy with the wrong bytes falls back to GitHub; wrong bytes from GitHub stop the install.
    if(QString::fromLatin1(hash.result().toHex())!=expected){
-    if(source=="mirror"){auto attempt=attempts.last().toObject();attempt["sha256"]="mismatch";attempts.replace(attempts.size()-1,attempt);lastFailure="the pkg.put.gd copy doesn't match SHA256SUMS";continue;}
+    if(source=="mirror"){auto attempt=attempts.last().toObject();attempt["sha256"]="mismatch";attempts.replace(attempts.size()-1,attempt);lastFailure=putgd::strings::cli::update_install::the_pkg_put_gd_copy();continue;}
     clearStaging();
-    error={"update_verification_failed","The download doesn't match the release's SHA256SUMS. Your current AppImage wasn't changed.",{{"check","sha256"},{"expected",expected},{"actual",QString::fromLatin1(hash.result().toHex())},{"source",source}}};return {};
+    error={"update_verification_failed",putgd::strings::cli::update_install::the_download_doesnt_match_the(),{{"check","sha256"},{"expected",expected},{"actual",QString::fromLatin1(hash.result().toHex())},{"source",source}}};return {};
    }
    progress("verifying",source,size,size);
-   if(!QFile::rename(part,candidatePath)){clearStaging();error={"update_install_failed","Cannot prepare the download beside the AppImage",{}};return {};}
+   if(!QFile::rename(part,candidatePath)){clearStaging();error={"update_install_failed",putgd::strings::cli::update_install::cannot_prepare_the_download_beside(),{}};return {};}
    if(auto failed=appimage::verify(candidatePath,expected,information)){clearStaging();error=failed;error.details["source"]=source;return {};}
    candidate=candidatePath;result["method"]="download";result["source"]=source;reused=0;
    break;
   }
   result["downloads"]=attempts;
-  if(candidate.isEmpty()){clearStaging();error={"update_download_failed","Cannot download the new version: "+lastFailure,{{"attempts",attempts}}};return {};}
+  if(candidate.isEmpty()){clearStaging();error={"update_download_failed",putgd::strings::cli::update_install::download_failed(lastFailure),{{"attempts",attempts}}};return {};}
  } else result["method"]="zsync";
 
  progress("installing",result["method"].toString(),size,size);
@@ -286,10 +287,10 @@ int runInstallMode(int argc,char** argv) {
  for(int index=3;index<arguments.size();++index) {
   if(arguments[index]=="--switch"){options.switchChannel=true;continue;}
   if(arguments[index]=="--allow-older"){options.allowOlder=true;continue;}
-  if(index+1>=arguments.size()){printLine({{"schemaVersion",1},{"ok",false},{"result",QJsonObject{}},{"error",Error{"invalid_request","--method and --state take a value",{}}.toJson()}});return 2;}
+  if(index+1>=arguments.size()){printLine({{"schemaVersion",1},{"ok",false},{"result",QJsonObject{}},{"error",Error{"invalid_request",putgd::strings::cli::update_install::method_state_take_a_value(),{}}.toJson()}});return 2;}
   if(arguments[index]=="--method")options.method=arguments[++index];
   else if(arguments[index]=="--state")options.stateRoot=arguments[++index];
-  else {printLine({{"schemaVersion",1},{"ok",false},{"result",QJsonObject{}},{"error",Error{"invalid_request","Unknown option "+arguments[index].left(40),{}}.toJson()}});return 2;}
+  else {printLine({{"schemaVersion",1},{"ok",false},{"result",QJsonObject{}},{"error",Error{"invalid_request",putgd::strings::cli::update_install::unknown_option(arguments[index].left(40)),{}}.toJson()}});return 2;}
  }
  // The image this process runs from, and the host CA bundle AppRun found
  // (#329) for put.gd's own downloads.

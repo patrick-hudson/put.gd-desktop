@@ -34,9 +34,15 @@ struct HelperProbePolicy {
     // String members of the previous cache that a failed probe keeps.
     QStringList kept;
 };
+// The two helpers a supervisor runs, which its messages name.
+enum class HelperKind { Recording, Scroll };
+// The supervisor's messages about its helper.
+enum class HelperText { NoAnswer, Flooded, BrokeProtocol, CannotBootstrap, NotStarted, CannotSendAppearance, NoSession, NotRunning, CannotSendCommand, CommandNoAnswer, ForeignEnvelope, BuildMismatch, SpokeBeforeReady, UnknownRequest, UnexpectedFrame, Stopped };
 // What tells the helper's two session kinds apart.
 struct HelperPolicy {
-    // In messages: "The <noun> is not running", "No <noun> owns this session".
+    // Which helper this is: its messages name it ("The recording helper is not running").
+    HelperKind kind = HelperKind::Recording;
+    // The helper's name in log lines.
     QString noun;
     // The supervisor's own kill and probe reasons: <prefix>_stop_timeout,
     // <prefix>_probe_timeout, <prefix>_probe_failed, <prefix>_probe_pending, <prefix>_not_probed.
@@ -45,8 +51,6 @@ struct HelperPolicy {
     QString process;
     // The bootstrap frame's session kind; empty for a recording.
     QString session;
-    // An unexpected exit says "nothing was <lost>".
-    QString lost;
     // The message to the requests a discard settles.
     QString discarded;
     // The answer to a prepare while another helper runs.
@@ -106,7 +110,7 @@ private:
         qint64 stderrBytes = 0;
     };
     Error fault(HelperFault, const QString& message, const QJsonObject& details = {}) const;
-    QString the() const { return QStringLiteral("The ") + policy_.noun; }
+    QString text(HelperText, const QString& command = {}) const;
     void send(const QString& command, const QJsonObject& params, int timeoutMs, Reply);
     void receive(quint64 generation, const QString& type, const QJsonObject& payload);
     void failChild(quint64 generation, const Error&);

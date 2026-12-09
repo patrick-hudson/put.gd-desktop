@@ -15,10 +15,11 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
+#include "putgd/strings/core.h"
 namespace putgd {
 namespace {
 Error failure(const QString& message) {return {"encrypt_failed",message,{}};}
-Error cancelledError() {return {"cancelled","Encryption was cancelled, so the upload didn't start.",{}};}
+Error cancelledError() {return {"cancelled",putgd::strings::core::encrypt_job::encryption_was_cancelled_so_the(),{}};}
 // The outputs of one helper run. The resident makes each itself, with an exclusive create, and
 // keeps each one's descriptor; the helper only writes into them. A path is removed only while it
 // is still the file made here (same device and inode), so nothing put.gd didn't create is ever
@@ -57,12 +58,12 @@ QJsonObject execute(const QString& helper,int timeoutMs,QByteArray input,const E
 #endif
  QElapsedTimer clock;clock.start();
  process.start(helper,{"--encrypt-job"});
- if(!process.waitForStarted(10000)){input.fill('\0');error=failure("Couldn't start putgd-cli to encrypt the file.");return {};}
+ if(!process.waitForStarted(10000)){input.fill('\0');error=failure(putgd::strings::core::encrypt_job::couldnt_start_putgd_cli_to());return {};}
  process.write(input);input.fill('\0');process.closeWriteChannel();
  QByteArray output;
  while(process.state()!=QProcess::NotRunning) {
   if(cancelled&&cancelled->load()){process.kill();process.waitForFinished(2000);error=cancelledError();return {};}
-  if(clock.elapsed()>timeoutMs){process.kill();process.waitForFinished(2000);error=failure("Encryption took too long, so the upload didn't start.");return {};}
+  if(clock.elapsed()>timeoutMs){process.kill();process.waitForFinished(2000);error=failure(putgd::strings::core::encrypt_job::encryption_took_too_so_the());return {};}
   process.waitForReadyRead(100);output+=process.readAllStandardOutput();if(output.size()>65536)break;
  }
  if(process.state()!=QProcess::NotRunning){process.kill();process.waitForFinished(2000);}
@@ -71,7 +72,7 @@ QJsonObject execute(const QString& helper,int timeoutMs,QByteArray input,const E
  if(process.exitStatus()!=QProcess::NormalExit||!answer.value("ok").toBool()) {
   // The helper's refusal as it gave it, details included (page_item_changed names its item).
   const auto e=answer.value("error").toObject();
-  error=e.value("code").isString()?Error{e.value("code").toString(),e.value("message").toString(),e.value("details").toObject()}:failure("Couldn't encrypt the file because putgd-cli stopped unexpectedly.");
+  error=e.value("code").isString()?Error{e.value("code").toString(),e.value("message").toString(),e.value("details").toObject()}:failure(putgd::strings::core::encrypt_job::couldnt_encrypt_the_file_because());
   return {};
  }
  // Cancel that came as the helper finished: nothing is checked or kept.
@@ -91,13 +92,13 @@ QString EncryptJob::randomName(const QString& extension) {
 EncryptJob::Result EncryptJob::run(const Artifact& file,const QString& directory,const QString& form,const QString& pageName,const QString& binName,const QString& passphrase,Cancel cancelled) const {
  Result result;
  const QFileInfo helper(helperPath_);
- if(!helper.isFile()||!helper.isExecutable()){result.error=failure("Couldn't encrypt the file because putgd-cli is missing from this installation.");return result;}
+ if(!helper.isFile()||!helper.isExecutable()){result.error=failure(putgd::strings::core::encrypt_job::couldnt_encrypt_the_file_because_2());return result;}
  const bool split=form=="split";
  const auto pageId=pageIdForTesting_.isEmpty()?QUuid::createUuid().toString(QUuid::WithoutBraces):pageIdForTesting_;
  const auto dataId=dataIdForTesting_.isEmpty()?QUuid::createUuid().toString(QUuid::WithoutBraces):dataIdForTesting_;
  const auto pagePath=directory+"/"+pageId,dataPath=directory+"/"+dataId;
  Outputs outputs;
- if(!outputs.make(pagePath)||(split&&!outputs.make(dataPath))){outputs.discard();result.error=failure("Couldn't create the encrypted file's working copy.");return result;}
+ if(!outputs.make(pagePath)||(split&&!outputs.make(dataPath))){outputs.discard();result.error=failure(putgd::strings::core::encrypt_job::couldnt_create_the_encrypted_files());return result;}
  QJsonObject request{{"input",file.path},{"bytes",double(file.bytes)},{"name",file.name},{"type",file.mime},{"form",split?"split":"inline"},{"page",pagePath}};
  if(split){request["data"]=dataPath;request["bin"]=binName;}
  if(!passphrase.isEmpty())request["passphrase"]=passphrase;
@@ -108,37 +109,37 @@ EncryptJob::Result EncryptJob::run(const Artifact& file,const QString& directory
     ||(split&&!outputs.artifact(dataId,dataPath,binName,"application/octet-stream",answer.value("data").toObject(),cancelled,result.data))) {
   outputs.discard();result.page={};result.data={};
   // A check cut short by Cancel is a cancelled upload, not a mismatch.
-  result.error=cancelled&&cancelled->load()?cancelledError():failure("The encrypted file didn't match what putgd-cli reported, so the upload didn't start.");return result;
+  result.error=cancelled&&cancelled->load()?cancelledError():failure(putgd::strings::core::encrypt_job::the_encrypted_file_didnt_match());return result;
  }
  result.key=answer.value("key").toString();
- if(!usableKey(result.key)){outputs.discard();result.error=failure("putgd-cli returned no usable key.");result.page={};result.data={};}
+ if(!usableKey(result.key)){outputs.discard();result.error=failure(putgd::strings::core::encrypt_job::putgd_cli_returned_no_usable());result.page={};result.data={};}
  return result;
 }
 EncryptJob::PageResult EncryptJob::runPage(const QByteArray& manifest,const QList<PageInput>& inputs,const QString& title,bool encrypt,const QString& directory,const QString& passphrase,Cancel cancelled) const {
  PageResult result;
  const QFileInfo helper(helperPath_);
- if(!helper.isFile()||!helper.isExecutable()){result.error=failure("Couldn't build the page because putgd-cli is missing from this installation.");return result;}
- if(!encrypt&&!passphrase.isEmpty()){result.error=failure("A plain page has no passphrase.");return result;}
+ if(!helper.isFile()||!helper.isExecutable()){result.error=failure(putgd::strings::core::encrypt_job::couldnt_build_the_page_because());return result;}
+ if(!encrypt&&!passphrase.isEmpty()){result.error=failure(putgd::strings::core::encrypt_job::a_plain_page_has_no());return result;}
  const auto pageId=pageIdForTesting_.isEmpty()?QUuid::createUuid().toString(QUuid::WithoutBraces):pageIdForTesting_;
  const auto bundleId=dataIdForTesting_.isEmpty()?QUuid::createUuid().toString(QUuid::WithoutBraces):dataIdForTesting_;
  const auto pagePath=directory+"/"+pageId,bundlePath=directory+"/"+bundleId;
  Outputs outputs;
- if(!outputs.make(bundlePath)||!outputs.make(pagePath)){outputs.discard();result.error=failure("Couldn't create the page's working copy.");return result;}
+ if(!outputs.make(bundlePath)||!outputs.make(pagePath)){outputs.discard();result.error=failure(putgd::strings::core::encrypt_job::couldnt_create_the_pages_working());return result;}
  QJsonArray list;for(const auto& input:inputs)list.append(QJsonObject{{"path",input.path},{"bytes",double(input.bytes)},{"sha256",input.sha256}});
  QJsonObject request{{"kind","page"},{"manifest",QString::fromLatin1(manifest.toBase64())},{"title",title},{"inputs",list},{"encrypt",encrypt},{"bundle",bundlePath},{"page",pagePath}};
  if(!passphrase.isEmpty())request["passphrase"]=passphrase;
  const auto answer=execute(helperPath_,timeoutMs_,QJsonDocument(request).toJson(QJsonDocument::Compact),cancelled,result.error);
  if(result.error){outputs.discard();return result;}
  if(verifyingForTesting_)verifyingForTesting_();
- const auto bundleName=title.isEmpty()?QStringLiteral("put.gd album"):title;
+ const auto bundleName=title.isEmpty()?putgd::strings::core::encrypt_job::put_gd_album():title;
  if(!outputs.artifact(bundleId,bundlePath,bundleName,"application/vnd.putgd.page",answer.value("bundle").toObject(),cancelled,result.bundle)
     ||!outputs.artifact(pageId,pagePath,randomName("html"),"text/html",answer.value("page").toObject(),cancelled,result.page)) {
   outputs.discard();result.bundle={};result.page={};
-  result.error=cancelled&&cancelled->load()?cancelledError():failure("The page didn't match what putgd-cli reported, so the upload didn't start.");return result;
+  result.error=cancelled&&cancelled->load()?cancelledError():failure(putgd::strings::core::encrypt_job::the_page_didnt_match_what());return result;
  }
  result.key=answer.value("key").toString();
  // A plain page never has a key, and an encrypted one always has one.
- if(encrypt?!usableKey(result.key):!result.key.isEmpty()){outputs.discard();result.error=failure("putgd-cli returned no usable key.");result.bundle={};result.page={};result.key.clear();}
+ if(encrypt?!usableKey(result.key):!result.key.isEmpty()){outputs.discard();result.error=failure(putgd::strings::core::encrypt_job::putgd_cli_returned_no_usable());result.bundle={};result.page={};result.key.clear();}
  return result;
 }
 }

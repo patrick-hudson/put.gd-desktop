@@ -11,6 +11,7 @@
 #include <QLockFile>
 #include <QSaveFile>
 #include <QPointer>
+#include "putgd/strings/core.h"
 
 namespace putgd {
 namespace {
@@ -22,11 +23,11 @@ Error readConfig(const QString& path, QByteArray& bytes, bool& exists) {
     exists = QFile::exists(path);
     if (!exists) return {};
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) return {"config_unreadable", "Cannot read the configuration file.", {}};
-    if (file.size() > maximumConfigBytes) return {"config_too_large", ByteSize::labels("Configuration exceeds the 1 MiB limit."), {}};
+    if (!file.open(QIODevice::ReadOnly)) return {"config_unreadable", putgd::strings::core::settings_service::cannot_read_the_configuration_file(), {}};
+    if (file.size() > maximumConfigBytes) return {"config_too_large", putgd::strings::core::settings_service::configuration_too_large(), {}};
     bytes = file.read(maximumConfigBytes + 1);
-    if (file.error() != QFile::NoError) return {"config_unreadable", "Cannot read the configuration file.", {}};
-    if (bytes.size() > maximumConfigBytes) return {"config_too_large", ByteSize::labels("Configuration exceeds the 1 MiB limit."), {}};
+    if (file.error() != QFile::NoError) return {"config_unreadable", putgd::strings::core::settings_service::cannot_read_the_configuration_file(), {}};
+    if (bytes.size() > maximumConfigBytes) return {"config_too_large", putgd::strings::core::settings_service::configuration_too_large(), {}};
     return {};
 }
 QJsonObject overlay(const QJsonObject& original, const QJsonObject& patch) {
@@ -44,13 +45,13 @@ LoadedSettings loadValidated(const QString& path,const ProfileValidator& validat
     bool exists = false;
     auto error = readConfig(path, bytes, exists);
     loaded.revision = exists && !error ? revisionOf(bytes) : QString{};
-    if (!error && !exists) error = {"config_missing", "Choose or restore a configuration in setup.", {}};
+    if (!error && !exists) error = {"config_missing", putgd::strings::core::settings_service::choose_restore_a_configuration_in(), {}};
     QJsonObject candidate;
     if (!error) {
         QJsonParseError parseError;
         const auto json = QJsonDocument::fromJson(bytes, &parseError);
         if (parseError.error != QJsonParseError::NoError || !json.isObject())
-            error = {"config_invalid", "Configuration must be a valid JSON object.", {{"offset", parseError.offset}}};
+            error = {"config_invalid", putgd::strings::core::settings_service::configuration_must_be_a_valid(), {{"offset", parseError.offset}}};
         else {
             candidate = json.object();
             error = Settings::validate(candidate, validator, credentialValidator, true);
@@ -97,31 +98,31 @@ Error writeCandidate(const QString& path,const ProfileValidator& validator,const
     if (auto error = Settings::validate(proposed, stored ? stored : validator, credentialValidator, true)) return error;
     const auto candidate = Settings::withCleanRedactLists(proposed);
     const auto bytes = QJsonDocument(candidate).toJson(QJsonDocument::Indented);
-    if (bytes.size() > maximumConfigBytes) return {"config_too_large", ByteSize::labels("Configuration exceeds the 1 MiB limit."), {}};
+    if (bytes.size() > maximumConfigBytes) return {"config_too_large", putgd::strings::core::settings_service::configuration_too_large(), {}};
     const auto parent = QFileInfo(path).absolutePath();
     if (!QDir(parent).exists()) {
         if (!QDir().mkpath(parent) || !QFile::setPermissions(parent, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner))
-            return {"config_unwritable", "Couldn't create put.gd's configuration folder.", {}};
+            return {"config_unwritable", putgd::strings::core::settings_service::couldnt_create_put_gds_configuration(), {}};
     }
     QLockFile lock(path + QStringLiteral(".lock"));
     lock.setStaleLockTime(30000);
     if (!lock.tryLock(0)) {
         if (lock.error() == QLockFile::LockFailedError)
-            return {"config_busy", "Another process is saving settings. Try again.", {}};
-        return {"config_unwritable", "Couldn't lock the configuration file for saving. Check folder permissions.", {}};
+            return {"config_busy", putgd::strings::core::settings_service::another_process_is_saving_settings(), {}};
+        return {"config_unwritable", putgd::strings::core::settings_service::couldnt_lock_the_configuration_file(), {}};
     }
     QByteArray current;
     bool exists = false;
     if (auto error = readConfig(path, current, exists)) return error;
     const auto actualRevision = exists ? revisionOf(current) : QString{};
     if (actualRevision != expectedRevision)
-        return {"config_conflict", "Settings changed elsewhere. Reload them before saving.", {{"observedRevision", actualRevision}}};
+        return {"config_conflict", putgd::strings::core::settings_service::settings_changed_elsewhere_reload_them(), {{"observedRevision", actualRevision}}};
     if (auto error = currentRules(proposed, current, validator)) return error;
     QSaveFile output(path);
     output.setDirectWriteFallback(false);
     if (!output.open(QIODevice::WriteOnly) || !output.setPermissions(QFile::ReadOwner | QFile::WriteOwner) ||
         output.write(bytes) != bytes.size() || !output.commit())
-        return {"config_unwritable", "Couldn't save settings. Your earlier settings were kept.", {}};
+        return {"config_unwritable", putgd::strings::core::settings_service::couldnt_save_settings_your_earlier(), {}};
     return {};
 }
 

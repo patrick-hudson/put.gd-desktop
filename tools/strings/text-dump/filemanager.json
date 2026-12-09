@@ -1,0 +1,53 @@
+{
+ "version": 1,
+ "ids": {
+  "filemanager.menu.upload": "Upload with put.gd",
+  "filemanager.menu.upload_encrypted": "Upload encrypted with put.gd",
+  "filemanager.menu.upload_encrypted_tip": "Upload the selected items as encrypted links with put.gd",
+  "filemanager.menu.upload_tip": "Upload the selected items with put.gd"
+ },
+ "sources": [
+  {
+   "file": "src/filemanager/fm-api.h",
+   "text": "Upload encrypted with put.gd",
+   "occurrence": 1,
+   "id": "filemanager.menu.upload_encrypted"
+  },
+  {
+   "file": "src/filemanager/fm-api.h",
+   "text": "Upload with put.gd",
+   "occurrence": 1,
+   "id": "filemanager.menu.upload"
+  },
+  {
+   "file": "src/filemanager/menu-provider.c",
+   "text": "Upload the selected items as encrypted links with put.gd",
+   "occurrence": 1,
+   "id": "filemanager.menu.upload_encrypted_tip"
+  },
+  {
+   "file": "src/filemanager/menu-provider.c",
+   "text": "Upload the selected items with put.gd",
+   "occurrence": 1,
+   "id": "filemanager.menu.upload_tip"
+  },
+  {
+   "file": "src/filemanager/peony-menu.cpp",
+   "text": "Upload encrypted with put.gd",
+   "occurrence": 1,
+   "id": "filemanager.menu.upload_encrypted"
+  },
+  {
+   "file": "src/filemanager/peony-menu.cpp",
+   "text": "Upload the selected items with put.gd",
+   "occurrence": 1,
+   "id": "filemanager.menu.upload_tip"
+  },
+  {
+   "file": "src/filemanager/peony-menu.cpp",
+   "text": "Upload with put.gd",
+   "occurrence": 1,
+   "id": "filemanager.menu.upload"
+  }
+ ]
+}

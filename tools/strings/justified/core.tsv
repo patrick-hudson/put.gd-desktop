@@ -1,0 +1,91 @@
+# core: catalog ids whose English has no single baseline literal, or differs from it (tools/strings/check_identical.py).
+# id<TAB>why
+core.failure.coded	Demonstration entry the catalog's own tests use; no source literal.
+core.name.product	Demonstration entry the catalog's own tests use; no source literal.
+core.save.failed	Demonstration entry the catalog's own tests use; no source literal.
+core.artifact_store.these_are_more_than_max	A real plural: a Files in a batch limit of 1 now reads "more than 1 file" instead of "more than 1 files"; every other limit reads as before.
+core.artifact_store.file_over_file_limit	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.artifact_store.folder_totals_batch_limit	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.artifact_store.folder_totals_destination_limit	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.artifact_store.folder_totals_file_limit	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.artifact_store.folder_zips_destination_limit	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.artifact_store.folder_zips_file_limit	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.byte_size.eb	A size label written whole per unit instead of a number glued to a unit; sizes read as before.
+core.byte_size.gb	A size label written whole per unit instead of a number glued to a unit; sizes read as before.
+core.byte_size.mb	A size label written whole per unit instead of a number glued to a unit; sizes read as before.
+core.byte_size.pb	A size label written whole per unit instead of a number glued to a unit; sizes read as before.
+core.byte_size.tb	A size label written whole per unit instead of a number glued to a unit; sizes read as before.
+core.command_text.all_actions	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.command_text.all_actions_no_local_copy	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.command_text.capture_output	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.command_text.default_no_local_copy	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.command_text.default_row	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.command_text.outcome	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.command_text.outcome_no_local_copy	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.command_text.output	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.command_text.output_with_local_copy	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.command_text.tray_mixed	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.command_text.tray_no_destination	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.command_text.tray_none	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.command_text.tray_output	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.command_text.tray_unavailable	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.destination_rules.accepts	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.destination_rules.accepts_type	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.destination_rules.file_is	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.destination_rules.file_may_be	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.destination_rules.refuses_bare	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.destination_rules.refuses_type	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.destination_rules.sentences	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.destination_rules.subject_is	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.destination_rules.subject_may_be	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.destination_rules.unnamed_accepts	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.destination_rules.unnamed_accepts_type	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.destination_rules.unnamed_refuses_bare	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.destination_rules.unnamed_refuses_bin	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.destination_rules.unnamed_refuses_html	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.destination_rules.unnamed_refuses_type	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.list.and_end	The shared list helper's forms (putgd::strings::list); lists read as before, with no comma before "and" or "or".
+core.list.and_pair	The shared list helper's forms (putgd::strings::list); lists read as before, with no comma before "and" or "or".
+core.list.middle	The shared list helper's forms (putgd::strings::list); lists read as before, with no comma before "and" or "or".
+core.list.or_end	The shared list helper's forms (putgd::strings::list); lists read as before, with no comma before "and" or "or". The tray's History action lists (were tray.list.*) read "A, B or C" for three where the old glue said "A or B or C".
+core.list.or_pair	The shared list helper's forms (putgd::strings::list); lists read as before, with no comma before "and" or "or".
+core.ort_loader.candidate_dlopen_failed	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.sensitive_text.card	A whole plural per kind of sensitive text, replacing the "a"/"an" logic and manual plurals; every combination reads as before.
+core.sensitive_text.card_counted	A whole plural per kind of sensitive text, replacing the "a"/"an" logic and manual plurals; every combination reads as before.
+core.sensitive_text.email	A whole plural per kind of sensitive text, replacing the "a"/"an" logic and manual plurals; every combination reads as before.
+core.sensitive_text.email_counted	A whole plural per kind of sensitive text, replacing the "a"/"an" logic and manual plurals; every combination reads as before.
+core.sensitive_text.ip	A whole plural per kind of sensitive text, replacing the "a"/"an" logic and manual plurals; every combination reads as before.
+core.sensitive_text.ip_counted	A whole plural per kind of sensitive text, replacing the "a"/"an" logic and manual plurals; every combination reads as before.
+core.sensitive_text.key	A whole plural per kind of sensitive text, replacing the "a"/"an" logic and manual plurals; every combination reads as before.
+core.sensitive_text.key_counted	A whole plural per kind of sensitive text, replacing the "a"/"an" logic and manual plurals; every combination reads as before.
+core.sensitive_text.list	A whole plural per kind of sensitive text, replacing the "a"/"an" logic and manual plurals; every combination reads as before.
+core.sensitive_text.list_counted	A whole plural per kind of sensitive text, replacing the "a"/"an" logic and manual plurals; every combination reads as before.
+core.sensitive_text.phone	A whole plural per kind of sensitive text, replacing the "a"/"an" logic and manual plurals; every combination reads as before.
+core.sensitive_text.phone_counted	A whole plural per kind of sensitive text, replacing the "a"/"an" logic and manual plurals; every combination reads as before.
+core.sensitive_text.qr_key	A whole plural per kind of sensitive text, replacing the "a"/"an" logic and manual plurals; every combination reads as before.
+core.sensitive_text.qr_key_counted	A whole plural per kind of sensitive text, replacing the "a"/"an" logic and manual plurals; every combination reads as before.
+core.sensitive_text.qr_otp	A whole plural per kind of sensitive text, replacing the "a"/"an" logic and manual plurals; every combination reads as before.
+core.sensitive_text.qr_otp_counted	A whole plural per kind of sensitive text, replacing the "a"/"an" logic and manual plurals; every combination reads as before.
+core.sensitive_text.qr_wifi	A whole plural per kind of sensitive text, replacing the "a"/"an" logic and manual plurals; every combination reads as before.
+core.sensitive_text.qr_wifi_counted	A whole plural per kind of sensitive text, replacing the "a"/"an" logic and manual plurals; every combination reads as before.
+core.settings.action_only_takes_hotkey	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.settings.byte_limits_invalid	Written with MiB or TiB and turned into MB or TB by ByteSize::labels at run time; the catalog holds the text shown, so the English is unchanged.
+core.settings.log_storage_invalid	Written with MiB or TiB and turned into MB or TB by ByteSize::labels at run time; the catalog holds the text shown, so the English is unchanged.
+core.settings_service.configuration_too_large	Written with MiB or TiB and turned into MB or TB by ByteSize::labels at run time; the catalog holds the text shown, so the English is unchanged.
+core.text_job.paddleocr_could_not_start	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.text_job_protocol.characters	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.text_job_protocol.codes	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.text_job_protocol.copied_characters	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.text_job_protocol.copied_codes	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.text_job_protocol.with_missing_language	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.text_job_protocol.with_missing_languages	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.text_job_protocol.with_truncation	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.update.base_url_invalid	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.recording_model.control_bar_title	The recording bar title, a translate=false identity (the GNOME extension and compositor rules match it), moved from the literal recording::controlBarTitle in src/core/RecordingModel.h; English unchanged.
+core.image_types.images	destinationrules::typePhrase's "images" (was a literal in src/core/ImageTypes.h), now a catalog entry; English unchanged.
+core.image_types.images_start	The line-start form of typePhrase's "images", for the tray's Output rows that re-cased its first letter; English unchanged ("Images only").
+core.command_text.default_label	The default row's name as its own piece for the menu's layout (MainWindow split "Default: …" on ": "); the row text is unchanged.
+core.command_text.all_actions_label	The "All actions" row's name as its own piece for the menu's layout (MainWindow split the row on ": "); the row text is unchanged.
+core.command_text.no_local_copy	The "No local copy" segment as its own piece for the menu's layout (MainWindow split rows on " · "); the row text is unchanged.
+core.command_text.destination_with_local_copy	The destination segment with "+ local copy" as its own piece for the menu's layout (MainWindow split rows on " · "); the row text is unchanged.
+core.window.title	The one window title format, "%{topic} — put.gd": the 64 "<topic> — put.gd" literals became topic entries that this wraps (text-dump "wrap"), each checked identical as the whole title.

@@ -1,5 +1,6 @@
 #include "StorageReceipt.h"
 #include <QJsonArray>
+#include "putgd/strings/core.h"
 namespace putgd {
 QJsonObject Destination::toJson() const {
  QJsonObject o{{"providerId",providerId},{"profileId",profileId},{"profileRevision",profileRevision},{"settings",settings},{"credentials",credentialReference}};
@@ -9,7 +10,7 @@ QJsonObject Destination::toJson() const {
 Destination Destination::fromJson(const QJsonObject& o) {return {o["providerId"].toString(),o["profileId"].toString(),o["profileRevision"].toString(),o["settings"].toObject(),o["credentials"].toObject(),o["binding"].toObject()};}
 QJsonObject StorageReceipt::toJson() const {return {{"schemaVersion",schemaVersion},{"destination",destination.toJson()},{"objectReference",objectReference},{"concurrencyToken",concurrencyToken},{"publicationId",publicationId},{"directUrl",directUrl}};}
 StorageReceipt StorageReceipt::fromJson(const QJsonObject& o) {return {o["schemaVersion"].toInt(),Destination::fromJson(o["destination"].toObject()),o["objectReference"].toObject(),o["concurrencyToken"].toString(),o["publicationId"].toString(),o["directUrl"].toString()};}
-Error StorageReceipt::validate() const {if(schemaVersion!=1||destination.providerId.isEmpty()||destination.profileId.isEmpty()||destination.profileRevision.isEmpty()||objectReference.isEmpty()||publicationId.isEmpty()) return {"receipt_invalid","The destination returned an incomplete upload receipt.",{}}; return {};}
+Error StorageReceipt::validate() const {if(schemaVersion!=1||destination.providerId.isEmpty()||destination.profileId.isEmpty()||destination.profileRevision.isEmpty()||objectReference.isEmpty()||publicationId.isEmpty()) return {"receipt_invalid",putgd::strings::core::storage_receipt::the_destination_returned_an_incomplete(),{}}; return {};}
 QJsonObject StorageReceipt::publicReference(QJsonObject reference) {
  for(const auto* key:{"deletehash","albumDeletehash"})if(reference.contains(QLatin1String(key)))reference[QLatin1String(key)]=QStringLiteral("[redacted]");
  return reference;
