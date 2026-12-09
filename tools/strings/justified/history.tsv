@@ -261,3 +261,4 @@ history.window.temporary_files_kept	Hand rewrite of a glued History window sente
 history.window.unlock_for	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.with_percent	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.album_items	The inspector's album item count printed plain digits on nightly ("%1 items".arg(items)), unlike the list row's grouped count: its own int plural keeps the bytes; English unchanged.
+history.window.left_out_code	Hand rewrite of the left-out notice's surgery (a full stop added to any reason without one): the resident's reasons are codes and never ended with one, so their line takes the stop from the entry; English unchanged.

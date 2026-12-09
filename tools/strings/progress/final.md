@@ -9,8 +9,8 @@ integration fixes, on nightly ac785af31). Builder: aurora-amd, `putgd-build` Too
 | --- | --- | --- |
 | 1 | Prove the pre-rebase tree (full build, render both schemes, pixel + text compare with render-ac785af31) | running |
 | 2 | Window titles: topic entries + `core.window.title` | done (build check pending) |
-| 3 | Widget-text check narrowed, ENFORCE on | |
-| 4 | Remaining sentence surgery | |
+| 3 | Widget-text check narrowed, ENFORCE on | done |
+| 4 | Remaining sentence surgery | done: 1 fixed, rest legacy-listed (build check pending) |
 | 5 | Rebase onto current origin/nightly, migrate new literals | |
 | 6 | Prove the rebased tree (new baseline render, compare, check_identical at the new base) | |
 | 7 | Full build, ctest, six contract groups on the rebased head | |
@@ -42,3 +42,35 @@ integration fixes, on nightly ac785af31). Builder: aurora-amd, `putgd-build` Too
   matched text, reason; a stale entry fails): Catbox's API reply, Qt's two QColorDialog button texts, the S3
   storage class code, the S3 endpoint URL, the byte-limit "auto" keyword (2), a reference path suffix.
 - `ENFORCE = True`: the whole tree passes (prose outside the catalog 0, unused ids 0, widget reads 0 unallowed).
+
+## 4. Sentence surgery
+Fixed (byte-identical):
+- HistoryWindow's "Nothing to add." notice added a full stop to any left-out reason without one. The resident's
+  reasons there are codes (page.addToDraft: `no_file`, `page`, `running`, …) and never ended with one; the one
+  History adds ("This entry has no file.") already does. The resident's lines now come from
+  `history.window.left_out_code` ("%{name}: %{reason}." with a code param), History's from `left_out_item`.
+  Found on the way, not changed (no rewording here): the notice shows the resident's raw codes ("a.png: no_file.")
+  where PageComposer maps the same codes to phrases (`leftOutReason`). Follow-up.
+
+New check: `test_messages_are_not_cut_into_other_sentences` finds a message ended as a sentence (`endSentence`,
+`+= '.'`, `? text : text + "."`), cut at its full stop (`endsWith('.')` + `chop(1)`) or re-cased
+(`.left(1).toLower()`, `s[0] = s[0].toLower()/toUpper()`), with fixtures both ways. What is left is in
+`tools/strings/legacy-surgery.tsv` (path, sha1 of the matched text, reason; a stale entry fails).
+
+Legacy, for a follow-up issue (each needs every producer of the embedded message to give a clause or sentence
+form, or wording work):
+- ShortcutEditor `endSentence` on a hotkey backend's Error.message: 10 sites (lines 1461, 1465, 1692, 1770, 1820,
+  1823, 1877, 1982, 2181, 2350) plus the helper.
+- SettingsWindow `endSentence` on update, OCR pack download, install and Paddle errors: 9 sites (1142, 1150, 1173,
+  1272, 1289, 2427, 2971, 3031, 3752) plus the helper.
+- SettingsWindow diagnostics package `unavailableReason`: a destination's error ended as a sentence (801) and the
+  fallback raised to a capital (805).
+- TrayController `failureReason`: an uncoded error's message lowered and its full stop chopped (505, 507).
+- HistoryService `readdedMessage`: the destination check's message without its full stop, in parentheses (362).
+- OperationService cleanup notice: the storage message ended with a full stop (4095).
+- PageComposer: `leftOutReason` fallback lowers an unknown stored reason (93); a destination check's stored reason
+  gets a full stop (816).
+- EditorWindow `showSaveFailed`: the chooser error or QSaveFile's errorString turned into a clause (961).
+- ImageEditor report save: the reason ended as a sentence (288).
+Not prose, listed as such: DNS host root dot (HttpCommon 489, PublicUrl 17/82), a decimal's trailing point
+(SettingsWindow 345).

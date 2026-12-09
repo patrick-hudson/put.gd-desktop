@@ -7,6 +7,8 @@ the wording changes. This check holds the line:
 - the catalog is valid and generates the same bytes every time, and the committed MCP
   helper module matches it;
 - every id code uses is defined, and catalog output is never compared or re-cased;
+- no message is ended as a sentence, cut at its full stop or re-cased to sit in another
+  (sentence surgery), except the legacy sites tools/strings/legacy-surgery.tsv names;
 - no code decides on a widget's words: its text, tooltip or title compared with, searched for
   or cut at a string literal or a catalog accessor (a variable is fine: set-if-changed), unless
   tools/strings/allow-widget-text.tsv names it as an identity read outside put.gd;
@@ -69,6 +71,20 @@ WIDGET_TEXT = re.compile(
     rf"|{WHOLE_LITERAL}\s*[!=]=\s*[^;&|?:(){{}}]*?{WIDGET_GETTER}"
     rf"|{CPP_ACCESSOR}\s*[!=]=\s*[^;&|?:(){{}}]*?{WIDGET_GETTER}")
 ALLOW_WIDGET_TEXT = ROOT / "tools/strings/allow-widget-text.tsv"
+# Sentence surgery: a message ended as a sentence, its full stop chopped, or its first letter
+# re-cased, so it can stand in another sentence. An embedded message gets its own clause or
+# sentence form in the catalog instead. What is left is legacy: text from any producer (or Qt,
+# or a stored row) that has no clause form yet, each listed in tools/strings/legacy-surgery.tsv.
+FULL_STOP = r"(?:'\.'|QLatin1Char\('\.'\))"
+SURGERY = re.compile(
+    rf"\bendSentence\s*{CALL}"
+    r"|[\w\]\[.>-]+\.left\(1\)\.toLower\(\)"
+    r"|\b\w+\[0\]\s*=\s*\w+\[0\]\.to(?:Lower|Upper)\(\)"
+    rf"|\b\w+\.endsWith\(\s*{FULL_STOP}\s*\)\s*\)?\s*\w+\.chop\(1\)"
+    rf"|\b\w+\.endsWith\(\s*{FULL_STOP}\s*\)\s*\)?\s*\w+\s*\+=\s*{FULL_STOP}"
+    rf"|\b\w+\.endsWith\(\s*{FULL_STOP}\s*\)\s*\?\s*\w+\s*:\s*\w+\s*\+\s*(?:\"\.\"|{FULL_STOP})"
+    rf"|\.contains\(\w+\.back\(\)\)\)\s*\w+\s*\+=\s*{FULL_STOP}")
+LEGACY_SURGERY = ROOT / "tools/strings/legacy-surgery.tsv"
 
 
 def widget_text_reads(src):
@@ -76,17 +92,33 @@ def widget_text_reads(src):
     return [(src.count("\n", 0, m.start()) + 1, m.group(0)) for m in WIDGET_TEXT.finditer(src)]
 
 
-def widget_text_allowlist():
-    """tools/strings/allow-widget-text.tsv: path<TAB>sha1 of the matched text<TAB>why it is an identity."""
+def surgery_sites(src):
+    """Each place src re-punctuates or re-cases a message, as (line, matched text)."""
+    return [(src.count("\n", 0, m.start()) + 1, m.group(0)) for m in SURGERY.finditer(src)]
+
+
+def keyed_list(path):
+    """A path<TAB>sha1 of the matched text<TAB>reason list (allow-widget-text.tsv, legacy-surgery.tsv)."""
     entries = []
-    for number, line in enumerate(ALLOW_WIDGET_TEXT.read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip() or line.startswith("#"):
             continue
         fields = line.split("\t")
         if len(fields) != 3 or not re.fullmatch(r"[0-9a-f]{40}", fields[1]) or not fields[2].strip():
-            raise AssertionError(f"allow-widget-text.tsv:{number}: want path<TAB>sha1<TAB>reason")
+            raise AssertionError(f"{path.name}:{number}: want path<TAB>sha1<TAB>reason")
         entries.append((fields[0], fields[1], fields[2]))
     return entries
+
+
+def unlisted(test, found, path, what):
+    """found as (rel, line, text): fails on a list entry that matches nothing; returns what the list doesn't name."""
+    listed = keyed_list(path)
+    keys = {(rel, hashlib.sha1(text.encode()).hexdigest()) for rel, _, text in found}
+    stale = [f"{rel}\t{sha1}\t{reason}" for rel, sha1, reason in listed if (rel, sha1) not in keys]
+    test.assertEqual(stale, [], f"{path.name} entries that match no {what}: delete them")
+    named = {(rel, sha1) for rel, sha1, _ in listed}
+    return [f"{rel}:{line}: {text[:100]}" for rel, line, text in found
+            if (rel, hashlib.sha1(text.encode()).hexdigest()) not in named]
 
 
 def sources():
@@ -190,18 +222,20 @@ class Usage(unittest.TestCase):
     def test_code_does_not_read_its_own_widget_text(self):
         reads = [(rel, line, text) for rel, src in self.files.items() if rel.endswith((".cpp", ".h")) and rel.startswith("src/")
                  for line, text in widget_text_reads(src)]
-        allowed = widget_text_allowlist()
-        keys = {(rel, hashlib.sha1(text.encode()).hexdigest()) for rel, _, text in reads}
-        stale = [f"{path}\t{sha1}\t{reason}" for path, sha1, reason in allowed if (path, sha1) not in keys]
-        self.assertEqual(stale, [], "allow-widget-text.tsv entries that match no read: delete them")
-        allowed_keys = {(path, sha1) for path, sha1, _ in allowed}
-        found = [f"{rel}:{line}: {text[:100]}" for rel, line, text in reads
-                 if (rel, hashlib.sha1(text.encode()).hexdigest()) not in allowed_keys]
+        found = unlisted(self, reads, ALLOW_WIDGET_TEXT, "read")
         if ENFORCE:
             self.assertEqual(found, [], "decide on codes and state, never on the words shown; an identity read outside "
                                         "put.gd goes in tools/strings/allow-widget-text.tsv with the sha1 of the matched text")
         else:
             report("code that decides on widget text", found)
+
+    def test_messages_are_not_cut_into_other_sentences(self):
+        sites = [(rel, line, text) for rel, src in self.files.items() if rel.endswith((".cpp", ".h")) and rel.startswith("src/")
+                 for line, text in surgery_sites(src)]
+        found = unlisted(self, sites, LEGACY_SURGERY, "site")
+        self.assertEqual(found, [], "give the embedded message a clause or sentence form in the catalog; legacy text "
+                                    "from any producer goes in tools/strings/legacy-surgery.tsv with the sha1 of the "
+                                    "matched text and why")
 
 
 class Scanner(unittest.TestCase):
@@ -284,6 +318,30 @@ class WidgetText(unittest.TestCase):
                        'if (field->property("shownFor") != profileId_->text()) reveal();'):
             with self.subTest(source=source):
                 self.assertEqual(self.reads(source), [])
+
+
+class Surgery(unittest.TestCase):
+    def sites(self, source):
+        return [text for _, text in surgery_sites(source)]
+
+    def test_re_punctuated_and_re_cased_messages_are_found(self):
+        for source in ('return strings::x::y::failed(endSentence(error.message));',
+                       'auto why = reason.trimmed(); if (why.endsWith(\'.\')) why.chop(1);',
+                       'while (message.endsWith(\'.\')) message.chop(1);',
+                       'if (!reason.isEmpty() && !reason.endsWith(\'.\')) reason += \'.\';',
+                       'return text.isEmpty() || text.endsWith(\'.\') ? text : text + ".";',
+                       'return message.left(1).toLower() + message.mid(1);',
+                       'if (!text.isEmpty()) text[0] = text[0].toLower();',
+                       'if (!QStringLiteral(".!?").contains(reason.back())) reason += \'.\';'):
+            with self.subTest(source=source):
+                self.assertEqual(len(self.sites(source)), 1)
+
+    def test_identifiers_and_numbers_pass(self):
+        for source in ('setObjectName("shortcutRow" + action.left(1).toUpper() + action.mid(1));',
+                       'const auto text = strings::x::y::sentence(reason);',
+                       'if (path.endsWith(\'/\')) path.chop(1);'):
+            with self.subTest(source=source):
+                self.assertEqual(self.sites(source), [])
 
 
 class Tree(unittest.TestCase):
