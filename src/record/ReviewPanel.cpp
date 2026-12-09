@@ -72,8 +72,8 @@ qint64 snapToFrame(qint64 us, int fps, qint64 durationUs) {
     return std::clamp<qint64>(std::llround(double(frameOf(us, fps)) * 1e6 / fps), 0, std::max<qint64>(0, durationUs));
 }
 
-QString blurSentence() { return QStringLiteral("Blurred text can sometimes be recovered. Use Redact for secrets."); }
-QString redactSentence() { return QStringLiteral("Covered pixels are removed from the saved and uploaded clip."); }
+QString blurSentence() { return putgd::strings::record::review_panel::blurred_text_can_sometimes_be(); }
+QString redactSentence() { return putgd::strings::record::review_panel::covered_pixels_are_removed_from(); }
 
 QString focusKey(const QWidget* widget) {
     if (!widget) return {};
@@ -153,7 +153,7 @@ public:
         setAttribute(Qt::WA_Hover);
         setMouseTracking(true);
         setSpan(span, span);
-        if (selected) setAccessibleDescription(QStringLiteral("Selected"));
+        if (selected) setAccessibleDescription(putgd::strings::record::review_panel::selected());
         verb_ = Ui::toolButton({}, verbGlyph, "quiet", this);
         verb_->setObjectName("reviewPanelRowVerb");
         const QString target = kind == "trim" ? QStringLiteral("trim") : kind == "cut" ? QStringLiteral("cut") : name;
@@ -187,7 +187,7 @@ public:
         if (selected_ == selected && verbOffered_ == verbOffered) return;
         selected_ = selected;
         verbOffered_ = verbOffered;
-        setAccessibleDescription(selected ? QStringLiteral("Selected") : QString());
+        setAccessibleDescription(selected ? putgd::strings::record::review_panel::selected() : QString());
         refreshVerb();
         update();
     }
@@ -298,7 +298,7 @@ private:
 
 ReviewPanel::ReviewPanel(std::shared_ptr<MaskNames> names, QWidget* parent) : QWidget(parent), names_(std::move(names)) {
     setObjectName("reviewPanel");
-    setAccessibleName("Edits panel");
+    setAccessibleName(putgd::strings::record::review_panel::edits_panel());
     if (!names_) names_ = std::make_shared<MaskNames>();
     root_ = new QVBoxLayout(this);
     root_->setContentsMargins(0, 0, 0, 0);
@@ -442,12 +442,12 @@ void ReviewPanel::updateInPlace() {
             if (field && (!field->hasFocus() || field->text() == field->property("shown").toString())) {
                 field->setText(clockText(time));
                 field->setProperty("shown", field->text());
-                field->setToolTip(QStringLiteral("Frame %1").arg(frameOf(time, state_.fps)));
+                field->setToolTip(putgd::strings::record::review_panel::frame_fps(frameOf(time, state_.fps)));
             }
             if (auto* seek = top_->findChild<QPushButton*>(start ? QStringLiteral("reviewPanelShowsFrom") : QStringLiteral("reviewPanelUntil"))) {
                 const bool kept = (start ? state_.coverFirstKept : state_.coverLastKept).has_value();
                 seek->setEnabled(kept);
-                seek->setToolTip(kept ? seek->accessibleDescription() : QStringLiteral("Excluded from output"));
+                seek->setToolTip(kept ? seek->accessibleDescription() : putgd::strings::record::review_panel::excluded_from_output());
             }
         }
         if (auto* strength = top_->findChild<QSpinBox*>(QStringLiteral("reviewPanelStrength")); strength && !strengthPending_) {
@@ -467,7 +467,7 @@ void ReviewPanel::refreshCutFields() {
             if (field && (!field->hasFocus() || field->text() == field->property("shown").toString())) {
                 field->setText(clockText(time));
                 field->setProperty("shown", field->text());
-                field->setToolTip(QStringLiteral("Frame %1").arg(frameOf(time, state_.fps)));
+                field->setToolTip(putgd::strings::record::review_panel::frame_fps(frameOf(time, state_.fps)));
             }
         }
     }
@@ -584,7 +584,7 @@ void ReviewPanel::rebuild(bool rebuildTop, bool rebuildList) {
     const int m = Ui::space(Space::l);
     if (rebuildTop) {
         defaultControl_ = nullptr;
-        title_ = mode_ == "edits" ? QStringLiteral("Edits") : QString();
+        title_ = mode_ == "edits" ? putgd::strings::record::review_panel::edits() : QString();
         if (mode_ != "edits") {
             top_ = new QWidget(this);
             auto* v = new QVBoxLayout(top_);
@@ -660,17 +660,17 @@ void ReviewPanel::buildTop(QVBoxLayout* v) {
     };
 
     if (mode_ == "empty") {
-        heading(QStringLiteral("No edits yet"));
-        sentence(QStringLiteral("Upload sends the whole clip."));
+        heading(putgd::strings::record::review_panel::no_edits_yet());
+        sentence(putgd::strings::record::review_panel::upload_sends_the_whole_clip());
         v->addSpacing(Ui::space(Space::xs));
         struct Gesture { QStringList keys; bool pointer; QString text; };
         const QList<Gesture> gestures{
             {{QStringLiteral("I"), QStringLiteral("O")}, false, QStringLiteral("Drag a bracket to trim the ends, or set them at the playhead")},
             {{QStringLiteral("drag")}, true, QStringLiteral("Drag across the filmstrip to select time")},
             {{QStringLiteral("["), QStringLiteral("]")}, false, QStringLiteral("Start or end the selected time at the playhead")},
-            {{QStringLiteral("C"), QStringLiteral("Del")}, false, QStringLiteral("Cut the selected time")},
+            {{QStringLiteral("C"), putgd::strings::record::review_panel::del()}, false, QStringLiteral("Cut the selected time")},
             {{QStringLiteral("X"), QStringLiteral("B")}, false, QStringLiteral("Redact or blur part of the picture for that time")},
-            {{QStringLiteral("Ctrl+Z")}, false, QStringLiteral("Undo any edit")},
+            {{QStringLiteral("Ctrl+Z")}, false, putgd::strings::record::review_panel::undo_any_edit()},
         };
         v->setSpacing(0);
         for (int i = 0; i < gestures.size(); ++i) {
@@ -709,9 +709,9 @@ void ReviewPanel::buildTop(QVBoxLayout* v) {
         spanLine(span.start, span.end, QStringLiteral(" · ") + secondsText(span.length()));
         v->addSpacing(Ui::space(Space::xs));
         auto* buttons = row();
-        auto* cut = makeButton(top_, QStringLiteral("Cut"), QStringLiteral("cut"), nullptr, QStringLiteral("Cut"), QStringLiteral("reviewPanelCut"));
-        auto* redact = makeButton(top_, QStringLiteral("Redact"), QStringLiteral("redact"), nullptr, QStringLiteral("Redact"), QStringLiteral("reviewPanelRedact"));
-        auto* blur = makeButton(top_, QStringLiteral("Blur"), QStringLiteral("blur"), nullptr, QStringLiteral("Blur"), QStringLiteral("reviewPanelBlur"));
+        auto* cut = makeButton(top_, putgd::strings::record::review_panel::cut(), QStringLiteral("cut"), nullptr, putgd::strings::record::review_panel::cut(), QStringLiteral("reviewPanelCut"));
+        auto* redact = makeButton(top_, putgd::strings::record::review_panel::redact(), QStringLiteral("redact"), nullptr, putgd::strings::record::review_panel::redact(), QStringLiteral("reviewPanelRedact"));
+        auto* blur = makeButton(top_, putgd::strings::record::review_panel::blur(), QStringLiteral("blur"), nullptr, putgd::strings::record::review_panel::blur(), QStringLiteral("reviewPanelBlur"));
         cut->setToolTip(!state_.placingKind.isEmpty() ? QStringLiteral("Place or cancel the cover first") : QStringLiteral("Cut selected time (C)"));
         // While a cover is being placed, Cut waits (W21).
         cut->setEnabled(state_.placingKind.isEmpty());
@@ -749,12 +749,12 @@ void ReviewPanel::buildTop(QVBoxLayout* v) {
     }
 
     if (const auto* cut = selectedCut()) {
-        heading(QStringLiteral("Cut"));
+        heading(putgd::strings::record::review_panel::cut());
         spanLine(cut->start, cut->end, QStringLiteral(" · %1 left out of the clip.").arg(secondsText(cut->end - cut->start)));
         v->addSpacing(Ui::space(Space::xs));
         auto* buttons = row();
         auto* restore = makeButton(top_, QStringLiteral("Restore"), {}, "primary", QStringLiteral("Restore"), QStringLiteral("reviewPanelRestore"));
-        auto* across = makeButton(top_, QStringLiteral("Play across"), QStringLiteral("play"), nullptr, QStringLiteral("Play across"), QStringLiteral("reviewPanelPlayAcross"));
+        auto* across = makeButton(top_, putgd::strings::record::review_panel::play_across(), QStringLiteral("play"), nullptr, putgd::strings::record::review_panel::play_across(), QStringLiteral("reviewPanelPlayAcross"));
         restore->setDefault(true);
         restore->setToolTip(QStringLiteral("Restore this cut to the clip"));
         across->setToolTip(QStringLiteral("Play from 1 second before the cut"));
@@ -781,27 +781,27 @@ void ReviewPanel::buildTop(QVBoxLayout* v) {
     heading(names_->name(mask));
     sentence(blur ? blurSentence() : redactSentence());
     if (!state_.coverFirstKept && !state_.coverLastKept) {
-        auto* excluded = Ui::label(QStringLiteral("Excluded from output"), "meta", top_);
+        auto* excluded = Ui::label(putgd::strings::record::review_panel::excluded_from_output(), "meta", top_);
         excluded->setObjectName("reviewPanelExcluded");
         v->addWidget(excluded);
     }
     addEdge(v, mask, true);
     addEdge(v, mask, false);
 
-    auto* kindLabel = Ui::label(QStringLiteral("Cover"), "meta", top_);
+    auto* kindLabel = Ui::label(putgd::strings::record::review_panel::cover(), "meta", top_);
     v->addSpacing(Ui::space(Space::xs));
     v->addWidget(kindLabel);
     auto* track = new Ui::SegmentTrack(top_);
     track->setObjectName("reviewPanelCoverKind");
-    track->setAccessibleName("Cover type");
+    track->setAccessibleName(putgd::strings::record::review_panel::cover_type());
     track->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     const QString id = mask.id;
     for (const bool isBlur : {false, true}) {
         auto* choice = new QToolButton(track);
         choice->setObjectName(isBlur ? "reviewPanelCoverBlur" : "reviewPanelCoverRedact");
-        choice->setText(isBlur ? QStringLiteral("Blur") : QStringLiteral("Redact"));
+        choice->setText(isBlur ? putgd::strings::record::review_panel::blur() : putgd::strings::record::review_panel::redact());
         choice->setAccessibleName(choice->text());
-        choice->setToolTip(isBlur ? QStringLiteral("Blur the covered area. Blurred text can sometimes be recovered.") : QStringLiteral("Permanently cover the area"));
+        choice->setToolTip(isBlur ? QStringLiteral("Blur the covered area. Blurred text can sometimes be recovered.") : putgd::strings::record::review_panel::permanently_cover_the_area());
         choice->setFocusPolicy(Qt::TabFocus);
         choice->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         track->addButton(choice);
@@ -816,8 +816,8 @@ void ReviewPanel::buildTop(QVBoxLayout* v) {
         auto* radius = new BlurRadius(2, 64, std::clamp(mask.strength, 2, 64), true, top_);
         radius->setObjectName("reviewPanelStrengthRow");
         radius->spinBox()->setObjectName("reviewPanelStrength");
-        radius->label()->setText(QStringLiteral("Strength"));
-        radius->spinBox()->setAccessibleName("Blur strength");
+        radius->label()->setText(putgd::strings::record::review_panel::strength());
+        radius->spinBox()->setAccessibleName(putgd::strings::record::review_panel::blur_strength());
         radius->spinBox()->setAccessibleDescription(QStringLiteral("Blur strength, 2 to 64"));
         radius->spinBox()->setToolTip(QStringLiteral("Blur strength, 2 to 64"));
         radius->spinBox()->installEventFilter(this);
@@ -834,7 +834,7 @@ void ReviewPanel::buildTop(QVBoxLayout* v) {
 }
 
 void ReviewPanel::addEdge(QVBoxLayout* v, const RecordingMask& mask, bool start) {
-    const QString edge = start ? QStringLiteral("Shows from") : QStringLiteral("Until");
+    const QString edge = start ? putgd::strings::record::review_panel::shows_from() : QStringLiteral("Until");
     const QString id = mask.id;
     const auto kept = start ? state_.coverFirstKept : state_.coverLastKept;
     const qint64 time = start ? mask.start : mask.end;
@@ -848,7 +848,7 @@ void ReviewPanel::addEdge(QVBoxLayout* v, const RecordingMask& mask, bool start)
     seek->setAccessibleDescription(start ? QStringLiteral("Go to first kept covered frame (Home)")
                                          : QStringLiteral("Go to last kept covered frame (End)"));
     seek->setEnabled(kept.has_value());
-    seek->setToolTip(kept ? seek->accessibleDescription() : QStringLiteral("Excluded from output"));
+    seek->setToolTip(kept ? seek->accessibleDescription() : putgd::strings::record::review_panel::excluded_from_output());
     connect(seek, &QPushButton::clicked, this, [this, id, start] { emit seekCoverEdge(id, start); });
     seekRow->addWidget(seek);
     seekRow->addStretch(1);
@@ -862,7 +862,7 @@ void ReviewPanel::addEdge(QVBoxLayout* v, const RecordingMask& mask, bool start)
     Ui::setMono(field, Ui::Type::technical);
     field->setAccessibleName(edge + QStringLiteral(" time"));
     field->setAccessibleDescription(QStringLiteral("Time as m:ss.t in original recording time. Snaps to the nearest frame."));
-    field->setToolTip(QStringLiteral("Frame %1").arg(frameOf(time, state_.fps)));
+    field->setToolTip(putgd::strings::record::review_panel::frame_fps(frameOf(time, state_.fps)));
     field->setFixedWidth(std::max(Ui::scaled(84), QFontMetrics(field->font()).horizontalAdvance(QStringLiteral("000:00.0")) + Ui::scaled(24)));
     field->setFixedHeight(std::max(Ui::scaled(32), QFontMetrics(field->font()).height() + Ui::scaled(14)));
     field->setProperty("shown", field->text());
@@ -877,7 +877,7 @@ void ReviewPanel::addEdge(QVBoxLayout* v, const RecordingMask& mask, bool start)
         commitEdge(field, id, start, *parsed);
     });
     fieldRow->addWidget(field);
-    auto* playhead = makeButton(top_, QStringLiteral("Set to playhead"), {}, nullptr, QStringLiteral("Set %1 to playhead").arg(edge), QStringLiteral("reviewPanel") + key + QStringLiteral("Playhead"));
+    auto* playhead = makeButton(top_, putgd::strings::record::review_panel::set_to_playhead(), {}, nullptr, putgd::strings::record::review_panel::set_edge_to_playhead(edge), QStringLiteral("reviewPanel") + key + QStringLiteral("Playhead"));
     playhead->setToolTip(QStringLiteral("Set %1 to the playhead (%2)").arg(edge, start ? QStringLiteral("⇧I") : QStringLiteral("⇧O")));
     connect(playhead, &QPushButton::clicked, this, [this, id, start] { emit coverEdgeToPlayhead(id, start); });
     playhead->setFixedHeight(field->height());
@@ -889,7 +889,7 @@ void ReviewPanel::addEdge(QVBoxLayout* v, const RecordingMask& mask, bool start)
 // A selected cut's Starts / Ends field with Set to playhead (F6); a commit
 // adjusts the cut through the same path as dragging its edge.
 void ReviewPanel::addCutEdge(QVBoxLayout* v, const RecordingCut& cut, bool start) {
-    const QString edge = start ? QStringLiteral("Starts") : QStringLiteral("Ends");
+    const QString edge = start ? putgd::strings::record::review_panel::starts() : putgd::strings::record::review_panel::ends();
     const QString key = QStringLiteral("reviewPanelCut") + edge;
     const QString id = cut.id;
     const qint64 time = start ? cut.start : cut.end;
@@ -901,9 +901,9 @@ void ReviewPanel::addCutEdge(QVBoxLayout* v, const RecordingCut& cut, bool start
     auto* field = new QLineEdit(clockText(time), top_);
     field->setObjectName(key + QStringLiteral("Time"));
     Ui::setMono(field, Ui::Type::technical);
-    field->setAccessibleName(QStringLiteral("Cut %1 time").arg(edge.toLower()));
+    field->setAccessibleName(putgd::strings::record::review_panel::cut_to_lower_time(edge.toLower()));
     field->setAccessibleDescription(QStringLiteral("Time as m:ss.t in original recording time. Snaps to the nearest frame."));
-    field->setToolTip(QStringLiteral("Frame %1").arg(frameOf(time, state_.fps)));
+    field->setToolTip(putgd::strings::record::review_panel::frame_fps(frameOf(time, state_.fps)));
     field->setFixedWidth(std::max(Ui::scaled(84), QFontMetrics(field->font()).horizontalAdvance(QStringLiteral("000:00.0")) + Ui::scaled(24)));
     field->setFixedHeight(std::max(Ui::scaled(32), QFontMetrics(field->font()).height() + Ui::scaled(14)));
     field->setProperty("shown", field->text());
@@ -918,7 +918,7 @@ void ReviewPanel::addCutEdge(QVBoxLayout* v, const RecordingCut& cut, bool start
         commitCutEdge(field, id, start, *parsed);
     });
     fieldRow->addWidget(field);
-    auto* playhead = makeButton(top_, QStringLiteral("Set to playhead"), {}, nullptr, QStringLiteral("Set cut %1 to playhead").arg(edge.toLower()), key + QStringLiteral("Playhead"));
+    auto* playhead = makeButton(top_, putgd::strings::record::review_panel::set_to_playhead(), {}, nullptr, putgd::strings::record::review_panel::set_cut_to_lower_to(edge.toLower()), key + QStringLiteral("Playhead"));
     playhead->setToolTip(QStringLiteral("Set cut %1 to the playhead").arg(start ? QStringLiteral("start") : QStringLiteral("end")));
     connect(playhead, &QPushButton::clicked, this, [this, id, start] { emit cutEdgeToPlayhead(id, start); });
     playhead->setFixedHeight(field->height());
@@ -938,7 +938,7 @@ void ReviewPanel::commitEdge(QLineEdit* field, const QString& id, bool start, qi
     const qint64 snapped = snapToFrame(sourceUs, state_.fps, state_.durationUs);
     field->setText(clockText(snapped));
     field->setProperty("shown", field->text());
-    field->setToolTip(QStringLiteral("Frame %1").arg(frameOf(snapped, state_.fps)));
+    field->setToolTip(putgd::strings::record::review_panel::frame_fps(frameOf(snapped, state_.fps)));
     emit coverEdgeEdited(id, start, snapped);
 }
 bool ReviewPanel::commitCoverEdge(bool start, qint64 sourceUs) {
@@ -951,7 +951,7 @@ bool ReviewPanel::commitCoverEdge(bool start, qint64 sourceUs) {
 }
 
 void ReviewPanel::buildList(QVBoxLayout* v) {
-    auto* heading = Ui::label(QStringLiteral("Edits"), "sectionTitle", list_);
+    auto* heading = Ui::label(putgd::strings::record::review_panel::edits(), "sectionTitle", list_);
     heading->setObjectName("reviewPanelEditsTitle");
     v->addWidget(heading);
     v->addSpacing(Ui::space(Space::s));
@@ -960,8 +960,8 @@ void ReviewPanel::buildList(QVBoxLayout* v) {
     QList<Item> items;
     const auto& e = state_.edit;
     if (e.trimStart > 0 || (e.trimEnd && *e.trimEnd < state_.durationUs))
-        items.push_back({QStringLiteral("trim"), {}, QStringLiteral("Trim"), QStringLiteral("trim-reset"), e.trimStart, e.exportEnd(state_.durationUs), 0});
-    for (const auto& cut : e.cuts) items.push_back({QStringLiteral("cut"), cut.id, QStringLiteral("Cut"), QStringLiteral("cut"), cut.start, cut.end, 1});
+        items.push_back({QStringLiteral("trim"), {}, putgd::strings::record::review_panel::trim(), QStringLiteral("trim-reset"), e.trimStart, e.exportEnd(state_.durationUs), 0});
+    for (const auto& cut : e.cuts) items.push_back({QStringLiteral("cut"), cut.id, putgd::strings::record::review_panel::cut(), QStringLiteral("cut"), cut.start, cut.end, 1});
     for (const auto& mask : e.masks)
         items.push_back({QStringLiteral("cover"), mask.id, names_->name(mask), mask.kind == "solid" ? QStringLiteral("redact") : QStringLiteral("blur"), mask.start, mask.end, 1});
     std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.start != b.start ? a.start < b.start : a.order < b.order; });
@@ -973,7 +973,7 @@ void ReviewPanel::buildList(QVBoxLayout* v) {
     for (const auto& item : items) {
         const bool selected = state_.selectedKind == item.kind && (item.kind == "trim" || state_.selectedId == item.id);
         const bool cut = item.kind == "cut";
-        const QString verb = item.kind == "trim" ? QStringLiteral("Reset") : cut ? QStringLiteral("Restore") : QStringLiteral("Remove");
+        const QString verb = item.kind == "trim" ? putgd::strings::record::review_panel::reset() : cut ? QStringLiteral("Restore") : putgd::strings::record::review_panel::remove();
         const QString verbGlyph = item.kind == "trim" ? QStringLiteral("trim-reset") : cut ? QStringLiteral("undo") : QStringLiteral("remove");
         // The selected row shows its action (R20).
         const bool offered = selected;
@@ -1046,8 +1046,8 @@ QJsonObject ReviewPanel::inspect() const {
     QList<Item> items;
     if (anyEdit()) {
         if (e.trimStart > 0 || (e.trimEnd && *e.trimEnd < state_.durationUs))
-            items.push_back({QStringLiteral("trim"), {}, QStringLiteral("Trim"), e.trimStart, e.exportEnd(state_.durationUs), 0});
-        for (const auto& cut : e.cuts) items.push_back({QStringLiteral("cut"), cut.id, QStringLiteral("Cut"), cut.start, cut.end, 1});
+            items.push_back({QStringLiteral("trim"), {}, putgd::strings::record::review_panel::trim(), e.trimStart, e.exportEnd(state_.durationUs), 0});
+        for (const auto& cut : e.cuts) items.push_back({QStringLiteral("cut"), cut.id, putgd::strings::record::review_panel::cut(), cut.start, cut.end, 1});
         for (const auto& mask : e.masks) items.push_back({QStringLiteral("cover"), mask.id, names_->name(mask), mask.start, mask.end, 1});
     }
     std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.start != b.start ? a.start < b.start : a.order < b.order; });
@@ -1086,7 +1086,7 @@ QLayout* ownerLayout(QLayout* layout, QWidget* widget) {
 
 EditsOverlay::EditsOverlay(QWidget* window) : QFrame(window), window_(window) {
     setObjectName("editsOverlay");
-    setAccessibleName("Edits");
+    setAccessibleName(putgd::strings::record::review_panel::edits());
     setFocusPolicy(Qt::StrongFocus);
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(1, 1, 1, 1);
@@ -1253,3 +1253,4 @@ void EditsOverlay::paintEvent(QPaintEvent*) {
 }  // namespace putgd::record
 
 #include "ReviewPanel.moc"
+#include "putgd/strings/record.h"

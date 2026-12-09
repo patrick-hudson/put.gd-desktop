@@ -14,6 +14,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScreen>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
@@ -38,25 +39,25 @@ ScrollBar::ScrollBar(QWidget* parent) : QWidget(parent, Qt::Tool | Qt::Frameless
     Ui::role(label_, "strong");
     height_ = new QLabel(this);
     height_->setObjectName("height");
-    height_->setAccessibleName("Height so far");
+    height_->setAccessibleName(putgd::strings::record::scroll_bar::height_so_far());
     Ui::setMono(height_, Ui::Type::body);
     // What to do next, in words, for as long as the capture runs.
     hint_ = new QLabel(this);
     hint_->setObjectName("hint");
     Ui::role(hint_, "secondary");
-    autoScroll_ = new QPushButton("Auto-scroll", this);
+    autoScroll_ = new QPushButton(putgd::strings::record::scroll_bar::scroll(), this);
     autoScroll_->setObjectName("autoScroll");
     autoScroll_->setCheckable(true);
     autoScroll_->setIcon(Ui::icon("scroll"));
-    autoScroll_->setToolTip("Scroll automatically. Move the mouse to pause.");
+    autoScroll_->setToolTip(putgd::strings::record::scroll_bar::scroll_automatically_move_the_mouse());
     Ui::role(autoScroll_, "secondary");
-    done_ = new QPushButton("Done", this);
+    done_ = new QPushButton(putgd::strings::record::scroll_bar::done(), this);
     done_->setObjectName("done");
-    done_->setToolTip("Finish capture");
+    done_->setToolTip(putgd::strings::record::scroll_bar::finish_capture());
     Ui::role(done_, "primary");
-    cancel_ = new QPushButton("Cancel", this);
+    cancel_ = new QPushButton(putgd::strings::record::scroll_bar::cancel(), this);
     cancel_->setObjectName("cancel");
-    cancel_->setToolTip("Discard this capture");
+    cancel_->setToolTip(putgd::strings::record::scroll_bar::discard_capture());
     Ui::role(cancel_, "quiet");
     auto* text = new QVBoxLayout;
     text->setContentsMargins(0, 0, 0, 0);
@@ -87,26 +88,26 @@ QStringList ScrollBar::words(const QString& state, const QString& pausedBy, cons
     // finishKey: the keys that finish the capture, one per line (X11: Esc,
     // then the bound `scroll` hotkey where there is one).
     const QStringList keys = finishKey.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-    const QString finish = keys.isEmpty()      ? QStringLiteral("Select Done to finish")
+    const QString finish = keys.isEmpty()      ? putgd::strings::record::scroll_bar::select_done_to_finish()
                            : keys.size() == 1 ? QStringLiteral("Select Done, or press %1").arg(keys[0])
                                               : QStringLiteral("Select Done, or press %1 or %2").arg(keys.mid(0, keys.size() - 1).join(QStringLiteral(", ")), keys.last());
-    if (state == "waiting") return {QStringLiteral("Scroll the page"), finish};
-    if (state == "following") return {QStringLiteral("Following"), finish};
+    if (state == "waiting") return {putgd::strings::record::scroll_bar::scroll_the_page(), finish};
+    if (state == "following") return {putgd::strings::record::scroll_bar::following(), finish};
     // Auto-scroll gave up: it went back five times and did not find the page
     // (a page that lays itself out anew under the viewport).
-    if (state == "lost" && pausedBy == "lost") return {QStringLiteral("Auto-scroll lost the page"), QStringLiteral("Scroll back a little")};
-    if (state == "lost") return {QStringLiteral("Lost the page"), QStringLiteral("Scroll back a little")};
-    if (state == "scrollingToTop") return {QStringLiteral("Scrolling to the top…"), QStringLiteral("Move the mouse to pause")};
-    if (state == "autoScrolling") return {QStringLiteral("Auto-scrolling"), QStringLiteral("Move the mouse to pause")};
+    if (state == "lost" && pausedBy == "lost") return {putgd::strings::record::scroll_bar::scroll_lost_the_page(), putgd::strings::record::scroll_bar::scroll_back_a_little()};
+    if (state == "lost") return {putgd::strings::record::scroll_bar::lost_the_page(), putgd::strings::record::scroll_bar::scroll_back_a_little()};
+    if (state == "scrollingToTop") return {putgd::strings::record::scroll_bar::scrolling_to_the_top(), putgd::strings::record::scroll_bar::move_the_mouse_to_pause()};
+    if (state == "autoScrolling") return {putgd::strings::record::scroll_bar::scrolling(), putgd::strings::record::scroll_bar::move_the_mouse_to_pause()};
     if (state == "paused") {
-        if (pausedBy == "no_movement") return {QStringLiteral("Nothing scrolled here"), QStringLiteral("Scroll the page yourself")};
-        if (pausedBy == "lost") return {QStringLiteral("Found the page again"), QStringLiteral("Scroll, or select Auto-scroll")};
-        if (pausedBy == "scrolled") return {QStringLiteral("Paused (scrolled)"), QStringLiteral("Scroll, or select Auto-scroll")};
-        return {QStringLiteral("Paused (mouse moved)"), QStringLiteral("Scroll, or select Auto-scroll")};
+        if (pausedBy == "no_movement") return {putgd::strings::record::scroll_bar::nothing_scrolled_here(), putgd::strings::record::scroll_bar::scroll_the_page_yourself()};
+        if (pausedBy == "lost") return {putgd::strings::record::scroll_bar::found_the_page_again(), putgd::strings::record::scroll_bar::scroll_select_scroll()};
+        if (pausedBy == "scrolled") return {putgd::strings::record::scroll_bar::paused_scrolled(), putgd::strings::record::scroll_bar::scroll_select_scroll()};
+        return {putgd::strings::record::scroll_bar::paused_mouse_moved(), putgd::strings::record::scroll_bar::scroll_select_scroll()};
     }
-    if (state == "resuming") return {QStringLiteral("Auto-scroll in a moment…"), QStringLiteral("Let go of the mouse")};
-    if (state == "finishing") return {QStringLiteral("Saving…"), QString()};
-    return {QStringLiteral("Ready"), QString()};
+    if (state == "resuming") return {putgd::strings::record::scroll_bar::scroll_in_a_moment(), putgd::strings::record::scroll_bar::let_go_of_the_mouse()};
+    if (state == "finishing") return {putgd::strings::record::scroll_bar::saving(), QString()};
+    return {putgd::strings::record::scroll_bar::ready(), QString()};
 }
 // One size for every state, so the bar never moves once it is placed and its
 // buttons stay where the user is reaching for them: sized for the longest texts.
@@ -176,7 +177,7 @@ void ScrollBar::refresh() {
     const bool on = auto_ || state_ == "resuming";
     autoScroll_->setChecked(on);
     autoScroll_->setIcon(Ui::icon(on ? "pause" : "scroll"));
-    autoScroll_->setToolTip(on ? QStringLiteral("Pause auto-scroll") : QStringLiteral("Scroll automatically. Move the mouse to pause."));
+    autoScroll_->setToolTip(on ? putgd::strings::record::scroll_bar::pause_scroll() : putgd::strings::record::scroll_bar::scroll_automatically_move_the_mouse());
     autoScroll_->setEnabled(!finishing && !ready && state_ != "resuming");
     done_->setEnabled(picture_ && !finishing && !ready);
     cancel_->setEnabled(!finishing);

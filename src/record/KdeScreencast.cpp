@@ -8,6 +8,7 @@
 #include <wayland-client.h>
 #include "xdg-output-unstable-v1-client-protocol.h"
 #include "zkde-screencast-unstable-v1-client-protocol.h"
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 struct KdeScreencast::Impl {
@@ -79,7 +80,7 @@ struct KdeScreencast::Impl {
     static void closed(void* data, zkde_screencast_stream_unstable_v1*) {
         auto* self = static_cast<Impl*>(data);
         debugLog("kde screencast: stream closed by the compositor");
-        if (auto done = std::exchange(self->done, {})) { done({"recording_source_lost", "KWin closed the screen cast", {}}, {}); return; }
+        if (auto done = std::exchange(self->done, {})) { done({"recording_source_lost", putgd::strings::record::kde_screencast::kwin_closed_the_screen_cast(), {}}, {}); return; }
         // The stream was running: tell the session once (a streamed window closed).
         if (self->stream && !self->lostSignalled) { self->lostSignalled = true; QMetaObject::invokeMethod(&self->q, [owner = QPointer<KdeScreencast>(&self->q)] { if (owner) emit owner->lost(); }, Qt::QueuedConnection); }
     }
@@ -129,10 +130,10 @@ void KdeScreencast::streamOutput(const QString& name, Done done, bool pointerHid
     QJsonObject facts;
     QString reason;
     if (!available(facts, &reason)) { done({"recording_unsupported", "KWin screen casting is unavailable: " + reason, {}}, {}); return; }
-    if (d_->done || d_->stream) { done({"recording_state", "A KWin screen cast is already open", {}}, {}); return; }
+    if (d_->done || d_->stream) { done({"recording_state", putgd::strings::record::kde_screencast::a_kwin_screen_cast_is(), {}}, {}); return; }
     Impl::Output* chosen = nullptr;
     for (auto* output : std::as_const(d_->outputs)) if (name.isEmpty() || output->name == name) { chosen = output; break; }
-    if (!chosen) { done({"recording_target", "No connected monitor has this name.", {{"identity", name}}}, {}); return; }
+    if (!chosen) { done({"recording_target", putgd::strings::record::kde_screencast::no_connected_monitor_has_name(), {{"identity", name}}}, {}); return; }
     d_->pending = {0, chosen->logical, chosen->name};
     d_->done = std::move(done);
     d_->stream = zkde_screencast_unstable_v1_stream_output(d_->screencast, chosen->native, Impl::pointerMode(pointerHidden));
@@ -162,7 +163,7 @@ void KdeScreencast::streamRegion(const QRect& logical, Done done, bool pointerHi
     QJsonObject facts;
     QString reason;
     if (!available(facts, &reason)) { done({"recording_unsupported", "KWin screen casting is unavailable: " + reason, {}}, {}); return; }
-    if (d_->done || d_->stream) { done({"recording_state", "A KWin screen cast is already open", {}}, {}); return; }
+    if (d_->done || d_->stream) { done({"recording_state", putgd::strings::record::kde_screencast::a_kwin_screen_cast_is(), {}}, {}); return; }
     d_->pending = {0, logical, {}};
     d_->done = std::move(done);
     const double scale = outputScale ? regionScale(logical) : 1.0;
@@ -175,8 +176,8 @@ void KdeScreencast::streamWindow(const QString& uuid, const QRect& logical, Done
     QJsonObject facts;
     QString reason;
     if (!available(facts, &reason)) { done({"recording_unsupported", "KWin screen casting is unavailable: " + reason, {}}, {}); return; }
-    if (d_->done || d_->stream) { done({"recording_state", "A KWin screen cast is already open", {}}, {}); return; }
-    d_->pending = {0, logical, QStringLiteral("window %1").arg(uuid)};
+    if (d_->done || d_->stream) { done({"recording_state", putgd::strings::record::kde_screencast::a_kwin_screen_cast_is(), {}}, {}); return; }
+    d_->pending = {0, logical, putgd::strings::record::kde_screencast::window_uuid(uuid)};
     d_->done = std::move(done);
     d_->stream = zkde_screencast_unstable_v1_stream_window(d_->screencast, uuid.toUtf8().constData(), Impl::pointerMode(pointerHidden));
     d_->listen(d_->stream);
@@ -186,6 +187,6 @@ void KdeScreencast::close() {
     // `close` is the protocol's destructor request: it ends the stream and frees
     // the proxy, so the proxy must not be destroyed a second time.
     if (d_->stream) { zkde_screencast_stream_unstable_v1_close(d_->stream); d_->stream = nullptr; if (d_->display) wl_display_flush(d_->display); debugLog("kde screencast: stream closed"); }
-    if (auto done = std::exchange(d_->done, {})) done({"cancelled", "Screen cast cancelled", {}}, {});
+    if (auto done = std::exchange(d_->done, {})) done({"cancelled", putgd::strings::record::kde_screencast::screen_cast_cancelled(), {}}, {});
 }
 }

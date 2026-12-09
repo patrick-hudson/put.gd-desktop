@@ -1,0 +1,2798 @@
+{
+ "version": 2,
+ "entries": [
+  {
+   "id": "record.clip_exporter.no_va_api_device_accepts",
+   "file": "src/record/ClipExporter.cpp",
+   "line": 436,
+   "text": "No VA-API device accepts ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "No VA-API device accepts ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.clip_exporter.cannot_open_the_video_encoder",
+   "file": "src/record/ClipExporter.cpp",
+   "line": 465,
+   "text": "Cannot open the video encoder ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Cannot open the video encoder ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.debug_log.crash_signal_d",
+   "file": "src/record/DebugLog.cpp",
+   "line": 31,
+   "text": "crash: signal %d\n",
+   "occurrence": 1,
+   "category": "user",
+   "english": "crash: signal %d\n",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.encoder_check.rate_control_cqp_init_qp",
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 24,
+   "text": " rate-control=cqp init-qp=24",
+   "occurrence": 1,
+   "category": "user",
+   "english": " rate-control=cqp init-qp=24",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.encoder_check.videotestsrc_num_buffers_2_video",
+   "file": "src/record/EncoderCheck.cpp",
+   "line": 25,
+   "text": "videotestsrc num-buffers=2 ! video/x-raw,format=%1,width=%2,height=%3,framerate=30/1 ! %4%5 ! h264parse ! fakesink",
+   "occurrence": 1,
+   "category": "user",
+   "english": "videotestsrc num-buffers=2 ! video/x-raw,format=%{format},width=%{test_width},height=%{test_height},framerate=30/1 ! %{encoder}%{options} ! h264parse ! fakesink",
+   "params": [
+    {
+     "name": "format",
+     "type": "string",
+     "expr": "format",
+     "qt": "%1"
+    },
+    {
+     "name": "test_width",
+     "type": "string",
+     "expr": "testWidth",
+     "qt": "%2"
+    },
+    {
+     "name": "test_height",
+     "type": "string",
+     "expr": "testHeight",
+     "qt": "%3"
+    },
+    {
+     "name": "encoder",
+     "type": "string",
+     "expr": "encoder",
+     "qt": "%4"
+    },
+    {
+     "name": "options",
+     "type": "string",
+     "expr": "options",
+     "qt": "%5"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: placeholders side by side carry sentence pieces",
+   "count": 1
+  },
+  {
+   "id": "record.filmstrip.cannot_open_the_working_clip_2",
+   "file": "src/record/Filmstrip.cpp",
+   "line": 68,
+   "text": "Cannot open the working clip: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Cannot open the working clip: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.filmstrip.cannot_read_the_working_clip",
+   "file": "src/record/Filmstrip.cpp",
+   "line": 69,
+   "text": "Cannot read the working clip: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Cannot read the working clip: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.filmstrip_timeline.hidden_covers_more_covers_shown",
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 1147,
+   "text": "%1 more covers not shown: %2",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{hidden_covers} more covers not shown: %{hidden}",
+   "params": [
+    {
+     "name": "hidden_covers",
+     "type": "string",
+     "expr": "hiddenCovers_",
+     "qt": "%1"
+    },
+    {
+     "name": "hidden",
+     "type": "string",
+     "expr": "hidden.join(QStringLiteral(\", \"))",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "plural-candidate"
+   ],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "record.frame_tap.queue_name_cq_leaky_downstream",
+   "file": "src/record/FrameTap.cpp",
+   "line": 48,
+   "text": " ! queue name=cq leaky=downstream max-size-buffers=2 max-size-bytes=0 max-size-time=0",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! queue name=cq leaky=downstream max-size-buffers=2 max-size-bytes=0 max-size-time=0",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.frame_tap.videoconvert_video_x_raw_format",
+   "file": "src/record/FrameTap.cpp",
+   "line": 50,
+   "text": " ! videoconvert ! video/x-raw,format=BGRx ! appsink name=tap max-buffers=2 drop=true sync=false emit-signals=true enable-last-sample=false",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! videoconvert ! video/x-raw,format=BGRx ! appsink name=tap max-buffers=2 drop=true sync=false emit-signals=true enable-last-sample=false",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.frame_tap.the_frame_source_could_be",
+   "file": "src/record/FrameTap.cpp",
+   "line": 64,
+   "text": "The frame source could not be built: ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "The frame source could not be built: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.frame_tap.the_frame_source_could_be_2",
+   "file": "src/record/FrameTap.cpp",
+   "line": 104,
+   "text": "The frame source could not be started",
+   "occurrence": 1,
+   "category": "message",
+   "english": "The frame source could not be started",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %)",
+   "count": 1
+  },
+  {
+   "id": "record.frame_tap.the_source_sent_frames_a",
+   "file": "src/record/FrameTap.cpp",
+   "line": 440,
+   "text": "the source sent %1 frames a second",
+   "occurrence": 1,
+   "category": "message",
+   "english": "the source sent %1 frames a second",
+   "params": [],
+   "flags": [
+    "plural-candidate"
+   ],
+   "refuse": ".arg() with a field width or fill character; 1 placeholders but 4 .arg() values",
+   "count": 1
+  },
+  {
+   "id": "record.frame_tap.the_loop_missed_of_the",
+   "file": "src/record/FrameTap.cpp",
+   "line": 441,
+   "text": "the loop missed %1% of the frames",
+   "occurrence": 1,
+   "category": "message",
+   "english": "the loop missed %1% of the frames",
+   "params": [],
+   "flags": [],
+   "refuse": ".arg() with a field width or fill character; 1 placeholders but 4 .arg() values",
+   "count": 1
+  },
+  {
+   "id": "record.image_copy_source.xx_x_x",
+   "file": "src/record/ImageCopySource.cpp",
+   "line": 310,
+   "text": "XX    X..X  ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "XX    X..X  ",
+   "params": [],
+   "flags": [],
+   "refuse": "a static table entry; glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.kde_screencast.kwin_refused_the_screen_cast",
+   "file": "src/record/KdeScreencast.cpp",
+   "line": 77,
+   "text": "KWin refused the screen cast: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "KWin refused the screen cast: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.kde_screencast.kwin_screen_casting_is_unavailable",
+   "file": "src/record/KdeScreencast.cpp",
+   "line": 131,
+   "text": "KWin screen casting is unavailable: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "KWin screen casting is unavailable: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 3
+  },
+  {
+   "id": "record.kde_screencast.kwin_screen_casting_is_unavailable",
+   "file": "src/record/KdeScreencast.cpp",
+   "line": 164,
+   "text": "KWin screen casting is unavailable: ",
+   "occurrence": 2,
+   "category": "user",
+   "english": "KWin screen casting is unavailable: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 3
+  },
+  {
+   "id": "record.kde_screencast.kwin_screen_casting_is_unavailable",
+   "file": "src/record/KdeScreencast.cpp",
+   "line": 177,
+   "text": "KWin screen casting is unavailable: ",
+   "occurrence": 3,
+   "category": "user",
+   "english": "KWin screen casting is unavailable: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 3
+  },
+  {
+   "id": "record.mask_names.blur",
+   "file": "src/record/MaskNames.h",
+   "line": 12,
+   "text": "Blur",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Blur",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "record.mask_names.redaction",
+   "file": "src/record/MaskNames.h",
+   "line": 12,
+   "text": "Redaction",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Redaction",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "record.media_probe.screen_recording_needs_an_h_2",
+   "file": "src/record/MediaProbe.cpp",
+   "line": 268,
+   "text": "Screen recording needs an H.264 encoder, and none of the installed ones (%1) works here.",
+   "occurrence": 1,
+   "category": "message",
+   "english": "Screen recording needs an H.264 encoder, and none of the installed ones (%{to_array}) works here.",
+   "params": [
+    {
+     "name": "to_array",
+     "type": "string",
+     "expr": "strings(gst[\"liveH264Encoders\"].toArray()).join(\", \")",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "record.mutter_screen_cast.mutter_refused_a_remote_desktop",
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 69,
+   "text": "Mutter refused a remote desktop session: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Mutter refused a remote desktop session: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.mutter_screen_cast.mutters_remote_desktop_session_has",
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 73,
+   "text": "Mutter's remote desktop session has no id: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Mutter's remote desktop session has no id: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.mutter_screen_cast.mutter_refused_a_screen_cast",
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 77,
+   "text": "Mutter refused a screen cast session: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Mutter refused a screen cast session: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.mutter_screen_cast.area_x_y_width_x",
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 99,
+   "text": "area %1,%2 %3x%4",
+   "occurrence": 1,
+   "category": "user",
+   "english": "area %{x},%{y} %{width}x%{height}",
+   "params": [
+    {
+     "name": "x",
+     "type": "string",
+     "expr": "logical.x()",
+     "qt": "%1"
+    },
+    {
+     "name": "y",
+     "type": "string",
+     "expr": "logical.y()",
+     "qt": "%2"
+    },
+    {
+     "name": "width",
+     "type": "string",
+     "expr": "logical.width()",
+     "qt": "%3"
+    },
+    {
+     "name": "height",
+     "type": "string",
+     "expr": "logical.height()",
+     "qt": "%4"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: placeholders side by side carry sentence pieces",
+   "count": 1
+  },
+  {
+   "id": "record.mutter_screen_cast.linked_area_x_y_width",
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 107,
+   "text": "linked area %1,%2 %3x%4",
+   "occurrence": 1,
+   "category": "user",
+   "english": "linked area %{x},%{y} %{width}x%{height}",
+   "params": [
+    {
+     "name": "x",
+     "type": "string",
+     "expr": "logical.x()",
+     "qt": "%1"
+    },
+    {
+     "name": "y",
+     "type": "string",
+     "expr": "logical.y()",
+     "qt": "%2"
+    },
+    {
+     "name": "width",
+     "type": "string",
+     "expr": "logical.width()",
+     "qt": "%3"
+    },
+    {
+     "name": "height",
+     "type": "string",
+     "expr": "logical.height()",
+     "qt": "%4"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: placeholders side by side carry sentence pieces",
+   "count": 1
+  },
+  {
+   "id": "record.mutter_screen_cast.mutter_could_start_the_screen",
+   "file": "src/record/MutterScreenCast.cpp",
+   "line": 174,
+   "text": "Mutter could not start the screen cast: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Mutter could not start the screen cast: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.overlays.mp4_h_264",
+   "file": "src/record/Overlays.cpp",
+   "line": 186,
+   "text": " — MP4 (H.264)",
+   "occurrence": 1,
+   "category": "user",
+   "english": " — MP4 (H.264)",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.overlays.mp4_h_265",
+   "file": "src/record/Overlays.cpp",
+   "line": 186,
+   "text": " — MP4 (H.265)",
+   "occurrence": 1,
+   "category": "user",
+   "english": " — MP4 (H.265)",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.overlays.webm_vp9",
+   "file": "src/record/Overlays.cpp",
+   "line": 187,
+   "text": " — WebM (VP9)",
+   "occurrence": 1,
+   "category": "user",
+   "english": " — WebM (VP9)",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.overlays.silent",
+   "file": "src/record/Overlays.cpp",
+   "line": 188,
+   "text": " — silent",
+   "occurrence": 1,
+   "category": "user",
+   "english": " — silent",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.overlays.recommended",
+   "file": "src/record/Overlays.cpp",
+   "line": 191,
+   "text": " · Recommended",
+   "occurrence": 1,
+   "category": "user",
+   "english": " · Recommended",
+   "params": [],
+   "flags": [
+    "new"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.overlays.web_p_has_no_audio",
+   "file": "src/record/Overlays.cpp",
+   "line": 607,
+   "text": "%1 has no audio",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{web_p} has no audio",
+   "params": [
+    {
+     "name": "web_p",
+     "type": "string",
+     "expr": "config_.format == \"gif\" ? QStringLiteral(\"GIF\") : QStringLiteral(\"WebP\")",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "plural-candidate"
+   ],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "record.overlays.audio",
+   "file": "src/record/Overlays.cpp",
+   "line": 617,
+   "text": "Audio: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Audio: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.overlays.click_highlights",
+   "file": "src/record/Overlays.cpp",
+   "line": 622,
+   "text": "Click highlights",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Click highlights",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: added to other text with append()",
+   "count": 1
+  },
+  {
+   "id": "record.overlays.recording_format_3",
+   "file": "src/record/Overlays.cpp",
+   "line": 625,
+   "text": "Recording format: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Recording format: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.overlays.change_the_format_in_review",
+   "file": "src/record/Overlays.cpp",
+   "line": 626,
+   "text": "\nChange the export format in review",
+   "occurrence": 1,
+   "category": "user",
+   "english": "\nChange the export format in review",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.portal_screen_cast.the_portal_gave_no_pipewire",
+   "file": "src/record/PortalScreenCast.cpp",
+   "line": 125,
+   "text": "The portal gave no PipeWire connection: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "The portal gave no PipeWire connection: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.record_session.text",
+   "file": "src/record/RecordSession.cpp",
+   "line": 287,
+   "text": "text",
+   "occurrence": 1,
+   "category": "user",
+   "english": "text",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.recording_pipeline.queue_name_cq_leaky_downstream",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 69,
+   "text": " ! queue name=cq leaky=downstream max-size-buffers=3 max-size-bytes=0 max-size-time=0",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! queue name=cq leaky=downstream max-size-buffers=3 max-size-bytes=0 max-size-time=0",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.queue_name_eq_max_size",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 70,
+   "text": " ! queue name=eq max-size-buffers=3 max-size-bytes=0 max-size-time=0",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! queue name=eq max-size-buffers=3 max-size-bytes=0 max-size-time=0",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.videoconvert_n_threads_all_cores",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 71,
+   "text": " ! videoconvert n-threads=%1",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! videoconvert n-threads=%{all_cores}",
+   "params": [
+    {
+     "name": "all_cores",
+     "type": "string",
+     "expr": "cpuThreads(2, 4, allCores)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.provide_clock_stream_properties_pinned",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 96,
+   "text": " provide-clock=false stream-properties=\"%1\"",
+   "occurrence": 1,
+   "category": "user",
+   "english": " provide-clock=false stream-properties=\"%{pinned_stream}\"",
+   "params": [
+    {
+     "name": "pinned_stream",
+     "type": "string",
+     "expr": "QLatin1String(pinnedStream)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.pulsesrc_name_source_device_device",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 97,
+   "text": " pulsesrc name=%1 device=%2%5 ! audioconvert ! audioresample ! %3 ! identity name=%4 silent=true",
+   "occurrence": 1,
+   "category": "user",
+   "english": " pulsesrc name=%{source} device=%{device}%{pin} ! audioconvert ! audioresample ! %{mix_format} ! identity name=%{tap} silent=true",
+   "params": [
+    {
+     "name": "source",
+     "type": "string",
+     "expr": "QString::fromLatin1(source)",
+     "qt": "%1"
+    },
+    {
+     "name": "device",
+     "type": "string",
+     "expr": "shellQuote(device)",
+     "qt": "%2"
+    },
+    {
+     "name": "mix_format",
+     "type": "string",
+     "expr": "QString::fromLatin1(mixFormat)",
+     "qt": "%3"
+    },
+    {
+     "name": "tap",
+     "type": "string",
+     "expr": "QString::fromLatin1(tap)",
+     "qt": "%4"
+    },
+    {
+     "name": "pin",
+     "type": "string",
+     "expr": "pin",
+     "qt": "%5"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: placeholders side by side carry sentence pieces; glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.audioconvert_audio_x_raw_rate",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 100,
+   "text": " ! audioconvert ! audio/x-raw,rate=48000,channels=2 ! %1 name=aenc ! aacparse ! queue name=aq max-size-buffers=0 max-size-bytes=0 max-size-time=2000000000 ! mux.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! audioconvert ! audio/x-raw,rate=48000,channels=2 ! %{audio_encoder} name=aenc ! aacparse ! queue name=aq max-size-buffers=0 max-size-bytes=0 max-size-time=2000000000 ! mux.",
+   "params": [
+    {
+     "name": "audio_encoder",
+     "type": "string",
+     "expr": "audioDescription(audioEncoder)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.ms_n",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 153,
+   "text": "%1/%2/%3 ms (n=%4)",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%1/%2/%3 ms (n=%4)",
+   "params": [],
+   "flags": [
+    "plural-candidate"
+   ],
+   "refuse": ".arg() with a field width or fill character; 4 placeholders but 13 .arg() values",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.pipewire_is_reachable",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 483,
+   "text": "PipeWire is not reachable: ",
+   "occurrence": 1,
+   "category": "message",
+   "english": "PipeWire is not reachable: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.videoscale_video_x_raw_width",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 492,
+   "text": " ! videoscale ! video/x-raw,width=%1,height=%2,pixel-aspect-ratio=1/1",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! videoscale ! video/x-raw,width=%{width},height=%{height},pixel-aspect-ratio=1/1",
+   "params": [
+    {
+     "name": "width",
+     "type": "string",
+     "expr": "options.rect.width()",
+     "qt": "%1"
+    },
+    {
+     "name": "height",
+     "type": "string",
+     "expr": "options.rect.height()",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.video_x_raw_pixel_aspect",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 512,
+   "text": " ! video/x-raw,pixel-aspect-ratio=1/1",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! video/x-raw,pixel-aspect-ratio=1/1",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.videocrop_name_wcrop",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 513,
+   "text": " ! videocrop name=wcrop",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! videocrop name=wcrop",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.videoscale_add_borders_video_x",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 515,
+   "text": " ! videoscale add-borders=true ! video/x-raw,width=%1,height=%2,pixel-aspect-ratio=1/1",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! videoscale add-borders=true ! video/x-raw,width=%{width},height=%{height},pixel-aspect-ratio=1/1",
+   "params": [
+    {
+     "name": "width",
+     "type": "string",
+     "expr": "options.canvas.width()",
+     "qt": "%1"
+    },
+    {
+     "name": "height",
+     "type": "string",
+     "expr": "options.canvas.height()",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.all_cores_name_venc_h264parse",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 529,
+   "text": " ! %1 name=venc ! h264parse ! queue name=vq max-size-buffers=0 max-size-bytes=0 max-size-time=2000000000 ! matroskamux name=mux ! filesink name=sink location=%2",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! %{all_cores} name=venc ! h264parse ! queue name=vq max-size-buffers=0 max-size-bytes=0 max-size-time=2000000000 ! matroskamux name=mux ! filesink name=sink location=%{output}",
+   "params": [
+    {
+     "name": "all_cores",
+     "type": "string",
+     "expr": "encoderDescription(encoder, kbps, options.fps, encoded, options.allCores)",
+     "qt": "%1"
+    },
+    {
+     "name": "output",
+     "type": "string",
+     "expr": "shellQuote(options.output)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.videorate_video_x_raw_format",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 529,
+   "text": " ! videorate ! video/x-raw,format=%1,framerate=%2/1",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! videorate ! video/x-raw,format=%{encoder},framerate=%{fps}/1",
+   "params": [
+    {
+     "name": "encoder",
+     "type": "string",
+     "expr": "encoderFormat(encoder)",
+     "qt": "%1"
+    },
+    {
+     "name": "fps",
+     "type": "string",
+     "expr": "options.fps",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.audiomixer_name_amix_latency_150000000",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 533,
+   "text": " audiomixer name=amix latency=150000000",
+   "occurrence": 1,
+   "category": "user",
+   "english": " audiomixer name=amix latency=150000000",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.queue_name_asq_max_size",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 534,
+   "text": " ! queue name=asq max-size-buffers=0 max-size-bytes=0 max-size-time=1000000000 ! amix.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! queue name=asq max-size-buffers=0 max-size-bytes=0 max-size-time=1000000000 ! amix.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.queue_name_msq_max_size",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 535,
+   "text": " ! queue name=msq max-size-buffers=0 max-size-bytes=0 max-size-time=1000000000 ! amix.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! queue name=msq max-size-buffers=0 max-size-bytes=0 max-size-time=1000000000 ! amix.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.recording_pipeline.pulsesrc_name_asrc_device_audio",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 539,
+   "text": " pulsesrc name=asrc device=%1 ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 ! %2 name=aenc ! aacparse ! queue name=aq max-size-buffers=0 max-size-bytes=0 max-size-time=2000000000 ! mux.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " pulsesrc name=asrc device=%{audio_device} ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 ! %{audio_encoder} name=aenc ! aacparse ! queue name=aq max-size-buffers=0 max-size-bytes=0 max-size-time=2000000000 ! mux.",
+   "params": [
+    {
+     "name": "audio_device",
+     "type": "string",
+     "expr": "shellQuote(options.audioDevice)",
+     "qt": "%1"
+    },
+    {
+     "name": "audio_encoder",
+     "type": "string",
+     "expr": "audioDescription(audioEncoder)",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.quiet",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 157,
+   "text": "quiet",
+   "occurrence": 1,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_panel.meta",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 640,
+   "text": "meta",
+   "occurrence": 1,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 6,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_panel.meta",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 647,
+   "text": "meta",
+   "occurrence": 2,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 6,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_panel.span_style_font_family_mono",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 650,
+   "text": "<span style=\"font-family:'%1'\">%2 – %3</span>%4",
+   "occurrence": 1,
+   "category": "user",
+   "english": "<span style=\"font-family:'%{mono_family}'\">%{start} – %{end}</span>%{tail}",
+   "params": [
+    {
+     "name": "mono_family",
+     "type": "string",
+     "expr": "Ui::monoFamily().toHtmlEscaped()",
+     "qt": "%1"
+    },
+    {
+     "name": "start",
+     "type": "string",
+     "expr": "clockText(start).toHtmlEscaped()",
+     "qt": "%2"
+    },
+    {
+     "name": "end",
+     "type": "string",
+     "expr": "clockText(end).toHtmlEscaped()",
+     "qt": "%3"
+    },
+    {
+     "name": "tail",
+     "type": "string",
+     "expr": "tail.toHtmlEscaped()",
+     "qt": "%4"
+    }
+   ],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.start_to_end_tail",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 652,
+   "text": "%1 to %2%3",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{start} to %{end}%{tail}",
+   "params": [
+    {
+     "name": "start",
+     "type": "string",
+     "expr": "clockText(start)",
+     "qt": "%1"
+    },
+    {
+     "name": "end",
+     "type": "string",
+     "expr": "clockText(end)",
+     "qt": "%2"
+    },
+    {
+     "name": "tail",
+     "type": "string",
+     "expr": "tail",
+     "qt": "%3"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: placeholders side by side carry sentence pieces",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.drag_a_bracket_to_trim",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 668,
+   "text": "Drag a bracket to trim the ends, or set them at the playhead",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Drag a bracket to trim the ends, or set them at the playhead",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.drag_across_the_filmstrip_to",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 669,
+   "text": "Drag across the filmstrip to select time",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Drag across the filmstrip to select time",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.start_end_the_selected_time",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 670,
+   "text": "Start or end the selected time at the playhead",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Start or end the selected time at the playhead",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.cut_the_selected_time",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 671,
+   "text": "Cut the selected time",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Cut the selected time",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.redact_blur_part_of_the",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 672,
+   "text": "Redact or blur part of the picture for that time",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Redact or blur part of the picture for that time",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.micro",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 690,
+   "text": "micro",
+   "occurrence": 1,
+   "category": "user",
+   "english": "micro",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_panel.meta",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 697,
+   "text": "meta",
+   "occurrence": 3,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 6,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_panel.selected_time",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 708,
+   "text": "Selected time",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Selected time",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.cut_selected_time_c",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 715,
+   "text": "Cut selected time (C)",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Cut selected time (C)",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.place_cancel_the_cover_first",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 715,
+   "text": "Place or cancel the cover first",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Place or cancel the cover first",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.redact_an_area_the_selected",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 718,
+   "text": "Redact an area for the selected time range, removing those pixels (X)",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Redact an area for the selected time range, removing those pixels (X)",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.blur_an_area_the_selected",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 719,
+   "text": "Blur an area for the selected time range (B). Blurred text can sometimes be recovered.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Blur an area for the selected time range (B). Blurred text can sometimes be recovered.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.start_left_out_of_the",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 753,
+   "text": " · %1 left out of the clip.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " · %{start} left out of the clip.",
+   "params": [
+    {
+     "name": "start",
+     "type": "string",
+     "expr": "secondsText(cut->end - cut->start)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.restore",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 756,
+   "text": "Restore",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Restore",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 3
+  },
+  {
+   "id": "record.review_panel.restore",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 756,
+   "text": "Restore",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Restore",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 3
+  },
+  {
+   "id": "record.review_panel.restore_cut_to_the_clip",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 759,
+   "text": "Restore this cut to the clip",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Restore this cut to the clip",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.play_from_1_second_before",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 760,
+   "text": "Play from 1 second before the cut",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Play from 1 second before the cut",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.meta",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 784,
+   "text": "meta",
+   "occurrence": 4,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 6,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_panel.meta",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 791,
+   "text": "meta",
+   "occurrence": 5,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 6,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_panel.blur_the_covered_area_blurred",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 804,
+   "text": "Blur the covered area. Blurred text can sometimes be recovered.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Blur the covered area. Blurred text can sometimes be recovered.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.blur_strength_2_to_64",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 821,
+   "text": "Blur strength, 2 to 64",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Blur strength, 2 to 64",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 2
+  },
+  {
+   "id": "record.review_panel.blur_strength_2_to_64",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 822,
+   "text": "Blur strength, 2 to 64",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Blur strength, 2 to 64",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 2
+  },
+  {
+   "id": "record.review_panel.go_to_first_kept_covered",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 848,
+   "text": "Go to first kept covered frame (Home)",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Go to first kept covered frame (Home)",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.go_to_last_kept_covered",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 849,
+   "text": "Go to last kept covered frame (End)",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Go to last kept covered frame (End)",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.time",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 863,
+   "text": " time",
+   "occurrence": 1,
+   "category": "user",
+   "english": " time",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.time_as_m_ss_t",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 864,
+   "text": "Time as m:ss.t in original recording time. Snaps to the nearest frame.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Time as m:ss.t in original recording time. Snaps to the nearest frame.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 2
+  },
+  {
+   "id": "record.review_panel.set_edge_to_the_playhead",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 881,
+   "text": "Set %1 to the playhead (%2)",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Set %{edge} to the playhead (%{o})",
+   "params": [
+    {
+     "name": "edge",
+     "type": "string",
+     "expr": "edge",
+     "qt": "%1"
+    },
+    {
+     "name": "o",
+     "type": "string",
+     "expr": "start ? QStringLiteral(\"⇧I\") : QStringLiteral(\"⇧O\")",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.meta",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 897,
+   "text": "meta",
+   "occurrence": 6,
+   "category": "user",
+   "english": "meta",
+   "params": [],
+   "flags": [],
+   "count": 6,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_panel.time_as_m_ss_t",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 905,
+   "text": "Time as m:ss.t in original recording time. Snaps to the nearest frame.",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Time as m:ss.t in original recording time. Snaps to the nearest frame.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 2
+  },
+  {
+   "id": "record.review_panel.set_cut_end_to_the",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 922,
+   "text": "Set cut %1 to the playhead",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Set cut %{end} to the playhead",
+   "params": [
+    {
+     "name": "end",
+     "type": "string",
+     "expr": "start ? QStringLiteral(\"start\") : QStringLiteral(\"end\")",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "record.review_panel.restore",
+   "file": "src/record/ReviewPanel.cpp",
+   "line": 976,
+   "text": "Restore",
+   "occurrence": 3,
+   "category": "user",
+   "english": "Restore",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 3
+  },
+  {
+   "id": "record.review_window.quiet",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 189,
+   "text": "quiet",
+   "occurrence": 1,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_window.showing_an_earlier_frame_time",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 317,
+   "text": " Showing an earlier frame (%1).",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Showing an earlier frame (%{time_us}).",
+   "params": [
+    {
+     "name": "time_us",
+     "type": "string",
+     "expr": "durationText(timeUs_)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.without_audio",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 961,
+   "text": "without audio",
+   "occurrence": 1,
+   "category": "user",
+   "english": "without audio",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.quiet",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1014,
+   "text": "quiet",
+   "occurrence": 2,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_window.quiet",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1264,
+   "text": "quiet",
+   "occurrence": 3,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_window.quiet",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1291,
+   "text": "quiet",
+   "occurrence": 4,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_window.quiet",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1345,
+   "text": "quiet",
+   "occurrence": 5,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_window.quiet",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 1427,
+   "text": "quiet",
+   "occurrence": 6,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_window.that_change_wasnt_applied_why",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2449,
+   "text": "That change wasn't applied: %1.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "That change wasn't applied: %{why}.",
+   "params": [
+    {
+     "name": "why",
+     "type": "string",
+     "expr": "why",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "selfparse: code reads this text; replace that with codes or state first",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.the_upload_didnt_start_because",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2608,
+   "text": "The upload didn't start because %1. Select Upload again.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "The upload didn't start because %{why}. Select Upload again.",
+   "params": [
+    {
+     "name": "why",
+     "type": "string",
+     "expr": "why.isEmpty() ? QStringLiteral(\"the clip changed\") : why",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.the_clip_changed",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2608,
+   "text": "the clip changed",
+   "occurrence": 1,
+   "category": "user",
+   "english": "the clip changed",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: a fragment passed to .arg()",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.web_p_no_sound_at",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2707,
+   "text": "%1 · no sound · at most %2 s, %3 px",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{web_p} · no sound · at most %{seconds} s, %{edge} px",
+   "params": [
+    {
+     "name": "web_p",
+     "type": "string",
+     "expr": "value[0] == \"gif\" ? QStringLiteral(\"Animated GIF\") : QStringLiteral(\"Animated WebP\")",
+     "qt": "%1"
+    },
+    {
+     "name": "seconds",
+     "type": "string",
+     "expr": "seconds",
+     "qt": "%2"
+    },
+    {
+     "name": "edge",
+     "type": "string",
+     "expr": "edge",
+     "qt": "%3"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.animated_gif",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2707,
+   "text": "Animated GIF",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Animated GIF",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: a fragment passed to .arg()",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.animated_webp",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2707,
+   "text": "Animated WebP",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Animated WebP",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: a fragment passed to .arg()",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.destination_doesnt_accept_format_so",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2723,
+   "text": "%1 doesn't accept %2, so this clip goes to %3, where it sends other uploads.\n",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{destination} doesn't accept %{format}, so this clip goes to %{label}, where it sends other uploads.\n",
+   "params": [
+    {
+     "name": "destination",
+     "type": "string",
+     "expr": "options_.destination",
+     "qt": "%1"
+    },
+    {
+     "name": "format",
+     "type": "string",
+     "expr": "formatShort(config_.format)",
+     "qt": "%2"
+    },
+    {
+     "name": "label",
+     "type": "string",
+     "expr": "followed->label",
+     "qt": "%3"
+    }
+   ],
+   "flags": [
+    "new"
+   ],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.audio",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2724,
+   "text": "\nAudio: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "\nAudio: ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.sharing",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2724,
+   "text": "\nSharing: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "\nSharing: ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.destination",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2724,
+   "text": "Destination: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Destination: ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.recording",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2784,
+   "text": "recording.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "recording.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %)",
+   "count": 3
+  },
+  {
+   "id": "record.review_window.trim_it_use_a_smaller",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2832,
+   "text": " Trim it or use a smaller format.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Trim it or use a smaller format.",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.use_another_format",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2832,
+   "text": " Use another format.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Use another format.",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.upload_to_2",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2851,
+   "text": "Upload to: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Upload to: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.recording",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2867,
+   "text": "recording.",
+   "occurrence": 2,
+   "category": "user",
+   "english": "recording.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %)",
+   "count": 3
+  },
+  {
+   "id": "record.review_window.earlier_copy_saved",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2916,
+   "text": "Earlier copy saved: %1",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Earlier copy saved: %1",
+   "params": [],
+   "flags": [],
+   "refuse": "placeholders filled somewhere else (no .arg() here)",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.saved",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2916,
+   "text": "Saved %1",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Saved %1",
+   "params": [],
+   "flags": [],
+   "refuse": "placeholders filled somewhere else (no .arg() here)",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.no_space_left",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2961,
+   "text": "No space left",
+   "occurrence": 1,
+   "category": "user",
+   "english": "No space left",
+   "params": [],
+   "flags": [],
+   "refuse": "compared or searched with contains()",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.permission_denied",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2963,
+   "text": "Permission denied",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Permission denied",
+   "params": [],
+   "flags": [],
+   "refuse": "compared or searched with contains()",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.couldnt_the_recording",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 2968,
+   "text": "Couldn't export the recording: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Couldn't export the recording: ",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: added to other text with prepend(); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.quiet",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3034,
+   "text": "quiet",
+   "occurrence": 7,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.review_window.put_gd",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3117,
+   "text": " — put.gd",
+   "occurrence": 1,
+   "category": "user",
+   "english": " — put.gd",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.timelinezoom_takes_a_level_of",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3587,
+   "text": "timelineZoom takes a level of timeline.zoomLevels: %1 (1 is Fit)",
+   "occurrence": 1,
+   "category": "user",
+   "english": "timelineZoom takes a level of timeline.zoomLevels: %{named} (1 is Fit)",
+   "params": [
+    {
+     "name": "named",
+     "type": "string",
+     "expr": "named.join(QStringLiteral(\", \"))",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.takes_on",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3599,
+   "text": " takes on true|false",
+   "occurrence": 1,
+   "category": "user",
+   "english": " takes on true|false",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.whole_recording",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3805,
+   "text": " · whole recording",
+   "occurrence": 1,
+   "category": "user",
+   "english": " · whole recording",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.cut_2",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3835,
+   "text": "Cut ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Cut ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 2
+  },
+  {
+   "id": "record.review_window.cut_2",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3842,
+   "text": "Cut ",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Cut ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 2
+  },
+  {
+   "id": "record.review_window.trim",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3845,
+   "text": "Trim ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Trim ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.redid",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3847,
+   "text": "Redid: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Redid: ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.undid",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3847,
+   "text": "Undid: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Undid: ",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.couldnt_show_the_frame_at",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3859,
+   "text": "Couldn't show the frame at %1. The recording file is missing.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Couldn't show the frame at %1. The recording file is missing.",
+   "params": [],
+   "flags": [],
+   "refuse": "placeholders filled somewhere else (no .arg() here)",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.couldnt_read_the_recording_at",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3860,
+   "text": "Couldn't read the recording at %1. Check file permissions.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Couldn't read the recording at %1. Check file permissions.",
+   "params": [],
+   "flags": [],
+   "refuse": "placeholders filled somewhere else (no .arg() here)",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.couldnt_read_the_recording_at_2",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3861,
+   "text": "Couldn't read the recording at %1. The file may be damaged.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Couldn't read the recording at %1. The file may be damaged.",
+   "params": [],
+   "flags": [],
+   "refuse": "placeholders filled somewhere else (no .arg() here)",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.couldnt_show_the_frame_at_2",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3862,
+   "text": "Couldn't show the frame at %1. The recording has no readable video track.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Couldn't show the frame at %1. The recording has no readable video track.",
+   "params": [],
+   "flags": [],
+   "refuse": "placeholders filled somewhere else (no .arg() here)",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.no_frame_at_a_nearby",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3863,
+   "text": "No frame at %1. Try a nearby frame.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "No frame at %1. Try a nearby frame.",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "placeholders filled somewhere else (no .arg() here); selfparse: code reads this text; replace that with codes or state first",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.couldnt_decode_the_frame_at",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3864,
+   "text": "Couldn't decode the frame at %1. Select Retry preview.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Couldn't decode the frame at %1. Select Retry preview.",
+   "params": [],
+   "flags": [],
+   "refuse": "placeholders filled somewhere else (no .arg() here)",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.recording",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 3998,
+   "text": "recording.",
+   "occurrence": 3,
+   "category": "user",
+   "english": "recording.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %)",
+   "count": 3
+  },
+  {
+   "id": "record.review_window.couldnt_save_a_copy_there",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 4000,
+   "text": "Couldn't save a copy there: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Couldn't save a copy there: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.review_window.speed_text",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 4151,
+   "text": "Speed %1",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Speed %{text}",
+   "params": [
+    {
+     "name": "text",
+     "type": "string",
+     "expr": "speeds_->checkedAction() ? speeds_->checkedAction()->text() : QStringLiteral(\"1×\")",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 2
+  },
+  {
+   "id": "record.review_window.speed_text",
+   "file": "src/record/ReviewWindow.cpp",
+   "line": 4172,
+   "text": "Speed %1",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Speed %{text}",
+   "params": [
+    {
+     "name": "text",
+     "type": "string",
+     "expr": "speeds_->checkedAction() ? speeds_->checkedAction()->text() : QStringLiteral(\"1×\")",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 2
+  },
+  {
+   "id": "record.scroll_bar.px",
+   "file": "src/record/ScrollBar.cpp",
+   "line": 85,
+   "text": " px",
+   "occurrence": 1,
+   "category": "user",
+   "english": " px",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.scroll_bar.select_done_press_keys",
+   "file": "src/record/ScrollBar.cpp",
+   "line": 91,
+   "text": "Select Done, or press %1",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Select Done, or press %{keys}",
+   "params": [
+    {
+     "name": "keys",
+     "type": "string",
+     "expr": "keys[0]",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "plural: needs one and other forms",
+   "count": 1
+  },
+  {
+   "id": "record.scroll_bar.select_done_press_size_last",
+   "file": "src/record/ScrollBar.cpp",
+   "line": 92,
+   "text": "Select Done, or press %1 or %2",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Select Done, or press %{size} or %{last}",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "keys.mid(0, keys.size() - 1).join(QStringLiteral(\", \"))",
+     "qt": "%1"
+    },
+    {
+     "name": "last",
+     "type": "string",
+     "expr": "keys.last()",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "record.wayland_acquisition.element_name_src_fd_path",
+   "file": "src/record/WaylandAcquisition.cpp",
+   "line": 43,
+   "text": "%1 name=src %2path=%3 min-buffers=1 %4keepalive-time=1000 resend-last=true",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{element} name=src %{fd}path=%{node} min-buffers=1 %{value}keepalive-time=1000 resend-last=true",
+   "params": [
+    {
+     "name": "element",
+     "type": "string",
+     "expr": "element",
+     "qt": "%1"
+    },
+    {
+     "name": "fd",
+     "type": "string",
+     "expr": "fd >= 0 ? QStringLiteral(\"fd=%1 \").arg(fd) : QString()",
+     "qt": "%2"
+    },
+    {
+     "name": "node",
+     "type": "string",
+     "expr": "node",
+     "qt": "%3"
+    },
+    {
+     "name": "value",
+     "type": "string",
+     "expr": "doTimestamp ? QStringLiteral(\"do-timestamp=true \") : QString()",
+     "qt": "%4"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "record.wayland_acquisition.video_x_raw_max_framerate",
+   "file": "src/record/WaylandAcquisition.h",
+   "line": 70,
+   "text": " ! video/x-raw,max-framerate=0/1",
+   "occurrence": 1,
+   "category": "user",
+   "english": " ! video/x-raw,max-framerate=0/1",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.main.putgd_record_s",
+   "file": "src/record/main.cpp",
+   "line": 54,
+   "text": "putgd-record %s\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "putgd-record %s\n",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.main.putgd_duration_ms",
+   "file": "src/record/main.cpp",
+   "line": 98,
+   "text": "putgd-duration-ms",
+   "occurrence": 1,
+   "category": "user",
+   "english": "putgd-duration-ms",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "record.main.frame_dx_d_at_lld",
+   "file": "src/record/main.cpp",
+   "line": 114,
+   "text": "frame %dx%d at %lld us\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "frame %dx%d at %lld us\n",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.main.motion_3f_compared_d_samples",
+   "file": "src/record/main.cpp",
+   "line": 149,
+   "text": "motion=%.3f compared=%d samples=%d durationMs=%lld size=%dx%d\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "motion=%.3f compared=%d samples=%d durationMs=%lld size=%dx%d\n",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.main.filmstrip_s_d_of_d",
+   "file": "src/record/main.cpp",
+   "line": 187,
+   "text": "filmstrip: %s (%d of %d tiles)\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "filmstrip: %s (%d of %d tiles)\n",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.main.usage_av_sync_clip_tone",
+   "file": "src/record/main.cpp",
+   "line": 212,
+   "text": "usage: --av-sync CLIP [--tone HZ]...\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "usage: --av-sync CLIP [--tone HZ]...\n",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.main.usage_click_check_clip_from",
+   "file": "src/record/main.cpp",
+   "line": 231,
+   "text": "usage: --click-check CLIP FROM_MS,TO_MS,X,Y...\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "usage: --click-check CLIP FROM_MS,TO_MS,X,Y...\n",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.main.unknown_option_s",
+   "file": "src/record/main.cpp",
+   "line": 256,
+   "text": "unknown export option %s\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "unknown export option %s\n",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.main.encoder_s_audio_s_frames",
+   "file": "src/record/main.cpp",
+   "line": 268,
+   "text": "encoder=%s audio=%s frames=%d size=%dx%d durationMs=%lld bytes=%lld wallMs=%lld speed=%.2fx\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "encoder=%s audio=%s frames=%d size=%dx%d durationMs=%lld bytes=%lld wallMs=%lld speed=%.2fx\n",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "record.filmstrip_timeline.redaction_blur_0123456789",
+   "file": "src/record/FilmstripTimeline.cpp",
+   "line": 0,
+   "text": "Redaction Blur 0123456789",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "Redaction Blur 0123456789",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.frame_tap.llu_llu",
+   "file": "src/record/FrameTap.cpp",
+   "line": 0,
+   "text": "%llu %llu",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "%llu %llu",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.microphones.pulsesrc_name_msrc_device_device",
+   "file": "src/record/Microphones.cpp",
+   "line": 0,
+   "text": "pulsesrc name=msrc device=%1 client-name=\"put.gd recording\" stream-properties=\"%2\" ! audioconvert ! audio/x-raw,format=F32LE,layout=interleaved,channels=1 ! fakesink name=sink sync=false async=false",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "pulsesrc name=msrc device=%{device} client-name=\"put.gd recording\" stream-properties=\"%{pinned_stream}\" ! audioconvert ! audio/x-raw,format=F32LE,layout=interleaved,channels=1 ! fakesink name=sink sync=false async=false",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.recording_pipeline.name_bitrate_kbps_key_max",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 0,
+   "text": "%1 bitrate=%2 key-int-max=%3 b-frames=0",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "%{name} bitrate=%{kbps} key-int-max=%{keyint} b-frames=0",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.recording_pipeline.openh264enc_bitrate_kbps_gop_size",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 0,
+   "text": "openh264enc bitrate=%1 gop-size=%2 complexity=low multi-thread=%3",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "openh264enc bitrate=%{kbps} gop-size=%{keyint} complexity=low multi-thread=%{all_cores}",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.recording_pipeline.vaapih264enc_rate_control_cqp_init",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 0,
+   "text": "vaapih264enc rate-control=cqp init-qp=24 keyframe-period=%1",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "vaapih264enc rate-control=cqp init-qp=24 keyframe-period=%{keyint}",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.recording_pipeline.x264enc_speed_preset_fps_bitrate",
+   "file": "src/record/RecordingPipeline.cpp",
+   "line": 0,
+   "text": "x264enc speed-preset=%1 bitrate=%2 key-int-max=%3 bframes=0 threads=%4 sliced-threads=false rc-lookahead=10 sync-lookahead=0",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "x264enc speed-preset=%{fps} bitrate=%{kbps} key-int-max=%{keyint} bframes=0 threads=%{all_cores} sliced-threads=false rc-lookahead=10 sync-lookahead=0",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.scroll_capture.moved_with_nothing_sent",
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 0,
+   "text": "moved with nothing sent",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "moved with nothing sent",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.scroll_capture.at_its_rest",
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 0,
+   "text": "not at its rest",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "not at its rest",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.scroll_capture.on_the_watch",
+   "file": "src/record/ScrollCapture.cpp",
+   "line": 0,
+   "text": "on the watch",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "on the watch",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.source_description.ximagesrc_name_src_xid_window",
+   "file": "src/record/SourceDescription.h",
+   "line": 0,
+   "text": "ximagesrc name=src xid=%1 use-damage=false show-pointer=%2 ! video/x-raw,framerate=%3/1",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "ximagesrc name=src xid=%{window} use-damage=false show-pointer=%{pointer} ! video/x-raw,framerate=%{fps}/1",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  }
+ ]
+}

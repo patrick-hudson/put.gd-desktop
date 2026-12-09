@@ -13,6 +13,7 @@
 class QTimer;
 #include <functional>
 #include "ui/RegionSelection.h"
+#include "putgd/strings/record.h"
 
 class QCheckBox;
 class QComboBox;
@@ -49,7 +50,7 @@ public:
     explicit SelectionOverlay(QObject* parent = nullptr);
     ~SelectionOverlay() override;
     void start();
-    void cancel(Error error = {"cancelled", "Region selection cancelled.", {}});
+    void cancel(Error error = {"cancelled", putgd::strings::record::overlays::region_selection_cancelled(), {}});
     // Completes the selection with root pixels, as a drag release would.
     void complete(const QRect& rootRect);
 signals:

@@ -6,6 +6,7 @@
 #include <mutex>
 #include <wayland-client.h>
 #include "fake-input-client-protocol.h"
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 struct KdeFakeInput::Impl {
@@ -28,19 +29,19 @@ struct KdeFakeInput::Impl {
     static void removed(void*, wl_registry*, uint32_t) {}
     void connect() {
         display = wl_display_connect(nullptr);
-        if (!display) { reason = QStringLiteral("Cannot connect to the Wayland display"); return; }
+        if (!display) { reason = putgd::strings::record::kde_fake_input::cannot_connect_to_the_wayland(); return; }
         registry = wl_display_get_registry(display);
         static const wl_registry_listener listener{global, removed};
         wl_registry_add_listener(registry, &listener, this);
-        if (wl_display_roundtrip(display) < 0) { reason = QStringLiteral("The Wayland connection failed"); return; }
-        if (!fake) { reason = QStringLiteral("KWin does not offer org_kde_kwin_fake_input to this program (through Plasma 6.7 it needs the putgd-record desktop entry)"); return; }
-        if (version < 3) reason = QStringLiteral("KWin's org_kde_kwin_fake_input is too old for absolute pointer motion");
+        if (wl_display_roundtrip(display) < 0) { reason = putgd::strings::record::kde_fake_input::the_wayland_connection_failed(); return; }
+        if (!fake) { reason = putgd::strings::record::kde_fake_input::kwin_does_offer_org_kde(); return; }
+        if (version < 3) reason = putgd::strings::record::kde_fake_input::kwins_org_kde_kwin_fake();
     }
     // The server has read everything sent so far, and the connection is alive.
     bool sync() { return wl_display_roundtrip(display) >= 0 && wl_display_get_error(display) == 0; }
     bool authenticate() {
         if (authenticated) return true;
-        org_kde_kwin_fake_input_authenticate(fake, "put.gd", "Scrolling capture");
+        org_kde_kwin_fake_input_authenticate(fake, "put.gd", putgd::strings::record::kde_fake_input::scrolling_capture());
         authenticated = true;
         debugLog(QStringLiteral("scroll kwin: fake input version %1 authenticated").arg(version));
         return sync();

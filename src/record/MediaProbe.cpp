@@ -23,6 +23,7 @@ extern "C" {
 #include <libavfilter/avfilter.h>
 #include <libavformat/avformat.h>
 #include <libavutil/avutil.h>
+#include "putgd/strings/record.h"
 }
 
 namespace putgd::record {
@@ -222,7 +223,7 @@ QJsonObject probeMedia() {
         // An image-copy session records one output, so a desktop of several isn't a target.
         targets = imageCopy.outputs > 1 ? QJsonArray{"monitor", "region"} : QJsonArray{"monitor", "desktop", "region"};
         if (imageCopy.windows) targets.append("window");
-        if (imageCopy.outputs > 1) result["targetReasons"] = QJsonObject{{"desktop", QStringLiteral("Recording the whole desktop only covers one monitor here. Record a monitor instead.")}};
+        if (imageCopy.outputs > 1) result["targetReasons"] = QJsonObject{{"desktop", putgd::strings::record::media_probe::recording_the_whole_desktop_only()}};
     }
     else if ((portalOk || nativeOk) && liveSource) { targets = QJsonArray{"monitor", "desktop", "region"}; if (nativeOk || (portalOk && (sourceTypes & int(PortalScreenCast::Window)))) targets.append("window"); }
     result["targets"] = targets;
@@ -244,7 +245,7 @@ QJsonObject probeMedia() {
         QString why;
         const bool raw = X11ClickSource::available(&why);
         QJsonObject clicks{{"available", raw}, {"route", "x11-xinput2"}, {"drawnBy", "recorder"}, {"targets", raw ? QJsonArray{"monitor", "desktop", "region", "window"} : QJsonArray{}}};
-        if (!raw) { clicks["reason"] = "xinput2_unavailable"; clicks["message"] = QStringLiteral("Click highlights need XInput 2.1 raw button events, and %1.").arg(why); }
+        if (!raw) { clicks["reason"] = "xinput2_unavailable"; clicks["message"] = putgd::strings::record::media_probe::click_highlights_need_xinput_2(why); }
         result["clickHighlights"] = clicks;
     }
     result["overlayExclusion"] = QJsonObject{};
@@ -262,11 +263,11 @@ QJsonObject probeMedia() {
     // Recording keeps an H.264 working clip, so without a working H.264 encoder
     // or decoder nothing records; say what to install rather than only why.
     const auto reason = result.value("reason").toString();
-    if (reason == "wlr_capture_unavailable") result["message"] = imageCopy.reason.isEmpty() ? QStringLiteral("The compositor does not offer ext-image-copy-capture-v1") : imageCopy.reason;
+    if (reason == "wlr_capture_unavailable") result["message"] = imageCopy.reason.isEmpty() ? putgd::strings::record::media_probe::the_compositor_does_offer_ext() : imageCopy.reason;
     if (reason == "live_encoder_missing" || reason == "h264_encoder_unusable" || reason == "h264_decoder_unusable") {
-        result["message"] = reason == "h264_decoder_unusable" ? QStringLiteral("Screen recording needs an H.264 decoder, and FFmpeg cannot open one here.")
+        result["message"] = reason == "h264_decoder_unusable" ? putgd::strings::record::media_probe::screen_recording_needs_an_h()
             : reason == "h264_encoder_unusable" ? QStringLiteral("Screen recording needs an H.264 encoder, and none of the installed ones (%1) works here.").arg(strings(gst["liveH264Encoders"].toArray()).join(", "))
-            : QStringLiteral("Screen recording needs an H.264 encoder, and none is available here.");
+            : putgd::strings::record::media_probe::screen_recording_needs_an_h_3();
         result["hint"] = h264Hint(reason);
     }
     return result;

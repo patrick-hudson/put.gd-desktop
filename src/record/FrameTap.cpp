@@ -10,6 +10,7 @@
 #include <gst/video/video.h>
 #include <thread>
 #include <unistd.h>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 int64_t FrameTap::nowMs() {
@@ -52,13 +53,13 @@ QString FrameTap::describe(const Source& source) {
 }
 
 Error FrameTap::start(const Source& source) {
-    if (pipeline_) return {"recording_state", "The frame tap is already running", {}};
+    if (pipeline_) return {"recording_state", putgd::strings::record::frame_tap::the_frame_tap_is_already(), {}};
     const QString description = describe(source);
     debugLog("scroll tap: " + description);
     GError* error = nullptr;
     GstElement* pipeline = gst_parse_launch(description.toUtf8().constData(), &error);
     if (!pipeline || error) {
-        const QString message = error ? QString::fromUtf8(error->message) : QStringLiteral("parse failed");
+        const QString message = error ? QString::fromUtf8(error->message) : putgd::strings::record::frame_tap::parse_failed();
         if (error) g_error_free(error);
         if (pipeline) gst_object_unref(pipeline);
         return {"scroll_unavailable", "The frame source could not be built: " + message, {{"reason", "frame_source_unavailable"}}};
@@ -124,7 +125,7 @@ std::optional<RunFrame> FrameTap::freshFrame(int timeoutMs) {
         stop();
         if (start(source)) {
             // The stream cannot be linked again: no frame will come.
-            { std::lock_guard lock(mutex_); if (reason_.isEmpty()) reason_ = QStringLiteral("the stream could not be linked again"); }
+            { std::lock_guard lock(mutex_); if (reason_.isEmpty()) reason_ = putgd::strings::record::frame_tap::the_stream_could_be_linked(); }
             lost_.store(true);
             return std::nullopt;
         }
@@ -178,7 +179,7 @@ void FrameTap::noteBus() {
     if (!pipeline_) return;
     GstBus* bus = gst_element_get_bus(pipeline_);
     while (GstMessage* message = gst_bus_pop_filtered(bus, GstMessageType(GST_MESSAGE_ERROR | GST_MESSAGE_EOS))) {
-        QString text = QStringLiteral("the stream ended");
+        QString text = putgd::strings::record::frame_tap::the_stream_ended();
         if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ERROR) {
             GError* error = nullptr;
             gchar* debug = nullptr;
@@ -452,7 +453,7 @@ void FrameTap::fallBack(FramePace::Verdict why) {
     const qint64 given = frames_.load();
     stop();
     if (start(lower)) {
-        { std::lock_guard lock(mutex_); if (reason_.isEmpty()) reason_ = QStringLiteral("the source could not be started again at a lower rate"); }
+        { std::lock_guard lock(mutex_); if (reason_.isEmpty()) reason_ = putgd::strings::record::frame_tap::the_source_could_be_started(); }
         lost_.store(true);
         return;
     }

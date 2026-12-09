@@ -45,6 +45,7 @@
 #include <sys/resource.h>
 extern "C" {
 #include <libavutil/log.h>
+#include "putgd/strings/record.h"
 }
 
 using namespace putgd;
@@ -179,7 +180,7 @@ int main(int argc, char** argv) {
             if (arrived == count) { allNs = clock.nsecsElapsed(); QCoreApplication::quit(); }
         });
         QObject::connect(&strip, &record::Filmstrip::failed, &app, [&](const QString& message) { failure = message; QCoreApplication::quit(); });
-        QTimer::singleShot(60000, &app, [&] { failure = QStringLiteral("timed out"); QCoreApplication::quit(); });
+        QTimer::singleShot(60000, &app, [&] { failure = putgd::strings::record::main::timed_out(); QCoreApplication::quit(); });
         clock.start();
         strip.open(clip, durationUs, canvas);
         strip.request(times, tile);

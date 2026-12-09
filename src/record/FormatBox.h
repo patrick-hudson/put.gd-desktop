@@ -9,6 +9,7 @@
 #include <QPainter>
 #include <QStyleOptionComboBox>
 #include <QStyledItemDelegate>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 // The roles each format item carries beside its label (Overlays.cpp addFormat): the popup's title and the closed
@@ -19,9 +20,9 @@ public:
     using QStyledItemDelegate::QStyledItemDelegate;
     static QString tradeoff(const QModelIndex& index) {
         const auto format = index.data(Qt::UserRole).toStringList();
-        if (format.value(0) == "mp4") return format.value(1) == "h265" ? QStringLiteral("Smaller files · Limited browser compatibility") : QStringLiteral("Recommended for browser sharing");
-        if (format.value(0) == "webm") return QStringLiteral("Browser playback · Older Safari unsupported");
-        return format.value(0) == "gif" ? QStringLiteral("Silent animation · Larger files") : QStringLiteral("Silent animation · Smaller than GIF");
+        if (format.value(0) == "mp4") return format.value(1) == "h265" ? putgd::strings::record::format_box::smaller_files_limited_browser_compatibility() : putgd::strings::record::format_box::recommended_browser_sharing();
+        if (format.value(0) == "webm") return putgd::strings::record::format_box::browser_playback_older_safari_unsupported();
+        return format.value(0) == "gif" ? putgd::strings::record::format_box::silent_animation_larger_files() : putgd::strings::record::format_box::silent_animation_smaller_than_gif();
     }
     QSize sizeHint(const QStyleOptionViewItem&, const QModelIndex& index) const override {
         const QFontMetrics title(Ui::font()), description(Ui::font(Ui::Type::metadata));

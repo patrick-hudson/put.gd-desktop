@@ -1,0 +1,2715 @@
+{
+ "version": 2,
+ "entries": [
+  {
+   "id": "editor.editor_canvas.alt_arrow_keys_pan_the",
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 790,
+   "text": " Alt+arrow keys pan the image; Alt+Shift+arrow keys pan farther.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Alt+arrow keys pan the image; Alt+Shift+arrow keys pan farther.",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_canvas.affected_text_selected_text_the",
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 794,
+   "text": " Affected text selected: \"%1\". The crop is still pending.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Affected text selected: \"%{text}\". The crop is still pending.",
+   "params": [
+    {
+     "name": "text",
+     "type": "string",
+     "expr": "affected->text",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_canvas.crop_area_crop_draft_arrow",
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 795,
+   "text": "Crop area %1. Arrow keys move it, Shift+arrow keys resize it, Enter applies, Escape cancels.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Crop area %{crop_draft}. Arrow keys move it, Shift+arrow keys resize it, Enter applies, Escape cancels.",
+   "params": [
+    {
+     "name": "crop_draft",
+     "type": "string",
+     "expr": "box(cropDraft_)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: joined to what follows (+, <<, %)",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_canvas.kind_i_of_size_selected",
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 803,
+   "text": "%1 %2 of %3 selected, %4. Arrow keys move it, Shift+arrow keys resize it, Delete removes it, [ and ] cycle marks, Tab leaves the canvas for properties, Escape deselects.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "%{kind} %{i} of %{size} selected, %{where}. Arrow keys move it, Shift+arrow keys resize it, Delete removes it, [ and ] cycle marks, Tab leaves the canvas for properties, Escape deselects.",
+   "params": [
+    {
+     "name": "kind",
+     "type": "string",
+     "expr": "kindLabel(shape.kind)",
+     "qt": "%1"
+    },
+    {
+     "name": "i",
+     "type": "string",
+     "expr": "i+1",
+     "qt": "%2"
+    },
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "shapes.size()",
+     "qt": "%3"
+    },
+    {
+     "name": "where",
+     "type": "string",
+     "expr": "where",
+     "qt": "%4"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: placeholders side by side carry sentence pieces",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_canvas.n1_mark_none_selected",
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 805,
+   "text": "1 mark, none selected.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "1 mark, none selected.",
+   "params": [],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "plural: needs one and other forms",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_canvas.insert_places_a_to_lower",
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 806,
+   "text": " Insert places a %1 in the middle.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Insert places a %{to_lower} in the middle.",
+   "params": [
+    {
+     "name": "to_lower",
+     "type": "string",
+     "expr": "kindLabel(kindFor(tool_)).toLower()",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_canvas.the_next_step_is_number",
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 807,
+   "text": " The next step is number %1.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " The next step is number %{next_step}.",
+   "params": [
+    {
+     "name": "next_step",
+     "type": "string",
+     "expr": "nextStep_",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_canvas.cycle_marks_escape_deselects_tab",
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 808,
+   "text": " [ and ] cycle marks; Escape deselects. Tab leaves the canvas.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " [ and ] cycle marks; Escape deselects. Tab leaves the canvas.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_canvas.select_affected_text_to_move",
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 873,
+   "text": ". Select affected text to move or edit it.",
+   "occurrence": 1,
+   "category": "user",
+   "english": ". Select affected text to move or edit it.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_canvas.some_annotation_text_will_be",
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 890,
+   "text": " Some annotation text will be clipped in the saved image.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Some annotation text will be clipped in the saved image.",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: a fragment passed to .arg(); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_canvas.image_anchor_x_x_y",
+   "file": "src/editor/EditorCanvas.cpp",
+   "line": 890,
+   "text": "Image anchor: x %1, y %2 px.%3",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Image anchor: x %{x}, y %{y} px.%{image}",
+   "params": [
+    {
+     "name": "x",
+     "type": "string",
+     "expr": "int(textAnchor_.x())",
+     "qt": "%1"
+    },
+    {
+     "name": "y",
+     "type": "string",
+     "expr": "int(textAnchor_.y())",
+     "qt": "%2"
+    },
+    {
+     "name": "image",
+     "type": "string",
+     "expr": "textOutsideImage()?\" Some annotation text will be clipped in the saved image.\":\"\"",
+     "qt": "%3"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_commands.use_from_to_points",
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 87,
+   "text": " use from and to points",
+   "occurrence": 1,
+   "category": "user",
+   "english": " use from and to points",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_commands.need_from_to_points",
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 90,
+   "text": " need from and to points",
+   "occurrence": 1,
+   "category": "user",
+   "english": " need from and to points",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_commands.preset_must_be",
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 141,
+   "text": "preset must be ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "preset must be ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_commands.has_no_fields",
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 219,
+   "text": " has no fields",
+   "occurrence": 1,
+   "category": "user",
+   "english": " has no fields",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_commands.nothing_to",
+   "file": "src/editor/EditorCommands.cpp",
+   "line": 220,
+   "text": "Nothing to ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Nothing to ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.body",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 102,
+   "text": "body",
+   "occurrence": 1,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.secondary",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 102,
+   "text": "secondary",
+   "occurrence": 1,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.quiet",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 151,
+   "text": "quiet",
+   "occurrence": 1,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 19,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.quiet",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 156,
+   "text": "quiet",
+   "occurrence": 2,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 19,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.redo",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 157,
+   "text": "redo",
+   "occurrence": 1,
+   "category": "user",
+   "english": "redo",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.undo",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 157,
+   "text": "undo",
+   "occurrence": 1,
+   "category": "user",
+   "english": "undo",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.quiet",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 160,
+   "text": "quiet",
+   "occurrence": 3,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 19,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.secondary",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 195,
+   "text": "secondary",
+   "occurrence": 2,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.secondary",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 197,
+   "text": "secondary",
+   "occurrence": 3,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.color_2",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 209,
+   "text": "Color ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Color ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 2
+  },
+  {
+   "id": "editor.editor_window.px",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 251,
+   "text": " px",
+   "occurrence": 1,
+   "category": "user",
+   "english": " px",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 2
+  },
+  {
+   "id": "editor.editor_window.body",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 256,
+   "text": "body",
+   "occurrence": 2,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.quiet",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 261,
+   "text": "quiet",
+   "occurrence": 4,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 19,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.secondary",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 266,
+   "text": "secondary",
+   "occurrence": 4,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.secondary",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 267,
+   "text": "secondary",
+   "occurrence": 5,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.quiet",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 275,
+   "text": "quiet",
+   "occurrence": 5,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 19,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.quiet",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 284,
+   "text": "quiet",
+   "occurrence": 6,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 19,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.saved",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 286,
+   "text": "saved",
+   "occurrence": 1,
+   "category": "user",
+   "english": "saved",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 18
+  },
+  {
+   "id": "editor.editor_window.secondary",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 289,
+   "text": "secondary",
+   "occurrence": 6,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.body",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 290,
+   "text": "body",
+   "occurrence": 3,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.secondary",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 291,
+   "text": "secondary",
+   "occurrence": 7,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.padding_2",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 309,
+   "text": "Padding: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Padding: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.secondary",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 311,
+   "text": "secondary",
+   "occurrence": 8,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.saved",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 315,
+   "text": "saved",
+   "occurrence": 2,
+   "category": "user",
+   "english": "saved",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 18
+  },
+  {
+   "id": "editor.editor_window.saved",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 315,
+   "text": "saved",
+   "occurrence": 3,
+   "category": "user",
+   "english": "saved",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 18
+  },
+  {
+   "id": "editor.editor_window.quiet",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 322,
+   "text": "quiet",
+   "occurrence": 7,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 19,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.px",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 333,
+   "text": " px",
+   "occurrence": 2,
+   "category": "user",
+   "english": " px",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 2
+  },
+  {
+   "id": "editor.editor_window.quiet",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 340,
+   "text": "quiet",
+   "occurrence": 8,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 19,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.secondary",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 345,
+   "text": "secondary",
+   "occurrence": 9,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.secondary",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 345,
+   "text": "secondary",
+   "occurrence": 10,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.secondary",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 360,
+   "text": "secondary",
+   "occurrence": 11,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.body",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 371,
+   "text": "body",
+   "occurrence": 4,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.upload_to",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 373,
+   "text": "Upload to",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Upload to",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "selfparse: code reads this text; replace that with codes or state first",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.saved",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 379,
+   "text": "saved",
+   "occurrence": 4,
+   "category": "user",
+   "english": "saved",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 18
+  },
+  {
+   "id": "editor.editor_window.secondary",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 389,
+   "text": "secondary",
+   "occurrence": 12,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.body",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 390,
+   "text": "body",
+   "occurrence": 5,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.quiet",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 392,
+   "text": "quiet",
+   "occurrence": 9,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 19,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.quiet",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 394,
+   "text": "quiet",
+   "occurrence": 10,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 19,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.quiet",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 395,
+   "text": "quiet",
+   "occurrence": 11,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 19,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.quiet",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 396,
+   "text": "quiet",
+   "occurrence": 12,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 19,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.quiet",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 400,
+   "text": "quiet",
+   "occurrence": 13,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 19,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.body",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 404,
+   "text": "body",
+   "occurrence": 6,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.quiet",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 409,
+   "text": "quiet",
+   "occurrence": 14,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 19,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.quiet",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 411,
+   "text": "quiet",
+   "occurrence": 15,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 19,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.quiet",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 413,
+   "text": "quiet",
+   "occurrence": 16,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 19,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.png",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 478,
+   "text": "png",
+   "occurrence": 1,
+   "category": "user",
+   "english": "png",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.saved",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 494,
+   "text": "saved",
+   "occurrence": 5,
+   "category": "user",
+   "english": "saved",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.saved",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 496,
+   "text": "saved",
+   "occurrence": 6,
+   "category": "user",
+   "english": "saved",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.saved",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 509,
+   "text": "saved",
+   "occurrence": 7,
+   "category": "user",
+   "english": "saved",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.the_backdrop_picture_cant_be",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 521,
+   "text": " The backdrop picture can't be read, so Graphite is used.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " The backdrop picture can't be read, so Graphite is used.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.color_2",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 532,
+   "text": "Color ",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Color ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 2
+  },
+  {
+   "id": "editor.editor_window.recent_custom_color",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 564,
+   "text": "Recent custom color ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Recent custom color ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.upload_2",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 573,
+   "text": "Private upload",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Private upload",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "selfparse: code reads this text; replace that with codes or state first",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.upload_only",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 573,
+   "text": "Upload only",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Upload only",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "selfparse: code reads this text; replace that with codes or state first",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.as_a_upload",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 576,
+   "text": " as a private upload",
+   "occurrence": 1,
+   "category": "user",
+   "english": " as a private upload",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.with_a_shared_link",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 576,
+   "text": " with a shared link",
+   "occurrence": 1,
+   "category": "user",
+   "english": " with a shared link",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.without_a_link",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 576,
+   "text": " without a link",
+   "occurrence": 1,
+   "category": "user",
+   "english": " without a link",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.upload_edited_image_to",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 576,
+   "text": "Upload edited image to ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Upload edited image to ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.saved",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 601,
+   "text": "saved",
+   "occurrence": 8,
+   "category": "user",
+   "english": "saved",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 18
+  },
+  {
+   "id": "editor.editor_window.saved",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 602,
+   "text": "saved",
+   "occurrence": 9,
+   "category": "user",
+   "english": "saved",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 18
+  },
+  {
+   "id": "editor.editor_window.failed",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 603,
+   "text": "failed",
+   "occurrence": 1,
+   "category": "user",
+   "english": "failed",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 12
+  },
+  {
+   "id": "editor.editor_window.failed",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 604,
+   "text": "failed",
+   "occurrence": 2,
+   "category": "user",
+   "english": "failed",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 12
+  },
+  {
+   "id": "editor.editor_window.failed",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 605,
+   "text": "failed",
+   "occurrence": 3,
+   "category": "user",
+   "english": "failed",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 12
+  },
+  {
+   "id": "editor.editor_window.failed",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 606,
+   "text": "failed",
+   "occurrence": 4,
+   "category": "user",
+   "english": "failed",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 12
+  },
+  {
+   "id": "editor.editor_window.saved",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 606,
+   "text": "saved",
+   "occurrence": 10,
+   "category": "user",
+   "english": "saved",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 18
+  },
+  {
+   "id": "editor.editor_window.failed",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 608,
+   "text": "failed",
+   "occurrence": 5,
+   "category": "user",
+   "english": "failed",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 12
+  },
+  {
+   "id": "editor.editor_window.saved",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 646,
+   "text": "saved",
+   "occurrence": 11,
+   "category": "user",
+   "english": "saved",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 18
+  },
+  {
+   "id": "editor.editor_window.quiet",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 674,
+   "text": "quiet",
+   "occurrence": 17,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 19,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.suggested",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 751,
+   "text": "Suggested: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Suggested: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.document_width_height_px_styled",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 767,
+   "text": "Document %1 × %2 px · Styled %3 × %4 px · %5",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Document %{width} × %{height} px · Styled %{width_2} × %{height_2} px · %{unchanged}",
+   "params": [
+    {
+     "name": "width",
+     "type": "string",
+     "expr": "bounds.width()",
+     "qt": "%1"
+    },
+    {
+     "name": "height",
+     "type": "string",
+     "expr": "bounds.height()",
+     "qt": "%2"
+    },
+    {
+     "name": "width_2",
+     "type": "string",
+     "expr": "exported.width()",
+     "qt": "%3"
+    },
+    {
+     "name": "height_2",
+     "type": "string",
+     "expr": "exported.height()",
+     "qt": "%4"
+    },
+    {
+     "name": "unchanged",
+     "type": "string",
+     "expr": "doc_.modified()?\"Edited\":\"Unchanged\"",
+     "qt": "%5"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.edited",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 767,
+   "text": "Edited",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Edited",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: a fragment passed to .arg()",
+   "count": 2
+  },
+  {
+   "id": "editor.editor_window.unchanged",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 767,
+   "text": "Unchanged",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Unchanged",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: a fragment passed to .arg()",
+   "count": 2
+  },
+  {
+   "id": "editor.editor_window.document_width_height_px_unchanged",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 768,
+   "text": "Document %1 × %2 px · %3",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Document %{width} × %{height} px · %{unchanged}",
+   "params": [
+    {
+     "name": "width",
+     "type": "string",
+     "expr": "bounds.width()",
+     "qt": "%1"
+    },
+    {
+     "name": "height",
+     "type": "string",
+     "expr": "bounds.height()",
+     "qt": "%2"
+    },
+    {
+     "name": "unchanged",
+     "type": "string",
+     "expr": "doc_.modified()?\"Edited\":\"Unchanged\"",
+     "qt": "%3"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.edited",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 768,
+   "text": "Edited",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Edited",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: a fragment passed to .arg()",
+   "count": 2
+  },
+  {
+   "id": "editor.editor_window.unchanged",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 768,
+   "text": "Unchanged",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Unchanged",
+   "params": [],
+   "flags": [
+    "council",
+    "glued"
+   ],
+   "refuse": "glued: a fragment passed to .arg()",
+   "count": 2
+  },
+  {
+   "id": "editor.editor_window.discard",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 784,
+   "text": "Discard…",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Discard…",
+   "params": [],
+   "flags": [
+    "council",
+    "selfparse"
+   ],
+   "refuse": "selfparse: code reads this text; replace that with codes or state first",
+   "count": 2
+  },
+  {
+   "id": "editor.editor_window.discard",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 785,
+   "text": "Discard…",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Discard…",
+   "params": [],
+   "flags": [
+    "council",
+    "selfparse"
+   ],
+   "refuse": "selfparse: code reads this text; replace that with codes or state first",
+   "count": 2
+  },
+  {
+   "id": "editor.editor_window.custom_zoom",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 790,
+   "text": "Custom zoom",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Custom zoom",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: a fragment passed to .arg()",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.fit_to_window",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 790,
+   "text": "Fit to window",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Fit to window",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: a fragment passed to .arg()",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.in_image_pixels",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 808,
+   "text": " in image pixels",
+   "occurrence": 1,
+   "category": "user",
+   "english": " in image pixels",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.png",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 854,
+   "text": "png",
+   "occurrence": 2,
+   "category": "user",
+   "english": "png",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.secondary",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 864,
+   "text": "secondary",
+   "occurrence": 13,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.path",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 874,
+   "text": "path",
+   "occurrence": 1,
+   "category": "user",
+   "english": "path",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.copied",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 916,
+   "text": "copied",
+   "occurrence": 1,
+   "category": "user",
+   "english": "copied",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.failed",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 925,
+   "text": "failed",
+   "occurrence": 6,
+   "category": "user",
+   "english": "failed",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.couldnt_copy_the_image",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 928,
+   "text": "Couldn't copy the image: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Couldn't copy the image: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.path",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 935,
+   "text": "path",
+   "occurrence": 2,
+   "category": "user",
+   "english": "path",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.saved",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 935,
+   "text": "saved",
+   "occurrence": 12,
+   "category": "user",
+   "english": "saved",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.saved",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 941,
+   "text": "saved",
+   "occurrence": 13,
+   "category": "user",
+   "english": "saved",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 18
+  },
+  {
+   "id": "editor.editor_window.earlier_copy_saved",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 944,
+   "text": "Earlier copy saved: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Earlier copy saved: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.saved_2",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 944,
+   "text": "Saved ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Saved ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.secondary",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 944,
+   "text": "secondary",
+   "occurrence": 14,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.path",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 945,
+   "text": "path",
+   "occurrence": 3,
+   "category": "user",
+   "english": "path",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.failed",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 957,
+   "text": "failed",
+   "occurrence": 7,
+   "category": "user",
+   "english": "failed",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.path",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 957,
+   "text": "path",
+   "occurrence": 4,
+   "category": "user",
+   "english": "path",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.saved",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 971,
+   "text": "saved",
+   "occurrence": 14,
+   "category": "user",
+   "english": "saved",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 18
+  },
+  {
+   "id": "editor.editor_window.path",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 972,
+   "text": "path",
+   "occurrence": 5,
+   "category": "user",
+   "english": "path",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.saved",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 979,
+   "text": "saved",
+   "occurrence": 15,
+   "category": "user",
+   "english": "saved",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 18
+  },
+  {
+   "id": "editor.editor_window.path",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 982,
+   "text": "path",
+   "occurrence": 6,
+   "category": "user",
+   "english": "path",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.couldnt_open_the_folder_select_2",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 986,
+   "text": "\n\nCouldn't open the folder. Select Copy path instead.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "\n\nCouldn't open the folder. Select Copy path instead.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.path",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 986,
+   "text": "path",
+   "occurrence": 7,
+   "category": "user",
+   "english": "path",
+   "params": [],
+   "flags": [],
+   "count": 7,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.secondary",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1012,
+   "text": "secondary",
+   "occurrence": 15,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.secondary",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1050,
+   "text": "secondary",
+   "occurrence": 16,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.image_png",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1083,
+   "text": "image.png",
+   "occurrence": 1,
+   "category": "user",
+   "english": "image.png",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.crop_it_then_select_upload",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1119,
+   "text": " Crop it, then select Upload again.",
+   "occurrence": 1,
+   "category": "user",
+   "english": " Crop it, then select Upload again.",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.image_png",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1172,
+   "text": "image.png",
+   "occurrence": 2,
+   "category": "user",
+   "english": "image.png",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.saved",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1188,
+   "text": "saved",
+   "occurrence": 16,
+   "category": "user",
+   "english": "saved",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 18
+  },
+  {
+   "id": "editor.editor_window.has_no_other_parameters",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1218,
+   "text": " has no other parameters",
+   "occurrence": 1,
+   "category": "user",
+   "english": " has no other parameters",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 5
+  },
+  {
+   "id": "editor.editor_window.tool_must_be_select_redact",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1232,
+   "text": "tool must be select, redact, blur, crop, arrow, line, rectangle, ellipse, pen, highlight, text, step, copyText or style",
+   "occurrence": 1,
+   "category": "user",
+   "english": "tool must be select, redact, blur, crop, arrow, line, rectangle, ellipse, pen, highlight, text, step, copyText or style",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.has_no_other_parameters",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1251,
+   "text": " has no other parameters",
+   "occurrence": 2,
+   "category": "user",
+   "english": " has no other parameters",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 5
+  },
+  {
+   "id": "editor.editor_window.choose_the_step_tool_select",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1266,
+   "text": "Choose the Step tool or select a step first",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Choose the Step tool or select a step first",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.has_no_other_parameters",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1275,
+   "text": " has no other parameters",
+   "occurrence": 3,
+   "category": "user",
+   "english": " has no other parameters",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 5
+  },
+  {
+   "id": "editor.editor_window.choose_the_crop_tool_first",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1276,
+   "text": "Choose the Crop tool first",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Choose the Crop tool first",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.has_no_other_parameters",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1283,
+   "text": " has no other parameters",
+   "occurrence": 4,
+   "category": "user",
+   "english": " has no other parameters",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 5
+  },
+  {
+   "id": "editor.editor_window.has_no_other_parameters",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1300,
+   "text": " has no other parameters",
+   "occurrence": 5,
+   "category": "user",
+   "english": " has no other parameters",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 5
+  },
+  {
+   "id": "editor.editor_window.action_must_be_inspect_tool",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1306,
+   "text": "action must be inspect, tool, select, removeMark, removeSuggestions, selectNext, selectPrevious, selectAffectedText, place, geometry, applyCrop, cancelCrop, zoom, fit, actualSize, pan, propertiesWidth, blurStyle, stepNumber, keyboardHelp, geometryDetails, showSavedCopy, copySavedPath, saveDetails, dismissSavedCopy, discard, keepEditing or confirmDiscard",
+   "occurrence": 1,
+   "category": "user",
+   "english": "action must be inspect, tool, select, removeMark, removeSuggestions, selectNext, selectPrevious, selectAffectedText, place, geometry, applyCrop, cancelCrop, zoom, fit, actualSize, pan, propertiesWidth, blurStyle, stepNumber, keyboardHelp, geometryDetails, showSavedCopy, copySavedPath, saveDetails, dismissSavedCopy, discard, keepEditing or confirmDiscard",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.saved",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1314,
+   "text": "saved",
+   "occurrence": 17,
+   "category": "user",
+   "english": "saved",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 18
+  },
+  {
+   "id": "editor.editor_window.failed",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1347,
+   "text": "failed",
+   "occurrence": 8,
+   "category": "user",
+   "english": "failed",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 12
+  },
+  {
+   "id": "editor.editor_window.binary_length_bytes",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1366,
+   "text": " · binary, %1 bytes",
+   "occurrence": 1,
+   "category": "user",
+   "english": " · binary, %{length} bytes",
+   "params": [
+    {
+     "name": "length",
+     "type": "string",
+     "expr": "code.length",
+     "qt": "%1"
+    }
+   ],
+   "flags": [
+    "plural-candidate"
+   ],
+   "refuse": "glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.body",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1368,
+   "text": "body",
+   "occurrence": 7,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.body",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1369,
+   "text": "body",
+   "occurrence": 8,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.quiet",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1372,
+   "text": "quiet",
+   "occurrence": 18,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 19,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.quiet",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1374,
+   "text": "quiet",
+   "occurrence": 19,
+   "category": "user",
+   "english": "quiet",
+   "params": [],
+   "flags": [],
+   "count": 19,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.copied",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1379,
+   "text": "copied",
+   "occurrence": 2,
+   "category": "user",
+   "english": "copied",
+   "params": [],
+   "flags": [],
+   "count": 4,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.failed",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1379,
+   "text": "failed",
+   "occurrence": 9,
+   "category": "user",
+   "english": "failed",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.suppressed",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1379,
+   "text": "suppressed",
+   "occurrence": 1,
+   "category": "user",
+   "english": "suppressed",
+   "params": [],
+   "flags": [],
+   "count": 2,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.couldnt_copy_the_text",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1380,
+   "text": "Couldn't copy the text: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Couldn't copy the text: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.copied",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1380,
+   "text": "copied",
+   "occurrence": 3,
+   "category": "user",
+   "english": "copied",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 4
+  },
+  {
+   "id": "editor.editor_window.suppressed",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1380,
+   "text": "suppressed",
+   "occurrence": 2,
+   "category": "user",
+   "english": "suppressed",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 2
+  },
+  {
+   "id": "editor.editor_window.copied",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1381,
+   "text": "copied",
+   "occurrence": 4,
+   "category": "user",
+   "english": "copied",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 4
+  },
+  {
+   "id": "editor.editor_window.secondary",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1381,
+   "text": "secondary",
+   "occurrence": 17,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.failed",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1382,
+   "text": "failed",
+   "occurrence": 10,
+   "category": "user",
+   "english": "failed",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 12
+  },
+  {
+   "id": "editor.editor_window.select_words_to_copy",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1388,
+   "text": "Select words to copy",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Select words to copy",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: the council found this sentence built from pieces",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.redacttext_takes_categories_1_to",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1417,
+   "text": "redactText takes categories: 1 to %1 of %2 and %3",
+   "occurrence": 1,
+   "category": "message",
+   "english": "redactText takes categories: 1 to %{size} of %{size_2} and %{last}",
+   "params": [
+    {
+     "name": "size",
+     "type": "int",
+     "expr": "kinds.size()",
+     "qt": "%1"
+    },
+    {
+     "name": "size_2",
+     "type": "int",
+     "expr": "kinds.mid(0,kinds.size()-1).join(\", \")",
+     "qt": "%2"
+    },
+    {
+     "name": "last",
+     "type": "string",
+     "expr": "kinds.last()",
+     "qt": "%3"
+    }
+   ],
+   "flags": [
+    "council"
+   ],
+   "refuse": "glued: .arg() holds a literal fragment",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.with_optional_terms_patterns",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1418,
+   "text": ", with optional terms and patterns",
+   "occurrence": 1,
+   "category": "user",
+   "english": ", with optional terms and patterns",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.redacttext_key_are_1_to",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1425,
+   "text": "redactText %1 are 1 to %2 %3",
+   "occurrence": 1,
+   "category": "message",
+   "english": "redactText %{key} are 1 to %{most} %{noun}",
+   "params": [
+    {
+     "name": "key",
+     "type": "string",
+     "expr": "key",
+     "qt": "%1"
+    },
+    {
+     "name": "most",
+     "type": "string",
+     "expr": "most",
+     "qt": "%2"
+    },
+    {
+     "name": "noun",
+     "type": "string",
+     "expr": "noun",
+     "qt": "%3"
+    }
+   ],
+   "flags": [
+    "council"
+   ],
+   "refuse": "glued: placeholders side by side carry sentence pieces",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.failed",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1458,
+   "text": "failed",
+   "occurrence": 11,
+   "category": "user",
+   "english": "failed",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 12
+  },
+  {
+   "id": "editor.editor_window.saved",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1460,
+   "text": "saved",
+   "occurrence": 18,
+   "category": "user",
+   "english": "saved",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 18
+  },
+  {
+   "id": "editor.editor_window.failed",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1461,
+   "text": "failed",
+   "occurrence": 12,
+   "category": "user",
+   "english": "failed",
+   "params": [],
+   "flags": [],
+   "refuse": "compared: code reads its own text",
+   "count": 12
+  },
+  {
+   "id": "editor.editor_window.secondary",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1461,
+   "text": "secondary",
+   "occurrence": 18,
+   "category": "user",
+   "english": "secondary",
+   "params": [],
+   "flags": [],
+   "count": 18,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.removed_removed_suggested_redactions",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1473,
+   "text": "Removed %1 suggested %2",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Removed %{removed} suggested %{redactions}",
+   "params": [
+    {
+     "name": "removed",
+     "type": "string",
+     "expr": "removed",
+     "qt": "%1"
+    },
+    {
+     "name": "redactions",
+     "type": "string",
+     "expr": "removed==1?\"redaction\":\"redactions\"",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "glued: .arg() holds a literal fragment; plural: needs one and other forms",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.body",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1473,
+   "text": "body",
+   "occurrence": 9,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.body",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1482,
+   "text": "body",
+   "occurrence": 10,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.body",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1486,
+   "text": "body",
+   "occurrence": 11,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.editor_window.added_added_suggested_redactions",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1552,
+   "text": "Added %1 suggested %2",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Added %{added} suggested %{redactions}",
+   "params": [
+    {
+     "name": "added",
+     "type": "string",
+     "expr": "added",
+     "qt": "%1"
+    },
+    {
+     "name": "redactions",
+     "type": "string",
+     "expr": "added==1?\"redaction\":\"redactions\"",
+     "qt": "%2"
+    }
+   ],
+   "flags": [
+    "plural"
+   ],
+   "refuse": "glued: .arg() holds a literal fragment; plural: needs one and other forms",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.pattern_index_didnt_finish_was",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1553,
+   "text": "Pattern %1 didn't finish and was skipped.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Pattern %{index} didn't finish and was skipped.",
+   "params": [
+    {
+     "name": "index",
+     "type": "string",
+     "expr": "index+1",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.skipped_my_username_name_account",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1555,
+   "text": "Skipped 'My username and name'. Account lookup timed out.",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Skipped 'My username and name'. Account lookup timed out.",
+   "params": [],
+   "flags": [],
+   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "count": 1
+  },
+  {
+   "id": "editor.editor_window.body",
+   "file": "src/ui/EditorWindow.cpp",
+   "line": 1556,
+   "text": "body",
+   "occurrence": 12,
+   "category": "user",
+   "english": "body",
+   "params": [],
+   "flags": [],
+   "count": 12,
+   "refuse": "identity: a role, JSON key or value, icon name, file suffix or metadata key, not prose (stays literal)"
+  },
+  {
+   "id": "editor.image_editor.couldnt_copy_the_image",
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 234,
+   "text": "Couldn't copy the image: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Couldn't copy the image: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.image_editor.couldnt_save_the_copy",
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 401,
+   "text": "Couldn't save the copy: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Couldn't save the copy: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 2
+  },
+  {
+   "id": "editor.image_editor.has_no_parameters",
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 412,
+   "text": " has no parameters",
+   "occurrence": 1,
+   "category": "user",
+   "english": " has no parameters",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "editor.image_editor.couldnt_save_the_copy",
+   "file": "src/ui/ImageEditor.cpp",
+   "line": 515,
+   "text": "Couldn't save the copy: ",
+   "occurrence": 2,
+   "category": "user",
+   "english": "Couldn't save the copy: ",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "count": 2
+  },
+  {
+   "id": "editor.quick_redact.n2fa_secret",
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 0,
+   "text": "2fa secret",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "2fa secret",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a keyword or pattern the secret matcher looks for in recognized text, not interface text; stays literal"
+  },
+  {
+   "id": "editor.quick_redact.backup_code",
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 0,
+   "text": "backup code",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "backup code",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a keyword or pattern the secret matcher looks for in recognized text, not interface text; stays literal"
+  },
+  {
+   "id": "editor.quick_redact.backup_codes",
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 0,
+   "text": "backup codes",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "backup codes",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a keyword or pattern the secret matcher looks for in recognized text, not interface text; stays literal"
+  },
+  {
+   "id": "editor.quick_redact.backup_key",
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 0,
+   "text": "backup key",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "backup key",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a keyword or pattern the secret matcher looks for in recognized text, not interface text; stays literal"
+  },
+  {
+   "id": "editor.quick_redact.emergency_code",
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 0,
+   "text": "emergency code",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "emergency code",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a keyword or pattern the secret matcher looks for in recognized text, not interface text; stays literal"
+  },
+  {
+   "id": "editor.quick_redact.emergency_codes",
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 0,
+   "text": "emergency codes",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "emergency codes",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a keyword or pattern the secret matcher looks for in recognized text, not interface text; stays literal"
+  },
+  {
+   "id": "editor.quick_redact.kata_sandi",
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 0,
+   "text": "kata sandi",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "kata sandi",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a keyword or pattern the secret matcher looks for in recognized text, not interface text; stays literal"
+  },
+  {
+   "id": "editor.quick_redact.mfa_secret",
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 0,
+   "text": "mfa secret",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "mfa secret",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a keyword or pattern the secret matcher looks for in recognized text, not interface text; stays literal"
+  },
+  {
+   "id": "editor.quick_redact.mot_de_passe",
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 0,
+   "text": "mot de passe",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "mot de passe",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a keyword or pattern the secret matcher looks for in recognized text, not interface text; stays literal"
+  },
+  {
+   "id": "editor.quick_redact.m_t_kh_u",
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 0,
+   "text": "mật khẩu",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "mật khẩu",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a keyword or pattern the secret matcher looks for in recognized text, not interface text; stays literal"
+  },
+  {
+   "id": "editor.quick_redact.passphrase_psk_pre_shared_bwpa",
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 0,
+   "text": "passphrase|psk|pre-?shared|\\bwpa|wi-?fi|wlan|wireless|network key|security key",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "passphrase|psk|pre-?shared|\\bwpa|wi-?fi|wlan|wireless|network key|security key",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a keyword or pattern the secret matcher looks for in recognized text, not interface text; stays literal"
+  },
+  {
+   "id": "editor.quick_redact.recovery_code",
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 0,
+   "text": "recovery code",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "recovery code",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a keyword or pattern the secret matcher looks for in recognized text, not interface text; stays literal"
+  },
+  {
+   "id": "editor.quick_redact.recovery_codes",
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 0,
+   "text": "recovery codes",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "recovery codes",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a keyword or pattern the secret matcher looks for in recognized text, not interface text; stays literal"
+  },
+  {
+   "id": "editor.quick_redact.recovery_key",
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 0,
+   "text": "recovery key",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "recovery key",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a keyword or pattern the secret matcher looks for in recognized text, not interface text; stays literal"
+  },
+  {
+   "id": "editor.quick_redact.setup_key",
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 0,
+   "text": "setup key",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "setup key",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a keyword or pattern the secret matcher looks for in recognized text, not interface text; stays literal"
+  },
+  {
+   "id": "editor.quick_redact.totp_secret",
+   "file": "src/editor/QuickRedact.cpp",
+   "line": 0,
+   "text": "totp secret",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "totp secret",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a keyword or pattern the secret matcher looks for in recognized text, not interface text; stays literal"
+  }
+ ]
+}
