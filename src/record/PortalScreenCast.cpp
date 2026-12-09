@@ -12,6 +12,7 @@
 #include <QDBusUnixFileDescriptor>
 #include <QPointer>
 #include <unistd.h>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
@@ -180,4 +181,3 @@ PortalScreenCast::Stream PortalScreenCast::parseStream(quint32 node, const QVari
 }
 }
 #include "PortalScreenCast.moc"
-#include "putgd/strings/record.h"

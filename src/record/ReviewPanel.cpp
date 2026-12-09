@@ -26,6 +26,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
@@ -1258,4 +1259,3 @@ void EditsOverlay::paintEvent(QPaintEvent*) {
 }  // namespace putgd::record
 
 #include "ReviewPanel.moc"
-#include "putgd/strings/record.h"

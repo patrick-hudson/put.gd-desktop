@@ -787,13 +787,25 @@ bool EditorCanvas::setSelectionGeometry(const QRect& r){
  update();emit changed();return true;
 }
 
+namespace {
+// "Insert places a … in the middle." for the kind a tool draws, a whole sentence per kind.
+QString insertPlaces(Shape::Kind kind){
+ switch(kind){case Shape::Kind::Redact:return putgd::strings::editor::editor_canvas::insert_places_redaction();case Shape::Kind::Blur:return putgd::strings::editor::editor_canvas::insert_places_blur();case Shape::Kind::Arrow:return putgd::strings::editor::editor_canvas::insert_places_arrow();
+ case Shape::Kind::Rectangle:return putgd::strings::editor::editor_canvas::insert_places_rectangle();case Shape::Kind::Highlight:return putgd::strings::editor::editor_canvas::insert_places_highlight();case Shape::Kind::Text:return putgd::strings::editor::editor_canvas::insert_places_text_label();
+ case Shape::Kind::Step:return putgd::strings::editor::editor_canvas::insert_places_step();case Shape::Kind::Pen:return putgd::strings::editor::editor_canvas::insert_places_pen_stroke();case Shape::Kind::Ellipse:return putgd::strings::editor::editor_canvas::insert_places_ellipse();case Shape::Kind::Line:return putgd::strings::editor::editor_canvas::insert_places_line();}
+ return putgd::strings::editor::editor_canvas::insert_places_mark();
+}
+}
+
+// Whole sentences, joined by a space.
 QString EditorCanvas::selectionSummary() const {
- const QString panHelp=" Alt+arrow keys pan the image; Alt+Shift+arrow keys pan farther.";
+ const QString panHelp=putgd::strings::editor::editor_canvas::pan_help();
  auto box=[](const QRect& r){return putgd::strings::editor::editor_canvas::x_x_y_y_width(r.x(), r.y(), r.width(), r.height());};
  if(tool_==Tool::Crop){
   const auto* affected=doc_.find(selected_);
-  const auto selection=affected?QString(" Affected text selected: \"%1\". The crop is still pending.").arg(affected->text):QString{};
-  return QString("Crop area %1. Arrow keys move it, Shift+arrow keys resize it, Enter applies, Escape cancels.").arg(box(cropDraft_))+selection+panHelp;
+  QStringList sentences{putgd::strings::editor::editor_canvas::crop_area_summary(box(cropDraft_))};
+  if(affected)sentences<<putgd::strings::editor::editor_canvas::crop_affected_text(affected->text);
+  return (sentences<<panHelp).join(QLatin1Char(' '));
  }
  const auto& shapes=doc_.shapes();
  for(qsizetype i=0;i<shapes.size();++i){
@@ -801,13 +813,13 @@ QString EditorCanvas::selectionSummary() const {
   const auto where=shape.twoPoint()?putgd::strings::editor::editor_canvas::from_x_y_to_x(shape.from.x(), shape.from.y(), shape.to.x(), shape.to.y())
    :shape.kind==Shape::Kind::Text?putgd::strings::editor::editor_canvas::text_at_x_x_y(shape.text, shape.rect.x(), shape.rect.y(), shape.fontPixels)
    :shape.kind==Shape::Kind::Step?putgd::strings::editor::editor_canvas::number_shape_centred_at_x(shape.number, stepCentre(shape.rect).x(), stepCentre(shape.rect).y(), shape.rect.width()):box(shape.box());
-  return QString("%1 %2 of %3 selected, %4. Arrow keys move it, Shift+arrow keys resize it, Delete removes it, [ and ] cycle marks, Tab leaves the canvas for properties, Escape deselects.").arg(kindLabel(shape.kind)).arg(i+1).arg(shapes.size()).arg(where)+panHelp;
+  return QStringList{putgd::strings::editor::editor_canvas::shape_selected_summary(kindLabel(shape.kind),i+1,shapes.size(),where),panHelp}.join(QLatin1Char(' '));
  }
- QString text=shapes.isEmpty()?putgd::strings::editor::editor_canvas::no_marks():shapes.size()==1?QString("1 mark, none selected."):putgd::strings::editor::editor_canvas::size_marks_none_selected(shapes.size());
- if(drawingTool()||tool_==Tool::Text)text+=QString(" Insert places a %1 in the middle.").arg(kindLabel(kindFor(tool_)).toLower());
- if(tool_==Tool::Step)text+=QString(" The next step is number %1.").arg(nextStep_);
- if(!shapes.isEmpty())text+=" [ and ] cycle marks; Escape deselects. Tab leaves the canvas.";
- return text+panHelp;
+ QStringList sentences{shapes.isEmpty()?putgd::strings::editor::editor_canvas::no_marks():putgd::strings::editor::editor_canvas::marks_none_selected(shapes.size())};
+ if(drawingTool()||tool_==Tool::Text)sentences<<insertPlaces(kindFor(tool_));
+ if(tool_==Tool::Step)sentences<<putgd::strings::editor::editor_canvas::next_step_is_number(nextStep_);
+ if(!shapes.isEmpty())sentences<<putgd::strings::editor::editor_canvas::cycle_marks_help();
+ return (sentences<<panHelp).join(QLatin1Char(' '));
 }
 void EditorCanvas::announce(){
  const auto text=selectionSummary();if(accessibleDescription()==text)return;
@@ -871,7 +883,7 @@ void EditorCanvas::placeTextWarning(){
  const auto margins=banner->layout()->contentsMargins();
  const int natural=banner->textLabel()->fontMetrics().horizontalAdvance(explanation)+banner->actionButton()->sizeHint().width()+Ui::space(Ui::Space::s)+margins.left()+margins.right();
  if(natural>w)banner->setText(putgd::strings::editor::editor_canvas::text_will_be_cut_off());
- banner->setAccessibleDescription(explanation+". Select affected text to move or edit it.");
+ banner->setAccessibleDescription(tool_==Tool::Crop?putgd::strings::editor::editor_canvas::crop_cuts_text_select_affected():putgd::strings::editor::editor_canvas::saved_image_cuts_text_select_affected());
  banner->resize(w,banner->height());banner->layout()->activate();
  banner->setGeometry(inset,inset,w,std::max(banner->minimumSizeHint().height(),banner->heightForWidth(w)));banner->raise();
 }
@@ -888,7 +900,7 @@ void EditorCanvas::placeTextEditor(){
  placeTextWarning();
  if(textWarning_->isVisible()&&field.intersects(textWarning_->geometry()))field.moveTop(std::min(bounds.bottom()-h+1,textWarning_->geometry().bottom()+8));
  textEditor_->setGeometry(field);
- textEditor_->setAccessibleDescription(QString("Image anchor: x %1, y %2 px.%3").arg(int(textAnchor_.x())).arg(int(textAnchor_.y())).arg(textOutsideImage()?" Some annotation text will be clipped in the saved image.":""));
+ textEditor_->setAccessibleDescription(textOutsideImage()?putgd::strings::editor::editor_canvas::image_anchor_clipped(int(textAnchor_.x()),int(textAnchor_.y())):putgd::strings::editor::editor_canvas::image_anchor(int(textAnchor_.x()),int(textAnchor_.y())));
  update();
 }
 

@@ -7,6 +7,7 @@
 #include <QDBusReply>
 #include <QDBusVariant>
 #include <QPointer>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
@@ -188,4 +189,3 @@ void MutterScreenCast::close() {
 }
 }
 #include "MutterScreenCast.moc"
-#include "putgd/strings/record.h"

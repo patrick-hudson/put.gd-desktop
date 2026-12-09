@@ -232,7 +232,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  if(const auto test=qEnvironmentVariableIntValue("PUTGD_TEST_EDITOR_COPY_DEADLINE_MS");test>=100&&test<30000)copyDeadline.setInterval(test);
  const auto copyFailed=[&](const QString& code,const QString& reason){
   copyPending=false;copyDeadline.stop();copyId.clear();files.discardCopy();window->showCopyFailed(reason);
-  if(auto reply=std::exchange(copyReply,{}))reply({},code,"Couldn't copy the image: "+reason);
+  if(auto reply=std::exchange(copyReply,{}))reply({},code,putgd::strings::editor::image_editor::couldnt_copy_the_image(reason));
  };
  const std::function<bool(std::function<void(QJsonObject,QString,QString)>)> startCopy=[&](std::function<void(QJsonObject,QString,QString)> reply)->bool{
   if(terminal||finalizing||!window||copyPending)return false;
@@ -399,7 +399,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
     if(target.exists()&&(!params["overwrite"].toBool()||!target.isFile()))return denied("file_exists",putgd::strings::editor::image_editor::the_file_exists_pass_overwrite());
     if(tooLarge->fileDialog().isOpen())return denied("file_dialog_open",putgd::strings::editor::image_editor::save_a_copy_is_already());
     tooLarge->showSaving();const auto reason=saveOriginal(path);
-    if(!reason.isEmpty()){tooLarge->showSaveFailed(reason);return denied("save_failed","Couldn't save the copy: "+reason);}
+    if(!reason.isEmpty()){tooLarge->showSaveFailed(reason);return denied("save_failed",putgd::strings::editor::image_editor::couldnt_save_the_copy(reason));}
     tooLarge->showSaved(path);return {{"saved",true},{"path",path},{"bytes",double(QFileInfo(path).size())}};
    }
    if(name=="fileDialog"){
@@ -410,7 +410,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
     return tooLarge->fileDialog().state();
    }
    if(name=="submit"||name=="cancel"){
-    if(!params.isEmpty())return denied("invalid_request",name+" has no parameters");
+    if(!params.isEmpty())return denied("invalid_request",name=="submit"?putgd::strings::editor::image_editor::submit_has_no_parameters():putgd::strings::editor::image_editor::cancel_has_no_parameters());
     const auto choice=name=="submit"?QStringLiteral("upload"):QStringLiteral("cancel");
     QTimer::singleShot(0,&app,[&,choice]{if(tooLarge)tooLarge->choose(choice);});
     return name=="submit"?QJsonObject{{"submitted",true},{"withoutEditing",true}}:QJsonObject{{"cancelled",true}};
@@ -513,7 +513,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    if(target.exists()&&(!params["overwrite"].toBool()||!target.isFile()))return denied("file_exists",putgd::strings::editor::image_editor::the_file_exists_pass_overwrite());
    // The window's own Save a copy… path: pending edits, export, outcome shown.
    deferred=window->writeCopy(path,[path,done](const QByteArray& png,const QString& reason){
-    if(png.isEmpty()){done({},"save_failed","Couldn't save the copy: "+reason);return;}
+    if(png.isEmpty()){done({},"save_failed",putgd::strings::editor::image_editor::couldnt_save_the_copy(reason));return;}
     done({{"saved",true},{"path",path},{"bytes",double(png.size())},{"sha256",QString::fromLatin1(QCryptographicHash::hash(png,QCryptographicHash::Sha256).toHex())}},{},{});
    });
    if(!deferred)return denied("editor_busy",putgd::strings::editor::image_editor::a_copy_is_still_being());

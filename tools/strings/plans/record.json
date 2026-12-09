@@ -452,7 +452,7 @@
     }
    ],
    "flags": [],
-   "refuse": "glued: placeholders side by side carry sentence pieces",
+   "refuse": "identity: a session label for the debug log only; stays literal",
    "count": 1
   },
   {
@@ -490,7 +490,7 @@
     }
    ],
    "flags": [],
-   "refuse": "glued: placeholders side by side carry sentence pieces",
+   "refuse": "identity: a session label for the debug log only; stays literal",
    "count": 1
   },
   {
@@ -833,7 +833,7 @@
    "flags": [
     "plural-candidate"
    ],
-   "refuse": ".arg() with a field width or fill character; 4 placeholders but 13 .arg() values",
+   "refuse": "identity: timing spread for the debug log only; stays literal",
    "count": 1
   },
   {
@@ -1983,7 +1983,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "identity: the base file name of a recording (rules check and save dialog default name); stays literal",
    "count": 3
   },
   {
@@ -2039,7 +2039,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "identity: the base file name of a recording (rules check and save dialog default name); stays literal",
    "count": 3
   },
   {
@@ -2078,7 +2078,7 @@
    "english": "No space left",
    "params": [],
    "flags": [],
-   "refuse": "compared or searched with contains()",
+   "refuse": "identity: external parser of libc and FFmpeg error words, not put.gd text; stays literal",
    "count": 1
   },
   {
@@ -2091,7 +2091,7 @@
    "english": "Permission denied",
    "params": [],
    "flags": [],
-   "refuse": "compared or searched with contains()",
+   "refuse": "identity: external parser of libc and FFmpeg error words, not put.gd text; stays literal",
    "count": 1
   },
   {
@@ -2357,7 +2357,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "identity: the base file name of a recording (rules check and save dialog default name); stays literal",
    "count": 3
   },
   {
@@ -2793,6 +2793,45 @@
    "flags": [],
    "count": 1,
    "refuse": "identity: not prose (GStreamer/sscanf syntax, a font-metrics sample or a debug-log reason); stays literal"
+  },
+  {
+   "id": "record.clip_exporter.input_eof",
+   "file": "src/record/ClipExporter.cpp",
+   "line": 0,
+   "text": "input EOF",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "input EOF",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a debug-log reason (ClipExporter's finish label); log text stays literal"
+  },
+  {
+   "id": "record.clip_exporter.last_span",
+   "file": "src/record/ClipExporter.cpp",
+   "line": 0,
+   "text": "last span",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "last span",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a debug-log reason (ClipExporter's finish label); log text stays literal"
+  },
+  {
+   "id": "record.clip_exporter.input_done",
+   "file": "src/record/ClipExporter.cpp",
+   "line": 0,
+   "text": "input done",
+   "occurrence": 1,
+   "category": "ident",
+   "english": "input done",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "identity: a debug-log reason (ClipExporter's finish label); log text stays literal"
   }
  ]
 }

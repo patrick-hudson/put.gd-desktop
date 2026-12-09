@@ -794,7 +794,7 @@ Error driveVideo(const QString& path, Graph& graph, const FrameGrid& grid, const
         for (;;) {
             rc = avcodec_receive_frame(input.video, frame.get());
             if (rc == AVERROR(EAGAIN)) break;
-            if (rc == AVERROR_EOF) { if (auto e = closeSpan(); e || sourceEnded) return e; return finish(putgd::strings::record::clip_exporter::input_eof()); }
+            if (rc == AVERROR_EOF) { if (auto e = closeSpan(); e || sourceEnded) return e; return finish("input EOF"); }
             if (rc < 0) return decodeFailed(rc);
             const auto at = av_rescale_q(frame->best_effort_timestamp - origin, timeBase, microseconds);
             bool seek = false;
@@ -815,7 +815,7 @@ Error driveVideo(const QString& path, Graph& graph, const FrameGrid& grid, const
                 if (++span == spans.size()) break;
                 seek = grid.keyframeAtOrBefore(grid.decodeFrom(span)) > spans[span - 1].end;
             }
-            if (span == spans.size()) { av_frame_unref(frame.get()); return finish(putgd::strings::record::clip_exporter::last_span()); }
+            if (span == spans.size()) { av_frame_unref(frame.get()); return finish("last span"); }
             if (seek) {
                 av_frame_unref(frame.get());
                 av_frame_unref(previous.get());
@@ -847,7 +847,7 @@ Error driveVideo(const QString& path, Graph& graph, const FrameGrid& grid, const
         }
     }
     if (span < spans.size()) { if (auto e = closeSpan(); e || sourceEnded) return e; }
-    return finish(putgd::strings::record::clip_exporter::input_done());
+    return finish("input done");
 }
 // #1613: cuts the trimmed audio (48 kHz float, counted in samples from the first
 // kept frame) to the kept spans, laid end to end, and queues it for the encoder

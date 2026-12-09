@@ -84,11 +84,11 @@ bool shapeFrom(const QJsonObject& object,Shape& shape,const EditDocument& doc,bo
  const auto snap=object["snap"].toString();
  if(object.contains("snap")&&(shape.kind!=Kind::Highlight||!object["snap"].isString()||!QStringList{"none","text","word","line"}.contains(snap)))return bad(putgd::strings::editor::editor_commands::snap_applies_to_highlights_must());
  if(twoPoint){
-  const auto name=shape.kind==Kind::Arrow?putgd::strings::editor::editor_commands::arrows():putgd::strings::editor::editor_commands::lines();
-  if(object.contains("rect")||object.contains("at"))return bad(name+" use from and to points");
+  const bool arrow=shape.kind==Kind::Arrow;
+  if(object.contains("rect")||object.contains("at"))return bad(arrow?putgd::strings::editor::editor_commands::arrows_use_from_and_to_points():putgd::strings::editor::editor_commands::lines_use_from_and_to_points());
   if(object.contains("from")&&!pointFrom(object["from"],shape.from))return bad(putgd::strings::editor::editor_commands::from_must_be_x_y());
   if(object.contains("to")&&!pointFrom(object["to"],shape.to))return bad(putgd::strings::editor::editor_commands::to_must_be_x_y());
-  if(creating&&(!object.contains("from")||!object.contains("to")))return bad(name+" need from and to points");
+  if(creating&&(!object.contains("from")||!object.contains("to")))return bad(arrow?putgd::strings::editor::editor_commands::arrows_need_from_and_to_points():putgd::strings::editor::editor_commands::lines_need_from_and_to_points());
   if(shape.from==shape.to)return bad(shape.kind==Kind::Arrow?putgd::strings::editor::editor_commands::arrow_points_must_differ():putgd::strings::editor::editor_commands::line_points_must_differ());
  }else if(text){
   if(object.contains("rect")||object.contains("from")||object.contains("to"))return bad(putgd::strings::editor::editor_commands::text_uses_an_at_point());
@@ -139,7 +139,7 @@ bool styleFrom(const QJsonObject& command,CaptureStyle& style,Failure& failure){
  if(!only(command,{"op","enabled","preset","backdrop","padding","corners","shadow"})||command.size()<2)return bad(putgd::strings::editor::editor_commands::style_needs_at_least_one());
  if(command.contains("preset")){
   QStringList ids;for(const auto& preset:CaptureStyle::presets())ids.append(preset.id);
-  if(!ids.contains(command["preset"].toString()))return bad("preset must be "+ids.join(", "));
+  if(!ids.contains(command["preset"].toString()))return bad(putgd::strings::editor::editor_commands::preset_must_be(ids.join(", ")));
   const bool enabled=style.enabled;style=CaptureStyle::preset(command["preset"].toString());
   if(!command.contains("enabled")&&!enabled)style.enabled=true;
  }
@@ -217,8 +217,9 @@ bool apply(EditDocument& doc,const QJsonArray& commands,QJsonArray& created,QStr
    draft.setCrop(rect);
   }else if(op=="resetCrop"){if(!only(command,{"op"}))return stop("edit_command_invalid",putgd::strings::editor::editor_commands::resetcrop_has_no_fields());draft.setCrop(draft.imageRect());}
   else if(op=="undo"||op=="redo"){
-   if(!only(command,{"op"}))return stop("edit_command_invalid",op+" has no fields");
-   if(!(op=="undo"?draft.undo():draft.redo()))return stop("edit_history_empty","Nothing to "+op);
+   const bool undo=op=="undo";
+   if(!only(command,{"op"}))return stop("edit_command_invalid",undo?putgd::strings::editor::editor_commands::undo_has_no_fields():putgd::strings::editor::editor_commands::redo_has_no_fields());
+   if(!(undo?draft.undo():draft.redo()))return stop("edit_history_empty",undo?putgd::strings::editor::editor_commands::nothing_to_undo():putgd::strings::editor::editor_commands::nothing_to_redo());
   }else if(op=="style"){
    auto style=draft.captureStyle();if(!styleFrom(command,style,failure))return stop(failure.code,failure.message);
    draft.setCaptureStyle(style);

@@ -7,7 +7,7 @@ context = "User text from src/ui/BlurRadius.h."
 
 [editor.blur_radius.blur_radius_in_image_pixels]
 text = "Blur radius in image pixels, %{minimum} to %{maximum}"
-params = {minimum = "string", maximum = "string"}
+params = {minimum = "int", maximum = "int"}
 context = "User text from src/ui/BlurRadius.h."
 
 [editor.blur_radius.px]
@@ -32,7 +32,7 @@ context = "User text from src/editor/EditorCanvas.cpp."
 
 [editor.editor_canvas.from_x_y_to_x]
 text = "from %{x}, %{y} to %{x_2}, %{y_2}"
-params = {x = "string", y = "string", x_2 = "string", y_2 = "string"}
+params = {x = "int", y = "int", x_2 = "int", y_2 = "int"}
 context = "User text from src/editor/EditorCanvas.cpp."
 
 [editor.editor_canvas.highlight]
@@ -57,7 +57,7 @@ context = "User text from src/editor/EditorCanvas.cpp."
 
 [editor.editor_canvas.number_shape_centred_at_x]
 text = "number %{shape} centred at x %{x}, y %{y}, %{width} px across"
-params = {shape = "string", x = "string", y = "string", width = "string"}
+params = {shape = "int", x = "int", y = "int", width = "int"}
 context = "User text from src/editor/EditorCanvas.cpp."
 
 [editor.editor_canvas.pen_stroke]
@@ -95,7 +95,7 @@ context = "User text from src/editor/EditorCanvas.cpp."
 
 [editor.editor_canvas.text_at_x_x_y]
 text = "\"%{text}\" at x %{x}, y %{y}, %{font_pixels} px"
-params = {text = "string", x = "string", y = "string", font_pixels = "string"}
+params = {text = "string", x = "int", y = "int", font_pixels = "int"}
 context = "User text from src/editor/EditorCanvas.cpp."
 
 [editor.editor_canvas.text_label]
@@ -112,7 +112,7 @@ context = "User text from src/editor/EditorCanvas.cpp."
 
 [editor.editor_canvas.x_x_y_y_width]
 text = "x %{x}, y %{y}, %{width} × %{height} px"
-params = {x = "string", y = "string", width = "string", height = "string"}
+params = {x = "int", y = "int", width = "int", height = "int"}
 context = "User text from src/editor/EditorCanvas.cpp."
 
 [editor.editor_commands.a_pen_stroke_needs_points]
@@ -1900,3 +1900,402 @@ context = "User text from src/editor/QuickRedact.cpp."
 [editor.quick_redact.wi_fi_qr_code_withheld]
 text = "[Wi-Fi QR code withheld]"
 context = "User text from src/editor/QuickRedact.cpp."
+
+[editor.editor_canvas.pan_help]
+text = "Alt+arrow keys pan the image; Alt+Shift+arrow keys pan farther."
+context = "Editor canvas accessible summary: how to pan. The last sentence of every summary."
+
+[editor.editor_canvas.crop_area_summary]
+text = "Crop area %{box}. Arrow keys move it, Shift+arrow keys resize it, Enter applies, Escape cancels."
+params = {box = "string"}
+context = "Editor canvas accessible summary while cropping. box is the crop rectangle, such as x 10, y 20, 300 × 200 px."
+
+[editor.editor_canvas.crop_affected_text]
+text = "Affected text selected: \"%{text}\". The crop is still pending."
+params = {text = "string"}
+context = "Editor canvas accessible summary while cropping with a text mark selected that the crop cuts."
+
+[editor.editor_canvas.shape_selected_summary]
+text = "%{kind} %{index} of %{count} selected, %{where}. Arrow keys move it, Shift+arrow keys resize it, Delete removes it, [ and ] cycle marks, Tab leaves the canvas for properties, Escape deselects."
+params = {kind = "string", index = "int", count = "int", where = "string"}
+context = "Editor canvas accessible summary of the selected mark. kind is its name (Arrow), where its position."
+
+[editor.editor_canvas.marks_none_selected]
+one = "%{count} mark, none selected."
+other = "%{count} marks, none selected."
+count = "count"
+params = {count = "int"}
+context = "Editor canvas accessible summary when marks exist but none is selected."
+
+[editor.editor_canvas.next_step_is_number]
+text = "The next step is number %{number}."
+params = {number = "int"}
+context = "Editor canvas accessible summary with the Step tool."
+
+[editor.editor_canvas.cycle_marks_help]
+text = "[ and ] cycle marks; Escape deselects. Tab leaves the canvas."
+context = "Editor canvas accessible summary when marks exist."
+
+[editor.editor_canvas.insert_places_redaction]
+text = "Insert places a redaction in the middle."
+context = "Editor canvas accessible summary with the Redact tool."
+
+[editor.editor_canvas.insert_places_blur]
+text = "Insert places a blur in the middle."
+context = "Editor canvas accessible summary with the Blur tool."
+
+[editor.editor_canvas.insert_places_arrow]
+text = "Insert places an arrow in the middle."
+context = "Editor canvas accessible summary with the Arrow tool."
+
+[editor.editor_canvas.insert_places_rectangle]
+text = "Insert places a rectangle in the middle."
+context = "Editor canvas accessible summary with the Rectangle tool."
+
+[editor.editor_canvas.insert_places_highlight]
+text = "Insert places a highlight in the middle."
+context = "Editor canvas accessible summary with the Highlight tool."
+
+[editor.editor_canvas.insert_places_text_label]
+text = "Insert places a text label in the middle."
+context = "Editor canvas accessible summary with the Text tool."
+
+[editor.editor_canvas.insert_places_step]
+text = "Insert places a step in the middle."
+context = "Editor canvas accessible summary with the Step tool."
+
+[editor.editor_canvas.insert_places_pen_stroke]
+text = "Insert places a pen stroke in the middle."
+context = "Editor canvas accessible summary with the Pen tool."
+
+[editor.editor_canvas.insert_places_ellipse]
+text = "Insert places an ellipse in the middle."
+context = "Editor canvas accessible summary with the Ellipse tool."
+
+[editor.editor_canvas.insert_places_line]
+text = "Insert places a line in the middle."
+context = "Editor canvas accessible summary with the Line tool."
+
+[editor.editor_canvas.insert_places_mark]
+text = "Insert places a mark in the middle."
+context = "Editor canvas accessible summary for a tool with no named kind."
+
+[editor.editor_canvas.crop_cuts_text_select_affected]
+text = "Some text will be cut off by this crop. Select affected text to move or edit it."
+context = "Accessible description of the canvas banner while a crop cuts text marks."
+
+[editor.editor_canvas.saved_image_cuts_text_select_affected]
+text = "Some text will be cut off in the saved image. Select affected text to move or edit it."
+context = "Accessible description of the canvas banner when text marks reach past the image."
+
+[editor.editor_canvas.image_anchor]
+text = "Image anchor: x %{x}, y %{y} px."
+params = {x = "int", y = "int"}
+context = "Accessible description of the text field while typing a text mark."
+
+[editor.editor_canvas.image_anchor_clipped]
+text = "Image anchor: x %{x}, y %{y} px. Some annotation text will be clipped in the saved image."
+params = {x = "int", y = "int"}
+context = "Accessible description of the text field when the text reaches past the image."
+
+[editor.editor_commands.arrows_use_from_and_to_points]
+text = "Arrows use from and to points"
+context = "Agent error in editor.apply: an arrow given rect or at."
+
+[editor.editor_commands.lines_use_from_and_to_points]
+text = "Lines use from and to points"
+context = "Agent error in editor.apply: a line given rect or at."
+
+[editor.editor_commands.arrows_need_from_and_to_points]
+text = "Arrows need from and to points"
+context = "Agent error in editor.apply: a new arrow without from and to."
+
+[editor.editor_commands.lines_need_from_and_to_points]
+text = "Lines need from and to points"
+context = "Agent error in editor.apply: a new line without from and to."
+
+[editor.editor_commands.preset_must_be]
+text = "preset must be %{presets}"
+params = {presets = "string"}
+context = "Agent error in editor.apply style: an unknown preset. presets is a comma list of preset ids."
+
+[editor.editor_commands.undo_has_no_fields]
+text = "undo has no fields"
+context = "Agent error in editor.apply: undo given fields."
+
+[editor.editor_commands.redo_has_no_fields]
+text = "redo has no fields"
+context = "Agent error in editor.apply: redo given fields."
+
+[editor.editor_commands.nothing_to_undo]
+text = "Nothing to undo"
+context = "Agent error in editor.apply: undo with no history."
+
+[editor.editor_commands.nothing_to_redo]
+text = "Nothing to redo"
+context = "Agent error in editor.apply: redo with nothing undone."
+
+[editor.image_editor.couldnt_copy_the_image]
+text = "Couldn't copy the image: %{reason}"
+params = {reason = "string"}
+context = "Editor agent reply when the copy failed. reason is a lower-case clause."
+
+[editor.image_editor.couldnt_save_the_copy]
+text = "Couldn't save the copy: %{reason}"
+params = {reason = "string"}
+context = "Editor agent reply when Save a copy failed. reason says why."
+
+[editor.editor_window.color_named]
+text = "Color %{name}"
+params = {name = "string"}
+context = "Accessible name of a color swatch in the editor. name is a color name (Red) or a hex code (#ff8800)."
+
+[editor.editor_window.color_name_hex]
+text = "%{name} (%{hex})"
+params = {name = "string", hex = "string"}
+context = "Tooltip of a preset color swatch: its name, then its hex code."
+
+[editor.editor_window.recent_custom_color]
+text = "Recent custom color %{hex}"
+params = {hex = "string"}
+context = "Tooltip of a recent custom color swatch. hex is its #rrggbb code."
+
+[editor.editor_window.padding_small]
+text = "Padding: small"
+context = "Accessible name of the Style tool's Small padding choice."
+
+[editor.editor_window.padding_medium]
+text = "Padding: medium"
+context = "Accessible name of the Style tool's Medium padding choice."
+
+[editor.editor_window.padding_large]
+text = "Padding: large"
+context = "Accessible name of the Style tool's Large padding choice."
+
+[editor.editor_window.px_unit]
+text = "px"
+context = "Unit after an editor spin box's number (text size, position, size), separated by a space."
+
+[editor.editor_window.upload_to]
+text = "Upload to"
+context = "Accessible name of the editor's destination choice."
+
+[editor.editor_window.size_backdrop_unreadable]
+text = "%{size} The backdrop picture can't be read, so Graphite is used."
+params = {size = "string"}
+context = "Style tool note when the backdrop picture is unreadable. size is the size sentence before it."
+
+[editor.editor_window.private_upload]
+text = "Private upload"
+context = "Editor footer: the capture's sharing mode when it uploads privately."
+
+[editor.editor_window.upload_only]
+text = "Upload only"
+context = "Editor footer: the capture's sharing mode when it uploads without a link."
+
+[editor.editor_window.upload_summary_key]
+text = "%{summary} (Ctrl+Enter)"
+params = {summary = "string"}
+context = "Tooltip of the editor's Upload when there is no sharing mode to name. summary says what Upload does."
+
+[editor.editor_window.upload_edited_image_private]
+text = "Upload edited image to %{destination} as a private upload (Ctrl+Enter)"
+params = {destination = "string"}
+context = "Tooltip of the editor's Upload for a private destination."
+
+[editor.editor_window.upload_edited_image_shared_link]
+text = "Upload edited image to %{destination} with a shared link (Ctrl+Enter)"
+params = {destination = "string"}
+context = "Tooltip of the editor's Upload for a destination that shares links."
+
+[editor.editor_window.upload_edited_image_without_link]
+text = "Upload edited image to %{destination} without a link (Ctrl+Enter)"
+params = {destination = "string"}
+context = "Tooltip of the editor's Upload for a destination that uploads without a link."
+
+[editor.editor_window.suggested_category]
+text = "Suggested: %{category}"
+params = {category = "string"}
+context = "Editor properties note on a Quick redact suggestion. category is its category name."
+
+[editor.editor_window.document_styled_edited]
+text = "Document %{width} × %{height} px · Styled %{styled_width} × %{styled_height} px · Edited"
+params = {width = "int", height = "int", styled_width = "int", styled_height = "int"}
+context = "Editor document info for a styled, edited image."
+
+[editor.editor_window.document_styled_unchanged]
+text = "Document %{width} × %{height} px · Styled %{styled_width} × %{styled_height} px · Unchanged"
+params = {width = "int", height = "int", styled_width = "int", styled_height = "int"}
+context = "Editor document info for a styled, unedited image."
+
+[editor.editor_window.document_edited]
+text = "Document %{width} × %{height} px · Edited"
+params = {width = "int", height = "int"}
+context = "Editor document info for an edited image."
+
+[editor.editor_window.document_unchanged]
+text = "Document %{width} × %{height} px · Unchanged"
+params = {width = "int", height = "int"}
+context = "Editor document info for an unedited image."
+
+[editor.editor_window.discard]
+text = "Discard…"
+context = "The editor's Cancel button once there are edits."
+
+[editor.editor_window.zoom_fit_to_window_help]
+text = "%{percent}% · Fit to window. %{help}"
+params = {percent = "int", help = "string"}
+context = "Accessible description of the editor's zoom button when fitted. help is its tooltip."
+
+[editor.editor_window.zoom_custom_help]
+text = "%{percent}% · Custom zoom. %{help}"
+params = {percent = "int", help = "string"}
+context = "Accessible description of the editor's zoom button at a set zoom. help is its tooltip."
+
+[editor.editor_window.name_in_image_pixels]
+text = "%{name} in image pixels"
+params = {name = "string"}
+context = "Accessible name of a geometry field. name is the field, such as X position."
+
+[editor.editor_window.couldnt_copy_the_image]
+text = "Couldn't copy the image: %{reason}"
+params = {reason = "string"}
+context = "Editor failure line when Copy image failed."
+
+[editor.editor_window.saved_name]
+text = "Saved %{name}"
+params = {name = "string"}
+context = "Editor note after Save a copy. name is the file name."
+
+[editor.editor_window.earlier_copy_saved_name]
+text = "Earlier copy saved: %{name}"
+params = {name = "string"}
+context = "Editor note for a copy saved before the latest edit. name is the file name."
+
+[editor.editor_window.path_couldnt_open_the_folder]
+text = "%{path}\n\nCouldn't open the folder. Select Copy path instead."
+params = {path = "string"}
+context = "Editor save error details when Show in folder failed. path is the saved file."
+
+[editor.editor_window.problem_crop_then_upload]
+text = "%{problem} Crop it, then select Upload again."
+params = {problem = "string"}
+context = "Editor upload warning when the image is too large for every destination. problem is a whole sentence."
+
+[editor.editor_window.action_has_no_other_parameters]
+text = "%{action} has no other parameters"
+params = {action = "code"}
+context = "Agent error: an editor action given parameters it does not take. action is the action's API name."
+
+[editor.editor_window.tool_must_be]
+text = "tool must be select, redact, blur, crop, arrow, line, rectangle, ellipse, pen, highlight, text, step, copyText or style"
+context = "Agent error: editor tool action with an unknown tool. The words are API names."
+
+[editor.editor_window.choose_the_step_tool_first]
+text = "Choose the Step tool or select a step first"
+context = "Agent error: stepNumber without the Step tool."
+
+[editor.editor_window.choose_the_crop_tool_first]
+text = "Choose the Crop tool first"
+context = "Agent error: applyCrop or cancelCrop without a pending crop."
+
+[editor.editor_window.action_must_be]
+text = "action must be inspect, tool, select, removeMark, removeSuggestions, selectNext, selectPrevious, selectAffectedText, place, geometry, applyCrop, cancelCrop, zoom, fit, actualSize, pan, propertiesWidth, blurStyle, stepNumber, keyboardHelp, geometryDetails, showSavedCopy, copySavedPath, saveDetails, dismissSavedCopy, discard, keepEditing or confirmDiscard"
+context = "Agent error: an unknown editor action. The words are API names."
+
+[editor.editor_window.code_kind_binary]
+text = "%{kind} · binary, %{bytes} bytes"
+params = {kind = "string", bytes = "int"}
+context = "Editor code list: a code's kind when its content is binary."
+
+[editor.editor_window.couldnt_copy_the_text]
+text = "Couldn't copy the text: %{reason}"
+params = {reason = "string"}
+context = "Editor feedback when copying recognized text failed."
+
+[editor.editor_window.select_words_to_copy]
+text = "Select words to copy"
+context = "Agent error: copy text with nothing selected."
+
+[editor.editor_window.redacttext_takes_categories]
+text = "redactText takes categories: 1 to %{count} of %{kinds} and %{last}"
+params = {count = "int", kinds = "string", last = "string"}
+context = "Agent error for redactText categories. kinds is a comma list of category ids, last the final one."
+
+[editor.editor_window.redacttext_takes_categories_optional]
+text = "redactText takes categories: 1 to %{count} of %{kinds} and %{last}, with optional terms and patterns"
+params = {count = "int", kinds = "string", last = "string"}
+context = "Agent error for redactText with unknown fields."
+
+[editor.editor_window.redacttext_terms_count]
+text = "redactText terms are 1 to %{most} words or phrases of up to 100 characters on one line"
+params = {most = "int"}
+context = "Agent error for redactText terms."
+
+[editor.editor_window.redacttext_patterns_count]
+text = "redactText patterns are 1 to %{most} regular expressions of up to 500 characters"
+params = {most = "int"}
+context = "Agent error for redactText patterns."
+
+[editor.editor_window.removed_suggested_redactions]
+one = "Removed %{count} suggested redaction"
+other = "Removed %{count} suggested redactions"
+count = "count"
+params = {count = "int"}
+context = "Quick redact result after Remove suggestions."
+
+[editor.editor_window.added_suggested_redactions]
+one = "Added %{count} suggested redaction"
+other = "Added %{count} suggested redactions"
+count = "count"
+params = {count = "int"}
+context = "Quick redact result line."
+
+[editor.editor_window.pattern_skipped]
+text = "Pattern %{number} didn't finish and was skipped."
+params = {number = "int"}
+context = "Quick redact result line for a pattern that timed out. number counts from 1."
+
+[editor.editor_window.skipped_my_username_lookup_timed_out]
+text = "Skipped 'My username and name'. Account lookup timed out."
+context = "Quick redact result line when the account lookup timed out."
+
+[editor.editor_window.key_brackets]
+text = "[ / ]"
+context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.key_shift_arrows]
+text = "Shift+arrows"
+context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.key_ctrl_arrows]
+text = "Ctrl+arrows"
+context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.key_ctrl_shift_arrows]
+text = "Ctrl+Shift+arrows"
+context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.key_alt_arrows]
+text = "Alt+arrows"
+context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.key_alt_shift_arrows]
+text = "Alt+Shift+arrows"
+context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.key_shift_drag]
+text = "Shift+drag"
+context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.key_ctrl_z]
+text = "Ctrl+Z"
+context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.key_ctrl_shift_z]
+text = "Ctrl+Shift+Z"
+context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.key_ctrl_shift_c]
+text = "Ctrl+Shift+C"
+context = "Keyboard help in the editor: a key or gesture name in the key column."

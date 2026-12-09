@@ -207,7 +207,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  auto* grid=new QGridLayout;grid->setContentsMargins(0,0,0,0);grid->setSpacing(Ui::space(Space::xs));int cell=0;
  const QStringList colorNames{putgd::strings::editor::editor_window::red(),putgd::strings::editor::editor_window::orange(),putgd::strings::editor::editor_window::yellow(),putgd::strings::editor::editor_window::green(),putgd::strings::editor::editor_window::blue(),putgd::strings::editor::editor_window::white(),putgd::strings::editor::editor_window::black()};
  for(const auto& color:{QColor(220,38,38),QColor(245,158,11),QColor(250,204,21),QColor(34,197,94),QColor(59,130,246),QColor(255,255,255),QColor(17,19,23)}){
-  auto* swatch=makeSwatch(color);swatch->setObjectName("colorSwatch"+colorNames[cell]);swatch->setAccessibleName("Color "+colorNames[cell]);swatch->setAccessibleDescription(color.name());swatch->setToolTip(colorNames[cell]+" ("+color.name()+")");swatches_.append(swatch);grid->addWidget(swatch,cell/4,cell%4);++cell;
+  static const char* const colorIds[]{"Red","Orange","Yellow","Green","Blue","White","Black"};auto* swatch=makeSwatch(color);swatch->setObjectName(QStringLiteral("colorSwatch")+QLatin1String(colorIds[cell]));swatch->setAccessibleName(putgd::strings::editor::editor_window::color_named(colorNames[cell]));swatch->setAccessibleDescription(color.name());swatch->setToolTip(putgd::strings::editor::editor_window::color_name_hex(colorNames[cell],color.name()));swatches_.append(swatch);grid->addWidget(swatch,cell/4,cell%4);++cell;
  }
  // The custom picker follows the palette, making two even rows of four rather
  // than six and an orphaned pair; recent custom colours get their own row.
@@ -249,7 +249,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  font_=Ui::wheelSafe<QFontComboBox>(textRow_);font_->setObjectName("textFont");font_->setAccessibleName(putgd::strings::editor::editor_window::font());font_->setCurrentFont(QFont());font_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);font_->setMinimumContentsLength(8);layout->addWidget(font_);
  layout->addWidget(fieldLabel(putgd::strings::editor::editor_window::size_in_image_pixels(),textRow_));
  // Image pixels; applied when typing finishes (Enter or leaving the field) or on each step.
- textSize_=Ui::wheelSafe<QSpinBox>(textRow_);textSize_->setObjectName("textSize");textSize_->setRange(editor::minimumFontPixels,editor::maximumFontPixels);textSize_->setValue(28);textSize_->setSuffix(" px");
+ textSize_=Ui::wheelSafe<QSpinBox>(textRow_);textSize_->setObjectName("textSize");textSize_->setRange(editor::minimumFontPixels,editor::maximumFontPixels);textSize_->setValue(28);textSize_->setSuffix(QLatin1Char(' ')+putgd::strings::editor::editor_window::px_unit());
  textSize_->setKeyboardTracking(false);textSize_->setAccessibleName(putgd::strings::editor::editor_window::text_size_in_image_pixels());layout->addWidget(textSize_);
  properties->addWidget(textRow_);
  // Copy text (#1428): what recognition found, the two copies, what it reads, codes.
@@ -307,7 +307,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
   layout->addWidget(fieldLabel(putgd::strings::editor::editor_window::padding(),styleRow_));
   auto* track=new Ui::SegmentTrack(styleRow_);track->setObjectName("editorStylePaddingTrack");track->setAccessibleName(putgd::strings::editor::editor_window::style_padding());auto* group=new QButtonGroup(this);group->setExclusive(true);
   const QStringList labels{putgd::strings::editor::editor_window::small(),putgd::strings::editor::editor_window::medium(),putgd::strings::editor::editor_window::large()};
-  for(int index=0;index<3;++index){auto* button=new QToolButton(track);button->setObjectName("editorStylePadding"+labels[index]);button->setText(labels[index]);button->setAccessibleName("Padding: "+labels[index].toLower());button->setCheckable(true);button->setFocusPolicy(Qt::StrongFocus);group->addButton(button,index);track->addButton(button);stylePadding_[index]=button;}
+  for(int index=0;index<3;++index){auto* button=new QToolButton(track);static const char* const paddingIds[]{"Small","Medium","Large"};button->setObjectName(QStringLiteral("editorStylePadding")+QLatin1String(paddingIds[index]));button->setText(labels[index]);button->setAccessibleName(index==0?putgd::strings::editor::editor_window::padding_small():index==1?putgd::strings::editor::editor_window::padding_medium():putgd::strings::editor::editor_window::padding_large());button->setCheckable(true);button->setFocusPolicy(Qt::StrongFocus);group->addButton(button,index);track->addButton(button);stylePadding_[index]=button;}
   auto* row=new QHBoxLayout;row->setContentsMargins(0,0,0,0);row->addWidget(track);row->addStretch(1);layout->addLayout(row);
   styleSize_=Ui::label({},"secondary",styleRow_);styleSize_->setObjectName("editorStyleSize");styleSize_->setWordWrap(true);layout->addWidget(styleSize_);
   connect(styleEnabled_,&QCheckBox::toggled,this,[this](bool on){if(!syncingStyle_)changeCaptureStyle([on](CaptureStyle& style){style.enabled=on;});});
@@ -331,7 +331,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  const char* names[4]={"geometryX","geometryY","geometryWidth","geometryHeight"};
  for(int i=0;i<4;++i){
   geometryLabels_[i]=fieldLabel({},geometryFields_);
-  auto* box=Ui::wheelSafe<QSpinBox>(geometryFields_);box->setObjectName(names[i]);box->setSuffix(" px");box->setKeyboardTracking(false);box->setMinimumWidth(Ui::scaled(64));
+  auto* box=Ui::wheelSafe<QSpinBox>(geometryFields_);box->setObjectName(names[i]);box->setSuffix(QLatin1Char(' ')+putgd::strings::editor::editor_window::px_unit());box->setKeyboardTracking(false);box->setMinimumWidth(Ui::scaled(64));
   geometryLabels_[i]->setBuddy(box);geometry_[i]=box;
   fields->addWidget(geometryLabels_[i],(i/2)*2,i%2);fields->addWidget(box,(i/2)*2+1,i%2);
   connect(box,&QSpinBox::valueChanged,this,&EditorWindow::applyGeometry);
@@ -341,7 +341,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  remove_=new QPushButton(heading);remove_->setObjectName("removeMark");remove_->setAccessibleName(putgd::strings::editor::editor_window::remove_mark());remove_->setProperty("uiDensity","compact");remove_->setIcon(Ui::icon("remove"));remove_->setProperty("uiIconBase",QSize(20,20));remove_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));remove_->setFixedSize(Ui::scaled(28),Ui::scaled(28));remove_->setToolTip(putgd::strings::editor::editor_window::remove_selected_mark());Ui::role(remove_,"quiet");remove_->installEventFilter(this);titleRow->addWidget(remove_,0,Qt::AlignTop);
  auto* keyboardHelp=new QToolButton(panel);keyboardHelp->setObjectName("editorKeyboardHelp");keyboardHelp->setProperty("uiFlush",true);keyboardHelp->setText(putgd::strings::editor::editor_window::keyboard_help());keyboardHelp->setAccessibleName(putgd::strings::editor::editor_window::keyboard_help());Ui::disclosure(keyboardHelp);properties->addWidget(keyboardHelp,0,Qt::AlignLeft);
  auto* keyboardText=new KeyboardHelp(panel);keyboardText->setObjectName("editorKeyboardHelpText");
- const QList<QPair<QString,QString>> shortcuts{{"[ / ]",putgd::strings::editor::editor_window::cycle_marks()},{putgd::strings::editor::editor_window::arrows(),putgd::strings::editor::editor_window::move()},{"Shift+arrows",putgd::strings::editor::editor_window::resize()},{"Ctrl+arrows",putgd::strings::editor::editor_window::move_10_px()},{"Ctrl+Shift+arrows",putgd::strings::editor::editor_window::resize_10_px()},{"Alt+arrows",putgd::strings::editor::editor_window::pan_canvas()},{"Alt+Shift+arrows",putgd::strings::editor::editor_window::pan_canvas_farther()},{putgd::strings::editor::editor_window::tab(),putgd::strings::editor::editor_window::focus_properties()},{putgd::strings::editor::editor_window::delete_key(),putgd::strings::editor::editor_window::remove_mark()},{putgd::strings::editor::editor_window::escape(),putgd::strings::editor::editor_window::deselect()},{putgd::strings::editor::editor_window::insert(),putgd::strings::editor::editor_window::place_mark()},{"Shift+drag",putgd::strings::editor::editor_window::square_circle_45_line()},{"Ctrl+Z",putgd::strings::editor::editor_window::undo_2()},{"Ctrl+Shift+Z",putgd::strings::editor::editor_window::redo_2()},{"Ctrl+Shift+C",putgd::strings::editor::editor_window::copy_image()}};
+ const QList<QPair<QString,QString>> shortcuts{{putgd::strings::editor::editor_window::key_brackets(),putgd::strings::editor::editor_window::cycle_marks()},{putgd::strings::editor::editor_window::arrows(),putgd::strings::editor::editor_window::move()},{putgd::strings::editor::editor_window::key_shift_arrows(),putgd::strings::editor::editor_window::resize()},{putgd::strings::editor::editor_window::key_ctrl_arrows(),putgd::strings::editor::editor_window::move_10_px()},{putgd::strings::editor::editor_window::key_ctrl_shift_arrows(),putgd::strings::editor::editor_window::resize_10_px()},{putgd::strings::editor::editor_window::key_alt_arrows(),putgd::strings::editor::editor_window::pan_canvas()},{putgd::strings::editor::editor_window::key_alt_shift_arrows(),putgd::strings::editor::editor_window::pan_canvas_farther()},{putgd::strings::editor::editor_window::tab(),putgd::strings::editor::editor_window::focus_properties()},{putgd::strings::editor::editor_window::delete_key(),putgd::strings::editor::editor_window::remove_mark()},{putgd::strings::editor::editor_window::escape(),putgd::strings::editor::editor_window::deselect()},{putgd::strings::editor::editor_window::insert(),putgd::strings::editor::editor_window::place_mark()},{putgd::strings::editor::editor_window::key_shift_drag(),putgd::strings::editor::editor_window::square_circle_45_line()},{putgd::strings::editor::editor_window::key_ctrl_z(),putgd::strings::editor::editor_window::undo_2()},{putgd::strings::editor::editor_window::key_ctrl_shift_z(),putgd::strings::editor::editor_window::redo_2()},{putgd::strings::editor::editor_window::key_ctrl_shift_c(),putgd::strings::editor::editor_window::copy_image()}};
  QStringList keyboardSummary;
  for(const auto& [keys,description]:shortcuts){auto* key=new QLabel(keys,keyboardText);Ui::setMono(key);Ui::role(key,"secondary");auto* meaning=new QLabel(description,keyboardText);meaning->setWordWrap(true);Ui::role(meaning,"secondary");keyboardText->addShortcut(key,meaning);keyboardSummary.append(keys+": "+description);}
  keyboardText->setAccessibleName(putgd::strings::editor::editor_window::keyboard_help());keyboardText->setProperty("text",keyboardSummary.join('\n'));keyboardText->hide();properties->addWidget(keyboardText);
@@ -371,7 +371,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  auto* uploadGroup=new QWidget(footer);uploadGroup->setObjectName("editorUploadGroup");auto* uploadRow=new QHBoxLayout(uploadGroup);uploadRow->setContentsMargins(Ui::space(Space::l)-Ui::space(Space::s),0,0,0);uploadRow->setSpacing(Ui::space(Space::s));
  sharingMode_=new QLabel(uploadGroup);sharingMode_->setObjectName("editorSharingMode");sharingMode_->setTextFormat(Qt::PlainText);Ui::role(sharingMode_,"body");sharingMode_->setSizePolicy(QSizePolicy::Minimum,QSizePolicy::Preferred);sharingMode_->hide();uploadRow->addWidget(sharingMode_);
  // Where Upload goes, offered when the image won't fit the capture's destination and another saved one takes it.
- destinationChoice_=Ui::choiceBox(uploadGroup);destinationChoice_->setObjectName("editorDestinationChoice");destinationChoice_->setAccessibleName("Upload to");destinationChoice_->setSizeAdjustPolicy(QComboBox::AdjustToContents);destinationChoice_->hide();uploadRow->addWidget(destinationChoice_);
+ destinationChoice_=Ui::choiceBox(uploadGroup);destinationChoice_->setObjectName("editorDestinationChoice");destinationChoice_->setAccessibleName(putgd::strings::editor::editor_window::upload_to());destinationChoice_->setSizeAdjustPolicy(QComboBox::AdjustToContents);destinationChoice_->hide();uploadRow->addWidget(destinationChoice_);
  connect(destinationChoice_,qOverload<int>(&QComboBox::activated),this,[this](int index){if(index<0)return;QString refusal;if(!chooseDestination(destinationChoice_->itemData(index).toString(),&refusal))refreshUploadChoice();});
  // Saving locally never hides the separate upload destination.
  saveFeedback_=new Ui::Banner(Ui::Banner::Tone::Info,{},canvasViewport_);saveFeedback_->setObjectName("editorSaveFeedback");saveFeedback_->hide();saveFeedback_->installEventFilter(this);
@@ -409,7 +409,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  // clipboard; nothing uploads and History gains nothing.
  copyImage_=new QPushButton(putgd::strings::editor::editor_window::copy_image(),footer);copyImage_->setObjectName("editorCopyImage");copyImage_->setIcon(Ui::icon("copy"));copyImage_->setProperty("uiIconBase",QSize(20,20));copyImage_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));Ui::role(copyImage_,"quiet");copyImage_->setToolTip(putgd::strings::editor::editor_window::copy_edited_image_to_clipboard());copyImage_->setAccessibleDescription(copyImage_->toolTip());
  save_=new QPushButton(putgd::strings::editor::editor_window::save_a_copy(),footer);save_->setObjectName("editorSaveCopy");save_->setIcon(Ui::icon("save"));save_->setProperty("uiIconBase",QSize(20,20));save_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));save_->setToolTip(putgd::strings::editor::editor_window::save_edited_image_to_a());footerGrid_->addWidget(copyImage_,2,1);footerGrid_->addWidget(save_,2,2);
- cancel_=new QPushButton(putgd::strings::editor::editor_window::cancel(),footer);cancel_->setObjectName("editorCancel");Ui::role(cancel_,"quiet");footerGrid_->addWidget(cancel_,2,3);
+ cancel_=new QPushButton(putgd::strings::editor::editor_window::cancel(),footer);cancel_->setObjectName("editorCancel");cancel_->setProperty("editedLabel",false);Ui::role(cancel_,"quiet");footerGrid_->addWidget(cancel_,2,3);
  // #2079: Encrypt, beside Upload: this upload only, starting from the destination's Encrypted links setting.
  encrypt_=new QPushButton(putgd::strings::editor::editor_window::encrypt(),uploadGroup);encrypt_->setObjectName("editorEncrypt");encrypt_->setCheckable(true);encrypt_->setIcon(Ui::icon("lock"));encrypt_->setProperty("uiIconBase",QSize(20,20));encrypt_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));Ui::role(encrypt_,"quiet");encrypt_->setAutoDefault(false);encrypt_->hide();uploadRow->addWidget(encrypt_);
  // #2118: where encrypting isn't available, Encrypt stays clickable and a click shows why and what to
@@ -519,7 +519,7 @@ void EditorWindow::syncCaptureStyle(){
  else if(!geometry.valid())styleSize_->setText(putgd::strings::editor::editor_window::too_large_to_style_the());
  else{
   auto text=putgd::strings::editor::editor_window::width_height_px_becomes_width(crop.width(), crop.height(), geometry.canvas.width(), geometry.canvas.height());
-  if(style.backdrop=="picture"&&doc_.stylePicture().isNull())text+=" The backdrop picture can't be read, so Graphite is used.";
+  if(style.backdrop=="picture"&&doc_.stylePicture().isNull())text=putgd::strings::editor::editor_window::size_backdrop_unreadable(text);
   styleSize_->setText(text);
  }
 }
@@ -530,7 +530,7 @@ void EditorWindow::selectTool(Tool tool){
 
 QToolButton* EditorWindow::makeSwatch(const QColor& color){
  auto* swatch=new Swatch(color,colorRow_);swatch->setCheckable(true);
- swatch->setProperty("swatchColor",color);swatch->setAccessibleName("Color "+color.name());swatch->setToolTip(color.name());
+ swatch->setProperty("swatchColor",color);swatch->setAccessibleName(putgd::strings::editor::editor_window::color_named(color.name()));swatch->setToolTip(color.name());
  swatchGroup_->addButton(swatch);connect(swatch,&QToolButton::clicked,this,[this,color]{useColor(color);});return swatch;
 }
 
@@ -562,7 +562,7 @@ void EditorWindow::setRecentColors(const QStringList& colors){
 void EditorWindow::rebuildRecentColors(){
  // Retired swatches stay alive until deferred deletion, but must stop matching selectors immediately.
  for(auto* swatch:std::exchange(recentSwatches_,{})){swatchGroup_->removeButton(swatch);swatch->setObjectName({});swatch->hide();recentLayout_->removeWidget(swatch);swatch->deleteLater();}
- for(const auto& name:recentColors_){auto* swatch=makeSwatch(QColor(name));swatch->setObjectName("recentColorSwatch_"+name.mid(1));swatch->setToolTip("Recent custom color "+name);recentSwatches_.append(swatch);recentLayout_->insertWidget(recentLayout_->count()-1,swatch);}
+ for(const auto& name:recentColors_){auto* swatch=makeSwatch(QColor(name));swatch->setObjectName("recentColorSwatch_"+name.mid(1));swatch->setToolTip(putgd::strings::editor::editor_window::recent_custom_color(name));recentSwatches_.append(swatch);recentLayout_->insertWidget(recentLayout_->count()-1,swatch);}
  recentLayout_->parentWidget()->setVisible(!recentColors_.isEmpty());
 }
 
@@ -571,10 +571,10 @@ void EditorWindow::setDestination(const QString& destination,const QString& labe
  // An upload route names its destination and how it shares; any other route shows its summary.
  const bool uploads=!sharingMode.isEmpty()&&sharingMode!=QLatin1String("local");
  const QString summary=uploads?label:destination;
- const QString mode=!uploads?QString():sharingMode==QLatin1String("private")?QStringLiteral("Private upload"):links?putgd::strings::editor::editor_window::shared_link():QStringLiteral("Upload only");
+ const QString mode=!uploads?QString():sharingMode==QLatin1String("private")?putgd::strings::editor::editor_window::private_upload():links?putgd::strings::editor::editor_window::shared_link():putgd::strings::editor::editor_window::upload_only();
  sharingMode_->setText(mode);sharingMode_->setAccessibleName(mode);
  destination_->setText(summary);destination_->setAccessibleName(summary);// No upload route (local archive, or no output): the summary already says what the button does.
- const auto description=(mode.isEmpty()?summary:"Upload edited image to "+summary+(sharingMode==QLatin1String("private")?QString(" as a private upload"):links?QString(" with a shared link"):QString(" without a link")))+" (Ctrl+Enter)";upload_->setToolTip(description);upload_->setAccessibleDescription(description);placeDestination();}
+ const auto description=mode.isEmpty()?putgd::strings::editor::editor_window::upload_summary_key(summary):sharingMode==QLatin1String("private")?putgd::strings::editor::editor_window::upload_edited_image_private(summary):links?putgd::strings::editor::editor_window::upload_edited_image_shared_link(summary):putgd::strings::editor::editor_window::upload_edited_image_without_link(summary);upload_->setToolTip(description);upload_->setAccessibleDescription(description);placeDestination();}
 
 void EditorWindow::placeDestination(){
  if(!footerGrid_)return;
@@ -749,7 +749,7 @@ void EditorWindow::refresh(){
  blurWarning_->setVisible(tool!=Tool::Crop&&(tool==Tool::Blur||kind(editor::Shape::Kind::Blur)));
  hint_->setText(tool==Tool::Redact&&!shape?putgd::strings::editor::editor_window::the_covered_pixels_are_removed():QString{});
  hint_->setVisible(!hint_->text().isEmpty());
- if(suggested_&&quickRedactRemove_){const bool suggestedMark=shape&&tool!=Tool::Crop&&!shape->suggested.isEmpty();suggested_->setText(suggestedMark?"Suggested: "+quickRedactLabel(shape->suggested):QString{});suggested_->setVisible(suggestedMark);quickRedactRemove_->setEnabled(!busy_&&std::any_of(doc_.shapes().cbegin(),doc_.shapes().cend(),[](const editor::Shape& mark){return !mark.suggested.isEmpty();}));}
+ if(suggested_&&quickRedactRemove_){const bool suggestedMark=shape&&tool!=Tool::Crop&&!shape->suggested.isEmpty();suggested_->setText(suggestedMark?putgd::strings::editor::editor_window::suggested_category(quickRedactLabel(shape->suggested)):QString{});suggested_->setVisible(suggestedMark);quickRedactRemove_->setEnabled(!busy_&&std::any_of(doc_.shapes().cbegin(),doc_.shapes().cend(),[](const editor::Shape& mark){return !mark.suggested.isEmpty();}));}
  {
   // The panel names the tool (or the selected mark) and how to use it.
   static const QStringList titles{putgd::strings::editor::editor_window::select(),putgd::strings::editor::editor_window::redact(),putgd::strings::editor::editor_window::blur(),putgd::strings::editor::editor_window::crop(),putgd::strings::editor::editor_window::arrow(),putgd::strings::editor::editor_window::rectangle(),putgd::strings::editor::editor_window::highlight(),putgd::strings::editor::editor_window::text_label(),putgd::strings::editor::editor_window::step_number(),putgd::strings::editor::editor_window::pen(),putgd::strings::editor::editor_window::ellipse(),putgd::strings::editor::editor_window::line(),putgd::strings::editor::editor_window::copy_text(),putgd::strings::editor::editor_window::style()};
@@ -765,8 +765,9 @@ void EditorWindow::refresh(){
   toolTitle_->setText(title);toolTitle_->setAccessibleName(title+(shape&&tool!=Tool::Crop?" selected":" tool"));toolHelp_->setText(shape&&tool!=Tool::Crop?putgd::strings::editor::editor_window::drag_to_move_it():tool==Tool::Blur&&pixelate?putgd::strings::editor::editor_window::drag_over_an_area_to_2():help.value(index));
   const auto bounds=doc_.crop();const auto exported=doc_.exportSize();
   // #1893: a styled document names the size it exports at.
-  documentInfo_->setText(exported!=bounds.size()?QString("Document %1 × %2 px · Styled %3 × %4 px · %5").arg(bounds.width()).arg(bounds.height()).arg(exported.width()).arg(exported.height()).arg(doc_.modified()?"Edited":"Unchanged")
-                                               :QString("Document %1 × %2 px · %3").arg(bounds.width()).arg(bounds.height()).arg(doc_.modified()?"Edited":"Unchanged"));
+  const bool modified=doc_.modified();
+  documentInfo_->setText(exported!=bounds.size()?(modified?putgd::strings::editor::editor_window::document_styled_edited(bounds.width(),bounds.height(),exported.width(),exported.height()):putgd::strings::editor::editor_window::document_styled_unchanged(bounds.width(),bounds.height(),exported.width(),exported.height()))
+                                               :(modified?putgd::strings::editor::editor_window::document_edited(bounds.width(),bounds.height()):putgd::strings::editor::editor_window::document_unchanged(bounds.width(),bounds.height())));
  }
  {
   static const QHash<int,QPair<const char*,const char*>> placing{{int(Tool::Redact),{putgd::strings::editor::editor_window::place_redaction(),"redact"}},{int(Tool::Blur),{putgd::strings::editor::editor_window::place_blur(),"blur"}},{int(Tool::Arrow),{putgd::strings::editor::editor_window::place_arrow(),"annotate-arrow"}},
@@ -782,13 +783,14 @@ void EditorWindow::refresh(){
  undo_->setEnabled(!busy_&&doc_.canUndo());redo_->setEnabled(!busy_&&doc_.canRedo());
  // Cancel asks about discarding edits once there are any; it says so.
  const bool edited=doc_.modified();
- if(cancel_->text()!=(edited?"Discard…":putgd::strings::editor::editor_window::cancel())){
-  cancel_->setText(edited?"Discard…":putgd::strings::editor::editor_window::cancel());cancel_->setToolTip(edited?putgd::strings::editor::editor_window::discard_edits_close():putgd::strings::editor::editor_window::close_editor());placeDestination();
+ if(cancel_->property("editedLabel").toBool()!=edited){
+  cancel_->setProperty("editedLabel",edited);
+  cancel_->setText(edited?putgd::strings::editor::editor_window::discard():putgd::strings::editor::editor_window::cancel());cancel_->setToolTip(edited?putgd::strings::editor::editor_window::discard_edits_close():putgd::strings::editor::editor_window::close_editor());placeDestination();
  }
  const int percent=int(std::lround(canvas_->zoom()*100));
  status_->setText(canvas_->fitted()?putgd::strings::editor::editor_window::fit_percent(percent):QString("%1%").arg(percent));status_->setAccessibleName(putgd::strings::editor::editor_window::zoom());placeTools();
  for(auto* action:status_->menu()->actions())if(action->isCheckable())action->setChecked(action->data().toInt()==(canvas_->fitted()?0:percent));
- status_->setToolTip(putgd::strings::editor::editor_window::zoom_ctrl_plus_ctrl_minus());status_->setAccessibleDescription(QString("%1% · %2").arg(percent).arg(canvas_->fitted()?"Fit to window":"Custom zoom")+". "+status_->toolTip());
+ status_->setToolTip(putgd::strings::editor::editor_window::zoom_ctrl_plus_ctrl_minus());status_->setAccessibleDescription(canvas_->fitted()?putgd::strings::editor::editor_window::zoom_fit_to_window_help(percent,status_->toolTip()):putgd::strings::editor::editor_window::zoom_custom_help(percent,status_->toolTip()));
 }
 
 void EditorWindow::syncGeometry(){
@@ -806,7 +808,7 @@ void EditorWindow::syncGeometry(){
  syncingGeometry_=true;
  for(int i=0;i<4;++i){
   auto* box=geometry_[i];
-  geometryLabels_[i]->setText((line?lineLabels:arrow?arrowLabels:step?stepLabels:boxLabels)[i]);box->setAccessibleName((line?lineNames:arrow?arrowNames:step?stepNames:boxNames)[i]+" in image pixels");
+  geometryLabels_[i]->setText((line?lineLabels:arrow?arrowLabels:step?stepLabels:boxLabels)[i]);box->setAccessibleName(putgd::strings::editor::editor_window::name_in_image_pixels((line?lineNames:arrow?arrowNames:step?stepNames:boxNames)[i]));
   // Text follows its size control; only its position is edited here. A step's one size is its diameter.
   const bool shown=(i<2||!text)&&!(step&&i==3);geometryLabels_[i]->setVisible(shown);box->setVisible(shown);
   // The range always holds the true value, even for marks partly off the image.
@@ -926,7 +928,7 @@ void EditorWindow::showCopyFailed(const QString& reason){
  copying_=false;lastCopy_={{"status","failed"},{"reason",reason}};++copyFeedback_;
  for(auto* button:{save_,saveInstead_,chooseAnother_,upload_,cancel_,copyImage_})button->setEnabled(!busy_);encrypt_->setEnabled(!busy_);
  copyImage_->setText(putgd::strings::editor::editor_window::copy_image());copyImage_->setAccessibleName(putgd::strings::editor::editor_window::copy_image());
- setFailure("Couldn't copy the image: "+reason);
+ setFailure(putgd::strings::editor::editor_window::couldnt_copy_the_image(reason));
 }
 
 void EditorWindow::showSaved(const QString& path){
@@ -942,7 +944,7 @@ void EditorWindow::syncSaved(){
  if(lastSave_.value("status")!="saved")return;
  // The copy holds the draft as it was then; after another edit it is an earlier copy.
  const bool current=savedGeneration_==doc_.generation();const auto name=lastSave_["name"].toString();
- savedLabel_->setText(current?"Saved "+name:"Earlier copy saved: "+name);Ui::role(savedLabel_,current?"success":"secondary");
+ savedLabel_->setText(current?putgd::strings::editor::editor_window::saved_name(name):putgd::strings::editor::editor_window::earlier_copy_saved_name(name));Ui::role(savedLabel_,current?"success":"secondary");
  savedLabel_->setToolTip(lastSave_["path"].toString());
  savedLabel_->setAccessibleName(current?putgd::strings::editor::editor_window::saved_a_copy():putgd::strings::editor::editor_window::saved_an_earlier_copy());
  if(lastShowInFolder_.isEmpty()||lastShowInFolder_.value("opened").toBool())saveFeedback_->setAccessibleName(savedLabel_->text());
@@ -984,7 +986,7 @@ bool EditorWindow::showSavedCopy(){
  folderError_->hide();
  host::showInFolder(path,[self,request](const QJsonObject& result){
   if(!self||self->folderRequest_!=request)return;
-  self->lastShowInFolder_=result;self->saveError_->setText(putgd::strings::editor::editor_window::couldnt_open_folder());self->saveError_->setRevealText(self->lastSave_["path"].toString()+"\n\nCouldn't open the folder. Select Copy path instead.");
+  self->lastShowInFolder_=result;self->saveError_->setText(putgd::strings::editor::editor_window::couldnt_open_folder());self->saveError_->setRevealText(putgd::strings::editor::editor_window::path_couldnt_open_the_folder(self->lastSave_["path"].toString()));
   if(!result["opened"].toBool()){self->saveFeedbackTimer_->stop();self->saveFeedbackVisible_=true;}else if(self->saveFeedbackVisible_)self->saveFeedbackTimer_->start(6000);
   self->syncSaved();self->placeDestination();if(!result["opened"].toBool())self->saveFeedback_->announce(self->folderError_->text());
  });
@@ -1117,7 +1119,7 @@ void EditorWindow::showUploadRefused(const Error& problem,qint64 bytes){
  refusedBytes_=bytes;refusedGeneration_=doc_.generation();
  const auto eligible=eligibleUploads(bytes);
  auto text=problem.message;
- if(eligible.isEmpty()&&problem.code!="destination_type_unsupported")text+=QStringLiteral(" Crop it, then select Upload again.");
+ if(eligible.isEmpty()&&problem.code!="destination_type_unsupported")text=putgd::strings::editor::editor_window::problem_crop_then_upload(text);
  if(busy_)showPreparationFailed(text);else setNotice(text);
  uploadNotice_=true;
  uploadInstead_->setText(eligible.isEmpty()?QString():putgd::strings::editor::editor_window::upload_to_label_instead(eligible.first()->label));
@@ -1216,7 +1218,7 @@ QJsonObject EditorWindow::viewCommand(const QJsonObject& params,QString& code,QS
  // Keep editing answers the discard question, else dismisses a preparation
  // failure: both buttons carry that label.
  if(action=="keepEditing"||action=="confirmDiscard"){
-  if(!only({}))return fail("invalid_request",action+" has no other parameters");
+  if(!only({}))return fail("invalid_request",putgd::strings::editor::editor_window::action_has_no_other_parameters(action));
   if(discard_){answerDiscard(action=="confirmDiscard");return viewState();}
   if(action=="keepEditing"&&!notice_->isHidden()){keepEditing_->click();return viewState();}
   return fail("invalid_request",action=="confirmDiscard"?putgd::strings::editor::editor_window::no_discard_confirmation_is_open():putgd::strings::editor::editor_window::nothing_is_waiting_keep_editing());
@@ -1230,7 +1232,7 @@ QJsonObject EditorWindow::viewCommand(const QJsonObject& params,QString& code,QS
   if(!only({}))return fail("invalid_request",putgd::strings::editor::editor_window::geometrydetails_has_no_other_parameters());
   geometryDisclosure_->toggle();
  }else if(action=="tool"){
-  if(!only({"tool"})||!toolNames.contains(params["tool"].toString()))return fail("invalid_request","tool must be select, redact, blur, crop, arrow, line, rectangle, ellipse, pen, highlight, text, step, copyText or style");
+  if(!only({"tool"})||!toolNames.contains(params["tool"].toString()))return fail("invalid_request",putgd::strings::editor::editor_window::tool_must_be());
   selectTool(Tool(toolNames.indexOf(params["tool"].toString())));
  }else if(action=="select"){
   if(!only({"shapeId"})||!params.contains("shapeId"))return fail("invalid_request",putgd::strings::editor::editor_window::select_needs_shapeid_null_to());
@@ -1249,7 +1251,7 @@ QJsonObject EditorWindow::viewCommand(const QJsonObject& params,QString& code,QS
   if(!only({}))return fail("invalid_request",putgd::strings::editor::editor_window::selectaffectedtext_has_no_other_parameters());
   if(!canvas_->selectAffectedText())return fail("edit_shape_missing",putgd::strings::editor::editor_window::no_annotation_text_will_be());
  }else if(action=="selectNext"||action=="selectPrevious"){
-  if(!only({}))return fail("invalid_request",action+" has no other parameters");
+  if(!only({}))return fail("invalid_request",putgd::strings::editor::editor_window::action_has_no_other_parameters(action));
   if(!canvas_->selectAdjacent(action=="selectNext"?1:-1,true))return fail("edit_shape_missing",putgd::strings::editor::editor_window::there_is_no_mark_to());
  }else if(action=="place"){
   if(!only({}))return fail("invalid_request",putgd::strings::editor::editor_window::place_has_no_other_parameters());
@@ -1264,7 +1266,7 @@ QJsonObject EditorWindow::viewCommand(const QJsonObject& params,QString& code,QS
  }else if(action=="stepNumber"){
   // The Next number field (or a selected step's Number), as typed there.
   int number=0;if(!only({"number"})||!integerIn(params["number"],1,editor::maximumStepNumber,number))return fail("invalid_request",putgd::strings::editor::editor_window::stepnumber_needs_number_from_1());
-  if(stepRow_->isHidden())return fail("invalid_request","Choose the Step tool or select a step first");
+  if(stepRow_->isHidden())return fail("invalid_request",putgd::strings::editor::editor_window::choose_the_step_tool_first());
   stepNumber_->setValue(number);
  }else if(action=="geometry"){
   const auto r=params["rect"].toArray();int v[4]={};
@@ -1273,15 +1275,15 @@ QJsonObject EditorWindow::viewCommand(const QJsonObject& params,QString& code,QS
   if(!canvas_->selectionGeometry())return fail("editor_no_selection",putgd::strings::editor::editor_window::select_a_mark_choose_crop());
   if(!canvas_->setSelectionGeometry(QRect(v[0],v[1],v[2],v[3])))return fail("invalid_request",putgd::strings::editor::editor_window::that_geometry_is_empty_unchanged());
  }else if(action=="applyCrop"||action=="cancelCrop"){
-  if(!only({}))return fail("invalid_request",action+" has no other parameters");
-  if(!canvas_->cropPending())return fail("invalid_request","Choose the Crop tool first");
+  if(!only({}))return fail("invalid_request",putgd::strings::editor::editor_window::action_has_no_other_parameters(action));
+  if(!canvas_->cropPending())return fail("invalid_request",putgd::strings::editor::editor_window::choose_the_crop_tool_first());
   if(action=="applyCrop")canvas_->applyCrop();else canvas_->cancelCrop();
  }else if(action=="zoom"){
   const double percent=params["percent"].toDouble();
   if(!only({"percent"})||!params["percent"].isDouble()||!std::isfinite(percent)||percent<2||percent>3200)return fail("invalid_request",putgd::strings::editor::editor_window::zoom_needs_percent_from_2());
   canvas_->setZoom(percent/100);
  }else if(action=="fit"||action=="actualSize"){
-  if(!only({}))return fail("invalid_request",action+" has no other parameters");
+  if(!only({}))return fail("invalid_request",putgd::strings::editor::editor_window::action_has_no_other_parameters(action));
   if(action=="fit")canvas_->fit();else canvas_->actualSize();
  }else if(action=="propertiesWidth"){
   int pixels=0;if(!only({"pixels"})||!integerIn(params["pixels"],200,10000,pixels))return fail("invalid_request",putgd::strings::editor::editor_window::propertieswidth_needs_pixels_from_200());
@@ -1298,13 +1300,13 @@ QJsonObject EditorWindow::viewCommand(const QJsonObject& params,QString& code,QS
   if(!only({}))return fail("invalid_request",putgd::strings::editor::editor_window::dismisssavedcopy_has_no_other_parameters());
   dismissSavedCopy();
  }else if(action=="showSavedCopy"||action=="copySavedPath"){
-  if(!only({}))return fail("invalid_request",action+" has no other parameters");
+  if(!only({}))return fail("invalid_request",putgd::strings::editor::editor_window::action_has_no_other_parameters(action));
   if(!(action=="showSavedCopy"?showSavedCopy():copySavedPath()))return fail("editor_no_saved_copy",putgd::strings::editor::editor_window::save_a_copy_first());
  }else if(action=="discard"){
   // As Cancel / Discard… does: asks first when there are edits.
   if(!only({}))return fail("invalid_request",putgd::strings::editor::editor_window::discard_has_no_other_parameters());
   requestCancel();if(busy_)return viewState();
- }else return fail("invalid_request","action must be inspect, tool, select, removeMark, removeSuggestions, selectNext, selectPrevious, selectAffectedText, place, geometry, applyCrop, cancelCrop, zoom, fit, actualSize, pan, propertiesWidth, blurStyle, stepNumber, keyboardHelp, geometryDetails, showSavedCopy, copySavedPath, saveDetails, dismissSavedCopy, discard, keepEditing or confirmDiscard");
+ }else return fail("invalid_request",putgd::strings::editor::editor_window::action_must_be());
  refresh();return viewState();
 }
 
@@ -1364,7 +1366,7 @@ void EditorWindow::rebuildCodes(){
  for(int index=0;index<codes.size();++index){
   const auto& code=codes.at(index);const auto link=EditorTextRecognition::openableLink(code.binary?QString():code.text);
   auto* row=new QWidget(codeList_);row->setObjectName(QString("editorCode%1").arg(index));auto* box=new QVBoxLayout(row);box->setContentsMargins(0,0,0,0);box->setSpacing(Ui::space(Space::xs));
-  auto* kind=fieldLabel(codeKind(code.format)+(code.binary?QString(" · binary, %1 bytes").arg(code.length):QString()),row);box->addWidget(kind);
+  auto* kind=fieldLabel(code.binary?putgd::strings::editor::editor_window::code_kind_binary(codeKind(code.format),code.length):codeKind(code.format),row);box->addWidget(kind);
   if(!code.binary){
    if(link.isValid()){auto* content=Ui::label(link.toString(QUrl::FullyEncoded),"body",row);content->setObjectName("editorCodeLink");content->setWordWrap(true);content->setTextFormat(Qt::PlainText);content->setTextInteractionFlags(Qt::TextSelectableByMouse);box->addWidget(content);}
    else{auto* content=new Ui::ElidedLabel(row);content->setObjectName("editorCodeContent");content->setTextFormat(Qt::PlainText);content->setElideMode(Qt::ElideRight);content->setText(EditorTextRecognition::shown(code.text));Ui::role(content,"body");box->addWidget(content);}
@@ -1378,7 +1380,7 @@ void EditorWindow::rebuildCodes(){
 }
 void EditorWindow::textOutcome(const QString& what,Error error,int characters,TextDone done){
  const auto status=!error?QStringLiteral("copied"):error.code=="copy_suppressed"?QStringLiteral("suppressed"):QStringLiteral("failed");
- textFeedback_->setText(status=="copied"?putgd::strings::editor::editor_window::copied_what(what):status=="suppressed"?putgd::strings::editor::editor_window::text_copied_because_your_clipboard():"Couldn't copy the text: "+error.message);
+ textFeedback_->setText(status=="copied"?putgd::strings::editor::editor_window::copied_what(what):status=="suppressed"?putgd::strings::editor::editor_window::text_copied_because_your_clipboard():putgd::strings::editor::editor_window::couldnt_copy_the_text(error.message));
  Ui::role(textFeedback_,status=="copied"?"secondary":"danger");textFeedback_->show();
  if(done){if(status=="failed")done(error,{});else done({},{{"copyStatus",status},{"characters",characters}});}
 }
@@ -1386,7 +1388,7 @@ void EditorWindow::copyRecognizedText(bool all,TextDone done,bool agent){
  const auto identity=text_->identity();
  if(!identity){if(done)done({"text_unavailable",putgd::strings::editor::editor_window::there_is_no_recognized_text(),{}},{});return;}
  const auto text=all?text_->allText(agent):text_->layer().selectedText();
- if(text.isEmpty()){if(done)done({"text_unavailable",all?putgd::strings::editor::editor_window::no_text_was_found():"Select words to copy",{}},{});return;}
+ if(text.isEmpty()){if(done)done({"text_unavailable",all?putgd::strings::editor::editor_window::no_text_was_found():putgd::strings::editor::editor_window::select_words_to_copy(),{}},{});return;}
  if(!textCopier_){textOutcome({},{"clipboard_unavailable",putgd::strings::editor::editor_window::the_clipboard_is_available(),{}},0,done);return;}
  const int characters=int(textjob::characters(text));const auto what=QLocale().toString(characters)+(characters==1?" character":" characters");
  textCopier_(text,[g=QPointer<EditorWindow>(this),what,characters,done](Error error){if(g)g->textOutcome(what,error,characters,done);else if(done)done(error,{});});
@@ -1415,15 +1417,16 @@ bool EditorWindow::parseRedactText(const QJsonObject& entry,QStringList& categor
  categories.clear();terms.clear();patterns.clear();
  const auto bad=[&](const QString& text){code="edit_command_invalid";message=text;return false;};
  const auto kinds=editor::quickRedact::categories();
- const auto categoryError=QStringLiteral("redactText takes categories: 1 to %1 of %2 and %3").arg(kinds.size()).arg(kinds.mid(0,kinds.size()-1).join(", ")).arg(kinds.last());
- for(auto it=entry.begin();it!=entry.end();++it)if(!QStringList{"op","categories","terms","patterns"}.contains(it.key()))return bad(categoryError+", with optional terms and patterns");
+ // The category ids are API words; ", " and " and " join them until the list helper lands (strings migration, lead).
+ const auto categoryError=putgd::strings::editor::editor_window::redacttext_takes_categories(kinds.size(),kinds.mid(0,kinds.size()-1).join(", "),kinds.last());
+ for(auto it=entry.begin();it!=entry.end();++it)if(!QStringList{"op","categories","terms","patterns"}.contains(it.key()))return bad(putgd::strings::editor::editor_window::redacttext_takes_categories_optional(kinds.size(),kinds.mid(0,kinds.size()-1).join(", "),kinds.last()));
  const auto list=entry["categories"].toArray();
  if(!entry["categories"].isArray()||list.isEmpty()||list.size()>kinds.size())return bad(categoryError);
  for(const auto& category:list){if(!category.isString()||!kinds.contains(category.toString())||categories.contains(category.toString()))return bad(categoryError);categories.append(category.toString());}
- const auto strings=[&](const char* key,QStringList& into,int most,QString(*problem)(const QString&),const char* noun)->bool{
+ const auto strings=[&](const char* key,QStringList& into,int most,QString(*problem)(const QString&),const QString& countError)->bool{
   if(!entry.contains(key))return true;
   const auto values=entry[key].toArray();
-  if(!entry[key].isArray()||values.isEmpty()||values.size()>most)return bad(QStringLiteral("redactText %1 are 1 to %2 %3").arg(key).arg(most).arg(noun));
+  if(!entry[key].isArray()||values.isEmpty()||values.size()>most)return bad(countError);
   int index=0;
   for(const auto& value:values){
    // An error names the entry's position, never its text.
@@ -1433,7 +1436,7 @@ bool EditorWindow::parseRedactText(const QJsonObject& entry,QStringList& categor
   }
   return true;
  };
- if(!strings("terms",terms,textjob::maxRedactTerms,textjob::redactTermError,putgd::strings::editor::editor_window::words_phrases_of_up_to())||!strings("patterns",patterns,textjob::maxRedactPatterns,Settings::quickRedactPatternError,putgd::strings::editor::editor_window::regular_expressions_of_up_to()))return false;
+ if(!strings("terms",terms,textjob::maxRedactTerms,textjob::redactTermError,putgd::strings::editor::editor_window::redacttext_terms_count(textjob::maxRedactTerms))||!strings("patterns",patterns,textjob::maxRedactPatterns,Settings::quickRedactPatternError,putgd::strings::editor::editor_window::redacttext_patterns_count(textjob::maxRedactPatterns)))return false;
  if((entry.contains("terms")||entry.contains("patterns"))&&!categories.contains("list"))return bad(putgd::strings::editor::editor_window::redacttext_terms_patterns_need_the());
  return true;
 }
@@ -1471,7 +1474,7 @@ QJsonObject EditorWindow::falseAlarmState() const {
 int EditorWindow::removeSuggestions(){
  if(busy_)return 0;
  const auto removed=doc_.removeSuggested();
- if(removed){quickRedactResult_->setText(QString("Removed %1 suggested %2").arg(removed).arg(removed==1?"redaction":"redactions"));Ui::role(quickRedactResult_,"body");quickRedactResult_->show();documentEdited();}
+ if(removed){quickRedactResult_->setText(putgd::strings::editor::editor_window::removed_suggested_redactions(removed));Ui::role(quickRedactResult_,"body");quickRedactResult_->show();documentEdited();}
  return removed;
 }
 void EditorWindow::quickRedact(const QStringList& categories,TextDone done,QStringList terms,QStringList patterns,QStringList first){
@@ -1550,10 +1553,10 @@ void EditorWindow::quickRedact(const QStringList& categories,TextDone done,QStri
      if(categories.contains(QLatin1String("key")))for(const auto& code:codes)run.codes.append({code.kind,code.quad.boundingRect()});
      g->lastQuickRedact_=std::move(run);}
     const auto added=created.size();
-    QStringList lines{added?QString("Added %1 suggested %2").arg(added).arg(added==1?"redaction":"redactions"):putgd::strings::editor::editor_window::no_matches_found_check_the()};
-    QJsonArray skipped;for(const int index:found.skippedPatterns){skipped.append(index);lines<<QString("Pattern %1 didn't finish and was skipped.").arg(index+1);}
+    QStringList lines{added?putgd::strings::editor::editor_window::added_suggested_redactions(added):putgd::strings::editor::editor_window::no_matches_found_check_the()};
+    QJsonArray skipped;for(const int index:found.skippedPatterns){skipped.append(index);lines<<putgd::strings::editor::editor_window::pattern_skipped(index+1);}
     // The account lookup did not answer in time: the other categories ran without it (#1618).
-    if(found.nameUnchecked)lines<<QStringLiteral("Skipped 'My username and name'. Account lookup timed out.");
+    if(found.nameUnchecked)lines<<putgd::strings::editor::editor_window::skipped_my_username_lookup_timed_out();
     g->quickRedactResult_->setText(lines.join('\n'));Ui::role(g->quickRedactResult_,"body");
     g->documentEdited();
     QJsonObject result{{"created",created},{"counts",counts}};if(!codeKinds.isEmpty())result["codes"]=codeKinds;if(!skipped.isEmpty())result["skippedPatterns"]=skipped;if(found.nameUnchecked)result["nameUnchecked"]=true;if(found.unfinished)result["unfinished"]=true;

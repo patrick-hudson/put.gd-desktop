@@ -73,11 +73,8 @@
   "record.clip_exporter.decoding_failed_name_code_rc": "Decoding failed (%{name}, code %{rc})",
   "record.clip_exporter.encoding_failed": "Encoding failed",
   "record.clip_exporter.filtering_failed": "Filtering failed",
-  "record.clip_exporter.input_done": "input done",
-  "record.clip_exporter.input_eof": "input EOF",
   "record.clip_exporter.invalid_audio_filter_graph": "Invalid audio filter graph",
   "record.clip_exporter.invalid_video_filter_graph": "Invalid video filter graph",
-  "record.clip_exporter.last_span": "last span",
   "record.clip_exporter.no_audio_encoder_is_available": "No audio encoder is available for this format",
   "record.clip_exporter.no_encoder_is_available_format": "No encoder is available for this format",
   "record.clip_exporter.no_frame_could_be_decoded": "No frame could be decoded at this time",
@@ -1596,30 +1593,6 @@
    "occurrence": 1,
    "count": 1,
    "id": "record.clip_exporter.writing_the_output_failed",
-   "qt": {}
-  },
-  {
-   "file": "src/record/ClipExporter.cpp",
-   "text": "input EOF",
-   "occurrence": 1,
-   "count": 1,
-   "id": "record.clip_exporter.input_eof",
-   "qt": {}
-  },
-  {
-   "file": "src/record/ClipExporter.cpp",
-   "text": "input done",
-   "occurrence": 1,
-   "count": 1,
-   "id": "record.clip_exporter.input_done",
-   "qt": {}
-  },
-  {
-   "file": "src/record/ClipExporter.cpp",
-   "text": "last span",
-   "occurrence": 1,
-   "count": 1,
-   "id": "record.clip_exporter.last_span",
    "qt": {}
   },
   {

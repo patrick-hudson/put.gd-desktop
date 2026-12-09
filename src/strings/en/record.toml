@@ -123,7 +123,7 @@ context = "User text from src/record/AvSync.cpp."
 
 [record.click_check.the_press_at_x_y]
 text = "The press at %{x},%{y} is outside the %{width}x%{height} clip"
-params = {x = "string", y = "string", width = "string", height = "string"}
+params = {x = "int", y = "int", width = "int", height = "int"}
 context = "Message text from src/record/ClickCheck.cpp."
 
 [record.clip_exporter.audio_decoding_failed]
@@ -280,7 +280,7 @@ context = "User text from src/record/ClipExporter.cpp."
 
 [record.clip_exporter.decoding_failed_name_code_rc]
 text = "Decoding failed (%{name}, code %{rc})"
-params = {name = "string", rc = "string"}
+params = {name = "string", rc = "int"}
 context = "User text from src/record/ClipExporter.cpp."
 
 [record.clip_exporter.encoding_failed]
@@ -291,13 +291,6 @@ context = "User text from src/record/ClipExporter.cpp."
 text = "Filtering failed"
 context = "User text from src/record/ClipExporter.cpp."
 
-[record.clip_exporter.input_done]
-text = "input done"
-context = "User text from src/record/ClipExporter.cpp."
-
-[record.clip_exporter.input_eof]
-text = "input EOF"
-context = "User text from src/record/ClipExporter.cpp."
 
 [record.clip_exporter.invalid_audio_filter_graph]
 text = "Invalid audio filter graph"
@@ -307,9 +300,6 @@ context = "User text from src/record/ClipExporter.cpp."
 text = "Invalid video filter graph"
 context = "User text from src/record/ClipExporter.cpp."
 
-[record.clip_exporter.last_span]
-text = "last span"
-context = "User text from src/record/ClipExporter.cpp."
 
 [record.clip_exporter.no_audio_encoder_is_available]
 text = "No audio encoder is available for this format"
@@ -853,7 +843,7 @@ context = "User text from src/record/Overlays.cpp."
 
 [record.overlays.display_screen]
 text = "Display %{screen}"
-params = {screen = "string"}
+params = {screen = "int"}
 context = "User text from src/record/Overlays.cpp."
 
 [record.overlays.gif_webp_have_no_audio]
@@ -1200,7 +1190,7 @@ context = "Message text from src/record/RecordSession.cpp."
 
 [record.record_session.region_width_height]
 text = "Region %{width}×%{height}"
-params = {width = "string", height = "string"}
+params = {width = "int", height = "int"}
 context = "User text from src/record/RecordSession.cpp."
 
 [record.record_session.select_takes_a_rectangle_of]
@@ -1249,7 +1239,7 @@ context = "User text from src/record/RecordSession.cpp."
 
 [record.record_session.window_width_height]
 text = "Window %{width}×%{height}"
-params = {width = "string", height = "string"}
+params = {width = "int", height = "int"}
 context = "User text from src/record/RecordSession.cpp."
 
 [record.recording_pipeline.already_stopping]
@@ -1385,7 +1375,7 @@ context = "User text from src/record/ReviewPanel.cpp."
 
 [record.review_panel.frame_fps]
 text = "Frame %{fps}"
-params = {fps = "string"}
+params = {fps = "int"}
 context = "User text from src/record/ReviewPanel.cpp."
 
 [record.review_panel.no_edits_yet]
@@ -1675,17 +1665,17 @@ context = "User text from src/record/ReviewWindow.cpp."
 
 [record.review_window.fit_zoom_percent]
 text = "Fit · %{zoom_percent}%"
-params = {zoom_percent = "string"}
+params = {zoom_percent = "int"}
 context = "User text from src/record/ReviewWindow.cpp."
 
 [record.review_window.format_is_limited_to_animation]
 text = "%{format} is limited to %{animation_max_edge} px, and this recording is %{width} × %{height} px. Choose a smaller size or another format before exporting."
-params = {format = "string", animation_max_edge = "string", width = "string", height = "string"}
+params = {format = "string", animation_max_edge = "int", width = "int", height = "int"}
 context = "User text from src/record/ReviewWindow.cpp."
 
 [record.review_window.format_is_limited_to_seconds]
 text = "%{format} is limited to %{seconds} s and the clip is %{kept_us}. Trim or cut it to %{seconds} s or less before exporting."
-params = {format = "string", seconds = "string", kept_us = "string"}
+params = {format = "string", seconds = "int", kept_us = "string"}
 context = "User text from src/record/ReviewWindow.cpp."
 
 [record.review_window.framestep_takes_delta_1_1]
@@ -1703,7 +1693,7 @@ context = "User text from src/record/ReviewWindow.cpp."
 
 [record.review_window.keep_the_first_seconds_s]
 text = "Keep the first %{seconds} s"
-params = {seconds = "string"}
+params = {seconds = "int"}
 context = "User text from src/record/ReviewWindow.cpp."
 
 [record.review_window.label_cant_take_encrypted_uploads]
@@ -1734,7 +1724,7 @@ context = "User text from src/record/ReviewWindow.cpp."
 
 [record.review_window.name_selected_width_height_at]
 text = "%{name} selected: %{width} × %{height} at %{x}, %{y}. Arrows move, Shift+arrows resize, Ctrl+arrows 10 px; Delete removes, Escape deselects."
-params = {name = "string", width = "string", height = "string", x = "string", y = "string"}
+params = {name = "string", width = "int", height = "int", x = "int", y = "int"}
 context = "User text from src/record/ReviewWindow.cpp."
 
 [record.review_window.next_frame]
@@ -2396,7 +2386,7 @@ context = "User text from src/record/ScrollCapture.cpp."
 
 [record.scroll_capture.nobody_scrolled_used_the_bar]
 text = "nobody scrolled or used the bar for %{idle_limit_ms} minutes, so the capture ended there"
-params = {idle_limit_ms = "string"}
+params = {idle_limit_ms = "int"}
 context = "User text from src/record/ScrollCapture.cpp."
 
 [record.scroll_capture.nothing_is_being_captured]
@@ -2478,7 +2468,7 @@ context = "User text from src/record/ScrollCapture.cpp."
 
 [record.scroll_capture.the_region_must_be_at]
 text = "The region must be at least %{scroll_min_edge} px in each direction"
-params = {scroll_min_edge = "string"}
+params = {scroll_min_edge = "int"}
 context = "User text from src/record/ScrollCapture.cpp."
 
 [record.scroll_capture.the_region_must_stay_on]
@@ -3047,3 +3037,199 @@ context = "Tooltip of Set to playhead beside a cut's start time."
 [record.review_panel.set_cut_end_to_the_playhead]
 text = "Set cut end to the playhead"
 context = "Tooltip of Set to playhead beside a cut's end time."
+
+[record.review_window.error_showing_an_earlier_frame]
+text = "%{error} Showing an earlier frame (%{at})."
+params = {error = "string", at = "string"}
+context = "Review preview error while an older frame stays on screen. error is a whole sentence, at the older frame's time."
+
+[record.review_window.without_audio]
+text = "without audio"
+context = "Clause in the review footer's format summary: the export carries no audio."
+
+[record.review_window.with_system_audio_and_microphone]
+text = "with system audio and microphone"
+context = "Clause in the review footer's format summary."
+
+[record.review_window.with_microphone]
+text = "with microphone"
+context = "Clause in the review footer's format summary."
+
+[record.review_window.with_system_audio]
+text = "with system audio"
+context = "Clause in the review footer's format summary."
+
+[record.review_window.that_change_wasnt_applied_reason]
+text = "That change wasn't applied: %{reason}"
+params = {reason = "string"}
+context = "Review status when the resident refused an edit. reason is the resident's whole message, with its own full stop."
+
+[record.review_window.upload_didnt_start_because]
+text = "The upload didn't start because %{reason}. Select Upload again."
+params = {reason = "string"}
+context = "Review status when a waiting upload was cancelled. reason is a lower-case clause such as the_clip_changed."
+
+[record.review_window.the_clip_changed]
+text = "the clip changed"
+context = "Clause for upload_didnt_start_because when nothing more specific is known."
+
+[record.review_window.animated_gif_limits]
+text = "Animated GIF · no sound · at most %{seconds} s, %{edge} px"
+params = {seconds = "int", edge = "int"}
+context = "Review format menu item for GIF with its limits."
+
+[record.review_window.animated_webp_limits]
+text = "Animated WebP · no sound · at most %{seconds} s, %{edge} px"
+params = {seconds = "int", edge = "int"}
+context = "Review format menu item for animated WebP with its limits."
+
+[record.review_window.destination_line]
+text = "Destination: %{name}"
+params = {name = "string"}
+context = "First line of the review's destination details."
+
+[record.review_window.sharing_line]
+text = "Sharing: %{mode}"
+params = {mode = "string"}
+context = "Line of the review's destination details: how the link is shared."
+
+[record.review_window.audio_line]
+text = "Audio: %{audio}"
+params = {audio = "string"}
+context = "Last line of the review's destination details. audio is a clause such as with microphone."
+
+[record.review_window.destination_doesnt_accept_format]
+text = "%{destination} doesn't accept %{format}, so this clip goes to %{other}, where it sends other uploads."
+params = {destination = "string", format = "string", other = "string"}
+context = "Review destination details when the recording's destination refuses the format."
+
+[record.review_window.problem_use_another_format]
+text = "%{problem} Use another format."
+params = {problem = "string"}
+context = "Review upload warning when no destination takes this format. problem is a whole sentence."
+
+[record.review_window.problem_trim_or_smaller_format]
+text = "%{problem} Trim it or use a smaller format."
+params = {problem = "string"}
+context = "Review upload warning when no destination takes this size. problem is a whole sentence."
+
+[record.review_window.upload_to_summary]
+text = "Upload to: %{destination}"
+params = {destination = "string"}
+context = "Tooltip of the review's destination choice."
+
+[record.review_window.saved_name]
+text = "Saved %{name}"
+params = {name = "string"}
+context = "Review status after Save a copy. name is the file name."
+
+[record.review_window.earlier_copy_saved_name]
+text = "Earlier copy saved: %{name}"
+params = {name = "string"}
+context = "Review status for a copy saved before the latest edit. name is the file name."
+
+[record.review_window.export_failed_put_gd]
+text = "Export failed — put.gd"
+context = "Window title of the review's export failure details."
+
+[record.review_window.recording_error_put_gd]
+text = "Recording error — put.gd"
+context = "Window title of the review's error details."
+
+[record.review_window.timelinezoom_takes_a_level]
+text = "timelineZoom takes a level of timeline.zoomLevels: %{levels} (1 is Fit)"
+params = {levels = "string"}
+context = "Agent error for review.timelineZoom. levels is a comma list of numbers."
+
+[record.review_window.setskimming_takes_on]
+text = "setSkimming takes on true|false"
+context = "Agent error for review.setSkimming without a boolean."
+
+[record.review_window.setsnapping_takes_on]
+text = "setSnapping takes on true|false"
+context = "Agent error for review.setSnapping without a boolean."
+
+[record.review_window.place_whole_recording]
+text = "%{what} · whole recording"
+params = {what = "string"}
+context = "Review place banner for a cover over the whole recording. what is the prompt, such as Draw the redaction."
+
+[record.review_window.place_span]
+text = "%{what} · %{start} – %{end}"
+params = {what = "string", start = "string", end = "string"}
+context = "Review place banner for a cover over a time range."
+
+[record.review_window.time_span]
+text = "%{start}–%{end}"
+params = {start = "string", end = "string"}
+context = "A time span in the review's undo notes."
+
+[record.review_window.undo_cut]
+text = "Cut %{span}"
+params = {span = "string"}
+context = "What an undo or redo changed: a cut."
+
+[record.review_window.undo_cover]
+text = "%{name} %{span}"
+params = {name = "string", span = "string"}
+context = "What an undo or redo changed: a cover, by name."
+
+[record.review_window.undo_trim]
+text = "Trim %{span}"
+params = {span = "string"}
+context = "What an undo or redo changed: the trim."
+
+[record.review_window.undid]
+text = "Undid: %{what}"
+params = {what = "string"}
+context = "Review note after Undo."
+
+[record.review_window.redid]
+text = "Redid: %{what}"
+params = {what = "string"}
+context = "Review note after Redo."
+
+[record.review_window.frame_error_file_missing]
+text = "Couldn't show the frame at %{at}. The recording file is missing."
+params = {at = "string"}
+context = "Review preview error."
+
+[record.review_window.frame_error_permissions]
+text = "Couldn't read the recording at %{at}. Check file permissions."
+params = {at = "string"}
+context = "Review preview error."
+
+[record.review_window.frame_error_damaged]
+text = "Couldn't read the recording at %{at}. The file may be damaged."
+params = {at = "string"}
+context = "Review preview error."
+
+[record.review_window.frame_error_no_video]
+text = "Couldn't show the frame at %{at}. The recording has no readable video track."
+params = {at = "string"}
+context = "Review preview error."
+
+[record.review_window.frame_error_no_frame]
+text = "No frame at %{at}. Try a nearby frame."
+params = {at = "string"}
+context = "Review preview error."
+
+[record.review_window.frame_error_decode]
+text = "Couldn't decode the frame at %{at}. Select Retry preview."
+params = {at = "string"}
+context = "Review preview error."
+
+[record.review_window.couldnt_save_a_copy_there]
+text = "Couldn't save a copy there: %{reason}"
+params = {reason = "string"}
+context = "Review error when the save dialog failed. reason is the dialog's error text."
+
+[record.review_window.couldnt_export_the_recording]
+text = "Couldn't export the recording: %{reason}"
+params = {reason = "string"}
+context = "Review status for a retryable export error that doesn't say what failed. reason is the error's first line."
+
+[record.review_window.speed]
+text = "Speed %{speed}"
+params = {speed = "string"}
+context = "Review note after J or L changes the playback speed. speed is the menu label, such as 2×."

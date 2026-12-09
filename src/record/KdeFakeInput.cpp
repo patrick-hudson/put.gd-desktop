@@ -41,7 +41,7 @@ struct KdeFakeInput::Impl {
     bool sync() { return wl_display_roundtrip(display) >= 0 && wl_display_get_error(display) == 0; }
     bool authenticate() {
         if (authenticated) return true;
-        org_kde_kwin_fake_input_authenticate(fake, "put.gd", putgd::strings::record::kde_fake_input::scrolling_capture());
+        org_kde_kwin_fake_input_authenticate(fake, "put.gd", putgd::strings::record::kde_fake_input::scrolling_capture().toUtf8().constData());
         authenticated = true;
         debugLog(QStringLiteral("scroll kwin: fake input version %1 authenticated").arg(version));
         return sync();
