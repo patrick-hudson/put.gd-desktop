@@ -134,9 +134,9 @@ QString shownHotkey(const QJsonObject& diagnostics,const QString& action,const Q
 QString unavailableSource(const QJsonObject& diagnostics,const QString& action){
  // An absent optional helper follows Record: invocation reports the installation gap.
  // The badge describes desktop support, rather than optional build contents.
- if(action=="scroll"){const auto c=diagnostics["capabilities"].toObject()["scroll"].toObject();if(c.contains("available")&&!c["available"].toBool()&&!QStringList{"recording_helper_missing","scroll_not_probed","scroll_probe_pending","scroll_probe_failed"}.contains(c["reason"].toString()))return "Scrolling capture is unavailable: "+c["reason"].toString();if(c["available"].toBool()&&c["selection"]=="none")return putgd::strings::ui::main_window::scrolling_capture_is_unavailable_region();return {};}
+ if(action=="scroll"){const auto c=diagnostics["capabilities"].toObject()["scroll"].toObject();if(c.contains("available")&&!c["available"].toBool()&&!QStringList{"recording_helper_missing","scroll_not_probed","scroll_probe_pending","scroll_probe_failed"}.contains(c["reason"].toString()))return putgd::strings::ui::main_window::scrolling_unavailable(c["reason"].toString());if(c["available"].toBool()&&c["selection"]=="none")return putgd::strings::ui::main_window::scrolling_unavailable(QStringLiteral("region_unavailable"));return {};}
  // Copy text follows the region source and the text engine: the resident folds both into text.sources.region.
- if(action==Settings::textActionName()){const auto region=diagnostics["capabilities"].toObject()["text"].toObject()["sources"].toObject()["region"].toObject();if(!region.contains("available")||region["available"].toBool())return {};const auto message=region["error"].toObject()["message"].toString();return "Copy text is unavailable"+(message.isEmpty()?QString("."):QString(": ")+message);}
+ if(action==Settings::textActionName()){const auto region=diagnostics["capabilities"].toObject()["text"].toObject()["sources"].toObject()["region"].toObject();if(!region.contains("available")||region["available"].toBool())return {};const auto message=region["error"].toObject()["message"].toString();return message.isEmpty()?putgd::strings::ui::main_window::copy_text_unavailable():putgd::strings::ui::main_window::copy_text_unavailable_with(message);}
  const auto kind=action=="edit"?QString("region"):action;if(!QStringList{"region","window","desktop","monitor",Settings::imageCopyActionName()}.contains(kind))return {};
  // capture.<kind> where the adapter reports it, else the older top-level source.<kind> (as Settings reads it).
  const auto source=diagnostics.value("capabilities").toObject().value("source").toObject();const auto capture=source.value("capture").toObject();
@@ -144,7 +144,7 @@ QString unavailableSource(const QJsonObject& diagnostics,const QString& action){
  if(!value.isObject()||status["available"].toBool(true))return {};
  const auto error=status["error"];const auto message=error.isObject()?error.toObject()["message"].toString():error.toString();
  const QHash<QString,QString> names{{"region",putgd::strings::ui::main_window::region_capture()},{"window",putgd::strings::ui::main_window::window_capture()},{"desktop",putgd::strings::ui::main_window::desktop_capture()},{"monitor",putgd::strings::ui::main_window::monitor_capture()},{"copyimage",putgd::strings::ui::main_window::copy_image_from_region()}};
- return names.value(kind)+" is unavailable on this desktop"+(message.isEmpty()?QString("."):QString(": ")+message);
+ return message.isEmpty()?putgd::strings::ui::main_window::action_unavailable(names.value(kind)):putgd::strings::ui::main_window::action_unavailable_with(names.value(kind),message);
 }
 // Only compact output and build metadata belong in the status band.
 class StatusBand final:public QStatusBar {
@@ -193,7 +193,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  for(int i=0;i<4;++i){auto* row=new QHBoxLayout;row->setContentsMargins(0,0,0,0);row->setSpacing(space(Space::s));bandBox_->addLayout(row);bandRows_<<row;}
  const QHash<QString,QString> explanations{{"region",putgd::strings::ui::main_window::drag_to_select_a_screen()},{"window",putgd::strings::ui::main_window::capture_the_active_app_window()},{"monitor",putgd::strings::ui::main_window::capture_the_monitor_the_pointer()},{"desktop",putgd::strings::ui::main_window::capture_all_enabled_monitors_including()},{"clipboard",putgd::strings::ui::main_window::upload_copied_local_files_an()},{"edit",putgd::strings::ui::main_window::select_a_screen_region_to()},{"scroll",putgd::strings::ui::main_window::select_a_scrollable_area_scroll()},{"record",putgd::strings::ui::main_window::select_a_screen_region_to_2()},{"text",putgd::strings::ui::main_window::select_a_screen_region_copy()},{"copyimage",putgd::strings::ui::main_window::copy_a_selected_regions_image()},{"album",putgd::strings::ui::main_window::put_images_into_one_album()},{"upload-files",putgd::strings::ui::main_window::choose_files_on_computer_to()}};
  explanations_=explanations;
- const auto actionHelp=[&]{QStringList help;for(const auto& command:Settings::actionTable())if(!command.barLabel.isEmpty())help<<command.label+": "+explanations.value(command.action);help<<Settings::actionLabel(Settings::imageCopyActionName())+" (in Copy text's menu): "+QString(explanations.value(Settings::imageCopyActionName())).replace('\n',QStringLiteral(". "));help<<Settings::actionLabel("upload-files")+" (in Upload clipboard's menu): "+explanations.value("upload-files");help<<QStringList{putgd::strings::ui::main_window::each_button_saves_finished_settings(),putgd::strings::ui::main_window::screen_captures_hide_window_clipboard(),putgd::strings::ui::main_window::store_clear_unfinished_credentials_before(),putgd::strings::ui::main_window::capture_delay_in_the_status(),putgd::strings::ui::main_window::settings_save_share_sets_the(),putgd::strings::ui::main_window::shared_uploads_copy_a_link(),putgd::strings::ui::main_window::select_the_output_summary_in()}.join("\n");return help.join("\n\n");}();
+ const auto actionHelp=[&]{QStringList help;for(const auto& command:Settings::actionTable())if(!command.barLabel.isEmpty())help<<putgd::strings::ui::main_window::help_item(command.label,explanations.value(command.action));help<<putgd::strings::ui::main_window::help_item_copy_image(Settings::actionLabel(Settings::imageCopyActionName()));help<<putgd::strings::ui::main_window::help_item_upload_files(Settings::actionLabel("upload-files"),explanations.value("upload-files"));help<<QStringList{putgd::strings::ui::main_window::each_button_saves_finished_settings(),putgd::strings::ui::main_window::screen_captures_hide_window_clipboard(),putgd::strings::ui::main_window::store_clear_unfinished_credentials_before(),putgd::strings::ui::main_window::capture_delay_in_the_status(),putgd::strings::ui::main_window::settings_save_share_sets_the(),putgd::strings::ui::main_window::shared_uploads_copy_a_link(),putgd::strings::ui::main_window::select_the_output_summary_in()}.join("\n");return help.join("\n\n");}();
  for(const auto& command:Settings::actionTable()){
   if(command.barLabel.isEmpty())continue;const auto action=command.action;
   auto* button=new CommandButton(bandGroups_.value(command.group));button->setText(QString(command.barLabel).replace('&',QStringLiteral("&&")));button->setFocusPolicy(Qt::StrongFocus);button->setIconSize(QSize(Ui::scaled(Ui::Metric::icon),Ui::scaled(Ui::Metric::icon)));button->setIcon(Ui::icon(glyphs.value(action)));button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);Ui::role(button,action=="region"?"lead":"quiet");button->setObjectName("captureActionButton");button->setProperty("captureAction",action);button->setProperty("glyph",glyphs.value(action));
@@ -307,7 +307,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  auto* dismissVersion=Ui::toolButton({},{},"quiet",versionNotice);dismissVersion->setObjectName("dismissVersionNotification");dismissVersion->setIcon(Ui::chromeIcon("close"));dismissVersion->setAccessibleName(putgd::strings::ui::main_window::dismiss_release_link_notification());dismissVersion->setToolTip(putgd::strings::ui::main_window::dismiss());noticeRow->addWidget(dismissVersion);connect(dismissVersion,&QToolButton::clicked,versionBrowser,&Ui::BrowserFeedback::clear);versionBrowser->installEventFilter(this);versionNotice->hide();layout->insertWidget(layout->indexOf(pages_),versionNotice);
  connect(versionLink_,&QPushButton::clicked,this,[this,versionBrowser]{if(const auto url=releaseLink(session_.build()).url;url.isValid())host::openLink(url,versionBrowser->opening(url));});
  auto updateVersion=[this,versionBrowser]{
-  const auto link=releaseLink(session_.build());const auto name="put.gd version "+link.version;const auto page="Open the v"+link.version+" release on GitHub";
+  const auto link=releaseLink(session_.build());const auto name=putgd::strings::ui::main_window::version_name(link.version);const auto page=putgd::strings::ui::main_window::version_page(link.version);
   version_->setText(link.version);version_->setAccessibleName(name);version_->setToolTip(name);
   versionLink_->setText(link.version);versionLink_->setAccessibleName(name);versionLink_->setAccessibleDescription(page);versionLink_->setToolTip(page);versionLink_->setVisible(!link.url.isEmpty());if(versionLink_->property("browserUrl").toUrl()!=link.url){versionBrowser->clear();versionLink_->setProperty("browserUrl",link.url);}updateSaveStatus();
  };
@@ -319,8 +319,8 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  auto updateAvailable=[this]{
   const auto update=session_.diagnostics()["update"].toObject();const auto result=update["result"].toObject();
   const bool available=update["supported"].toBool()&&result["updateAvailable"].toBool();
-  updateLink_->setToolTip("Open Settings → General → Updates to view put.gd "+result["latest"].toString());
-  updateLink_->setAccessibleName("Update available: put.gd "+result["latest"].toString());updateLink_->setVisible(available);updateSaveStatus();
+  updateLink_->setToolTip(putgd::strings::ui::main_window::update_tooltip(result["latest"].toString()));
+  updateLink_->setAccessibleName(putgd::strings::ui::main_window::update_name(result["latest"].toString()));updateLink_->setVisible(available);updateSaveStatus();
  };
  connect(&session_,&UiSession::statusChanged,this,updateAvailable);updateAvailable();
  auto updateDestination=[this]{
@@ -462,8 +462,8 @@ void MainWindow::updateDelay(){
  for(auto* choice:delay_->menu()->actions())if(choice->isCheckable())choice->setChecked(choice->data().toInt()==delay);
  if(auto* row=delay_->menu()->findChild<QAction*>("captureDelayHotkeys"))row->setVisible(delay>0&&!hotkeys);
  delay_->setAccessibleName(title);
- const auto tip=delay>0?(hotkeys?QStringLiteral("Wait %1 seconds before captures (hotkeys wait too)"):QStringLiteral("Wait %1 seconds before captures (hotkeys capture immediately)")).arg(delay):putgd::strings::ui::main_window::add_a_countdown_before_captures();
- delay_->setToolTip(tip);delay_->setAccessibleDescription(tip+". Scrolling capture and recording never wait.");
+ const auto tip=delay>0?(hotkeys?putgd::strings::ui::main_window::delay_wait_hotkeys(delay):putgd::strings::ui::main_window::delay_wait_not_hotkeys(delay)):putgd::strings::ui::main_window::add_a_countdown_before_captures();
+ delay_->setToolTip(tip);delay_->setAccessibleDescription(putgd::strings::ui::main_window::delay_description(tip));
  delay_->setMinimumWidth(delay_->sizeHint().width());
 }
 // Each action button's state, tooltip and description: availability, its
@@ -491,7 +491,7 @@ void MainWindow::refreshCommands(){
   if(auto* row=findChild<QAction*>("uploadEncryptedFiles"))row->setVisible(capabilities["uploadFiles"].toObject()["encryptedEntry"].toObject()["shown"].toBool());}
  // The unfinished album (amendment 2): its count, or "•" for typed text only, on Make an album; the label stays.
  const int albumItems=session_.pageDraftRows();const bool unfinished=session_.pageDraftExists();
- const auto albumState=unfinished?(albumItems>0?QStringLiteral("Unfinished album: %1 %2, not shared yet. Select to continue it.").arg(albumItems).arg(albumItems==1?"item":"items"):putgd::strings::ui::main_window::unfinished_album_no_items_yet()):QString{};
+ const auto albumState=unfinished?(albumItems>0?putgd::strings::ui::main_window::unfinished_album(albumItems):putgd::strings::ui::main_window::unfinished_album_no_items_yet()):QString{};
  if(albumButton_){const auto badge=!unfinished?QString{}:albumItems>0?QString::number(albumItems):QStringLiteral("•");if(albumButton_->property("countBadge").toString()!=badge){albumButton_->setProperty("countBadge",badge);albumButton_->update();}}
  for(auto* button:std::as_const(actionButtons_)){
   const auto action=button->property("captureAction").toString();const bool routed=Settings::presentationOrder().contains(action);
@@ -506,8 +506,8 @@ void MainWindow::refreshCommands(){
   if(action=="region")Ui::role(button,"lead");button->setIcon(Ui::icon(button->property("glyph").toString()));
   // Both gaps, as the tooltip lists them, so a screen reader hears why this action can't run.
   QStringList gapList;if(!output.isEmpty())gapList<<output;if(!source.isEmpty())gapList<<source;const auto gaps=gapList.join(' ');
-  auto description=gaps.isEmpty()?explanations_.value(action):(action=="edit"?"Region capture unavailable: "+gaps+" Existing images can still be edited.":action==Settings::textActionName()&&unavailableSource(session_.diagnostics(),Settings::imageCopyActionName()).isEmpty()?"Unavailable: "+gaps+" Copy image from region still works from this button's menu.":action=="clipboard"?"Unavailable: "+gaps+" Upload files… in this button's menu goes where the file manager's Upload with put.gd goes.":"Unavailable: "+gaps);
-  if(routed)description+="\nOutput: "+summary.output.value(action);
+  auto description=gaps.isEmpty()?explanations_.value(action):(action=="edit"?putgd::strings::ui::main_window::edit_unavailable(gaps):action==Settings::textActionName()&&unavailableSource(session_.diagnostics(),Settings::imageCopyActionName()).isEmpty()?putgd::strings::ui::main_window::text_unavailable(gaps):action=="clipboard"?putgd::strings::ui::main_window::clipboard_unavailable(gaps):putgd::strings::ui::main_window::unavailable_reasons(gaps));
+  if(routed)description+="\n"+putgd::strings::ui::main_window::output_line(summary.output.value(action));
   // The label stays "Record screen" during a recording; the phase is said here.
   if(action==Settings::recordingActionName()&&!phase.isEmpty())description+="\n"+phase;
   button->setAccessibleDescription(description);
@@ -516,7 +516,7 @@ void MainWindow::refreshCommands(){
   if(!routed)tip<<explanations_.value(action);else{if(action==Settings::recordingActionName())tip<<explanations_.value(action);tip<<summary.detail.value(action);}
   if(!output.isEmpty())tip<<output;if(!source.isEmpty())tip<<source;
   // Only when Copy image itself can run: the desktop can still refuse it (an older GNOME extension).
-  if(action==Settings::textActionName()&&!source.isEmpty()&&unavailableSource(session_.diagnostics(),Settings::imageCopyActionName()).isEmpty())tip<<"Copy image from region still works from this button's menu.";
+  if(action==Settings::textActionName()&&!source.isEmpty()&&unavailableSource(session_.diagnostics(),Settings::imageCopyActionName()).isEmpty())tip<<putgd::strings::ui::main_window::copy_image_from_region_still();
   if(delay>0&&Settings::delayableAction(action))tip<<commandtext::delayTooltip(delay);
   if(action==Settings::recordingActionName()&&!phase.isEmpty())tip<<phase;
   button->setToolTip(tip.join('\n'));
@@ -524,7 +524,7 @@ void MainWindow::refreshCommands(){
 }
 void MainWindow::updateAvailability(){
  QStringList unavailable,reasons;int routed=0;for(auto* button:actionButtons_){if(!Settings::presentationOrder().contains(button->property("captureAction").toString()))continue;++routed;const auto reason=unavailableOutput(session_.document(),button->property("captureAction").toString());if(reason.isEmpty())continue;unavailable<<button->accessibleName();if(!reasons.contains(reason))reasons<<reason;}
- const auto message=unavailable.isEmpty()?QString{}:unavailable.size()==routed?reasons.join(" "):"Choose an output for "+unavailable.join(", ")+".";outputWarningText_->setText(message);outputWarningText_->setAccessibleDescription(message+" Opens Settings → Save & share.");auto* recovery=findChild<QWidget*>("actionRecoveryNotification");// #2151: Save & share shows the same no-output warning under Destination, so the band hides its pill there.
+ const auto message=unavailable.isEmpty()?QString{}:unavailable.size()==routed?reasons.join(" "):putgd::strings::ui::main_window::choose_output_for(unavailable.join(", "));outputWarningText_->setText(message);outputWarningText_->setAccessibleDescription(putgd::strings::ui::main_window::output_warning_description(message));auto* recovery=findChild<QWidget*>("actionRecoveryNotification");// #2151: Save & share shows the same no-output warning under Destination, so the band hides its pill there.
  const bool capture=tabs_&&tabs_->currentIndex()==2&&settings_&&settings_->currentPage()=="Output";// The band's warning and the recovery notice stay unless the page shows every reason inline: only the
  // no-output reason is said under Destination, never a failing action's own output. Read from the
  // accepted document, as the reasons are, so the page's own refresh order never matters.
@@ -579,16 +579,16 @@ bool MainWindow::chooseAlbumImages(QWidget* owner){
  return albumChooser_->open({FileDialog::Mode::OpenMany,putgd::strings::ui::main_window::make_an_album_from_images(),folder,{},{{putgd::strings::ui::main_window::images(),{"*.png","*.jpg","*.jpeg","*.gif","*.webp","*.avif","*.bmp","*.svg"}},{putgd::strings::ui::main_window::all_files(),{"*"}}}},[this,owner=QPointer<QWidget>(owner)](const FileDialog::Result& result){
   // Sol L6: opened for the album window, its failure shows there, where the person is; put.gd's window may be hidden.
   if(owner&&owner!=this&&result.failed()){
-   auto* notice=Ui::notice(owner,putgd::strings::ui::main_window::error_put_gd(),chooserFailureText(result.error),Ui::DialogTone::Error);notice->setObjectName("errorNotice");notice->setWindowModality(Qt::NonModal);notice->show();return;}
+   auto* notice=Ui::notice(owner,putgd::strings::ui::main_window::error_put_gd(),chooserFailureText(result),Ui::DialogTone::Error);notice->setObjectName("errorNotice");notice->setWindowModality(Qt::NonModal);notice->show();return;}
   chooserFinished(result,[this,owner]{chooseAlbumImages(owner);});
   if(result.chosen())emit albumImagesChosen(result.paths);});
 }
-QString MainWindow::chooserFailureText(const QString& error){
- return "Couldn't open the file chooser"+(error.isEmpty()?QString("."):": "+error.left(1).toLower()+error.mid(1)+(error.endsWith('.')?"":"."));
+QString MainWindow::chooserFailureText(const FileDialog::Result& result){
+ return result.clause.isEmpty()?putgd::strings::ui::main_window::chooser_failed():putgd::strings::ui::main_window::chooser_failed_with(result.clause);
 }
 void MainWindow::chooserFinished(const FileDialog::Result& result,std::function<void()> retry){
  retryChooser_=result.failed()?std::move(retry):std::function<void()>{};chooserFailure_->setVisible(result.failed());
- if(result.failed())Ui::feedback(chooserError_,chooserFailureText(result.error),true);
+ if(result.failed())Ui::feedback(chooserError_,chooserFailureText(result),true);
 }
 QStringList MainWindow::droppedFiles(const QMimeData* data){
  if(!data)return {};QStringList paths;

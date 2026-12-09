@@ -36,11 +36,10 @@ QString megapixels(qint64 pixels){return QLocale(QLocale::English).toString(mega
 QString TooLargePrompt::summary(int width,int height,qint64 limitPixels,bool warnUnchecked){
  const QLocale english(QLocale::English);
  const auto limit=english.toString(double(limitPixels)/1000000.0,'g',3);
- auto text=putgd::strings::ui::too_large_prompt::capture_is_width_height_px(english.toString(width), english.toString(height), megapixels(qint64(width)*height), limit);
  // With Check captures for sensitive text on and an upload route, what matters most before the upload sits
  // with the facts (council, #2190); with the check off there is nothing to warn about.
- if(warnUnchecked)text+=QStringLiteral(" put.gd can't check an image this large for sensitive text.");
- return text;
+ return warnUnchecked?putgd::strings::ui::too_large_prompt::summary_unchecked(english.toString(width),english.toString(height),megapixels(qint64(width)*height),limit)
+  :putgd::strings::ui::too_large_prompt::summary(english.toString(width),english.toString(height),megapixels(qint64(width)*height),limit);
 }
 QString TooLargePrompt::hint(int width,qint64 limitPixels){
  // The next step, in numbers: how tall a capture of this width the editor takes.
@@ -109,8 +108,8 @@ void TooLargePrompt::refresh(){
  cancel_->setToolTip(saved_.isEmpty()?putgd::strings::ui::too_large_prompt::discard_the_capture():model_.uploads?putgd::strings::ui::too_large_prompt::close_without_uploading_the_saved():putgd::strings::ui::too_large_prompt::close_the_saved_copy_stays());cancel_->setAccessibleDescription(cancel_->toolTip());
  QString text;const char* role="secondary";
  if(saving_)text=putgd::strings::ui::too_large_prompt::saving_a_copy();
- else if(!saveError_.isEmpty()){text=QStringLiteral("Couldn't save the copy: ")+saveError_;role="danger";}
- else if(!saved_.isEmpty()){text=QStringLiteral("Saved ")+QFileInfo(saved_).fileName();role="success";}
+ else if(!saveError_.isEmpty()){text=putgd::strings::ui::too_large_prompt::save_failed(saveError_);role="danger";}
+ else if(!saved_.isEmpty()){text=putgd::strings::ui::too_large_prompt::saved(QFileInfo(saved_).fileName());role="success";}
  // A failure can be opened in full; a saved copy's tooltip names its whole path.
  const bool failed=!saveError_.isEmpty();
  line_->setElideMode(failed?Qt::ElideRight:Qt::ElideMiddle);line_->setRevealable(failed);if(failed){line_->setRevealText(text);line_->setRevealTitle(putgd::strings::ui::too_large_prompt::save_a_copy_failed());}

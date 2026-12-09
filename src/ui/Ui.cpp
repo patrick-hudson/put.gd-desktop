@@ -3175,10 +3175,10 @@ protected:
 };
 }
 QToolButton* helpButton(const QString& title,const QString& description,QWidget* control,QWidget* parent){
- control->setToolTip(description);control->setAccessibleDescription(qobject_cast<QCheckBox*>(control)?title+". "+description:description);control->setProperty("settingDescription",control->accessibleDescription());
+ control->setToolTip(description);control->setAccessibleDescription(qobject_cast<QCheckBox*>(control)?putgd::strings::ui::ui::setting_description(title,description):description);control->setProperty("settingDescription",control->accessibleDescription());
  auto* button=new QToolButton(parent);button->setObjectName(control->objectName()+"Help");button->setProperty("settingHelpFor",control->objectName());button->setProperty("visualRole","quiet");button->setCheckable(true);button->setIcon(icon("info"));button->setProperty("uiIconBase",QSize(14,14));button->setIconSize(QSize(Ui::scaled(14),Ui::scaled(14)));
  // A quiet 14 px help glyph inside its 24 px pointer target.
- button->setFixedSize(Ui::scaled(24),Ui::scaled(24));button->setFocusPolicy(Qt::StrongFocus);button->setAccessibleName("Help for "+title);button->setAccessibleDescription(description);button->setToolTip(description);
+ button->setFixedSize(Ui::scaled(24),Ui::scaled(24));button->setFocusPolicy(Qt::StrongFocus);button->setAccessibleName(putgd::strings::ui::ui::help_for(title));button->setAccessibleDescription(description);button->setToolTip(description);
  QObject::connect(button,&QToolButton::toggled,button,[button,control,description](bool open){
   auto* note=button->property("inlineHelp").value<QLabel*>();
   if(!note){note=new FollowsWidth<QLabel>(description);note->setObjectName(control->objectName()+"HelpText");note->setTextFormat(Qt::PlainText);note->setWordWrap(true);note->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);role(note,"muted");bool placed=false;for(auto* row=control->parentWidget();row&&!placed;row=row->parentWidget())if(row->property("inlineHelpRow").toBool()){qobject_cast<QVBoxLayout*>(row->layout())->addWidget(note);placed=true;}
@@ -3191,7 +3191,7 @@ QToolButton* helpButton(const QString& title,const QString& description,QWidget*
    if(!placed){auto* field=control->parentWidget();while(field&&field->layout()&&!qobject_cast<QVBoxLayout*>(field->layout()))field=field->parentWidget();if(field&&qobject_cast<QVBoxLayout*>(field->layout()))qobject_cast<QVBoxLayout*>(field->layout())->addWidget(note);else{delete note;button->setChecked(false);return;}}
    button->setProperty("inlineHelp",QVariant::fromValue(note));
   }
-  note->setVisible(open);button->setAccessibleDescription(open?"Explanation shown. "+description:description);
+  note->setVisible(open);button->setAccessibleDescription(open?putgd::strings::ui::ui::explanation_shown(description):description);
  });return button;
 }
 namespace {
@@ -3212,7 +3212,7 @@ QWidget* settingLabel(const QString& title,const QString& description,QWidget* c
  layout->addStretch();return row;
 }
 QWidget* settingRow(const QString& title,const QString& description,QWidget* control,QWidget* parent){
- control->setAccessibleName(qobject_cast<QCheckBox*>(control)?static_cast<QCheckBox*>(control)->text():title);control->setToolTip(description);control->setAccessibleDescription(qobject_cast<QCheckBox*>(control)?title+". "+description:description);control->setProperty("settingDescription",control->accessibleDescription());
+ control->setAccessibleName(qobject_cast<QCheckBox*>(control)?static_cast<QCheckBox*>(control)->text():title);control->setToolTip(description);control->setAccessibleDescription(qobject_cast<QCheckBox*>(control)?putgd::strings::ui::ui::setting_description(title,description):description);control->setProperty("settingDescription",control->accessibleDescription());
  auto* row=new FollowsWidth<QWidget>(parent);row->setProperty("inlineHelpRow",true);row->setMinimumHeight(Ui::scaled(32));auto* column=new QVBoxLayout(row);column->setContentsMargins(0,0,0,0);column->setSpacing(space(Space::s));auto* layout=new QHBoxLayout;column->addLayout(layout);layout->setContentsMargins(0,0,0,0);layout->setSpacing(space(Space::xs));layout->addWidget(control);if(!description.trimmed().isEmpty()&&description.simplified()!=title.simplified())layout->addWidget(helpButton(title,description,control,row));layout->addStretch();return row;
 }
 namespace {

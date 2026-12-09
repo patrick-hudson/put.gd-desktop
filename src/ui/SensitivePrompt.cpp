@@ -72,24 +72,24 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  glyph->setPixmap(Ui::icon("alert",Theme::current().warning).pixmap(glyphSize,glyphSize));glyph->setFixedSize(glyphSize,glyphSize);heading->addWidget(glyph,0,Qt::AlignTop);
  auto* title=Ui::label(complete?putgd::strings::ui::sensitive_prompt::sensitive_text_found():sharing?putgd::strings::ui::sensitive_prompt::couldnt_finish_checking_item_before():putgd::strings::ui::sensitive_prompt::couldnt_finish_checking_capture(),"sectionTitle",this);
  title->setObjectName("sensitiveTitle");title->setWordWrap(true);heading->addWidget(title,1);box->addLayout(heading);
- QString body;
+ QStringList body;
  const auto subject=model_.file.isEmpty()?putgd::strings::ui::sensitive_prompt::capture():putgd::strings::ui::sensitive_prompt::image();
- if(any)body=putgd::strings::ui::sensitive_prompt::subject_shows_codes(subject, describeSensitive(withCodes(model_.findings.found,model_.codes)));
+ if(any)body<<putgd::strings::ui::sensitive_prompt::subject_shows_codes(subject, describeSensitive(withCodes(model_.findings.found,model_.codes)));
  // #1820: what was covered on its own stays covered, whichever choice is made but Cancel.
  const auto covers=describeSensitive(withCodes(model_.covered,model_.codes));
- if(!covers.isEmpty())body=(body.isEmpty()?QString():body+" ")+QStringLiteral("put.gd already covered %1.").arg(covers);
- if(!complete)body=(body.isEmpty()?QString():body+" ")+sensitiveReasonText(model_.findings.reason);
+ if(!covers.isEmpty())body<<putgd::strings::ui::sensitive_prompt::already_covered(covers);
+ if(!complete)body<<sensitiveReasonText(model_.findings.reason);
  // #2179: a page is shared, not uploaded, as the person sees it.
- body+=!model_.page.isEmpty()?QStringLiteral(" This album hasn't been shared yet."):model_.file.isEmpty()?QStringLiteral(" It hasn't been uploaded."):QStringLiteral(" Nothing has been uploaded yet.");
- auto* text=Ui::label(body.trimmed(),"body",this);text->setTextFormat(Qt::PlainText);text->setObjectName("sensitiveSummary");text->setWordWrap(true);box->addWidget(text);
+ body<<(!model_.page.isEmpty()?putgd::strings::ui::sensitive_prompt::album_not_shared():model_.file.isEmpty()?putgd::strings::ui::sensitive_prompt::not_uploaded():putgd::strings::ui::sensitive_prompt::nothing_uploaded());
+ // Whole sentences, one after another.
+ auto* text=Ui::label(body.join(QLatin1Char(' ')).trimmed(),"body",this);text->setTextFormat(Qt::PlainText);text->setObjectName("sensitiveSummary");text->setWordWrap(true);box->addWidget(text);
  // A file-manager selection is answered as a whole: the editor edits one image.
  // A name with no spaces doesn't wrap: it is shortened in the middle to the panel's width.
  // #2179: a page's items are answered one by one ("Item 2 of 5: name"); Cancel shares nothing and the draft stays.
  const bool page=!model_.page.isEmpty();
  if(!model_.file.isEmpty()){auto* file=Ui::label(QString(),"meta",this);file->ensurePolished();
-  const auto rest=page?QString()
-   :(model_.redactAllowed?QStringLiteral(" · Redact and upload or Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files."):QStringLiteral(" · Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files."));
-  file->setText(file->fontMetrics().elidedText(model_.file,Qt::ElideMiddle,inner)+rest);file->setTextFormat(Qt::PlainText);file->setObjectName("sensitiveFile");file->setWordWrap(true);box->addWidget(file);}
+  const auto name=file->fontMetrics().elidedText(model_.file,Qt::ElideMiddle,inner);
+  file->setText(page?name:model_.redactAllowed?putgd::strings::ui::sensitive_prompt::file_redact(name):putgd::strings::ui::sensitive_prompt::file_upload(name));file->setTextFormat(Qt::PlainText);file->setObjectName("sensitiveFile");file->setWordWrap(true);box->addWidget(file);}
  if(page){auto* note=Ui::label(model_.page=="row"?putgd::strings::ui::sensitive_prompt::your_choice_applies_to_item():putgd::strings::ui::sensitive_prompt::your_choice_applies_to_item_2(),"meta",this);
   note->setTextFormat(Qt::PlainText);note->setObjectName("sensitivePageNote");note->setWordWrap(true);box->addWidget(note);}
  if(!model_.preview.isNull()){

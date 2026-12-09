@@ -39,7 +39,7 @@ private:
 };
 }
 QrCodeWindow::QrCodeWindow(const QString& historyId,const QString& name,const QString& url,Actions actions,QWidget* parent):QDialog(parent),historyId_(historyId),name_(name),actions_(std::move(actions)) {
- setObjectName("historyQrCode");setAttribute(Qt::WA_DeleteOnClose);setWindowTitle("QR code: "+name+" — put.gd");Ui::styleWindow(*this);
+ setObjectName("historyQrCode");setAttribute(Qt::WA_DeleteOnClose);setWindowTitle(putgd::strings::ui::qr_code_window::title(name));Ui::styleWindow(*this);
  const auto error=qr::encode(url.toUtf8(),matrix_);
  auto* box=new QVBoxLayout(this);box->setContentsMargins(space(Space::l),space(Space::l),space(Space::l),space(Space::l));box->setSpacing(space(Space::m));
  auto* title=Ui::label(name,"sectionTitle",this);title->setObjectName("historyQrTitle");box->addWidget(title);
@@ -72,8 +72,8 @@ void QrCodeWindow::copyImage() {
 }
 void QrCodeWindow::saveImage() {
  if(!actions_.save||chooser_->isOpen())return;
- auto file=name_;const auto dot=file.lastIndexOf('.');if(dot>0)file.truncate(dot);if(file.isEmpty())file="link";
- chooseSave(file+" QR code.png");
+ auto file=name_;const auto dot=file.lastIndexOf('.');if(dot>0)file.truncate(dot);
+ chooseSave(file.isEmpty()?putgd::strings::ui::qr_code_window::file_name_link():putgd::strings::ui::qr_code_window::file_name(file));
 }
 void QrCodeWindow::chooseSave(const QString& path){
  const QFileInfo target(path);
