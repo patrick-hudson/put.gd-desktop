@@ -134,7 +134,7 @@ src/encrypt/EncryptPage.cpp	e567d420f457499470f64b7e3010d87d2372eb5b	HTML, CSP o
 src/encrypt/EncryptPage.cpp	4fbeb78ffa15c531b25c94472b9d80f65ba68bee	HTML, CSP or a static_assert message in the encrypted page format
 src/main.cpp	9a7ed16d9953b9d867eb611ee85936e0ced9a9d2	output format around a catalog message, or the version line
 src/main.cpp	3f46a4f77a7a003aaa6eb7f76d60e35229228d86	output format around a catalog message, or the version line
-# storage: protocol text, identifiers and text matched in external output (tools/strings/plans/storage.json marks each literal)
+# storage: protocol text, identifiers and text matched in external output (the migration plans are in put.gd-evidence records/2026-12-08-english-string-catalog-migration)
 src/storage/b2/B2WorkerMain.cpp	3eff1dd36111d056ef224cb39f6d07c7ebacc05c	HTTP Authorization scheme, protocol text
 src/storage/b2/B2WorkerMain.cpp	0954ee171b57d8662ab3474947051fb6fb9a60f3	content of the test file uploaded to the server, never shown as text
 src/storage/catbox/CatboxWorkerMain.cpp	89192e0aa9c719ef4b4fd9dbeb251b86e13d56d5	HTTP header or multipart body text sent to the server
