@@ -120,11 +120,33 @@ private:
         environment.remove("PUTGD_STRINGS_DIR");
         // As the resident starts its helpers: their Qt warnings go to stderr, which it collects.
         environment.insert("QT_FORCE_STDERR_LOGGING", "1");
+        // The child's fallback warning runs in a static initializer (`early`), and qCWarning
+        // builds Qt's logging registry, which reads Qt's dynamically initialized hash seed.
+        // ASan's strict_init_order reports any initializer that reads another module's such
+        // global, even one already initialized: with an ASan-built Qt (the CI sanitizer image)
+        // that fails every fallback row. libQt6Core is a DT_NEEDED library, so the loader
+        // runs its initializers before this executable's and the read is safe. The plain
+        // check, which strict mode had switched on and is off by default, is kept on: it still
+        // reports a global read before its own initializer ran.
+        if (environment.contains("ASAN_OPTIONS"))
+            environment.insert("ASAN_OPTIONS", environment.value("ASAN_OPTIONS") + ":strict_init_order=0:check_initialization_order=1");
         if (!stringsDir.isEmpty()) environment.insert("PUTGD_STRINGS_DIR", stringsDir);
         process.setProcessEnvironment(environment);
         process.start(program, logFolder.isEmpty() ? QStringList{"--child"} : QStringList{"--child", logFolder});
-        if (!process.waitForFinished(30000) || process.exitCode() != 0) return {};
-        if (errors) *errors = process.readAllStandardError();
+        const bool finished = process.waitForFinished(30000);
+        const auto standardError = process.readAllStandardError();
+        if (!finished || process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+            // How the copy ended and what it wrote to stderr, such as a sanitizer report:
+            // an empty result alone says nothing about why.
+            qWarning().noquote() << QStringLiteral("%1: child %2 (exit code %3); its stderr:\n%4")
+                                        .arg(name, !finished ? QStringLiteral("did not finish")
+                                                             : process.exitStatus() == QProcess::NormalExit ? QStringLiteral("exited")
+                                                                                                             : QStringLiteral("crashed"))
+                                        .arg(process.exitCode())
+                                        .arg(QString::fromLocal8Bit(standardError));
+            return {};
+        }
+        if (errors) *errors = standardError;
         QMap<QString, QString> result;
         for (const auto& line : QString::fromUtf8(process.readAllStandardOutput()).split('\n', Qt::SkipEmptyParts)) {
             result.insert(line.section('=', 0, 0), line.section('=', 1));
