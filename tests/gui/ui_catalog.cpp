@@ -1564,7 +1564,7 @@ int main(int argc,char** argv){
   window.findChild<QPushButton*>("chooseCommandOutput")->click();if(!save("main-output-recovery"))return 2;
   window.findChild<QCheckBox*>("overrideRecord")->click();regionProfile->setCurrentIndex(regionProfile->findData(QString{}));regionOverride->click();
   window.findChild<QToolButton*>("captureExceptionsToggle")->setChecked(false);
-  const FileDialog::Result failed{FileDialog::Result::Status::Failed,{},"The desktop's file chooser did not answer."},cancelled{};
+  const FileDialog::Result failed{FileDialog::Result::Status::Failed,{},"The desktop's file chooser did not answer.",{},"the desktop's file chooser did not answer"},cancelled{};
   window.settings()->folderChooserFinished("outputFolder","images",failed);putgd::test::settle(100);if(scroll)scroll->ensureWidgetVisible(window.findChild<QWidget*>("folderImages"),0,120);if(!save("55-folder-chooser-failed"))return 2;window.settings()->folderChooserFinished("outputFolder","images",cancelled);
   window.imageChooserFinished(failed);if(!save("56-edit-image-chooser-failed"))return 2;window.imageChooserFinished(cancelled);
   // The summary's full text opens from the keyboard in its own popup, over the window.

@@ -7,13 +7,38 @@ integration fixes, on nightly ac785af31). Builder: aurora-amd, `putgd-build` Too
 
 | # | Step | State |
 | --- | --- | --- |
-| 1 | Prove the pre-rebase tree (full build, render both schemes, pixel + text compare with render-ac785af31) | running |
+| 1 | Prove the pre-rebase tree (full build, render both schemes, pixel + text compare with render-ac785af31) | 6c082ecec failed: 3 regressions, fixed; re-proof pending |
 | 2 | Window titles: topic entries + `core.window.title` | done (build check pending) |
 | 3 | Widget-text check narrowed, ENFORCE on | done |
 | 4 | Remaining sentence surgery | done: 1 fixed, rest legacy-listed (build check pending) |
 | 5 | Rebase onto current origin/nightly, migrate new literals | |
 | 6 | Prove the rebased tree (new baseline render, compare, check_identical at the new base) | |
 | 7 | Full build, ctest, six contract groups on the rebased head | |
+
+## 1. Pre-rebase proof
+First run, 6c082ecec (aurora `strings-final`, full dev build with `-DPUTGD_UI_CATALOG_RENDER=ON`, build rc=0; render
+`/var/home/patrick/work/strings-final-logs/render-6c082ecec`, both schemes, every shard rc=0):
+`compare_renders.py render-ac785af31 render-6c082ecec`: 760 images and 670 text dumps compared, **48 images differ,
+722 strings changed** (full output: `tools/strings/progress/final-evidence/compare-6c082ecec-vs-ac785af31.txt`, JSON on
+aurora `strings-final-logs/compare-6c082ecec.json`).
+
+Justified (in `justified/*.tsv`): "1 selected files" → "1 selected file" (history.window.selected_files, 336),
+"a arrow"/"a ellipse" → "an …" (editor canvas descriptions, 6).
+
+Not justified, three regressions, each from a set-if-changed widget read rewritten to dodge the old widget-text check
+or from the catalog fixture:
+- History inspector outcome line ("Uploaded · Shared link", "Link revoked", …) blank: `HistoryOutcome::refresh` cached
+  the HTML in `html_` instead of reading `text()`, and `loadSelectedItem` clears the label, so the same HTML was never
+  set again (250 text changes; the 625–1957 px diffs). Restored nightly's `if(text()!=html)`.
+- History inspector action row (Open, QR code, Edit…, Copy text) kept its labels when it should drop them to icons:
+  `HistoryActionRow` compared a `historyShownLabel` property that starts empty, so clearing the labels never ran
+  (84 text changes; the command-band and history diffs). Restored nightly's `if(button->text()!=text)`.
+- "Couldn't open the file/folder chooser: the desktop's file chooser did not answer." lost its clause in the UI
+  catalog scenes 55/56: the catalog's fixture `FileDialog::Result` had no `clause` (every real failure path sets one).
+  The fixture now carries it.
+Also restored: SettingsWindow's "Waiting for destination setup…" notice is set only when it changed (nightly's
+set-if-changed; the branch re-sent the feedback on every flush).
+The narrowed widget-text check (step 3) allows these reads, so no workaround is needed.
 
 ## 2. Window titles
 - The 64 entries that held "<topic> — put.gd" now hold the topic only. Ids ending `_put_gd`/`_put` became

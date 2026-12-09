@@ -3926,7 +3926,7 @@ void SettingsWindow::flushTyping(){
 }
 bool SettingsWindow::flushAutosave(){
  flushTyping();
- if(!autosaveBlocked_&&!conflict_&&!saveQueue_.isEmpty()&&(setupAccepting_||!setupJobs_.isEmpty())){Ui::feedback(plain(status_),putgd::strings::settings::settings_window::waiting_for_setup_save());return false;}
+ if(!autosaveBlocked_&&!conflict_&&!saveQueue_.isEmpty()&&(setupAccepting_||!setupJobs_.isEmpty())){const auto waiting=putgd::strings::settings::settings_window::waiting_for_setup_save();if(status_->text()!=waiting||status_->property("feedbackTone").toString()!="neutral")Ui::feedback(plain(status_),waiting);return false;}
  // The window stays open until the queue is sent, unless saving waits for Retry saving or a
  // reload, or what is left waits for a destination that couldn't be saved.
  if(autosaveBlocked_||conflict_)return true;

@@ -193,8 +193,8 @@ public:
  QSize minimumSizeHint()const override{return {0,fontMetrics().height()};}
 protected:void resizeEvent(QResizeEvent* event)override{QLabel::resizeEvent(event);refresh();}
 private:
- void refresh(){const auto html=Ui::separatedLines(segments_,font(),contentsRect().width());if(html_!=html){html_=html;setText(html);updateGeometry();}}
- QStringList segments_;QString html_;
+ void refresh(){const auto html=Ui::separatedLines(segments_,font(),contentsRect().width());if(text()!=html){setText(html);updateGeometry();}}
+ QStringList segments_;
 };
 // Returns the facts it shows.
 QList<Fact> setHistoryOutcome(QLabel* label,const QJsonObject& group){
@@ -347,7 +347,7 @@ public:explicit HistoryActionRow(QWidget* parent):QWidget(parent){setSizePolicy(
 protected:
  // Show too: buttons shown or hidden while the row was hidden post no layout request, so labels dropped for
  // a wider set of buttons would otherwise stay dropped.
- bool event(QEvent* event)override{const bool result=QWidget::event(event);if(event->type()==QEvent::Resize||event->type()==QEvent::LayoutRequest||event->type()==QEvent::Show)if(auto* box=qobject_cast<QBoxLayout*>(layout())){int required=0,count=0;QList<QPushButton*> buttons;for(int i=0;i<box->count();++i)if(auto* widget=box->itemAt(i)->widget();widget&&!widget->isHidden()){if(auto* button=qobject_cast<QPushButton*>(widget)){if(!button->property("historyLabel").isValid())button->setProperty("historyLabel",button->text());QStyleOptionButton option;option.initFrom(button);option.text=button->property("historyLabel").toString();option.icon=button->icon();option.iconSize=button->iconSize();required+=button->style()->sizeFromContents(QStyle::CT_PushButton,&option,QSize(),button).width();buttons.append(button);}else required+=widget->sizeHint().width();++count;}required+=qMax(0,count-1)*box->spacing();const bool labels=width()>=required;for(auto* button:buttons){const auto text=labels?button->property("historyLabel").toString():QString{};if(button->property("historyShownLabel").toString()!=text){button->setProperty("historyShownLabel",text);button->setText(text);}}setProperty("labelsVisible",labels);}return result;}
+ bool event(QEvent* event)override{const bool result=QWidget::event(event);if(event->type()==QEvent::Resize||event->type()==QEvent::LayoutRequest||event->type()==QEvent::Show)if(auto* box=qobject_cast<QBoxLayout*>(layout())){int required=0,count=0;QList<QPushButton*> buttons;for(int i=0;i<box->count();++i)if(auto* widget=box->itemAt(i)->widget();widget&&!widget->isHidden()){if(auto* button=qobject_cast<QPushButton*>(widget)){if(!button->property("historyLabel").isValid())button->setProperty("historyLabel",button->text());QStyleOptionButton option;option.initFrom(button);option.text=button->property("historyLabel").toString();option.icon=button->icon();option.iconSize=button->iconSize();required+=button->style()->sizeFromContents(QStyle::CT_PushButton,&option,QSize(),button).width();buttons.append(button);}else required+=widget->sizeHint().width();++count;}required+=qMax(0,count-1)*box->spacing();const bool labels=width()>=required;for(auto* button:buttons){const auto text=labels?button->property("historyLabel").toString():QString{};if(button->text()!=text)button->setText(text);}setProperty("labelsVisible",labels);}return result;}
 };
 // A minimum-date sentinel leaves date entry and calendar navigation native.
 class HistoryDate final:public QDateEdit {
