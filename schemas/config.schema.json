@@ -701,12 +701,6 @@
           "settings": {
             "type": "object"
           },
-          "defaultLabel": {
-            "description": "The name Add destination offered for this destination when the person kept it. Saved only while the name is untouched; renaming the destination in Settings removes it. While label still equals it, importing a ShareX custom uploader (.sxcu) names the destination after the import.",
-            "type": "string",
-            "maxLength": 128,
-            "minLength": 1
-          },
           "otherUploads": {
             "description": "Other uploads go to: for a destination that takes only some files (an image host), the ID of another saved destination that takes the rest. Text, other files, video recordings, encrypted links and albums this destination can't take go there instead. That destination has no otherUploads of its own.",
             "type": "string",

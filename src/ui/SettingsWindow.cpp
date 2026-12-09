@@ -1856,11 +1856,9 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
  // it is linked once the file holds it (finishOtherUploadsLink), never before and never silently.
  connect(otherUploads_,&OtherUploadsCard::addRequested,this,[this]{if(!addDestination_||profileIndex_<0)return;otherUploadsAddFor_=profileId_->text();addDestination_->showMenu();otherUploadsAddFor_.clear();});
  connect(&settings_,&UiSession::accepted,this,[this]{finishOtherUploadsLink();});
- // An import names a destination still called by the name Add destination gave it: the profile's saved
- // defaultLabel (#2483), so it holds across switching destinations and reopening Settings. Any change to the
- // name here drops it (loading another destination's name is no change); a name the person or an agent set stays.
- connect(profileLabel_,&QLineEdit::textChanged,this,[this]{if(loading_)return;auto profiles=draft_["profiles"].toArray();if(profileIndex_<0||profileIndex_>=profiles.size())return;auto p=profiles[profileIndex_].toObject();if(!p.contains("defaultLabel"))return;p.remove("defaultLabel");profiles[profileIndex_]=p;draft_["profiles"]=profiles;});
- connect(uploader_,&CustomUploaderPanel::imported,this,[this](const QString& name){const auto profiles=draft_["profiles"].toArray();if(name.isEmpty()||profileIndex_<0||profileIndex_>=profiles.size())return;const auto p=profiles[profileIndex_].toObject();if(p.contains("defaultLabel")&&p.value("defaultLabel")==p.value("label")){profileLabel_->setText(name.left(128));queueEdit(profileLabel_);}});
+ // An import names a destination still called by the name Add destination offers a Custom uploader, read from its
+ // saved profile (#2483), so it holds after switching destinations, after reopening Settings and for older files.
+ connect(uploader_,&CustomUploaderPanel::imported,this,[this](const QString& name){if(name.isEmpty())return;flushTyping();storeProfile();const auto profiles=draft_["profiles"].toArray();if(profileIndex_<0||profileIndex_>=profiles.size())return;const auto offered=putgd::strings::settings::settings_window::custom_uploader_default();if(offered==profiles[profileIndex_].toObject().value("label").toString()){profileLabel_->setText(name.left(128));queueEdit(profileLabel_);}});
  protonPanel_=new QWidget;protonPanel_->setObjectName("protonDestinationEditor");auto* protonLayout=new QVBoxLayout(protonPanel_);protonLayout->setContentsMargins(0,0,0,0);protonLayout->setSpacing(space(Space::xxl));pageLayout->addWidget(protonPanel_);// #2149: the loading strip opens above Account and owns the gap under it, so nothing jumps.
  auto* protonTop=new QVBoxLayout;protonTop->setContentsMargins(0,0,0,0);protonTop->setSpacing(0);protonLayout->addLayout(protonTop);protonLoading_=new Ui::ActivityStrip;protonLoading_->setObjectName("protonLoading");protonTop->addWidget(protonLoading_);auto* protonForm=PreferenceRows::card(protonTop,putgd::strings::settings::settings_window::account());auto* folderPrerequisite=new QLabel(putgd::strings::settings::settings_window::proton_folder_prerequisite());folderPrerequisite->setObjectName("protonFolderPrerequisite");folderPrerequisite->setWordWrap(true);Ui::role(folderPrerequisite,"muted");protonLayout->addWidget(folderPrerequisite);auto* folderForm=PreferenceRows::card(protonLayout,putgd::strings::settings::settings_window::where_files_go());folderForm->parentWidget()->setObjectName("protonFolderSection");auto* publicationForm=PreferenceRows::card(protonLayout,putgd::strings::settings::settings_window::links());auto* protonAdvancedPanel=new QWidget;auto* protonAdvancedBox=new QVBoxLayout(protonAdvancedPanel);protonAdvancedBox->setContentsMargins(0,0,0,0);auto* protonAdvancedForm=new QFormLayout;Ui::styleForm(protonAdvancedForm);protonAdvancedBox->addLayout(protonAdvancedForm);protonLayout->addWidget(protonAdvancedPanel);protonAdvancedForm->parentWidget()->setObjectName("protonAdvancedSettings");// The account and its Reconnect action share the field column.
  auto* accountField=new QWidget;auto* accountLayout=new QVBoxLayout(accountField);accountLayout->setContentsMargins(0,0,0,0);accountLayout->setSpacing(space(Space::s));
@@ -2642,8 +2640,8 @@ void SettingsWindow::updateLimitHints(){
 }
 void SettingsWindow::addS3Profile(const QString& defaultLabel,const QString& name,const QString& provider){
  flushTyping();storeProfile();draft_=candidate();auto profiles=draft_["profiles"].toArray();if(profiles.size()>=32){status({"profile_limit",putgd::strings::settings::settings_window::profile_limit(),{}});return;}
- addNameEdited_=!name.isEmpty();bool accepted=false;// An agent names the destination itself (ui.r2Destination add); a person types it in the dialog.
- const auto destinationName=name.isEmpty()?Ui::askText(this,putgd::strings::settings::settings_window::add_destination_title(),putgd::strings::settings::settings_window::destination_name(),defaultLabel,putgd::strings::settings::settings_window::add_destination(),&accepted,&addNameEdited_):(accepted=true,name.trimmed());if(!accepted||destinationName.isEmpty())return;
+ bool accepted=false;// An agent names the destination itself (ui.r2Destination add); a person types it in the dialog.
+ const auto destinationName=name.isEmpty()?Ui::askText(this,putgd::strings::settings::settings_window::add_destination_title(),putgd::strings::settings::settings_window::destination_name(),defaultLabel,putgd::strings::settings::settings_window::add_destination(),&accepted):(accepted=true,name.trimmed());if(!accepted||destinationName.isEmpty())return;
  QJsonObject restored=provisionalProfile_.value("profile").toObject();
  QString id=restored.value("id").toString();int number=1;
  // #1704: a new ID is one neither this window nor the file has, so a destination being removed
@@ -2653,7 +2651,7 @@ void SettingsWindow::addS3Profile(const QString& defaultLabel,const QString& nam
  while(profileEditors_.size()<profiles.size())profileEditors_.append(QJsonValue::Null);
  credentialDrafts_.resize(profiles.size()+1);
  // A Cloudflare R2 destination starts as one (#1699), never as an S3 draft that is then switched.
- if(restored.isEmpty()){auto profile=s3Profile(id);if(!provider.isEmpty()){const auto defaults=destinationDefaults(provider,id);profile["provider"]=provider;profile["settings"]=defaults["settings"];profile["credentials"]=defaults["credentials"];}profile["label"]=destinationName;if(!addNameEdited_)profile["defaultLabel"]=destinationName;profiles.append(profile);profileEditors_.append(QJsonValue::Null);}
+ if(restored.isEmpty()){auto profile=s3Profile(id);if(!provider.isEmpty()){const auto defaults=destinationDefaults(provider,id);profile["provider"]=provider;profile["settings"]=defaults["settings"];profile["credentials"]=defaults["credentials"];}profile["label"]=destinationName;profiles.append(profile);profileEditors_.append(QJsonValue::Null);}
  else{
   restored["id"]=id;profiles.append(restored);auto editor=provisionalProfile_["editor"].toObject();editor["id"]=id;profileEditors_.append(editor);
   credentialDrafts_.last()=std::move(provisionalCredentials_);provisionalProfile_={};provisionalCredentials_.clear();
@@ -2847,8 +2845,7 @@ bool within(const QString& path,const QString& ancestor){return ancestor.isEmpty
 // Fields that save only together. #1676: Region and Endpoint, so a fix to one is never refused
 // because of the other's saved value and then left looking saved.
 // Cloudflare R2's group belongs to R2 destinations alone (#1699): an S3 or B2 Bucket stays a field of its own.
-// #2483: a name saves with defaultLabel, so a rename removes it from the file too.
-QList<QStringList> fieldGroups(const QString& provider){QList<QStringList> groups{{"settings/endpoint","settings/region"},{"label","defaultLabel"}};if(provider==r2::providerId)groups.append(r2Group());
+QList<QStringList> fieldGroups(const QString& provider){QList<QStringList> groups{{"settings/endpoint","settings/region"}};if(provider==r2::providerId)groups.append(r2Group());
  // #1872: an address saves together with Allow plain HTTP, in one operation.
  if(provider==dav::nextcloudId)groups.append(QStringList{"settings/server","settings/allowInsecureHttp"});
  if(provider==dav::webdavId)groups.append(QStringList{"settings/address","settings/linkBase","settings/allowInsecureHttp"});
