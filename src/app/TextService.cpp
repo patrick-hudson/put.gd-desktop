@@ -1,4 +1,5 @@
 #include "TextService.h"
+#include "putgd/strings/resident.h"
 #include "OcrModelService.h"
 #include "core/BuildInfo.h"
 #include "core/PaddleModel.h"
@@ -14,7 +15,6 @@
 #ifdef Q_OS_LINUX
 #include <sys/syscall.h>
 #include <unistd.h>
-#include "putgd/strings/resident.h"
 #endif
 
 namespace putgd {

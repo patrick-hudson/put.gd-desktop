@@ -437,11 +437,6 @@ text = "%{name} can't take encrypted uploads. Turn off Encrypt or choose another
 params = {name = "string"}
 context = "Message text from src/app/FileUploads.cpp."
 
-[resident.file_uploads.name_cant_take_uploads_right]
-text = "%{name} can't take uploads right now. Check it in %{page}."
-params = {name = "string", page = "string"}
-context = "Message text from src/app/FileUploads.cpp."
-
 [resident.file_uploads.name_doesnt_support_uploads_choose]
 text = "%{name} doesn't support private uploads. Choose another destination."
 params = {name = "string"}
@@ -468,11 +463,6 @@ context = "Message text from src/app/FileUploads.cpp."
 
 [resident.file_uploads.no_upload_destination_is_set]
 text = "No upload destination is set up. Add one in Destinations, then try again."
-context = "Message text from src/app/FileUploads.cpp."
-
-[resident.file_uploads.put_gd_is_already_running]
-text = "put.gd is already running from %{resident}. Quit it first from the tray menu or window, or use that installation's menu entry."
-params = {resident = "string"}
 context = "Message text from src/app/FileUploads.cpp."
 
 [resident.file_uploads.upload_to_name]
@@ -2765,3 +2755,492 @@ context = "User text from src/app/UploadClient.cpp."
 [resident.upload_client.upload_status_unknown]
 text = "Upload status unknown"
 context = "User text from src/app/UploadClient.cpp."
+
+[resident.file_uploads.cant_be_read]
+text = "can't be read"
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.contains_no_files_to_upload]
+text = "contains no files to upload"
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.exceeds_the_files_in_a]
+text = "exceeds the Files in a batch limit of %{max_files}"
+params = {max_files = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.folder_could_zip_to_bound]
+text = "folder could zip to %{bound} (this destination's limit is %{object_limit})"
+params = {bound = "string", object_limit = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.folder_could_zip_to_bound_2]
+text = "folder could zip to %{bound} (exceeds the Largest file limit of %{max_file_bytes})"
+params = {bound = "string", max_file_bytes = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.folder_has_more_than_max]
+text = "folder has more than %{max_files} files (the Files in a batch limit). Upload it as a .zip, or raise the limit in Settings → Advanced → Resource limits."
+params = {max_files = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.is_a_regular_file_folder]
+text = "is not a regular file or folder"
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.is_an_absolute_path]
+text = "is not an absolute path"
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.is_empty]
+text = "is empty"
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.is_size_destinations_limit_is]
+text = "is %{size} (this destination's limit is %{object_limit})"
+params = {size = "int", object_limit = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.is_size_exceeds_the_largest]
+text = "is %{size} (exceeds the Largest file limit of %{max_file_bytes})"
+params = {size = "int", max_file_bytes = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.name_contains_a_control_character]
+text = "name contains a control character, newline, or backslash"
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.no_longer_exists]
+text = "no longer exists"
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.totals_batch_exceeds_the_largest]
+text = "totals %{batch} (exceeds the Largest batch limit of %{max_batch_bytes})"
+params = {batch = "string", max_batch_bytes = "string"}
+context = "Message text from src/app/FileUploads.cpp."
+
+[resident.file_uploads.running_from_appimage]
+text = "put.gd is already running from the AppImage. Quit it first from the tray menu or window, or use that installation's menu entry."
+context = "Refusal when a file manager's upload asks the installed package while the AppImage's put.gd is running."
+
+[resident.file_uploads.running_from_package]
+text = "put.gd is already running from the installed package. Quit it first from the tray menu or window, or use that installation's menu entry."
+context = "Refusal when a file manager's upload asks the AppImage while the installed package's put.gd is running."
+
+[resident.file_uploads.problem_line]
+text = "%{name}: %{reason}"
+params = {name = "path", reason = "string"}
+context = "One line of a list of selected files that can't upload: name is the file's name, reason a lower-case predicate about it (\\\"can't be read\\\", \\\"is empty\\\") or a whole sentence from a destination's rules."
+
+[resident.file_uploads.more_problems]
+text = "%{problems}\n… and %{count} more"
+params = {problems = "string", count = "int"}
+context = "A list of files that can't upload, cut short: problems is the lines shown, count how many more there are."
+
+[resident.file_uploads.didnt_start_one]
+text = "Upload didn't start. %{problem}"
+params = {problem = "string"}
+context = "Refusal for a file selection with one problem: problem is its line (resident.file_uploads.problem_line)."
+
+[resident.file_uploads.didnt_start_many]
+text = "Upload didn't start.\n%{problems}"
+params = {problems = "string"}
+context = "Refusal for a file selection with several problems: problems is their lines, one per line."
+
+[resident.file_uploads.kept_for_system]
+text = "%{reserve} for the system"
+params = {reserve = "string"}
+context = "What put.gd keeps free on the disk, inside resident.file_uploads.enough_free_disk_space_upload."
+
+[resident.file_uploads.kept_for_system_and_uploads]
+text = "%{reserve} for the system and %{reserved} for uploads in progress"
+params = {reserve = "string", reserved = "string"}
+context = "What put.gd keeps free on the disk, inside resident.file_uploads.enough_free_disk_space_upload."
+
+[resident.file_uploads.another_saved_destination]
+text = "another saved destination"
+context = "The last item of a list of destinations that would take a file, when there are more than three (\\\"Files, Imgur, S3 or another saved destination\\\")."
+
+[resident.file_uploads.with_alternatives]
+text = "%{message} You can upload it to %{destinations} instead."
+params = {message = "string", destinations = "string"}
+context = "A refusal followed by the saved destinations that would take the file: destinations are their names joined with \\\"or\\\"."
+
+[resident.file_uploads.cant_take_encrypted_uploads]
+text = "%{name} can't take encrypted uploads."
+params = {name = "string"}
+context = "A destination that can take this upload only without encryption: name is its name. The sentence before advice."
+
+[resident.file_uploads.doesnt_support_private_uploads]
+text = "%{name} doesn't support private uploads."
+params = {name = "string"}
+context = "A destination that can take this upload only as a shared one: name is its name. The sentence before advice."
+
+[resident.file_uploads.cant_take_uploads_check_destinations]
+text = "%{name} can't take uploads right now. Check it in Destinations."
+params = {name = "string"}
+context = "A destination with no saved label that can't take uploads: name is its ID."
+
+[resident.file_uploads.with_recovery]
+text = "%{cause} %{recovery}"
+params = {cause = "string", recovery = "string"}
+context = "A destination rule's refusal: cause says what refused the upload, recovery what to do (core's Other uploads advice)."
+
+[resident.file_uploads.files_without_extension]
+text = "files without an extension"
+context = "A kind of file, inside a refusal (\\\"Imgur doesn't accept files without an extension.\\\")."
+
+[resident.file_uploads.type_files]
+text = ".%{extension} files"
+params = {extension = "code"}
+context = "A kind of file by its extension without the dot, inside a refusal (\\\".mp4 files\\\")."
+
+[resident.file_uploads.two_and_more]
+text = "%{first}, %{second} and %{count} more"
+params = {first = "string", second = "string", count = "int"}
+context = "Two file names and how many more there are, inside a refusal."
+
+[resident.file_uploads.these_files]
+text = "these %{count} files (%{names})"
+params = {count = "int", names = "string"}
+context = "All of a request's refused files, inside a refusal: count is at least 2, names a short list of them."
+
+[resident.file_uploads.some_of_these_files]
+text = "%{count} of these %{total} files (%{names})"
+params = {count = "int", total = "int", names = "string"}
+context = "Some of a request's files, inside a refusal: count of total refused, names a short list of them."
+
+[resident.file_uploads.because_no_copied_text]
+text = "doesn't accept copied text"
+context = "Why an upload went to another destination, after that destination's name in resident.file_uploads.destination_changed."
+
+[resident.file_uploads.because_no_type]
+text = "doesn't accept %{files}"
+params = {files = "string"}
+context = "Why an upload went to another destination, after that destination's name: files is a kind of file (\\\".mp4 files\\\")."
+
+[resident.file_uploads.because_no_files]
+text = "doesn't accept these files"
+context = "Why an upload went to another destination, after that destination's name."
+
+[resident.file_uploads.because_no_encrypted_links]
+text = "can't make encrypted links"
+context = "Why an upload went to another destination, after that destination's name."
+
+[resident.file_uploads.because_no_albums]
+text = "can't show albums"
+context = "Why an upload went to another destination, after that destination's name."
+
+[resident.file_uploads.destination_changed]
+text = "Destination changed to %{to} because %{from} %{reason}."
+params = {to = "string", from = "string", reason = "string"}
+context = "History note when an upload went to the destination its own one sends other uploads to: reason is a predicate about from (\\\"doesn't accept .mp4 files\\\")."
+
+[resident.file_uploads.refuses_copied_text]
+text = "%{destination} doesn't accept copied text."
+params = {destination = "string"}
+context = "A destination that refuses copied text."
+
+[resident.file_uploads.refuses_files]
+text = "%{destination} doesn't accept %{files}."
+params = {destination = "string", files = "string"}
+context = "A destination that refuses some files: files is a kind of file or a short list (resident.file_uploads.these_files)."
+
+[resident.file_uploads.neither_takes_copied_text]
+text = "Neither %{first} nor %{second} accepts copied text."
+params = {first = "string", second = "string"}
+context = "Neither a destination nor the one it sends other uploads to takes copied text."
+
+[resident.file_uploads.neither_takes_files]
+text = "Neither %{first} nor %{second} accepts %{files}."
+params = {first = "string", second = "string", files = "string"}
+context = "Neither a destination nor the one it sends other uploads to takes these files."
+
+[resident.file_uploads.cant_take_this_upload]
+text = "%{destination} can't take this upload."
+params = {destination = "string"}
+context = "The destination other uploads go to can't take this upload, for no reason it gives."
+
+[resident.file_uploads.copied_text_over_limit]
+text = "The copied text is %{size} and %{destination} accepts files up to %{limit}."
+params = {size = "string", destination = "string", limit = "string"}
+context = "Copied text too large for the destination other uploads go to."
+
+[resident.file_uploads.copied_text_over_type_limit]
+text = "The copied text is %{size} and %{destination} accepts %{files} up to %{limit}."
+params = {size = "string", destination = "string", files = "string", limit = "string"}
+context = "Copied text too large for the destination other uploads go to: files is the kind of file whose limit applies."
+
+[resident.file_uploads.file_over_limit]
+text = "%{name} is %{size} and %{destination} accepts files up to %{limit}."
+params = {name = "path", size = "string", destination = "string", limit = "string"}
+context = "A file too large for the destination other uploads go to."
+
+[resident.file_uploads.file_over_type_limit]
+text = "%{name} is %{size} and %{destination} accepts %{files} up to %{limit}."
+params = {name = "path", size = "string", destination = "string", files = "string", limit = "string"}
+context = "A file too large for the destination other uploads go to: files is the kind of file whose limit applies."
+
+[resident.file_uploads.these_files_too_large]
+text = "These %{count} files are too large for %{destination} (up to %{limit})."
+params = {count = "int", destination = "string", limit = "string"}
+context = "All of a request's files, at least 2, too large for the destination other uploads go to."
+
+[resident.file_uploads.some_files_too_large]
+one = "%{count} of these %{total} files is too large for %{destination} (up to %{limit})."
+other = "%{count} of these %{total} files are too large for %{destination} (up to %{limit})."
+count = "count"
+params = {count = "int", total = "int", destination = "string", limit = "string"}
+context = "Some of a request's files too large for the destination other uploads go to."
+
+[resident.file_uploads.some_left_out_over_limit]
+text = "%{count} of these %{total} files are too large for %{destination} (up to %{limit}), so they weren't sent."
+params = {count = "int", total = "int", destination = "string", limit = "string"}
+context = "Files left out of an upload, at least 2, for the destination's size limit; the rest were sent."
+
+[resident.file_uploads.left_out_over_limit]
+text = "These %{count} files are too large for %{destination} (up to %{limit}), so they weren't sent."
+params = {count = "int", destination = "string", limit = "string"}
+context = "Files left out of an upload, at least 2, for the destination's size limit."
+
+[resident.file_uploads.some_left_out]
+text = "%{count} of these %{total} files are too large to upload (%{names}), so they weren't sent."
+params = {count = "int", total = "int", names = "string"}
+context = "Files left out of an upload, at least 2, for different limits: names is a short list of them."
+
+[resident.file_uploads.left_out]
+text = "These %{count} files are too large to upload (%{names}), so they weren't sent."
+params = {count = "int", names = "string"}
+context = "Files left out of an upload, at least 2, for different limits: names is a short list of them."
+
+[resident.file_uploads.cant_make_encrypted_links]
+text = "%{destination} can't make encrypted links."
+params = {destination = "string"}
+context = "A destination that can't make encrypted links."
+
+[resident.file_uploads.cant_show_albums]
+text = "%{destination} can't show albums."
+params = {destination = "string"}
+context = "A destination that can't show albums."
+
+[resident.file_uploads.neither_makes_encrypted_links]
+text = "Neither %{first} nor %{second} can make encrypted links."
+params = {first = "string", second = "string"}
+context = "Neither a destination nor the one it sends other uploads to can make encrypted links."
+
+[resident.file_uploads.neither_shows_albums]
+text = "Neither %{first} nor %{second} can show albums."
+params = {first = "string", second = "string"}
+context = "Neither a destination nor the one it sends other uploads to can show albums."
+
+[resident.file_uploads.cant_take_uploads_check_destination]
+text = "%{name} can't take uploads right now. Check it in Destinations → %{destination}."
+params = {name = "string", destination = "string"}
+context = "A destination that can't take uploads: name is its name, destination its label in Destinations."
+
+[resident.operation_service.file_moved]
+text = "%{name} was moved or deleted. Select it again from where it is now."
+params = {name = "path"}
+context = "A selected file that is gone before its upload started."
+
+[resident.operation_service.files_moved]
+text = "%{count} files were moved or deleted (%{names}). Select them again from where they are now."
+params = {count = "int", names = "string"}
+context = "Selected files, at least 2, that are gone before their upload started: names lists up to three."
+
+[resident.operation_service.names_and_more]
+text = "%{names} and more"
+params = {names = "string"}
+context = "A list of file names cut short, inside resident.operation_service.files_moved."
+
+[resident.operation_service.destinations]
+text = "Destinations"
+context = "The Destinations tab, named where to fix something (\\\"select Test upload and link in Destinations\\\")."
+
+[resident.operation_service.encrypt_check_failed]
+text = "%{destination} didn't pass the encrypted-page check: %{reason} Fix that, then select Test upload and link in %{page}."
+params = {destination = "string", reason = "string", page = "string"}
+context = "Encrypted upload refused: reason is the check's own sentence, page where the destination is (resident.operation_service.destinations_label)."
+
+[resident.operation_service.or_without_encryption]
+text = "%{reason} Or upload it without encryption."
+params = {reason = "string"}
+context = "An encrypted upload refused: reason is the refusal's sentence, then the way out."
+
+[resident.operation_service.upload_without_encryption]
+text = "%{reason} Upload it without encryption."
+params = {reason = "string"}
+context = "An encrypted upload refused where encrypting can't work: reason is the refusal's sentence."
+
+[resident.operation_service.uploads_right_away_to]
+text = "Uploads right away to %{destination} · %{mode}"
+params = {destination = "string", mode = "string"}
+context = "What a capture will do, shown while it is taken: mode is the output mode words (\\\"Shared link\\\")."
+
+[resident.operation_service.too_large_to_edit_sent]
+text = "Too large to edit (%{width} × %{height} px), so it was sent without editing."
+params = {width = "string", height = "string"}
+context = "Note on an upload whose image was too large for the editor: width and height are pixel counts."
+
+[resident.operation_service.too_large_to_edit_kept]
+text = "Too large to edit (%{width} × %{height} px), so it was kept without editing."
+params = {width = "string", height = "string"}
+context = "Note on a local save whose image was too large for the editor: width and height are pixel counts."
+
+[resident.operation_service.notes]
+text = "%{first} %{second}"
+params = {first = "string", second = "string"}
+context = "Two whole notes on one operation, side by side."
+
+[resident.operation_service.select_plain_upload_instead]
+text = "%{reason} Select Upload with put.gd instead."
+params = {reason = "string"}
+context = "An encrypted file manager upload refused: reason is the refusal's sentence, then the menu entry that works."
+
+[resident.operation_service.turn_off_encrypted_links]
+text = "%{reason} Turn off Encrypted links for this destination."
+params = {reason = "string"}
+context = "An encrypted upload refused: reason is the refusal's sentence, then the setting that fixes it."
+
+[resident.operation_service.change_sharing]
+text = "%{cause} Change Sharing or Destination in Settings → Save & share."
+params = {cause = "string"}
+context = "A private upload refused: cause says which destination can't, then where to fix it."
+
+[resident.operation_service.turn_off_encrypt_to_upload]
+text = "%{reason} Turn off Encrypt to upload it."
+params = {reason = "string"}
+context = "An encrypted upload refused: reason is the destination type's own sentence."
+
+[resident.operation_service.or_turn_off_encrypt]
+text = "%{reason} Or turn off Encrypt to upload it as an ordinary link."
+params = {reason = "string"}
+context = "An encrypted upload refused until its destination passes the encrypted-page check: reason says that."
+
+[resident.operation_service.album_items]
+one = "Album · %{count} item"
+other = "Album · %{count} items"
+count = "count"
+params = {count = "int"}
+context = "History name of an album with no title: count is how many items it holds."
+
+[resident.operation_service.item_of]
+text = "Item %{index} of %{count}: %{name}"
+params = {index = "int", count = "int", name = "string"}
+context = "One item of an album being built, in its progress list."
+
+[resident.operation_service.item_copy_unreadable]
+text = "Item %{index} (%{name}) has no copy left: the album's copy of it couldn't be read."
+params = {index = "int", name = "string"}
+context = "Album refusal: index is the item's place in the album, name its file name."
+
+[resident.operation_service.item_no_copy]
+text = "Item %{index} (%{name}) has no copy left on this computer, so the upload didn't start. Select Edit album to fix it."
+params = {index = "int", name = "string"}
+context = "Album refusal: index is the item's place in the album, name its file name."
+
+[resident.operation_service.item_changed]
+text = "Item %{index} (%{name}) changed after you selected Share, so the upload didn't start. Select Edit album to fix it."
+params = {index = "int", name = "string"}
+context = "Album refusal: index is the item's place in the album, name its file name."
+
+[resident.operation_service.changed_after_check]
+text = "%{name}: changed after the sensitive text check, so the upload didn't start. Upload it again to recheck."
+params = {name = "path"}
+context = "A file that changed after its sensitive text check: name is its file name."
+
+[resident.operation_service.insecure_encrypted_link]
+text = "The destination answered with a plain http link, so put.gd didn't give out this encrypted link: on plain http anyone on the network path could replace the page. Its key was forgotten, so what was uploaded can't be opened; Delete removes it. Check the destination's link address, then select Test upload and link in %{page}."
+params = {page = "string"}
+context = "An encrypted link not given out: page is where the destination is (resident.operation_service.destinations_label)."
+
+[resident.operation_service.insecure_album_link]
+text = "The destination answered with a plain http link, so put.gd didn't give out this album: on plain http anyone on the network path could replace the page. Check the destination's link address, then select Test upload and link in %{page}."
+params = {page = "string"}
+context = "An album link not given out: page is where the destination is."
+
+[resident.operation_service.add_album_destination]
+text = "Add a destination that can show albums, such as S3 or WebDAV, in Destinations."
+context = "Why Make an album is unavailable when no saved destination shows albums."
+
+[resident.operation_service.add_album_destination_after]
+text = "%{reason} Add a destination that can show albums, such as S3 or WebDAV, in Destinations."
+params = {reason = "string"}
+context = "Why Make an album is unavailable: reason is the one destination's own sentence."
+
+[resident.operation_service.takes_images_only]
+text = "%{destination} takes images only, so %{what} can't upload."
+params = {destination = "string", what = "string"}
+context = "An action an image-only destination can't take: what is the kind of upload (resident.operation_service.other_files, captures)."
+
+[resident.operation_service.takes_files_only]
+text = "%{destination} takes %{types} files only, so %{what} can't upload."
+params = {destination = "string", types = "string", what = "string"}
+context = "An action a destination that takes some types can't take: types lists them (core's type phrase), what is the kind of upload."
+
+[resident.operation_service.other_files]
+text = "other files"
+context = "A kind of upload, inside resident.operation_service.takes_images_only: files other than images."
+
+[resident.operation_service.copied_text_and_other_files]
+text = "copied text and other files"
+context = "A kind of upload, inside resident.operation_service.takes_images_only."
+
+[resident.operation_service.recordings]
+text = "MP4 and WebM recordings"
+context = "A kind of upload, inside resident.operation_service.takes_images_only."
+
+[resident.operation_service.captures]
+text = "captures"
+context = "A kind of upload, inside resident.operation_service.takes_images_only: screen captures."
+
+[resident.operation_service.incomplete_uploads]
+one = "an incomplete upload"
+other = "%{count} incomplete uploads"
+count = "count"
+params = {count = "int"}
+context = "What cleanup couldn't cancel at a destination, inside resident.operation_service.cleanup_left."
+
+[resident.operation_service.uploads_in_bucket]
+text = "%{uploads} in bucket %{bucket}"
+params = {uploads = "string", bucket = "code"}
+context = "Incomplete uploads and the storage bucket they are in."
+
+[resident.operation_service.uploads_in_buckets]
+text = "%{uploads} in %{count} buckets (%{buckets})"
+params = {uploads = "string", count = "int", buckets = "string"}
+context = "Incomplete uploads and the storage buckets, at least 2, they are in."
+
+[resident.operation_service.uploads_at]
+text = "%{uploads} at %{destinations}"
+params = {uploads = "string", destinations = "string"}
+context = "Incomplete uploads and the destinations they are at."
+
+[resident.operation_service.uploads_up_to]
+text = "%{uploads} (up to %{size} of stored parts)"
+params = {uploads = "string", size = "string"}
+context = "Incomplete uploads and how much storage their parts can hold."
+
+[resident.operation_service.its_parts_keep_storage]
+text = "Its parts keep using storage. %{hint}"
+params = {hint = "string"}
+context = "After cleanup couldn't cancel one incomplete upload: hint is what to grant the destination."
+
+[resident.operation_service.their_parts_keep_storage]
+text = "Their parts keep using storage. %{hint}"
+params = {hint = "string"}
+context = "After cleanup couldn't cancel several incomplete uploads: hint is what to grant the destination."
+[resident.operation_service.reason_then]
+text = "%{reason} %{advice}"
+params = {reason = "string", advice = "string"}
+context = "The destination's own reason, then put.gd's advice."
+
+[resident.operation_service.automatic_cleanup_left]
+text = "Automatic cleanup could not cancel %{uploads}. %{advice} put.gd tries again at each cleanup."
+params = {uploads = "string", advice = "string"}
+context = "Notice after automatic cleanup left incomplete uploads at a destination."
+
+[resident.operation_service.cleanup_left]
+text = "Cleanup could not cancel %{uploads}. %{advice} put.gd tries again at each cleanup."
+params = {uploads = "string", advice = "string"}
+context = "Notice after a cleanup you started left incomplete uploads at a destination."

@@ -1,4 +1,5 @@
 #include "FalseAlarmReports.h"
+#include "putgd/strings/resident.h"
 #include <QSysInfo>
 #include <QCryptographicHash>
 #include <QDir>
@@ -19,7 +20,6 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "putgd/strings/resident.h"
 #endif
 
 namespace putgd {

@@ -1,4 +1,5 @@
 #include "StorageLocations.h"
+#include "putgd/strings/resident.h"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -10,7 +11,6 @@
 #include <cstdio>
 #include <fcntl.h>
 #include <sys/stat.h>
-#include "putgd/strings/resident.h"
 #endif
 namespace putgd {
 namespace {

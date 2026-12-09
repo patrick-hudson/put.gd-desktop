@@ -1,4 +1,5 @@
 #include "Log.h"
+#include "putgd/strings/core.h"
 #include "CrashRecord.h"
 #include <QCoreApplication>
 #include <QDateTime>
@@ -20,7 +21,6 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "putgd/strings/core.h"
 #endif
 namespace putgd {
 Q_LOGGING_CATEGORY(logApp,"putgd.app",QtInfoMsg)

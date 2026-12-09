@@ -1,4 +1,5 @@
 #include "core/ByteSize.h"
+#include "putgd/strings/cli.h"
 #include "SessionClient.h"
 #include <QPointer>
 #include <QThread>
@@ -16,7 +17,6 @@
 #include <cstring>
 #else
 #include <QLocalSocket>
-#include "putgd/strings/cli.h"
 #endif
 
 namespace putgd {

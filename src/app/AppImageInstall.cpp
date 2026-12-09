@@ -1,4 +1,5 @@
 #include "AppImageInstall.h"
+#include "putgd/strings/resident.h"
 #include "LoginStartup.h"
 #include <QCryptographicHash>
 #include <QDir>
@@ -13,7 +14,6 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
-#include "putgd/strings/resident.h"
 #endif
 namespace putgd::appimage {
 namespace {

@@ -10,6 +10,7 @@
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QJsonArray>
+#include "core/StringsList.h"
 #include "putgd/strings/resident.h"
 namespace putgd::FileUploads {
 namespace {
@@ -39,8 +40,7 @@ QJsonObject routedDocument(const Settings& settings,const Route& route){
 }
 Error matchInstallation(const QString& requested,const QString& resident){
  if(requested==resident)return {};
- const auto name=[](const QString& value){return value=="appimage"?QStringLiteral("the AppImage"):QStringLiteral("the installed package");};
- return {"installation_mismatch",putgd::strings::resident::file_uploads::put_gd_is_already_running(name(resident)),{{"resident",resident},{"requested",requested}}};
+ return {"installation_mismatch",resident=="appimage"?putgd::strings::resident::file_uploads::running_from_appimage():putgd::strings::resident::file_uploads::running_from_package(),{{"resident",resident},{"requested",requested}}};
 }
 Selection select(const QStringList& paths,const Settings& settings,const QString& action,const FileRule& destination,qint64 diskAvailable){
  ArtifactStore::DiskBudget disk;disk.freeBytes=diskAvailable;
@@ -54,13 +54,13 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
  const auto reject=[&](const QString& path,const QString& code,const QString& reason){
   const auto name=QFileInfo(path).fileName().isEmpty()?path:QFileInfo(path).fileName();
   if(problems.size()<maximumProblems)problems.append(QJsonObject{{"path",path},{"code",code},{"message",reason}});
-  if(listed.size()<listedProblems)listed.append(QStringLiteral("%1: %2").arg(name.left(120),reason));
+  if(listed.size()<listedProblems)listed.append(putgd::strings::resident::file_uploads::problem_line(name.left(120),reason));
  };
  // The name an item would upload under: the naming policy decides, as for every upload.
  const auto named=[&](const QString& path,const QString& name)->bool{
   Artifact artifact;artifact.name=name;artifact.originalFile=true;artifact.mime=QStringLiteral("application/octet-stream");
   const auto chosen=UploadNaming::acquiredName(artifact,settings,action,QDateTime::currentDateTime());
-  if(chosen.error){reject(path,chosen.error.code,QStringLiteral("name contains a control character, newline, or backslash"));return false;}
+  if(chosen.error){reject(path,chosen.error.code,putgd::strings::resident::file_uploads::name_contains_a_control_character());return false;}
   return true;
  };
  // #2428: a file too large for the destination, or for the Largest file limit, is left out while the rest
@@ -87,30 +87,30 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
  const auto objectLimit=destination.maximumBytes;
  qint64 batch=0;bool counted=true;
  const auto addFile=[&](const QString& path,const QFileInfo& info,const QString& origin){
-  if(!info.isReadable()){reject(path,"source_unavailable","can't be read");return;}
-  if(info.size()==0){reject(path,"source_empty","is empty");return;}
+  if(!info.isReadable()){reject(path,"source_unavailable",putgd::strings::resident::file_uploads::cant_be_read());return;}
+  if(info.size()==0){reject(path,"source_empty",putgd::strings::resident::file_uploads::is_empty());return;}
   if(!named(path,info.fileName()))return;
-  if(refusedBy(path,info.fileName(),info.size(),QStringLiteral("is %1 (this destination's limit is %2)").arg(size(info.size()),size(objectLimit))))return;
-  if(info.size()>limits.maxFileBytes){skip(path,"input_excessive",QStringLiteral("is %1 (exceeds the Largest file limit of %2)").arg(size(info.size()),size(limits.maxFileBytes)),info.size(),limits.maxFileBytes);return;}
+  if(refusedBy(path,info.fileName(),info.size(),putgd::strings::resident::file_uploads::is_size_destinations_limit_is(size(info.size()), size(objectLimit))))return;
+  if(info.size()>limits.maxFileBytes){skip(path,"input_excessive",putgd::strings::resident::file_uploads::is_size_exceeds_the_largest(size(info.size()), size(limits.maxFileBytes)),info.size(),limits.maxFileBytes);return;}
   result.files.append(path);result.origins.append(origin);batch+=info.size();result.diskBytes+=info.size();
  };
  for(const auto& path:paths){
-  if(!QFileInfo(path).isAbsolute()){reject(path,"invalid_path","is not an absolute path");continue;}
+  if(!QFileInfo(path).isAbsolute()){reject(path,"invalid_path",putgd::strings::resident::file_uploads::is_an_absolute_path());continue;}
   const QFileInfo info(path);
-  if(!info.exists()){reject(path,"source_missing","no longer exists");continue;}
+  if(!info.exists()){reject(path,"source_missing",putgd::strings::resident::file_uploads::no_longer_exists());continue;}
   if(info.isDir()){
-   if(!info.isReadable()||!info.isExecutable()){reject(path,"source_unavailable","can't be read");continue;}
+   if(!info.isReadable()||!info.isExecutable()){reject(path,"source_unavailable",putgd::strings::resident::file_uploads::cant_be_read());continue;}
    if(result.zipFolders){
     // A folder zipped is one file of the batch, left out or not.
-    if(result.files.size()+oversized.size()>=limits.maxFiles){reject(path,"input_excessive",QStringLiteral("exceeds the Files in a batch limit of %1").arg(limits.maxFiles));break;}
+    if(result.files.size()+oversized.size()>=limits.maxFiles){reject(path,"input_excessive",putgd::strings::resident::file_uploads::exceeds_the_files_in_a(limits.maxFiles));break;}
     const auto plan=FolderZip::plan(info.absoluteFilePath());
     if(plan.error){reject(path,plan.error.code,plan.error.message);continue;}
     if(!named(path,plan.archiveName))continue;
     // Checked against the archive's upper bound before writing: a compressible
     // folder whose archive would fit can still be refused here, and the message says so.
     const auto bound=std::max(plan.sourceBytes,plan.finalBound);
-    if(refusedBy(path,plan.archiveName,bound,QStringLiteral("folder could zip to %1 (this destination's limit is %2)").arg(size(bound),size(objectLimit)),true))continue;
-    if(bound>limits.maxFileBytes){skip(path,"input_excessive",QStringLiteral("folder could zip to %1 (exceeds the Largest file limit of %2)").arg(size(bound),size(limits.maxFileBytes)),bound,limits.maxFileBytes);continue;}
+    if(refusedBy(path,plan.archiveName,bound,putgd::strings::resident::file_uploads::folder_could_zip_to_bound(size(bound), size(objectLimit)),true))continue;
+    if(bound>limits.maxFileBytes){skip(path,"input_excessive",putgd::strings::resident::file_uploads::folder_could_zip_to_bound_2(size(bound), size(limits.maxFileBytes)),bound,limits.maxFileBytes);continue;}
     result.files.append(info.absoluteFilePath());result.origins.append(path);batch+=plan.sourceBytes;result.diskBytes+=plan.peakBytes;
     continue;
    }
@@ -122,11 +122,11 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
     if(result.files.size()+oversized.size()>=limits.maxFiles){counted=false;break;}
     addFile(file,entry,path);
    }
-   if(!counted){reject(path,"input_excessive",QStringLiteral("folder has more than %1 files (the Files in a batch limit). Upload it as a .zip, or raise the limit in Settings → Advanced → Resource limits.").arg(limits.maxFiles));break;}
+   if(!counted){reject(path,"input_excessive",putgd::strings::resident::file_uploads::folder_has_more_than_max(limits.maxFiles));break;}
    continue;
   }
-  if(!info.isFile()){reject(path,"source_unsupported","is not a regular file or folder");continue;}
-  if(result.files.size()+oversized.size()>=limits.maxFiles){reject(path,"input_excessive",QStringLiteral("exceeds the Files in a batch limit of %1").arg(limits.maxFiles));break;}
+  if(!info.isFile()){reject(path,"source_unsupported",putgd::strings::resident::file_uploads::is_a_regular_file_folder());continue;}
+  if(result.files.size()+oversized.size()>=limits.maxFiles){reject(path,"input_excessive",putgd::strings::resident::file_uploads::exceeds_the_files_in_a(limits.maxFiles));break;}
   addFile(info.absoluteFilePath(),info,path);
  }
  // Left out only while something else uploads and no whole-request rule failed; otherwise they refuse
@@ -135,23 +135,26 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
   for(const auto& value:std::as_const(oversized)){const auto o=value.toObject();reject(o["path"].toString(),o["code"].toString(),o["message"].toString());}
  }else result.skipped=oversized;
  result.sourceBytes=batch;
- if(problems.isEmpty()&&result.files.isEmpty())reject(QStringLiteral("selection"),"input_excessive","contains no files to upload");
- if(problems.isEmpty()&&batch>limits.maxBatchBytes)reject(QStringLiteral("selection"),"input_excessive",QStringLiteral("totals %1 (exceeds the Largest batch limit of %2)").arg(size(batch),size(limits.maxBatchBytes)));
+ if(problems.isEmpty()&&result.files.isEmpty())reject(QStringLiteral("selection"),"input_excessive",putgd::strings::resident::file_uploads::contains_no_files_to_upload());
+ if(problems.isEmpty()&&batch>limits.maxBatchBytes)reject(QStringLiteral("selection"),"input_excessive",putgd::strings::resident::file_uploads::totals_batch_exceeds_the_largest(size(batch), size(limits.maxBatchBytes)));
  if(problems.isEmpty()&&diskAvailable>=0&&result.diskBytes>diskAvailable) {
   // The cause is usually the reserve, not this file: say what's free, what's kept and what to do.
-  const auto kept=QStringLiteral("%1 for the system").arg(ByteSize::fileSummary(disk.reserveBytes))+(disk.reservedBytes>0?QStringLiteral(" and %1 for uploads in progress").arg(ByteSize::fileSummary(disk.reservedBytes)):QString());
+  const auto kept=disk.reservedBytes>0?putgd::strings::resident::file_uploads::kept_for_system_and_uploads(ByteSize::fileSummary(disk.reserveBytes),ByteSize::fileSummary(disk.reservedBytes))
+                                      :putgd::strings::resident::file_uploads::kept_for_system(ByteSize::fileSummary(disk.reserveBytes));
   // Up, so freeing this much is always enough.
   const auto shortfall=result.diskBytes+disk.reserveBytes+disk.reservedBytes-disk.freeBytes;
   const qint64 step=shortfall>=ByteSize::GiB?ByteSize::GiB/100:ByteSize::MiB;
   result.error={"disk_space_insufficient",putgd::strings::resident::file_uploads::enough_free_disk_space_upload(ByteSize::fileSummary(result.diskBytes), ByteSize::fileSummary(disk.freeBytes), kept, ByteSize::summary((shortfall+step-1)/step*step)),{{"requiredBytes",double(result.diskBytes)},{"availableBytes",double(diskAvailable)},{"freeBytes",double(disk.freeBytes)},{"reserveBytes",double(disk.reserveBytes)},{"reservedBytes",double(disk.reservedBytes)}}};
  }
  if(!problems.isEmpty()){
-  const auto more=problems.size()>listed.size()?QStringLiteral("\n… and %1 more").arg(problems.size()-listed.size()):QString();
+  auto list=listed.join('\n');
+  if(problems.size()>listed.size())list=putgd::strings::resident::file_uploads::more_problems(list,problems.size()-listed.size());
   // Size refusals keep their own code when every problem is one; anything else is files_rejected.
   QString code=problems.first().toObject()["code"].toString();
   for(const auto& value:problems)if(value.toObject()["code"].toString()!=code)code.clear();
   if(code!="input_excessive"&&code!="destination_object_too_large"&&code!="destination_type_unsupported")code=QStringLiteral("files_rejected");
-  result.error={code,(problems.size()==1?QStringLiteral("Upload didn't start. "):QStringLiteral("Upload didn't start.\n"))+listed.join('\n')+more,{{"files",problems}}};
+  result.error={code,problems.size()==1?putgd::strings::resident::file_uploads::didnt_start_one(list):putgd::strings::resident::file_uploads::didnt_start_many(list),{{"files",problems}}};
+  result.error.withoutLead=list;
   result.files.clear();result.origins.clear();
  }
  if(result.error)result.skipped={};
@@ -172,10 +175,8 @@ QString resolvedMode(const StorageProvider& provider,const Destination& destinat
 // "A", "A or B", "A, B or C"; past three, "A, B, C or another saved destination".
 QString spoken(const QList<Candidate>& alternatives){
  QStringList names;for(const auto& alternative:alternatives){if(names.size()==3)break;names.append(alternative.label.left(120));}
- if(alternatives.size()>3)names.append(QStringLiteral("another saved destination"));
- if(names.size()<2)return names.value(0);
- const auto last=names.takeLast();
- return names.join(QStringLiteral(", "))+QStringLiteral(" or ")+last;
+ if(alternatives.size()>3)names.append(putgd::strings::resident::file_uploads::another_saved_destination());
+ return strings::list(names,strings::Conjunction::Or);
 }
 }
 Error fileProblem(const ProviderCapabilities& caps,const File& file,const QString& label,const Policy& policy,bool upTo){
@@ -186,14 +187,13 @@ Error unusable(const Settings& settings,const ProviderRegistry& providers,const 
  const auto name=label(settings,profileId);
  auto plain=policy;plain.encrypt=false;
  if(policy.encrypt&&candidate(settings,providers,plain,profileId))
-  return {"destination_unavailable",putgd::strings::resident::file_uploads::name_cant_take_encrypted_uploads(name),{{"profileId",profileId}}};
+  {Error e{"destination_unavailable",putgd::strings::resident::file_uploads::name_cant_take_encrypted_uploads(name),{{"profileId",profileId}}};e.cause=putgd::strings::resident::file_uploads::cant_take_encrypted_uploads(name);return e;}
  plain.publicationMode=QStringLiteral("share");
  if(candidate(settings,providers,plain,profileId))
-  return {"destination_unavailable",putgd::strings::resident::file_uploads::name_doesnt_support_uploads_choose(name),{{"profileId",profileId}}};
+  {Error e{"destination_unavailable",putgd::strings::resident::file_uploads::name_doesnt_support_uploads_choose(name),{{"profileId",profileId}}};e.cause=putgd::strings::resident::file_uploads::doesnt_support_private_uploads(name);return e;}
  // Where to fix it, as OperationService's destinationPage names it (#2421): "Destinations → <name>", or Destinations.
  const auto own=settings.profiles.value(profileId).value("label").toString().trimmed();
- const auto page=own.isEmpty()?QStringLiteral("Destinations"):QStringLiteral("Destinations → %1").arg(own);
- return {"destination_unavailable",putgd::strings::resident::file_uploads::name_cant_take_uploads_right(name, page),{{"profileId",profileId}}};
+ return {"destination_unavailable",own.isEmpty()?putgd::strings::resident::file_uploads::cant_take_uploads_check_destinations(name):putgd::strings::resident::file_uploads::cant_take_uploads_check_destination(name, own),{{"profileId",profileId}}};
 }
 std::optional<Candidate> candidate(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QString& profileId){
  if(!settings.profiles.contains(profileId))return std::nullopt;
@@ -239,7 +239,10 @@ Fit fit(const Settings& settings,const ProviderRegistry& providers,const QString
 }
 Error withAlternatives(Error problem,const QList<Candidate>& alternatives){
  if(!problem||alternatives.isEmpty())return problem;
- problem.message+=QStringLiteral(" You can upload it to %1 instead.").arg(spoken(alternatives));
+ const auto where=spoken(alternatives);
+ if(problem.cause.isEmpty())problem.cause=problem.message;
+ problem.message=putgd::strings::resident::file_uploads::with_alternatives(problem.message,where);
+ if(!problem.withoutLead.isEmpty())problem.withoutLead=putgd::strings::resident::file_uploads::with_alternatives(problem.withoutLead,where);
  QJsonArray listed;for(const auto& alternative:alternatives){if(listed.size()==10)break;listed.append(QJsonObject{{"profileId",alternative.profileId},{"label",alternative.label.left(120)}});}
  problem.details.insert("alternatives",listed);
  return problem;
@@ -299,8 +302,8 @@ std::optional<Candidate> follow(const Settings& settings,const ProviderRegistry&
 Error withOtherUploadsFix(Error problem,const Settings& settings,const ProviderRegistry& providers,const QString& profileId){
  if(problem.code!=QLatin1String("destination_type_unsupported")||!otherUploads(settings,profileId).isEmpty()||!takesOnlySomeTypes(settings,providers,profileId))return problem;
  // The destination's own sentence ("Imgur doesn't accept .mp4 files."), the alternatives kept as data only, then R.
- auto cause=problem.message;if(const auto at=cause.indexOf(QLatin1String(" You can upload it to "));at>0)cause.truncate(at);
- problem.message=cause+" "+recovery(label(settings,profileId));
+ const auto cause=problem.cause.isEmpty()?problem.message:problem.cause;
+ problem.message=putgd::strings::resident::file_uploads::with_recovery(cause,recovery(label(settings,profileId)));
  problem.details.insert("profileId",profileId);
  problem.details.insert("otherUploads",QJsonValue::Null);
  problem.details.insert("refusedBy",profileId);
@@ -312,7 +315,7 @@ QString recovery(const QString& name){return destinationrules::otherUploadsRecov
 QString typeWords(const QString& fileName){
  const auto base=fileName.section('/',-1);const auto dot=base.lastIndexOf('.');
  const auto extension=dot>0?base.mid(dot+1).toLower():QString();
- return extension.isEmpty()?QStringLiteral("files without an extension"):"."+extension+" files";
+ return extension.isEmpty()?putgd::strings::resident::file_uploads::files_without_extension():putgd::strings::resident::file_uploads::type_files(extension);
 }
 QString shortName(const QString& name){
  constexpr int most=28;
@@ -325,8 +328,8 @@ namespace {
 QString named(const QStringList& names){
  QStringList shown;for(const auto& name:names){if(shown.size()==2)break;shown.append(shortName(name.section('/',-1)));}
  if(names.size()==1)return shown.value(0);
- if(names.size()==2)return shown.join(QStringLiteral(" and "));
- return QStringLiteral("%1, %2 and %3 more").arg(shown.value(0),shown.value(1)).arg(names.size()-2);
+ if(names.size()==2)return strings::list(shown,strings::Conjunction::And);
+ return putgd::strings::resident::file_uploads::two_and_more(shown.value(0),shown.value(1),names.size()-2);
 }
 bool oneType(const QStringList& names){
  for(const auto& name:names)if(typeWords(name)!=typeWords(names.value(0)))return false;
@@ -337,19 +340,19 @@ QStringList namesOf(const QList<File>& files){QStringList out;for(const auto& fi
 QString refusedPhrase(const QStringList& names,int total){
  if(names.isEmpty())return {};
  if(names.size()>=total&&oneType(names))return typeWords(names.first());
- if(names.size()>=total)return QStringLiteral("these %1 files (%2)").arg(names.size()).arg(named(names));
- return QStringLiteral("%1 of these %2 files (%3)").arg(names.size()).arg(total).arg(named(names));
+ if(names.size()>=total)return putgd::strings::resident::file_uploads::these_files(names.size(),named(names));
+ return putgd::strings::resident::file_uploads::some_of_these_files(names.size(),total,named(names));
 }
 QString typeBecause(const QStringList& names,bool copiedText){
- if(copiedText)return QStringLiteral("doesn't accept copied text");
- if(!names.isEmpty()&&oneType(names))return QStringLiteral("doesn't accept ")+typeWords(names.first());
- return QStringLiteral("doesn't accept these files");
+ if(copiedText)return putgd::strings::resident::file_uploads::because_no_copied_text();
+ if(!names.isEmpty()&&oneType(names))return putgd::strings::resident::file_uploads::because_no_type(typeWords(names.first()));
+ return putgd::strings::resident::file_uploads::because_no_files();
 }
 QString followedBecause(Capability capability){
- return capability==Capability::EncryptedLinks?QStringLiteral("can't make encrypted links"):QStringLiteral("can't show albums");
+ return capability==Capability::EncryptedLinks?putgd::strings::resident::file_uploads::because_no_encrypted_links():putgd::strings::resident::file_uploads::because_no_albums();
 }
 QString destinationChangedNote(const Settings& settings,const QString& to,const QString& from,const QString& because){
- return QStringLiteral("Destination changed to %1 because %2 %3.").arg(label(settings,to).left(120),label(settings,from).left(120),because);
+ return putgd::strings::resident::file_uploads::destination_changed(label(settings,to).left(120),label(settings,from).left(120),because);
 }
 Error refusal(const Settings& settings,const ProviderRegistry& providers,const Refusals& r){
  if(r.notTaken.isEmpty()&&r.neitherTakes.isEmpty()&&r.tooLargeForLink.isEmpty()&&r.tooLarge.isEmpty()&&r.linkUnusable.isEmpty())return {};
@@ -360,17 +363,17 @@ Error refusal(const Settings& settings,const ProviderRegistry& providers,const R
  };
  if(!r.notTaken.isEmpty()){
   typed=true;list(r.notTaken,"destination_type_unsupported",r.profileId);
-  causes.append(QStringLiteral("%1 doesn't accept %2.").arg(own,r.copiedText?QStringLiteral("copied text"):refusedPhrase(namesOf(r.notTaken),r.total)));
+  causes.append(r.copiedText?putgd::strings::resident::file_uploads::refuses_copied_text(own):putgd::strings::resident::file_uploads::refuses_files(own,refusedPhrase(namesOf(r.notTaken),r.total)));
  }
  if(!r.neitherTakes.isEmpty()){
   typed=true;list(r.neitherTakes,"destination_type_unsupported",r.linkId);
-  causes.append(QStringLiteral("Neither %1 nor %2 accepts %3.").arg(own,link,r.copiedText?QStringLiteral("copied text"):refusedPhrase(namesOf(r.neitherTakes),r.total)));
+  causes.append(r.copiedText?putgd::strings::resident::file_uploads::neither_takes_copied_text(own,link):putgd::strings::resident::file_uploads::neither_takes_files(own,link,refusedPhrase(namesOf(r.neitherTakes),r.total)));
  }
  if(!r.linkUnusable.isEmpty()){
   // The link takes the type but can't take this upload (its settings, its sharing): its own reason (Sol A9).
   typed=true;list(r.linkUnusable,r.linkProblem.code.isEmpty()?QStringLiteral("destination_unavailable"):r.linkProblem.code,r.linkId);
-  auto reason=r.linkProblem.message;for(const auto* tail:{" Choose another destination."," Turn off Encrypt or choose another destination."})if(reason.endsWith(QLatin1String(tail)))reason.chop(int(qstrlen(tail)));
-  causes.append(reason.isEmpty()?QStringLiteral("%1 can't take this upload.").arg(link):reason);
+  const auto reason=r.linkProblem.cause.isEmpty()?r.linkProblem.message:r.linkProblem.cause;
+  causes.append(reason.isEmpty()?putgd::strings::resident::file_uploads::cant_take_this_upload(link):reason);
  }
  if(!r.tooLargeForLink.isEmpty()){
   sized=true;list(r.tooLargeForLink,"destination_object_too_large",r.linkId);
@@ -378,19 +381,21 @@ Error refusal(const Settings& settings,const ProviderRegistry& providers,const R
   const auto first=r.tooLargeForLink.first();
   const auto limit=caps?caps->maximumBytesFor(first.first):0;
   const bool typedLimit=caps&&limit!=caps->maximumObjectBytes;
-  if(r.tooLargeForLink.size()==1)
-   causes.append(QStringLiteral("%1 is %2 and %3 accepts %4up to %5.").arg(r.copiedText?QStringLiteral("The copied text"):shortName(first.first.section('/',-1)),ByteSize::fileSummary(first.second),link,typedLimit?typeWords(first.first)+" ":QStringLiteral("files "),ByteSize::fileSummary(limit)));
-  else if(int(r.tooLargeForLink.size())>=r.total)causes.append(QStringLiteral("These %1 files are too large for %2 (up to %3).").arg(r.tooLargeForLink.size()).arg(link,ByteSize::fileSummary(limit)));
-  else causes.append(QStringLiteral("%1 of these %2 files are too large for %3 (up to %4).").arg(r.tooLargeForLink.size()).arg(r.total).arg(link,ByteSize::fileSummary(limit)));
+  if(r.tooLargeForLink.size()==1){
+   const auto size=ByteSize::fileSummary(first.second),most=ByteSize::fileSummary(limit);
+   if(r.copiedText)causes.append(typedLimit?putgd::strings::resident::file_uploads::copied_text_over_type_limit(size,link,typeWords(first.first),most):putgd::strings::resident::file_uploads::copied_text_over_limit(size,link,most));
+   else{const auto name=shortName(first.first.section('/',-1));causes.append(typedLimit?putgd::strings::resident::file_uploads::file_over_type_limit(name,size,link,typeWords(first.first),most):putgd::strings::resident::file_uploads::file_over_limit(name,size,link,most));}
+  }
+  else if(int(r.tooLargeForLink.size())>=r.total)causes.append(putgd::strings::resident::file_uploads::these_files_too_large(r.tooLargeForLink.size(),link,ByteSize::fileSummary(limit)));
+  else causes.append(putgd::strings::resident::file_uploads::some_files_too_large(r.tooLargeForLink.size(),r.total,link,ByteSize::fileSummary(limit)));
  }
  const bool fixable=!causes.isEmpty();
  if(!r.tooLarge.isEmpty()){
   sized=true;list(r.tooLarge,"destination_object_too_large",r.profileId);
   // Its existing explanation, without a leading "Upload didn't start." (the title says that).
-  auto explanation=r.tooLargeProblem.message;if(explanation.startsWith(QLatin1String("Upload didn't start.")))explanation=explanation.mid(20).trimmed();
-  causes.append(explanation);
+  causes.append(r.tooLargeProblem.withoutLead.isEmpty()?r.tooLargeProblem.message:r.tooLargeProblem.withoutLead);
  }
- const auto cause=causes.join(' ');
+ const auto cause=causes.join(' '); // whole sentences, side by side
  const auto refusedBy=!r.neitherTakes.isEmpty()||!r.tooLargeForLink.isEmpty()||!r.linkUnusable.isEmpty()?r.linkId:r.profileId;
  QJsonObject details{{"profileId",r.profileId},{"otherUploads",r.linkId.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(r.linkId)},{"refusedBy",refusedBy},{"files",files},{"cause",cause}};
  // The saved destinations that would take every refused item: data for agents, never said in the notice.
@@ -398,7 +403,7 @@ Error refusal(const Settings& settings,const ProviderRegistry& providers,const R
  QJsonArray alternatives;for(const auto& alternative:eligibleDestinations(settings,providers,r.policy,refused,r.profileId)){if(alternatives.size()==10)break;alternatives.append(QJsonObject{{"profileId",alternative.profileId},{"label",alternative.label.left(120)}});}
  details["alternatives"]=alternatives;
  const auto code=typed&&sized?QStringLiteral("files_rejected"):typed?QStringLiteral("destination_type_unsupported"):QStringLiteral("destination_object_too_large");
- return ruleRefusal({code,fixable?cause+" "+recovery(own):cause,details},fixable);
+ return ruleRefusal({code,fixable?putgd::strings::resident::file_uploads::with_recovery(cause,recovery(own)):cause,details},fixable);
 }
 QString leftOut(const Settings& settings,const QString& profileId,const QJsonArray& skipped,int total){
  if(skipped.isEmpty())return {};
@@ -418,10 +423,10 @@ QString leftOut(const Settings& settings,const QString& profileId,const QJsonArr
   const auto own=entry.value("code").toString()=="input_excessive"||entry.value("encrypted").toBool()?-2:qint64(entry.value("maximumObjectBytes").toDouble());
   if(limit==-1)limit=own;else if(limit!=own)shared=false;
  }
- const auto count=total>int(skipped.size())?QStringLiteral("%1 of these %2 files").arg(skipped.size()).arg(total):QStringLiteral("These %1 files").arg(skipped.size());
- if(shared&&limit>0)return QStringLiteral("%1 are too large for %2 (up to %3), so they weren't sent.").arg(count,own,ByteSize::fileSummary(limit));
- const auto listed=skipped.size()<=2?names.join(QStringLiteral(" and ")):QStringLiteral("%1, %2 and %3 more").arg(names.value(0),names.value(1)).arg(skipped.size()-2);
- return QStringLiteral("%1 are too large to upload (%2), so they weren't sent.").arg(count,listed);
+ const bool some=total>int(skipped.size());
+ if(shared&&limit>0)return some?putgd::strings::resident::file_uploads::some_left_out_over_limit(skipped.size(),total,own,ByteSize::fileSummary(limit)):putgd::strings::resident::file_uploads::left_out_over_limit(skipped.size(),own,ByteSize::fileSummary(limit));
+ const auto listed=skipped.size()<=2?strings::list(names.mid(0,2),strings::Conjunction::And):putgd::strings::resident::file_uploads::two_and_more(names.value(0),names.value(1),skipped.size()-2);
+ return some?putgd::strings::resident::file_uploads::some_left_out(skipped.size(),total,listed):putgd::strings::resident::file_uploads::left_out(skipped.size(),listed);
 }
 void markLeftOut(QJsonObject& request,QString& note,const Settings& settings,const QString& profileId,const QJsonArray& skipped,int total){
  if(skipped.isEmpty())return;
@@ -440,10 +445,11 @@ Error capabilityRefusal(const Settings& settings,const QString& profileId,Capabi
  const auto link=otherUploads(settings,profileId);
  if(!link.isEmpty()&&linkCan)return {};
  const auto own=label(settings,profileId).left(120);
- const auto what=capability==Capability::EncryptedLinks?QStringLiteral("make encrypted links"):QStringLiteral("show albums");
- const auto cause=link.isEmpty()?QStringLiteral("%1 can't %2.").arg(own,what):QStringLiteral("Neither %1 nor %2 can %3.").arg(own,label(settings,link).left(120),what);
+ const bool encrypted=capability==Capability::EncryptedLinks;const auto other=label(settings,link).left(120);
+ const auto cause=link.isEmpty()?(encrypted?putgd::strings::resident::file_uploads::cant_make_encrypted_links(own):putgd::strings::resident::file_uploads::cant_show_albums(own))
+                                :(encrypted?putgd::strings::resident::file_uploads::neither_makes_encrypted_links(own,other):putgd::strings::resident::file_uploads::neither_shows_albums(own,other));
  const QJsonObject details{{"profileId",profileId},{"otherUploads",link.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(link)},{"refusedBy",link.isEmpty()?profileId:link},{"cause",cause},{"files",QJsonArray{}},{"alternatives",QJsonArray{}}};
- return ruleRefusal({capability==Capability::EncryptedLinks?QStringLiteral("encrypt_unavailable"):QStringLiteral("page_unavailable"),cause+" "+recovery(own),details},true);
+ return ruleRefusal({capability==Capability::EncryptedLinks?QStringLiteral("encrypt_unavailable"):QStringLiteral("page_unavailable"),putgd::strings::resident::file_uploads::with_recovery(cause,recovery(own)),details},true);
 }
 QString followFor(const Settings& settings,const QString& profileId,const std::function<bool(const QString&)>& usable){
  if(profileId.isEmpty()||usable(profileId))return profileId;

@@ -1,4 +1,5 @@
 #include "OcrModelDownload.h"
+#include "putgd/strings/cli.h"
 #include "UpdateCheck.h"
 #include "core/CaBundle.h"
 #include <QCoreApplication>
@@ -28,7 +29,6 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
-#include "putgd/strings/cli.h"
 #ifndef RENAME_EXCHANGE
 #define RENAME_EXCHANGE (1 << 1)
 #endif

@@ -1,4 +1,5 @@
 #include "PosterJob.h"
+#include "putgd/strings/core.h"
 #include "ImageFormat.h"
 #include "CpuShare.h"
 #include <QBuffer>
@@ -14,7 +15,6 @@
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "putgd/strings/core.h"
 #endif
 
 #if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)

@@ -1,4 +1,6 @@
 #include "OperationService.h"
+#include "putgd/strings/core.h"
+#include "putgd/strings/resident.h"
 #include "encrypt/EncryptPage.h"
 #include "HistoryService.h"
 #include "StorageLocations.h"
@@ -55,7 +57,6 @@
 #include <QBuffer>
 #include <QSet>
 #include <QImageReader>
-#include "putgd/strings/resident.h"
 #endif
 namespace putgd {
 namespace {
@@ -76,13 +77,15 @@ Error inputRefusal(Error e,bool clipboardRead=false){
   if(value.toObject().value("code").toString()=="source_missing"&&path.startsWith(gvfs)&&!QFileInfo::exists(gvfs+path.mid(gvfs.size()).section('/',0,0)))return e;
  }
  if(e.code=="files_rejected")for(const auto& value:e.details.value("files").toArray())if(value.toObject().value("code").toString()=="source_unavailable")return e;
- for(const auto lead:{QLatin1String("Upload didn't start.\n"),QLatin1String("Upload didn't start. ")})if(e.message.startsWith(lead)){e.message=e.message.mid(lead.size());break;}
+ if(!e.withoutLead.isEmpty())e.message=std::exchange(e.withoutLead,{});
  // Selected files that are gone: what happened and what to do, not a bare "no longer exists".
  if(const auto files=e.details.value("files").toArray();e.code=="files_rejected"&&!files.isEmpty()){
   QStringList names;bool missing=true;
   for(const auto& value:files){const auto file=value.toObject();missing&=file.value("code").toString()=="source_missing";if(names.size()<3)names.append(file.value("path").toString().section('/',-1).left(120));}
-  if(missing)e.message=files.size()==1?QStringLiteral("%1 was moved or deleted. Select it again from where it is now.").arg(names.first())
-   :QStringLiteral("%1 files were moved or deleted (%2). Select them again from where they are now.").arg(files.size()).arg(files.size()>3?names.join(QStringLiteral(", "))+QStringLiteral(" and more"):names.join(QStringLiteral(", ")));
+  if(missing){
+   auto shown=names.value(0);for(qsizetype i=1;i<names.size();++i)shown=strings::core::list::middle(shown,names[i]);
+   e.message=files.size()==1?putgd::strings::resident::operation_service::file_moved(names.first()):putgd::strings::resident::operation_service::files_moved(files.size(),files.size()>3?putgd::strings::resident::operation_service::names_and_more(shown):shown);
+  }
  }
  if(!e.details.contains("cause"))e.details.insert("cause",e.message);
  return ruleRefusal(e);
@@ -110,11 +113,11 @@ const QLoggingCategory& providerLog(const QString& provider) {return provider=="
 // Every per-upload place says it the same way: the editor, recording review, putgd-cli and MCP.
 // #2420: where a destination's own settings are, as the main window shows them: its page on the
 // Destinations tab (not Settings), named when it has a name.
-QString destinationPage(const QString& label) {return label.isEmpty()?QStringLiteral("Destinations"):putgd::strings::resident::operation_service::destinations_label(label);}
+QString destinationPage(const QString& label) {return label.isEmpty()?putgd::strings::resident::operation_service::destinations():putgd::strings::resident::operation_service::destinations_label(label);}
 QString encryptCheckMessage(const QJsonObject& check,const QJsonObject& profile) {
  const auto label=profile.value("label").toString().trimmed();const auto name=label.isEmpty()?putgd::strings::resident::operation_service::destination():label;
  const auto state=check.value("state").toString();
- if(state=="failed")return QStringLiteral("%1 didn't pass the encrypted-page check: %2 Fix that, then select Test upload and link in %3.").arg(name,check.value("reason").toString(),destinationPage(label));
+ if(state=="failed")return putgd::strings::resident::operation_service::encrypt_check_failed(name,check.value("reason").toString(),destinationPage(label));
  if(state=="changed")return putgd::strings::resident::operation_service::name_changed_after_its_encrypted(name, destinationPage(label));
  return putgd::strings::resident::operation_service::name_needs_one_passed_test(name, destinationPage(label));
 }
@@ -202,8 +205,8 @@ OperationService::OperationService(QString root,SettingsService& settings,Provid
  host.encryptRefusal=[this](const Operation& op)->Error{
   const auto options=encryptOptions(op);
   // #2118: only the encrypted-page check missing is encrypt_check_required, as on every other path.
-  if(options["checkRequired"].toBool())return {"encrypt_check_required",options["reason"].toString()+QStringLiteral(" Or upload it without encryption."),{}};
-  if(!options["available"].toBool())return {"encrypt_unavailable",options["reason"].toString(putgd::strings::resident::operation_service::encrypted_links_arent_available_upload())+" Upload it without encryption.",{}};
+  if(options["checkRequired"].toBool())return {"encrypt_check_required",putgd::strings::resident::operation_service::or_without_encryption(options["reason"].toString()),{}};
+  if(!options["available"].toBool())return {"encrypt_unavailable",putgd::strings::resident::operation_service::upload_without_encryption(options["reason"].toString(putgd::strings::resident::operation_service::encrypted_links_arent_available_upload())),{}};
   // A saved passphrase that isn't loaded is said now, as the upload would say it after the export.
   if(options["passphrase"].toBool()){QString loaded;{std::lock_guard lock(encryptHooksMutex_);if(encryptPassphrase_)loaded=encryptPassphrase_(op.destination.profileId,op.settings.profiles.value(op.destination.profileId));}
    if(loaded.isEmpty())return {"encrypt_passphrase_locked",putgd::strings::resident::operation_service::the_encrypted_links_passphrase_isnt(),{}};}
@@ -552,7 +555,7 @@ void OperationService::invokeCapture(const QString& requestedAction,JsonReply re
   released();
  }else {
   const auto output=uploadReviewOptions(op,providers_);
-  source_.setCaptureOutcome(action=="edit"?putgd::strings::resident::operation_service::opens_the_image_editor():upload?QStringLiteral("Uploads right away to %1 · %2").arg(output["destination"].toString(),output["sharingMode"]=="private"?QStringLiteral("Private upload"):output["links"].toBool(true)?QStringLiteral("Shared link"):QStringLiteral("Upload only")):putgd::strings::resident::operation_service::saves_locally());
+  source_.setCaptureOutcome(action=="edit"?putgd::strings::resident::operation_service::opens_the_image_editor():upload?putgd::strings::resident::operation_service::uploads_right_away_to(output["destination"].toString(),output["sharingMode"]=="private"?strings::core::command_text::private_upload():output["links"].toBool(true)?strings::core::command_text::shared_link():strings::core::command_text::upload_only()):putgd::strings::resident::operation_service::saves_locally());
   const bool screenshotFirst=snapshot.regionSelectionMode=="screenshot_first";
   source_.setRegionScreenshotFirst(screenshotFirst);
   if(const auto refused=SourceAdapter::knownPermissionRefusal(source_.capabilities(),source);refused) {
@@ -881,7 +884,10 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
    if(!tooLarge.isEmpty()){
     auto own=FileUploads::withAlternatives({"destination_object_too_large",tooLargeLines.join('\n'),{}},FileUploads::eligibleDestinations(snapshot,providers_,policy,tooLarge,destination.profileId));
     // Alone, its explanation exactly as before, without the leading "Upload didn't start.".
-    if(notTaken.isEmpty()&&neitherTakes.isEmpty()&&tooLargeForLink.isEmpty())own.message=FileUploads::withAlternatives(e,FileUploads::eligibleDestinations(snapshot,providers_,policy,asked,destination.profileId,askedUpTo)).message;
+    if(notTaken.isEmpty()&&neitherTakes.isEmpty()&&tooLargeForLink.isEmpty()){
+     const auto alone=FileUploads::withAlternatives(e,FileUploads::eligibleDestinations(snapshot,providers_,policy,asked,destination.profileId,askedUpTo));
+     own.message=alone.message;own.withoutLead=alone.withoutLead;
+    }
     refusals.tooLargeProblem=own;
    }
    // details.files is the selection's own list: each file's path, code and reason.
@@ -1141,7 +1147,7 @@ void OperationService::runCheck(Job job) {
     if(QDir().mkpath(coveredRoot)&&QFile::setPermissions(coveredRoot,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner)&&QFileInfo(shared->payload.files[place]).size()==bytes&&copySlice(shared->payload.files[place],0,bytes,staged)){
      snapshots.append(staged);QFile copy(staged);if(copy.open(QIODevice::ReadOnly))sha=helperfiles::digest(copy,copy.size());}
     if(sha.isEmpty()||sha!=entry.value("sha256").toString()){
-     outcome->error={"page_item_changed",QStringLiteral("Item %1 (%2) changed after you selected Share, so the upload didn't start. Select Edit album to fix it.").arg(place+1).arg(entry.value("name").toString()),{{"index",place}}};
+     outcome->error={"page_item_changed",putgd::strings::resident::operation_service::item_changed(int(place)+1,entry.value("name").toString()),{{"index",place}}};
      return QJsonObject{};
     }
     if(checkableImage(staged)){images.append(staged);places.append(place);}
@@ -1623,7 +1629,7 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
    if(edited->error){op.error=edited->error;op.advance(OperationState::Failed);finish(op);return;}
    // #2183: the History row says why this capture went without the editor.
    // The capture's own note (a height cap, lost track) stays; this one follows it.
-   if(edited->check=="upload_original"){const auto note=(routeOf(op).destination=="upload"&&!op.destination.profileId.isEmpty()?QStringLiteral("Too large to edit (%1 × %2 px), so it was sent without editing."):QStringLiteral("Too large to edit (%1 × %2 px), so it was kept without editing.")).arg(QLocale(QLocale::English).toString(edited->width),QLocale(QLocale::English).toString(edited->height));op.note=op.note.isEmpty()?note:op.note+" "+note;}
+   if(edited->check=="upload_original"){const auto width=QLocale(QLocale::English).toString(edited->width),height=QLocale(QLocale::English).toString(edited->height);const auto note=routeOf(op).destination=="upload"&&!op.destination.profileId.isEmpty()?putgd::strings::resident::operation_service::too_large_to_edit_sent(width,height):putgd::strings::resident::operation_service::too_large_to_edit_kept(width,height);op.note=op.note.isEmpty()?note:putgd::strings::resident::operation_service::notes(op.note,note);}
    const bool keepOnly=applyEditorDestination(op);
    ClipboardPayload finalized;finalized.kind="png";finalized.bytes=std::move(edited->png);finalized.mime="image/png";
    op.advance(OperationState::Acquiring);op.phase="queued";
@@ -2009,12 +2015,12 @@ Error OperationService::encryptRefusal(const QString& action,const QString& prof
   if(reason==encryptNeedsLink())return {"encrypt_needs_link",installation.isEmpty()?reason:plainWorks?
    putgd::strings::resident::operation_service::encrypted_files_open_only_from_2():
    putgd::strings::resident::operation_service::encrypted_files_open_only_from_3(),details};
-  return {"encrypt_unavailable",reason+(installation.isEmpty()?QStringLiteral(" Or upload it without encryption."):
-   plainWorks?QStringLiteral(" Select Upload with put.gd instead."):QStringLiteral(" Turn off Encrypted links for this destination.")),details};
+  return {"encrypt_unavailable",installation.isEmpty()?putgd::strings::resident::operation_service::or_without_encryption(reason):
+   plainWorks?putgd::strings::resident::operation_service::select_plain_upload_instead(reason):putgd::strings::resident::operation_service::turn_off_encrypted_links(reason),details};
  }
  if(!state["checkRequired"].toBool())return {};
  // #2119: the destination, so a file manager's encrypted upload can open it at its Test.
- return {"encrypt_check_required",state["reason"].toString()+QStringLiteral(" Or upload it without encryption."),{{"profileId",state["profileId"]}}};
+ return {"encrypt_check_required",putgd::strings::resident::operation_service::or_without_encryption(state["reason"].toString()),{{"profileId",state["profileId"]}}};
 }
 Error OperationService::imageHostEncryptRefusal(const QString& profileId) const {
  // Image-only council 2026-12-08: a destination that takes only some types can't make encrypted links; its linked
@@ -2123,7 +2129,7 @@ QString OperationService::privateProfile(const Settings& settings,const QString&
  // Its existing explanation, naming the destination: Other uploads can't help a Sharing choice, so no "Choose what happens".
  const auto own=FileUploads::label(settings,profileId).left(120);
  const auto cause=link.isEmpty()?putgd::strings::resident::operation_service::own_doesnt_support_uploads(own):putgd::strings::resident::operation_service::neither_own_nor_left_supports(own, FileUploads::label(settings,link).left(120));
- refusal=ruleRefusal({"unsupported_capability",cause+QStringLiteral(" Change Sharing or Destination in Settings → Save & share."),{{"profileId",profileId},{"otherUploads",link.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(link)},{"refusedBy",link.isEmpty()?profileId:link},{"cause",cause}}});
+ refusal=ruleRefusal({"unsupported_capability",putgd::strings::resident::operation_service::change_sharing(cause),{{"profileId",profileId},{"otherUploads",link.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(link)},{"refusedBy",link.isEmpty()?profileId:link},{"cause",cause}}});
  return profileId;
 }
 void OperationService::routed(Operation& op,const Settings& settings,const QString& from,const QString& because,const QString& reason){
@@ -2411,10 +2417,10 @@ bool OperationService::encryptItems(Operation& op,const ProviderCapabilities& ca
   if(cancelled->load())return true;
   // Encrypting asked for and impossible here: the file doesn't go out unencrypted.
   Error refusal;
-  if(!capabilities.encryptUnavailable.isEmpty())refusal={"encrypt_unavailable",capabilities.encryptUnavailable+" Turn off Encrypt to upload it.",{}};
+  if(!capabilities.encryptUnavailable.isEmpty())refusal={"encrypt_unavailable",putgd::strings::resident::operation_service::turn_off_encrypt_to_upload(capabilities.encryptUnavailable),{}};
   // An encrypted file opens only from its link, and a private upload gets none.
   else if(publicationMode=="private")refusal={"encrypt_needs_link",encryptNeedsLink(),{}};
-  else if(check.value("state")!="passed")refusal={"encrypt_check_required",encryptCheckMessage(check,profile)+QStringLiteral(" Or turn off Encrypt to upload it as an ordinary link."),{}};
+  else if(check.value("state")!="passed")refusal={"encrypt_check_required",putgd::strings::resident::operation_service::or_turn_off_encrypt(encryptCheckMessage(check,profile)),{}};
   else if(op.encrypt.value("passphraseFrom")=="request"&&requestPassphrase.isEmpty())refusal={"encrypt_passphrase_missing",putgd::strings::resident::operation_service::uploads_passphrase_came_with_the(),{}};
   else if(setting=="passphrase"&&passphrase.isEmpty())refusal={"encrypt_passphrase_locked",putgd::strings::resident::operation_service::the_encrypted_links_passphrase_isnt_2(),{}};
   // The format's limits: a file encrypting can't take fails before anything is sent. It is never
@@ -2551,7 +2557,7 @@ void OperationService::sharePage(PageAdmission admission,JsonReply reply) {
  if(!admission.passphrase.isEmpty())op.encrypt["passphraseFrom"]="request";
  const int count=int(admission.sources.size());
  OperationItem item;item.artifact.id=uuid();
- item.artifact.name=admission.title.isEmpty()?(count==1?QStringLiteral("Album · 1 item"):QStringLiteral("Album · %1 items").arg(count)):admission.title;
+ item.artifact.name=admission.title.isEmpty()?putgd::strings::resident::operation_service::album_items(count):admission.title;
  item.artifact.mime=pageMime;item.artifact.category="other";item.artifact.bytes=admission.contentBytes;item.artifact.namingPrepared=true;
  item.publicationId=uuid();item.phase="stored";
  QJsonArray items;QStringList labels;QStringList paths;
@@ -2563,7 +2569,7 @@ void OperationService::sharePage(PageAdmission admission,JsonReply reply) {
   if(source.offset>=0){entry["slice"]=QJsonObject{{"path",source.path},{"offset",double(source.offset)},{"link",source.copy}};if(source.covered)entry["covered"]=true;}
   if(!source.pageSource.isEmpty())entry["pageSource"]=source.pageSource;
   items.append(entry);paths.append(source.path);
-  labels.append(QStringLiteral("Item %1 of %2: %3").arg(index+1).arg(count).arg(source.name));
+  labels.append(putgd::strings::resident::operation_service::item_of(index+1,count,source.name));
  }
  item.page={{"manifest",admission.manifest},{"items",items},{"encrypted",false},{"contentBytes",double(admission.contentBytes)}};
  // What was asked for, apart from what was built: Edit page of a page that never built opens with this choice.
@@ -2589,7 +2595,7 @@ void OperationService::sharePage(PageAdmission admission,JsonReply reply) {
    if(copied)made.append(target);
    QString sha;if(copied){QFile file(target);if(file.open(QIODevice::ReadOnly))sha=helperfiles::digest(file,file.size());}
    if(!copied||sha!=entry.value("sha256").toString()){
-    undo();e={"page_item_unavailable",QStringLiteral("Item %1 (%2) has no copy left: the album's copy of it couldn't be read.").arg(index+1).arg(entry.value("name").toString()),{{"index",int(index)},{"reason","cleaned_up"}}};
+    undo();e={"page_item_unavailable",putgd::strings::resident::operation_service::item_copy_unreadable(int(index)+1,entry.value("name").toString()),{{"index",int(index)},{"reason","cleaned_up"}}};
     return QJsonObject{};
    }
    entry["path"]=target;entry["kept"]=true;items[index]=entry;paths[index]=target;
@@ -2775,7 +2781,7 @@ bool OperationService::buildPage(Operation& op,const Job& job,const ProviderCapa
   }
   // A kept or covered copy counts only at the size the page recorded, as History's detail counts it.
   if(path.isEmpty()||!QFileInfo(path).isFile()||QFileInfo(path).size()!=bytes)
-   return fail({"page_item_unavailable",QStringLiteral("Item %1 (%2) has no copy left on this computer, so the upload didn't start. Select Edit album to fix it.").arg(index+1).arg(source.value("name").toString()),{{"index",int(index)}}});
+   return fail({"page_item_unavailable",putgd::strings::resident::operation_service::item_no_copy(int(index)+1,source.value("name").toString()),{{"index",int(index)}}});
   inputs.append({path,bytes,sha});
  }
  const auto folder=root_+"/artifacts/"+op.id;
@@ -2791,7 +2797,7 @@ bool OperationService::buildPage(Operation& op,const Job& job,const ProviderCapa
   auto error=result.error;
   // The item that changed is named by its place and name.
   if(error.code=="page_item_changed"){const int index=error.details.value("index").toInt(-1);
-   if(index>=0&&index<sources.size())error.message=QStringLiteral("Item %1 (%2) changed after you selected Share, so the upload didn't start. Select Edit album to fix it.").arg(index+1).arg(sources[index].toObject().value("name").toString());}
+   if(index>=0&&index<sources.size())error.message=putgd::strings::resident::operation_service::item_changed(int(index)+1,sources[index].toObject().value("name").toString());}
   return fail(error);
  }
  // The bundle is the item's own artifact under the History ID it already has; the page uploads under a random name.
@@ -2895,7 +2901,7 @@ Operation OperationService::run(Job job) {
   std::unique_lock acquisitionGuard(acquisitionMutex_,std::defer_lock);if(op.settings.limits.pendingArtifactBytes<ResourceLimits::unlimitedBytes)acquisitionGuard.lock();
   // #1804: a file that changed after its sensitive text check is not uploaded unchecked.
   for(auto it=job.checkedFiles.cbegin();it!=job.checkedFiles.cend();++it)if(!job.localOnly&&fileIdentity(it.key())!=it.value()){
-   job.payload={};job.payloadLease.reset();op.error={"sensitive_check_failed",QFileInfo(it.key()).fileName()+": changed after the sensitive text check, so the upload didn't start. Upload it again to recheck.",{{"cause","file_changed"}}};
+   job.payload={};job.payloadLease.reset();op.error={"sensitive_check_failed",putgd::strings::resident::operation_service::changed_after_check(QFileInfo(it.key()).fileName()),{{"cause","file_changed"}}};
    op.advance(OperationState::Failed);save();return op;
   }
   // #1893: a still capture goes on its capture style before it is stored. Off, nothing here runs.
@@ -3167,7 +3173,8 @@ Operation OperationService::run(Job job) {
  const auto settledLink=[&](OperationItem& item){
   if(!item.unsafePageAddress())return;
   if(item.encrypted()){item.encrypt["key"]=QString();item.encrypt["keyForgotten"]=true;}
-  item.error={"page_link_insecure",QStringLiteral("The destination answered with a plain http link, so put.gd didn't give out this %1: on plain http anyone on the network path could replace the page.%2 Check the destination's link address, then select Test upload and link in %3.").arg(item.encrypted()?QStringLiteral("encrypted link"):QStringLiteral("album"),item.encrypted()?QStringLiteral(" Its key was forgotten, so what was uploaded can't be opened; Delete removes it."):QString(),destinationPage(op.settings.profiles.value(op.destination.profileId).value("label").toString().trimmed())),{}};
+  const auto page=destinationPage(op.settings.profiles.value(op.destination.profileId).value("label").toString().trimmed());
+  item.error={"page_link_insecure",item.encrypted()?putgd::strings::resident::operation_service::insecure_encrypted_link(page):putgd::strings::resident::operation_service::insecure_album_link(page),{}};
   logging::warning(logOperation(),"Page link not given out: plain http",{{"operationId",op.id},{"itemId",item.artifact.id},{"encrypted",item.encrypted()}});
  };
  auto transfer=[&](int index,const std::shared_ptr<std::atomic_bool>& cancel) {
@@ -3882,7 +3889,7 @@ QJsonObject OperationService::albumEntry() const {
  if(!asked)return {{"available",true}};
  // Image-only council 2026-12-08: the default destination takes only some types and nothing it links shows albums.
  {QString from;Error refusal;albumProfile({},from,refusal);if(refusal)return {{"available",false},{"reasonCode",refusal.code},{"reason",refusal.message},{"refusal",refusal.toJson()}};}
- return {{"available",false},{"reasonCode","page_unavailable"},{"reason",(asked==1?reason+" ":QString())+QStringLiteral("Add a destination that can show albums, such as S3 or WebDAV, in Destinations.")}};
+ return {{"available",false},{"reasonCode","page_unavailable"},{"reason",asked==1?putgd::strings::resident::operation_service::add_album_destination_after(reason):putgd::strings::resident::operation_service::add_album_destination()}};
 }
 QJsonObject OperationService::routes() const {
  const auto snapshot=settings_.snapshot();
@@ -3903,7 +3910,7 @@ QJsonObject OperationService::routes() const {
   const auto link=FileUploads::otherUploads(snapshot,profileId);
   if(!link.isEmpty()){entry["otherUploads"]=link;return entry;}
   const auto phrase=FileUploads::typePhrase(caps.acceptedTypes);const auto name=FileUploads::label(snapshot,profileId).left(120);
-  entry["reason"]=(phrase==QLatin1String("images")?QStringLiteral("%1 takes images only, so %3 can't upload."):QStringLiteral("%1 takes %2 files only, so %3 can't upload.")).arg(name,phrase,what)+" "+FileUploads::recovery(name);
+  entry["reason"]=strings::resident::file_uploads::with_recovery(phrase==QLatin1String("images")?putgd::strings::resident::operation_service::takes_images_only(name,what):putgd::strings::resident::operation_service::takes_files_only(name,phrase,what),FileUploads::recovery(name));
   entry["reasonCode"]=QStringLiteral("destination_type_unsupported");
   return entry;
  };
@@ -3932,13 +3939,13 @@ QJsonObject OperationService::routes() const {
     if(refusal){state["reason"]=refusal.message;state["reasonCode"]=refusal.code;}
     out[action]=state;continue;
    }
-   out[action]=routed(route.profileId,{QStringLiteral("file.txt"),QStringLiteral("file.pdf"),QStringLiteral("file.zip")},QStringLiteral("other files"));continue;
+   out[action]=routed(route.profileId,{QStringLiteral("file.txt"),QStringLiteral("file.pdf"),QStringLiteral("file.zip")},strings::resident::operation_service::other_files());continue;
   }
-  if(action=="clipboard"){out[action]=routed(profileOf(action),{QStringLiteral("clipboard.txt")},QStringLiteral("copied text and other files"));continue;}
-  if(action==Settings::recordingActionName()){out[action]=routed(profileOf(action),{QStringLiteral("recording.mp4"),QStringLiteral("recording.webm")},QStringLiteral("MP4 and WebM recordings"));continue;}
+  if(action=="clipboard"){out[action]=routed(profileOf(action),{QStringLiteral("clipboard.txt")},strings::resident::operation_service::copied_text_and_other_files());continue;}
+  if(action==Settings::recordingActionName()){out[action]=routed(profileOf(action),{QStringLiteral("recording.mp4"),QStringLiteral("recording.webm")},strings::resident::operation_service::recordings());continue;}
   // Captures (PNG): their route, and nothing to refuse on an image host.
   const auto source=action==Settings::repeatActionName()?QStringLiteral("region"):action==Settings::scrollEditActionName()?QStringLiteral("edit"):action;
-  out[action]=routed(profileOf(source),{QStringLiteral("capture.png")},QStringLiteral("captures"));
+  out[action]=routed(profileOf(source),{QStringLiteral("capture.png")},strings::resident::operation_service::captures());
  }
  return out;
 }
@@ -4077,10 +4084,15 @@ void OperationService::announceIncompleteUploads(QJsonObject& outcome,bool autom
  for(const auto& id:notice["profiles"].toArray()){const auto label=snapshot.profiles.value(id.toString()).value("label").toString();if(!label.isEmpty()&&!labels.contains(label))labels<<label;}
  for(const auto& bucket:notice["buckets"].toArray())buckets<<bucket.toString();
  const int count=notice["count"].toInt();const auto bytes=qint64(notice["bytes"].toDouble());
- const auto uploads=count==1?QStringLiteral("an incomplete upload"):QStringLiteral("%1 incomplete uploads").arg(count);
- const auto where=buckets.size()==1?QStringLiteral(" in bucket %1").arg(buckets[0]):buckets.size()>1?QStringLiteral(" in %1 buckets (%2)").arg(buckets.size()).arg(buckets.join(", "))
-  :labels.isEmpty()?QString{}:QStringLiteral(" at %1").arg(labels.join(", "));
- const auto size=bytes>0?QStringLiteral(" (up to %1 of stored parts)").arg(ArtifactStore::sizeText(bytes)):QString{};
+ namespace text=strings::resident::operation_service;
+ const auto joined=[](const QStringList& items){auto out=items.value(0);for(qsizetype i=1;i<items.size();++i)out=strings::core::list::middle(out,items[i]);return out;};
+ // The uploads, then where they are and how much they hold, each a noun phrase around the last.
+ auto uploads=text::incomplete_uploads(count);
+ if(buckets.size()==1)uploads=text::uploads_in_bucket(uploads,buckets[0]);
+ else if(buckets.size()>1)uploads=text::uploads_in_buckets(uploads,buckets.size(),joined(buckets));
+ else if(!labels.isEmpty())uploads=text::uploads_at(uploads,joined(labels));
+ if(bytes>0)uploads=text::uploads_up_to(uploads,ArtifactStore::sizeText(bytes));
+ // Legacy: the destination's own message, ended as a sentence; storage messages don't all end with a full stop.
  auto reason=notice.value("error").toObject().value("message").toString();if(!reason.isEmpty()&&!reason.endsWith('.'))reason+='.';
  const auto providers=notice.value("providers").toArray();
  const auto hint=providers.contains("s3")
@@ -4098,10 +4110,10 @@ void OperationService::announceIncompleteUploads(QJsonObject& outcome,bool autom
   :putgd::strings::resident::operation_service::check_that_put_gds_account();
  notice["hint"]=hint;notice["labels"]=QJsonArray::fromStringList(labels);notice["notified"]=automatic;notice["at"]=outcome["finished"];
  // S3's own words for a refused abort already name the permission and the lifecycle rule.
- const auto advice=reason.contains("AbortMultipartUpload")?reason
-  :(reason.isEmpty()?QString{}:reason+' ')+(count==1?QStringLiteral("Its"):QStringLiteral("Their"))+QStringLiteral(" parts keep using storage. ")+hint;
- notice["message"]=QStringLiteral("%1 could not cancel %2%3%4. %5 put.gd tries again at each cleanup.")
-  .arg(automatic?QStringLiteral("Automatic cleanup"):QStringLiteral("Cleanup"),uploads,where,size,advice);
+ // AbortMultipartUpload is S3's API action name, the same in every language.
+ const auto kept=count==1?text::its_parts_keep_storage(hint):text::their_parts_keep_storage(hint);
+ const auto advice=reason.contains("AbortMultipartUpload")?reason:reason.isEmpty()?kept:text::reason_then(reason,kept);
+ notice["message"]=automatic?text::automatic_cleanup_left(uploads,advice):text::cleanup_left(uploads,advice);
  outcome["incompleteUploadNotice"]=notice;lastIncompleteNotice_=notice;
  logging::warning(logOperation(),"Incomplete uploads left at the destination",{{"trigger",automatic?"automatic":"manual"},{"count",count},{"bytes",double(bytes)},{"providers",notice["providers"]}});
  // A manual pass answers its caller (the History window says it); only an automatic one notifies.

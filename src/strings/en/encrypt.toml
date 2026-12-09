@@ -103,7 +103,7 @@ context = "Message text from src/encrypt/EncryptJobMain.cpp."
 
 [encrypt.encrypt_job_main.item_index_name_changed_after]
 text = "Item %{index} (%{name}) changed after you selected Share, so the upload didn't start."
-params = {index = "string", name = "string"}
+params = {index = "int", name = "string"}
 context = "Message text from src/encrypt/EncryptJobMain.cpp."
 
 [encrypt.encrypt_job_main.page_holds_more_than_64]

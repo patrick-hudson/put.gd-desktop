@@ -1,4 +1,5 @@
 #include "StdioDevice.h"
+#include "putgd/strings/resident.h"
 #include <QSocketNotifier>
 #ifdef Q_OS_UNIX
 #include <cerrno>
@@ -6,7 +7,6 @@
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "putgd/strings/resident.h"
 #endif
 namespace putgd {
 UiControlPipes::UiControlPipes(){

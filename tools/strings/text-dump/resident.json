@@ -105,18 +105,30 @@
   "resident.file_manager_integration.the_file_manager_launcher_is_2": "The file manager launcher is not managed by put.gd",
   "resident.file_manager_integration.the_file_managers_encrypted_entry": "The file manager's encrypted-entry marker isn't a file put.gd can replace",
   "resident.file_manager_integration.the_file_managers_images_only": "The file manager's images-only marker isn't a file put.gd can replace",
+  "resident.file_uploads.cant_be_read": "can't be read",
   "resident.file_uploads.choose_a_destination_in_settings": "Choose a default destination in Settings → Save & share, then try again.",
+  "resident.file_uploads.contains_no_files_to_upload": "contains no files to upload",
   "resident.file_uploads.enough_free_disk_space_upload": "Not enough free disk space. This upload needs %{disk_bytes}. The disk with put.gd's data folder has %{free_bytes} free, and put.gd reserves %{kept}. Free up at least %{step} and try again.",
+  "resident.file_uploads.exceeds_the_files_in_a": "exceeds the Files in a batch limit of %{max_files}",
+  "resident.file_uploads.folder_could_zip_to_bound": "folder could zip to %{bound} (this destination's limit is %{object_limit})",
+  "resident.file_uploads.folder_could_zip_to_bound_2": "folder could zip to %{bound} (exceeds the Largest file limit of %{max_file_bytes})",
+  "resident.file_uploads.folder_has_more_than_max": "folder has more than %{max_files} files (the Files in a batch limit). Upload it as a .zip, or raise the limit in Settings → Advanced → Resource limits.",
+  "resident.file_uploads.is_a_regular_file_folder": "is not a regular file or folder",
+  "resident.file_uploads.is_an_absolute_path": "is not an absolute path",
+  "resident.file_uploads.is_empty": "is empty",
+  "resident.file_uploads.is_size_destinations_limit_is": "is %{size} (this destination's limit is %{object_limit})",
+  "resident.file_uploads.is_size_exceeds_the_largest": "is %{size} (exceeds the Largest file limit of %{max_file_bytes})",
   "resident.file_uploads.left_cant_serve_an_encrypted": "%{left} can't serve an encrypted file this large, which uploads as a page with its data in a file beside it.",
   "resident.file_uploads.name_cant_take_encrypted_uploads": "%{name} can't take encrypted uploads. Turn off Encrypt or choose another destination.",
-  "resident.file_uploads.name_cant_take_uploads_right": "%{name} can't take uploads right now. Check it in %{page}.",
+  "resident.file_uploads.name_contains_a_control_character": "name contains a control character, newline, or backslash",
   "resident.file_uploads.name_doesnt_support_uploads_choose": "%{name} doesn't support private uploads. Choose another destination.",
   "resident.file_uploads.name_is_bytes_over_the": "%{name} is %{bytes}, over the Largest file limit of %{limit}, so it wasn't sent.",
   "resident.file_uploads.name_is_bytes_own_accepts": "%{name} is %{bytes} and %{own} accepts files up to %{limit}, so it wasn't sent.",
   "resident.file_uploads.name_is_too_large_own": "%{name} is too large for %{own}, so it wasn't sent.",
   "resident.file_uploads.no_destination_has_id": "No destination has this ID",
+  "resident.file_uploads.no_longer_exists": "no longer exists",
   "resident.file_uploads.no_upload_destination_is_set": "No upload destination is set up. Add one in Destinations, then try again.",
-  "resident.file_uploads.put_gd_is_already_running": "put.gd is already running from %{resident}. Quit it first from the tray menu or window, or use that installation's menu entry.",
+  "resident.file_uploads.totals_batch_exceeds_the_largest": "totals %{batch} (exceeds the Largest batch limit of %{max_batch_bytes})",
   "resident.file_uploads.upload_to_name": "Private upload to %{name}",
   "resident.file_uploads.upload_to_name_2": "Upload to %{name}",
   "resident.file_uploads.upload_to_name_shared_link": "Upload to %{name} · Shared link",
@@ -1651,17 +1663,6 @@
   },
   {
    "file": "src/app/FileUploads.cpp",
-   "text": "%1 can't take uploads right now. Check it in %2.",
-   "occurrence": 1,
-   "count": 1,
-   "id": "resident.file_uploads.name_cant_take_uploads_right",
-   "qt": {
-    "name": "%1",
-    "page": "%2"
-   }
-  },
-  {
-   "file": "src/app/FileUploads.cpp",
    "text": "%1 doesn't support private uploads. Choose another destination.",
    "occurrence": 1,
    "count": 1,
@@ -1775,12 +1776,151 @@
   },
   {
    "file": "src/app/FileUploads.cpp",
-   "text": "put.gd is already running from %1. Quit it first from the tray menu or window, or use that installation's menu entry.",
+   "text": "can't be read",
+   "occurrence": 1,
+   "count": 2,
+   "id": "resident.file_uploads.cant_be_read",
+   "qt": {}
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "can't be read",
+   "occurrence": 2,
+   "count": 2,
+   "id": "resident.file_uploads.cant_be_read",
+   "qt": {}
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "contains no files to upload",
    "occurrence": 1,
    "count": 1,
-   "id": "resident.file_uploads.put_gd_is_already_running",
+   "id": "resident.file_uploads.contains_no_files_to_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "exceeds the Files in a batch limit of %1",
+   "occurrence": 1,
+   "count": 2,
+   "id": "resident.file_uploads.exceeds_the_files_in_a",
    "qt": {
-    "resident": "%1"
+    "max_files": "%1"
+   }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "exceeds the Files in a batch limit of %1",
+   "occurrence": 2,
+   "count": 2,
+   "id": "resident.file_uploads.exceeds_the_files_in_a",
+   "qt": {
+    "max_files": "%1"
+   }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "folder could zip to %1 (exceeds the Largest file limit of %2)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.folder_could_zip_to_bound_2",
+   "qt": {
+    "bound": "%1",
+    "max_file_bytes": "%2"
+   }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "folder could zip to %1 (this destination's limit is %2)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.folder_could_zip_to_bound",
+   "qt": {
+    "bound": "%1",
+    "object_limit": "%2"
+   }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "folder has more than %1 files (the Files in a batch limit). Upload it as a .zip, or raise the limit in Settings → Advanced → Resource limits.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.folder_has_more_than_max",
+   "qt": {
+    "max_files": "%1"
+   }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "is %1 (exceeds the Largest file limit of %2)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.is_size_exceeds_the_largest",
+   "qt": {
+    "size": "%1",
+    "max_file_bytes": "%2"
+   }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "is %1 (this destination's limit is %2)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.is_size_destinations_limit_is",
+   "qt": {
+    "size": "%1",
+    "object_limit": "%2"
+   }
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "is empty",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.is_empty",
+   "qt": {}
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "is not a regular file or folder",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.is_a_regular_file_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "is not an absolute path",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.is_an_absolute_path",
+   "qt": {}
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "name contains a control character, newline, or backslash",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.name_contains_a_control_character",
+   "qt": {}
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "no longer exists",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.no_longer_exists",
+   "qt": {}
+  },
+  {
+   "file": "src/app/FileUploads.cpp",
+   "text": "totals %1 (exceeds the Largest batch limit of %2)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "resident.file_uploads.totals_batch_exceeds_the_largest",
+   "qt": {
+    "batch": "%1",
+    "max_batch_bytes": "%2"
    }
   },
   {

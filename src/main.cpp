@@ -1,4 +1,5 @@
 #include "ui/Ui.h"
+#include "putgd/strings/resident.h"
 #include "core/AllocatorPolicy.h"
 #include "core/BuildInfo.h"
 #include "core/HostEnvironment.h"
@@ -91,7 +92,6 @@
 #include "platform/kde/KdeSourceAdapter.h"
 #include "platform/kde/KWinClickEffect.h"
 #include "platform/wayland/DataControlSourceAdapter.h"
-#include "putgd/strings/resident.h"
 #endif
 namespace {
 // -1 means no connection was made and normal resident startup may proceed.

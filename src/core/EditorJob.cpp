@@ -1,4 +1,5 @@
 #include "EditorJob.h"
+#include "putgd/strings/core.h"
 #include "DestinationRules.h"
 #include "HelperFiles.h"
 #include "Log.h"
@@ -31,7 +32,6 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "putgd/strings/core.h"
 #endif
 
 namespace putgd {

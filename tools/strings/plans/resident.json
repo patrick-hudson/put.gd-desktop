@@ -499,8 +499,7 @@
    "english": "name contains a control character, newline, or backslash",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "hand: whole catalog entries"
+   "count": 1
   },
   {
    "id": "resident.file_uploads.cant_be_read",
@@ -512,8 +511,7 @@
    "english": "can't be read",
    "params": [],
    "flags": [],
-   "count": 2,
-   "refuse": "hand: whole catalog entries"
+   "count": 2
   },
   {
    "id": "resident.file_uploads.is_empty",
@@ -525,8 +523,7 @@
    "english": "is empty",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "hand: whole catalog entries"
+   "count": 1
   },
   {
    "id": "resident.file_uploads.is_size_destinations_limit_is",
@@ -551,8 +548,7 @@
     }
    ],
    "flags": [],
-   "count": 1,
-   "refuse": "hand: whole catalog entries"
+   "count": 1
   },
   {
    "id": "resident.file_uploads.is_size_exceeds_the_largest",
@@ -577,8 +573,7 @@
     }
    ],
    "flags": [],
-   "count": 1,
-   "refuse": "hand: whole catalog entries"
+   "count": 1
   },
   {
    "id": "resident.file_uploads.is_an_absolute_path",
@@ -590,8 +585,7 @@
    "english": "is not an absolute path",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "hand: whole catalog entries"
+   "count": 1
   },
   {
    "id": "resident.file_uploads.no_longer_exists",
@@ -603,8 +597,7 @@
    "english": "no longer exists",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "hand: whole catalog entries"
+   "count": 1
   },
   {
    "id": "resident.file_uploads.cant_be_read",
@@ -616,8 +609,7 @@
    "english": "can't be read",
    "params": [],
    "flags": [],
-   "count": 2,
-   "refuse": "hand: whole catalog entries"
+   "count": 2
   },
   {
    "id": "resident.file_uploads.exceeds_the_files_in_a",
@@ -636,8 +628,7 @@
     }
    ],
    "flags": [],
-   "count": 2,
-   "refuse": "hand: whole catalog entries"
+   "count": 2
   },
   {
    "id": "resident.file_uploads.folder_could_zip_to_bound",
@@ -662,8 +653,7 @@
     }
    ],
    "flags": [],
-   "count": 1,
-   "refuse": "hand: whole catalog entries"
+   "count": 1
   },
   {
    "id": "resident.file_uploads.folder_could_zip_to_bound_2",
@@ -688,8 +678,7 @@
     }
    ],
    "flags": [],
-   "count": 1,
-   "refuse": "hand: whole catalog entries"
+   "count": 1
   },
   {
    "id": "resident.file_uploads.folder_has_more_than_max",
@@ -710,8 +699,7 @@
    "flags": [
     "plural-candidate"
    ],
-   "count": 1,
-   "refuse": "hand: whole catalog entries"
+   "count": 1
   },
   {
    "id": "resident.file_uploads.is_a_regular_file_folder",
@@ -723,8 +711,7 @@
    "english": "is not a regular file or folder",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "hand: whole catalog entries"
+   "count": 1
   },
   {
    "id": "resident.file_uploads.exceeds_the_files_in_a",
@@ -743,8 +730,7 @@
     }
    ],
    "flags": [],
-   "count": 2,
-   "refuse": "hand: whole catalog entries"
+   "count": 2
   },
   {
    "id": "resident.file_uploads.contains_no_files_to_upload",
@@ -756,8 +742,7 @@
    "english": "contains no files to upload",
    "params": [],
    "flags": [],
-   "count": 1,
-   "refuse": "hand: whole catalog entries"
+   "count": 1
   },
   {
    "id": "resident.file_uploads.totals_batch_exceeds_the_largest",
@@ -782,8 +767,7 @@
     }
    ],
    "flags": [],
-   "count": 1,
-   "refuse": "hand: whole catalog entries"
+   "count": 1
   },
   {
    "id": "resident.file_uploads.reserved_bytes_uploads_in_progress",

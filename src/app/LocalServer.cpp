@@ -1,4 +1,5 @@
 #include "core/ByteSize.h"
+#include "putgd/strings/resident.h"
 #include "core/LinkFormat.h"
 #include "core/StorageReceipt.h"
 #include "LocalServer.h"
@@ -24,7 +25,6 @@
 #ifdef Q_OS_UNIX
 #include <sys/stat.h>
 #include <unistd.h>
-#include "putgd/strings/resident.h"
 #endif
 namespace putgd {
 namespace {

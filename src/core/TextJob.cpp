@@ -1,4 +1,5 @@
 #include "TextJob.h"
+#include "putgd/strings/core.h"
 #include "HelperFiles.h"
 #include "BuildInfo.h"
 #include "PaddleModel.h"
@@ -25,7 +26,6 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
-#include "putgd/strings/core.h"
 #ifndef CLOSE_RANGE_CLOEXEC
 #define CLOSE_RANGE_CLOEXEC (1U << 2)
 #endif

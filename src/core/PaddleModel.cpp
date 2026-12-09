@@ -1,4 +1,5 @@
 #include "PaddleModel.h"
+#include "putgd/strings/core.h"
 #include "PaddleModelManifest.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -23,7 +24,6 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "putgd/strings/core.h"
 #endif
 
 namespace putgd::paddleModel {

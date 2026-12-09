@@ -1,4 +1,5 @@
 #include "CredentialStore.h"
+#include "putgd/strings/core.h"
 #include "core/Log.h"
 #include <qt6keychain/keychain.h>
 #include <QJsonDocument>
@@ -7,7 +8,6 @@
 #include <memory>
 #if defined(Q_OS_LINUX)
 #include <dlfcn.h>
-#include "putgd/strings/core.h"
 #endif
 namespace putgd {
 namespace {

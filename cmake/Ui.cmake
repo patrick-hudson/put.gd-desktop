@@ -1,7 +1,7 @@
 # The interface libraries, down to putgd_ui_application.
 add_library(putgd_ui_control STATIC src/ipc/UiControl.cpp src/ipc/StdioDevice.cpp)
 target_include_directories(putgd_ui_control PUBLIC src)
-target_link_libraries(putgd_ui_control PUBLIC Qt6::Core putgd_build_options)
+target_link_libraries(putgd_ui_control PUBLIC Qt6::Core putgd_build_options putgd_strings)
 add_library(putgd_ui_supervisor STATIC src/app/UiProcessController.cpp)
 target_link_libraries(putgd_ui_supervisor PUBLIC putgd_ui_control putgd_build_identity putgd_log)
 # The session.sock request/reply envelope and deadlines, Core-only, so the

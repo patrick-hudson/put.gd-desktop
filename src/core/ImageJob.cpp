@@ -1,4 +1,5 @@
 #include "ImageJob.h"
+#include "putgd/strings/core.h"
 #include "HelperFiles.h"
 #include "ImageFormat.h"
 #include "BuildInfo.h"
@@ -21,7 +22,6 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "putgd/strings/core.h"
 #endif
 
 namespace putgd {

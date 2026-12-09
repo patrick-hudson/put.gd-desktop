@@ -1,8 +1,8 @@
 #include "Minisign.h"
+#include "putgd/strings/cli.h"
 #include <QList>
 #ifdef PUTGD_MINISIGN_OPENSSL
 #include <openssl/evp.h>
-#include "putgd/strings/cli.h"
 #endif
 namespace putgd::minisign {
 namespace {

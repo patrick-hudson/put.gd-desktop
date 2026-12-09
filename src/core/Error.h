@@ -8,6 +8,12 @@ struct Error {
     QString code;
     QString message;
     QJsonObject details;
+    // In-process only, never in toJson: the message without its lead sentence ("Upload didn't start."),
+    // for a surface whose title already says it, and the message before advice or alternatives were
+    // added to it, for a caller that words its own. Empty when the message has neither, so code never
+    // cuts catalog text apart to find them.
+    QString withoutLead{};
+    QString cause{};
     explicit operator bool() const { return !code.isEmpty(); }
     QJsonObject toJson() const {
         return {{QStringLiteral("code"), code}, {QStringLiteral("message"), message},
