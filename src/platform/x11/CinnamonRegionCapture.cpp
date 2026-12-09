@@ -138,7 +138,7 @@ void CinnamonRegionCapture::decode(int index,const QString& path){
  const auto expected=frames_[index].nativeRect.size();
  struct Decoded {QImage image;QString code,message,check;QJsonObject details;};auto decoded=std::make_shared<Decoded>();
  auto* worker=QThread::create([decoded,path,expected]{
-  auto reject=[&](const char* code,const char* message,const char* check,QJsonObject details={}){decoded->code=code;decoded->message=message;decoded->check=check;decoded->details=std::move(details);};
+  auto reject=[&](const char* code,const QString& message,const char* check,QJsonObject details={}){decoded->code=code;decoded->message=message;decoded->check=check;decoded->details=std::move(details);};
   QFile file(path);const qint64 raw=qint64(expected.width())*expected.height()*4;
   if(!file.open(QIODevice::ReadOnly)){reject("capture_failed",putgd::strings::platform::cinnamon_region_capture::cannot_open_the_cinnamon_png(),"png_open");return;}
   const QJsonObject sized{{"fileBytes",file.size()},{"maxBytes",raw+raw/1000+expected.height()+65536}};

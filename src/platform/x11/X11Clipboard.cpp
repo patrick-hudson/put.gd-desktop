@@ -18,7 +18,7 @@
 #include <vector>
 #include "putgd/strings/platform.h"
 namespace putgd {
-namespace {using x11::reply;PayloadResult failure(const char* code,const char* message){return {{},{QString::fromLatin1(code),QString::fromLatin1(message),{}}};}}
+namespace {using x11::reply;PayloadResult failure(const char* code,const QString& message){return {{},{QString::fromLatin1(code),message,{}}};}}
 X11Clipboard::X11Clipboard(QObject* parent):QObject(parent) {
  if(!nativeX11SessionEnvironment())return;
  connection_=xcb_connect(nullptr,nullptr);if(xcb_connection_has_error(connection_))return;

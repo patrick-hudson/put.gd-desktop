@@ -37,7 +37,7 @@ bool validName(const QString& name){
 }
 QList<CaptureFrame> WaylandOutputs::framesFromMetadata(const QList<Metadata>& metadata,QString* error){
  if(error)error->clear();
- const auto fail=[error](const char* reason){if(error)*error=QString::fromLatin1(reason);return QList<CaptureFrame>{};};
+ const auto fail=[error](const QString& reason){if(error)*error=reason;return QList<CaptureFrame>{};};
  if(metadata.isEmpty()||metadata.size()>maximumOutputs)return fail(putgd::strings::platform::wayland_outputs::no_valid_monitor_layout_is());
  QList<CaptureFrame> frames;QSet<QString> names;
  for(const auto& output:metadata){

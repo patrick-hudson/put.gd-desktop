@@ -163,7 +163,7 @@ int main(int argc,char** argv){
   if(QJsonDocument(details).toJson(QJsonDocument::Compact).size()>putgd::CaptureControl::detailBytes)details=QJsonObject{{"stage",details["stage"]},{"check",details["check"]},{"truncated",true}};
   message["reason"]=error.code=="cancelled"?QString{}:error.message.left(putgd::CaptureControl::reasonChars);message["details"]=details;
   control.send(error.code=="cancelled"?"cancelled":"error",message);QTimer::singleShot(0,&app,&QCoreApplication::quit);};
- const auto stageError=[](const char* code,const char* message,const char* stage,const char* check){return putgd::Error{QString::fromLatin1(code),QString::fromLatin1(message),{{"stage",stage},{"check",check}}};};
+ const auto stageError=[](const char* code,const QString& message,const char* stage,const char* check){return putgd::Error{QString::fromLatin1(code),message,{{"stage",stage},{"check",check}}};};
  const auto rejectProtocol=[&]{
   // A fatal frame must stop the decoder immediately: another frame may already
   // be buffered in the same read, before the event loop observes app.exit().

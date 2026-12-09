@@ -43,7 +43,7 @@ context = "Message text from src/platform/budgie/BudgieClicks.cpp."
 
 [platform.budgie_clicks.labwcs_rc_xml_is_well]
 text = "labwc's rc.xml is not well-formed XML (line %{line_number}): %{error_string}"
-params = {line_number = "string", error_string = "string"}
+params = {line_number = "int", error_string = "string"}
 context = "Message text from src/platform/budgie/BudgieClicks.cpp."
 
 [platform.budgie_clicks.put_gd_does_own_org]
@@ -648,7 +648,7 @@ context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
 
 [platform.gnome_extension_setup.gsettings_exited_with_exit_code]
 text = "gsettings exited with %{exit_code}"
-params = {exit_code = "string"}
+params = {exit_code = "int"}
 context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
 
 [platform.gnome_extension_setup.gsettings_is_installed]
@@ -696,7 +696,7 @@ context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
 
 [platform.gnome_extension_setup.the_put_gd_extension_installed]
 text = "The put.gd extension installed on this system (version %{system_version}) is older than this AppImage's (version %{packaged_version}). Update the put.gd package to match."
-params = {system_version = "string", packaged_version = "string"}
+params = {system_version = "int", packaged_version = "int"}
 context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
 
 [platform.gnome_extension_setup.the_put_gd_extension_is]
@@ -1453,7 +1453,7 @@ context = "User text from src/platform/wayland/LayerShellRegionOverlay.cpp."
 
 [platform.layer_shell_region_overlay.display_active_screen]
 text = "Display %{active_screen}"
-params = {active_screen = "string"}
+params = {active_screen = "int"}
 context = "User text from src/platform/wayland/LayerShellRegionOverlay.cpp."
 
 [platform.layer_shell_region_overlay.display_changed_during_region_selection]
@@ -1518,7 +1518,7 @@ context = "User text from src/platform/x11/NativeRegionOverlay.cpp."
 
 [platform.native_region_overlay.display_keyboard_screen]
 text = "Display %{keyboard_screen}"
-params = {keyboard_screen = "string"}
+params = {keyboard_screen = "int"}
 context = "User text from src/platform/x11/NativeRegionOverlay.cpp."
 
 [platform.native_region_overlay.display_rotation_changed_during_region]

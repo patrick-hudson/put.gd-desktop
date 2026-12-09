@@ -55,7 +55,7 @@ context = "User text from src/ui/CountdownPill.h."
 
 [ui.countdown_pill.capturing_in_remaining_click_to]
 text = "Capturing in %{remaining} · Click to cancel"
-params = {remaining = "string"}
+params = {remaining = "int"}
 context = "User text from src/ui/CountdownPill.h."
 
 [ui.dialog.add_to_custom_colors_2]
@@ -803,7 +803,7 @@ context = "User text from src/ui/RegionOverlay.cpp."
 
 [ui.region_overlay.display_active_screen]
 text = "Display %{active_screen}"
-params = {active_screen = "string"}
+params = {active_screen = "int"}
 context = "User text from src/ui/RegionOverlay.cpp."
 
 [ui.region_overlay.display_changed_during_region_selection]

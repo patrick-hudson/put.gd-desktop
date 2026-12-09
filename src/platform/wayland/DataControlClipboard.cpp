@@ -34,7 +34,7 @@
 #include "putgd/strings/platform.h"
 namespace putgd {
 namespace {
-PayloadResult failure(const char* code,const char* message){return {{},{QString::fromLatin1(code),QString::fromLatin1(message),{}}};}
+PayloadResult failure(const char* code,const QString& message){return {{},{QString::fromLatin1(code),message,{}}};}
 // Clipboard receiver FDs are pipes. Mask SIGPIPE only around our own write and
 // consume only a signal we generated, preserving the caller's prior signal state.
 ssize_t safeWrite(int fd,const char* data,size_t size){sigset_t block,prior,pending;sigemptyset(&block);sigaddset(&block,SIGPIPE);pthread_sigmask(SIG_BLOCK,&block,&prior);sigpending(&pending);const bool already=sigismember(&pending,SIGPIPE);const auto n=write(fd,data,size);const int saved=errno;if(n<0&&saved==EPIPE&&!already){timespec zero{};sigtimedwait(&block,nullptr,&zero);}pthread_sigmask(SIG_SETMASK,&prior,nullptr);errno=saved;return n;}
