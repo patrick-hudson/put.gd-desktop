@@ -2506,7 +2506,12 @@ void ReviewWindow::setSavedCopy(const QString& path, quint64 revision, const Rec
     lastShowInFolder_ = {};
     refreshAll();
 }
+void ReviewWindow::showExportError(const QString& reason) {
+    showError(putgd::strings::record::record_session::failed_message(reason));
+    messageDetail_ = reason;
+}
 void ReviewWindow::showError(const QString& message, bool retryExport) {
+    messageDetail_.clear();
     message_ = message.isEmpty() ? StatusEntry{} : StatusEntry{message, QStringLiteral("error"), {{putgd::strings::record::review_window::dismiss(), QJsonObject{{"action", "dismissStatus"}}}}};
     if (!message.isEmpty() && retryExport) message_.actions.prepend({putgd::strings::record::review_window::again(), QJsonObject{{"action", "retryExport"}}});
     refreshAll();
@@ -3145,8 +3150,7 @@ void ReviewWindow::showAdvice() {
     headingRow->addWidget(heading, 1);
     layout->addLayout(headingRow);
     // The heading already says "Export failed"; the details don't repeat it.
-    auto shown = message_.text;
-    if (shown.startsWith(title + QStringLiteral(": "))) { shown.remove(0, title.size() + 2); if (!shown.isEmpty()) shown[0] = shown[0].toUpper(); }
+    const auto shown = failed && !messageDetail_.isEmpty() ? messageDetail_ : message_.text;
     auto* text = new QLabel(shown, body);
     text->setObjectName("reviewAdviceText");
     text->setProperty("plainText", message_.text);

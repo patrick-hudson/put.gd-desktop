@@ -1077,7 +1077,7 @@ void RecordSession::exportClip(const QJsonObject& params, Reply reply) {
         if (phase_ == HelperPhase::Exporting) enterPhase(HelperPhase::Recorded);
         // A failure is an error in the review's status row, kept until dismissed.
         if (review_) review_->setExporting(false, {});
-        if (review_ && *error) review_->showError(putgd::strings::record::record_session::failed_message(error->message));
+        if (review_ && *error) review_->showExportError(error->message);
         if (*error) { QFile::remove(request.output); reply(*error, {}); return; }
         reply({}, {{"bytes", double(result->bytes)}, {"durationUs", double(result->durationUs)}, {"frames", result->frames}, {"videoEncoder", result->videoEncoder}, {"audioEncoder", result->audioEncoder}, {"size", sizeJson(result->size)}});
     });
