@@ -1599,7 +1599,7 @@ context = "User text from src/ui/ImageEditor.cpp."
 
 [editor.image_editor.edited_image_is_size_over]
 text = "Edited image is %{size}, over the %{output_bytes} limit. The upload didn't start. Crop it and select Upload again, or select Save a copy… instead."
-params = {size = "int", output_bytes = "string"}
+params = {size = "string", output_bytes = "string"}
 context = "User text from src/ui/ImageEditor.cpp."
 
 [editor.image_editor.encrypt_takes_on]
@@ -1752,7 +1752,7 @@ context = "User text from src/ui/ImageEditor.cpp."
 
 [editor.image_editor.the_edited_image_is_size]
 text = "the edited image is %{size}, over the %{copy_bytes} clipboard limit"
-params = {size = "int", copy_bytes = "string"}
+params = {size = "string", copy_bytes = "string"}
 context = "User text from src/ui/ImageEditor.cpp."
 
 [editor.image_editor.the_editors_staging_isnt_available]
