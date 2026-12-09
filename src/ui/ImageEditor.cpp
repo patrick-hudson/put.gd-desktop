@@ -36,12 +36,12 @@
 #include <cstdio>
 #include <memory>
 #include <algorithm>
+#include "putgd/strings/editor.h"
 #ifdef Q_OS_UNIX
 #include <cerrno>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "putgd/strings/editor.h"
 #endif
 
 namespace putgd {

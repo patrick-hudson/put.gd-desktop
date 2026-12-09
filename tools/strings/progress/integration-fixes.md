@@ -119,6 +119,9 @@ Left for the lead (each needs every producer of Error.message to give a clause o
 - `_segment`: an id segment is never an entry field (`text`, `other`, `one`, `count`, `params`, `context`,
   `translate`, `used_by`) or a reserved word: `_label` is added. A file named like a field gets an `f_` topic.
 - Fixture tests: `test_apply_puts_the_include_at_file_level`, `test_ids_never_end_in_an_entry_field`.
+- The tree had 7 more misplaced strings includes (Overlays.cpp's broke the build once core.h was needed outside its
+  `#ifdef`): UploadClient (after the .moc), LayerShellRegionOverlay, Overlays, RecordSession, FileDialog, ImageEditor,
+  RegionOverlay (inside `#if`). Moved to file level. S3Module's stays in its `#else`, the only branch that uses it.
 
 ## a. railWidth
 - `Ui::railWidth()` measures the History and Settings rail labels from the entries those windows show; its 11

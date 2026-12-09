@@ -32,10 +32,10 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
-#ifdef PUTGD_RECORD_LAYER_SHELL
-#include <LayerShellQt/Window>
 #include "putgd/strings/core.h"
 #include "putgd/strings/record.h"
+#ifdef PUTGD_RECORD_LAYER_SHELL
+#include <LayerShellQt/Window>
 #endif
 
 namespace putgd::record {

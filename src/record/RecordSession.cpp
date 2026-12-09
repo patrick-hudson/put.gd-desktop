@@ -19,9 +19,9 @@
 #include <QTimer>
 #include <cmath>
 #include <unistd.h>
+#include "putgd/strings/record.h"
 #ifdef PUTGD_RECORD_LAYER_SHELL
 #include "platform/wayland/LayerShellRegionOverlay.h"
-#include "putgd/strings/record.h"
 #endif
 
 namespace putgd::record {

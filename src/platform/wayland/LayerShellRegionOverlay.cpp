@@ -21,10 +21,10 @@
 #include <QPointer>
 #include <atomic>
 #include <utility>
+#include "putgd/strings/platform.h"
 #if defined(PUTGD_HAVE_LAYER_SHELL) && QT_VERSION >= QT_VERSION_CHECK(6,5,0)
 #include <LayerShellQt/Window>
 #include <wayland-client.h>
-#include "putgd/strings/platform.h"
 #define PUTGD_NATIVE_REGION 1
 #endif
 namespace putgd {

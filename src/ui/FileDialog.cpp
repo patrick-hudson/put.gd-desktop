@@ -19,6 +19,7 @@
 #include <QUrl>
 #include <QUuid>
 #include <QWidget>
+#include "putgd/strings/ui.h"
 #ifdef Q_OS_LINUX
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -28,7 +29,6 @@
 #include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
 #include <QDBusVariant>
-#include "putgd/strings/ui.h"
 #endif
 
 Q_LOGGING_CATEGORY(lcFileDialog,"putgd.filedialog")

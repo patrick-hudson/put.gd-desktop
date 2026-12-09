@@ -44,6 +44,8 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include "putgd/strings/core.h"
+#include "putgd/strings/resident.h"
 namespace putgd::UploadClient {
 // One synchronous request over the resident's raw session socket (LocalIpc),
 // with SessionClient's envelope, deadlines and error codes: the request is
@@ -625,5 +627,3 @@ int run(int argc,char** argv){
 }
 }
 #include "UploadClient.moc"
-#include "putgd/strings/core.h"
-#include "putgd/strings/resident.h"

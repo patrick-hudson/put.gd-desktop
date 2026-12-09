@@ -13,9 +13,9 @@
 #include <QtGui/qguiapplication_platform.h>
 #include <cstdlib>
 #include <cstring>
+#include "putgd/strings/ui.h"
 #if QT_CONFIG(xcb)
 #include <xcb/xcb.h>
-#include "putgd/strings/ui.h"
 #endif
 namespace putgd {
 namespace {
