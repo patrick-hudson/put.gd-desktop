@@ -22,6 +22,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <cmath>
+#include "putgd/strings/settings.h"
 
 namespace putgd {
 using Ui::Space;
@@ -87,12 +88,12 @@ QString formatConflictOwner(const QJsonObject& entry, const QString& holder, QSt
     }
    }
   }
-  if (!desc.isEmpty()) return holder == QLatin1String("hyprland") ? QStringLiteral("Hyprland (%1)").arg(desc) : desc;
+  if (!desc.isEmpty()) return holder == QLatin1String("hyprland") ? putgd::strings::settings::shortcut_editor::hyprland_desc(desc) : desc;
  }
  // Budgie labwc bridge conflict object: {key, owner, command}
  if (conflict.contains("owner")) {
   const auto owner = conflict["owner"].toString().trimmed();
-  if (owner == QLatin1String("rc.xml")) return QStringLiteral("your labwc config");
+  if (owner == QLatin1String("rc.xml")) return putgd::strings::settings::shortcut_editor::your_labwc_config();
   if (owner.startsWith(QLatin1String("customputgd"))) {
    const auto act = owner.mid(11);
    if (const auto label = Settings::actionLabel(act); !label.isEmpty()) {
@@ -100,7 +101,7 @@ QString formatConflictOwner(const QJsonObject& entry, const QString& holder, QSt
     return label;
    }
   }
-  if (!owner.isEmpty()) return QStringLiteral("Budgie's %1 shortcut").arg(boundedPlain(owner, 32));
+  if (!owner.isEmpty()) return putgd::strings::settings::shortcut_editor::budgies_owner_shortcut(boundedPlain(owner, 32));
  }
  return {};
 }
@@ -595,7 +596,7 @@ ShortcutEditor::ShortcutEditor(QWidget* parent) : QWidget(parent) {
  statusText_ = statusNote->textLabel();
  statusText_->setObjectName("shortcutStatus");
  statusAction_ = statusNote->restoreButton();
- statusAction_->setText("Check again");
+ statusAction_->setText(putgd::strings::settings::shortcut_editor::check_again());
  statusAction_->setObjectName("refreshShortcutSupport");
  connect(statusAction_, &QPushButton::clicked, this, [this] {
   if (checking_) return;
@@ -696,8 +697,8 @@ ShortcutEditor::ShortcutEditor(QWidget* parent) : QWidget(parent) {
    r->clearButton = new QPushButton(Ui::chromeIcon("close"), {}, r->clearSlot);
    r->clearButton->setIconSize(QSize(Ui::scaled(12), Ui::scaled(12)));
    r->clearButton->setObjectName("clear" + title(action) + "Shortcut");
-   r->clearButton->setAccessibleName("Clear " + labelText + " hotkey");
-   r->clearButton->setToolTip("Clear hotkey");
+   r->clearButton->setAccessibleName(putgd::strings::settings::shortcut_editor::clear_action_hotkey(labelText));
+   r->clearButton->setToolTip(putgd::strings::settings::shortcut_editor::clear_hotkey_tip());
    r->clearButton->setFocusPolicy(Qt::NoFocus);
    Ui::role(r->clearButton, "quiet");
    r->clearButton->setFixedSize(Ui::scaled(28), Ui::scaled(28));
@@ -779,9 +780,9 @@ ShortcutEditor::ShortcutEditor(QWidget* parent) : QWidget(parent) {
 }
 
 ShortcutEditor::~ShortcutEditor() {
- settlePendingResumes({"ui_view_closed", "Settings closed while updating the hotkey.", {}});
+ settlePendingResumes({"ui_view_closed", putgd::strings::settings::shortcut_editor::settings_closed_updating_the_hotkey(), {}});
  cancelRecording();
- settlePendingResumes({"ui_view_closed", "Settings closed while updating the hotkey.", {}});
+ settlePendingResumes({"ui_view_closed", putgd::strings::settings::shortcut_editor::settings_closed_updating_the_hotkey(), {}});
  qDeleteAll(rows_);
  rows_.clear();
 }
@@ -852,7 +853,7 @@ void ShortcutEditor::setStatus(const QJsonObject& status) {
   if (pendingAnnouncement_.clear) {
    if (matchesRequested(entry, {}) && (st == QLatin1String("unbound") || err == QLatin1String("disabled") || (!entry["bound"].toBool() && st != QLatin1String("pending") && st != QLatin1String("change_failed")))) {
     pendingAnnouncement_ = {};
-    announce(QStringLiteral("%1 hotkey cleared").arg(label));
+    announce(putgd::strings::settings::shortcut_editor::label_hotkey_cleared(label));
    }
   } else {
    if (matchesRequested(entry, pendingAnnouncement_.key) && entry["bound"].toBool() &&
@@ -860,7 +861,7 @@ void ShortcutEditor::setStatus(const QJsonObject& status) {
     const auto shown = commandtext::boundHotkeys(entry).value(0, pendingAnnouncement_.key);
     const auto display = commandtext::hotkeyText(shown.isEmpty() ? pendingAnnouncement_.key : shown);
     pendingAnnouncement_ = {};
-    announce(QStringLiteral("%1 hotkey set to %2").arg(label, display));
+    announce(putgd::strings::settings::shortcut_editor::label_hotkey_set_to_display(label, display));
    }
   }
  }
@@ -885,13 +886,13 @@ bool ShortcutEditor::wholePageUnavailable() const {
 
 QString ShortcutEditor::holderProse() const {
  const auto h = holderKey();
- if (h == QLatin1String("kde")) return QStringLiteral("KDE holds these keys. You can also change them in System Settings \u2192 Keyboard \u2192 Shortcuts.");
- if (h == QLatin1String("gnome")) return QStringLiteral("The put.gd GNOME extension holds these keys while put.gd runs.");
- if (h == QLatin1String("x11")) return QStringLiteral("put.gd holds these keys while it runs.");
- if (h == QLatin1String("hyprland")) return QStringLiteral("Hyprland holds these keys while put.gd runs. They aren't written to your config.");
- if (h == QLatin1String("budgie")) return QStringLiteral("Budgie holds these keys. You can also change them in Budgie Control Center.");
- if (h == QLatin1String("portal")) return QStringLiteral("Your desktop manages these keys. Changing or clearing one may ask you to confirm the others again.");
- return QStringLiteral("Waiting for the desktop to report these keys.");
+ if (h == QLatin1String("kde")) return putgd::strings::settings::shortcut_editor::kde_holds_keys();
+ if (h == QLatin1String("gnome")) return putgd::strings::settings::shortcut_editor::the_put_gd_gnome_extension();
+ if (h == QLatin1String("x11")) return putgd::strings::settings::shortcut_editor::put_gd_holds_these_keys();
+ if (h == QLatin1String("hyprland")) return putgd::strings::settings::shortcut_editor::hyprland_holds_these_keys_put();
+ if (h == QLatin1String("budgie")) return putgd::strings::settings::shortcut_editor::budgie_holds_these_keys_you();
+ if (h == QLatin1String("portal")) return putgd::strings::settings::shortcut_editor::your_desktop_manages_these_keys();
+ return putgd::strings::settings::shortcut_editor::waiting_the_desktop_to_report();
 }
 
 QString ShortcutEditor::findDuplicateAction(const QString& excludingAction, const QString& portable) const {
@@ -951,7 +952,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
    cmdNote = uf["unavailableReason"].toString();
    cmdReason = uf["unavailableCode"].toString(QStringLiteral("no_destination"));
   } else if (uf["noDestination"].toBool() || enc["reason"].toString() == QLatin1String("no_destination")) {
-   cmdNote = QStringLiteral("Needs an upload destination. Add one in Destinations.");
+   cmdNote = putgd::strings::settings::shortcut_editor::needs_an_upload_destination_add();
    cmdReason = QStringLiteral("no_destination");
   } else if (!uf["encryptedUnavailableReason"].toString().isEmpty()) {
    cmdNote = uf["encryptedUnavailableReason"].toString();
@@ -960,7 +961,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
    cmdNote = enc["message"].toString();
    cmdReason = enc["reason"].toString(QStringLiteral("encrypt_unavailable"));
   } else if (uf["encryptedCheckRequired"].toBool()) {
-   cmdNote = QStringLiteral("Finish the Encrypted links check in Destinations first.");
+   cmdNote = putgd::strings::settings::shortcut_editor::finish_the_encrypted_links_check();
    cmdReason = QStringLiteral("encrypt_check_required");
   }
  } else if (action == Settings::albumActionName() || action == Settings::albumImagesActionName()) {
@@ -976,7 +977,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
    cmdNote = uf["unavailableReason"].toString();
    cmdReason = uf["unavailableCode"].toString(QStringLiteral("no_destination"));
   } else if (uf["noDestination"].toBool()) {
-   cmdNote = QStringLiteral("Needs an upload destination. Add one in Destinations.");
+   cmdNote = putgd::strings::settings::shortcut_editor::needs_an_upload_destination_add();
    cmdReason = QStringLiteral("no_destination");
   }
  }
@@ -992,7 +993,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
   p.editable = false;
   p.canClear = false;
   p.state = draft.isEmpty() ? QStringLiteral("unset") : QStringLiteral("set");
-  p.shownKey = draft.isEmpty() ? QStringLiteral("Not set") : displayChord(draft);
+  p.shownKey = draft.isEmpty() ? putgd::strings::settings::shortcut_editor::set() : displayChord(draft);
   if ((!draft.isEmpty() || cmdUnavailable) && !cmdNote.isEmpty()) { p.commandNote = cmdNote; p.commandReason = cmdReason; }
   return p;
  }
@@ -1005,19 +1006,19 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
    p.state = QStringLiteral("preparing");
    if (recordingPreparingShown_) {
     p.shownKey = QStringLiteral("Preparing\u2026");
-    p.bindingNote = QStringLiteral("Pausing hotkeys\u2026 Esc cancels.");
+    p.bindingNote = putgd::strings::settings::shortcut_editor::pausing_esc_cancels();
     p.bindingTone = QStringLiteral("muted");
    } else {
-    p.shownKey = draft.isEmpty() ? QStringLiteral("Not set") : displayChord(draft);
+    p.shownKey = draft.isEmpty() ? putgd::strings::settings::shortcut_editor::set() : displayChord(draft);
    }
   } else {
    p.state = QStringLiteral("recording");
-   p.shownKey = chord_.isEmpty() ? QStringLiteral("Press keys\u2026") : displayChord(chord_.toString(QKeySequence::PortableText));
+   p.shownKey = chord_.isEmpty() ? putgd::strings::settings::shortcut_editor::press_keys() : displayChord(chord_.toString(QKeySequence::PortableText));
    if (!recordingRefusal_.isEmpty()) {
     p.bindingNote = recordingRefusal_;
     p.bindingTone = QStringLiteral("danger");
    } else {
-    p.bindingNote = QStringLiteral("Press keys, then release. Esc cancels \u00b7 Delete clears.");
+    p.bindingNote = putgd::strings::settings::shortcut_editor::press_then_release();
     p.bindingTone = QStringLiteral("muted");
    }
   }
@@ -1033,13 +1034,13 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
                           (userEditPending_.contains(action) || !draft.isEmpty());
  if (staleReport) {
   const qint64 elapsedMs = pendingSince_.contains(action) ? pendingSince_.value(action).elapsed() : 0;
-  p.shownKey = draft.isEmpty() ? QStringLiteral("Not set") : displayChord(draft);
+  p.shownKey = draft.isEmpty() ? putgd::strings::settings::shortcut_editor::set() : displayChord(draft);
   p.canClear = !draft.isEmpty();
   p.portalWithdraw = !draft.isEmpty() && portal;
   if (elapsedMs >= 15000) {
    p.state = QStringLiteral("unconfirmed");
    p.reason = QStringLiteral("unconfirmed");
-   p.bindingNote = QStringLiteral("Hotkey not confirmed. Select Check again.");
+   p.bindingNote = putgd::strings::settings::shortcut_editor::hotkey_confirmed_select_check_again();
    p.bindingTone = QStringLiteral("danger");
    p.countsAttention = true;
    p.attentionCanFire = false;
@@ -1048,11 +1049,11 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
    p.state = QStringLiteral("pending");
    p.activePending = true;
    if (userEditPending_.contains(action)) {
-    p.bindingNote = QStringLiteral("Waiting for the desktop\u2026");
+    p.bindingNote = putgd::strings::settings::shortcut_editor::waiting_for_desktop();
     p.bindingTone = QStringLiteral("muted");
     if (elapsedMs >= 2000) p.pendingPast2s = true;
    } else if (elapsedMs >= 2000) {
-    p.bindingNote = QStringLiteral("Waiting for the desktop to confirm.");
+    p.bindingNote = putgd::strings::settings::shortcut_editor::waiting_the_desktop_to_confirm();
     p.bindingTone = QStringLiteral("muted");
     p.pendingPast2s = true;
    }
@@ -1064,10 +1065,10 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
  // Desktop-changed or desktop-removed states (KDE System Settings, Budgie Control Center, Portal ShortcutsChanged).
  if (backendState == QLatin1String("changed")) {
   p.state = QStringLiteral("changed");
-  const QString settingsName = entry["settings"].toString(holder == QLatin1String("budgie") ? QStringLiteral("Budgie Control Center") : QStringLiteral("System Settings"));
+  const QString settingsName = entry["settings"].toString(holder == QLatin1String("budgie") ? putgd::strings::settings::shortcut_editor::budgie_control_center() : putgd::strings::settings::shortcut_editor::system_settings());
   if (portal) {
    p.shownKey = actuals.value(0, displayChord(draft));
-   p.bindingNote = QStringLiteral("Changed by your desktop.");
+   p.bindingNote = putgd::strings::settings::shortcut_editor::changed_by_your_desktop();
    p.bindingTone = QStringLiteral("neutral");
    p.canClear = !draft.isEmpty();
    p.portalWithdraw = p.canClear;
@@ -1077,18 +1078,18 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
    p.shownKey = formatted.value(0, displayChord(draft));
    p.canClear = true;
    if (p.previous.isEmpty()) {
-    p.bindingNote = QStringLiteral("Set in %1.").arg(settingsName);
+    p.bindingNote = putgd::strings::settings::shortcut_editor::set_in_settings_name(settingsName);
     p.bindingTone = QStringLiteral("neutral");
    } else if (formatted.size() > 1) {
-    p.bindingNote = QStringLiteral("Changed in %1 to %2.").arg(settingsName, formatted.join(QStringLiteral(", ")));
+    p.bindingNote = putgd::strings::settings::shortcut_editor::changed_in_to(settingsName, formatted.join(QStringLiteral(", ")));
     p.bindingTone = QStringLiteral("neutral");
     p.canRestore = true;
-    p.restoreLabel = QStringLiteral("Restore %1").arg(displayChord(p.previous));
+    p.restoreLabel = putgd::strings::settings::shortcut_editor::restore_previous(displayChord(p.previous));
    } else {
-    p.bindingNote = QStringLiteral("Changed in %1 from %2.").arg(settingsName, displayChord(p.previous));
+    p.bindingNote = putgd::strings::settings::shortcut_editor::changed_in_settings_name_from(settingsName, displayChord(p.previous));
     p.bindingTone = QStringLiteral("neutral");
     p.canRestore = true;
-    p.restoreLabel = QStringLiteral("Restore %1").arg(displayChord(p.previous));
+    p.restoreLabel = putgd::strings::settings::shortcut_editor::restore_previous(displayChord(p.previous));
    }
   }
   if (!prepareErr.isEmpty()) { p.bindingNote = prepareErr; p.bindingTone = QStringLiteral("danger"); }
@@ -1098,20 +1099,20 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
 
  if (backendState == QLatin1String("removed")) {
   p.state = QStringLiteral("removed");
-  p.shownKey = QStringLiteral("Not set");
+  p.shownKey = putgd::strings::settings::shortcut_editor::set();
   p.canClear = false;
-  const QString settingsName = entry["settings"].toString(holder == QLatin1String("budgie") ? QStringLiteral("Budgie Control Center") : QStringLiteral("System Settings"));
+  const QString settingsName = entry["settings"].toString(holder == QLatin1String("budgie") ? putgd::strings::settings::shortcut_editor::budgie_control_center() : putgd::strings::settings::shortcut_editor::system_settings());
   const QString reason = entry["reason"].toString();
   p.reason = reason;
   if (reason == QLatin1String("command_changed")) {
-   p.bindingNote = QStringLiteral("This Budgie shortcut no longer runs put.gd.");
+   p.bindingNote = putgd::strings::settings::shortcut_editor::budgie_shortcut_no_longer_runs();
   } else {
-   p.bindingNote = QStringLiteral("Removed in %1.").arg(settingsName);
+   p.bindingNote = putgd::strings::settings::shortcut_editor::removed_in_settings_name(settingsName);
   }
   p.bindingTone = QStringLiteral("neutral");
   if (!p.previous.isEmpty()) {
    p.canRestore = true;
-   p.restoreLabel = QStringLiteral("Restore %1").arg(displayChord(p.previous));
+   p.restoreLabel = putgd::strings::settings::shortcut_editor::restore_previous(displayChord(p.previous));
   }
   if (!prepareErr.isEmpty()) { p.bindingNote = prepareErr; p.bindingTone = QStringLiteral("danger"); }
   return p;
@@ -1125,14 +1126,14 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
   p.shownKey = actualText;
   p.canClear = true;
   if (draft.isEmpty()) {
-   p.bindingNote = QStringLiteral("Couldn't clear this hotkey. %1 is still assigned.").arg(actualText);
+   p.bindingNote = putgd::strings::settings::shortcut_editor::couldnt_clear_hotkey_actual_text(actualText);
   } else {
-   p.bindingNote = QStringLiteral("Couldn't change to %1. %2 is still assigned.").arg(displayChord(draft), actualText);
+   p.bindingNote = putgd::strings::settings::shortcut_editor::couldnt_change_to_draft_actual(displayChord(draft), actualText);
   }
   p.bindingTone = QStringLiteral("danger");
   if (!p.previous.isEmpty()) {
    p.canRestore = true;
-   p.restoreLabel = QStringLiteral("Restore %1").arg(displayChord(p.previous));
+   p.restoreLabel = putgd::strings::settings::shortcut_editor::restore_previous(displayChord(p.previous));
   }
   p.countsAttention = true;
   p.attentionCanFire = true;
@@ -1144,7 +1145,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
  // Unset key (no draft configured).
  if (draft.isEmpty()) {
   p.state = QStringLiteral("unset");
-  p.shownKey = QStringLiteral("Not set");
+  p.shownKey = putgd::strings::settings::shortcut_editor::set();
   p.canClear = false;
   if (!prepareErr.isEmpty()) { p.bindingNote = prepareErr; p.bindingTone = QStringLiteral("danger"); }
   if (cmdUnavailable) { p.commandNote = cmdNote; p.commandReason = cmdReason; }
@@ -1161,8 +1162,8 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
  if (backendState == QLatin1String("declined") || (portal && status_["declined"].toBool())) {
   p.state = QStringLiteral("declined");
   p.reason = QStringLiteral("portal_declined");
-  p.shownKey = QStringLiteral("Not assigned");
-  p.bindingNote = QStringLiteral("Requested %1.").arg(draftDisplay);
+  p.shownKey = putgd::strings::settings::shortcut_editor::assigned();
+  p.bindingNote = putgd::strings::settings::shortcut_editor::requested_draft_display(draftDisplay);
   p.bindingTone = QStringLiteral("muted");
   if (!cmdNote.isEmpty()) { p.commandNote = cmdNote; p.commandReason = cmdReason; }
   return p;
@@ -1172,8 +1173,8 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
  if (backendState == QLatin1String("unassigned")) {
   p.state = QStringLiteral("unassigned");
   p.reason = QStringLiteral("portal_unassigned");
-  p.shownKey = QStringLiteral("Not assigned");
-  p.bindingNote = QStringLiteral("Your desktop registered this without a key. Assign one in your desktop's shortcut settings, or select it to ask again.");
+  p.shownKey = putgd::strings::settings::shortcut_editor::assigned();
+  p.bindingNote = putgd::strings::settings::shortcut_editor::your_desktop_registered_without_a();
   p.bindingTone = QStringLiteral("warning");
   p.countsAttention = true;
   p.attentionCanFire = false;
@@ -1186,7 +1187,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
  if (errorCode == QLatin1String("helper_outdated")) {
   p.state = QStringLiteral("needs_update");
   p.reason = QStringLiteral("helper_outdated");
-  p.bindingNote = QStringLiteral("This hotkey needs the updated put.gd GNOME extension. Log out and back in to load it.");
+  p.bindingNote = putgd::strings::settings::shortcut_editor::hotkey_needs_the_updated_put();
   p.bindingTone = QStringLiteral("warning");
   p.countsAttention = true;
   p.attentionCanFire = false;
@@ -1202,7 +1203,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
   if (elapsedMs >= 15000) {
    p.state = QStringLiteral("unconfirmed");
    p.reason = QStringLiteral("unconfirmed");
-   p.bindingNote = QStringLiteral("Hotkey not confirmed. Select Check again.");
+   p.bindingNote = putgd::strings::settings::shortcut_editor::hotkey_confirmed_select_check_again();
    p.bindingTone = QStringLiteral("danger");
    p.countsAttention = true;
    p.attentionCanFire = false;
@@ -1211,11 +1212,11 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
    p.state = QStringLiteral("pending");
    p.activePending = true;
    if (userEditPending_.contains(action)) {
-    p.bindingNote = QStringLiteral("Waiting for the desktop\u2026");
+    p.bindingNote = putgd::strings::settings::shortcut_editor::waiting_for_desktop();
     p.bindingTone = QStringLiteral("muted");
     if (elapsedMs >= 2000) p.pendingPast2s = true;
    } else if (elapsedMs >= 2000) {
-    p.bindingNote = QStringLiteral("Waiting for the desktop to confirm.");
+    p.bindingNote = putgd::strings::settings::shortcut_editor::waiting_the_desktop_to_confirm();
     p.bindingTone = QStringLiteral("muted");
     p.pendingPast2s = true;
    }
@@ -1232,11 +1233,11 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
   const QString owner = formatConflictOwner(entry, holder, &ownConflictAction);
   p.owner = owner;
   if (!ownConflictAction.isEmpty()) {
-   p.bindingNote = QStringLiteral("%1 already uses %2. Choose another key.").arg(Settings::actionLabel(ownConflictAction), draftDisplay);
+   p.bindingNote = putgd::strings::settings::shortcut_editor::own_conflict_action_already_uses(Settings::actionLabel(ownConflictAction), draftDisplay);
   } else if (!owner.isEmpty()) {
-   p.bindingNote = QStringLiteral("Already used by %1. Choose another key.").arg(owner);
+   p.bindingNote = putgd::strings::settings::shortcut_editor::already_used_by_owner_choose(owner);
   } else {
-   p.bindingNote = QStringLiteral("Already used by another shortcut. Choose another key.");
+   p.bindingNote = putgd::strings::settings::shortcut_editor::already_used_by_another_shortcut();
   }
   p.bindingTone = QStringLiteral("danger");
   p.countsAttention = true;
@@ -1250,7 +1251,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
  if (backendState == QLatin1String("shortcut_unsupported") || errorCode == QLatin1String("shortcut_unsupported")) {
   p.state = QStringLiteral("refused");
   p.reason = QStringLiteral("shortcut_unsupported");
-  p.bindingNote = QStringLiteral("Your desktop can't use %1 as a hotkey. Choose another key.").arg(draftDisplay);
+  p.bindingNote = putgd::strings::settings::shortcut_editor::your_desktop_cant_use_draft(draftDisplay);
   p.bindingTone = QStringLiteral("danger");
   p.countsAttention = true;
   p.attentionCanFire = false;
@@ -1261,7 +1262,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
  if (backendState == QLatin1String("shortcut_unmapped") || errorCode == QLatin1String("shortcut_unmapped")) {
   p.state = QStringLiteral("refused");
   p.reason = QStringLiteral("shortcut_unmapped");
-  p.bindingNote = QStringLiteral("%1 isn't on your keyboard layout. Choose another key.").arg(draftDisplay);
+  p.bindingNote = putgd::strings::settings::shortcut_editor::draft_display_isnt_on_your(draftDisplay);
   p.bindingTone = QStringLiteral("danger");
   p.countsAttention = true;
   p.attentionCanFire = false;
@@ -1272,7 +1273,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
  if (backendState == QLatin1String("shortcut_invalid") || errorCode == QLatin1String("shortcut_invalid")) {
   p.state = QStringLiteral("refused");
   p.reason = QStringLiteral("shortcut_invalid");
-  p.bindingNote = QStringLiteral("Use one key with modifiers, such as Ctrl+Shift+1.");
+  p.bindingNote = putgd::strings::settings::shortcut_editor::use_one_key_with_modifiers();
   p.bindingTone = QStringLiteral("danger");
   p.countsAttention = true;
   p.attentionCanFire = false;
@@ -1285,7 +1286,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
  if (backendState == QLatin1String("shortcut_unavailable") || errorCode == QLatin1String("shortcut_unavailable") || errorCode == QLatin1String("helper_unavailable")) {
   p.state = QStringLiteral("unavailable");
   p.reason = errorCode.isEmpty() ? QStringLiteral("shortcut_unavailable") : errorCode;
-  p.bindingNote = QStringLiteral("Couldn't register %1 right now. Select Check again.").arg(draftDisplay);
+  p.bindingNote = putgd::strings::settings::shortcut_editor::couldnt_draft_display_right_now(draftDisplay);
   p.bindingTone = QStringLiteral("danger");
   p.countsAttention = true;
   p.attentionCanFire = false;
@@ -1313,7 +1314,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
  if (!errorCode.isEmpty() && errorCode != QLatin1String("disabled")) {
   p.state = QStringLiteral("refused");
   p.reason = errorCode;
-  p.bindingNote = QStringLiteral("Your desktop didn't accept %1. Choose another key.").arg(draftDisplay);
+  p.bindingNote = putgd::strings::settings::shortcut_editor::your_desktop_didnt_accept_draft(draftDisplay);
   p.bindingTone = QStringLiteral("danger");
   p.countsAttention = true;
   p.attentionCanFire = false;
@@ -1398,22 +1399,22 @@ void ShortcutEditor::refreshAll() {
   if (!p.editable) {
    r->keyButton->setToolTip({});
   } else if (p.state == QLatin1String("recording") || p.state == QLatin1String("preparing")) {
-   r->keyButton->setToolTip(QStringLiteral("Esc cancels"));
+   r->keyButton->setToolTip(putgd::strings::settings::shortcut_editor::esc_cancels());
   } else if (portal) {
-   r->keyButton->setToolTip(p.canClear ? QStringLiteral("Select to ask desktop \u00b7 Delete withdraws") : QStringLiteral("Select to set a hotkey"));
+   r->keyButton->setToolTip(p.canClear ? putgd::strings::settings::shortcut_editor::select_to_ask_desktop() : putgd::strings::settings::shortcut_editor::select_to_set_a_hotkey());
   } else {
-   r->keyButton->setToolTip(p.canClear ? QStringLiteral("Select to change \u00b7 Delete clears") : QStringLiteral("Select to set a hotkey"));
+   r->keyButton->setToolTip(p.canClear ? putgd::strings::settings::shortcut_editor::select_to_change() : putgd::strings::settings::shortcut_editor::select_to_set_a_hotkey());
   }
 
   // Clear / withdraw button (reserved slot keeps right edge aligned).
   r->clearButton->setVisible(p.canClear && p.editable);
   r->clearButton->setEnabled(p.canClear && p.editable);
   if (p.portalWithdraw) {
-   r->clearButton->setAccessibleName(QStringLiteral("Withdraw %1 hotkey request").arg(r->label));
-   r->clearButton->setToolTip(QStringLiteral("Withdraw hotkey request"));
+   r->clearButton->setAccessibleName(putgd::strings::settings::shortcut_editor::withdraw_label_hotkey_request(r->label));
+   r->clearButton->setToolTip(putgd::strings::settings::shortcut_editor::withdraw_hotkey_request());
   } else {
-   r->clearButton->setAccessibleName(QStringLiteral("Clear %1 hotkey").arg(r->label));
-   r->clearButton->setToolTip(QStringLiteral("Clear hotkey"));
+   r->clearButton->setAccessibleName(putgd::strings::settings::shortcut_editor::clear_label_hotkey(r->label));
+   r->clearButton->setToolTip(putgd::strings::settings::shortcut_editor::clear_hotkey_tip());
   }
 
   // Binding note (slot 1) & command note (slot 2).
@@ -1424,14 +1425,14 @@ void ShortcutEditor::refreshAll() {
   // Accessibility: names & descriptions (§8).
   const QString prevDesc = r->keyButton->accessibleDescription();
   if (p.state == QLatin1String("recording") || (p.state == QLatin1String("preparing") && recordingPreparingShown_)) {
-   r->keyButton->setAccessibleName(QStringLiteral("Recording %1 hotkey").arg(r->label));
+   r->keyButton->setAccessibleName(putgd::strings::settings::shortcut_editor::recording_label_hotkey(r->label));
    r->keyButton->setAccessibleDescription(p.bindingNote);
   } else {
-   r->keyButton->setAccessibleName(QStringLiteral("%1 hotkey: %2").arg(r->label, p.shownKey));
+   r->keyButton->setAccessibleName(putgd::strings::settings::shortcut_editor::label_hotkey_shown_key(r->label, p.shownKey));
    QStringList parts;
    if (p.editable) {
-    if (p.canClear) parts << (portal ? QStringLiteral("Enter asks desktop. Delete withdraws the request.") : QStringLiteral("Enter records a new key. Delete clears it."));
-    else parts << QStringLiteral("Enter records a key.");
+    if (p.canClear) parts << (portal ? putgd::strings::settings::shortcut_editor::enter_asks_desktop_withdraws_the() : putgd::strings::settings::shortcut_editor::enter_records_a_key_clears());
+    else parts << putgd::strings::settings::shortcut_editor::enter_records_key();
    }
    if (!p.bindingNote.isEmpty()) parts << p.bindingNote;
    if (!p.commandNote.isEmpty()) parts << p.commandNote;
@@ -1449,21 +1450,21 @@ void ShortcutEditor::refreshAll() {
   QString bannerAction;
   const QString err = status_["error"].toString();
   if (h == QLatin1String("gnome")) {
-   bannerText = QStringLiteral("The put.gd GNOME extension isn't running. Turn it on in Extensions, or log out and back in.");
-   bannerAction = QStringLiteral("Check again");
+   bannerText = putgd::strings::settings::shortcut_editor::the_put_gd_gnome_extension_2();
+   bannerAction = putgd::strings::settings::shortcut_editor::check_again();
   } else if (h == QLatin1String("kde")) {
-   bannerText = QStringLiteral("KDE's global shortcut service isn't responding.");
-   bannerAction = QStringLiteral("Check again");
+   bannerText = putgd::strings::settings::shortcut_editor::kdes_global_shortcut_service_isnt();
+   bannerAction = putgd::strings::settings::shortcut_editor::check_again();
   } else if (h == QLatin1String("budgie")) {
-   bannerText = err.isEmpty() ? QStringLiteral("Budgie gave put.gd no way to register hotkeys.")
-                              : QStringLiteral("Budgie gave put.gd no way to register hotkeys. ") + endSentence(err);
-   bannerAction = QStringLiteral("Check again");
+   bannerText = err.isEmpty() ? putgd::strings::settings::shortcut_editor::budgie_gave_put_gd_no()
+                              : putgd::strings::settings::shortcut_editor::budgie_refused(endSentence(err));
+   bannerAction = putgd::strings::settings::shortcut_editor::check_again();
   } else if (h == QLatin1String("portal")) {
-   bannerText = err.isEmpty() ? QStringLiteral("Your desktop's shortcut portal refused put.gd.")
-                              : QStringLiteral("Your desktop's shortcut portal refused put.gd: ") + endSentence(err);
-   bannerAction = QStringLiteral("Check again");
+   bannerText = err.isEmpty() ? putgd::strings::settings::shortcut_editor::your_desktops_shortcut_portal_refused()
+                              : putgd::strings::settings::shortcut_editor::portal_refused(endSentence(err));
+   bannerAction = putgd::strings::settings::shortcut_editor::check_again();
   } else {
-   bannerText = QStringLiteral("This desktop doesn't let apps register hotkeys. Captures and uploads still work from this window and the tray. Your saved keys are kept for sessions that support them.");
+   bannerText = putgd::strings::settings::shortcut_editor::desktop_doesnt_let_apps_hotkeys();
    bannerAction = QString{};
   }
   unavailableBanner_->setTone(Ui::Banner::Tone::Warning);
@@ -1479,8 +1480,8 @@ void ShortcutEditor::refreshAll() {
   // Holder line: swaps to accent recording text while recording (gated by 150 ms timer for Preparing).
   const bool showPaused = !recordingAction_.isEmpty() && (recordingReady_ || recordingPreparingShown_);
   if (showPaused) {
-   holder_->setText(recordingReady_ ? QStringLiteral("Hotkeys are paused while you record a key.")
-                                    : QStringLiteral("Pausing hotkeys\u2026"));
+   holder_->setText(recordingReady_ ? putgd::strings::settings::shortcut_editor::hotkeys_are_paused_you_record()
+                                    : putgd::strings::settings::shortcut_editor::pausing_hotkeys());
   } else {
    holder_->setText(holderProse());
   }
@@ -1490,25 +1491,24 @@ void ShortcutEditor::refreshAll() {
   const bool portalDeclined = portal && status_["declined"].toBool();
   const bool wasActionFocused = statusAction_->hasFocus();
   if (checking_) {
-   statusAction_->setAccessibleDescription(QStringLiteral("Checking desktop hotkeys"));
+   statusAction_->setAccessibleDescription(putgd::strings::settings::shortcut_editor::checking_desktop_hotkeys());
    statusNote->setContent(QStringLiteral("Checking\u2026"), QStringLiteral("muted"), QStringLiteral("Checking\u2026"));
   } else if (!checkError_.isEmpty()) {
-   statusAction_->setAccessibleDescription(QStringLiteral("Recheck registered desktop hotkeys"));
-   statusNote->setContent(checkError_, QStringLiteral("danger"), QStringLiteral("Check again"));
+   statusAction_->setAccessibleDescription(putgd::strings::settings::shortcut_editor::recheck_registered_desktop_hotkeys());
+   statusNote->setContent(checkError_, QStringLiteral("danger"), putgd::strings::settings::shortcut_editor::check_again());
   } else if (portalDeclined) {
-   statusAction_->setAccessibleDescription(QStringLiteral("Ask your desktop to confirm put.gd's hotkeys again"));
-   statusNote->setContent(QStringLiteral("Hotkeys were declined in your desktop's dialog."), QStringLiteral("warning"), QStringLiteral("Ask again"));
+   statusAction_->setAccessibleDescription(putgd::strings::settings::shortcut_editor::ask_your_desktop_to_confirm());
+   statusNote->setContent(putgd::strings::settings::shortcut_editor::hotkeys_were_declined_in_your(), QStringLiteral("warning"), putgd::strings::settings::shortcut_editor::ask_again());
   } else if (attentionCount > 0) {
    const QString text = anyCannotFire
-    ? (attentionCount == 1 ? QStringLiteral("1 hotkey isn't active.") : QStringLiteral("%1 hotkeys aren't active.").arg(attentionCount))
-    : (attentionCount == 1 ? QStringLiteral("1 hotkey couldn't be updated.") : QStringLiteral("%1 hotkeys couldn't be updated.").arg(attentionCount));
-   statusAction_->setAccessibleDescription(QStringLiteral("Recheck registered desktop hotkeys"));
-   statusNote->setContent(text, anyDanger ? QStringLiteral("danger") : QStringLiteral("warning"), QStringLiteral("Check again"));
+    ? putgd::strings::settings::shortcut_editor::hotkeys_not_active(attentionCount)
+    : putgd::strings::settings::shortcut_editor::hotkeys_not_updated(attentionCount);
+   statusAction_->setAccessibleDescription(putgd::strings::settings::shortcut_editor::recheck_registered_desktop_hotkeys());
+   statusNote->setContent(text, anyDanger ? QStringLiteral("danger") : QStringLiteral("warning"), putgd::strings::settings::shortcut_editor::check_again());
   } else if (pendingPast2sCount > 0) {
-   const QString text = pendingPast2sCount == 1 ? QStringLiteral("Waiting for the desktop to confirm 1 hotkey.")
-                                                : QStringLiteral("Waiting for the desktop to confirm %1 hotkeys.").arg(pendingPast2sCount);
-   statusAction_->setAccessibleDescription(QStringLiteral("Recheck registered desktop hotkeys"));
-   statusNote->setContent(text, QStringLiteral("muted"), QStringLiteral("Check again"));
+   const QString text = putgd::strings::settings::shortcut_editor::waiting_to_confirm(pendingPast2sCount);
+   statusAction_->setAccessibleDescription(putgd::strings::settings::shortcut_editor::recheck_registered_desktop_hotkeys());
+   statusNote->setContent(text, QStringLiteral("muted"), putgd::strings::settings::shortcut_editor::check_again());
   } else {
    statusNote->setContent({}, QStringLiteral("muted"), {});
    if (wasActionFocused) {
@@ -1558,8 +1558,8 @@ void ShortcutEditor::updateWidthsAndStacking() {
  const QFontMetricsF sansFm(sansFont), monoFm(monoMed);
  const int pad = 2 * space(Space::m) + 2;
 
- shared = qMax(shared, int(std::ceil(sansFm.horizontalAdvance(QStringLiteral("Not set")))) + pad);
- shared = qMax(shared, int(std::ceil(sansFm.horizontalAdvance(QStringLiteral("Press keys\u2026")))) + pad);
+ shared = qMax(shared, int(std::ceil(sansFm.horizontalAdvance(putgd::strings::settings::shortcut_editor::set()))) + pad);
+ shared = qMax(shared, int(std::ceil(sansFm.horizontalAdvance(putgd::strings::settings::shortcut_editor::press_keys()))) + pad);
 
  QHash<QString, bool> wideKey;
  for (const auto& action : Settings::shortcutOrder()) {
@@ -1651,7 +1651,7 @@ void ShortcutEditor::startRecording(const QString& action) {
  if (!rows_.contains(action) || wholePageUnavailable()) return;
  if (!recordingAction_.isEmpty()) finishRecording(false);
  // Settle any delayed post-resume continuation before starting another recording (Sol A3).
- settlePendingResumes({"shortcut_recording_interrupted", "Recording started again before hotkeys finished resuming.", {}});
+ settlePendingResumes({"shortcut_recording_interrupted", putgd::strings::settings::shortcut_editor::recording_started_again_before_hotkeys(), {}});
 
  // Preserve whether this row had a restorable desktop override before pausing puts KDE/Budgie in "recording" (Sol A3).
  const auto pre = computeRow(action);
@@ -1681,14 +1681,14 @@ void ShortcutEditor::startRecording(const QString& action) {
  if (promptChanged_) promptChanged_();
 
  if (!recordingControl_) {
-  finishRecording(false, QStringLiteral("Couldn't start recording: Reopen Settings from the running app."));
+  finishRecording(false, putgd::strings::settings::shortcut_editor::couldnt_start_recording_reopen_settings());
   return;
  }
  QPointer<ShortcutEditor> guard(this);
  recordingControl_(true, [guard, generation](Error error) {
   if (!guard || generation != guard->recordingGeneration_) return;
   if (error) {
-   guard->finishRecording(false, QStringLiteral("Couldn't start recording: ") + endSentence(error.message));
+   guard->finishRecording(false, putgd::strings::settings::shortcut_editor::recording_failed(endSentence(error.message)));
    return;
   }
   guard->prepareTimer_.stop();
@@ -1720,7 +1720,7 @@ void ShortcutEditor::finishRecording(bool announceCancel, const QString& prepare
   }
  }
  prepareTimer_.stop();
- settlePendingResumes({"shortcut_recording_interrupted", "Recording was interrupted before hotkeys finished resuming.", {}});
+ settlePendingResumes({"shortcut_recording_interrupted", putgd::strings::settings::shortcut_editor::recording_was_interrupted_before_hotkeys(), {}});
  ++recordingGeneration_;
  const bool prevNeedsRestore = recordingActionNeedsRestore_;
  const QString prevRestoreTarget = recordingActionRestoreTarget_;
@@ -1741,7 +1741,7 @@ void ShortcutEditor::finishRecording(bool announceCancel, const QString& prepare
  if (!prepareError.isEmpty()) prepareErrors_.insert(endedAction, prepareError);
  refreshAll();
  if (promptChanged_) promptChanged_();
- if (announceCancel) announce(QStringLiteral("Recording cancelled"));
+ if (announceCancel) announce(putgd::strings::settings::shortcut_editor::recording_cancelled());
 
  if (recordingControl_) {
   QPointer<ShortcutEditor> guard(this);
@@ -1756,7 +1756,7 @@ void ShortcutEditor::finishRecording(bool announceCancel, const QString& prepare
    auto list = guard->pendingResumeCallbacks_.take(generation);
    if (generation != guard->recordingGeneration_) {
     for (auto& cb : list) {
-     if (cb) cb({"shortcut_recording_interrupted", "Recording was interrupted before hotkeys finished resuming.", {}});
+     if (cb) cb({"shortcut_recording_interrupted", putgd::strings::settings::shortcut_editor::recording_was_interrupted_before_hotkeys(), {}});
     }
     return;
    }
@@ -1766,7 +1766,7 @@ void ShortcutEditor::finishRecording(bool announceCancel, const QString& prepare
    guard->resumingActionRestoreTarget_.clear();
    if (error) {
     if (error.code != QLatin1String("shortcut_recording_interrupted")) {
-     guard->announce(QStringLiteral("Couldn't restore hotkeys: ") + endSentence(error.message));
+     guard->announce(putgd::strings::settings::shortcut_editor::restore_hotkeys_failed(endSentence(error.message)));
     }
     for (auto& cb : list) {
      if (cb) cb(error);
@@ -1785,7 +1785,7 @@ void ShortcutEditor::finishRecording(bool announceCancel, const QString& prepare
 void ShortcutEditor::clearRow(const QString& action, bool focusRow, std::function<void(Error)> backendDone) {
  auto* r = rows_.value(action);
  if (!r || wholePageUnavailable()) {
-  if (backendDone) backendDone({"shortcuts_unavailable", "Hotkeys aren't available on this desktop.", {}});
+  if (backendDone) backendDone({"shortcuts_unavailable", putgd::strings::settings::shortcut_editor::hotkeys_arent_available_on_desktop(), {}});
   return;
  }
  prepareErrors_.remove(action);
@@ -1816,10 +1816,10 @@ void ShortcutEditor::clearRow(const QString& action, bool focusRow, std::functio
     guard->userEditPending_.remove(action);
     guard->pendingSince_.remove(action);
     if (guard->pendingAnnouncement_.action == action && guard->pendingAnnouncement_.editGeneration == clearEditGen) guard->pendingAnnouncement_ = {};
-    guard->prepareErrors_[action] = QStringLiteral("Couldn't clear hotkey: ") + endSentence(error.message);
+    guard->prepareErrors_[action] = putgd::strings::settings::shortcut_editor::clear_hotkey_failed(endSentence(error.message));
     if (!shortcuts.isEmpty()) guard->setStatus(shortcuts);
     else guard->refreshAll();
-    guard->announce(QStringLiteral("Couldn't clear %1 hotkey: %2").arg(Settings::actionLabel(action), endSentence(error.message)));
+    guard->announce(putgd::strings::settings::shortcut_editor::couldnt_clear_action_hotkey_message(Settings::actionLabel(action), endSentence(error.message)));
    } else if (!shortcuts.isEmpty()) {
     guard->setStatus(shortcuts);
    } else {
@@ -1834,7 +1834,7 @@ void ShortcutEditor::clearRow(const QString& action, bool focusRow, std::functio
  if (pendingAnnouncement_.action == action) pendingAnnouncement_ = {};
  if (focusRow) r->keyButton->setFocus(Qt::OtherFocusReason);
  refreshAll();
- if (backendDone) backendDone(hadDesktopKey ? Error{"shortcuts_unavailable", "Couldn't clear that desktop hotkey right now.", {}} : Error{});
+ if (backendDone) backendDone(hadDesktopKey ? Error{"shortcuts_unavailable", putgd::strings::settings::shortcut_editor::couldnt_clear_that_desktop_hotkey(), {}} : Error{});
 }
 
 void ShortcutEditor::triggerCheck(std::function<void(Error)> done) {
@@ -1873,7 +1873,7 @@ void ShortcutEditor::triggerCheck(std::function<void(Error)> done) {
    guard->checking_ = false;
    if (error) {
     if (!shortcuts.isEmpty()) guard->setStatus(shortcuts);
-    guard->checkError_ = QStringLiteral("Couldn't check hotkeys: ") + endSentence(error.message);
+    guard->checkError_ = putgd::strings::settings::shortcut_editor::check_hotkeys_failed(endSentence(error.message));
     guard->refreshAll();
     guard->announce(guard->checkError_);
     if (done) done(error);
@@ -1895,14 +1895,12 @@ void ShortcutEditor::triggerCheck(std::function<void(Error)> done) {
    const bool afterDeclined = guard->holderKey() == QLatin1String("portal") && guard->status_["declined"].toBool();
    const bool afterUpdateOnly = afterCount > 0 && !afterCantFire;
    if (afterDeclined && guard->preCheckDeclined_) {
-    guard->announce(QStringLiteral("Checked again. Hotkeys are still declined in your desktop's dialog."));
+    guard->announce(putgd::strings::settings::shortcut_editor::checked_again_hotkeys_are_still());
    } else if (afterCount > 0 && afterCount == guard->preCheckCount_ && afterUpdateOnly == guard->preCheckUpdateOnly_) {
     if (!afterUpdateOnly) {
-     guard->announce(afterCount == 1 ? QStringLiteral("Checked again. 1 hotkey still isn't active.")
-                                     : QStringLiteral("Checked again. %1 hotkeys still aren't active.").arg(afterCount));
+     guard->announce(putgd::strings::settings::shortcut_editor::still_not_active(afterCount));
     } else {
-     guard->announce(afterCount == 1 ? QStringLiteral("Checked again. 1 hotkey still couldn't be updated.")
-                                     : QStringLiteral("Checked again. %1 hotkeys still couldn't be updated.").arg(afterCount));
+     guard->announce(putgd::strings::settings::shortcut_editor::still_not_updated(afterCount));
     }
    }
    if (guard->checkHadFocus_ && !guard->statusSlot_->isVisible() && !guard->unavailableBanner_->isVisible()) {
@@ -1950,18 +1948,18 @@ void ShortcutEditor::triggerCheck(std::function<void(Error)> done) {
 void ShortcutEditor::triggerRestore(const QString& action, std::function<void(Error)> done, const QString& forcedTarget) {
  auto* r = rows_.value(action);
  if (!r) {
-  if (done) done({"invalid_request", "Unknown hotkey action.", {}});
+  if (done) done({"invalid_request", putgd::strings::settings::shortcut_editor::unknown_hotkey_action(), {}});
   return;
  }
  if (!recordingAction_.isEmpty()) cancelRecording();
  const auto p = computeRow(action);
  const QString target = !forcedTarget.isEmpty() ? forcedTarget : (p.canRestore ? p.previous : QString{});
  if (target.isEmpty()) {
-  if (done) done({"invalid_request", "This hotkey has no previous key to restore.", {}});
+  if (done) done({"invalid_request", putgd::strings::settings::shortcut_editor::hotkey_has_no_previous_key(), {}});
   return;
  }
  if (!restoreAction_) {
-  if (done) done({"unsupported", "This desktop does not support restoring hotkeys.", {}});
+  if (done) done({"unsupported", putgd::strings::settings::shortcut_editor::desktop_does_support_restoring_hotkeys(), {}});
   return;
  }
  const quint64 editGen = ++r->editGeneration;
@@ -2119,25 +2117,25 @@ bool ShortcutEditor::eventFilter(QObject* object, QEvent* event) {
   if (modifier != Qt::NoModifier) return true;
   if (key->key() == Qt::Key_unknown || key->key() == 0 || key->key() == Qt::Key_AltGr ||
       key->modifiers().testFlag(Qt::GroupSwitchModifier)) {
-   refuseInRecorder(QStringLiteral("That key can't be a hotkey. Press another key."));
+   refuseInRecorder(putgd::strings::settings::shortcut_editor::that_key_cant_be_a());
    return true;
   }
   heldNonModifiers_.insert(identity);
   const auto pressed = keyboard_ ? keyboard_->chord(*key) : key->keyCombination();
   if (heldNonModifiers_.size() > 1 || (!chord_.isEmpty() && chord_[0].key() != pressed.key())) {
-   refuseInRecorder(QStringLiteral("Press one key with optional modifiers."));
+   refuseInRecorder(putgd::strings::settings::shortcut_editor::press_one_key_with_optional());
    return true;
   }
   const QString portable = QKeySequence(pressed).toString(QKeySequence::PortableText);
   if (auto err = Settings::validateShortcut(portable)) {
    if (err.details.value("reason").toString() == QLatin1String("key_not_allowed"))
-    refuseInRecorder(QStringLiteral("That key can't be a hotkey. Press another key."));
+    refuseInRecorder(putgd::strings::settings::shortcut_editor::that_key_cant_be_a());
    else
     refuseInRecorder(err.message);
    return true;
   }
   if (const auto dup = findDuplicateAction(recordingAction_, portable); !dup.isEmpty()) {
-   refuseInRecorder(QStringLiteral("%1 already uses %2. Press another key.").arg(Settings::actionLabel(dup), commandtext::hotkeyText(portable)));
+   refuseInRecorder(putgd::strings::settings::shortcut_editor::dup_already_uses_portable_press(Settings::actionLabel(dup), commandtext::hotkeyText(portable)));
    return true;
   }
   chord_ = QKeySequence(pressed);
@@ -2179,7 +2177,7 @@ bool ShortcutEditor::eventFilter(QObject* object, QEvent* event) {
        guard->pendingSince_.remove(action);
        if (guard->pendingAnnouncement_.action == action && guard->pendingAnnouncement_.editGeneration == editGen) guard->pendingAnnouncement_ = {};
        if (resumeErr.code != QLatin1String("shortcut_recording_interrupted")) {
-        guard->prepareErrors_.insert(action, QStringLiteral("Couldn't restore hotkey: ") + endSentence(resumeErr.message));
+        guard->prepareErrors_.insert(action, putgd::strings::settings::shortcut_editor::restore_hotkey_failed(endSentence(resumeErr.message)));
        }
        guard->refreshAll();
        return;
@@ -2289,13 +2287,13 @@ QJsonObject ShortcutEditor::inspectState() const {
 }
 
 void ShortcutEditor::setHotkeyFromAgent(const QString& action, const QString& portable, std::function<void(Error, bool)> reply) {
- if (!rows_.contains(action)) { if (reply) reply({"invalid_request", "Unknown hotkey action.", {}}, false); return; }
- if (wholePageUnavailable()) { if (reply) reply({"shortcuts_unavailable", "Hotkeys aren't available on this desktop.", {}}, false); return; }
- if (portable.isEmpty()) { if (reply) reply({"invalid_request", "Shortcut cannot be empty; use clear to remove a hotkey.", {}}, false); return; }
+ if (!rows_.contains(action)) { if (reply) reply({"invalid_request", putgd::strings::settings::shortcut_editor::unknown_hotkey_action(), {}}, false); return; }
+ if (wholePageUnavailable()) { if (reply) reply({"shortcuts_unavailable", putgd::strings::settings::shortcut_editor::hotkeys_arent_available_on_desktop(), {}}, false); return; }
+ if (portable.isEmpty()) { if (reply) reply({"invalid_request", putgd::strings::settings::shortcut_editor::shortcut_cannot_be_empty_use(), {}}, false); return; }
  if (auto err = Settings::validateShortcut(portable)) { if (reply) reply(err, false); return; }
  const QString canonical = QKeySequence::fromString(portable, QKeySequence::PortableText).toString(QKeySequence::PortableText);
  if (const auto dup = findDuplicateAction(action, canonical); !dup.isEmpty()) {
-  if (reply) reply({"shortcut_duplicate", QStringLiteral("%1 already uses %2.").arg(Settings::actionLabel(dup), commandtext::hotkeyText(canonical)), {{"action", dup}}}, false);
+  if (reply) reply({"shortcut_duplicate", putgd::strings::settings::shortcut_editor::dup_already_uses_canonical(Settings::actionLabel(dup), commandtext::hotkeyText(canonical)), {{"action", dup}}}, false);
   return;
  }
  const auto preRow = computeRow(action);
@@ -2336,11 +2334,11 @@ void ShortcutEditor::setHotkeyFromAgent(const QString& action, const QString& po
  pendingAnnouncement_ = {action, canonical, false, false, editGen};
  auto finishSameKey = [guard = QPointer<ShortcutEditor>(this), action, editGen, needsExplicitRestore, restoreTarget, reply = std::move(reply)](Error resumeErr) mutable {
   if (!guard || !guard->rows_.contains(action)) {
-   if (reply) reply(resumeErr ? resumeErr : Error{"ui_view_closed", "Settings closed while updating the hotkey.", {}}, false);
+   if (reply) reply(resumeErr ? resumeErr : Error{"ui_view_closed", putgd::strings::settings::shortcut_editor::settings_closed_updating_the_hotkey(), {}}, false);
    return;
   }
   if (guard->rows_[action]->editGeneration != editGen) {
-   if (reply) reply({"shortcut_recording_interrupted", "Another hotkey edit superseded this request.", {}}, false);
+   if (reply) reply({"shortcut_recording_interrupted", putgd::strings::settings::shortcut_editor::another_hotkey_edit_superseded_request(), {}}, false);
    return;
   }
   if (resumeErr) {
@@ -2348,7 +2346,7 @@ void ShortcutEditor::setHotkeyFromAgent(const QString& action, const QString& po
    guard->pendingSince_.remove(action);
    if (guard->pendingAnnouncement_.action == action && guard->pendingAnnouncement_.editGeneration == editGen) guard->pendingAnnouncement_ = {};
    if (resumeErr.code != QLatin1String("shortcut_recording_interrupted")) {
-    guard->prepareErrors_.insert(action, QStringLiteral("Couldn't restore hotkey: ") + endSentence(resumeErr.message));
+    guard->prepareErrors_.insert(action, putgd::strings::settings::shortcut_editor::restore_hotkey_failed(endSentence(resumeErr.message)));
    }
    guard->refreshAll();
    if (reply) reply(resumeErr, false);
@@ -2377,8 +2375,8 @@ void ShortcutEditor::setHotkeyFromAgent(const QString& action, const QString& po
 }
 
 void ShortcutEditor::clearHotkeyFromAgent(const QString& action, std::function<void(Error, bool)> reply) {
- if (!rows_.contains(action)) { if (reply) reply({"invalid_request", "Unknown hotkey action.", {}}, false); return; }
- if (wholePageUnavailable()) { if (reply) reply({"shortcuts_unavailable", "Hotkeys aren't available on this desktop.", {}}, false); return; }
+ if (!rows_.contains(action)) { if (reply) reply({"invalid_request", putgd::strings::settings::shortcut_editor::unknown_hotkey_action(), {}}, false); return; }
+ if (wholePageUnavailable()) { if (reply) reply({"shortcuts_unavailable", putgd::strings::settings::shortcut_editor::hotkeys_arent_available_on_desktop(), {}}, false); return; }
  cancelRecording();
  const bool needsSave = !rows_[action]->bridge->text().isEmpty();
  clearRow(action, false, [reply = std::move(reply), needsSave](Error err) mutable {
@@ -2388,7 +2386,7 @@ void ShortcutEditor::clearHotkeyFromAgent(const QString& action, std::function<v
 
 void ShortcutEditor::restoreHotkeyFromAgent(const QString& action, std::function<void(Error)> reply) {
  if (wholePageUnavailable()) {
-  if (reply) reply({"shortcuts_unavailable", "Hotkeys aren't available on this desktop.", {}});
+  if (reply) reply({"shortcuts_unavailable", putgd::strings::settings::shortcut_editor::hotkeys_arent_available_on_desktop(), {}});
   return;
  }
  triggerRestore(action, std::move(reply));

@@ -16,6 +16,7 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QTimer>
+#include "putgd/strings/settings.h"
 
 namespace putgd {
 void SettingsWindow::gdriveSignInEvent(const QString& setupId, const QUrl& url) {
@@ -79,12 +80,10 @@ void SettingsWindow::revokeGDriveBeforeRemoving(const QString& profileId) {
         guard->gdriveRemoving_ = profileId;
         if (auto* remove = guard->findControl<QPushButton*>("removeDestination")) remove->click();
         if (!confirmed && !sharedPreserved) {
-            guard->setupFeedback(QStringLiteral(
-                "Removed locally, but couldn't confirm that Google revoked access. "
-                "You can remove put.gd in your Google Account under Security → Third-party apps & services."));
+            guard->setupFeedback(putgd::strings::settings::settings_gdrive::removed_locally_but_couldnt_confirm());
         }
     };
-    setupFeedback(QString::fromUtf8("Signing out of Google Drive…"));
+    setupFeedback(putgd::strings::settings::settings_gdrive::signing_out_of_google_drive());
     settings_.request("setup.signOut",
                       {{"profileId", profileId}, {"expectedRevision", settings_.revision()}, {"input", QJsonObject{{"eraseAll", true}}}},
                       this, [this, proceed](Error e, QJsonObject data) {
@@ -147,7 +146,7 @@ bool SettingsWindow::gdriveSetupFinished(const QJsonObject& job, const QJsonObje
         if (shown) gdrivePanel_->setSignIn(GDrivePanel::SignIn::Idle);
         if (error.code == QLatin1String("gdrive_signin_cancelled")) {
             setupFeedback(error.details.value("grantRevoked").toBool(true)
-                              ? QStringLiteral("Sign-in cancelled.")
+                              ? putgd::strings::settings::settings_gdrive::sign_in_cancelled()
                               : error.message);
             return true;
         }
@@ -156,7 +155,7 @@ bool SettingsWindow::gdriveSetupFinished(const QJsonObject& job, const QJsonObje
         const QString newAccountId = result["accountId"].toString();
         const QString newAccountName = result["accountName"].toString(result["accountEmail"].toString(newAccountId));
         if (!shown || conflict_) {
-            setupFeedback(QStringLiteral("Signed in for the original destination. Select it again to see its account."));
+            setupFeedback(putgd::strings::settings::settings_gdrive::in_the_original_destination_select());
             return true;
         }
         auto s = gdrivePanel_->settings();
@@ -176,12 +175,11 @@ bool SettingsWindow::gdriveSetupFinished(const QJsonObject& job, const QJsonObje
 
         const auto warning = result["revokeWarning"].toString();
         if (accountChanged) {
-            setupFeedback(QStringLiteral("Signed in as ") + newAccountName +
-                          QStringLiteral(". Switched Google account, so the upload folder was cleared — choose or create a folder."));
+            setupFeedback(putgd::strings::settings::settings_gdrive::signed_in_switched(newAccountName));
         } else if (!warning.isEmpty()) {
-            setupFeedback(QStringLiteral("Signed in as ") + newAccountName + QStringLiteral(". ") + warning);
+            setupFeedback(putgd::strings::settings::settings_gdrive::signed_in_as(newAccountName) + QLatin1Char(' ') + warning);
         } else {
-            setupFeedback(QStringLiteral("Signed in as ") + newAccountName + QStringLiteral("."), true);
+            setupFeedback(putgd::strings::settings::settings_gdrive::signed_in_as(newAccountName), true);
         }
         return true;
     }
@@ -215,19 +213,19 @@ bool SettingsWindow::gdriveSetupFinished(const QJsonObject& job, const QJsonObje
         gdrivePanel_->setFolders(result["folders"].toArray());
         if (!s["folderId"].toString().isEmpty() && !result["folderValid"].toBool()) {
             gdrivePanel_->setNotice(
-                QStringLiteral("The selected upload folder is no longer available in Google Drive. Choose another folder or select New folder…"),
+                putgd::strings::settings::settings_gdrive::the_selected_upload_folder_is(),
                 true);
         } else {
             gdrivePanel_->setNotice({});
         }
-        setupFeedback(QStringLiteral("Google Drive folders refreshed."), true);
+        setupFeedback(putgd::strings::settings::settings_gdrive::google_drive_folders_refreshed(), true);
         return true;
     }
 
     if (kind == QLatin1String("createFolder")) {
         if (error) { status(error); return true; }
         if (!shown || conflict_) {
-            setupFeedback(QStringLiteral("Folder created for the original destination. Select it again to apply."));
+            setupFeedback(putgd::strings::settings::settings_gdrive::folder_created_the_original_destination());
             return true;
         }
         const QString newId = result["folderId"].toString();
@@ -240,7 +238,7 @@ bool SettingsWindow::gdriveSetupFinished(const QJsonObject& job, const QJsonObje
             applySettings(s);
             gdrivePanel_->setNotice({});
         }
-        setupFeedback(QStringLiteral("Folder \"") + newName + QStringLiteral("\" created and selected."), true);
+        setupFeedback(putgd::strings::settings::settings_gdrive::folder_created(newName), true);
         return true;
     }
 
@@ -265,15 +263,13 @@ bool SettingsWindow::gdriveSetupFinished(const QJsonObject& job, const QJsonObje
         refreshCredentialHint();
         const auto revokeError = result["revokeError"].toObject();
         if (result["sharedGrantPreserved"].toBool()) {
-            setupFeedback(QStringLiteral("Signed out of this destination. Google access was kept active because another Google Drive destination uses the same account."), true);
+            setupFeedback(putgd::strings::settings::settings_gdrive::out_of_destination_google_access(), true);
         } else if (result["revoked"].toBool()) {
-            setupFeedback(QStringLiteral("Signed out. Google Drive access was revoked."), true);
+            setupFeedback(putgd::strings::settings::settings_gdrive::out_google_drive_access_was(), true);
         } else if (!revokeError.isEmpty()) {
-            setupFeedback(QStringLiteral("Signed out locally, but couldn't revoke access on Google's servers (") +
-                          revokeError["message"].toString() +
-                          QStringLiteral("). You can remove put.gd in your Google Account under Security → Third-party apps & services."));
+            setupFeedback(putgd::strings::settings::settings_gdrive::revoke_failed(revokeError["message"].toString()));
         } else {
-            setupFeedback(QStringLiteral("Signed out."), true);
+            setupFeedback(putgd::strings::settings::settings_gdrive::out(), true);
         }
         return true;
     }
@@ -299,9 +295,9 @@ void SettingsWindow::gdriveCommand(const QJsonObject& params, std::function<void
     const auto shown = [this](QWidget* widget) { return widget && widget->isVisibleTo(destinationPage_); };
     const auto usable = [&shown](QWidget* widget) { return shown(widget) && widget->isEnabled(); };
     const Error unavailable{QStringLiteral("control_unavailable"),
-                            QStringLiteral("That control isn't shown or can't be used for this destination right now."), {}};
+                            putgd::strings::settings::settings_gdrive::that_control_isnt_shown_cant(), {}};
     if (!destinationPage_ || !destinationPage_->isVisible()) {
-        reply({QStringLiteral("ui_view_closed"), QStringLiteral("Open Destinations before driving it."), {}}, {});
+        reply({QStringLiteral("ui_view_closed"), putgd::strings::settings::settings_gdrive::open_destinations_before_driving_it(), {}}, {});
         return;
     }
     if (QApplication::activeModalWidget()) { reply(unavailable, {}); return; }
@@ -311,7 +307,7 @@ void SettingsWindow::gdriveCommand(const QJsonObject& params, std::function<void
         const auto count = profile_->count();
         addS3Profile(QStringLiteral("Google Drive"), params["label"].toString(), gdrive::providerId);
         if (profile_->count() == count) {
-            reply({QStringLiteral("profile_limit"), QStringLiteral("The destination could not be added."), {}}, {});
+            reply({QStringLiteral("profile_limit"), putgd::strings::settings::settings_gdrive::the_destination_could_be_added(), {}}, {});
             return;
         }
         queueEdit(profileLabel_);
@@ -320,7 +316,7 @@ void SettingsWindow::gdriveCommand(const QJsonObject& params, std::function<void
         if (!requested.isEmpty() && requested != profileId_->text()) {
             const int index = profile_->findData(requested);
             if (index < 0) {
-                reply({QStringLiteral("profile_not_found"), QStringLiteral("No destination has this ID."), {}}, {});
+                reply({QStringLiteral("profile_not_found"), putgd::strings::settings::settings_gdrive::no_destination_has_id(), {}}, {});
                 return;
             }
             if (!usable(destinationList_)) { reply(unavailable, {}); return; }
@@ -330,7 +326,7 @@ void SettingsWindow::gdriveCommand(const QJsonObject& params, std::function<void
 
     if (profileIndex_ < 0 || providerType_->currentData().toString() != gdrive::providerId) {
         reply({QStringLiteral("gdrive_not_selected"),
-               QStringLiteral("Select a Google Drive destination in Destinations first, or name it with profileId."), {}}, {});
+               putgd::strings::settings::settings_gdrive::select_a_google_drive_destination(), {}}, {});
         return;
     }
 
@@ -351,7 +347,7 @@ void SettingsWindow::gdriveCommand(const QJsonObject& params, std::function<void
             queueEdit(gdrivePanel_, "/profiles/{profile}/settings");
         } else if (field == QLatin1String("shareByDefault")) {
             if (value != QLatin1String("true") && value != QLatin1String("false")) {
-                reply({QStringLiteral("invalid_request"), QStringLiteral("shareByDefault must be true or false."), {}}, {});
+                reply({QStringLiteral("invalid_request"), putgd::strings::settings::settings_gdrive::sharebydefault_must_be(), {}}, {});
                 return;
             }
             auto* radio = findControl<QRadioButton*>(value == QLatin1String("true") ? "gdriveCreateShareLink" : "gdriveKeepPrivate");
@@ -364,7 +360,7 @@ void SettingsWindow::gdriveCommand(const QJsonObject& params, std::function<void
             const int maxMs = field == QLatin1String("connectTimeoutMs") ? 120000 : 3600000;
             if (!ok || ms < 1000 || ms > maxMs) {
                 reply({QStringLiteral("invalid_request"),
-                       QStringLiteral("Timeout must be an integer between 1000 and %1 milliseconds.").arg(maxMs), {}}, {});
+                       putgd::strings::settings::settings_gdrive::timeout_must_be_an_integer(maxMs), {}}, {});
                 return;
             }
             auto s = gdrivePanel_->settings();
@@ -373,13 +369,13 @@ void SettingsWindow::gdriveCommand(const QJsonObject& params, std::function<void
             dirty();
             queueEdit(gdrivePanel_, "/profiles/{profile}/settings");
         } else {
-            reply({QStringLiteral("invalid_request"), QStringLiteral("Unsupported Google Drive field."), {}}, {});
+            reply({QStringLiteral("invalid_request"), putgd::strings::settings::settings_gdrive::unsupported_google_drive_field(), {}}, {});
             return;
         }
     } else if (action == QLatin1String("createFolder")) {
         if (!usable(findControl<QPushButton*>("gdriveCreateFolder"))) { reply(unavailable, {}); return; }
         const QString name = params["name"].toString().trimmed();
-        if (name.isEmpty()) { reply({QStringLiteral("invalid_request"), QStringLiteral("Folder name is required."), {}}, {}); return; }
+        if (name.isEmpty()) { reply({QStringLiteral("invalid_request"), putgd::strings::settings::settings_gdrive::folder_name_is_required(), {}}, {}); return; }
         if (admitSetup()) beginSetup("createFolder", {{"name", name}});
     } else if (action == QLatin1String("customClient")) {
         auto* toggle = findControl<QPushButton*>("gdriveUseCustomClient");
