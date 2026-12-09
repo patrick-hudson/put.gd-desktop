@@ -1480,7 +1480,7 @@ void HistoryWindow::updateInspectorLayout(){if(!split_)return;updateFooterLayout
  if(auto* escape=findChild<QAction*>("historyDetailsEscape"))escape->setEnabled(shown||selected>1||(expandedPreview_&&expandedPreview_->isVisible()));
  {const bool on=selected>0&&(gallery||compact_)?shown:detailsWanted_;const QSignalBlocker block(detailsToggle_);detailsToggle_->setChecked(on);
   const auto name=selected>0?QString(shown?strings::history::window::hide_details():strings::history::window::show_details()):QString(detailsWanted_?strings::history::window::details_open_when_you_select():strings::history::window::details_stay_closed());
-  detailsToggle_->setAccessibleName(name);detailsToggle_->setToolTip(selected>0?name+(shown?" (Esc)":" (Enter)"):name);}
+  detailsToggle_->setAccessibleName(name);detailsToggle_->setToolTip(selected>0?(shown?strings::history::window::hide_details_esc():strings::history::window::show_details_enter()):name);}
  // Opened over the list, the inspector takes the whole width; the split's
  // inspector maximum bounds it again once both panes fit.
  if(details&&!wasDetails)split_->setSizes({0,qMax(1,split_->width())});else if(wasDetails&&!details)split_->setSizes({qMax(1,split_->width()-Ui::scaled(320)),Ui::scaled(320)});

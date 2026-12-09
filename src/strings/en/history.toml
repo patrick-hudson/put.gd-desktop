@@ -3797,3 +3797,11 @@ context = "History's error when deleting one of several items fails: name is the
 text = "Album · %{count_words}"
 params = {count_words = "string"}
 context = "The shown name of an untitled album stored before albums were called that, as \"Page · 3 items\": count_words is the stored English after \"Page · \" (\"3 items\")."
+
+[history.window.hide_details_esc]
+text = "Hide details (Esc)"
+context = "Tooltip of History's details toggle while details show: the key that hides them follows in parentheses."
+
+[history.window.show_details_enter]
+text = "Show details (Enter)"
+context = "Tooltip of History's details toggle while details are hidden and something is selected: the key that shows them follows in parentheses."
