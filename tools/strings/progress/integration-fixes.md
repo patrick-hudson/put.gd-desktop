@@ -15,7 +15,7 @@ Branch `strings/integration-fixes` from `origin/strings/integration` (269c9c86d)
 | 8 | Sentence surgery | done: 4 rewritten, the rest listed |
 | 9 | `migrate.py` include placement and ids | done |
 | a | `Ui::railWidth()` from catalog entries | done |
-| b | `CommandText` output rows as fields | |
+| b | `CommandText` output rows as fields | done |
 | c | SettingsWindow chooser failure uses `FileDialog::Result::clause` | done (with 8) |
 | d | PageComposer destination check full stop (with 8) | kept, marked legacy: stored check reason |
 | e | GNOME extension copy refreshed on any bundled file change | done |
@@ -123,3 +123,11 @@ Left for the lead (each needs every producer of Error.message to give a clause o
 ## a. railWidth
 - `Ui::railWidth()` measures the History and Settings rail labels from the entries those windows show; its 11
   allow.tsv probes are gone.
+
+## b. CommandText output rows
+- `OutputSummary::parts`: each row's names and its outcome's segments, built from the same state as `rows` (the
+  destination name is one segment even when it holds ": " or " · "). MainWindow's Capture output menu lays out
+  from `parts` instead of splitting `rows` on ": " and " · ". `rows` are unchanged.
+- New pieces: core.command_text.default_label, all_actions_label, no_local_copy, destination_with_local_copy.
+- test_settings `outputRowsSayTimingOnlyWhereItIsTrue` checks the pieces, a destination named "Team: A · B", and that
+  every row is its names + ": " + its segments joined with " · ".

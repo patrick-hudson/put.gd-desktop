@@ -73,12 +73,14 @@ private:QTextDocument document_;
 // One measured grid keeps the default and its exceptions together.
 void populateOutputRows(QMenu* menu){
  auto* action=menu->findChild<QWidgetAction*>("captureOutputRows");auto* body=action->defaultWidget();auto* grid=qobject_cast<QGridLayout*>(body->layout());while(auto* item=grid->takeAt(0)){delete item->widget();delete item;}
- const auto rows=action->property("outputRows").toStringList();const int exceptions=action->property("outputExceptions").toInt();
+ // Each row's pieces (commandtext::OutputSummary::parts): its names, then its outcome's segments.
+ const auto rows=action->property("outputRows").toStringList();const auto parts=action->property("outputParts").toList();const int exceptions=action->property("outputExceptions").toInt();
+ const auto namesOf=[&](int index){return parts.value(index).toStringList().value(0);};const auto segmentsOf=[&](int index){return parts.value(index).toStringList().mid(1);};
  const auto bodyFont=Ui::font(),metaFont=Ui::font(Ui::Type::technical);QList<OutputLabel*> labels;int natural=0;
- for(const auto& text:rows){auto* label=new OutputLabel(body);labels.append(label);natural=qMax(natural,label->measure(outputSpan(text.section(": ",0,0).toHtmlEscaped(),bodyFont,Theme::current().text)+"<br>"+outputSpan(text.section(": ",1).toHtmlEscaped(),metaFont,Theme::current().textSecondary)));}
+ for(int index=0;index<rows.size();++index){auto* label=new OutputLabel(body);labels.append(label);natural=qMax(natural,label->measure(outputSpan(namesOf(index).toHtmlEscaped(),bodyFont,Theme::current().text)+"<br>"+outputSpan(segmentsOf(index).join(QStringLiteral(" · ")).toHtmlEscaped(),metaFont,Theme::current().textSecondary)));}
  const int inset=space(Space::m),width=qBound(Ui::scaled(280),natural+2*inset,Ui::scaled(480)),room=width-2*inset;int row=0;
  for(int index=0;index<rows.size();++index){const auto& text=rows[index];if(exceptions&&index==rows.size()-exceptions){auto* caption=Ui::label(putgd::strings::ui::main_window::exceptions(),"meta",body);caption->setObjectName("captureOutputExceptions");caption->setContentsMargins(0,space(Space::s),0,0);grid->addWidget(caption,row++,0);}
-  auto* label=labels[index];label->setObjectName(QStringLiteral("captureOutputRow%1Text").arg(index));QStringList segments;for(const auto& segment:text.section(": ",1).split(" · "))segments.append(segment.toHtmlEscaped());const auto names=text.section(": ",0,0);const auto html=label->wrap({names.toHtmlEscaped()},bodyFont,Theme::current().text,room)+"<br>"+label->wrap(segments,metaFont,Theme::current().textSecondary,room);label->fit(html,room);label->setAccessibleName(text);grid->addWidget(label,row++,0);
+  auto* label=labels[index];label->setObjectName(QStringLiteral("captureOutputRow%1Text").arg(index));QStringList segments;for(const auto& segment:segmentsOf(index))segments.append(segment.toHtmlEscaped());const auto names=namesOf(index);const auto html=label->wrap({names.toHtmlEscaped()},bodyFont,Theme::current().text,room)+"<br>"+label->wrap(segments,metaFont,Theme::current().textSecondary,room);label->fit(html,room);label->setAccessibleName(text);grid->addWidget(label,row++,0);
  }body->setFixedWidth(width);grid->activate();
 }
 class OutputButton final:public QToolButton {
@@ -327,7 +329,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
   // The words the tray's Capture output submenu uses (commandtext::outputSummary).
   const auto summary=commandtext::outputSummary(session_.document());
   fitBand();destination_->setProperty("fullOutputSummary",summary.band);updateOutputSummary();
-  auto* rows=destination_->menu()->findChild<QAction*>("captureOutputRows");rows->setProperty("outputRows",summary.rows);rows->setProperty("outputExceptions",summary.exceptions);rows->setText(summary.rows.join("\n"));populateOutputRows(destination_->menu());
+  auto* rows=destination_->menu()->findChild<QAction*>("captureOutputRows");rows->setProperty("outputRows",summary.rows);{QVariantList parts;for(const auto& part:summary.parts)parts.append(QStringList{part.names}+part.segments);rows->setProperty("outputParts",parts);}rows->setProperty("outputExceptions",summary.exceptions);rows->setText(summary.rows.join("\n"));populateOutputRows(destination_->menu());
   destination_->setAccessibleName(summary.band);destination_->setAccessibleDescription(summary.rows.join("\n"));destination_->setToolTip(summary.rows.join("\n"));updateDelay();updateSaveStatus();
  };
  connect(changeOutput,&QAction::triggered,this,[this]{navigate("settings");settings_->showCaptureSettings();});

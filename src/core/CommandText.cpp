@@ -15,11 +15,12 @@ bool editsOrRecords(const QString& action) { return action == "edit" || action =
 struct Output {
  enum class Kind { Nothing, Unchosen, LocalOnly, PrivateUpload, PrivateUnavailable, SharedLink, UploadOnly } kind = Kind::Nothing;
  QString mode, name;  // mode: the words before " · " ("Shared link"), or the whole name without a destination
+ QStringList segments;  // name's pieces between " · ": {mode, destination}, or {name}
 };
 Output output(const QJsonObject& document, const QJsonObject& route) {
  using enum Output::Kind;
  const bool local = document["archive"].toObject()["keepUploads"].toBool();
- if (route["destination"] == "local" || route["profileId"].toString().isEmpty()) return local ? Output{LocalOnly, putgd::strings::core::command_text::local_only(), putgd::strings::core::command_text::local_only()} : Output{Nothing, nothing, nothing};
+ if (route["destination"] == "local" || route["profileId"].toString().isEmpty()) return local ? Output{LocalOnly, putgd::strings::core::command_text::local_only(), putgd::strings::core::command_text::local_only(), {putgd::strings::core::command_text::local_only()}} : Output{Nothing, nothing, nothing, {nothing}};
  for (const auto& value : document["profiles"].toArray()) {
   const auto profile = value.toObject();
   if (profile["id"] != route["profileId"]) continue;
@@ -30,9 +31,10 @@ Output output(const QJsonObject& document, const QJsonObject& route) {
   out.kind = privateUpload ? (supportsPrivate ? PrivateUpload : PrivateUnavailable) : givesLinks(profile) ? SharedLink : UploadOnly;
   out.mode = out.kind == PrivateUpload ? putgd::strings::core::command_text::private_upload() : out.kind == PrivateUnavailable ? putgd::strings::core::command_text::private_upload_unavailable() : out.kind == SharedLink ? putgd::strings::core::command_text::shared_link() : putgd::strings::core::command_text::upload_only();
   out.name = local ? putgd::strings::core::command_text::output_with_local_copy(out.mode, profile["label"].toString()) : putgd::strings::core::command_text::output(out.mode, profile["label"].toString());
+  out.segments = {out.mode, local ? putgd::strings::core::command_text::destination_with_local_copy(profile["label"].toString()) : profile["label"].toString()};
   return out;
  }
- return {Unchosen, unchosen, unchosen};
+ return {Unchosen, unchosen, unchosen, {unchosen}};
 }
 // The tray row for one output: "Output: Shared link", "Output: none".
 QString trayOutput(const Output& output) {
@@ -60,7 +62,7 @@ OutputSummary outputSummary(const QJsonObject& document) {
  // Whether a route uploads with no local copy kept, which its row then says.
  const auto noLocalCopy = [&](const QJsonObject& route) { return !keep && uploads(route); };
  // Exceptions with the same outcome share one row, in command order: grouped by the route's data, not its words.
- QStringList keys; QHash<QString, QStringList> names; QHash<QString, QString> outcomes;
+ QStringList keys; QHash<QString, QStringList> names; QHash<QString, QString> outcomes; QHash<QString, QStringList> outcomeSegments;
  QStringList onDefault;
  for (const auto& action : Settings::presentationOrder()) {
   const auto route = Settings::effectiveAction(document, action);
@@ -77,7 +79,10 @@ OutputSummary outputSummary(const QJsonObject& document) {
   summary.mixed |= differs;
   if (!differs) { if (editsOrRecords(action)) onDefault << label; continue; }
   const auto key = (upload ? route["profileId"].toString() : QString{}) + ":" + QString::number(int(shown.kind)) + ":" + (shown.kind == Nothing ? QString{} : QString::number(int(editsOrRecords(action))));
-  if (!keys.contains(key)) { keys << key; outcomes.insert(key, outcome); }
+  if (!keys.contains(key)) {
+   keys << key; outcomes.insert(key, outcome);
+   outcomeSegments.insert(key, shown.kind == Nothing ? shown.segments : QStringList{timing} + shown.segments + (noLocalCopy(route) ? QStringList{putgd::strings::core::command_text::no_local_copy()} : QStringList{}));
+  }
   names[key] << label;
  }
  const bool bare = noLocalCopy(defaults);
@@ -87,8 +92,17 @@ OutputSummary outputSummary(const QJsonObject& document) {
  // action. The next row says it for the editing and recording actions on the
  // default, and only when the default has an output to keep.
  const bool usable = defaultOutput.kind != Nothing && defaultOutput.kind != Unchosen && defaultOutput.kind != PrivateUnavailable;
- if (usable && !onDefault.isEmpty()) summary.rows << putgd::strings::core::command_text::row(onDefault.join(" · "), uploads(defaults) ? putgd::strings::core::command_text::upload_when_you_choose() : putgd::strings::core::command_text::save_when_you_choose());
- for (const auto& key : std::as_const(keys)) summary.rows << putgd::strings::core::command_text::row(names.value(key).join(" · "), outcomes.value(key));
+ summary.parts << OutputSummary::Row{summary.mixed ? putgd::strings::core::command_text::default_label() : putgd::strings::core::command_text::all_actions_label(),
+                                     defaultOutput.segments + (bare ? QStringList{putgd::strings::core::command_text::no_local_copy()} : QStringList{})};
+ if (usable && !onDefault.isEmpty()) {
+  const auto timing = uploads(defaults) ? putgd::strings::core::command_text::upload_when_you_choose() : putgd::strings::core::command_text::save_when_you_choose();
+  summary.rows << putgd::strings::core::command_text::row(onDefault.join(" · "), timing);
+  summary.parts << OutputSummary::Row{onDefault.join(" · "), {timing}};
+ }
+ for (const auto& key : std::as_const(keys)) {
+  summary.rows << putgd::strings::core::command_text::row(names.value(key).join(" · "), outcomes.value(key));
+  summary.parts << OutputSummary::Row{names.value(key).join(" · "), outcomeSegments.value(key)};
+ }
  summary.exceptions = int(keys.size());
  summary.band = summary.mixed ? putgd::strings::core::command_text::mixed_outputs() : defaultOutput.kind == LocalOnly ? putgd::strings::core::command_text::captures_save_locally()
   : defaultOutput.kind == Nothing ? putgd::strings::core::command_text::captures_have_no_output() : putgd::strings::core::command_text::capture_output(summary.defaultName);

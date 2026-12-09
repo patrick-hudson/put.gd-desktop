@@ -917,12 +917,23 @@ private slots:
         summary = putgd::commandtext::outputSummary(document);
         QVERIFY(summary.mixed); QCOMPARE(summary.tray, QString("Output: mixed")); QCOMPARE(summary.band, QString("Mixed outputs")); QCOMPARE(summary.exceptions, 2);
         QCOMPARE(summary.rows, QStringList({"Default: Shared link · Archive + local copy", "Capture region & edit: Upload when you choose", "Capture window: Saves locally · Local only", "Record screen: Save when you choose · Local only"}));
+        // The rows' pieces, for the window's menu, are built alongside: never split from the rows. A destination name
+        // holding the separators stays one segment.
+        const auto pieces = [](const putgd::commandtext::OutputSummary& summary) { QStringList out; for (const auto& part : summary.parts) out << part.names + "|" + part.segments.join("|"); return out; };
+        QCOMPARE(pieces(summary), QStringList({"Default|Shared link|Archive + local copy", "Capture region & edit|Upload when you choose", "Capture window|Saves locally|Local only", "Record screen|Save when you choose|Local only"}));
+        profile["label"] = "Team: A · B"; profiles[0] = profile; document["profiles"] = profiles;
+        summary = putgd::commandtext::outputSummary(document);
+        QCOMPARE(summary.rows.first(), QString("Default: Shared link · Team: A · B + local copy"));
+        QCOMPARE(pieces(summary).first(), QString("Default|Shared link|Team: A · B + local copy"));
+        for (int i = 0; i < summary.rows.size(); ++i) QCOMPARE(summary.parts[i].names + ": " + summary.parts[i].segments.join(" · "), summary.rows[i]);
+        profile["label"] = "Archive"; profiles[0] = profile; document["profiles"] = profiles;
         // With no output at all nothing is promised.
         document["captureDefaults"] = QJsonObject{{"destination", "local"}, {"profileId", QJsonValue::Null}, {"publicationMode", "default"}};
         archive["keepUploads"] = false; document["archive"] = archive; actions["record"] = QJsonObject{{"shortcut", ""}}; actions["window"] = QJsonObject{{"destination", "default"}, {"shortcut", ""}}; document["actions"] = actions;
         summary = putgd::commandtext::outputSummary(document);
         QCOMPARE(summary.tray, QString("Output: none"));
         QCOMPARE(summary.band, QString("Captures have no output")); QCOMPARE(summary.rows, QStringList({"All actions: Nothing is saved or uploaded"}));
+        QCOMPARE(summary.parts.size(), 1); QCOMPARE(summary.parts[0].names, QString("All actions")); QCOMPARE(summary.parts[0].segments, QStringList{"Nothing is saved or uploaded"});
         // Local-only output keeps its concise tray label.
         archive["keepUploads"] = true; document["archive"] = archive;
         summary = putgd::commandtext::outputSummary(document);

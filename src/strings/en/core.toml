@@ -1899,6 +1899,23 @@ text = "%{timing} · %{output} · No local copy"
 params = {timing = "string", output = "string"}
 context = "What one action does when it uploads and keeps no local copy: timing, then its output words."
 
+[core.command_text.default_label]
+text = "Default"
+context = "Capture output menu: the default row's name, laid out above its output (core.command_text.default_row is the same row as one line)."
+
+[core.command_text.all_actions_label]
+text = "All actions"
+context = "Capture output menu: the row's name when no action differs, laid out above its output (core.command_text.all_actions is the same row as one line)."
+
+[core.command_text.no_local_copy]
+text = "No local copy"
+context = "Capture output menu: the last segment of a row whose uploads keep no local copy (the rows' *_no_local_copy forms as one line)."
+
+[core.command_text.destination_with_local_copy]
+text = "%{destination} + local copy"
+params = {destination = "string"}
+context = "Capture output menu: a row's destination segment when uploads keep a local copy too (core.command_text.output_with_local_copy as one line). destination is the destination's name."
+
 [core.command_text.row]
 text = "%{actions}: %{outcome}"
 params = {actions = "string", outcome = "string"}

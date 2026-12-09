@@ -84,3 +84,7 @@ core.update.base_url_invalid	Glued sentence written as whole catalog entries (a 
 core.recording_model.control_bar_title	The recording bar title, a translate=false identity (the GNOME extension and compositor rules match it), moved from the literal recording::controlBarTitle in src/core/RecordingModel.h; English unchanged.
 core.image_types.images	destinationrules::typePhrase's "images" (was a literal in src/core/ImageTypes.h), now a catalog entry; English unchanged.
 core.image_types.images_start	The line-start form of typePhrase's "images", for the tray's Output rows that re-cased its first letter; English unchanged ("Images only").
+core.command_text.default_label	The default row's name as its own piece for the menu's layout (MainWindow split "Default: …" on ": "); the row text is unchanged.
+core.command_text.all_actions_label	The "All actions" row's name as its own piece for the menu's layout (MainWindow split the row on ": "); the row text is unchanged.
+core.command_text.no_local_copy	The "No local copy" segment as its own piece for the menu's layout (MainWindow split rows on " · "); the row text is unchanged.
+core.command_text.destination_with_local_copy	The destination segment with "+ local copy" as its own piece for the menu's layout (MainWindow split rows on " · "); the row text is unchanged.
