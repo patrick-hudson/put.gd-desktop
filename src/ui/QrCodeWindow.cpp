@@ -9,6 +9,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <cmath>
+#include "putgd/strings/core.h"
 #include "putgd/strings/ui.h"
 namespace putgd {
 using Ui::Space;using Ui::space;
@@ -39,7 +40,7 @@ private:
 };
 }
 QrCodeWindow::QrCodeWindow(const QString& historyId,const QString& name,const QString& url,Actions actions,QWidget* parent):QDialog(parent),historyId_(historyId),name_(name),actions_(std::move(actions)) {
- setObjectName("historyQrCode");setAttribute(Qt::WA_DeleteOnClose);setWindowTitle(putgd::strings::ui::qr_code_window::title(name));Ui::styleWindow(*this);
+ setObjectName("historyQrCode");setAttribute(Qt::WA_DeleteOnClose);setWindowTitle(putgd::strings::core::window::title(putgd::strings::ui::qr_code_window::title(name)));Ui::styleWindow(*this);
  const auto error=qr::encode(url.toUtf8(),matrix_);
  auto* box=new QVBoxLayout(this);box->setContentsMargins(space(Space::l),space(Space::l),space(Space::l),space(Space::l));box->setSpacing(space(Space::m));
  auto* title=Ui::label(name,"sectionTitle",this);title->setObjectName("historyQrTitle");box->addWidget(title);
@@ -77,7 +78,7 @@ void QrCodeWindow::saveImage() {
 }
 void QrCodeWindow::chooseSave(const QString& path){
  const QFileInfo target(path);
- chooser_->open({FileDialog::Mode::Save,putgd::strings::ui::qr_code_window::save_qr_code_put_gd(),target.absolutePath(),target.fileName(),{{putgd::strings::ui::qr_code_window::png_image(),{"*.png"}}}},[g=QPointer<QrCodeWindow>(this)](const FileDialog::Result& chosen){
+ chooser_->open({FileDialog::Mode::Save,putgd::strings::core::window::title(putgd::strings::ui::qr_code_window::save_qr_code_topic()),target.absolutePath(),target.fileName(),{{putgd::strings::ui::qr_code_window::png_image(),{"*.png"}}}},[g=QPointer<QrCodeWindow>(this)](const FileDialog::Result& chosen){
   if(!g)return;
   if(chosen.failed()){Ui::feedback(g->status_,chosen.error,true);return;}
   if(!chosen.chosen())return;

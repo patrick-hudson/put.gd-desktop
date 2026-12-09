@@ -56,6 +56,7 @@
 #include <limits>
 #include <tuple>
 #include <utility>
+#include "putgd/strings/core.h"
 #include "putgd/strings/record.h"
 
 namespace putgd::record {
@@ -969,7 +970,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     audioIntent_ = config_.audio.any();
     applyAudio();
     setObjectName("putgd-review");
-    setWindowTitle(putgd::strings::record::review_window::review_recording_put_gd());
+    setWindowTitle(putgd::strings::core::window::title(putgd::strings::record::review_window::review_recording_topic()));
     // The app's painted controls (#198: in the interface's scheme).
     Fonts::load();
     if (auto* app = qobject_cast<QApplication*>(QCoreApplication::instance())) Ui::apply(*app);
@@ -3133,7 +3134,7 @@ void ReviewWindow::showAdvice() {
     dialog->setObjectName("reviewAdvice");
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     const QString title = failed ? putgd::strings::record::review_window::failed() : putgd::strings::record::review_window::recording_error();
-    dialog->setWindowTitle(failed ? putgd::strings::record::review_window::export_failed_put_gd() : putgd::strings::record::review_window::recording_error_put_gd());
+    dialog->setWindowTitle(failed ? putgd::strings::core::window::title(putgd::strings::record::review_window::export_failed_topic()) : putgd::strings::core::window::title(putgd::strings::record::review_window::recording_error_topic()));
     dialog->setAccessibleName(title);
     Ui::frameDialog(dialog, Ui::DialogTone::Error);
     auto* root = new QVBoxLayout(dialog);
@@ -4014,7 +4015,7 @@ bool ReviewWindow::chooseCopy(std::optional<quint64> refusalsAtPress) {
     saveAwaits_ = proposalSeq_;
     saveRefusalMark_ = mark;
     const auto extension = config_.extension();
-    FileDialog::Options options{FileDialog::Mode::Save, putgd::strings::record::review_window::save_a_copy_put_gd(), QDir::homePath(), "recording." + extension, {{config_.format.toUpper(), {"*." + extension}}}};
+    FileDialog::Options options{FileDialog::Mode::Save, putgd::strings::core::window::title(putgd::strings::record::review_window::save_a_copy_topic()), QDir::homePath(), "recording." + extension, {{config_.format.toUpper(), {"*." + extension}}}};
     return chooser_->open(options, [this, extension](const FileDialog::Result& result) {
         if (result.failed()) { showError(putgd::strings::record::review_window::couldnt_save_a_copy_there(result.error), false); return; }
         if (!result.chosen() || exporting_) return;
@@ -4278,7 +4279,7 @@ void ReviewWindow::askDiscard() {
     if (discard_) { discard_->raise(); discard_->activateWindow(); return; }
     stopPlayback();
     view_->commitNudge();
-    auto* box = Ui::confirm(this, putgd::strings::record::review_window::discard_recording_put_gd(),
+    auto* box = Ui::confirm(this, putgd::strings::record::review_window::discard_recording_topic(),
         putgd::strings::record::review_window::discard_recording_its_edits_deletes(),
         putgd::strings::record::review_window::discard_recording(), putgd::strings::record::review_window::keep_reviewing(), true);
     auto* keep = box->button(QMessageBox::Cancel);

@@ -376,7 +376,7 @@
   "record.review_window.discard_recording": "Discard recording",
   "record.review_window.discard_recording_edits": "Discard recording and edits",
   "record.review_window.discard_recording_its_edits_deletes": "Discard this recording and its edits?\nDeletes the recording along with its trim, cuts, and covers. Copies you saved stay.",
-  "record.review_window.discard_recording_put_gd": "Discard recording — put.gd",
+  "record.review_window.discard_recording_topic": "Discard recording",
   "record.review_window.disk_is_full_free_up": "Disk is full. Free up space, then try again.",
   "record.review_window.dismiss": "Dismiss",
   "record.review_window.doesnt_restore_a_cut_use": "Delete doesn't restore a cut — use Restore or Ctrl+Z",
@@ -458,10 +458,10 @@
   "record.review_window.retry_loading_frame": "Retry loading this frame",
   "record.review_window.retry_preview": "Retry preview",
   "record.review_window.review_recording": "Review recording",
-  "record.review_window.review_recording_put_gd": "Review recording — put.gd",
+  "record.review_window.review_recording_topic": "Review recording",
   "record.review_window.save_a_copy": "Save a copy…",
   "record.review_window.save_a_copy_first": "Save a copy first",
-  "record.review_window.save_a_copy_put_gd": "Save a copy — put.gd",
+  "record.review_window.save_a_copy_topic": "Save a copy",
   "record.review_window.save_edited_clip_to_a": "Save edited clip to a file",
   "record.review_window.scrolltimeline_takes_start_in_microseconds": "scrollTimeline takes start in microseconds within the recording",
   "record.review_window.seek_takes_a_clip_time": "seek takes a clip time in microseconds within the recording",
@@ -4425,8 +4425,9 @@
    "text": "Discard recording — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "record.review_window.discard_recording_put_gd",
-   "qt": {}
+   "id": "record.review_window.discard_recording_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/record/ReviewWindow.cpp",
@@ -5102,8 +5103,9 @@
    "text": "Review recording — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "record.review_window.review_recording_put_gd",
-   "qt": {}
+   "id": "record.review_window.review_recording_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/record/ReviewWindow.cpp",
@@ -5118,8 +5120,9 @@
    "text": "Save a copy — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "record.review_window.save_a_copy_put_gd",
-   "qt": {}
+   "id": "record.review_window.save_a_copy_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/record/ReviewWindow.cpp",

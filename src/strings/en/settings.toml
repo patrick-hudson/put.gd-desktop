@@ -134,8 +134,8 @@ text = "Cancel"
 context = "User text from src/ui/CustomUploaderPanel.cpp."
 
 [settings.custom_uploader_panel.choose_a_sharex_custom_uploader]
-text = "Choose a ShareX custom uploader file — put.gd"
-context = "User text from src/ui/CustomUploaderPanel.cpp."
+text = "Choose a ShareX custom uploader file"
+context = "User text from src/ui/CustomUploaderPanel.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.custom_uploader_panel.choose_file]
 text = "Choose file…"
@@ -210,8 +210,8 @@ text = "Import"
 context = "User text from src/ui/CustomUploaderPanel.cpp."
 
 [settings.custom_uploader_panel.import_a_sharex_custom_uploader]
-text = "Import a ShareX custom uploader — put.gd"
-context = "User text from src/ui/CustomUploaderPanel.cpp."
+text = "Import a ShareX custom uploader"
+context = "User text from src/ui/CustomUploaderPanel.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.custom_uploader_panel.import_a_sharex_custom_uploader_2]
 text = "Import a ShareX custom uploader"
@@ -845,9 +845,9 @@ context = "User text from src/ui/ErrorLogPage.cpp."
 text = "Clear all entries…"
 context = "User text from src/ui/ErrorLogPage.cpp."
 
-[settings.error_log_page.clear_error_log_put_gd]
-text = "Clear error log — put.gd"
-context = "User text from src/ui/ErrorLogPage.cpp."
+[settings.error_log_page.clear_error_log_topic]
+text = "Clear error log"
+context = "User text from src/ui/ErrorLogPage.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.error_log_page.clear_resolved]
 text = "Clear resolved"
@@ -1213,9 +1213,9 @@ context = "User text from src/ui/GcsPanel.cpp."
 text = "Import key file…"
 context = "User text from src/ui/GcsPanel.cpp."
 
-[settings.gcs_panel.import_service_account_json_put]
-text = "Import Service Account JSON — put.gd"
-context = "User text from src/ui/GcsPanel.cpp."
+[settings.gcs_panel.import_service_account_json_topic]
+text = "Import Service Account JSON"
+context = "User text from src/ui/GcsPanel.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.gcs_panel.json_files]
 text = "JSON files"
@@ -1314,8 +1314,8 @@ text = "Google OAuth client JSON"
 context = "User text from src/ui/GDrivePanel.cpp."
 
 [settings.gdrive_panel.import_google_oauth_client_json]
-text = "Import Google OAuth Client JSON — put.gd"
-context = "User text from src/ui/GDrivePanel.cpp."
+text = "Import Google OAuth Client JSON"
+context = "User text from src/ui/GDrivePanel.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.gdrive_panel.import_google_oauth_desktop_client]
 text = "Import Google OAuth Desktop client JSON file"
@@ -1485,9 +1485,9 @@ context = "User text from src/ui/ImgurPanel.cpp."
 text = "Choose the browser program"
 context = "User text from src/ui/ImgurPanel.cpp."
 
-[settings.imgur_panel.choose_the_browser_program_put]
-text = "Choose the browser program — put.gd"
-context = "User text from src/ui/ImgurPanel.cpp."
+[settings.imgur_panel.choose_the_browser_program_topic]
+text = "Choose the browser program"
+context = "User text from src/ui/ImgurPanel.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.imgur_panel.enter_the_full_path_to]
 text = "Enter the full path to the browser's program, such as /opt/firefox/firefox."
@@ -2072,9 +2072,9 @@ context = "User text from src/ui/SettingsWindow.cpp."
 text = "Backdrop color"
 context = "User text from src/ui/SettingsWindow.cpp."
 
-[settings.settings_window.backdrop_color_put_gd]
-text = "Backdrop color — put.gd"
-context = "User text from src/ui/SettingsWindow.cpp."
+[settings.settings_window.backdrop_color_topic]
+text = "Backdrop color"
+context = "User text from src/ui/SettingsWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.settings_window.before_uploading]
 text = "Before uploading"
@@ -2212,9 +2212,9 @@ context = "User text from src/ui/SettingsWindow.cpp."
 text = "Checks app.put.gd when you select Check now. Nothing installs automatically."
 context = "User text from src/ui/SettingsWindow.cpp."
 
-[settings.settings_window.choose_a_backdrop_picture_put]
-text = "Choose a backdrop picture — put.gd"
-context = "User text from src/ui/SettingsWindow.cpp."
+[settings.settings_window.choose_a_backdrop_picture_topic]
+text = "Choose a backdrop picture"
+context = "User text from src/ui/SettingsWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.settings_window.choose_a_destination]
 text = "Choose a destination"
@@ -2256,9 +2256,9 @@ context = "User text from src/ui/SettingsWindow.cpp."
 text = "Clear logs"
 context = "User text from src/ui/SettingsWindow.cpp."
 
-[settings.settings_window.clear_logs_put_gd]
-text = "Clear logs — put.gd"
-context = "User text from src/ui/SettingsWindow.cpp."
+[settings.settings_window.clear_logs_topic]
+text = "Clear logs"
+context = "User text from src/ui/SettingsWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.settings_window.click_highlights]
 text = "Click highlights"
@@ -2420,9 +2420,9 @@ context = "User text from src/ui/SettingsWindow.cpp."
 text = "Create diagnostics package"
 context = "User text from src/ui/SettingsWindow.cpp."
 
-[settings.settings_window.create_diagnostics_package_put_gd]
-text = "Create diagnostics package — put.gd"
-context = "User text from src/ui/SettingsWindow.cpp."
+[settings.settings_window.create_diagnostics_package_topic]
+text = "Create diagnostics package"
+context = "User text from src/ui/SettingsWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.settings_window.credential_storage]
 text = "Credential storage"
@@ -2861,9 +2861,9 @@ context = "User text from src/ui/SettingsWindow.cpp."
 text = "Gradient end color"
 context = "User text from src/ui/SettingsWindow.cpp."
 
-[settings.settings_window.gradient_end_color_put_gd]
-text = "Gradient end color — put.gd"
-context = "User text from src/ui/SettingsWindow.cpp."
+[settings.settings_window.gradient_end_color_topic]
+text = "Gradient end color"
+context = "User text from src/ui/SettingsWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.settings_window.handles_remote_name_conflicts_add]
 text = "Handles remote name conflicts (default: Add a unique suffix). Skip duplicate names keeps the file, Replace the checked object overwrites it, changing what links serve, and unsupported choices fail with unsupported_capability. Local copies add a suffix only for taken names."
@@ -3697,9 +3697,9 @@ context = "User text from src/ui/SettingsWindow.cpp."
 text = "Reload settings from file, asking before discarding unsaved edits"
 context = "User text from src/ui/SettingsWindow.cpp."
 
-[settings.settings_window.reload_settings_from_file_put]
-text = "Reload settings from file — put.gd"
-context = "User text from src/ui/SettingsWindow.cpp."
+[settings.settings_window.reload_settings_from_file_topic]
+text = "Reload settings from file"
+context = "User text from src/ui/SettingsWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.settings_window.reload_settings_from_the_configuration]
 text = "Reload settings from the configuration file"
@@ -3765,9 +3765,9 @@ context = "User text from src/ui/SettingsWindow.cpp."
 text = "Reset limits"
 context = "User text from src/ui/SettingsWindow.cpp."
 
-[settings.settings_window.reset_limits_to_defaults_put]
-text = "Reset limits to defaults — put.gd"
-context = "User text from src/ui/SettingsWindow.cpp."
+[settings.settings_window.reset_limits_to_defaults_topic]
+text = "Reset limits to defaults"
+context = "User text from src/ui/SettingsWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.settings_window.reset_resource_history_limits]
 text = "Reset resource and history limits…"
@@ -3849,9 +3849,9 @@ context = "User text from src/ui/SettingsWindow.cpp."
 text = "Same as Save to"
 context = "User text from src/ui/SettingsWindow.cpp."
 
-[settings.settings_window.save_diagnostics_packages_to_put]
-text = "Save diagnostics packages to — put.gd"
-context = "User text from src/ui/SettingsWindow.cpp."
+[settings.settings_window.save_diagnostics_packages_to_topic]
+text = "Save diagnostics packages to"
+context = "User text from src/ui/SettingsWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.settings_window.save_package]
 text = "Save package"
@@ -4290,9 +4290,9 @@ context = "User text from src/ui/SettingsWindow.cpp."
 text = "Thumbnail cache"
 context = "User text from src/ui/SettingsWindow.cpp."
 
-[settings.settings_window.to_an_older_version_put]
-text = "Switch to an older version — put.gd"
-context = "User text from src/ui/SettingsWindow.cpp."
+[settings.settings_window.to_an_older_version_topic]
+text = "Switch to an older version"
+context = "User text from src/ui/SettingsWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.settings_window.total_memory_uncompressed_images_waiting]
 text = "Total memory for uncompressed images waiting for or being encoded (default: 64 MB). A capture that doesn't fit fails with image_memory_limit. This doesn't cap put.gd's total memory."
@@ -4596,8 +4596,8 @@ text = "Choose the SSH key file"
 context = "User text from src/ui/SftpPanel.cpp."
 
 [settings.sftp_panel.choose_the_ssh_key_file_2]
-text = "Choose the SSH key file — put.gd"
-context = "User text from src/ui/SftpPanel.cpp."
+text = "Choose the SSH key file"
+context = "User text from src/ui/SftpPanel.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.sftp_panel.clear]
 text = "Clear"
@@ -6035,16 +6035,16 @@ params = {button = "string"}
 context = "Destination credentials: tooltip of the credential fields. button is the credentials button's label."
 
 [settings.settings_window.new_gdrive_folder_title]
-text = "New Google Drive folder — put.gd"
-context = "Google Drive destination: title of the dialog that names a new folder."
+text = "New Google Drive folder"
+context = "Google Drive destination: title of the dialog that names a new folder. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.settings_window.new_dropbox_folder_title]
-text = "New Dropbox folder — put.gd"
-context = "Dropbox destination: title of the dialog that names a new folder."
+text = "New Dropbox folder"
+context = "Dropbox destination: title of the dialog that names a new folder. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.settings_window.new_proton_folder_title]
-text = "New Proton folder — put.gd"
-context = "Proton Drive destination: title of the dialog that names a new folder."
+text = "New Proton folder"
+context = "Proton Drive destination: title of the dialog that names a new folder. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.settings_window.create_folder]
 text = "Create folder"
@@ -6153,8 +6153,8 @@ params = {seconds = "string"}
 context = "S3 destination: the request timeout in the collapsed connection summary, such as 120 s request."
 
 [settings.settings_window.untested_destination_title]
-text = "Use an untested destination — put.gd"
-context = "Confirmation title before making an untested destination the capture default."
+text = "Use an untested destination"
+context = "Confirmation title before making an untested destination the capture default. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.settings_window.use_untested_destination]
 text = "Use \"%{name}\" as the capture default?\nThis destination hasn't passed a connection test with its current settings. Per-action destinations stay unchanged."
@@ -6177,8 +6177,8 @@ params = {count = "int"}
 context = "Remove destination confirmation: what happens to the files already uploaded there."
 
 [settings.settings_window.remove_destination_title]
-text = "Remove destination — put.gd"
-context = "Remove destination confirmation title."
+text = "Remove destination"
+context = "Remove destination confirmation title. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.settings_window.remove_destination_body]
 text = "Remove \"%{name}\" from Destinations?\n%{files}"
@@ -6358,8 +6358,8 @@ text = "At most 32 destinations are supported"
 context = "Error when adding a 33rd destination."
 
 [settings.settings_window.add_destination_title]
-text = "Add destination — put.gd"
-context = "Title of the dialog that names a new destination."
+text = "Add destination"
+context = "Title of the dialog that names a new destination. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.settings_window.move_invalid]
 text = "That destination can't move further in this direction."
@@ -6727,8 +6727,8 @@ params = {reason = "string", dropped = "int"}
 context = "Diagnostics warning when records were lost. reason is a lower-case clause."
 
 [settings.settings_window.choose_output_folder_title]
-text = "Choose output folder — put.gd"
-context = "Title of the folder chooser for a local copy folder."
+text = "Choose output folder"
+context = "Title of the folder chooser for a local copy folder. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [settings.settings_window.show_sftp_first]
 text = "Show an SFTP destination in Destinations first."

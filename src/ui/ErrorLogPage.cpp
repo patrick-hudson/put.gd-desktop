@@ -384,7 +384,7 @@ void ErrorLogPage::openClear(bool resolvedOnly) {
  clearResolvedOnly_=resolvedOnly;
  const int count=resolvedOnly?qMax(0,session_.errorLog()["total"].toInt()-session_.errorLog()["unresolved"].toInt()):session_.errorLog()["total"].toInt();
  const auto text=resolvedOnly?putgd::strings::settings::error_log_page::clear_resolved_confirm(count):putgd::strings::settings::error_log_page::clear_all_confirm(count);
- confirm_=Ui::confirm(this,putgd::strings::settings::error_log_page::clear_error_log_put_gd(),text,resolvedOnly?putgd::strings::settings::error_log_page::clear_resolved():putgd::strings::settings::error_log_page::clear_all(),putgd::strings::settings::error_log_page::cancel(),true);confirm_->setObjectName("errorLogClearConfirm");
+ confirm_=Ui::confirm(this,putgd::strings::settings::error_log_page::clear_error_log_topic(),text,resolvedOnly?putgd::strings::settings::error_log_page::clear_resolved():putgd::strings::settings::error_log_page::clear_all(),putgd::strings::settings::error_log_page::cancel(),true);confirm_->setObjectName("errorLogClearConfirm");
  connect(confirm_,&QMessageBox::finished,this,[this](int result){finishClear(result==QMessageBox::Yes);});
  confirm_->open();
 }

@@ -14,7 +14,9 @@ compares the two byte for byte. It lists
   unsourced   a catalog id no recorded literal maps to: a hand rewrite (a glued
               sentence made whole, a plural), or text added on purpose
 
-and exits 1 while any of them isn't justified. A hand rewrite is justified one by one in
+and exits 1 while any of them isn't justified. A source with "wrap": "<id>" is a literal that is now the
+wrapping entry with this entry as its %{topic} (a window title, core.window.title around its topic), and is
+compared as that whole. A hand rewrite is justified one by one in
 tools/strings/justified/<area>.tsv, as id<TAB>why its English differs or has no single
 baseline literal.
 
@@ -99,7 +101,12 @@ def check(root, revision, catalog):
                 report["differs"].append({"id": ident, "source": where, "baseline": source["text"],
                                           "catalog": {"one": entry.one, "other": entry.other}})
                 continue
-            rebuilt = qt_form(entry.text, source.get("qt", {}))
+            text = entry.text
+            if source.get("wrap"):
+                # A window title: the literal is the wrapping entry (core.window.title) around this topic entry.
+                wrap = entries.get(source["wrap"])
+                text = wrap.text.replace("%{topic}", text) if wrap and not wrap.plural and "%{topic}" in wrap.text else None
+            rebuilt = qt_form(text, source.get("qt", {})) if text is not None else None
             if rebuilt is None or rebuilt.encode() != source["text"].encode():
                 report["differs"].append({"id": ident, "source": where, "baseline": source["text"], "catalog": entry.text})
             else:

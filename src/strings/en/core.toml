@@ -11,6 +11,11 @@ text = "put.gd recording controls"
 translate = false
 context = "The recording and scroll capture bars' window title. An identity, not translated: the resident sends it to the GNOME Shell extension as the bar's marker, the extension's legacy fallback (LEGACY_RECORDING_BAR_TITLE) matches the same words, and compositor window rules can match it."
 
+[core.window.title]
+text = "%{topic} — put.gd"
+params = {topic = "string"}
+context = "Every put.gd window and dialog title: the window's topic (an entry of its own), a dash and the product name. Window switchers, file choosers and agents read it; nothing cuts it apart again."
+
 [core.save.failed]
 text = "Couldn't save %{path}: %{reason}."
 params = {path = "path", reason = "string"}

@@ -54,6 +54,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include "putgd/strings/core.h"
 #include "putgd/strings/editor.h"
 
 namespace putgd {
@@ -117,7 +118,7 @@ bool integerIn(const QJsonValue& value,double minimum,double maximum,int& out){
 
 EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(parent),doc_(doc){
  Ui::styleWindow(*this);
- setObjectName("putgdWindow");setWindowTitle(putgd::strings::editor::editor_window::edit_image_put_gd());setWindowIcon(Ui::icon("brand"));
+ setObjectName("putgdWindow");setWindowTitle(putgd::strings::core::window::title(putgd::strings::editor::editor_window::edit_image_topic()));setWindowIcon(Ui::icon("brand"));
  setAttribute(Qt::WA_DeleteOnClose,false);
  chooser_=new FileDialog(this);
  text_=new EditorTextRecognition(doc_,this);
@@ -545,7 +546,7 @@ void EditorWindow::pickCustomColor(){
  const auto* shape=doc_.find(canvas_->selected());
  const bool highlight=canvas_->tool()==Tool::Highlight||(shape&&shape->kind==editor::Shape::Kind::Highlight);
  // The dialog's own custom-color grid shows the same recent picks.
- const auto color=Ui::chooseColor(highlight?highlightColor_:annotationColor_,this,putgd::strings::editor::editor_window::custom_color_put_gd(),recentColors_);
+ const auto color=Ui::chooseColor(highlight?highlightColor_:annotationColor_,this,putgd::strings::editor::editor_window::custom_color_topic(),recentColors_);
  if(!color.isValid())return;
  // Palette colors are already one click away; only custom colors are remembered.
  bool palette=false;for(auto* swatch:std::as_const(swatches_))palette=palette||swatch->property("swatchColor").value<QColor>()==color;
@@ -846,7 +847,7 @@ bool EditorWindow::saveCopy(){
 }
 void EditorWindow::chooseCopy(const QString& path){
  const QFileInfo target(path);
- chooser_->open({FileDialog::Mode::Save,putgd::strings::editor::editor_window::save_a_copy_put_gd(),target.absolutePath(),target.fileName(),{{putgd::strings::editor::editor_window::png_image(),{"*.png"}}}},[this](const FileDialog::Result& result){
+ chooser_->open({FileDialog::Mode::Save,putgd::strings::core::window::title(putgd::strings::editor::editor_window::save_a_copy_topic()),target.absolutePath(),target.fileName(),{{putgd::strings::editor::editor_window::png_image(),{"*.png"}}}},[this](const FileDialog::Result& result){
   if(busy_||savingCopy_)return;
   if(result.failed()){showSaveFailed({},result.error);return;}
   if(!result.chosen())return;
@@ -1316,7 +1317,7 @@ void EditorWindow::requestCancel(){
  if(discard_){discard_->raise();discard_->activateWindow();return;}
  if(!doc_.modified()){emit cancelRequested();return;}
  const auto text=lastSave_.value("status")=="saved"?putgd::strings::editor::editor_window::discard_edits_close_your_unsaved():putgd::strings::editor::editor_window::discard_edits_close_your_unsaved_2();
- auto* box=Ui::confirm(this,putgd::strings::editor::editor_window::discard_edits_put_gd(),text,putgd::strings::editor::editor_window::discard_edits(),putgd::strings::editor::editor_window::keep_editing(),true);
+ auto* box=Ui::confirm(this,putgd::strings::editor::editor_window::discard_edits_topic(),text,putgd::strings::editor::editor_window::discard_edits(),putgd::strings::editor::editor_window::keep_editing(),true);
  auto* keep=box->button(QMessageBox::Cancel);keep->setObjectName("keepEditingConfirm");
  box->setWindowModality(Qt::WindowModal);box->setAttribute(Qt::WA_DeleteOnClose);
  connect(box,&QDialog::finished,this,[this,box](int result){

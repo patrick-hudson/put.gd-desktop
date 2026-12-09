@@ -601,9 +601,9 @@ context = "User text from src/ui/EditorWindow.cpp."
 text = "Custom color"
 context = "User text from src/ui/EditorWindow.cpp."
 
-[editor.editor_window.custom_color_put_gd]
-text = "Custom color — put.gd"
-context = "User text from src/ui/EditorWindow.cpp."
+[editor.editor_window.custom_color_topic]
+text = "Custom color"
+context = "User text from src/ui/EditorWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [editor.editor_window.cycle_marks]
 text = "Cycle marks"
@@ -637,9 +637,9 @@ context = "User text from src/ui/EditorWindow.cpp."
 text = "Discard edits and close?\nYour unsaved edits will be lost."
 context = "User text from src/ui/EditorWindow.cpp."
 
-[editor.editor_window.discard_edits_put_gd]
-text = "Discard edits — put.gd"
-context = "User text from src/ui/EditorWindow.cpp."
+[editor.editor_window.discard_edits_topic]
+text = "Discard edits"
+context = "User text from src/ui/EditorWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [editor.editor_window.discard_has_no_other_parameters]
 text = "discard has no other parameters"
@@ -713,9 +713,9 @@ context = "User text from src/ui/EditorWindow.cpp."
 text = "Edit image"
 context = "User text from src/ui/EditorWindow.cpp."
 
-[editor.editor_window.edit_image_put_gd]
-text = "Edit image — put.gd"
-context = "User text from src/ui/EditorWindow.cpp."
+[editor.editor_window.edit_image_topic]
+text = "Edit image"
+context = "User text from src/ui/EditorWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [editor.editor_window.ellipse]
 text = "Ellipse"
@@ -1235,9 +1235,9 @@ context = "User text from src/ui/EditorWindow.cpp."
 text = "Save a copy first"
 context = "User text from src/ui/EditorWindow.cpp."
 
-[editor.editor_window.save_a_copy_put_gd]
-text = "Save a copy — put.gd"
-context = "User text from src/ui/EditorWindow.cpp."
+[editor.editor_window.save_a_copy_topic]
+text = "Save a copy"
+context = "User text from src/ui/EditorWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [editor.editor_window.save_a_report_diagnostics_that]
 text = "Save a report for diagnostics that the check found something that isn't sensitive"

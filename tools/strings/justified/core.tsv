@@ -88,3 +88,4 @@ core.command_text.default_label	The default row's name as its own piece for the 
 core.command_text.all_actions_label	The "All actions" row's name as its own piece for the menu's layout (MainWindow split the row on ": "); the row text is unchanged.
 core.command_text.no_local_copy	The "No local copy" segment as its own piece for the menu's layout (MainWindow split rows on " · "); the row text is unchanged.
 core.command_text.destination_with_local_copy	The destination segment with "+ local copy" as its own piece for the menu's layout (MainWindow split rows on " · "); the row text is unchanged.
+core.window.title	The one window title format, "%{topic} — put.gd": the 64 "<topic> — put.gd" literals became topic entries that this wraps (text-dump "wrap"), each checked identical as the whole title.

@@ -44,6 +44,7 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
+#include "putgd/strings/core.h"
 #include "putgd/strings/ui.h"
 namespace putgd {
 using Ui::Space;using Ui::space;
@@ -417,7 +418,7 @@ void RowWidget::startDrag(){
 }
 using page::RowWidget;
 PageComposer::PageComposer(UiSession& session,QWidget* parent):QWidget(parent,Qt::Window),session_(session){
- setObjectName("pageComposer");setWindowTitle(putgd::strings::ui::page_composer::album_put_gd());setAttribute(Qt::WA_DeleteOnClose,false);
+ setObjectName("pageComposer");setWindowTitle(putgd::strings::core::window::title(putgd::strings::ui::page_composer::album_topic()));setAttribute(Qt::WA_DeleteOnClose,false);
  Ui::styleWindow(*this);
  auto* root=new QVBoxLayout(this);root->setContentsMargins(0,0,0,0);root->setSpacing(0);
  // #2288: put.gd's own window frame and header, as History, the editor and Review have, so the window reads as the
@@ -709,7 +710,7 @@ bool PageComposer::moveRow(int from,int to,bool keepFocus){
 }
 bool PageComposer::captioned(const QList<int>& rows)const{const auto list=draft_.value("rows").toArray();for(int r:rows)if(r>=0&&r<list.size()&&!list.at(r).toObject().value("caption").toString().trimmed().isEmpty())return true;return false;}
 bool PageComposer::typed()const{return !draft_.value("title").toString().trimmed().isEmpty()||captioned([&]{QList<int> all;for(int i=0;i<draft_.value("rows").toArray().size();++i)all<<i;return all;}());}
-bool PageComposer::ask(const QString& title,const QString& text,const QString& action){return Ui::confirm(this,title,text,action,true);}
+bool PageComposer::ask(const QString& topic,const QString& text,const QString& action){return Ui::confirm(this,topic,text,action,true);}
 void PageComposer::removeRows(QList<int> rows,bool askFirst,std::function<void(bool)> done){
  if(locked()){if(done)done(false);return;}
  auto list=draft_.value("rows").toArray();rows.erase(std::remove_if(rows.begin(),rows.end(),[&](int r){return r<0||r>=list.size();}),rows.end());
@@ -1257,7 +1258,7 @@ void PageComposer::discard(bool askFirst,std::function<void(Error)> done){
  // add) makes the resident refuse, and they are asked again (#2179 Sol S26).
  const auto seen=revision_;
  // Asks only when there is typed work to lose; an untyped draft discards at once.
- if(askFirst&&typed()&&!ask(putgd::strings::ui::page_composer::discard_album_put_gd(),putgd::strings::ui::page_composer::discard_question(),putgd::strings::ui::page_composer::discard())){if(done)done({"cancelled",putgd::strings::ui::page_composer::discard_was_cancelled(),{}});return;}
+ if(askFirst&&typed()&&!ask(putgd::strings::ui::page_composer::discard_album_topic(),putgd::strings::ui::page_composer::discard_question(),putgd::strings::ui::page_composer::discard())){if(done)done({"cancelled",putgd::strings::ui::page_composer::discard_was_cancelled(),{}});return;}
  // Sol U1: an add that started while the question was open would land after the discard and bring the album back.
  if(adding_>0){if(done)done({"operation_busy",putgd::strings::ui::page_composer::still_adding(),{}});return;}
  // Until the discard is answered the draft can't change under it (#2179 Sol S13).

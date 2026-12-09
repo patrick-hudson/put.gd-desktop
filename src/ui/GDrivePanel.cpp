@@ -16,6 +16,7 @@
 #include <QSignalBlocker>
 #include <QStandardPaths>
 #include <QVBoxLayout>
+#include "putgd/strings/core.h"
 #include "putgd/strings/settings.h"
 
 namespace putgd {
@@ -399,7 +400,7 @@ bool GDrivePanel::chooseClientFile() {
     auto folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     if (folder.isEmpty() || !QFileInfo(folder).isDir()) folder = QDir::homePath();
     return clientChooser_->open(
-        {FileDialog::Mode::Open, putgd::strings::settings::gdrive_panel::import_google_oauth_client_json(), folder, {},
+        {FileDialog::Mode::Open, putgd::strings::core::window::title(putgd::strings::settings::gdrive_panel::import_google_oauth_client_json()), folder, {},
          {{putgd::strings::settings::gdrive_panel::json_files(), {QStringLiteral("*.json")}}}},
         [this](const FileDialog::Result& result) {
             if (result.failed()) {

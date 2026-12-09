@@ -19,7 +19,7 @@
   "ui.dialog.cancel": "Cancel",
   "ui.dialog.error": "Error",
   "ui.dialog.help": "Help",
-  "ui.dialog.help_put_gd": "Help — put.gd",
+  "ui.dialog.help_topic": "Help",
   "ui.dialog.pick_screen_color_2": "&Pick screen color",
   "ui.dialog.use_color": "Use color",
   "ui.dialog.warning": "Warning",
@@ -56,9 +56,9 @@
   "ui.main_window.drag_to_select_a_screen": "Drag to select a screen region (Esc to cancel). Open its menu for Repeat last region.",
   "ui.main_window.each_button_saves_finished_settings": "• Each button saves finished Settings edits, then starts its action.",
   "ui.main_window.edit_an_image_file": "Edit an image file…",
-  "ui.main_window.edit_an_image_file_put": "Edit an image file — put.gd",
+  "ui.main_window.edit_an_image_file_topic": "Edit an image file",
   "ui.main_window.edit_clipboard_image": "Edit clipboard image",
-  "ui.main_window.error_put_gd": "Error — put.gd",
+  "ui.main_window.error_topic": "Error",
   "ui.main_window.exceptions": "Exceptions",
   "ui.main_window.files_destination_takes": "Files this destination takes",
   "ui.main_window.history": "History",
@@ -66,7 +66,7 @@
   "ui.main_window.images": "Images",
   "ui.main_window.keep_local_copies": "Keep local copies",
   "ui.main_window.main_navigation": "Main navigation",
-  "ui.main_window.make_an_album_from_images": "Make an album from images — put.gd",
+  "ui.main_window.make_an_album_from_images": "Make an album from images",
   "ui.main_window.monitor_capture": "Monitor capture",
   "ui.main_window.open_settings_save_share_to": "Open Settings → Save & share to change the output",
   "ui.main_window.put_images_into_one_album": "Put images into one album with one link. Open its menu to add images from this computer; images dropped here are added too. Nothing is shared until you select Share.",
@@ -90,8 +90,8 @@
   "ui.main_window.update_available": "Update available",
   "ui.main_window.upload_copied_local_files_an": "Upload copied local files, an image, or plain text, in that order. Text URLs are uploaded as text. Open its menu to upload files from this computer.",
   "ui.main_window.upload_encrypted_files": "Upload encrypted files…",
-  "ui.main_window.upload_encrypted_files_put_gd": "Upload encrypted files — put.gd",
-  "ui.main_window.upload_files_put_gd": "Upload files — put.gd",
+  "ui.main_window.upload_encrypted_files_topic": "Upload encrypted files",
+  "ui.main_window.upload_files_topic": "Upload files",
   "ui.main_window.window_capture": "Window capture",
   "ui.page_composer.a_folder": "a folder",
   "ui.page_composer.add_images": "Add images…",
@@ -99,8 +99,8 @@
   "ui.page_composer.adding_images": "Adding images…",
   "ui.page_composer.again": "Try again",
   "ui.page_composer.album": "Album",
-  "ui.page_composer.album_put_gd": "Album — put.gd",
   "ui.page_composer.album_title": "Album title",
+  "ui.page_composer.album_topic": "Album",
   "ui.page_composer.albums_hold_up_to_64": "Albums hold up to 64 MB.",
   "ui.page_composer.an_album": "an album",
   "ui.page_composer.an_image": "not an image",
@@ -132,7 +132,7 @@
   "ui.page_composer.discard_album_3": "Discard this album",
   "ui.page_composer.discard_album_asks_first_because": "Discard this album. Asks first because it has a title or captions",
   "ui.page_composer.discard_album_its_title_captions_2": "Discard this album? Its title and captions are lost.",
-  "ui.page_composer.discard_album_put_gd": "Discard album — put.gd",
+  "ui.page_composer.discard_album_topic": "Discard album",
   "ui.page_composer.discard_question": "Discard this album?\nIts title and captions are lost.",
   "ui.page_composer.discard_was_cancelled": "Discard was cancelled.",
   "ui.page_composer.discarding": "Discarding…",
@@ -189,8 +189,8 @@
   "ui.page_composer.remove_item_its_caption_is_2": "Remove this item? Its caption is lost.",
   "ui.page_composer.remove_those": "Remove those",
   "ui.page_composer.remove_those_size": "Remove those %{size}",
-  "ui.page_composer.remove_title_many": "Remove items — put.gd",
-  "ui.page_composer.remove_title_one": "Remove item — put.gd",
+  "ui.page_composer.remove_title_many": "Remove items",
+  "ui.page_composer.remove_title_one": "Remove item",
   "ui.page_composer.removed_destination": "Removed destination",
   "ui.page_composer.removed_from_history": "removed from History",
   "ui.page_composer.replace_the_earlier_n": "Replace the earlier %{n}",
@@ -238,7 +238,7 @@
   "ui.qr_code_window.qr_code_saved": "QR code saved.",
   "ui.qr_code_window.save": "Save…",
   "ui.qr_code_window.save_qr_code": "Save QR code…",
-  "ui.qr_code_window.save_qr_code_put_gd": "Save QR code — put.gd",
+  "ui.qr_code_window.save_qr_code_topic": "Save QR code",
   "ui.qr_code_window.save_the_qr_code_as": "Save the QR code as a 1,024 px PNG",
   "ui.region_overlay.capture_region": "Capture region",
   "ui.region_overlay.display_active_screen": "Display %{active_screen}",
@@ -267,8 +267,8 @@
   "ui.sensitive_prompt.cancel_sharing_album_your_unfinished": "Cancel sharing this album. Your unfinished album stays.",
   "ui.sensitive_prompt.cancel_upload_saves_locally_keep": "Cancel upload. Saves locally if Keep a local copy is on.",
   "ui.sensitive_prompt.capture": "This capture",
-  "ui.sensitive_prompt.check_before_sharing_put_gd": "Check before sharing — put.gd",
-  "ui.sensitive_prompt.check_before_uploading_put_gd": "Check before uploading — put.gd",
+  "ui.sensitive_prompt.check_before_sharing_topic": "Check before sharing",
+  "ui.sensitive_prompt.check_before_uploading_topic": "Check before uploading",
   "ui.sensitive_prompt.check_the_image_before_sharing": "Check the image before sharing. Detection can miss text.",
   "ui.sensitive_prompt.check_the_image_before_uploading": "Check the image before uploading. Detection can miss text.",
   "ui.sensitive_prompt.couldnt_finish_checking_capture": "Couldn't finish checking this capture",
@@ -288,7 +288,7 @@
   "ui.sensitive_prompt.save_a_report_diagnostics_that_2": "Save a report for diagnostics that this isn't sensitive. The upload still waits for your choice.",
   "ui.sensitive_prompt.sensitive": "Not sensitive",
   "ui.sensitive_prompt.sensitive_text_found": "Sensitive text found",
-  "ui.sensitive_prompt.sensitive_text_found_put_gd": "Sensitive text found — put.gd",
+  "ui.sensitive_prompt.sensitive_text_found_topic": "Sensitive text found",
   "ui.sensitive_prompt.subject_shows_codes": "%{subject} shows %{codes}.",
   "ui.sensitive_prompt.text_recognition_failed": "Text recognition failed.",
   "ui.sensitive_prompt.text_recognition_is_available": "Text recognition is not available.",
@@ -316,13 +316,13 @@
   "ui.too_large_prompt.save_a_copy": "Save a copy…",
   "ui.too_large_prompt.save_a_copy_failed": "Save a copy failed",
   "ui.too_large_prompt.save_a_copy_failed_press": "Save a copy failed. Press Enter to show the full text.",
-  "ui.too_large_prompt.save_a_copy_put_gd": "Save a copy — put.gd",
+  "ui.too_large_prompt.save_a_copy_topic": "Save a copy",
   "ui.too_large_prompt.save_the_capture_to_a": "Save the capture to a file without editing",
   "ui.too_large_prompt.saving_a_copy": "Saving a copy…",
   "ui.too_large_prompt.summary": "This capture is %{width} × %{height} px (%{megapixels} megapixels), over the editor's %{limit}-megapixel limit.",
   "ui.too_large_prompt.to_edit_capture_a_shorter": "To edit, capture a shorter part of the page. At this width, the limit is %{fits} px tall.",
   "ui.too_large_prompt.too_large_to_edit": "Too large to edit",
-  "ui.too_large_prompt.too_large_to_edit_put": "Too large to edit — put.gd",
+  "ui.too_large_prompt.too_large_to_edit_topic": "Too large to edit",
   "ui.too_large_prompt.upload_the_capture_as_it": "Upload the capture as it is",
   "ui.too_large_prompt.upload_without_editing": "Upload without editing",
   "ui.ui.application_menu": "Application menu",
@@ -351,7 +351,7 @@
   "ui.ui_application_controller.couldnt_restore_your_saved_settings": "Couldn't restore your saved settings draft.",
   "ui.ui_application_controller.couldnt_save_your_draft_keep": "Couldn't save your draft. Keep this window open.",
   "ui.ui_application_controller.edit_an_image_file_is": "Edit an image file is already open.",
-  "ui.ui_application_controller.error_put_gd": "Error — put.gd",
+  "ui.ui_application_controller.error_topic": "Error",
   "ui.ui_application_controller.hotkeys_could_be_paused_recording": "Hotkeys could not be paused. Try recording again.",
   "ui.ui_application_controller.make_an_album_from_images": "Make an album from images is already open.",
   "ui.ui_application_controller.open_history_before_driving_it": "Open History before driving it.",
@@ -362,7 +362,7 @@
   "ui.ui_application_controller.the_interface_connection_is_unavailable": "The interface connection is unavailable.",
   "ui.ui_application_controller.the_interface_is_closing": "The interface is closing.",
   "ui.ui_application_controller.unexpected_reply_pausing_restoring_hotkeys": "Unexpected reply while pausing or restoring hotkeys.",
-  "ui.ui_application_controller.upload_didnt_start_put_gd": "Upload didn't start — put.gd",
+  "ui.ui_application_controller.upload_didnt_start_topic": "Upload didn't start",
   "ui.ui_application_controller.upload_files_is_already_open": "Upload files is already open.",
   "ui.ui_application_controller.window_does_support_that_command": "This window does not support that command version.",
   "ui.ui_application_controller.window_does_support_that_command_2": "This window does not support that command.",
@@ -588,8 +588,9 @@
    "text": "Help — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "ui.dialog.help_put_gd",
-   "qt": {}
+   "id": "ui.dialog.help_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/Dialog.cpp",
@@ -844,8 +845,9 @@
    "text": "Edit an image file — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "ui.main_window.edit_an_image_file_put",
-   "qt": {}
+   "id": "ui.main_window.edit_an_image_file_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/MainWindow.cpp",
@@ -868,8 +870,9 @@
    "text": "Error — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "ui.main_window.error_put_gd",
-   "qt": {}
+   "id": "ui.main_window.error_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/MainWindow.cpp",
@@ -949,7 +952,8 @@
    "occurrence": 1,
    "count": 1,
    "id": "ui.main_window.make_an_album_from_images",
-   "qt": {}
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/MainWindow.cpp",
@@ -1116,8 +1120,9 @@
    "text": "Upload encrypted files — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "ui.main_window.upload_encrypted_files_put_gd",
-   "qt": {}
+   "id": "ui.main_window.upload_encrypted_files_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/MainWindow.cpp",
@@ -1132,8 +1137,9 @@
    "text": "Upload files — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "ui.main_window.upload_files_put_gd",
-   "qt": {}
+   "id": "ui.main_window.upload_files_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/MainWindow.cpp",
@@ -1270,8 +1276,9 @@
    "text": "Album — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "ui.page_composer.album_put_gd",
-   "qt": {}
+   "id": "ui.page_composer.album_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/PageComposer.cpp",
@@ -1376,8 +1383,9 @@
    "text": "Discard album — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "ui.page_composer.discard_album_put_gd",
-   "qt": {}
+   "id": "ui.page_composer.discard_album_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/PageComposer.cpp",
@@ -1753,7 +1761,8 @@
    "occurrence": 1,
    "count": 1,
    "id": "ui.page_composer.remove_title_many",
-   "qt": {}
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/PageComposer.cpp",
@@ -2260,8 +2269,9 @@
    "text": "Save QR code — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "ui.qr_code_window.save_qr_code_put_gd",
-   "qt": {}
+   "id": "ui.qr_code_window.save_qr_code_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/QrCodeWindow.cpp",
@@ -2515,16 +2525,18 @@
    "text": "Check before sharing — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "ui.sensitive_prompt.check_before_sharing_put_gd",
-   "qt": {}
+   "id": "ui.sensitive_prompt.check_before_sharing_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SensitivePrompt.cpp",
    "text": "Check before uploading — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "ui.sensitive_prompt.check_before_uploading_put_gd",
-   "qt": {}
+   "id": "ui.sensitive_prompt.check_before_uploading_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SensitivePrompt.cpp",
@@ -2691,8 +2703,9 @@
    "text": "Sensitive text found — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "ui.sensitive_prompt.sensitive_text_found_put_gd",
-   "qt": {}
+   "id": "ui.sensitive_prompt.sensitive_text_found_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SensitivePrompt.cpp",
@@ -2917,8 +2930,9 @@
    "text": "Save a copy — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "ui.too_large_prompt.save_a_copy_put_gd",
-   "qt": {}
+   "id": "ui.too_large_prompt.save_a_copy_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/TooLargePrompt.cpp",
@@ -2967,8 +2981,9 @@
    "text": "Too large to edit — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "ui.too_large_prompt.too_large_to_edit_put",
-   "qt": {}
+   "id": "ui.too_large_prompt.too_large_to_edit_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/TooLargePrompt.cpp",
@@ -3231,8 +3246,9 @@
    "text": "Error — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "ui.ui_application_controller.error_put_gd",
-   "qt": {}
+   "id": "ui.ui_application_controller.error_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/UiApplicationController.cpp",
@@ -3343,8 +3359,9 @@
    "text": "Upload didn't start — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "ui.ui_application_controller.upload_didnt_start_put_gd",
-   "qt": {}
+   "id": "ui.ui_application_controller.upload_didnt_start_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/UiApplicationController.cpp",
@@ -3686,7 +3703,8 @@
    "occurrence": 1,
    "count": 1,
    "id": "ui.page_composer.remove_title_one",
-   "qt": {}
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/PageComposer.cpp",

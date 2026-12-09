@@ -101,8 +101,8 @@ record.review_window.problem_trim_or_smaller_format	Hand rewrite: a glued senten
 record.review_window.upload_to_summary	Hand rewrite: a glued sentence made one entry with params; English unchanged.
 record.review_window.saved_name	Hand rewrite: a literal whose %1 was filled elsewhere made an entry with a param; English unchanged.
 record.review_window.earlier_copy_saved_name	Hand rewrite: a literal whose %1 was filled elsewhere made an entry with a param; English unchanged.
-record.review_window.export_failed_put_gd	Hand rewrite: a title + " — put.gd" glue made whole window titles; English unchanged.
-record.review_window.recording_error_put_gd	Hand rewrite: a title + " — put.gd" glue made whole window titles; English unchanged.
+record.review_window.export_failed_topic	Hand rewrite of a title + " — put.gd" glue: the topic, which core.window.title wraps into the same window title; English unchanged.
+record.review_window.recording_error_topic	Hand rewrite of a title + " — put.gd" glue: the topic, which core.window.title wraps into the same window title; English unchanged.
 record.review_window.timelinezoom_takes_a_level	Hand rewrite: a glued sentence made one entry with params; English unchanged.
 record.review_window.setskimming_takes_on	Hand rewrite: the action name + " takes on true|false" made one entry per action; English unchanged.
 record.review_window.setsnapping_takes_on	Hand rewrite: the action name + " takes on true|false" made one entry per action; English unchanged.

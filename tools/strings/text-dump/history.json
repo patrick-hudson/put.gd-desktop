@@ -39,12 +39,12 @@
   "history.deletion.targets_name": "Remote targets to delete",
   "history.deletion.technical": "Technical details",
   "history.deletion.technical_name": "Show the full deletion preparation",
-  "history.deletion.technical_title": "Deletion technical details — put.gd",
+  "history.deletion.technical_title": "Deletion technical details",
   "history.deletion.this_file": "this file",
   "history.deletion.this_file_start": "This file",
-  "history.deletion.title": "Delete from destination — put.gd",
-  "history.deletion.title_proton": "Can't delete from Proton Drive — put.gd",
-  "history.deletion.title_removed": "Destination removed — put.gd",
+  "history.deletion.title": "Delete from destination",
+  "history.deletion.title_proton": "Can't delete from Proton Drive",
+  "history.deletion.title_removed": "Destination removed",
   "history.model.album_not_addable": "Albums can't go in an album.",
   "history.model.album_not_shared": "Album not shared",
   "history.model.cancel_file": "Cancel this file",
@@ -210,7 +210,7 @@
   "history.window.cancel": "Cancel",
   "history.window.cancel_active_capture_upload": "Cancel active capture or upload",
   "history.window.cancel_all_size": "Cancel all (%{size})…",
-  "history.window.cancel_all_uploads_put_gd": "Cancel all uploads — put.gd",
+  "history.window.cancel_all_uploads_topic": "Cancel all uploads",
   "history.window.cancel_count_active_uploads_stops": "Cancel %{count} active uploads?\nStops uploads that were running when this dialog opened. Newer uploads keep running.",
   "history.window.cancel_count_uploads": "Cancel %{count} uploads",
   "history.window.cancel_deletion": "Cancel deletion",
@@ -232,7 +232,7 @@
   "history.window.clear_filters": "Clear filters",
   "history.window.clear_history_records": "Clear history records…",
   "history.window.clear_history_records_2": "Clear history records",
-  "history.window.clear_history_records_put_gd": "Clear history records — put.gd",
+  "history.window.clear_history_records_topic": "Clear history records",
   "history.window.clear_history_temporary_files": "Clear history or temporary files",
   "history.window.clear_local_history_records_uploaded": "Clear local history records?\nUploaded files and saved local copies stay. Items with an unfinished deletion or share link change stay in History.",
   "history.window.clear_search": "Clear search",
@@ -241,7 +241,7 @@
   "history.window.clear_selection_esc": "Clear selection (Esc)",
   "history.window.clear_temporary_files": "Clear temporary files…",
   "history.window.clear_temporary_files_2": "Clear temporary files",
-  "history.window.clear_temporary_files_put_gd": "Clear temporary files — put.gd",
+  "history.window.clear_temporary_files_topic": "Clear temporary files",
   "history.window.close_details": "Close details",
   "history.window.close_details_esc": "Close details (Esc)",
   "history.window.close_preview": "Close preview",
@@ -343,7 +343,7 @@
   "history.window.forget_encrypted_links_key_put": "Forget this encrypted link's key?\nput.gd can't open the file or show its link again. Anyone who already has the full link can still open it until you delete the file at the destination.",
   "history.window.forget_key": "Forget key…",
   "history.window.forget_key_button": "Forget key",
-  "history.window.forget_key_put_gd": "Forget key — put.gd",
+  "history.window.forget_key_topic": "Forget key",
   "history.window.forget_named": "Remove %{name} from History only",
   "history.window.forgot_one": "Removed from History. The file stays where it was uploaded.",
   "history.window.forgot_some": "Removed %{count} of %{total} from History. The others have a deletion or link change in progress.",
@@ -356,8 +356,8 @@
   "history.window.history_cleared": "History cleared.",
   "history.window.history_has_no_load_failure": "History has no load failure to retry.",
   "history.window.history_items_upload_activity": "History items and upload activity",
-  "history.window.history_put_gd": "History — put.gd",
   "history.window.history_status": "History status",
+  "history.window.history_topic": "History",
   "history.window.history_unavailable": "History unavailable",
   "history.window.history_view": "History view",
   "history.window.images": "Images",
@@ -468,7 +468,7 @@
   "history.window.remote_file_state": "Remote file state",
   "history.window.remote_status_unknown": "Remote status unknown",
   "history.window.remove_from_history_only": "Remove from History only…",
-  "history.window.remove_from_history_only_put": "Remove from History only — put.gd",
+  "history.window.remove_from_history_only_topic": "Remove from History only",
   "history.window.remove_only_the_history_record": "Remove only the History record. Its destination was removed, so the remote file stays.",
   "history.window.removed_from_history_put_gd": "Removed from History. put.gd no longer tracks this file at its destination.",
   "history.window.removed_from_history_the_files": "Removed from History. The files stay where they were uploaded.",
@@ -481,7 +481,7 @@
   "history.window.revoke_confirm": "Revoke the share link for “%{name}” in %{destination}?\nThe link stops working. The file itself stays in %{destination}, and existing member access isn't changed.",
   "history.window.revoke_link": "Revoke link…",
   "history.window.revoke_link_button": "Revoke link",
-  "history.window.revoke_share_link_put_gd": "Revoke share link — put.gd",
+  "history.window.revoke_share_link_topic": "Revoke share link",
   "history.window.row_has_no_operation_to": "This row has no operation to package.",
   "history.window.rows_selected": "%{rows} selected",
   "history.window.safe_delete_unavailable": "Safe delete unavailable",
@@ -495,7 +495,7 @@
   "history.window.save_diagnostics_is_offered_failed": "Save diagnostics is offered for failed, partial and interrupted uploads only.",
   "history.window.save_diagnostics_upload": "Save diagnostics for this upload",
   "history.window.save_failed": "Save failed",
-  "history.window.save_original_file_as_put": "Save original file as — put.gd",
+  "history.window.save_original_file_as_topic": "Save original file as",
   "history.window.saved": "Saved",
   "history.window.saved_copy_path_copied": "Saved copy path copied.",
   "history.window.saving_diagnostics_upload": "Saving diagnostics for this upload…",
@@ -1870,7 +1870,8 @@
    "occurrence": 1,
    "count": 1,
    "id": "history.deletion.title_proton",
-   "qt": {}
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
@@ -1949,8 +1950,9 @@
    "text": "Cancel all uploads — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.cancel_all_uploads_put_gd",
-   "qt": {}
+   "id": "history.window.cancel_all_uploads_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
@@ -2109,8 +2111,9 @@
    "text": "Clear history records — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.clear_history_records_put_gd",
-   "qt": {}
+   "id": "history.window.clear_history_records_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
@@ -2189,8 +2192,9 @@
    "text": "Clear temporary files — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.clear_temporary_files_put_gd",
-   "qt": {}
+   "id": "history.window.clear_temporary_files_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
@@ -2724,7 +2728,8 @@
    "occurrence": 1,
    "count": 1,
    "id": "history.deletion.title",
-   "qt": {}
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
@@ -2928,7 +2933,8 @@
    "occurrence": 1,
    "count": 1,
    "id": "history.deletion.technical_title",
-   "qt": {}
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
@@ -2952,7 +2958,8 @@
    "occurrence": 1,
    "count": 1,
    "id": "history.deletion.title_removed",
-   "qt": {}
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
@@ -3361,8 +3368,9 @@
    "text": "Forget key — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.forget_key_put_gd",
-   "qt": {}
+   "id": "history.window.forget_key_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
@@ -3521,8 +3529,9 @@
    "text": "History — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.history_put_gd",
-   "qt": {}
+   "id": "history.window.history_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
@@ -4669,8 +4678,9 @@
    "text": "Remove from History only — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.remove_from_history_only_put",
-   "qt": {}
+   "id": "history.window.remove_from_history_only_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
@@ -4832,8 +4842,9 @@
    "text": "Revoke share link — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.revoke_share_link_put_gd",
-   "qt": {}
+   "id": "history.window.revoke_share_link_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
@@ -4979,8 +4990,9 @@
    "text": "Save original file as — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "history.window.save_original_file_as_put",
-   "qt": {}
+   "id": "history.window.save_original_file_as_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/HistoryWindow.cpp",

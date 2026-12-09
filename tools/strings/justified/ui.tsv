@@ -62,7 +62,7 @@ ui.page_composer.uploaded_encrypted	Real plural for "%1 was uploaded %2." / "%1 
 ui.page_composer.uploaded_proton	Real plural for "%1 was uploaded %2." / "%1 were uploaded %2 (%3)." with "to Proton Drive"; English unchanged.
 ui.qr_code_window.file_name	Hand rewrite of name + " QR code.png"; English unchanged.
 ui.qr_code_window.file_name_link	Hand rewrite of "link" + " QR code.png" for an item with no name; English unchanged.
-ui.qr_code_window.title	Hand rewrite of "QR code: " + name + " — put.gd"; English unchanged.
+ui.qr_code_window.title	Hand rewrite of "QR code: " + name + " — put.gd": the topic "QR code: %{name}", which core.window.title wraps; the window title is unchanged.
 ui.region_selection.entire_display	Hand rewrite of the region hint's glued pieces (context, " · Esc to cancel\n", help, "\nStart recording comes next") into whole lines; English unchanged.
 ui.region_selection.first_line	Hand rewrite of the region hint's glued pieces (context, " · Esc to cancel\n", help, "\nStart recording comes next") into whole lines; English unchanged.
 ui.region_selection.help_drag	Hand rewrite of the region hint's glued pieces (context, " · Esc to cancel\n", help, "\nStart recording comes next") into whole lines; English unchanged.

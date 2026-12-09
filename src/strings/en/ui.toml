@@ -74,9 +74,9 @@ context = "User text from src/ui/Dialog.cpp."
 text = "Help"
 context = "User text from src/ui/Dialog.cpp."
 
-[ui.dialog.help_put_gd]
-text = "Help — put.gd"
-context = "User text from src/ui/Dialog.cpp."
+[ui.dialog.help_topic]
+text = "Help"
+context = "User text from src/ui/Dialog.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.dialog.pick_screen_color_2]
 text = "&Pick screen color"
@@ -210,17 +210,17 @@ context = "User text from src/ui/MainWindow.cpp."
 text = "Edit an image file…"
 context = "User text from src/ui/MainWindow.cpp."
 
-[ui.main_window.edit_an_image_file_put]
-text = "Edit an image file — put.gd"
-context = "User text from src/ui/MainWindow.cpp."
+[ui.main_window.edit_an_image_file_topic]
+text = "Edit an image file"
+context = "User text from src/ui/MainWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.main_window.edit_clipboard_image]
 text = "Edit clipboard image"
 context = "User text from src/ui/MainWindow.cpp."
 
-[ui.main_window.error_put_gd]
-text = "Error — put.gd"
-context = "User text from src/ui/MainWindow.cpp."
+[ui.main_window.error_topic]
+text = "Error"
+context = "User text from src/ui/MainWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.main_window.exceptions]
 text = "Exceptions"
@@ -251,8 +251,8 @@ text = "Main navigation"
 context = "User text from src/ui/MainWindow.cpp."
 
 [ui.main_window.make_an_album_from_images]
-text = "Make an album from images — put.gd"
-context = "User text from src/ui/MainWindow.cpp."
+text = "Make an album from images"
+context = "User text from src/ui/MainWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.main_window.monitor_capture]
 text = "Monitor capture"
@@ -346,13 +346,13 @@ context = "User text from src/ui/MainWindow.cpp."
 text = "Upload encrypted files…"
 context = "User text from src/ui/MainWindow.cpp."
 
-[ui.main_window.upload_encrypted_files_put_gd]
-text = "Upload encrypted files — put.gd"
-context = "User text from src/ui/MainWindow.cpp."
+[ui.main_window.upload_encrypted_files_topic]
+text = "Upload encrypted files"
+context = "User text from src/ui/MainWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
-[ui.main_window.upload_files_put_gd]
-text = "Upload files — put.gd"
-context = "User text from src/ui/MainWindow.cpp."
+[ui.main_window.upload_files_topic]
+text = "Upload files"
+context = "User text from src/ui/MainWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.main_window.window_capture]
 text = "Window capture"
@@ -382,9 +382,9 @@ context = "User text from src/ui/PageComposer.cpp."
 text = "Album"
 context = "User text from src/ui/PageComposer.cpp."
 
-[ui.page_composer.album_put_gd]
-text = "Album — put.gd"
-context = "User text from src/ui/PageComposer.cpp."
+[ui.page_composer.album_topic]
+text = "Album"
+context = "User text from src/ui/PageComposer.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.page_composer.album_title]
 text = "Album title"
@@ -467,9 +467,9 @@ context = "User text from src/ui/PageComposer.cpp."
 text = "Discard this album? Its title and captions are lost."
 context = "User text from src/ui/PageComposer.cpp."
 
-[ui.page_composer.discard_album_put_gd]
-text = "Discard album — put.gd"
-context = "User text from src/ui/PageComposer.cpp."
+[ui.page_composer.discard_album_topic]
+text = "Discard album"
+context = "User text from src/ui/PageComposer.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.page_composer.discard_was_cancelled]
 text = "Discard was cancelled."
@@ -789,9 +789,9 @@ context = "User text from src/ui/QrCodeWindow.cpp."
 text = "Save QR code…"
 context = "User text from src/ui/QrCodeWindow.cpp."
 
-[ui.qr_code_window.save_qr_code_put_gd]
-text = "Save QR code — put.gd"
-context = "User text from src/ui/QrCodeWindow.cpp."
+[ui.qr_code_window.save_qr_code_topic]
+text = "Save QR code"
+context = "User text from src/ui/QrCodeWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.qr_code_window.save_the_qr_code_as]
 text = "Save the QR code as a 1,024 px PNG"
@@ -898,13 +898,13 @@ context = "User text from src/ui/SensitivePrompt.cpp."
 text = "This capture"
 context = "User text from src/ui/SensitivePrompt.cpp."
 
-[ui.sensitive_prompt.check_before_sharing_put_gd]
-text = "Check before sharing — put.gd"
-context = "User text from src/ui/SensitivePrompt.cpp."
+[ui.sensitive_prompt.check_before_sharing_topic]
+text = "Check before sharing"
+context = "User text from src/ui/SensitivePrompt.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
-[ui.sensitive_prompt.check_before_uploading_put_gd]
-text = "Check before uploading — put.gd"
-context = "User text from src/ui/SensitivePrompt.cpp."
+[ui.sensitive_prompt.check_before_uploading_topic]
+text = "Check before uploading"
+context = "User text from src/ui/SensitivePrompt.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.sensitive_prompt.check_the_image_before_sharing]
 text = "Check the image before sharing. Detection can miss text."
@@ -982,9 +982,9 @@ context = "User text from src/ui/SensitivePrompt.cpp."
 text = "Sensitive text found"
 context = "User text from src/ui/SensitivePrompt.cpp."
 
-[ui.sensitive_prompt.sensitive_text_found_put_gd]
-text = "Sensitive text found — put.gd"
-context = "User text from src/ui/SensitivePrompt.cpp."
+[ui.sensitive_prompt.sensitive_text_found_topic]
+text = "Sensitive text found"
+context = "User text from src/ui/SensitivePrompt.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.sensitive_prompt.subject_shows_codes]
 text = "%{subject} shows %{codes}."
@@ -1096,9 +1096,9 @@ context = "User text from src/ui/TooLargePrompt.cpp."
 text = "Save a copy failed. Press Enter to show the full text."
 context = "User text from src/ui/TooLargePrompt.cpp."
 
-[ui.too_large_prompt.save_a_copy_put_gd]
-text = "Save a copy — put.gd"
-context = "User text from src/ui/TooLargePrompt.cpp."
+[ui.too_large_prompt.save_a_copy_topic]
+text = "Save a copy"
+context = "User text from src/ui/TooLargePrompt.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.too_large_prompt.save_the_capture_to_a]
 text = "Save the capture to a file without editing"
@@ -1117,9 +1117,9 @@ context = "User text from src/ui/TooLargePrompt.cpp."
 text = "Too large to edit"
 context = "User text from src/ui/TooLargePrompt.cpp."
 
-[ui.too_large_prompt.too_large_to_edit_put]
-text = "Too large to edit — put.gd"
-context = "User text from src/ui/TooLargePrompt.cpp."
+[ui.too_large_prompt.too_large_to_edit_topic]
+text = "Too large to edit"
+context = "User text from src/ui/TooLargePrompt.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.too_large_prompt.upload_the_capture_as_it]
 text = "Upload the capture as it is"
@@ -1233,9 +1233,9 @@ context = "User text from src/ui/UiApplicationController.cpp."
 text = "Edit an image file is already open."
 context = "User text from src/ui/UiApplicationController.cpp."
 
-[ui.ui_application_controller.error_put_gd]
-text = "Error — put.gd"
-context = "User text from src/ui/UiApplicationController.cpp."
+[ui.ui_application_controller.error_topic]
+text = "Error"
+context = "User text from src/ui/UiApplicationController.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.ui_application_controller.hotkeys_could_be_paused_recording]
 text = "Hotkeys could not be paused. Try recording again."
@@ -1277,9 +1277,9 @@ context = "User text from src/ui/UiApplicationController.cpp."
 text = "Unexpected reply while pausing or restoring hotkeys."
 context = "User text from src/ui/UiApplicationController.cpp."
 
-[ui.ui_application_controller.upload_didnt_start_put_gd]
-text = "Upload didn't start — put.gd"
-context = "User text from src/ui/UiApplicationController.cpp."
+[ui.ui_application_controller.upload_didnt_start_topic]
+text = "Upload didn't start"
+context = "User text from src/ui/UiApplicationController.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.ui_application_controller.upload_files_is_already_open]
 text = "Upload files is already open."
@@ -1781,12 +1781,12 @@ params = {count = "int"}
 context = "User text from src/ui/PageComposer.cpp (the album window): images from this computer still being copied."
 
 [ui.page_composer.remove_title_one]
-text = "Remove item — put.gd"
-context = "User text from src/ui/PageComposer.cpp (the album window): title of the remove confirmation for one item."
+text = "Remove item"
+context = "User text from src/ui/PageComposer.cpp (the album window): title of the remove confirmation for one item. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.page_composer.remove_title_many]
-text = "Remove items — put.gd"
-context = "User text from src/ui/PageComposer.cpp (the album window): title of the remove confirmation for several items."
+text = "Remove items"
+context = "User text from src/ui/PageComposer.cpp (the album window): title of the remove confirmation for several items. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.page_composer.over_limit_alone_one]
 text = "%{name} is over %{limit}, so it can't go in an album. Share it on its own."
@@ -1906,9 +1906,9 @@ params = {name = "string"}
 context = "User text from src/ui/TooLargePrompt.cpp: name is the saved file's name."
 
 [ui.qr_code_window.title]
-text = "QR code: %{name} — put.gd"
+text = "QR code: %{name}"
 params = {name = "string"}
-context = "Window title from src/ui/QrCodeWindow.cpp; name is the History item's name."
+context = "Window title from src/ui/QrCodeWindow.cpp; name is the History item's name. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [ui.qr_code_window.file_name]
 text = "%{name} QR code.png"

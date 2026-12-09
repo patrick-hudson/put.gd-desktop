@@ -125,6 +125,7 @@
 #include <QGuiApplication>
 #include <QScopedValueRollback>
 #include <QCoreApplication>
+#include "putgd/strings/core.h"
 #include "putgd/strings/settings.h"
 
 // Update messages from the resident and the update helper may already end a sentence.
@@ -611,7 +612,7 @@ public:
  using Reply=std::function<void(Error,QJsonObject)>;
  std::function<void(const QString&)> folderChosen; // an empty folder means the default
  DiagnosticsPackageDialog(UiSession& session,QWidget* parent):QDialog(parent),session_(session){
-  setObjectName("diagnosticsPackageDialog");setWindowTitle(putgd::strings::settings::settings_window::create_diagnostics_package_put_gd());setAccessibleName(putgd::strings::settings::settings_window::create_diagnostics_package());setModal(true);const auto* display=parent?parent->screen():QGuiApplication::primaryScreen();setMinimumWidth(qMin(Ui::scaled(560),display?display->availableGeometry().width():Ui::scaled(560)));
+  setObjectName("diagnosticsPackageDialog");setWindowTitle(putgd::strings::core::window::title(putgd::strings::settings::settings_window::create_diagnostics_package_topic()));setAccessibleName(putgd::strings::settings::settings_window::create_diagnostics_package());setModal(true);const auto* display=parent?parent->screen():QGuiApplication::primaryScreen();setMinimumWidth(qMin(Ui::scaled(560),display?display->availableGeometry().width():Ui::scaled(560)));
   // The body scrolls inside the screen's height; Cancel and Save stay pinned below it.
   Ui::frameDialog(this);
   auto* root=new QVBoxLayout(this);root->setContentsMargins(0,0,0,0);root->setSpacing(0);
@@ -667,7 +668,7 @@ public:
   custom_=folder;if(remember&&folderChosen)folderChosen(folder);refreshPreview();return {};
  }
  // Choose folder…: the desktop's folder chooser (#259); false while it is open.
- bool chooseFolder(){return chooser_->open({FileDialog::Mode::Folder,putgd::strings::settings::settings_window::save_diagnostics_packages_to_put(),folder_->text(),{},{}},[this](const FileDialog::Result& result){chooserFinished(result);});}
+ bool chooseFolder(){return chooser_->open({FileDialog::Mode::Folder,putgd::strings::core::window::title(putgd::strings::settings::settings_window::save_diagnostics_packages_to_topic()),folder_->text(),{},{}},[this](const FileDialog::Result& result){chooserFinished(result);});}
  // A cancel changes nothing and says nothing; a failure keeps the folder and offers Try again.
  void chooserFinished(const FileDialog::Result& result){
   chooserFailure_->setVisible(result.failed());if(result.failed())chooserError_->setText(chooserFailureText(result));
@@ -1130,7 +1131,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
    if(offer["older"].toBool()){
     const auto image=QFileInfo(settings_.diagnostics()["update"].toObject()["install"].toObject()["image"].toString()).fileName();
     const auto target=putgd::strings::settings::settings_window::channel_version(channelWord(offer["to"].toString()),offer["version"].toString());
-    if(!Ui::confirm(this,putgd::strings::settings::settings_window::to_an_older_version_put(),putgd::strings::settings::settings_window::switch_older_title_body(target,
+    if(!Ui::confirm(this,putgd::strings::settings::settings_window::to_an_older_version_topic(),putgd::strings::settings::settings_window::switch_older_title_body(target,
        settings_.diagnostics()["update"].toObject()["build"].toObject()["version"].toString(),image,channelWord(offer["to"].toString())),putgd::strings::settings::settings_window::switch_to(target)))return;
     params["allowOlder"]=true;
    }
@@ -1491,7 +1492,7 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
  auto* images=section(left,putgd::strings::settings::settings_window::images_clipboard());number(images,"imageBytes",putgd::strings::settings::settings_window::largest_image(),"MB");number(images,"imagePixels",putgd::strings::settings::settings_window::largest_image_size(),"megapixels");number(images,"clipboardTextBytes",putgd::strings::settings::settings_window::clipboard_text_limit(),"MB");
  auto* memory=section(left,putgd::strings::settings::settings_window::memory_cache());number(memory,"pendingImageBytes",putgd::strings::settings::settings_window::memory_queued_images(),"MB");number(memory,"previewCacheBytes",putgd::strings::settings::settings_window::thumbnail_cache(),"MB");
  auto* retention=section(right,putgd::strings::settings::settings_window::history());number(retention,"historyRetentionDays",putgd::strings::settings::settings_window::keep_history(),putgd::strings::settings::settings_window::days());number(retention,"failedArtifactDays",putgd::strings::settings::settings_window::keep_files_retry(),putgd::strings::settings::settings_window::days());auto* retryConsequence=PreferenceRows::caption(putgd::strings::settings::settings_window::after_period_local_retry_files());retryConsequence->setObjectName("failedArtifactConsequence");qobject_cast<QVBoxLayout*>(errors_[numbers_["failedArtifactDays"]]->parentWidget()->layout())->addWidget(retryConsequence);number(retention,"recentActivityLimit",putgd::strings::settings::settings_window::items_in_recent_list(),{});retention->addRow(resourceLimitsToggle_);retention->addRow(resourceLimits_);
- resources->addWidget(resetAll,0,Qt::AlignRight);connect(resetAll,&QPushButton::clicked,this,[this]{if(!Ui::confirm(this,putgd::strings::settings::settings_window::reset_limits_to_defaults_put(),putgd::strings::settings::settings_window::reset_upload_image_clipboard_memory(),putgd::strings::settings::settings_window::reset_limits()))return;// #1704: the reset limits save as one operation.
+ resources->addWidget(resetAll,0,Qt::AlignRight);connect(resetAll,&QPushButton::clicked,this,[this]{if(!Ui::confirm(this,putgd::strings::settings::settings_window::reset_limits_to_defaults_topic(),putgd::strings::settings::settings_window::reset_upload_image_clipboard_memory(),putgd::strings::settings::settings_window::reset_limits()))return;// #1704: the reset limits save as one operation.
   QStringList paths;{const QScopedValueRollback quiet(loading_,true);for(auto* field:std::as_const(numbers_)){field->setText(field->property("defaultText").toString());if(const auto path=field->property("configPath").toString();!path.isEmpty())paths.append(path);}}
   for(auto* field:std::as_const(numbers_))inlineError(field,{});queueGlobal("limits",paths,findControl<QPushButton*>("resetAdvancedDefaults"));});
  // #1937: one switch that lifts every CPU share put.gd keeps for heavy work.
@@ -1508,7 +1509,7 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
  uncleanExit_=new QLabel;uncleanExit_->setObjectName("uncleanExit");uncleanExit_->setWordWrap(true);uncleanExit_->setAccessibleName(putgd::strings::settings::settings_window::last_unclean_exit());Ui::role(uncleanExit_,"secondary");auto* exitRow=PreferenceRows::action(diagnosticsForm,putgd::strings::settings::settings_window::last_unclean_exit(),{},uncleanExit_);auto* exitLine=qobject_cast<QBoxLayout*>(exitRow->layout()->itemAt(0)->layout());exitLine->setAlignment(uncleanExit_,Qt::AlignRight|Qt::AlignBaseline);exitLine->setAlignment(exitLine->itemAt(0)->layout(),Qt::AlignBaseline);uncleanExit_->setAlignment(Qt::AlignRight);
  for(auto* value:{logSummary_,uncleanExit_}){const auto help=settingHelp({},value->objectName());value->setToolTip(help);value->setAccessibleDescription(help);value->setProperty("settingDescription",help);}
  auto* createPackage=new QPushButton(putgd::strings::settings::settings_window::create());createPackage->setObjectName("createDiagnosticsPackage");createPackage->setAccessibleName(putgd::strings::settings::settings_window::create_diagnostics_package());createPackage->setToolTip(putgd::strings::settings::settings_window::preview_save_a_redacted_zip());Ui::role(createPackage,"secondary");PreferenceRows::action(diagnosticsForm,putgd::strings::settings::settings_window::diagnostics_package(),putgd::strings::settings::settings_window::a_redacted_zip_you_can(),createPackage);
- connect(clearLogs_,&QPushButton::clicked,this,[this]{if(!Ui::confirm(this,putgd::strings::settings::settings_window::clear_logs_put_gd(),putgd::strings::settings::settings_window::every_put_gd_log_file(),putgd::strings::settings::settings_window::clear_logs_2(),true))return;clearLogs({});});
+ connect(clearLogs_,&QPushButton::clicked,this,[this]{if(!Ui::confirm(this,putgd::strings::settings::settings_window::clear_logs_topic(),putgd::strings::settings::settings_window::every_put_gd_log_file(),putgd::strings::settings::settings_window::clear_logs_2(),true))return;clearLogs({});});
  connect(createPackage,&QPushButton::clicked,this,[this]{openDiagnosticsPackage();});
 
  auto* supportToggle=new QToolButton;supportToggle->setObjectName("desktopSupportDetailsToggle");supportToggle->setText(putgd::strings::settings::settings_window::desktop_support_details());Ui::disclosure(supportToggle);supportToggle->setProperty("uiFlush",true);diagnosticsForm->addRow(supportToggle);
@@ -2495,14 +2496,14 @@ void SettingsWindow::editCaptureStyle(const std::function<void(CaptureStyle&)>& 
  styleDraft_=style;syncCaptureStyle();queueEdit(styleEnabled_);
 }
 void SettingsWindow::pickStyleColor(bool end){
- const auto chosen=Ui::chooseColor(QColor(end?styleDraft_.colorEnd:styleDraft_.color),this,end?putgd::strings::settings::settings_window::gradient_end_color_put_gd():putgd::strings::settings::settings_window::backdrop_color_put_gd());
+ const auto chosen=Ui::chooseColor(QColor(end?styleDraft_.colorEnd:styleDraft_.color),this,end?putgd::strings::settings::settings_window::gradient_end_color_topic():putgd::strings::settings::settings_window::backdrop_color_topic());
  if(!chosen.isValid())return;
  editCaptureStyle([end,name=chosen.name()](CaptureStyle& style){(end?style.colorEnd:style.color)=name;});
 }
 // The chosen picture is decoded once, here, and kept as put.gd's own PNG in its data folder, named by
 // its digest: the backdrop never depends on the user's original file, and the resident never decodes it.
 void SettingsWindow::chooseStylePicture(){
- pictureChooser_->open({FileDialog::Mode::Open,putgd::strings::settings::settings_window::choose_a_backdrop_picture_put(),{},{},{{putgd::strings::settings::settings_window::images(),{"*.png","*.jpg","*.jpeg"}}}},[this](const FileDialog::Result& result){
+ pictureChooser_->open({FileDialog::Mode::Open,putgd::strings::core::window::title(putgd::strings::settings::settings_window::choose_a_backdrop_picture_topic()),{},{},{{putgd::strings::settings::settings_window::images(),{"*.png","*.jpg","*.jpeg"}}}},[this](const FileDialog::Result& result){
   if(!result.chosen()){if(result.failed())stylePictureName_->setText(result.error);return;}
   const auto picture=style::loadPicture(result.path,QSize(style::maximumPictureEdge,style::maximumPictureEdge));
   if(picture.isNull()){stylePictureName_->setText(putgd::strings::settings::settings_window::couldnt_use_that_picture_choose());return;}
@@ -3107,7 +3108,7 @@ QJsonObject SettingsWindow::diagnosticsState()const{
  return state;
 }
 bool SettingsWindow::chooseOutputFolder(QLineEdit* field){
- return folderChooser_->open({FileDialog::Mode::Folder,putgd::strings::settings::settings_window::choose_output_folder_title(),field->text(),{},{}},[this,field=QPointer<QLineEdit>(field)](const FileDialog::Result& result){if(field)outputFolderChosen(field,result);});
+ return folderChooser_->open({FileDialog::Mode::Folder,putgd::strings::core::window::title(putgd::strings::settings::settings_window::choose_output_folder_title()),field->text(),{},{}},[this,field=QPointer<QLineEdit>(field)](const FileDialog::Result& result){if(field)outputFolderChosen(field,result);});
 }
 // A cancel says nothing; a failure is not a cancel: it is shown under the row
 // whose Browse… opened it, the folder unchanged, with Try again.
@@ -5271,7 +5272,7 @@ QStringList SettingsWindow::draftEdits()const{
 void SettingsWindow::reloadFromFile(){
  const auto edits=draftEdits();
  const QString text=edits.isEmpty()?putgd::strings::settings::settings_window::reload_settings_from_the_configuration_2():putgd::strings::settings::settings_window::reload_discards("• "+edits.join("\n• "));
- if(!Ui::confirm(this,putgd::strings::settings::settings_window::reload_settings_from_file_put(),text,putgd::strings::settings::settings_window::reload_from_file_2(),!edits.isEmpty()))return;
+ if(!Ui::confirm(this,putgd::strings::settings::settings_window::reload_settings_from_file_topic(),text,putgd::strings::settings::settings_window::reload_from_file_2(),!edits.isEmpty()))return;
  resetDraft(true);
 }
 void SettingsWindow::fitRails(){

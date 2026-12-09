@@ -18,6 +18,7 @@
 #include <QStyle>
 #include <QStyleOptionButton>
 #include <QVBoxLayout>
+#include "putgd/strings/core.h"
 #include "putgd/strings/settings.h"
 
 namespace putgd {
@@ -342,7 +343,7 @@ void ImgurPanel::chooseProgram() {
     if (!programChooser_ || programChooser_->isOpen()) return;
     const auto current = program_->text().trimmed();
     const auto folder = !current.isEmpty() && QFileInfo(QFileInfo(current).absolutePath()).isDir() ? QFileInfo(current).absolutePath() : QStringLiteral("/usr/bin");
-    programChooser_->open({FileDialog::Mode::Open, putgd::strings::settings::imgur_panel::choose_the_browser_program_put(), folder, {}, {}}, [this](const FileDialog::Result& result) {
+    programChooser_->open({FileDialog::Mode::Open, putgd::strings::core::window::title(putgd::strings::settings::imgur_panel::choose_the_browser_program_topic()), folder, {}, {}}, [this](const FileDialog::Result& result) {
         if (result.failed()) { problem_ = result.error; sync(); }
         if (!result.chosen()) return;
         setBrowserPath(result.path);

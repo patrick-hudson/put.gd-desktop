@@ -18,6 +18,7 @@
 #include <QPixmap>
 #include <QPushButton>
 #include <QVBoxLayout>
+#include "putgd/strings/core.h"
 #include "putgd/strings/ui.h"
 
 namespace putgd {
@@ -59,7 +60,7 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  model_.redactAllowed=model_.redactAllowed&&any;
  // #2179: a page's item is checked before sharing, not uploading.
  const bool sharing=!model_.page.isEmpty();
- setWindowTitle(complete?putgd::strings::ui::sensitive_prompt::sensitive_text_found_put_gd():sharing?putgd::strings::ui::sensitive_prompt::check_before_sharing_put_gd():putgd::strings::ui::sensitive_prompt::check_before_uploading_put_gd());
+ setWindowTitle(complete?putgd::strings::core::window::title(putgd::strings::ui::sensitive_prompt::sensitive_text_found_topic()):sharing?putgd::strings::core::window::title(putgd::strings::ui::sensitive_prompt::check_before_sharing_topic()):putgd::strings::core::window::title(putgd::strings::ui::sensitive_prompt::check_before_uploading_topic()));
  Ui::styleWindow(*this);
  auto* box=new QVBoxLayout(this);box->setContentsMargins(space(Space::xl),space(Space::xl),space(Space::xl),space(Space::l));box->setSpacing(space(Space::m));
  // #1898: the panel never outgrows 90% of the screen with the pointer: the preview, the minimum width and the

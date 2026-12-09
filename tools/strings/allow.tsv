@@ -651,7 +651,6 @@ src/ui/AboutWindow.cpp	e059fc6904f0a3146139802d09bc08d1c34f0e25	typography or bu
 src/ui/AboutWindow.cpp	c692273deb2772da307ffe37041fef77bf4baa97	JSON key: "version"
 src/ui/AboutWindow.cpp	4a9fb8d92972382b39b524ce7f8cdc6213d95500	typography or button role token: "binding"
 src/ui/AboutWindow.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	typography or button role token: "meta"
-src/ui/Dialog.cpp	9c60bb45b8f7200560e9c0e7a770612fe9cf51ea	topic() strips the window-title brand suffix to head a panel
 src/ui/Dialog.cpp	a862555c9da95e724e3a62a4375b1147a748afbf	Qt's own QColorDialog button text, matched to re-case it; Qt's English, not put.gd's
 src/ui/Dialog.cpp	b077f89db955a959100389fde6c05f35884e3119	Qt's own QColorDialog button text, matched to re-case it; Qt's English, not put.gd's
 src/ui/FileDialog.cpp	6e617e4fc9da3de9693eac5990613543b86c63f9	D-Bus signal name: "Response"

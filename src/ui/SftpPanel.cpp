@@ -12,6 +12,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QVBoxLayout>
+#include "putgd/strings/core.h"
 #include "putgd/strings/settings.h"
 namespace putgd {
 using Ui::space;
@@ -166,7 +167,7 @@ bool SftpPanel::chooseKey() {
     // Where the key is now, else ~/.ssh, else home.
     auto folder = keyFile_->text().isEmpty() ? QString() : QFileInfo(keyFile_->text()).absolutePath();
     if (folder.isEmpty() || !QFileInfo(folder).isDir()) folder = QFileInfo(QDir::home().filePath(".ssh")).isDir() ? QDir::home().filePath(".ssh") : QDir::homePath();
-    return keyChooser_->open({FileDialog::Mode::Open, putgd::strings::settings::sftp_panel::choose_the_ssh_key_file_2(), folder, {}, {}}, [this](const FileDialog::Result& result) {
+    return keyChooser_->open({FileDialog::Mode::Open, putgd::strings::core::window::title(putgd::strings::settings::sftp_panel::choose_the_ssh_key_file_2()), folder, {}, {}}, [this](const FileDialog::Result& result) {
         if (result.failed()) { keyFileProblem_ = result.error; showKeyProblem(); }
         if (!result.chosen()) return;
         keyFile_->setText(result.path);

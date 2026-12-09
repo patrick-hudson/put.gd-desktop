@@ -10,6 +10,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QStandardPaths>
+#include "putgd/strings/core.h"
 #include "putgd/strings/settings.h"
 
 namespace putgd {
@@ -80,7 +81,7 @@ bool GcsPanel::chooseKeyFile() {
     auto folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     if (folder.isEmpty() || !QFileInfo(folder).isDir()) folder = QDir::homePath();
     return keyChooser_->open(
-        {FileDialog::Mode::Open, putgd::strings::settings::gcs_panel::import_service_account_json_put(), folder, {},
+        {FileDialog::Mode::Open, putgd::strings::core::window::title(putgd::strings::settings::gcs_panel::import_service_account_json_topic()), folder, {},
          {{putgd::strings::settings::gcs_panel::json_files(), {QStringLiteral("*.json")}}}},
         [this](const FileDialog::Result& result) {
             if (result.failed()) {

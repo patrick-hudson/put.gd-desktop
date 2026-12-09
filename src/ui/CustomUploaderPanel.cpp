@@ -21,6 +21,7 @@
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
+#include "putgd/strings/core.h"
 #include "putgd/strings/settings.h"
 namespace putgd {
 using Ui::space;
@@ -562,7 +563,7 @@ void CustomUploaderPanel::openImport() {
     auto* dialog = new QDialog(this);
     dialog->setObjectName("importSxcuDialog");
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setWindowTitle(putgd::strings::settings::custom_uploader_panel::import_a_sharex_custom_uploader());
+    dialog->setWindowTitle(putgd::strings::core::window::title(putgd::strings::settings::custom_uploader_panel::import_a_sharex_custom_uploader()));
     dialog->setModal(true);
     Ui::frameDialog(dialog);
     dialog->setMinimumWidth(Ui::scaled(520));
@@ -615,7 +616,7 @@ void CustomUploaderPanel::openImport() {
     });
     auto* chooser = new FileDialog(dialog);
     connect(choose, &QPushButton::clicked, dialog, [this, dialog, chooser, fail] {
-        chooser->open({FileDialog::Mode::Open, putgd::strings::settings::custom_uploader_panel::choose_a_sharex_custom_uploader(), {}, {}, {{putgd::strings::settings::custom_uploader_panel::sharex_custom_uploader(), {"*.sxcu", "*.json"}}, {putgd::strings::settings::custom_uploader_panel::all_files(), {"*"}}}},
+        chooser->open({FileDialog::Mode::Open, putgd::strings::core::window::title(putgd::strings::settings::custom_uploader_panel::choose_a_sharex_custom_uploader()), {}, {}, {{putgd::strings::settings::custom_uploader_panel::sharex_custom_uploader(), {"*.sxcu", "*.json"}}, {putgd::strings::settings::custom_uploader_panel::all_files(), {"*"}}}},
                       [this, dialog, fail](const FileDialog::Result& result) {
                           if (result.failed()) { fail({"file_dialog_failed", result.error, {}}); return; }
                           if (!result.chosen()) return;

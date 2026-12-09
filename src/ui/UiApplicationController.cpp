@@ -18,6 +18,7 @@
 #include <QTimer>
 #include <memory>
 #include <utility>
+#include "putgd/strings/core.h"
 #include "putgd/strings/ui.h"
 namespace putgd {
 UiApplicationController::UiApplicationController(UiSession& session,UiControl& control,QJsonObject state,QObject* parent)
@@ -113,7 +114,7 @@ void UiApplicationController::showOtherUploads(const QString& profileId){
 }
 QMessageBox* UiApplicationController::showUploadRefused(QWidget* parent,const QString& message,const QString& profileId){
  // Not an error (image-only council 2026-12-08): the neutral dialog, with "Choose what happens" where Other uploads can fix it.
- auto* box=Ui::notice(parent,putgd::strings::ui::ui_application_controller::upload_didnt_start_put_gd(),message,Ui::DialogTone::Neutral);
+ auto* box=Ui::notice(parent,putgd::strings::core::window::title(putgd::strings::ui::ui_application_controller::upload_didnt_start_topic()),message,Ui::DialogTone::Neutral);
  box->setObjectName("uploadRefusedNotice");box->setWindowModality(Qt::NonModal);
  if(!profileId.isEmpty()){
   auto* choose=box->addButton(putgd::strings::ui::ui_application_controller::choose_what_happens(),QMessageBox::AcceptRole);choose->setObjectName("uploadRefusedChoose");
@@ -264,7 +265,7 @@ void UiApplicationController::notify(const Error& error){
  errorNotice(parent,error)->show();
 }
 QMessageBox* UiApplicationController::errorNotice(QWidget* parent,const Error& error){
- auto* notice=Ui::notice(parent,putgd::strings::ui::ui_application_controller::error_put_gd(),error.message,Ui::DialogTone::Error);
+ auto* notice=Ui::notice(parent,putgd::strings::core::window::title(putgd::strings::ui::ui_application_controller::error_topic()),error.message,Ui::DialogTone::Error);
  notice->setObjectName("errorNotice");notice->setWindowModality(Qt::NonModal);return notice;
 }
 void UiApplicationController::allowClose(){

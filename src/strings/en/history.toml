@@ -965,9 +965,9 @@ text = "Cancel all (%{size})…"
 params = {size = "int"}
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.cancel_all_uploads_put_gd]
-text = "Cancel all uploads — put.gd"
-context = "User text from src/ui/HistoryWindow.cpp."
+[history.window.cancel_all_uploads_topic]
+text = "Cancel all uploads"
+context = "User text from src/ui/HistoryWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.window.cancel_count_active_uploads_stops]
 text = "Cancel %{count} active uploads?\nStops uploads that were running when this dialog opened. Newer uploads keep running."
@@ -1027,9 +1027,9 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Clear history records"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.clear_history_records_put_gd]
-text = "Clear history records — put.gd"
-context = "User text from src/ui/HistoryWindow.cpp."
+[history.window.clear_history_records_topic]
+text = "Clear history records"
+context = "User text from src/ui/HistoryWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.window.clear_history_temporary_files]
 text = "Clear history or temporary files"
@@ -1063,9 +1063,9 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Clear temporary files"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.clear_temporary_files_put_gd]
-text = "Clear temporary files — put.gd"
-context = "User text from src/ui/HistoryWindow.cpp."
+[history.window.clear_temporary_files_topic]
+text = "Clear temporary files"
+context = "User text from src/ui/HistoryWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.window.close_details]
 text = "Close details"
@@ -1380,9 +1380,9 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "History items and upload activity"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.history_put_gd]
-text = "History — put.gd"
-context = "User text from src/ui/HistoryWindow.cpp."
+[history.window.history_topic]
+text = "History"
+context = "User text from src/ui/HistoryWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.window.history_status]
 text = "History status"
@@ -1778,9 +1778,9 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Save failed"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.save_original_file_as_put]
-text = "Save original file as — put.gd"
-context = "User text from src/ui/HistoryWindow.cpp."
+[history.window.save_original_file_as_topic]
+text = "Save original file as"
+context = "User text from src/ui/HistoryWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.window.saved]
 text = "Saved"
@@ -2686,9 +2686,9 @@ params = {width = "int", height = "int"}
 context = "Inspector size of an image, in pixels."
 
 [history.window.preview_title]
-text = "Preview: %{name} — put.gd"
+text = "Preview: %{name}"
 params = {name = "string"}
-context = "Window title of the expanded preview."
+context = "Window title of the expanded preview. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.window.expanded_preview_of]
 text = "Expanded preview of %{name}"
@@ -2709,16 +2709,16 @@ context = "Status while a copy is saved."
 # names of albums are passed in as quoted titles or history.deletion.untitled_* phrases, lists through history.list.*.
 
 [history.deletion.title]
-text = "Delete from destination — put.gd"
-context = "Window title of the deletion confirmation."
+text = "Delete from destination"
+context = "Window title of the deletion confirmation. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.deletion.title_proton]
-text = "Can't delete from Proton Drive — put.gd"
-context = "Window title when Proton Drive files can't be deleted."
+text = "Can't delete from Proton Drive"
+context = "Window title when Proton Drive files can't be deleted. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.deletion.title_removed]
-text = "Destination removed — put.gd"
-context = "Window title when the files' destination was removed."
+text = "Destination removed"
+context = "Window title when the files' destination was removed. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.deletion.this_file]
 text = "this file"
@@ -3273,8 +3273,8 @@ text = "Show the full deletion preparation"
 context = "Accessible name of Technical details."
 
 [history.deletion.technical_title]
-text = "Deletion technical details — put.gd"
-context = "Window title of the deletion receipt."
+text = "Deletion technical details"
+context = "Window title of the deletion receipt. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.deletion.receipt_name]
 text = "Deletion preparation receipt"
@@ -3417,9 +3417,9 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Forget this encrypted link's key?\nput.gd can't open the file or show its link again. Anyone who already has the full link can still open it until you delete the file at the destination."
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.forget_key_put_gd]
-text = "Forget key — put.gd"
-context = "User text from src/ui/HistoryWindow.cpp."
+[history.window.forget_key_topic]
+text = "Forget key"
+context = "User text from src/ui/HistoryWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.window.history_has_no_load_failure]
 text = "History has no load failure to retry."
@@ -3469,9 +3469,9 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Put the selected items in one album with one link"
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.remove_from_history_only_put]
-text = "Remove from History only — put.gd"
-context = "User text from src/ui/HistoryWindow.cpp."
+[history.window.remove_from_history_only_topic]
+text = "Remove from History only"
+context = "User text from src/ui/HistoryWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.window.removed_from_history_put_gd]
 text = "Removed from History. put.gd no longer tracks this file at its destination."
@@ -3481,9 +3481,9 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Removed from History. The files stay where they were uploaded."
 context = "User text from src/ui/HistoryWindow.cpp."
 
-[history.window.revoke_share_link_put_gd]
-text = "Revoke share link — put.gd"
-context = "User text from src/ui/HistoryWindow.cpp."
+[history.window.revoke_share_link_topic]
+text = "Revoke share link"
+context = "User text from src/ui/HistoryWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [history.window.row_has_no_operation_to]
 text = "This row has no operation to package."

@@ -8,6 +8,7 @@
 #include "Ui.h"
 #include "PreviewSize.h"
 #include "core/ByteSize.h"
+#include "putgd/strings/core.h"
 #include "putgd/strings/history.h"
 #include <QListWidget>
 #include <QDrag>
@@ -1174,7 +1175,7 @@ private:
 }
 HistoryWindow::HistoryWindow(UiSession& session,QWidget* parent):RetainedWindow(parent),session_(session){
  chooser_=new FileDialog(this);
- setObjectName("historyPage");setWindowTitle(strings::history::window::history_put_gd());resize(1080,760);auto* page=new QHBoxLayout(this);page->setContentsMargins(0,0,0,0);page->setSpacing(0);
+ setObjectName("historyPage");setWindowTitle(putgd::strings::core::window::title(strings::history::window::history_topic()));resize(1080,760);auto* page=new QHBoxLayout(this);page->setContentsMargins(0,0,0,0);page->setSpacing(0);
  // Sidebar: categories and failed uploads.
  auto* sidebar=new Ui::Surface("surface",Qt::RightEdge,this);sidebar->setObjectName("historySidebar");sidebar->setFixedWidth(Ui::railWidth());page->addWidget(sidebar);
  auto* side=new QVBoxLayout(sidebar);side->setContentsMargins(space(Space::m),space(Space::l),space(Space::m),space(Space::l));side->setSpacing(space(Space::s));
@@ -1374,7 +1375,7 @@ bar->addWidget(selectionNote_,1);
  auto* management=new QMenu(this);management->setObjectName("historyManagementMenu");managementToggle->setMenu(management);managementToggle->setPopupMode(QToolButton::DelayedPopup);auto* clear=management->addAction(strings::history::window::clear_history_records());auto* cache=management->addAction(strings::history::window::clear_temporary_files());connect(managementToggle,&QToolButton::toggled,this,[management,managementToggle](bool on){if(on)management->popup(managementToggle->mapToGlobal(QPoint(0,managementToggle->height())));else management->hide();});connect(management,&QMenu::aboutToHide,this,[managementToggle]{managementToggle->setChecked(false);});layout->addWidget(footerBar);
  sharingTimer_=new QTimer(this);sharingTimer_->setInterval(500);connect(sharingTimer_,&QTimer::timeout,this,&HistoryWindow::pollSharing);deletionTimer_=new QTimer(this);deletionTimer_->setInterval(500);connect(deletionTimer_,&QTimer::timeout,this,&HistoryWindow::pollDeletion);
 
- connect(clear,&QAction::triggered,this,[this]{if(!Ui::confirm(this,strings::history::window::clear_history_records_put_gd(),strings::history::window::clear_local_history_records_uploaded(),strings::history::window::clear_history_records_2(),true))return;session_.request("history.clear",{},this,[g=QPointer<HistoryWindow>(this)](Error e,QJsonObject){if(g){g->notify(e,strings::history::window::history_cleared());g->refresh();}});});connect(cache,&QAction::triggered,this,[this]{if(!Ui::confirm(this,strings::history::window::clear_temporary_files_put_gd(),strings::history::window::deletes_cached_previews_temporary_upload(),strings::history::window::clear_temporary_files_2(),true))return;session_.request("cache.clear",{},this,[g=QPointer<HistoryWindow>(this)](Error e,QJsonObject result){if(g){g->releasePreview();
+ connect(clear,&QAction::triggered,this,[this]{if(!Ui::confirm(this,strings::history::window::clear_history_records_topic(),strings::history::window::clear_local_history_records_uploaded(),strings::history::window::clear_history_records_2(),true))return;session_.request("history.clear",{},this,[g=QPointer<HistoryWindow>(this)](Error e,QJsonObject){if(g){g->notify(e,strings::history::window::history_cleared());g->refresh();}});});connect(cache,&QAction::triggered,this,[this]{if(!Ui::confirm(this,strings::history::window::clear_temporary_files_topic(),strings::history::window::deletes_cached_previews_temporary_upload(),strings::history::window::clear_temporary_files_2(),true))return;session_.request("cache.clear",{},this,[g=QPointer<HistoryWindow>(this)](Error e,QJsonObject result){if(g){g->releasePreview();
   // An incomplete upload that couldn't be aborted keeps using storage (#146).
   const auto kept=result["incompleteUploads"].toArray();
   const auto notice=result["incompleteUploadNotice"].toObject()["message"].toString();
@@ -1653,7 +1654,7 @@ void HistoryWindow::showFailedUploads(){clearFilters(true);categories_->setCurre
 void HistoryWindow::confirmUploads(const QStringList& ids){
  if(cancelAllConfirmation_&&cancelAllConfirmation_->isVisible()){cancelAllConfirmation_->raise();return;}cancelAllIds_=ids;cancelAllIds_.removeAll(QString{});cancelAllIds_.removeDuplicates();if(cancelAllIds_.isEmpty())return;
  const auto count=cancelAllIds_.size();
- auto* dialog=Ui::confirm(this,strings::history::window::cancel_all_uploads_put_gd(),strings::history::window::cancel_count_active_uploads_stops(count),strings::history::window::cancel_count_uploads(count),strings::history::window::keep_uploading(),true);
+ auto* dialog=Ui::confirm(this,strings::history::window::cancel_all_uploads_topic(),strings::history::window::cancel_count_active_uploads_stops(count),strings::history::window::cancel_count_uploads(count),strings::history::window::keep_uploading(),true);
  cancelAllConfirmation_=dialog;dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setObjectName("historyCancelAllConfirmation");
  auto* keep=dialog->button(QMessageBox::Cancel);keep->setObjectName("historyKeepUploading");dialog->button(QMessageBox::Yes)->setObjectName("historyConfirmCancelAll");
  // The uploads that were running when it opened; newer ones keep running.
@@ -2134,7 +2135,7 @@ bool HistoryWindow::expandPreview(){
  const auto* source=static_cast<HistoryPreview*>(preview_);if(source->image.isNull())return false;
  if(expandedPreview_&&expandedPreview_->isVisible()){expandedPreview_->raise();expandedPreview_->activateWindow();return true;}
  // dialog-frame: the expanded preview is a resizable viewer window, not a question.
- auto* dialog=new QDialog(this);expandedPreview_=dialog;dialog->setObjectName("historyExpandedPreview");dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setWindowTitle(strings::history::window::preview_title(currentDetail_.value("name").toString()));dialog->setWindowModality(Qt::WindowModal);Ui::styleWindow(*dialog);
+ auto* dialog=new QDialog(this);expandedPreview_=dialog;dialog->setObjectName("historyExpandedPreview");dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setWindowTitle(putgd::strings::core::window::title(strings::history::window::preview_title(currentDetail_.value("name").toString())));dialog->setWindowModality(Qt::WindowModal);Ui::styleWindow(*dialog);
  auto* box=new QVBoxLayout(dialog);box->setContentsMargins(space(Space::l),space(Space::l),space(Space::l),space(Space::l));box->setSpacing(space(Space::m));auto* title=new Ui::ElidedLabel(dialog);title->setText(currentDetail_.value("name").toString());title->setElideMode(titleElision(title->text()));Ui::role(title,"sectionTitle");box->addWidget(title);auto* picture=new HistoryPreview(dialog);picture->setObjectName("historyExpandedImage");picture->setAccessibleName(strings::history::window::expanded_preview_of(currentDetail_.value("name").toString()));picture->setAlignment(Qt::AlignCenter);picture->setMinimumSize(120,120);picture->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Ignored);Ui::role(picture,"well");picture->setImage(source->image,source->recording);box->addWidget(picture,1);
  auto* close=new QPushButton(strings::history::window::close_preview(),dialog);close->setObjectName("closeHistoryPreview");close->setDefault(true);box->addWidget(close,0,Qt::AlignRight);connect(close,&QPushButton::clicked,dialog,&QDialog::accept);const QPointer<QWidget> returnFocus=preview_;connect(dialog,&QDialog::finished,this,[this,returnFocus]{QTimer::singleShot(0,this,[this,returnFocus]{if(!isVisible())return;auto* target=returnFocus&&returnFocus->isVisible()?returnFocus.data():preview_;if(target->isVisible()){window()->activateWindow();target->setFocus(Qt::OtherFocusReason);}});emit viewStateChanged();});
  const int overhead=2*space(Space::l)+2*space(Space::m)+title->sizeHint().height()+close->sizeHint().height();const auto plan=Ui::planExpandedPreview(source->image.size(),screen()?screen()->availableGeometry().size():QSize(),screen()?screen()->geometry().size():QSize(),2*space(Space::l),overhead,Ui::scaled(900),Ui::scaled(640));picture->setMinimumSize(qMin(120,plan.picture.width()),qMin(120,plan.picture.height()));box->setAlignment(picture,{});dialog->resize(plan.dialog);dialog->show();close->setFocus(Qt::OtherFocusReason);emit viewStateChanged();return true;
@@ -2152,7 +2153,7 @@ void HistoryWindow::exportLocal(bool image){
 
  if(copyJob_["status"]=="saving"||chooser_->isOpen())return;
  const auto historyId=currentDetail_.value("id").toString();const auto local=currentDetail_.value("local").toObject();const auto path=local["path"].toString();if(local["status"]!="saved"||!QFileInfo(path).isFile())return;
- chooser_->open({FileDialog::Mode::Save,strings::history::window::save_original_file_as_put(),{},currentDetail_.value("name").toString(),{}},[this,path,historyId](const FileDialog::Result& result){
+ chooser_->open({FileDialog::Mode::Save,putgd::strings::core::window::title(strings::history::window::save_original_file_as_topic()),{},currentDetail_.value("name").toString(),{}},[this,path,historyId](const FileDialog::Result& result){
   if(result.failed()){localError("history","file_dialog_failed",result.error);return;}
   if(!result.chosen())return;const auto destination=result.path;if(QFileInfo(destination).absoluteFilePath()==QFileInfo(path).absoluteFilePath()){Ui::feedback(status_,strings::history::window::is_already_the_saved_local());return;}
   const auto filename=QFileInfo(destination).fileName();const auto job=QUuid::createUuid().toString(QUuid::WithoutBraces);copyJob_={{"id",job},{"historyId",historyId},{"filename",filename},{"path",QFileInfo(destination).absoluteFilePath()},{"status","saving"}};saveAs_->setEnabled(false);Ui::feedback(status_,strings::history::window::saving_named(filename));emit viewStateChanged();
@@ -2194,7 +2195,7 @@ void HistoryWindow::changeSharing(const QString& action){
    if(e){g->notify(e);restore();return;}
    if(g->selectedRecord().value("id")!=historyId){restore();return;}
    const auto pages=pagesLine({data.value("onPages").toArray()},1).join(" ");
-   if(!Ui::confirm(g,strings::history::window::revoke_share_link_put_gd(),strings::history::window::revoke_confirm(file["name"].toString(),g->destinationLabel(file))+(pages.isEmpty()?QString():"\n"+pages),strings::history::window::revoke_link_button(),true)){restore();return;}
+   if(!Ui::confirm(g,strings::history::window::revoke_share_link_topic(),strings::history::window::revoke_confirm(file["name"].toString(),g->destinationLabel(file))+(pages.isEmpty()?QString():"\n"+pages),strings::history::window::revoke_link_button(),true)){restore();return;}
    g->startSharing("revoke",historyId);
   });
   return;
@@ -2260,15 +2261,15 @@ QString originalDestination(const QJsonObject& receipt,const QJsonArray& profile
 }
 QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& preparation,const QHash<QString,QString>& names,const QJsonArray& profiles,int skipped,const QSet<QString>& pages){
  
- auto* dialog=new QDialog(parent);dialog->setObjectName("confirmAction");dialog->setWindowTitle(strings::history::deletion::title());dialog->setModal(true);Ui::frameDialog(dialog);
+ auto* dialog=new QDialog(parent);dialog->setObjectName("confirmAction");dialog->setWindowTitle(putgd::strings::core::window::title(strings::history::deletion::title()));dialog->setModal(true);Ui::frameDialog(dialog);
  auto* box=new QVBoxLayout(dialog);box->setContentsMargins(space(Space::xl),space(Space::l)+space(Space::xs),space(Space::xl),space(Space::l));box->setSpacing(space(Space::m));const auto targets=preparation["targets"].toArray();
  const auto first=names.value(targets.first().toObject()["historyId"].toString(),strings::history::deletion::this_file());
  auto* heading=new QLabel(targets.size()==1?strings::history::deletion::heading_one(first):strings::history::deletion::heading_files(targets.size()),dialog);heading->setObjectName("deleteConfirmationHeading");heading->setTextFormat(Qt::PlainText);heading->setWordWrap(true);Ui::role(heading,"sectionTitle");box->addWidget(heading);
  const bool proton=std::any_of(targets.begin(),targets.end(),[](const QJsonValue& value){return value.toObject()["receipt"].toObject()["destination"].toObject()["providerId"]=="proton-drive";});
- if(proton){heading->setText(targets.size()==1?strings::history::deletion::heading_proton_one():strings::history::deletion::heading_proton_many());dialog->setWindowTitle(strings::history::deletion::title_proton());}
+ if(proton){heading->setText(targets.size()==1?strings::history::deletion::heading_proton_one():strings::history::deletion::heading_proton_many());dialog->setWindowTitle(putgd::strings::core::window::title(strings::history::deletion::title_proton()));}
  // #1759: a destination removed from Destinations can't be reached; the file stays where it went.
  QStringList removed,forgettable;int sharing=0;for(const auto& value:targets)if(value.toObject()["destinationRemoved"].toBool()){removed<<value.toObject()["historyId"].toString();if(value.toObject()["forgettable"].toBool())forgettable<<value.toObject()["historyId"].toString();else if(value.toObject()["retainedBy"]=="sharing")++sharing;}
- if(!removed.isEmpty()){heading->setText(removed.size()==1?strings::history::deletion::heading_removed_one(names.value(removed.first(),strings::history::deletion::this_file_start())):strings::history::deletion::heading_removed_many(removed.size()));dialog->setWindowTitle(strings::history::deletion::title_removed());}
+ if(!removed.isEmpty()){heading->setText(removed.size()==1?strings::history::deletion::heading_removed_one(names.value(removed.first(),strings::history::deletion::this_file_start())):strings::history::deletion::heading_removed_many(removed.size()));dialog->setWindowTitle(putgd::strings::core::window::title(strings::history::deletion::title_removed()));}
  // #2179: deleting a page leaves its items alone, and an item on a live page stays on that page.
  QSet<QString> pageTargets;int pageCount=0;
  QStringList pageNames;
@@ -2341,7 +2342,7 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
  scroll->setMinimumHeight(0);box->addWidget(Ui::rule(dialog));box->addWidget(scroll,1);box->addWidget(Ui::rule(dialog));
  auto* toggle=new QToolButton(dialog);toggle->setObjectName("deleteConfirmationDetailsExpanded");toggle->setText(strings::history::deletion::technical());Ui::disclosure(toggle);toggle->setProperty("uiFlush",true);toggle->setAccessibleName(strings::history::deletion::technical_name());box->addWidget(toggle,0,Qt::AlignLeft);
  // dialog-frame: the receipt is a resizable text viewer beside the confirmation.
- auto* detailsDialog=new QDialog(dialog);detailsDialog->setWindowTitle(strings::history::deletion::technical_title());auto* detailsBox=new QVBoxLayout(detailsDialog);auto* details=new QPlainTextEdit(QString::fromUtf8(QJsonDocument(preparation).toJson(QJsonDocument::Indented)),detailsDialog);details->setObjectName("deleteConfirmationDetails");details->setReadOnly(true);details->setLineWrapMode(QPlainTextEdit::NoWrap);Ui::role(details,"diagnostics");details->setAccessibleName(strings::history::deletion::receipt_name());detailsBox->addWidget(details);auto* copyDetails=new QPushButton(strings::history::deletion::copy_technical(),detailsDialog);copyDetails->setObjectName("copyDeletionTechnicalDetails");detailsBox->addWidget(copyDetails);QObject::connect(copyDetails,&QPushButton::clicked,details,[details]{QApplication::clipboard()->setText(details->toPlainText());});detailsDialog->resize(Ui::scaled(520),Ui::scaled(320));
+ auto* detailsDialog=new QDialog(dialog);detailsDialog->setWindowTitle(putgd::strings::core::window::title(strings::history::deletion::technical_title()));auto* detailsBox=new QVBoxLayout(detailsDialog);auto* details=new QPlainTextEdit(QString::fromUtf8(QJsonDocument(preparation).toJson(QJsonDocument::Indented)),detailsDialog);details->setObjectName("deleteConfirmationDetails");details->setReadOnly(true);details->setLineWrapMode(QPlainTextEdit::NoWrap);Ui::role(details,"diagnostics");details->setAccessibleName(strings::history::deletion::receipt_name());detailsBox->addWidget(details);auto* copyDetails=new QPushButton(strings::history::deletion::copy_technical(),detailsDialog);copyDetails->setObjectName("copyDeletionTechnicalDetails");detailsBox->addWidget(copyDetails);QObject::connect(copyDetails,&QPushButton::clicked,details,[details]{QApplication::clipboard()->setText(details->toPlainText());});detailsDialog->resize(Ui::scaled(520),Ui::scaled(320));
  QObject::connect(toggle,&QToolButton::toggled,detailsDialog,[detailsDialog](bool on){detailsDialog->setVisible(on);});QObject::connect(detailsDialog,&QDialog::finished,toggle,[toggle]{toggle->setChecked(false);});
  auto* buttons=new QHBoxLayout;buttons->setSpacing(space(Space::s));buttons->addStretch();auto* cancel=new QPushButton(unsupported?strings::history::deletion::close():strings::history::deletion::cancel(),dialog);cancel->setObjectName("confirmCancel");cancel->setAutoDefault(true);cancel->setDefault(true);buttons->addWidget(cancel);QPushButton* action=nullptr;if(!unsupported){action=new QPushButton(pageCount&&targets.size()==1?strings::history::deletion::delete_album():pageCount?strings::history::deletion::delete_items(targets.size()):strings::history::deletion::delete_files(targets.size()),dialog);action->setObjectName("confirmActionButton");action->setAccessibleName(action->text());action->setAutoDefault(false);Ui::role(action,"danger");buttons->addWidget(action);}box->addLayout(buttons);
  QObject::connect(cancel,&QPushButton::clicked,dialog,&QDialog::reject);if(action)QObject::connect(action,&QPushButton::clicked,dialog,&QDialog::accept);
@@ -2378,7 +2379,7 @@ void HistoryWindow::forgetSelectedDeletion(){
  QString state;for(const auto& v:selectedDeletion_["items"].toArray())if(v.toObject()["historyId"]==file)state=v.toObject()["status"].toString();
  const auto name="“"+currentDetail_.value("name").toString()+"”";
  const auto why=state=="version_retained"?strings::history::window::its_deletion_left_an_earlier():strings::history::window::not_safely_deleted();
- if(!Ui::confirm(this,strings::history::window::remove_from_history_only_put(),strings::history::window::forget_confirm(name,why),strings::history::deletion::forget_one(),true))return;
+ if(!Ui::confirm(this,strings::history::window::remove_from_history_only_topic(),strings::history::window::forget_confirm(name,why),strings::history::deletion::forget_one(),true))return;
  deletionForget_->setEnabled(false);
  session_.request("history.forget",{{"ids",QJsonArray{file}}},this,[g=QPointer<HistoryWindow>(this)](Error e,QJsonObject r){if(!g)return;g->deletionForget_->setEnabled(true);
   if(e)g->notify(e);else if(r["removed"].toInt()==1)Ui::feedback(g->status_,strings::history::window::removed_from_history_put_gd());else g->notice(strings::history::window::cant_remove_file_from_history());g->refresh();});
@@ -2619,7 +2620,7 @@ void HistoryWindow::showItem(const QString& historyId){
  });
 }
 QMessageBox* HistoryWindow::forgetKeyConfirmation(QWidget* parent){
- auto* box=Ui::confirm(parent,strings::history::window::forget_key_put_gd(),strings::history::window::forget_encrypted_links_key_put(),strings::history::window::forget_key_button(),strings::history::window::cancel(),true);
+ auto* box=Ui::confirm(parent,strings::history::window::forget_key_topic(),strings::history::window::forget_encrypted_links_key_put(),strings::history::window::forget_key_button(),strings::history::window::cancel(),true);
  box->button(QMessageBox::Yes)->setObjectName("historyForgetKeyConfirm");return box;
 }
 void HistoryWindow::forgetEncryptKey(const QString& id){

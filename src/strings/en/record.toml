@@ -1551,9 +1551,9 @@ context = "User text from src/record/ReviewWindow.cpp."
 text = "Discard this recording and its edits?\nDeletes the recording along with its trim, cuts, and covers. Copies you saved stay."
 context = "User text from src/record/ReviewWindow.cpp."
 
-[record.review_window.discard_recording_put_gd]
-text = "Discard recording — put.gd"
-context = "User text from src/record/ReviewWindow.cpp."
+[record.review_window.discard_recording_topic]
+text = "Discard recording"
+context = "User text from src/record/ReviewWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [record.review_window.disk_is_full_free_up]
 text = "Disk is full. Free up space, then try again."
@@ -1891,9 +1891,9 @@ context = "User text from src/record/ReviewWindow.cpp."
 text = "Review recording"
 context = "User text from src/record/ReviewWindow.cpp."
 
-[record.review_window.review_recording_put_gd]
-text = "Review recording — put.gd"
-context = "User text from src/record/ReviewWindow.cpp."
+[record.review_window.review_recording_topic]
+text = "Review recording"
+context = "User text from src/record/ReviewWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [record.review_window.save_a_copy]
 text = "Save a copy…"
@@ -1903,9 +1903,9 @@ context = "User text from src/record/ReviewWindow.cpp."
 text = "Save a copy first"
 context = "User text from src/record/ReviewWindow.cpp."
 
-[record.review_window.save_a_copy_put_gd]
-text = "Save a copy — put.gd"
-context = "User text from src/record/ReviewWindow.cpp."
+[record.review_window.save_a_copy_topic]
+text = "Save a copy"
+context = "User text from src/record/ReviewWindow.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [record.review_window.save_edited_clip_to_a]
 text = "Save edited clip to a file"
@@ -3110,13 +3110,13 @@ text = "Earlier copy saved: %{name}"
 params = {name = "string"}
 context = "Review status for a copy saved before the latest edit. name is the file name."
 
-[record.review_window.export_failed_put_gd]
-text = "Export failed — put.gd"
-context = "Window title of the review's export failure details."
+[record.review_window.export_failed_topic]
+text = "Export failed"
+context = "Window title of the review's export failure details. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
-[record.review_window.recording_error_put_gd]
-text = "Recording error — put.gd"
-context = "Window title of the review's error details."
+[record.review_window.recording_error_topic]
+text = "Recording error"
+context = "Window title of the review's error details. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
 [record.review_window.timelinezoom_takes_a_level]
 text = "timelineZoom takes a level of timeline.zoomLevels: %{levels} (1 is Fit)"

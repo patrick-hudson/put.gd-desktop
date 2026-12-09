@@ -24,6 +24,7 @@
 #include <QWindow>
 #include <algorithm>
 #include <cmath>
+#include "putgd/strings/core.h"
 #include "putgd/strings/ui.h"
 
 namespace putgd {
@@ -49,7 +50,7 @@ QString TooLargePrompt::hint(int width,qint64 limitPixels){
 TooLargePrompt::TooLargePrompt(Model model,QWidget* parent)
  :QWidget(parent,Qt::Window|Qt::FramelessWindowHint),model_(std::move(model)){
  setObjectName("tooLargePrompt");setAttribute(Qt::WA_TranslucentBackground);
- setWindowTitle(putgd::strings::ui::too_large_prompt::too_large_to_edit_put());
+ setWindowTitle(putgd::strings::core::window::title(putgd::strings::ui::too_large_prompt::too_large_to_edit_topic()));
  Ui::styleWindow(*this);
  chooser_=new FileDialog(this);
  auto* box=new QVBoxLayout(this);box->setContentsMargins(space(Space::xl),space(Space::xl),space(Space::xl),space(Space::l));box->setSpacing(space(Space::m));
@@ -125,7 +126,7 @@ bool TooLargePrompt::openSaveDialog(){
 }
 bool TooLargePrompt::chooseCopy(const QString& suggested){
  const QFileInfo target(suggested);
- const bool opened=chooser_->open({FileDialog::Mode::Save,putgd::strings::ui::too_large_prompt::save_a_copy_put_gd(),target.absolutePath(),target.fileName(),{{putgd::strings::ui::too_large_prompt::png_image(),{QStringLiteral("*.png")}}}},[this](const FileDialog::Result& result){
+ const bool opened=chooser_->open({FileDialog::Mode::Save,putgd::strings::core::window::title(putgd::strings::ui::too_large_prompt::save_a_copy_topic()),target.absolutePath(),target.fileName(),{{putgd::strings::ui::too_large_prompt::png_image(),{QStringLiteral("*.png")}}}},[this](const FileDialog::Result& result){
   if(decided_||saving_)return;
   if(result.failed()){showSaveFailed(result.error);return;}
   if(!result.chosen()){takeFocus();return;}

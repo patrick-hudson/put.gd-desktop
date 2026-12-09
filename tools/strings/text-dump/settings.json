@@ -32,7 +32,7 @@
   "settings.custom_uploader_panel.body_text": "Body text",
   "settings.custom_uploader_panel.body_text_hint": "The JSON or XML sent as the body. %{input} is the text being uploaded and %{filename} its name.",
   "settings.custom_uploader_panel.cancel": "Cancel",
-  "settings.custom_uploader_panel.choose_a_sharex_custom_uploader": "Choose a ShareX custom uploader file — put.gd",
+  "settings.custom_uploader_panel.choose_a_sharex_custom_uploader": "Choose a ShareX custom uploader file",
   "settings.custom_uploader_panel.choose_file": "Choose file…",
   "settings.custom_uploader_panel.choose_the_sxcu_file_your": "Choose the .sxcu file your service gave you, or paste its contents. Tokens in it stay in this window until you store them; they are never written to the configuration file.",
   "settings.custom_uploader_panel.connect_timeout": "Connect timeout",
@@ -52,7 +52,7 @@
   "settings.custom_uploader_panel.how_one_upload_can_take": "How long one upload can take, including the server's reply (default: 600 seconds).",
   "settings.custom_uploader_panel.images": "Images",
   "settings.custom_uploader_panel.import": "Import",
-  "settings.custom_uploader_panel.import_a_sharex_custom_uploader": "Import a ShareX custom uploader — put.gd",
+  "settings.custom_uploader_panel.import_a_sharex_custom_uploader": "Import a ShareX custom uploader",
   "settings.custom_uploader_panel.import_a_sharex_custom_uploader_2": "Import a ShareX custom uploader",
   "settings.custom_uploader_panel.import_sxcu": "Import .sxcu…",
   "settings.custom_uploader_panel.imported_stored_yet": "•••••••• imported, not stored yet",
@@ -216,7 +216,7 @@
   "settings.error_log_page.clear": "Clear…",
   "settings.error_log_page.clear_all": "Clear all",
   "settings.error_log_page.clear_all_entries": "Clear all entries…",
-  "settings.error_log_page.clear_error_log_put_gd": "Clear error log — put.gd",
+  "settings.error_log_page.clear_error_log_topic": "Clear error log",
   "settings.error_log_page.clear_resolved": "Clear resolved",
   "settings.error_log_page.clear_resolved_entries": "Clear resolved entries…",
   "settings.error_log_page.clear_the_error_log": "Clear the error log",
@@ -312,7 +312,7 @@
   "settings.gcs_panel.google_cloud_service_account_json": "Google Cloud Service Account JSON key. Kept in your keychain or session memory only; never saved in settings.",
   "settings.gcs_panel.import_google_cloud_service_account": "Import Google Cloud Service Account JSON key file",
   "settings.gcs_panel.import_key_file": "Import key file…",
-  "settings.gcs_panel.import_service_account_json_put": "Import Service Account JSON — put.gd",
+  "settings.gcs_panel.import_service_account_json_topic": "Import Service Account JSON",
   "settings.gcs_panel.json_files": "JSON files",
   "settings.gcs_panel.paste_import_a_json_key": "Paste or import a new JSON key to replace it",
   "settings.gcs_panel.paste_service_account_json_import": "Paste service account JSON or import a .json key file",
@@ -337,7 +337,7 @@
   "settings.gdrive_panel.folder": "New folder…",
   "settings.gdrive_panel.google_account": "Google account",
   "settings.gdrive_panel.google_oauth_client_json": "Google OAuth client JSON",
-  "settings.gdrive_panel.import_google_oauth_client_json": "Import Google OAuth Client JSON — put.gd",
+  "settings.gdrive_panel.import_google_oauth_client_json": "Import Google OAuth Client JSON",
   "settings.gdrive_panel.import_google_oauth_desktop_client": "Import Google OAuth Desktop client JSON file",
   "settings.gdrive_panel.import_json_file": "Import JSON file…",
   "settings.gdrive_panel.json_files": "JSON files",
@@ -383,7 +383,7 @@
   "settings.imgur_panel.checked_yet_select_check_browser": "Not checked yet. Select Check browser to see.",
   "settings.imgur_panel.checking": "Checking…",
   "settings.imgur_panel.choose_the_browser_program": "Choose the browser program",
-  "settings.imgur_panel.choose_the_browser_program_put": "Choose the browser program — put.gd",
+  "settings.imgur_panel.choose_the_browser_program_topic": "Choose the browser program",
   "settings.imgur_panel.enter_the_full_path_to": "Enter the full path to the browser's program, such as /opt/firefox/firefox.",
   "settings.imgur_panel.firefox_esr": "Firefox ESR",
   "settings.imgur_panel.how_uploads_reach_imgur": "How uploads reach Imgur",
@@ -504,7 +504,7 @@
   "settings.settings_window.add_an_exception": "Add an exception…",
   "settings.settings_window.add_credentials": "Add credentials…",
   "settings.settings_window.add_destination": "Add destination",
-  "settings.settings_window.add_destination_title": "Add destination — put.gd",
+  "settings.settings_window.add_destination_title": "Add destination",
   "settings.settings_window.add_the_put_gd_upload": "Add the put.gd upload entries to the right-click menu",
   "settings.settings_window.addressing": "Addressing",
   "settings.settings_window.adds_upload_with_put_gd": "Adds Upload with put.gd to supported file managers' right-click menus (default: on). Turning it off removes only the entries this AppImage created.",
@@ -540,7 +540,7 @@
   "settings.settings_window.backblaze_b2_through_its_native": "Backblaze B2 through its native API.",
   "settings.settings_window.backdrop": "Backdrop",
   "settings.settings_window.backdrop_color": "Backdrop color",
-  "settings.settings_window.backdrop_color_put_gd": "Backdrop color — put.gd",
+  "settings.settings_window.backdrop_color_topic": "Backdrop color",
   "settings.settings_window.before_uploading": "Before uploading",
   "settings.settings_window.browse": "Browse…",
   "settings.settings_window.browser_failed_proton": "Couldn't open the default browser for Proton sign-in.",
@@ -594,7 +594,7 @@
   "settings.settings_window.checks_app_put_gd_once_2": "Checks app.put.gd once a day. Nothing installs automatically.",
   "settings.settings_window.checks_app_put_gd_when": "Checks app.put.gd when you select Check now. Nothing installs automatically.",
   "settings.settings_window.checks_disabled_at_build": "Update checks were turned off when this build was made, for example by a distribution's own package.",
-  "settings.settings_window.choose_a_backdrop_picture_put": "Choose a backdrop picture — put.gd",
+  "settings.settings_window.choose_a_backdrop_picture_topic": "Choose a backdrop picture",
   "settings.settings_window.choose_a_destination": "Choose a destination",
   "settings.settings_window.choose_a_folder_after_connecting": "Choose a folder after connecting",
   "settings.settings_window.choose_a_png_jpeg_backdrop": "Choose a PNG or JPEG backdrop. Photos make styled screenshots several times larger.",
@@ -602,7 +602,7 @@
   "settings.settings_window.choose_folder": "Choose folder…",
   "settings.settings_window.choose_folder_placeholder": "Choose a folder",
   "settings.settings_window.choose_output_folder": "Choose default output folder",
-  "settings.settings_window.choose_output_folder_title": "Choose output folder — put.gd",
+  "settings.settings_window.choose_output_folder_title": "Choose output folder",
   "settings.settings_window.choose_picture": "Choose picture…",
   "settings.settings_window.choose_the_ssh_key_file": "Choose the SSH key file is already open.",
   "settings.settings_window.choose_top_level_folder": "Choose a top-level folder for future uploads.",
@@ -610,7 +610,7 @@
   "settings.settings_window.cinnamon_x11": "Cinnamon · X11",
   "settings.settings_window.clear_logs": "Clear logs…",
   "settings.settings_window.clear_logs_2": "Clear logs",
-  "settings.settings_window.clear_logs_put_gd": "Clear logs — put.gd",
+  "settings.settings_window.clear_logs_topic": "Clear logs",
   "settings.settings_window.click_highlights": "Click highlights",
   "settings.settings_window.clipboard_images_2": "Clipboard images",
   "settings.settings_window.clipboard_text_2": "Clipboard text",
@@ -658,7 +658,7 @@
   "settings.settings_window.create": "Create…",
   "settings.settings_window.create_a_share_link": "Create a share link",
   "settings.settings_window.create_diagnostics_package": "Create diagnostics package",
-  "settings.settings_window.create_diagnostics_package_put_gd": "Create diagnostics package — put.gd",
+  "settings.settings_window.create_diagnostics_package_topic": "Create diagnostics package",
   "settings.settings_window.create_folder": "Create folder",
   "settings.settings_window.creating_folder": "Creating folder…",
   "settings.settings_window.creating_proton_folder": "Creating the folder in Proton Drive…",
@@ -814,7 +814,7 @@
   "settings.settings_window.google_cloud_storage_through_its": "Google Cloud Storage through its JSON API.",
   "settings.settings_window.gradient": "Gradient",
   "settings.settings_window.gradient_end_color": "Gradient end color",
-  "settings.settings_window.gradient_end_color_put_gd": "Gradient end color — put.gd",
+  "settings.settings_window.gradient_end_color_topic": "Gradient end color",
   "settings.settings_window.handles_remote_name_conflicts_add": "Handles remote name conflicts (default: Add a unique suffix). Skip duplicate names keeps the file, Replace the checked object overwrites it, changing what links serve, and unsupported choices fail with unsupported_capability. Local copies add a suffix only for taken names.",
   "settings.settings_window.hide_2": "Hide",
   "settings.settings_window.history": "History",
@@ -958,10 +958,10 @@
   "settings.settings_window.naming": "Naming",
   "settings.settings_window.nearline": "Nearline",
   "settings.settings_window.never": "Never",
-  "settings.settings_window.new_dropbox_folder_title": "New Dropbox folder — put.gd",
+  "settings.settings_window.new_dropbox_folder_title": "New Dropbox folder",
   "settings.settings_window.new_folder_button": "New folder…",
-  "settings.settings_window.new_gdrive_folder_title": "New Google Drive folder — put.gd",
-  "settings.settings_window.new_proton_folder_title": "New Proton folder — put.gd",
+  "settings.settings_window.new_gdrive_folder_title": "New Google Drive folder",
+  "settings.settings_window.new_proton_folder_title": "New Proton folder",
   "settings.settings_window.nextcloud_description": "Uploads to a folder in your Nextcloud files with a public share link.",
   "settings.settings_window.nightly": "Nightly",
   "settings.settings_window.no_destination": "No destination",
@@ -1083,13 +1083,13 @@
   "settings.settings_window.reload_from_file_2": "Reload from file",
   "settings.settings_window.reload_settings_from_file": "Reload settings from file",
   "settings.settings_window.reload_settings_from_file_asking": "Reload settings from file, asking before discarding unsaved edits",
-  "settings.settings_window.reload_settings_from_file_put": "Reload settings from file — put.gd",
+  "settings.settings_window.reload_settings_from_file_topic": "Reload settings from file",
   "settings.settings_window.reload_settings_from_the_configuration": "Reload settings from the configuration file",
   "settings.settings_window.reload_settings_from_the_configuration_2": "Reload settings from the configuration file?",
   "settings.settings_window.remove": "Remove",
   "settings.settings_window.remove_destination": "Remove destination",
   "settings.settings_window.remove_destination_menu": "Remove destination…",
-  "settings.settings_window.remove_destination_title": "Remove destination — put.gd",
+  "settings.settings_window.remove_destination_title": "Remove destination",
   "settings.settings_window.remove_the_downloaded_paddleocr_model": "Remove the downloaded PaddleOCR model files from this computer.",
   "settings.settings_window.remove_the_incomplete_damaged_paddleocr": "Remove the incomplete or damaged PaddleOCR model files before re-downloading.",
   "settings.settings_window.rename_destination": "Rename destination",
@@ -1104,7 +1104,7 @@
   "settings.settings_window.reset": "Reset",
   "settings.settings_window.reset_addressing_to_automatic": "Reset addressing to automatic",
   "settings.settings_window.reset_limits": "Reset limits",
-  "settings.settings_window.reset_limits_to_defaults_put": "Reset limits to defaults — put.gd",
+  "settings.settings_window.reset_limits_to_defaults_topic": "Reset limits to defaults",
   "settings.settings_window.reset_resource_history_limits": "Reset resource and history limits…",
   "settings.settings_window.reset_to_the_diagnostics_folder": "Reset to the default diagnostics folder",
   "settings.settings_window.reset_upload_image_clipboard_memory": "Reset upload, image, clipboard, memory, cache, and history limits to their defaults?",
@@ -1128,7 +1128,7 @@
   "settings.settings_window.same_as_above": "Same as above",
   "settings.settings_window.same_as_save_to": "Same as Save to",
   "settings.settings_window.save_before_showing": "Save valid destination settings before showing credentials.",
-  "settings.settings_window.save_diagnostics_packages_to_put": "Save diagnostics packages to — put.gd",
+  "settings.settings_window.save_diagnostics_packages_to_topic": "Save diagnostics packages to",
   "settings.settings_window.save_package": "Save package",
   "settings.settings_window.save_share": "Save & share",
   "settings.settings_window.save_the_package_first": "Save the package first.",
@@ -1290,7 +1290,7 @@
   "settings.settings_window.third_language": "Third language",
   "settings.settings_window.third_party_proton_drive_integration": "Third-party Proton Drive integration. Share links open a Proton page.",
   "settings.settings_window.thumbnail_cache": "Thumbnail cache",
-  "settings.settings_window.to_an_older_version_put": "Switch to an older version — put.gd",
+  "settings.settings_window.to_an_older_version_topic": "Switch to an older version",
   "settings.settings_window.total_memory_uncompressed_images_waiting": "Total memory for uncompressed images waiting for or being encoded (default: 64 MB). A capture that doesn't fit fails with image_memory_limit. This doesn't cap put.gd's total memory.",
   "settings.settings_window.tray": "Tray",
   "settings.settings_window.turn_on_keep_a_local": "Turn on Keep a local copy",
@@ -1306,7 +1306,7 @@
   "settings.settings_window.unlock_saved_credentials": "Unlock saved credentials",
   "settings.settings_window.unlock_saved_credentials_when_put": "Unlock saved credentials when put.gd starts",
   "settings.settings_window.unlocking_saved_credentials": "Unlocking saved credentials…",
-  "settings.settings_window.untested_destination_title": "Use an untested destination — put.gd",
+  "settings.settings_window.untested_destination_title": "Use an untested destination",
   "settings.settings_window.update_available_pack_name_size": "Update available (%{pack_name}, %{size_label})",
   "settings.settings_window.update_checks_arent_available_development": "Update checks aren't available for development builds",
   "settings.settings_window.update_command": "Update command",
@@ -1390,7 +1390,7 @@
   "settings.sftp_panel.a_link_address_doesnt_take": "A Link address doesn't take a user name or password, so it was left out.",
   "settings.sftp_panel.choose": "Choose…",
   "settings.sftp_panel.choose_the_ssh_key_file": "Choose the SSH key file",
-  "settings.sftp_panel.choose_the_ssh_key_file_2": "Choose the SSH key file — put.gd",
+  "settings.sftp_panel.choose_the_ssh_key_file_2": "Choose the SSH key file",
   "settings.sftp_panel.clear": "Clear",
   "settings.sftp_panel.create_folder": "Create folder",
   "settings.sftp_panel.files_example_com_files_example": "files.example.com or files.example.com:2222",
@@ -1782,7 +1782,8 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.custom_uploader_panel.choose_a_sharex_custom_uploader",
-   "qt": {}
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/CustomUploaderPanel.cpp",
@@ -1942,7 +1943,8 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.custom_uploader_panel.import_a_sharex_custom_uploader",
-   "qt": {}
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/CustomUploaderPanel.cpp",
@@ -3427,8 +3429,9 @@
    "text": "Clear error log — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "settings.error_log_page.clear_error_log_put_gd",
-   "qt": {}
+   "id": "settings.error_log_page.clear_error_log_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/ErrorLogPage.cpp",
@@ -4385,7 +4388,8 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.gdrive_panel.import_google_oauth_client_json",
-   "qt": {}
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/GDrivePanel.cpp",
@@ -4720,8 +4724,9 @@
    "text": "Import Service Account JSON — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "settings.gcs_panel.import_service_account_json_put",
-   "qt": {}
+   "id": "settings.gcs_panel.import_service_account_json_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/GcsPanel.cpp",
@@ -4944,8 +4949,9 @@
    "text": "Choose the browser program — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "settings.imgur_panel.choose_the_browser_program_put",
-   "qt": {}
+   "id": "settings.imgur_panel.choose_the_browser_program_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/ImgurPanel.cpp",
@@ -6055,7 +6061,8 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.add_destination_title",
-   "qt": {}
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -6376,8 +6383,9 @@
    "text": "Backdrop color — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "settings.settings_window.backdrop_color_put_gd",
-   "qt": {}
+   "id": "settings.settings_window.backdrop_color_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -6866,8 +6874,9 @@
    "text": "Choose a backdrop picture — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "settings.settings_window.choose_a_backdrop_picture_put",
-   "qt": {}
+   "id": "settings.settings_window.choose_a_backdrop_picture_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -6963,7 +6972,8 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.choose_output_folder_title",
-   "qt": {}
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -7010,8 +7020,9 @@
    "text": "Clear logs — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "settings.settings_window.clear_logs_put_gd",
-   "qt": {}
+   "id": "settings.settings_window.clear_logs_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -7562,8 +7573,9 @@
    "text": "Create diagnostics package — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "settings.settings_window.create_diagnostics_package_put_gd",
-   "qt": {}
+   "id": "settings.settings_window.create_diagnostics_package_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -8817,8 +8829,9 @@
    "text": "Gradient end color — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "settings.settings_window.gradient_end_color_put_gd",
-   "qt": {}
+   "id": "settings.settings_window.gradient_end_color_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -10100,7 +10113,8 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.new_dropbox_folder_title",
-   "qt": {}
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -10108,7 +10122,8 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.new_gdrive_folder_title",
-   "qt": {}
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -10116,7 +10131,8 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.new_proton_folder_title",
-   "qt": {}
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -11261,8 +11277,9 @@
    "text": "Reload settings from file — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "settings.settings_window.reload_settings_from_file_put",
-   "qt": {}
+   "id": "settings.settings_window.reload_settings_from_file_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -11310,7 +11327,8 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.remove_destination_title",
-   "qt": {}
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -11453,8 +11471,9 @@
    "text": "Reset limits to defaults — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "settings.settings_window.reset_limits_to_defaults_put",
-   "qt": {}
+   "id": "settings.settings_window.reset_limits_to_defaults_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -11677,8 +11696,9 @@
    "text": "Save diagnostics packages to — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "settings.settings_window.save_diagnostics_packages_to_put",
-   "qt": {}
+   "id": "settings.settings_window.save_diagnostics_packages_to_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -12597,8 +12617,9 @@
    "text": "Switch to an older version — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "settings.settings_window.to_an_older_version_put",
-   "qt": {}
+   "id": "settings.settings_window.to_an_older_version_topic",
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -13483,7 +13504,8 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.untested_destination_title",
-   "qt": {}
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
@@ -14207,7 +14229,8 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.sftp_panel.choose_the_ssh_key_file_2",
-   "qt": {}
+   "qt": {},
+   "wrap": "core.window.title"
   },
   {
    "file": "src/ui/SftpPanel.cpp",

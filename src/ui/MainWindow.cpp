@@ -46,6 +46,7 @@
 #include "platform/HostOpen.h"
 #include "core/ReleaseLink.h"
 #include "core/CommandText.h"
+#include "putgd/strings/core.h"
 #include "putgd/strings/ui.h"
 namespace putgd {
 using Ui::Space;
@@ -552,7 +553,7 @@ MainWindow::~MainWindow(){
 }
 bool MainWindow::chooseImageToEdit(){
  auto folder=QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);if(folder.isEmpty())folder=QDir::homePath();
- return chooser_->open({FileDialog::Mode::Open,putgd::strings::ui::main_window::edit_an_image_file_put(),folder,{},{{putgd::strings::ui::main_window::images(),{"*.png","*.jpg","*.jpeg"}}}},[this](const FileDialog::Result& result){imageChooserFinished(result);});
+ return chooser_->open({FileDialog::Mode::Open,putgd::strings::core::window::title(putgd::strings::ui::main_window::edit_an_image_file_topic()),folder,{},{{putgd::strings::ui::main_window::images(),{"*.png","*.jpg","*.jpeg"}}}},[this](const FileDialog::Result& result){imageChooserFinished(result);});
 }
 void MainWindow::imageChooserFinished(const FileDialog::Result& result){
  chooserFinished(result,[this]{chooseImageToEdit();});
@@ -569,7 +570,7 @@ bool MainWindow::chooseFilesToUpload(bool encrypt){
    QStringList patterns;for(const auto& type:route.value("acceptedTypes").toArray())if(const auto name=type.toString();!name.isEmpty()&&patterns.size()<128){patterns.append(QStringLiteral("*.")+name.toLower());patterns.append(QStringLiteral("*.")+name.toUpper());}
    filters={{putgd::strings::ui::main_window::files_destination_takes(),patterns},{putgd::strings::ui::main_window::all_files(),{"*"}}};
   }}
- return uploadChooser_->open({FileDialog::Mode::OpenMany,encrypt?putgd::strings::ui::main_window::upload_encrypted_files_put_gd():putgd::strings::ui::main_window::upload_files_put_gd(),{},{},filters},[this,encrypt](const FileDialog::Result& result){
+ return uploadChooser_->open({FileDialog::Mode::OpenMany,encrypt?putgd::strings::core::window::title(putgd::strings::ui::main_window::upload_encrypted_files_topic()):putgd::strings::core::window::title(putgd::strings::ui::main_window::upload_files_topic()),{},{},filters},[this,encrypt](const FileDialog::Result& result){
   chooserFinished(result,[this,encrypt]{chooseFilesToUpload(encrypt);});
   // Choosing the files is the consent: they upload at once, with no notice or confirmation.
   if(result.chosen())emit filesChosenForUpload(result.paths,encrypt);});
@@ -578,10 +579,10 @@ bool MainWindow::chooseAlbumImages(QWidget* owner){
  if(albumChooser_->isOpen())return false;albumChooser_->setOwner(owner?owner:this);
  auto folder=QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);if(folder.isEmpty())folder=QDir::homePath();
  // The image types the album viewer draws; the resident checks each file's content and leaves out the rest by name.
- return albumChooser_->open({FileDialog::Mode::OpenMany,putgd::strings::ui::main_window::make_an_album_from_images(),folder,{},{{putgd::strings::ui::main_window::images(),{"*.png","*.jpg","*.jpeg","*.gif","*.webp","*.avif","*.bmp","*.svg"}},{putgd::strings::ui::main_window::all_files(),{"*"}}}},[this,owner=QPointer<QWidget>(owner)](const FileDialog::Result& result){
+ return albumChooser_->open({FileDialog::Mode::OpenMany,putgd::strings::core::window::title(putgd::strings::ui::main_window::make_an_album_from_images()),folder,{},{{putgd::strings::ui::main_window::images(),{"*.png","*.jpg","*.jpeg","*.gif","*.webp","*.avif","*.bmp","*.svg"}},{putgd::strings::ui::main_window::all_files(),{"*"}}}},[this,owner=QPointer<QWidget>(owner)](const FileDialog::Result& result){
   // Sol L6: opened for the album window, its failure shows there, where the person is; put.gd's window may be hidden.
   if(owner&&owner!=this&&result.failed()){
-   auto* notice=Ui::notice(owner,putgd::strings::ui::main_window::error_put_gd(),chooserFailureText(result),Ui::DialogTone::Error);notice->setObjectName("errorNotice");notice->setWindowModality(Qt::NonModal);notice->show();return;}
+   auto* notice=Ui::notice(owner,putgd::strings::core::window::title(putgd::strings::ui::main_window::error_topic()),chooserFailureText(result),Ui::DialogTone::Error);notice->setObjectName("errorNotice");notice->setWindowModality(Qt::NonModal);notice->show();return;}
   chooserFinished(result,[this,owner]{chooseAlbumImages(owner);});
   if(result.chosen())emit albumImagesChosen(result.paths);});
 }
