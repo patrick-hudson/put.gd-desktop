@@ -293,8 +293,6 @@ private:
  // "Other uploads go to" for the shown destination when it takes only some types; the destination an
  // Add another destination… started from, and the new one to link to it once the file has both.
  OtherUploadsCard* otherUploads_=nullptr;QString otherUploadsAddFor_,linkHost_,linkNew_;
- // The destination Add destination just created and named with its type's defaultName, until its name changes.
- QString defaultNamed_;
  // Whether the last Add destination's name was typed (or given by an agent) rather than the one offered.
  bool addNameEdited_=false;
  void refreshOtherUploads();

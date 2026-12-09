@@ -349,7 +349,9 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
         QStringList fields{"id", "label", "provider", "settings", "credentials"};
         if (profile.contains("encrypt")) fields.append("encrypt");
         if (profile.contains("otherUploads")) fields.append("otherUploads");
-        if (!keys(profile, fields) ||
+        // #2483: the name Add destination offered, kept while the destination still has it.
+        if (profile.contains("defaultLabel")) fields.append("defaultLabel");
+        if (!keys(profile, fields) || (profile.contains("defaultLabel") && !text(profile["defaultLabel"], 1, 128)) ||
             !identifier(profile["id"]) || !text(profile["label"], 1, 128) ||
             !identifier(profile["provider"]) || !profile["settings"].isObject() || !profile["credentials"].isObject())
             return invalid("/profiles", putgd::strings::core::settings::profile_fields_identifiers_are_invalid());

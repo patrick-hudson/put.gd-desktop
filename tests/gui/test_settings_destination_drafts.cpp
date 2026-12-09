@@ -741,6 +741,55 @@ private slots:
   QVERIFY(!panel->importBytes(file("Fourth media")));
   QCOMPARE(label->text(),QString("My uploader"));
  }
+ // #2483: whether a destination still has the name Add destination offered is saved with it, so an import
+ // names it after the person looks at another destination and comes back, or reopens Settings; one renamed stays.
+ void customUploaderImportNamesADefaultDestinationAfterSwitchingAway(){
+  QTemporaryDir dir;CredentialStore secrets;ProviderRegistry registry;
+  registry.add("s3",std::make_shared<S3Provider>(secrets));registry.add("custom-http",std::make_shared<HttpUploaderProvider>(secrets));
+  SettingsService service(dir.filePath("config.json"),[&](auto id,auto values){return registry.validate(id,values);},nullptr,[&](auto id,auto reference){return registry.validateCredentials(id,reference);});
+  QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);fixture.setup.setNamedCredentials(http::namedCredentials);
+  const auto offered=std::find_if(SettingsWindow::destinationTypes().cbegin(),SettingsWindow::destinationTypes().cend(),[](const auto& type){return type.id=="custom-http";})->defaultName;
+  const auto file=[](const char* name){return QByteArray("{\"Version\":\"16.1.0\",\"Name\":\"")+name+"\",\"DestinationType\":\"FileUploader\",\"RequestMethod\":\"POST\",\"RequestURL\":\"https://media.example.test/upload\",\"Body\":\"MultipartFormData\",\"FileFormName\":\"file\",\"URL\":\"{json:url}\"}";};
+  const auto saved=[&](const QString& id){for(const auto& value:service.document()["profiles"].toArray())if(value.toObject().value("id")==id)return value.toObject();return QJsonObject{};};
+  QString first,kept,renamed;
+  {
+   MainWindow window(fixture.session);window.navigate("destinations");window.show();
+   auto* addMenu=window.findChild<QMenu*>("destinationAddMenu");QVERIFY(addMenu);
+   QAction* custom=nullptr;for(auto* action:addMenu->findChildren<QAction*>())if(action->data().toString()=="custom-http")custom=action;
+   QVERIFY(custom);
+   auto* shown=window.settings()->findChild<QComboBox*>("destinationProfile");auto* label=window.findChild<QLineEdit*>("destinationLabel");QVERIFY(shown&&label);
+   const auto keepOffered=[]{QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QInputDialog*>(widget);dialog&&dialog->isVisible())dialog->accept();});};
+   // Two added with the name offered; the second is renamed afterwards.
+   keepOffered();custom->trigger();PUTGD_TRY_COMPARE(label->text(),offered);first=shown->currentData().toString();
+   keepOffered();custom->trigger();PUTGD_TRY_COMPARE(label->text(),offered);renamed=shown->currentData().toString();QVERIFY(renamed!=first);
+   label->setText("Team uploads");
+   // Away to the starting destination and back to the first: the import still names it.
+   shown->setCurrentIndex(shown->findData("development-s3"));PUTGD_TRY_COMPARE(label->text(),saved("development-s3")["label"].toString());
+   shown->setCurrentIndex(shown->findData(first));PUTGD_TRY_COMPARE(label->text(),offered);
+   auto* panel=window.findChild<CustomUploaderPanel*>("customUploaderEditor");PUTGD_TRY_VERIFY(panel&&panel->isVisible());
+   QVERIFY(!panel->importBytes(file("Lab media")));
+   QCOMPARE(label->text(),QString("Lab media"));
+   // The renamed one keeps its name across the same trip.
+   shown->setCurrentIndex(shown->findData(renamed));PUTGD_TRY_COMPARE(label->text(),QString("Team uploads"));
+   QVERIFY(!panel->importBytes(file("Other media")));
+   QCOMPARE(label->text(),QString("Team uploads"));
+   // A third, still named as offered, is left for a reopened Settings.
+   keepOffered();custom->trigger();PUTGD_TRY_COMPARE(label->text(),offered);kept=shown->currentData().toString();
+   PUTGD_TRY_VERIFY(window.settings()->flushAutosave()&&saved(kept).value("label").toString()==offered&&saved(renamed).value("label").toString()=="Team uploads"&&saved(first).value("label").toString()=="Lab media");
+  }
+  QVERIFY(saved(kept).contains("defaultLabel"));QVERIFY(!saved(first).contains("defaultLabel"));QVERIFY(!saved(renamed).contains("defaultLabel"));
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* shown=window.settings()->findChild<QComboBox*>("destinationProfile");auto* label=window.findChild<QLineEdit*>("destinationLabel");QVERIFY(shown&&label);
+  shown->setCurrentIndex(shown->findData(kept));PUTGD_TRY_COMPARE(label->text(),offered);
+  auto* panel=window.findChild<CustomUploaderPanel*>("customUploaderEditor");PUTGD_TRY_VERIFY(panel&&panel->isVisible());
+  QVERIFY(!panel->importBytes(file("Third media")));
+  QCOMPARE(label->text(),QString("Third media"));
+  shown->setCurrentIndex(shown->findData(renamed));PUTGD_TRY_COMPARE(label->text(),QString("Team uploads"));
+  QVERIFY(!panel->importBytes(file("Fourth media")));
+  QCOMPARE(label->text(),QString("Team uploads"));
+  PUTGD_TRY_VERIFY(window.settings()->flushAutosave()&&saved(kept).value("label").toString()=="Third media"&&!saved(kept).contains("defaultLabel"));
+ }
  void customUploaderImportKeepsItsTokenOutOfSettingsAndCheckpoints(){
   const QByteArray token="PUTGD-SYNTHETIC-GUI-TOKEN-0123456789abcdef";
   QTemporaryDir dir;CredentialStore secrets;ProviderRegistry registry;
