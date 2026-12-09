@@ -18,6 +18,7 @@
 #include <limits>
 #include <unistd.h>
 #include <utility>
+#include "putgd/strings/platform.h"
 namespace putgd {
 namespace {
 // Pill fonts in this process: 0 load on first use, 1 loading on a worker, 2 loaded.
@@ -35,8 +36,8 @@ public:
  int indexOfChild(const QAccessibleInterface*)const override{return -1;}
  QString text(QAccessible::Text type)const override{
   const auto* overlay=static_cast<NativeRegionOverlay*>(object());
-  if(type==QAccessible::Name)return QStringLiteral("Capture region");
-  if(type==QAccessible::Description)return regionDescription(overlay->selection_,false,QStringLiteral("Display %1").arg(std::max(0,overlay->keyboardScreen_)+1),overlay->frames_[std::max(0,overlay->keyboardScreen_)].logicalRect,overlay->frames_,overlay->phase_==NativeRegionOverlay::Phase::Dragging,overlay->outcome_);
+  if(type==QAccessible::Name)return putgd::strings::platform::native_region_overlay::capture_region();
+  if(type==QAccessible::Description)return regionDescription(overlay->selection_,false,putgd::strings::platform::native_region_overlay::display_keyboard_screen(std::max(0,overlay->keyboardScreen_)+1),overlay->frames_[std::max(0,overlay->keyboardScreen_)].logicalRect,overlay->frames_,overlay->phase_==NativeRegionOverlay::Phase::Dragging,overlay->outcome_);
   return {};
  }
  QRect rect()const override{
@@ -55,10 +56,10 @@ QAccessibleInterface* accessibleRegion(const QString& name,QObject* object){
  if(name==QLatin1String("putgd::NativeRegionOverlay"))return new NativeRegionAccessible(static_cast<NativeRegionOverlay*>(object));
  return nullptr;
 }
-Error unavailable(){return {"capture_unavailable","Cannot initialize region selection",{}};}
+Error unavailable(){return {"capture_unavailable",putgd::strings::platform::native_region_overlay::cannot_initialize_region_selection(),{}};}
 // The capture helper protocol carries this reason to the notification.
 Error inputHeld(int waited,int attempts,bool pointer,bool keyboard){
- return {"capture_unavailable","Region selection couldn't start because an open menu or another app is holding the keyboard or mouse. Close it, then try again.",{{"stage","select"},{"check","input_grab"},{"waitedMs",waited},{"attempts",attempts},{"pointerHeld",pointer},{"keyboardHeld",keyboard}}};
+ return {"capture_unavailable",putgd::strings::platform::native_region_overlay::region_selection_couldnt_start_because(),{{"stage","select"},{"check","input_grab"},{"waitedMs",waited},{"attempts",attempts},{"pointerHeld",pointer},{"keyboardHeld",keyboard}}};
 }
 bool held(uint8_t status){return status==XCB_GRAB_STATUS_ALREADY_GRABBED||status==XCB_GRAB_STATUS_FROZEN;}
 bool nativeGeometry(const QRect& r){
@@ -90,7 +91,7 @@ void NativeRegionOverlay::start(){
  if(phase_!=Phase::Idle)return;
  phase_=Phase::Starting;
  if(!supportsLayout(frames_)){cancel(unavailable());return;}
- if(frozen_)for(const auto& frame:frames_)if(frame.pixels.isNull()||frame.pixels.size()!=frame.nativeRect.size()){cancel({"capture_geometry","Frozen frame dimensions disagree with monitor geometry",{{"stage","select"},{"check","frozen_frame"}}});return;}
+ if(frozen_)for(const auto& frame:frames_)if(frame.pixels.isNull()||frame.pixels.size()!=frame.nativeRect.size()){cancel({"capture_geometry",putgd::strings::platform::native_region_overlay::frozen_frame_dimensions_disagree_with(),{{"stage","select"},{"check","frozen_frame"}}});return;}
  connection_=xcb_connect(nullptr,nullptr);
  if(!connection_||xcb_connection_has_error(connection_)){cancel(unavailable());return;}
  root_=xcb_setup_roots_iterator(xcb_get_setup(connection_)).data->root;
@@ -111,12 +112,12 @@ void NativeRegionOverlay::start(){
  cursorWindow_->installEventFilter(this);
  cursorWindow_->create();
  // Monitor changes must cancel while the cursor child and native surfaces initialize.
- connect(qGuiApp,&QGuiApplication::screenAdded,this,[this]{cancel({"display_changed","Display changed during region selection",{}});});
- connect(qGuiApp,&QGuiApplication::screenRemoved,this,[this]{cancel({"display_changed","Display changed during region selection",{}});});
+ connect(qGuiApp,&QGuiApplication::screenAdded,this,[this]{cancel({"display_changed",putgd::strings::platform::native_region_overlay::display_changed_during_region_selection(),{}});});
+ connect(qGuiApp,&QGuiApplication::screenRemoved,this,[this]{cancel({"display_changed",putgd::strings::platform::native_region_overlay::display_changed_during_region_selection(),{}});});
  for(auto* screen:QGuiApplication::screens()){
-  connect(screen,&QScreen::geometryChanged,this,[this]{cancel({"display_changed","Display geometry changed during region selection",{}});});
-  connect(screen,&QScreen::logicalDotsPerInchChanged,this,[this]{cancel({"display_changed","Display scale changed during region selection",{}});});
-  connect(screen,&QScreen::orientationChanged,this,[this]{cancel({"display_changed","Display rotation changed during region selection",{}});});
+  connect(screen,&QScreen::geometryChanged,this,[this]{cancel({"display_changed",putgd::strings::platform::native_region_overlay::display_geometry_changed_during_region(),{}});});
+  connect(screen,&QScreen::logicalDotsPerInchChanged,this,[this]{cancel({"display_changed",putgd::strings::platform::native_region_overlay::display_scale_changed_during_region(),{}});});
+  connect(screen,&QScreen::orientationChanged,this,[this]{cancel({"display_changed",putgd::strings::platform::native_region_overlay::display_rotation_changed_during_region(),{}});});
  }
  // Defer once without pumping events, so cancellation or display changes
  // queued by the caller can release the unmapped Qt resource first.

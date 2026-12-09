@@ -10,6 +10,7 @@
 #include <xcb/xinput.h>
 #include <algorithm>
 #include <cstdlib>
+#include "putgd/strings/platform.h"
 namespace putgd {
 namespace {xcb_keysym_t symbol(Qt::Key key){const int k=int(key);if(k>=Qt::Key_F1&&k<=Qt::Key_F35)return XK_F1+(k-Qt::Key_F1);if(k>=Qt::Key_A&&k<=Qt::Key_Z)return XK_a+(k-Qt::Key_A);if(k>=32&&k<=126)return k;
  switch(key){case Qt::Key_Escape:return XK_Escape;case Qt::Key_Print:return XK_Print;case Qt::Key_Space:return XK_space;case Qt::Key_Return:return XK_Return;case Qt::Key_Enter:return XK_KP_Enter;case Qt::Key_Tab:return XK_Tab;case Qt::Key_Backspace:return XK_BackSpace;case Qt::Key_Delete:return XK_Delete;case Qt::Key_Insert:return XK_Insert;case Qt::Key_Home:return XK_Home;case Qt::Key_End:return XK_End;case Qt::Key_PageUp:return XK_Page_Up;case Qt::Key_PageDown:return XK_Page_Down;case Qt::Key_Left:return XK_Left;case Qt::Key_Right:return XK_Right;case Qt::Key_Up:return XK_Up;case Qt::Key_Down:return XK_Down;default:return XCB_NO_SYMBOL;}}
@@ -110,19 +111,19 @@ void X11Shortcuts::bind(const QHash<QString,QString>& bindings){
 void X11Shortcuts::setRecording(bool active,std::function<void(Error)> reply){
  if(active){
   recording_=true;clear();
-  if(!available()){reply({"shortcut_unavailable","Hotkeys cannot be paused in this session.",{}});return;}
+  if(!available()){reply({"shortcut_unavailable",putgd::strings::platform::x11_shortcuts::hotkeys_cannot_be_paused_in(),{}});return;}
   xcb_ungrab_keyboard(connection_,XCB_CURRENT_TIME);
   auto* sync=xcb_get_input_focus_reply(connection_,xcb_get_input_focus(connection_),nullptr);
   const bool acknowledged=sync&&!xcb_connection_has_error(connection_);free(sync);
   // Discard shortcut presses queued before ungrabbing, including those read
   // during the roundtrip. Mapping events may update the saved bindings only.
   events();bind(requested_);
-  reply(acknowledged?Error{}:Error{"shortcut_unavailable","The desktop did not acknowledge pausing hotkeys.",{}});
+  reply(acknowledged?Error{}:Error{"shortcut_unavailable",putgd::strings::platform::x11_shortcuts::the_desktop_did_acknowledge_pausing(),{}});
  }else{
   if(available())events();
   recording_=false;bind(requested_);
-  Error error;if(!available())error={"shortcut_unavailable","Hotkeys could not be restored.",{}};
-  else for(auto it=status_.begin();it!=status_.end();++it){const auto entry=it.value().toObject();if(!entry["requested"].toString().isEmpty()&&!entry["bound"].toBool()){error={"shortcut_restore_failed","A saved hotkey could not be restored.",{}};break;}}
+  Error error;if(!available())error={"shortcut_unavailable",putgd::strings::platform::x11_shortcuts::hotkeys_could_be_restored(),{}};
+  else for(auto it=status_.begin();it!=status_.end();++it){const auto entry=it.value().toObject();if(!entry["requested"].toString().isEmpty()&&!entry["bound"].toBool()){error={"shortcut_restore_failed",putgd::strings::platform::x11_shortcuts::a_saved_hotkey_could_be(),{}};break;}}
   reply(error);
  }
 }

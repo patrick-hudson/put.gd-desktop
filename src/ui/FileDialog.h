@@ -44,6 +44,7 @@ public:
   QString path;  // Chosen: the local path (OpenMany: the first)
   QString error; // Failed: why, in words for the person
   QStringList paths; // Chosen: every chosen local path, in the chooser's order (one for the other modes)
+  QString clause; // Failed: the same reason as a lower-case clause with no period, for "Couldn't open the file chooser: <clause>."
   bool chosen()const{return status==Status::Chosen;}
   bool failed()const{return status==Status::Failed;}
  };
@@ -84,7 +85,7 @@ private:
  void requestPortal();
  void abandonPortal();
  void openFallback(const QString& reason);
- void finish(const QString& status,const QStringList& paths,const QString& error={});
+ void finish(const QString& status,const QStringList& paths,const QString& error={},const QString& clause={});
  void subscribe(const QString& handle);
  void unsubscribe();
  void closeRequest(const QString& handle);

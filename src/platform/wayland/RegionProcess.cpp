@@ -12,11 +12,12 @@
 #include <utility>
 #include <unistd.h>
 #include <fcntl.h>
+#include "putgd/strings/platform.h"
 
 namespace putgd {
 namespace {
 QJsonObject build() { return QJsonDocument::fromJson(buildManifestJson()).object(); }
-Error unavailable(const QString& code) { return {code,"The region helper could not complete selection",{}}; }
+Error unavailable(const QString& code) { return {code,putgd::strings::platform::region_process::the_region_helper_could_complete(),{}}; }
 
 }
 struct WaylandRegionProcess::Prepared {
@@ -66,7 +67,7 @@ void WaylandRegionProcess::closeFrozen() { if(frozenFd_>=0) ::close(frozenFd_); 
 void WaylandRegionProcess::start(const QList<CaptureFrame>& frames,std::function<void(QRectF,Error)> callback,QString outcome,const QList<CaptureFrame>& pixels,QJsonObject appearance) {
  if(closing_) { callback({},unavailable("cancelled")); return; }
  if(busy()) { callback({},unavailable("busy_selecting")); return; }
- if(cleanupRequired_) { callback({},{"capture_cleanup_pending","The region helper exited without confirming overlay removal. Restart put.gd before capturing again.",{}}); return; }
+ if(cleanupRequired_) { callback({},{"capture_cleanup_pending",putgd::strings::platform::region_process::the_region_helper_exited_without(),{}}); return; }
  Error error; const auto layout=waylandRegionLayout(frames,error);
  if(error) { callback({},std::move(error)); return; }
  WaylandFrozenFrames frozen;

@@ -7,9 +7,10 @@
 #include <wayland-client.h>
 #include <cerrno>
 #include <utility>
+#include "putgd/strings/platform.h"
 namespace putgd {
 namespace {
-Error unavailable(const QString& reason){return {"capture_target","The compositor did not report which monitor the pointer is on",{{"reason",reason}}};}
+Error unavailable(const QString& reason){return {"capture_target",putgd::strings::platform::cursor_output_probe::the_compositor_did_report_which(),{{"reason",reason}}};}
 }
 struct CursorOutputProbe::Run:QObject {
  struct Output {Run* run=nullptr;wl_output* native=nullptr;QString name;ext_image_capture_source_v1* source=nullptr;ext_image_copy_capture_cursor_session_v1* session=nullptr;bool entered=false,positioned=false;QPoint position;};
@@ -116,7 +117,7 @@ CursorOutputProbe::CursorOutputProbe(QObject* parent):QObject(parent){}
 CursorOutputProbe::~CursorOutputProbe(){if(run_){run_->reply={};delete run_;}}
 void CursorOutputProbe::cancel(){
  if(!run_)return;
- auto* run=std::exchange(run_,nullptr);run->finish({},{"cancelled","Monitor capture cancelled",{}});
+ auto* run=std::exchange(run_,nullptr);run->finish({},{"cancelled",putgd::strings::platform::cursor_output_probe::monitor_capture_cancelled(),{}});
 }
 void CursorOutputProbe::probe(Reply reply){
  cancel();

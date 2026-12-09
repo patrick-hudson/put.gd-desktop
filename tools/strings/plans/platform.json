@@ -1,0 +1,558 @@
+{
+ "version": 2,
+ "entries": [
+  {
+   "id": "platform.main.putgd_capture_s",
+   "file": "src/capture/main.cpp",
+   "line": 105,
+   "text": "putgd-capture %s\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "putgd-capture %s\n",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: --version banner, program name and version",
+   "count": 1
+  },
+  {
+   "id": "platform.budgie_shortcuts.d_bus_interface",
+   "file": "src/platform/budgie/BudgieShortcuts.cpp",
+   "line": 17,
+   "text": "D-Bus Interface",
+   "occurrence": 1,
+   "category": "user",
+   "english": "D-Bus Interface",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: Qt D-Bus class info key"
+  },
+  {
+   "id": "platform.labwc_bridge_backend.dbus_send_session_type_method",
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 43,
+   "text": "dbus-send --session --type=method_call --dest=org.putgd.App.Budgie /org/putgd/App org.putgd.App.Budgie.Trigger string:",
+   "occurrence": 1,
+   "category": "user",
+   "english": "dbus-send --session --type=method_call --dest=org.putgd.App.Budgie /org/putgd/App org.putgd.App.Budgie.Trigger string:",
+   "params": [],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "stays literal: shell command labwc runs",
+   "count": 1
+  },
+  {
+   "id": "platform.labwc_bridge_backend.as",
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "line": 51,
+   "text": "@as []",
+   "occurrence": 1,
+   "category": "user",
+   "english": "@as []",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "stays literal: GVariant empty array"
+  },
+  {
+   "id": "platform.hyprland_clicks.g_putgd_clicks_token",
+   "file": "src/platform/hyprland/HyprlandClicks.cpp",
+   "line": 58,
+   "text": "_G.putgd_clicks = %1",
+   "occurrence": 1,
+   "category": "user",
+   "english": "_G.putgd_clicks = %{token}",
+   "params": [
+    {
+     "name": "token",
+     "type": "string",
+     "expr": "HyprlandIpc::luaString(token)",
+     "qt": "%1"
+    }
+   ],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: Hyprland Lua code"
+  },
+  {
+   "id": "platform.hyprland_clicks.hl_bind_key_function_local",
+   "file": "src/platform/hyprland/HyprlandClicks.cpp",
+   "line": 61,
+   "text": "; hl.bind(%1, function() local t = _G.putgd_clicks; if not t then return end; local p = hl.get_cursor_pos(); if p then hl.dispatch(hl.dsp.event(\"putgd-click \" .. t .. \" %2 \" .. p.x .. \" \" .. p.y)) end end, { non_consuming = true, ignore_mods = true, description = %3 })",
+   "occurrence": 1,
+   "category": "user",
+   "english": "; hl.bind(%{key}, function() local t = _G.putgd_clicks; if not t then return end; local p = hl.get_cursor_pos(); if p then hl.dispatch(hl.dsp.event(\"putgd-click \" .. t .. \" %{button} \" .. p.x .. \" \" .. p.y)) end end, { non_consuming = true, ignore_mods = true, description = %{description} })",
+   "params": [
+    {
+     "name": "key",
+     "type": "string",
+     "expr": "HyprlandIpc::luaString(QString::fromLatin1(button.key))",
+     "qt": "%1"
+    },
+    {
+     "name": "button",
+     "type": "string",
+     "expr": "button.number",
+     "qt": "%2"
+    },
+    {
+     "name": "description",
+     "type": "string",
+     "expr": "HyprlandIpc::luaString(QString::fromLatin1(description))",
+     "qt": "%3"
+    }
+   ],
+   "flags": [
+    "glued"
+   ],
+   "refuse": "stays literal: Hyprland Lua code",
+   "count": 1
+  },
+  {
+   "id": "platform.hyprland_clicks.g_putgd_clicks_nil",
+   "file": "src/platform/hyprland/HyprlandClicks.cpp",
+   "line": 66,
+   "text": "_G.putgd_clicks = nil",
+   "occurrence": 1,
+   "category": "user",
+   "english": "_G.putgd_clicks = nil",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: Hyprland Lua code"
+  },
+  {
+   "id": "platform.hyprland_clicks.put_gd_click_highlight",
+   "file": "src/platform/hyprland/HyprlandClicks.h",
+   "line": 28,
+   "text": "put.gd: click highlight",
+   "occurrence": 1,
+   "category": "user",
+   "english": "put.gd: click highlight",
+   "params": [],
+   "flags": [
+    "selfparse"
+   ],
+   "refuse": "stays literal: frozen Hyprland bind description, an identity Hyprland reports back",
+   "count": 1
+  },
+  {
+   "id": "platform.hyprland_shortcuts.put_gd",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 20,
+   "text": "put.gd: ",
+   "occurrence": 1,
+   "category": "user",
+   "english": "put.gd: ",
+   "params": [],
+   "flags": [
+    "council",
+    "selfparse"
+   ],
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back",
+   "count": 1
+  },
+  {
+   "id": "platform.hyprland_shortcuts.desktop_capture",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 21,
+   "text": "Desktop capture",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Desktop capture",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.monitor_capture",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 21,
+   "text": "Monitor capture",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Monitor capture",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.region_capture",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 21,
+   "text": "Region capture",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Region capture",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.repeat_last_region",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 21,
+   "text": "Repeat last region",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Repeat last region",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.window_capture",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 21,
+   "text": "Window capture",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Window capture",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.capture_scrolling_region",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "text": "Capture scrolling region",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Capture scrolling region",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.copy_image_from_region",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "text": "Copy image from region",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Copy image from region",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.copy_text_from_region",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "text": "Copy text from region",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Copy text from region",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.record_screen",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "text": "Record screen",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Record screen",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.region_capture_edit",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "text": "Region capture and edit",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Region capture and edit",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.scrolling_region_capture_edit",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "text": "Scrolling region capture and edit",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Scrolling region capture and edit",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.upload_clipboard",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 22,
+   "text": "Upload clipboard",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Upload clipboard",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.capture_region_encrypted",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 23,
+   "text": "Capture region (encrypted)",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Capture region (encrypted)",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.make_an_album",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 23,
+   "text": "Make an album",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Make an album",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.make_an_album_from_images",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 23,
+   "text": "Make an album from images…",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Make an album from images…",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.upload_encrypted_files",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 23,
+   "text": "Upload encrypted files…",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Upload encrypted files…",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.upload_files",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 23,
+   "text": "Upload files…",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Upload files…",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: frozen Hyprland bind description (#2453), an identity Hyprland reports back"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.hl_bind_chord_hl_dsp",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 248,
+   "text": "hl.bind(%1, hl.dsp.global(%2), { description = %3 })",
+   "occurrence": 1,
+   "category": "user",
+   "english": "hl.bind(%{chord}, hl.dsp.global(%{action}), { description = %{action_2} })",
+   "params": [
+    {
+     "name": "chord",
+     "type": "string",
+     "expr": "HyprlandIpc::luaString(hyprlandKeys(chord))",
+     "qt": "%1"
+    },
+    {
+     "name": "action",
+     "type": "string",
+     "expr": "HyprlandIpc::luaString(globalId(action))",
+     "qt": "%2"
+    },
+    {
+     "name": "action_2",
+     "type": "string",
+     "expr": "HyprlandIpc::luaString(description(action))",
+     "qt": "%3"
+    }
+   ],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: Hyprland Lua code"
+  },
+  {
+   "id": "platform.hyprland_shortcuts.hl_layer_rule_match_putgd",
+   "file": "src/platform/hyprland/HyprlandShortcuts.cpp",
+   "line": 253,
+   "text": "hl.layer_rule({ match = { namespace = \"^putgd-(region-selector|region-catcher|record|capture-countdown)$\" }, no_anim = true })",
+   "occurrence": 1,
+   "category": "user",
+   "english": "hl.layer_rule({ match = { namespace = \"^putgd-(region-selector|region-catcher|record|capture-countdown)$\" }, no_anim = true })",
+   "params": [],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: Hyprland Lua code"
+  },
+  {
+   "id": "platform.hyprland_source_adapter.hl_permission_binary_binary_type",
+   "file": "src/platform/hyprland/HyprlandSourceAdapter.cpp",
+   "line": 84,
+   "text": "hl.permission({ binary = %1, type = \"%2\", mode = \"allow\" })",
+   "occurrence": 1,
+   "category": "user",
+   "english": "hl.permission({ binary = %{binary}, type = \"%{type}\", mode = \"allow\" })",
+   "params": [
+    {
+     "name": "binary",
+     "type": "string",
+     "expr": "binary",
+     "qt": "%1"
+    },
+    {
+     "name": "type",
+     "type": "string",
+     "expr": "type",
+     "qt": "%2"
+    }
+   ],
+   "flags": [],
+   "count": 1,
+   "refuse": "stays literal: Hyprland Lua code"
+  },
+  {
+   "id": "platform.kwin_windows.function_out_active_workspace_activewindow",
+   "file": "src/platform/kde/KWinWindows.cpp",
+   "line": 42,
+   "text": "(function () {\n    const out = [];\n    const active = workspace.activeWindow;\n    for (const w of workspace.windowList()) {\n        if (!(w.normalWindow || w.dialog))\n            continue;\n        const g = w.frameGeometry;\n        out.push({identity: w.internalId.toString(), title: String(w.caption ?? ''), desktopFile: String(w.desktopFileName ?? ''),\n            resourceClass: String(w.resourceClass ?? ''), pid: Number(w.pid ?? 0),\n            rect: [Math.round(g.x), Math.round(g.y), Math.round(g.width), Math.round(g.height)],\n            active: w === active, minimized: Boolean(w.minimized)});\n    }\n    callDBus(%1, \"%2\", \"org.putgd.KWinWindows\", \"Windows\", %3, JSON.stringify(out));\n})();\n",
+   "occurrence": 1,
+   "category": "user",
+   "english": "(function () {\n    const out = [];\n    const active = workspace.activeWindow;\n    for (const w of workspace.windowList()) {\n        if (!(w.normalWindow || w.dialog))\n            continue;\n        const g = w.frameGeometry;\n        out.push({identity: w.internalId.toString(), title: String(w.caption ?? ''), desktopFile: String(w.desktopFileName ?? ''),\n            resourceClass: String(w.resourceClass ?? ''), pid: Number(w.pid ?? 0),\n            rect: [Math.round(g.x), Math.round(g.y), Math.round(g.width), Math.round(g.height)],\n            active: w === active, minimized: Boolean(w.minimized)});\n    }\n    callDBus(%{chopped}, \"%{object_path}\", \"org.putgd.KWinWindows\", \"Windows\", %{chopped_2}, JSON.stringify(out));\n})();\n",
+   "params": [
+    {
+     "name": "chopped",
+     "type": "string",
+     "expr": "QString::fromUtf8(QJsonDocument(QJsonArray{service}).toJson(QJsonDocument::Compact)).mid(1).chopped(1)",
+     "qt": "%1"
+    },
+    {
+     "name": "object_path",
+     "type": "string",
+     "expr": "QString::fromLatin1(objectPath)",
+     "qt": "%2"
+    },
+    {
+     "name": "chopped_2",
+     "type": "string",
+     "expr": "QString::fromUtf8(QJsonDocument(QJsonArray{token}).toJson(QJsonDocument::Compact)).mid(1).chopped(1)",
+     "qt": "%3"
+    }
+   ],
+   "flags": [],
+   "refuse": "raw string literal; glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.kwin_windows.function_p_workspace_cursorpos_calldbus",
+   "file": "src/platform/kde/KWinWindows.cpp",
+   "line": 61,
+   "text": "(function () {\n    const p = workspace.cursorPos;\n    callDBus(%1, \"%2\", \"org.putgd.KWinWindows\", \"Windows\", %3, JSON.stringify([p.x, p.y]));\n})();\n",
+   "occurrence": 1,
+   "category": "user",
+   "english": "(function () {\n    const p = workspace.cursorPos;\n    callDBus(%{chopped}, \"%{object_path}\", \"org.putgd.KWinWindows\", \"Windows\", %{chopped_2}, JSON.stringify([p.x, p.y]));\n})();\n",
+   "params": [
+    {
+     "name": "chopped",
+     "type": "string",
+     "expr": "QString::fromUtf8(QJsonDocument(QJsonArray{service}).toJson(QJsonDocument::Compact)).mid(1).chopped(1)",
+     "qt": "%1"
+    },
+    {
+     "name": "object_path",
+     "type": "string",
+     "expr": "QString::fromLatin1(objectPath)",
+     "qt": "%2"
+    },
+    {
+     "name": "chopped_2",
+     "type": "string",
+     "expr": "QString::fromUtf8(QJsonDocument(QJsonArray{token}).toJson(QJsonDocument::Compact)).mid(1).chopped(1)",
+     "qt": "%3"
+    }
+   ],
+   "flags": [],
+   "refuse": "raw string literal; glued: starts or ends with whitespace",
+   "count": 1
+  },
+  {
+   "id": "platform.kwin_windows.d_bus_interface",
+   "file": "src/platform/kde/KWinWindows.h",
+   "line": 22,
+   "text": "D-Bus Interface",
+   "occurrence": 1,
+   "category": "user",
+   "english": "D-Bus Interface",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "stays literal: Qt D-Bus class info key"
+  },
+  {
+   "id": "platform.plasma_desktop_font.noto_sans",
+   "file": "src/platform/wayland/PlasmaDesktopFont.h",
+   "line": 40,
+   "text": "Noto Sans",
+   "occurrence": 1,
+   "category": "user",
+   "english": "Noto Sans",
+   "params": [],
+   "flags": [
+    "council"
+   ],
+   "count": 1,
+   "refuse": "stays literal: font family name"
+  },
+  {
+   "id": "platform.region_main.putgd_region_s",
+   "file": "src/platform/wayland/region_main.cpp",
+   "line": 48,
+   "text": "putgd-region %s\n",
+   "occurrence": 1,
+   "category": "message",
+   "english": "putgd-region %s\n",
+   "params": [],
+   "flags": [],
+   "refuse": "stays literal: --version banner, program name and version",
+   "count": 1
+  }
+ ]
+}

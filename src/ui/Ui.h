@@ -19,6 +19,7 @@
 #include <QTabBar>
 #include <QStringList>
 #include <QWidget>
+#include "putgd/strings/ui.h"
 
 class QPushButton;class QApplication;class QLineEdit;
 class QGridLayout;class QFormLayout;class QAbstractButton;class QAbstractScrollArea;class QFontMetricsF;class QBoxLayout;class QFrame;class QHBoxLayout;class QLabel;class QMenu;class QToolButton;
@@ -174,7 +175,7 @@ public:
     void setText(const QString&);
     void setIcon(const QIcon&); // Null restores the tone's glyph.
     void setAction(const QString& text); // Empty hides the action.
-    void setDismissible(bool, const QString& name = QStringLiteral("Dismiss notice"));
+    void setDismissible(bool, const QString& name = putgd::strings::ui::ui::dismiss_notice());
     QLabel* textLabel() const { return text_; }
     QPushButton* actionButton() const { return action_; }
     QToolButton* dismissButton() const { return dismiss_; }
@@ -274,7 +275,7 @@ private:
     bool revealable_ = false;
     QString revealText_;
     QString revealTitle_;
-    QString revealActionName_ = QStringLiteral("Show full text");
+    QString revealActionName_ = putgd::strings::ui::ui::show_full_text();
     QPointer<QWidget> popup_;
 };
 

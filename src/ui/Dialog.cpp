@@ -28,6 +28,7 @@
 #include <QWindow>
 #include <algorithm>
 #include <memory>
+#include "putgd/strings/ui.h"
 
 namespace putgd::Ui {
 namespace {
@@ -116,7 +117,7 @@ public:
         if (!name.isEmpty()) {
             glyph_ = new QLabel(this);
             glyph_->setObjectName(QStringLiteral("dialogGlyph"));
-            glyph_->setAccessibleName(tone == DialogTone::Help ? QStringLiteral("Help") : tone == DialogTone::Error ? QStringLiteral("Error") : QStringLiteral("Warning"));
+            glyph_->setAccessibleName(tone == DialogTone::Help ? putgd::strings::ui::dialog::help() : tone == DialogTone::Error ? putgd::strings::ui::dialog::error() : putgd::strings::ui::dialog::warning());
         }
     }
     void setVisible(bool visible) override {
@@ -395,7 +396,7 @@ QMessageBox* confirm(QWidget* parent, const QString& title, const QString& text,
 }
 
 bool confirm(QWidget* parent, const QString& title, const QString& text, const QString& action, bool destructive) {
-    std::unique_ptr<QMessageBox> box(confirm(parent, title, text, action, QStringLiteral("Cancel"), destructive));
+    std::unique_ptr<QMessageBox> box(confirm(parent, title, text, action, putgd::strings::ui::dialog::cancel(), destructive));
     return box->exec() == QMessageBox::Yes;
 }
 
@@ -411,7 +412,7 @@ QMessageBox* notice(QWidget* parent, const QString& title, const QString& text, 
 }
 
 void showHelp(const QString& title, const QString& description, QWidget* parent) {
-    auto* dialog = notice(parent, QStringLiteral("Help — put.gd"), title + QLatin1Char('\n') + description, DialogTone::Help);
+    auto* dialog = notice(parent, putgd::strings::ui::dialog::help_put_gd(), title + QLatin1Char('\n') + description, DialogTone::Help);
     dialog->setObjectName("settingHelpDialog");
     dialog->open();
 }
@@ -424,7 +425,7 @@ QString askText(QWidget* parent, const QString& title, const QString& label, con
     dialog.setLabelText(label);
     dialog.setTextValue(initial);
     dialog.setOkButtonText(action);
-    dialog.setCancelButtonText(QStringLiteral("Cancel"));
+    dialog.setCancelButtonText(putgd::strings::ui::dialog::cancel());
     frameDialog(&dialog);
     if (auto* buttons = dialog.findChild<QDialogButtonBox*>()) {
         QEvent change(QEvent::StyleChange);
@@ -458,8 +459,8 @@ QColor chooseColor(const QColor& initial, QWidget* parent, const QString& title,
     frameDialog(&dialog, DialogTone::Neutral, topic(title));
     // Sentence case, as everywhere else in put.gd; the wheel scrolls past a number, never changes it.
     for (auto* button : dialog.findChildren<QPushButton*>()) {
-        if (button->text() == QStringLiteral("&Pick Screen Color")) button->setText(QStringLiteral("&Pick screen color"));
-        else if (button->text() == QStringLiteral("&Add to Custom Colors")) button->setText(QStringLiteral("&Add to custom colors"));
+        if (button->text() == QStringLiteral("&Pick Screen Color")) button->setText(putgd::strings::ui::dialog::pick_screen_color_2());
+        else if (button->text() == QStringLiteral("&Add to Custom Colors")) button->setText(putgd::strings::ui::dialog::add_to_custom_colors_2());
     }
     for (auto* number : dialog.findChildren<QSpinBox*>()) leaveWheelToPane(number);
     // Qt's picker fills some of its parts with the window colour: here that is the card.
@@ -471,7 +472,7 @@ QColor chooseColor(const QColor& initial, QWidget* parent, const QString& title,
     if (auto* buttons = dialog.findChild<QDialogButtonBox*>()) {
         QEvent change(QEvent::StyleChange);
         QCoreApplication::sendEvent(buttons, &change);
-        if (auto* ok = buttons->button(QDialogButtonBox::Ok)) { ok->setText(QStringLiteral("Use color")); ok->setProperty("visualRole", "primary"); }
+        if (auto* ok = buttons->button(QDialogButtonBox::Ok)) { ok->setText(putgd::strings::ui::dialog::use_color()); ok->setProperty("visualRole", "primary"); }
     }
     return dialog.exec() == QDialog::Accepted ? dialog.selectedColor() : QColor();
 }

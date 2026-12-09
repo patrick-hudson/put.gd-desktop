@@ -15,6 +15,7 @@
 #include <cstring>
 #if QT_CONFIG(xcb)
 #include <xcb/xcb.h>
+#include "putgd/strings/ui.h"
 #endif
 namespace putgd {
 namespace {
@@ -43,12 +44,12 @@ void skipCloseAnimation(QWidget* surface){
 }
 class RegionOverlay::Surface final:public QWidget {
 public:
- Surface(RegionOverlay& owner,const CaptureFrame& frame):QWidget(nullptr,Qt::Tool|Qt::FramelessWindowHint|Qt::WindowStaysOnTopHint|Qt::X11BypassWindowManagerHint|Qt::WindowDoesNotAcceptFocus),owner_(owner),logicalRect_(frame.logicalRect),identity_(frame.identity){setObjectName("putgd-region-overlay");setAccessibleName("Capture region");describeRegion(this,{},false,QStringLiteral("Display %1").arg(activeScreen()+1),logicalRect_,owner_.frames_,false,owner_.outcome_);setAttribute(Qt::WA_TranslucentBackground);for(auto* screen:QGuiApplication::screens())if(screen->name()==frame.identity){setScreen(screen);break;}setGeometry(frame.logicalRect.toAlignedRect());setCursor(Qt::CrossCursor);setMouseTracking(true);setFocusPolicy(Qt::StrongFocus);}
+ Surface(RegionOverlay& owner,const CaptureFrame& frame):QWidget(nullptr,Qt::Tool|Qt::FramelessWindowHint|Qt::WindowStaysOnTopHint|Qt::X11BypassWindowManagerHint|Qt::WindowDoesNotAcceptFocus),owner_(owner),logicalRect_(frame.logicalRect),identity_(frame.identity){setObjectName("putgd-region-overlay");setAccessibleName(putgd::strings::ui::region_overlay::capture_region());describeRegion(this,{},false,putgd::strings::ui::region_overlay::display_active_screen(activeScreen()+1),logicalRect_,owner_.frames_,false,owner_.outcome_);setAttribute(Qt::WA_TranslucentBackground);for(auto* screen:QGuiApplication::screens())if(screen->name()==frame.identity){setScreen(screen);break;}setGeometry(frame.logicalRect.toAlignedRect());setCursor(Qt::CrossCursor);setMouseTracking(true);setFocusPolicy(Qt::StrongFocus);}
  // Damage only what the previous and the next state paint: the outline rings
  // and the pills. A frozen backdrop is blitted for those pixels alone, and the
  // backing store flushes just that region, so each pointer event costs a few
  // strips rather than a monitor-sized repaint and upload (#6).
- void updateSelection(const QRectF& previous){describeRegion(this,owner_.selection_,false,QStringLiteral("Display %1").arg(activeScreen()+1),owner_.frames_[activeScreen()].logicalRect,owner_.frames_,owner_.dragging_,owner_.outcome_);Q_UNUSED(previous);const auto next=chromeArea();update(painted_|next);painted_=next;}
+ void updateSelection(const QRectF& previous){describeRegion(this,owner_.selection_,false,putgd::strings::ui::region_overlay::display_active_screen(activeScreen()+1),owner_.frames_[activeScreen()].logicalRect,owner_.frames_,owner_.dragging_,owner_.outcome_);Q_UNUSED(previous);const auto next=chromeArea();update(painted_|next);painted_=next;}
  QRegion chromeArea()const{const int own=ownScreen();QList<QRectF> displays;for(const auto& frame:std::as_const(owner_.frames_))displays.append(frame.logicalRect);return regionChromeArea(rect(),QFontMetrics(font()),owner_.selection_.translated(-logicalRect_.topLeft()),regionSizeLabel(owner_.selection_,owner_.frames_),own==owner_.hintScreen_&&owner_.hint_.visible(),regionLabelDisplay(displays,owner_.selection_)==own);}
 protected:
  void paintEvent(QPaintEvent* e) override {
@@ -96,8 +97,8 @@ void RegionOverlay::start(){
  Surface* focus=surfaces_.isEmpty()?nullptr:surfaces_.first();for(auto* s:surfaces_)if(s->geometry().contains(QCursor::pos()))focus=s;
  if(focus){keyboardScreen_=hintScreen_=surfaces_.indexOf(focus);focus->grabKeyboard();for(auto* surface:surfaces_)surface->updateSelection({});}
  hint_.start();
- connect(qGuiApp,&QGuiApplication::screenAdded,this,[this]{cancel({"display_changed","Display changed during region selection",{}});});connect(qGuiApp,&QGuiApplication::screenRemoved,this,[this]{cancel({"display_changed","Display changed during region selection",{}});});
- for(auto* screen:QGuiApplication::screens()) {connect(screen,&QScreen::geometryChanged,this,[this]{cancel({"display_changed","Display geometry changed during region selection",{}});});connect(screen,&QScreen::logicalDotsPerInchChanged,this,[this]{cancel({"display_changed","Display scale changed during region selection",{}});});connect(screen,&QScreen::orientationChanged,this,[this]{cancel({"display_changed","Display rotation changed during region selection",{}});});}
+ connect(qGuiApp,&QGuiApplication::screenAdded,this,[this]{cancel({"display_changed",putgd::strings::ui::region_overlay::display_changed_during_region_selection(),{}});});connect(qGuiApp,&QGuiApplication::screenRemoved,this,[this]{cancel({"display_changed",putgd::strings::ui::region_overlay::display_changed_during_region_selection(),{}});});
+ for(auto* screen:QGuiApplication::screens()) {connect(screen,&QScreen::geometryChanged,this,[this]{cancel({"display_changed",putgd::strings::ui::region_overlay::display_geometry_changed_during_region(),{}});});connect(screen,&QScreen::logicalDotsPerInchChanged,this,[this]{cancel({"display_changed",putgd::strings::ui::region_overlay::display_scale_changed_during_region(),{}});});connect(screen,&QScreen::orientationChanged,this,[this]{cancel({"display_changed",putgd::strings::ui::region_overlay::display_rotation_changed_during_region(),{}});});}
 }
 void RegionOverlay::press(QPointF point){if(finished_)return;keyboardScreen_=-1;anchor_=point;dragging_=true;selection_=QRectF(point,QSizeF{});for(auto* s:surfaces_)s->updateSelection({});}
 void RegionOverlay::move(QPointF point){if(!dragging_||finished_)return;const auto previous=selection_;selection_=QRectF(anchor_,point).normalized();++stats_.moves;for(auto* s:surfaces_)s->updateSelection(previous);}

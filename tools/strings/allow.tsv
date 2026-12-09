@@ -575,3 +575,136 @@ src/ui/EditorWindow.cpp	c75c31dffb082ca7bb0e1f2fc12f0461cbd1fc9c	status value th
 src/ui/EditorWindow.cpp	cc9db3a795571c7e71f45670a1da7ff49b5f1557	object name part of a color swatch (colorSwatchRed), not shown: "Red"
 src/ui/EditorWindow.cpp	d404968ea90b07f16774ce75c7978d6ff60962f2	object name part of a padding choice (editorStylePaddingSmall), not shown: "Medium"
 src/ui/EditorWindow.cpp	e059fc6904f0a3146139802d09bc08d1c34f0e25	Ui role name passed to Ui::label/Ui::role, not shown: "secondary"
+# platform area: identities the scanner files as prose (D-Bus names, labwc markup, Hyprland Lua, frozen Hyprland bind descriptions, diagnostics).
+src/platform/budgie/BudgieClicks.cpp	05bbfde14c1996e9f7277141eeaa7465c0deccd2	labwc rc.xml markup: '<mousebind button="%1" action="Press">%2<action name="Exe...'
+src/platform/budgie/BudgieClicks.cpp	a735b678b6d3d962dfc8e32a4589010093a53ca0	Qt D-Bus class info key: "D-Bus Interface"
+src/platform/budgie/BudgieClicks.cpp	a4fc10df66edc6805eff20a15528e498e3698253	shell command labwc runs for a bind, not shown
+src/platform/budgie/BudgieClicks.cpp	e87ae1bec09e72902b881195628f23c41c23c812	labwc rc.xml markup: '<action name="Focus" /><action name="Raise" />'
+src/platform/budgie/BudgieClicks.cpp	821ddbf282cb962938d68bf31c09c19aecc2cfbd	labwc rc.xml markup: '<context name="%1" putgd="%2">'
+src/platform/budgie/BudgieClicks.cpp	1bdd79b12628d8c4ec4226ff4207341dcb869ab8	labwc context or xkb keysym name: "Client"
+src/platform/budgie/BudgieClicks.cpp	5e6a33e92c1fa2f39c29428d89b2ec6fe77d6f9f	labwc rc.xml markup: '<mouse putgd="%1">'
+src/platform/budgie/BudgieClicks.cpp	9c8c2424333f9b2772b18a970f2d252bbce2fdb2	labwc rc.xml markup: '<default />'
+src/platform/budgie/BudgieShortcuts.cpp	a735b678b6d3d962dfc8e32a4589010093a53ca0	Qt D-Bus class info key: "D-Bus Interface"
+src/platform/budgie/LabwcBridgeBackend.cpp	781961bc81c25697841ecce5d4d9dad9f6b261c6	labwc context or xkb keysym name: "Pause"
+src/platform/budgie/LabwcBridgeBackend.cpp	54bfde76bbdf69004804a2a1116c5963eb5be3ec	shell command labwc runs for a bind, not shown
+src/platform/budgie/LabwcBridgeBackend.cpp	b729840d18b8a1859ec8afa8b13ccb30f711b0ca	GVariant empty string array for gsettings
+src/platform/gnome/GnomeAdapter.cpp	f7ff9e8b7bb2e09b70935a5d785e0cc5d9d0abf0	D-Bus method or signal name: "Hello"
+src/platform/gnome/GnomeAdapter.cpp	97c89a4d6630adeb18fa12ba9976a31413fe293e	D-Bus method or signal name: "Action"
+src/platform/gnome/GnomeAdapter.cpp	79cbc5eb672a54c2b82572afd52f2a6a4f85e598	D-Bus method or signal name: "Click"
+src/platform/gnome/GnomeAdapter.cpp	bc5de071a8adc9ea913c6f9e5f0005a2d40cc14d	D-Bus method or signal name: "Pointer"
+src/platform/gnome/GnomeAdapter.cpp	3beb9ad4036d0f72f3aa2194db1e01cab6f18fd0	D-Bus method or signal name: "Revision"
+src/platform/gnome/GnomeAdapter.cpp	2f4240de4d367b521adae13b4bbc3277e2de8c08	D-Bus method or signal name: "Prepare"
+src/platform/gnome/GnomeAdapter.cpp	f1fbb2b43dca281d0138f4fcc92543ad143ef0b1	D-Bus method or signal name: "Preview"
+src/platform/gnome/GnomeAdapter.cpp	b307e1c3e487a2519070d5922b878c6bcf2219e8	D-Bus method or signal name: "Countdown"
+src/platform/gnome/GnomeAdapter.cpp	9d0903a32f177d84829c27dd98a7a4772b87dcc5	D-Bus method or signal name: "Acquire"
+src/platform/gnome/GnomeAdapter.cpp	852b438f91ad9eb2cdd84419a675a216d543c687	D-Bus method or signal name: "Read"
+src/platform/gnome/GnomeAdapter.cpp	d41f56cea1ac933d25c57aebc6522e2b6c58eb87	D-Bus method or signal name: "Release"
+src/platform/gnome/GnomeAdapter.cpp	83a9e49fc4cb9ac64b7028f07d9d3339609981c4	D-Bus method or signal name: "Bind"
+src/platform/gnome/GnomeExtensionSetup.cpp	d443a1185575c125d61e0af393b044d7b06ef572	systemd property name: "Environment"
+src/platform/hyprland/HyprlandClicks.cpp	8c2b98361c260e5ec2aab306f17f0c228fc0e239	Hyprland Lua code, not shown: '_G.putgd_clicks = %1'
+src/platform/hyprland/HyprlandClicks.cpp	4adee21aaf4d62292a7d6b39c90ef53f9339d876	Hyprland Lua code, not shown: '; hl.bind(%1, function() local t = _G.putgd_clicks; if no...'
+src/platform/hyprland/HyprlandClicks.cpp	ecb07a9d20a5b6be28ea89e4a150e03ca419a6ac	Hyprland Lua code, not shown: '_G.putgd_clicks = nil'
+src/platform/hyprland/HyprlandClicks.cpp	c1371c0d4c8bb4a4aa3bc2da7f1711cff98c8dcc	Hyprland Lua code, not shown: 'eval hl.unbind('
+src/platform/hyprland/HyprlandClicks.h	ffc17fb6cfe3794faa1d1d9cc004467bfd4215a5	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "put.gd: click highlight"
+src/platform/hyprland/HyprlandShortcuts.cpp	2490a6e154c8d0c0f3b55b00f75767d83cb99166	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Region capture"
+src/platform/hyprland/HyprlandShortcuts.cpp	ebd15e434450b5059e0b6765f35cd4b83a2c3ee5	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Window capture"
+src/platform/hyprland/HyprlandShortcuts.cpp	d3edee550093b1e1cd9c23637fed5901b45f5703	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Desktop capture"
+src/platform/hyprland/HyprlandShortcuts.cpp	986373c0e3f14db5e04a91489335efd35a3ac1bd	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Monitor capture"
+src/platform/hyprland/HyprlandShortcuts.cpp	eeeeaa073e70efd5528b95f6e65d03c16fda05b7	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Repeat last region"
+src/platform/hyprland/HyprlandShortcuts.cpp	d6dfe4aca1d8a9d457787f6bd2f0b1f8beda2020	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Region capture and edit"
+src/platform/hyprland/HyprlandShortcuts.cpp	32a2d4af6ad3545cad233b2f4e3f008cc9440a13	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Capture scrolling region"
+src/platform/hyprland/HyprlandShortcuts.cpp	dac54194996be0fb5dde1a35da75d1bc90c58c61	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Scrolling region capture and edit"
+src/platform/hyprland/HyprlandShortcuts.cpp	ff00ea6c942bb418fee4bab381f553522f7c859c	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Copy text from region"
+src/platform/hyprland/HyprlandShortcuts.cpp	4d4c7e79f5ea598ceb954fe8bd9406f9af1d0b8c	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Copy image from region"
+src/platform/hyprland/HyprlandShortcuts.cpp	184c832238bd14c28ffb64de7c7419cbd6606faa	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Record screen"
+src/platform/hyprland/HyprlandShortcuts.cpp	a0fd8c19308347415e5cf600326e1b1458afbb74	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Upload clipboard"
+src/platform/hyprland/HyprlandShortcuts.cpp	fcbea1b4c383f177e6e6df1a77f84b2f099409f4	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Capture region (encrypted)"
+src/platform/hyprland/HyprlandShortcuts.cpp	25cef6554cadbfeb20149b6c5753f864acf3bec2	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Upload files…"
+src/platform/hyprland/HyprlandShortcuts.cpp	c9e1bad9ff5fc89d04daea6499cd8d1dcc443f38	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Upload encrypted files…"
+src/platform/hyprland/HyprlandShortcuts.cpp	8d474a5c6eef164f3ece6ca9379270415fc85283	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Make an album"
+src/platform/hyprland/HyprlandShortcuts.cpp	a433aa450dc591a594fad3661a816fb9e71c29c2	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Make an album from images…"
+src/platform/hyprland/HyprlandShortcuts.cpp	781961bc81c25697841ecce5d4d9dad9f6b261c6	labwc context or xkb keysym name: "Pause"
+src/platform/hyprland/HyprlandShortcuts.cpp	8c2ccbdfd301bc8e4feef09be77059b39bf12dc5	labwc context or xkb keysym name: "Prior"
+src/platform/hyprland/HyprlandShortcuts.cpp	bc981983e7f547dc62e19a1e383acfe00782a6d5	labwc context or xkb keysym name: "Next"
+src/platform/hyprland/HyprlandShortcuts.cpp	873f18294c4bd1c606b9690ca175aeef7ac1d14a	Hyprland Lua code, not shown: 'hl.bind(%1, hl.dsp.global(%2), { description = %3 })'
+src/platform/hyprland/HyprlandShortcuts.cpp	f783ee3fbf3df4fd9ae765b150cde9b041c91117	Hyprland Lua code, not shown: 'hl.layer_rule({ match = { namespace = "^putgd-(region-sel...'
+src/platform/hyprland/HyprlandSourceAdapter.cpp	b6712403b09929eafac98541d85807a878d78803	Hyprland Lua code, not shown: 'hl.permission({ binary = %1, type = "%2", mode = "allow" })'
+src/platform/hyprland/HyprlandSourceAdapter.cpp	4a49557a195320e5f20439e698c1c6ae4bbdeae4	diagnostic reason in Error.details, not the message
+src/platform/kde/KWinCapture.cpp	64ea8a2e7791753c439ce4d6568fa110c5f7c053	.desktop file section header
+src/platform/kde/KWinCapture.cpp	2da600bf9404843107a9531694f654e5662959e0	.desktop file key: "Version"
+src/platform/kde/KWinWindows.cpp	2846c43e4e825f496d67a97d2b54b1e0f589ef1a	KWin JavaScript code, not shown
+src/platform/kde/KWinWindows.cpp	4505574e4b2a57eb1be3ff2a3278e83bab7d5ee4	KWin JavaScript code, not shown
+src/platform/kde/KWinWindows.h	a735b678b6d3d962dfc8e32a4589010093a53ca0	Qt D-Bus class info key: "D-Bus Interface"
+src/platform/wayland/CursorOutputProbe.cpp	c584b6a2f8cc6e0de1e281b86b65ba81f084630d	diagnostic detail in Error.details (why the probe failed), not the message: "ext-image-copy-capture-v1 is not offered"
+src/platform/wayland/CursorOutputProbe.cpp	8893e42d50628e3b31e7b9e2a083ef81d749f0bd	diagnostic detail in Error.details (why the probe failed), not the message: "no seat"
+src/platform/wayland/CursorOutputProbe.cpp	3e23782c5d65f00ec9b03bde83d649fdf11c57a6	diagnostic detail in Error.details (why the probe failed), not the message: "the seat has no pointer"
+src/platform/wayland/CursorOutputProbe.cpp	b462bb637f5e53171f9b1d36b3d83c8d15dd3154	diagnostic detail in Error.details (why the probe failed), not the message: "no output reported the cursor"
+src/platform/wayland/CursorOutputProbe.cpp	eef6dbeb194cb9310658c1e4098d33cb4ef7bd85	diagnostic detail in Error.details (why the probe failed), not the message: "connection lost"
+src/platform/wayland/CursorOutputProbe.cpp	ad7aecf97ee48b7df842c23ce299cc2876229e0a	diagnostic detail in Error.details (why the probe failed), not the message: "cannot connect to the compositor"
+src/platform/wayland/PlasmaDesktopFont.h	db7af63aa095a4433a67873778ad2722f56f994b	font family name
+src/platform/wayland/PortalGlobalShortcuts.cpp	a0b861f6121344b631992c8252fa8748835e4df6	D-Bus method or signal name: "Activated"
+src/platform/wayland/region_main.cpp	33a997bbad57dbd7a20d5db191762e5092a91b78	--version banner: program name and version
+src/capture/main.cpp	a1cdf02cbc4a6c1b70ce6099cbb2a82f70039807	library name passed to dlopen
+src/capture/main.cpp	3c2d1419e735c4bbaaa3f53bd460841b97b65732	--version banner: program name and version
+# ui area: identities the scanner files as prose (role tokens, JSON keys, status codes, page keys, width probes, markup).
+src/ui/AboutWindow.cpp	3d42e76c338c0d360e7489df0eba14ed54177c92	typography or button role token: "wordmark"
+src/ui/AboutWindow.cpp	e059fc6904f0a3146139802d09bc08d1c34f0e25	typography or button role token: "secondary"
+src/ui/AboutWindow.cpp	c692273deb2772da307ffe37041fef77bf4baa97	JSON key: "version"
+src/ui/AboutWindow.cpp	4a9fb8d92972382b39b524ce7f8cdc6213d95500	typography or button role token: "binding"
+src/ui/AboutWindow.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	typography or button role token: "meta"
+src/ui/Dialog.cpp	9c60bb45b8f7200560e9c0e7a770612fe9cf51ea	topic() strips the window-title brand suffix to head a panel
+src/ui/Dialog.cpp	a862555c9da95e724e3a62a4375b1147a748afbf	Qt's own QColorDialog button text, matched to re-case it; Qt's English, not put.gd's
+src/ui/Dialog.cpp	b077f89db955a959100389fde6c05f35884e3119	Qt's own QColorDialog button text, matched to re-case it; Qt's English, not put.gd's
+src/ui/FileDialog.cpp	6e617e4fc9da3de9693eac5990613543b86c63f9	D-Bus signal name: "Response"
+src/ui/FileDialog.cpp	05b5e576a02f3945af6a21fb01a905a16deb1ae9	column width probe, never shown: "1023.9 KB"
+src/ui/FileDialog.cpp	e971f9fa0afceb5033b0dc4f5548992740f77ea8	column width probe, never shown: "MP4 video file"
+src/ui/MainWindow.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	typography or button role token: "meta"
+src/ui/MainWindow.cpp	58bdb05d89f53f180c996b8f36a0691909770cca	typography or button role token: "quiet"
+src/ui/MainWindow.cpp	4bed336194a9a5c86b6a734f03b3570d2aae1a68	Settings page key: "Output"
+src/ui/PageComposer.cpp	eb9df2d051d9d6b5204be355d5c29f2013840fe3	brand name
+src/ui/PageComposer.cpp	df316e17de9c36858417ba18e0da4da282dea84a	ellipsis put in the middle of a cut file name
+src/ui/PageComposer.cpp	02083f4579e08a612425c0c1a17ee47add783b94	typography or button role token: "body"
+src/ui/PageComposer.cpp	222b3e11200d82d61f1b89533e59175f71d23972	typography or button role token: "danger"
+src/ui/PageComposer.cpp	e059fc6904f0a3146139802d09bc08d1c34f0e25	typography or button role token: "secondary"
+src/ui/PageComposer.cpp	6210274434052f20fcb83e1d0f492204fcb11884	encryption mode code: "passphrase"
+src/ui/PageComposer.cpp	0e48242c4724a8d462a80b0d02756d5fdb07c281	value in the share conflict reply's "changed" list (agent API); the shown words are ui.page_composer.changed_part.encrypt
+src/ui/QrCodeWindow.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	typography or button role token: "meta"
+src/ui/QrCodeWindow.cpp	1423dff3acdae3eb534ce481758dc1769c8665f5	copy status code from the resident: "suppressed"
+src/ui/QrCodeWindow.cpp	3b3488380c9f9d375d64c00829ebfca68fb613e3	copy status code from the resident: "copied"
+src/ui/RegionSelection.h	b4464b979d643b198741fc7263cf2e49348464e7	debug performance line for regionDebugLog, a log
+src/ui/SensitivePrompt.cpp	02083f4579e08a612425c0c1a17ee47add783b94	typography or button role token: "body"
+src/ui/SensitivePrompt.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	typography or button role token: "meta"
+src/ui/SensitivePrompt.cpp	e8cdc05b346aa0d4a91a2bf6d7c6a0941a6555a7	sensitive prompt page mode code: "row"
+src/ui/SensitivePrompt.cpp	e059fc6904f0a3146139802d09bc08d1c34f0e25	typography or button role token: "secondary"
+src/ui/TooLargePrompt.cpp	02083f4579e08a612425c0c1a17ee47add783b94	typography or button role token: "body"
+src/ui/TooLargePrompt.cpp	e059fc6904f0a3146139802d09bc08d1c34f0e25	typography or button role token: "secondary"
+src/ui/TooLargePrompt.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	typography or button role token: "meta"
+src/ui/Ui.cpp	35ab37ca6c013e37233552c78410b85ad74c2c42	HTML markup around the " · " separator
+src/ui/Ui.cpp	f74d67afeed2303d39f859ef6e8926018d1c0ed2	HTML markup around the " · " separator
+src/ui/Ui.cpp	6da0aec4d8a49ff775eb4f3573c641305a58dfde	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
+src/ui/Ui.cpp	09e871c98fef3b901a775def173e4126aaf73b42	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
+src/ui/Ui.cpp	38adb0a14125adb510c8b19c1d0b569422e3f564	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
+src/ui/Ui.cpp	b0c0a3787c5b36b4fe5b178d91a655c6a5cbdf6b	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
+src/ui/Ui.cpp	8dd54d7d02d59f61564cddbffdb7c07ba36467de	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
+src/ui/Ui.cpp	9239ee2cda84eca4c3440e2a7b50148af67da3d4	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
+src/ui/Ui.cpp	772a4bcb6564702a3954bd84a80b8688f24e0663	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
+src/ui/Ui.cpp	0f5059dd8840d7d48439e323ff64edcd8de16c13	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
+src/ui/Ui.cpp	76b113ca1c304a5e0cf85e88982119afec0f61d6	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
+src/ui/Ui.cpp	fcc6c31859e49237e63699f1d595746a553a6a39	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
+src/ui/Ui.cpp	4d064726954a17487f94e931f5b157b733ec22ed	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
+src/ui/Ui.cpp	cdf2e5fcd33e60c149dbaeb7315f4ef9de629849	Qt style name
+src/ui/Ui.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	typography or button role token: "meta"
+src/ui/Ui.cpp	02083f4579e08a612425c0c1a17ee47add783b94	typography or button role token: "body"
+src/ui/Ui.cpp	58bdb05d89f53f180c996b8f36a0691909770cca	typography or button role token: "quiet"
+src/ui/Ui.cpp	a1aadbd1457bedf47bf4629c6deda976f90c330d	font metrics probe, never shown
+src/ui/Ui.cpp	7c0a25c06ea30bae50e39a37a5997e31a1a96e20	icon name part: "spin-up"
+src/ui/Ui.cpp	77346d0447daff959358a0ecbeec83bfd9ec86bb	icon name part: "spin-down"
+src/ui/Ui.h	02083f4579e08a612425c0c1a17ee47add783b94	typography or button role token: "body"
+src/ui/ViewState.cpp	9239ee2cda84eca4c3440e2a7b50148af67da3d4	Settings page key in saved window state: "General"
+src/ui/ViewState.cpp	772a4bcb6564702a3954bd84a80b8688f24e0663	Settings page key in saved window state: "Capture"
+src/ui/ViewState.cpp	4bed336194a9a5c86b6a734f03b3570d2aae1a68	Settings page key in saved window state: "Output"
+src/ui/ViewState.cpp	c3328c39b0e29f78e9ff45db674248b1d245887d	Settings page key in saved window state: "Text"
+src/ui/ViewState.cpp	90c93523ff95f6469ea7fab8ffa47ed0ddc9bc0c	Settings page key in saved window state: "Shortcuts"
+src/ui/ViewState.cpp	4d064726954a17487f94e931f5b157b733ec22ed	Settings page key in saved window state: "Advanced"
+src/ui/ViewState.cpp	805e86a8cbf628e38e4c45612c005a504009e79a	Settings page key in saved window state: "Errors"
+src/ui/main.cpp	26fd2455175b55211dde433816d5d30a048650d3	--version banner: program name and version
