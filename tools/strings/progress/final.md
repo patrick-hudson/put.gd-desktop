@@ -10,12 +10,12 @@ integration fixes, on nightly ac785af31). Builder: aurora-amd, `putgd-build` Too
 | # | Step | State |
 | --- | --- | --- |
 | 1 | Prove the pre-rebase tree (full build, render both schemes, pixel + text compare with render-ac785af31) | done: 7d366eaea 0 pixels, only justified text |
-| 2 | Window titles: topic entries + `core.window.title` | done (build check pending) |
+| 2 | Window titles: topic entries + `core.window.title` | done |
 | 3 | Widget-text check narrowed, ENFORCE on | done |
-| 4 | Remaining sentence surgery | done: 1 fixed, rest legacy-listed (build check pending) |
+| 4 | Remaining sentence surgery | done: 1 fixed, rest legacy-listed |
 | 5 | Rebase onto current origin/nightly, migrate new literals | done: 31e5acb59 |
-| 6 | Prove the rebased tree (new baseline render, compare, check_identical at the new base) | |
-| 7 | Full build, ctest, six contract groups on the rebased head | |
+| 6 | Prove the rebased tree (new baseline render, compare, check_identical at the new base) | done: 0 pixels, only justified text |
+| 7 | Full build, ctest, six contract groups on the rebased head | done: all pass |
 
 ## 1. Pre-rebase proof
 First run, 6c082ecec (aurora `strings-final`, full dev build with `-DPUTGD_UI_CATALOG_RENDER=ON`, build rc=0; render
@@ -129,3 +129,31 @@ Not prose, listed as such: DNS host root dot (HttpCommon 489, PublicUrl 17/82), 
 - On the rebased tree: test_strings (ENFORCE) passes; `check_identical.py --baseline 31e5acb59`: 8056 identical,
   0 differ, 0 missing, 0 unsourced, 1819 justified. The tool takes any baseline (it reads each file with
   `git show <baseline>:<file>`); only its usage line named ac785af31.
+
+## 6. Rebased proof (code head c217b2547 on nightly 31e5acb59)
+- New baseline: plain nightly 31e5acb59 plus `strings-baseline/textdump.patch`, full build (aurora
+  `strings-base-31e5acb59`, rc=0), rendered both schemes (every shard rc=0) to
+  `/var/home/patrick/work/strings-baseline/render-31e5acb59` (README and manifest.sha256 beside it).
+- The rebased branch, same build and render (`strings-final`, incremental from 7d366eaea, rc=0;
+  `strings-final-logs/render-c217b2547`).
+- `compare_renders.py render-31e5acb59 render-c217b2547`: 760 images and 670 text dumps, **0 images differ**, 0 missing,
+  0 new, 342 strings changed, all justified (the same 336 + 4 + 2 as step 1). Output:
+  `tools/strings/progress/final-evidence/compare-c217b2547-vs-31e5acb59.txt`; JSON on aurora
+  `strings-final-logs/rebased/compare.json`.
+- `check_identical.py --baseline 31e5acb59`: 8056 identical, 0 differ, 0 missing, 0 unsourced, 1819 justified.
+
+## 7. Checks on the rebased head (aurora `putgd-build` Toolbx, nice, -j4; logs in `strings-final-logs/rebased/`)
+- Full dev build with `-DPUTGD_UI_CATALOG_RENDER=ON`: rc=0.
+- ctest -j4: 196/196 passed.
+- contracts.py release (includes tests/ci/test_strings.py with ENFORCE on and tests/unit/test_strings_tools.py),
+  proton, lab, observer (18 tests OK; its two `"passed": false` lines are the deadline and interrupt recipes'
+  receipts), evidence: all rc=0, in the git clone.
+- Surface pytest: 569 passed, 1 skipped.
+- MCP integration (tests/integration/test_mcp.py with the built putgd-cli and putgd): 10 tests OK.
+- The commits after c217b2547 touch only tools/strings/progress/, its evidence files and check_identical's usage
+  line; test_strings and test_strings_tools pass on the final head too.
+
+## Follow-ups (for issues)
+- Legacy sentence surgery: the list under step 4 (`tools/strings/legacy-surgery.tsv`).
+- History's "Nothing to add." notice shows the resident's left-out reason codes raw ("a.png: no_file."), where the
+  album window maps them to phrases.
