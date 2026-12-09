@@ -6,7 +6,7 @@ Branch `strings/integration-fixes` from `origin/strings/integration` (269c9c86d)
 | # | Item | State |
 | --- | --- | --- |
 | 1 | Thousands separators: `number` param type | done |
-| 2 | History inspector rows from facts | |
+| 2 | History inspector rows from facts | done |
 | 3 | One list helper | |
 | 4 | Remove `ByteSize::labels` | |
 | 5 | Recording bar title `translate=false` | |
@@ -14,6 +14,10 @@ Branch `strings/integration-fixes` from `origin/strings/integration` (269c9c86d)
 | 7 | Two Settings comparisons | |
 | 8 | Sentence surgery | |
 | 9 | `migrate.py` include placement and ids | |
+| a | `Ui::railWidth()` from catalog entries | |
+| b | `CommandText` output rows as fields | |
+| c | SettingsWindow chooser failure uses `FileDialog::Result::clause` | |
+| d | PageComposer destination check full stop (with 8) | |
 
 ## 1. Thousands separators
 - generate.py: param type `number` (C++ only), filled by `detail::localNumber` = `QLocale().toString`;
@@ -26,3 +30,17 @@ Branch `strings/integration-fixes` from `origin/strings/integration` (269c9c86d)
 - `QLocale(QLocale::English)` sites (OperationService, ScrollCaptureService, ScrollBar) still format at
   the call site into string params: unchanged. Every other int param printed plain digits on nightly.
 - test_strings.cpp `groupsNumberParamsTheUsersWay` (n=1234, en_US and de_DE).
+
+Merged `origin/strings/integration` 135a75704 (platform-ui) after item 1: 7,877 identical, 0 differ. Item 1's audit
+covers platform and ui too: no nightly site there grouped a count with `QLocale()`; TooLargePrompt formats with
+`QLocale(QLocale::English)` at the call site, unchanged.
+
+## 2. History inspector rows
+- `HistoryModel::saidKeys` / `inspectorRowSaid` / `inspectorLink`: the Upload, Local copy, Link and Remote file rows
+  are left out when the outcome line's facts (and the shown no-local-copy note's, plus `note:uploaded` for its
+  sentences about the uploaded file) carry the key that says the same thing. Facts the rows read got their own keys
+  (`waiting`, `uploading`, `review`, `creating_link`; they were all `working`).
+- Free text (a stored error, an operation note, a refusal cause, a page reason) is no longer searched for row words:
+  a row can now show where such a message happened to contain its word.
+- tests/gui/test_history_view.cpp `inspectorRowsFollowFactKeysNotWords`: ~69k states, rows equal to the old word
+  search, and equal again with every fact reworded.

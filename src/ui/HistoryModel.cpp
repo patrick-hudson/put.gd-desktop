@@ -369,6 +369,52 @@ const RemoteOutcome* remoteOutcome(const QJsonObject& r){
 }
 QString HistoryModel::remoteState(const QJsonObject& r){const auto* outcome=remoteOutcome(r);return outcome?QString::fromLatin1(outcome->key):QString();}
 QString HistoryModel::remoteStateText(const QJsonObject& r){const auto* outcome=remoteOutcome(r);return outcome?outcome->words():QString();}
+QSet<QString> HistoryModel::saidKeys(const QList<Fact>& facts,const QJsonObject& r){
+ QSet<QString> said;
+ for(const auto& fact:facts){said.insert(fact.key);
+  if(fact.role==FactRole::Label){const auto kind=failure(r);if(kind==Failure::Upload)said.insert(QStringLiteral("failure:upload"));else if(kind==Failure::LocalSave)said.insert(QStringLiteral("failure:local_save"));}}
+ return said;
+}
+QString HistoryModel::inspectorLink(const QJsonObject& r){
+ if(r["uploadStatus"]=="failed"&&r["receipt"].toObject()["objectReference"].toObject().isEmpty())return QStringLiteral("not_created");
+ if(r["linkRefreshable"].toBool())return QStringLiteral("expired");
+ if(r["linkAvailable"].toBool())return QStringLiteral("created");
+ if(r["uploadStatus"]=="uploaded"&&r["error"].toObject()["code"]=="page_link_insecure")return QStringLiteral("not_given_out");
+ if(r["linkFinishable"].toBool())return QStringLiteral("not_finished");
+ return QStringLiteral("share:")+r["shareStatus"].toString();
+}
+bool HistoryModel::inspectorRowSaid(InspectorRow row,const QJsonObject& r,const QSet<QString>& said,const QString& link){
+ const auto any=[&said](std::initializer_list<const char*> keys){for(const auto* key:keys)if(said.contains(QLatin1String(key)))return true;return false;};
+ const auto remote=remoteState(r);const bool remoteSaid=!remote.isEmpty()&&said.contains(QStringLiteral("remote:")+remote);
+ switch(row){
+  case InspectorRow::Upload:{
+   // "note:uploaded": the no-local-copy note talks about the uploaded file.
+   const auto status=r["uploadStatus"].toString();
+   if(status=="uploaded")return any({"uploaded","note:uploaded"});
+   if(status=="pending")return any({"waiting"});
+   // "Review before uploading" says it is on its way too.
+   if(status=="uploading")return any({"uploading","review"});
+   if(status=="failed")return any({"failure:upload"});
+   return false;}
+  case InspectorRow::LocalCopy:{
+   const auto status=r["local"].toObject()["status"].toString();
+   if(status=="saved")return any({"saved_locally","saved_previously"});
+   if(status=="failed")return any({"failure:local_save"});
+   return false;}
+  case InspectorRow::Link:{
+   if(any({"failure:upload"})||remoteSaid)return true;
+   if(link==QLatin1String("not_given_out"))return any({"link_not_given_out"});
+   if(link==QLatin1String("not_finished"))return any({"remote:link_unfinished"});
+   if(link==QLatin1String("share:pending"))return any({"remote:link_pending","creating_link"});
+   if(link==QLatin1String("share:revoked"))return any({"remote:link_revoked"});
+   if(link==QLatin1String("share:failed"))return any({"remote:sharing_failed"});
+   if(link==QLatin1String("share:unknown"))return any({"remote:link_unknown"});
+   if(link==QLatin1String("share:changed"))return any({"remote:link_changed"});
+   return false;}
+  case InspectorRow::Remote:return remoteSaid;
+ }
+ return false;
+}
 bool HistoryModel::localCopyUnavailable(const QJsonObject& r){return (r["local"].toObject()["status"]=="saved"||r["uploadStatus"]=="local_only")&&!QFileInfo(r["local"].toObject()["path"].toString()).isFile();}
 QString HistoryModel::joined(const QList<Fact>& facts){QStringList words;for(const auto& fact:facts)words.append(fact.text);return words.join(QStringLiteral(" · "));}
 QString HistoryModel::statusText(const QJsonObject& r){return joined(statusFacts(r));}
@@ -405,8 +451,8 @@ QList<HistoryModel::Fact> HistoryModel::statusFactsOf(const QJsonObject& r,const
   }
   // A retry with every upload done only finishes links (#1496).
   {const auto items=op["items"].toArray();bool linksOnly=!items.isEmpty();for(const auto& v:items)linksOnly&=terminalUpload(v.toObject()["uploadStatus"].toString());
-   if(linksOnly&&QStringList{"queued","preflight","sharing"}.contains(phase))return {state_(strings::history::status::creating_link(),"working")};}
-  if(phase=="queued")return {state_(strings::history::status::waiting(),"working")};
+   if(linksOnly&&QStringList{"queued","preflight","sharing"}.contains(phase))return {state_(strings::history::status::creating_link(),"creating_link")};}
+  if(phase=="queued")return {state_(strings::history::status::waiting(),"waiting")};
   if(state=="editing"||phase=="editing")return {state_(strings::history::status::editing(),"working"),state_(strings::history::status::editing_hint(),"hint")};
   if(op["action"]=="edit"&&(state=="acquiring"||phase=="acquiring"))return {state_(strings::history::status::choose_edit(),"working"),state_(strings::history::status::esc_hint(),"hint")};
   if(state=="acquiring"||phase=="acquiring")return op["action"]=="region"?QList<F>{state_(strings::history::status::selecting_region(),"working"),state_(strings::history::status::esc_hint(),"hint")}
@@ -420,9 +466,9 @@ QList<HistoryModel::Fact> HistoryModel::statusFactsOf(const QJsonObject& r,const
     const auto add=[&files](const QString& count){files=files.isEmpty()?count:strings::history::status::counts_next(files,count);};
     if(running)add(strings::history::status::uploading_count(running));if(waiting)add(strings::history::status::waiting_count(waiting));if(done)add(strings::history::status::done_count(done));if(failed)add(strings::history::status::failed_count(failed));if(cancelled)add(strings::history::status::cancelled_count(cancelled));}
    QList<F> facts;const auto progress=aggregateProgress(op);
-   if(progress.total>0)facts={state_(strings::history::status::uploading(),"working"),state_(strings::history::status::percent(progress.percent()),"percent")};
-   else if(progress.known)facts={state_(strings::history::status::uploading(),"working"),state_(strings::history::status::transferred(ByteSize::summary(progress.sent)),"transferred")};
-   else facts={state_(strings::history::status::uploading_ellipsis(),"working")};
+   if(progress.total>0)facts={state_(strings::history::status::uploading(),"uploading"),state_(strings::history::status::percent(progress.percent()),"percent")};
+   else if(progress.known)facts={state_(strings::history::status::uploading(),"uploading"),state_(strings::history::status::transferred(ByteSize::summary(progress.sent)),"transferred")};
+   else facts={state_(strings::history::status::uploading_ellipsis(),"uploading")};
    if(!files.isEmpty())facts.append(state_(files,"counts"));
    return facts;}
   if(phase=="preflight")return {state_(strings::history::status::checking_destination(),"working")};
@@ -431,7 +477,7 @@ QList<HistoryModel::Fact> HistoryModel::statusFactsOf(const QJsonObject& r,const
   if(phase=="building_page")return {state_(strings::history::status::building_album(),"working")};
   if(phase=="encrypting_page")return {state_(strings::history::status::encrypting_album(),"working")};
   if(phase=="checking")return {state_(strings::history::status::checking_text(),"working")};
-  if(phase=="sensitive_text_found")return {state_(strings::history::status::review(),"working")};
+  if(phase=="sensitive_text_found")return {state_(strings::history::status::review(),"review")};
   return {state_(strings::history::status::preparing(),"working")};
  }
  const auto label=[&r](){return F{failureLabel(r),FactRole::Label,Tone::Danger,QStringLiteral("failure")};};

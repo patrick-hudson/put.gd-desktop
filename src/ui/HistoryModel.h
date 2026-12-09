@@ -94,6 +94,18 @@ public:
  // "share_changed"), and its words; both empty when none does.
  static QString remoteState(const QJsonObject&);
  static QString remoteStateText(const QJsonObject&);
+ // The inspector's state rows (Upload, Local copy, Link, Remote file) leave out what its outcome line and its
+ // no-local-copy note already say. Which they say is read from the keys of the facts they show, never their words.
+ enum class InspectorRow { Upload, LocalCopy, Link, Remote };
+ // What a list of shown facts says for record r: each fact's key, and "failure:upload" or "failure:local_save"
+ // when one is r's failure label.
+ static QSet<QString> saidKeys(const QList<Fact>& facts,const QJsonObject& r);
+ // Whether said (saidKeys of the outcome line and of a shown note) already says row's value for record r. link is
+ // the Link row's value as code reads it (inspectorLink).
+ static bool inspectorRowSaid(InspectorRow row,const QJsonObject& r,const QSet<QString>& said,const QString& link={});
+ // The Link row's value for r as code reads it: not_created, expired, created, not_given_out, not_finished, or
+ // share:<shareStatus>.
+ static QString inspectorLink(const QJsonObject& r);
  static bool localCopyUnavailable(const QJsonObject&);
  // A failure that stored no file, such as an image too large to edit. There is
  // nothing to upload, save or copy again; only a new capture can follow.
