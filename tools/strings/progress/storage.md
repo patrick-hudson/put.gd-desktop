@@ -17,8 +17,13 @@ stay literal (protocol text, identifiers, text matched in server or ssh output) 
 - Ident leaks fixed: Nextcloud test share status and test-file removal status went into messages
   raw; they are whole per-status sentences now.
 
-## Builds and tests
-See the final report in the task thread.
+## Builds and tests (2026-12-08)
+- d69 ~/work/strings-storage, full dev build (nice -j4): passes.
+- ctest on d69: all 191 tests pass (the 32 storage tests, then the other 159).
+- check_identical.py --baseline ac785af31: 1262 identical, 0 differ, 0 missing, 0 unsourced, 556 justified.
+- tests/ci/test_strings.py with ENFORCE on, storage only: no prose outside the catalog, no unused ids, no compared output.
+- contracts.py release, proton, lab, observer, evidence: pass (workstation, uv with pytest and cmake).
+- Surface pytest: 567 pass; 2 accessibility-rect tests fail identically on the base commit.
 
 ## For the lead
 - cmake/{Catbox,Dav,Dropbox,GDrive,Gcs,Http,Imgur,Sftp,Uguu}.cmake: the *_rules and sftp_wire
