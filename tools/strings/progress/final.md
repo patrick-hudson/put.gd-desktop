@@ -1,5 +1,7 @@
 # Final pass: progress
 
+Now on nightly 31e5acb59 (step 5); the pre-rebase history is `strings/final-prerebase` (7d366eaea).
+
 Branch `strings/final` from `origin/strings/integration-fixes` (6c082ecec: all seven areas plus the
 integration fixes, on nightly ac785af31). Builder: aurora-amd, `putgd-build` Toolbx,
 `/var/home/patrick/work/strings-final` (blobless clone), logs in `/var/home/patrick/work/strings-final-logs`,
@@ -11,7 +13,7 @@ integration fixes, on nightly ac785af31). Builder: aurora-amd, `putgd-build` Too
 | 2 | Window titles: topic entries + `core.window.title` | done (build check pending) |
 | 3 | Widget-text check narrowed, ENFORCE on | done |
 | 4 | Remaining sentence surgery | done: 1 fixed, rest legacy-listed (build check pending) |
-| 5 | Rebase onto current origin/nightly, migrate new literals | |
+| 5 | Rebase onto current origin/nightly, migrate new literals | done: 31e5acb59 |
 | 6 | Prove the rebased tree (new baseline render, compare, check_identical at the new base) | |
 | 7 | Full build, ctest, six contract groups on the rebased head | |
 
@@ -99,3 +101,23 @@ form, or wording work):
 - ImageEditor report save: the reason ended as a sentence (288).
 Not prose, listed as such: DNS host root dot (HttpCommon 489, PublicUrl 17/82), a decimal's trailing point
 (SettingsWindow 345).
+
+## 5. Rebase onto nightly 31e5acb59
+- Fetched nightly: 53 commits past ac785af31, 47 files; 6 of them also changed on the branch.
+- The branch is 119 commits plus 8 merges of parallel area branches that share the catalog, allow.tsv and the text
+  dumps, so a commit-by-commit rebase would replay those conflicts many times. It is one squashed commit on nightly
+  instead (b4e7f445e); the history stays at `strings/final-prerebase` (7d366eaea).
+- Conflicts: TrayController (nightly's `otherUploads` takes the provider registry: our catalog rows with nightly's
+  call) and ImgurBrowser (nightly reworded the browser messages and rebuilt the guardian launch: nightly's side,
+  then its literals migrated). Everything else merged cleanly.
+- New literals from nightly, migrated (c217b2547). The planner (`migrate.py --plan` on the 8 nightly-touched source
+  files) also lists allowlisted identities, so the ENFORCE prose check named the real ones: 7.
+  - OperationService (#2464) `reason + " Or upload it without encryption."`: glued, hand rewritten as
+    `resident.operation_service.encrypt_unavailable_refusal` ("%{reason} Or upload it without encryption."), justified.
+  - ImgurBrowser: 4 unchanged texts back on their ids (the_browser_set_imgur_uploads, the_browser_chosen_imgur_uploads,
+    couldnt_start_the_browser, couldnt_start_the_browser_safely); 2 nightly rewordings:
+    imgur_uploads_need_chromium_chrome takes the new text, put_gd_can_use_firefox → put_gd_can_use_flatpak_browser.
+    The storage dump records those two at the new base.
+- On the rebased tree: test_strings (ENFORCE) passes; `check_identical.py --baseline 31e5acb59`: 8056 identical,
+  0 differ, 0 missing, 0 unsourced, 1819 justified. The tool takes any baseline (it reads each file with
+  `git show <baseline>:<file>`); only its usage line named ac785af31.

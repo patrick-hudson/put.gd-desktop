@@ -20,7 +20,10 @@ compared as that whole. A hand rewrite is justified one by one in
 tools/strings/justified/<area>.tsv, as id<TAB>why its English differs or has no single
 baseline literal.
 
-  check_identical.py --baseline ac785af31 [--json REPORT]
+  check_identical.py --baseline COMMIT [--json REPORT]
+
+COMMIT is any commit that holds the recorded literals: the migration's base (ac785af31), or the
+nightly a rebased branch sits on, once the dumps record what that nightly changed.
 """
 import argparse
 import json
