@@ -7,8 +7,10 @@ function equal(actual, expected) {
     if (JSON.stringify(actual) !== JSON.stringify(expected))
         throw new Error(`Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`);
 }
-if (ARGV.length !== 1)
-    throw new Error('Supply the production GNOME extension source path');
+if (ARGV.length !== 2)
+    throw new Error('Supply the production GNOME extension source path and the strings.js the build generated beside it');
+// The extension's English, as the build installs it beside extension.js.
+const {str} = await import(Gio.File.new_for_path(ARGV[1]).get_uri());
 const [, contents] = Gio.File.new_for_path(ARGV[0]).load_contents(null);
 const source = new TextDecoder().decode(contents);
 const selector = source.slice(source.indexOf('const RegionSelection ='), source.indexOf('// AppIndicators'))

@@ -301,6 +301,15 @@ def audit_string_catalog(appdir: Path) -> str:
     return "usr/share/putgd/strings/en.cat"
 
 
+def audit_shell_strings(appdir: Path) -> str:
+    """The English AppRun sources (putgd_str), generated from src/strings/en/ like en.cat."""
+    appdir = appdir.resolve()
+    strings = appdir / "usr/share/putgd/strings/strings.sh"
+    if not strings.is_file() or strings.is_symlink() or b"\nputgd_str() {\n" not in strings.read_bytes():
+        raise ValueError("AppImage must carry AppRun's strings usr/share/putgd/strings/strings.sh")
+    return "usr/share/putgd/strings/strings.sh"
+
+
 def audit_secret_service(appdir: Path) -> dict:
     """Load QtKeychain's dlopened backend with the image's own dependency set.
 
@@ -718,6 +727,7 @@ def audit_deployed(appdir: Path, inventory: dict) -> dict:
               "checkedDependencyPrefixes": list(BUNDLED_DEPENDENCY_PREFIXES),
               "secretService": audit_secret_service(appdir),
               "stringCatalog": audit_string_catalog(appdir),
+              "shellStrings": audit_shell_strings(appdir),
               "ocr": audit_ocr_runtime(appdir)}
     if media_audit:
         result["recording"] = media_audit

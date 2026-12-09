@@ -36,6 +36,8 @@ DESKTOP_ASSETS = ("share/applications/putgd.desktop", "share/applications/putgd-
                   "share/icons/hicolor/scalable/apps/putgd.svg",
                   "share/gnome-shell/extensions/putgd@put.gd/extension.js",
                   "share/gnome-shell/extensions/putgd@put.gd/metadata.json",
+                  # extension.js imports its English from here (src/strings/en/, cmake/Strings.cmake).
+                  "share/gnome-shell/extensions/putgd@put.gd/strings.js",
                   "share/putgd/autostart/putgd.desktop",
                   # AppStream: software centres list put.gd and its updates as an application.
                   "share/metainfo/gd.put.Putgd.metainfo.xml")

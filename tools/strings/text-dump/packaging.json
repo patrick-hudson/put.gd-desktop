@@ -1,0 +1,470 @@
+{
+ "version": 1,
+ "ids": {
+  "packaging.app_run.capture_entry": "put.gd AppImage capture",
+  "packaging.app_run.dismiss": "Dismiss",
+  "packaging.app_run.kde_permission_failed": "put.gd could not register native KDE capture permission.",
+  "packaging.app_run.needs_plasma_6": "The put.gd AppImage needs Plasma 6: native KDE capture uses kbuildsycoca6, which this desktop lacks. Use Plasma 6, or install the put.gd DEB package.",
+  "packaging.app_run.recorder_entry": "put.gd AppImage screen recorder",
+  "packaging.app_run.screen_recorder": "put.gd screen recorder",
+  "packaging.appimage.start_refused": "put.gd can't start",
+  "packaging.install.appimage_path_is_directory": "%{path} is a directory",
+  "packaging.install.channel_needs_value": "--channel needs stable or nightly",
+  "packaging.install.check_failed": "Could not check release availability",
+  "packaging.install.checksums_ambiguous": "SHA256SUMS must name exactly one %{package} package",
+  "packaging.install.checksums_download_failed": "Could not download SHA256SUMS",
+  "packaging.install.download_failed": "Package download failed",
+  "packaging.install.gnome_relogin": "GNOME 50: put.gd will ask you to log out and back in once to finish setting up.",
+  "packaging.install.install_failed": "Package installation failed (a terminal is required); use --appimage for a user install",
+  "packaging.install.installed_appimage": "Installed. Start: ~/.local/bin/putgd.AppImage",
+  "packaging.install.installed_package": "The package adds the signed pkg.put.gd repository for updates. Start: putgd",
+  "packaging.install.installing_appimage_instead": "Installing the AppImage instead.",
+  "packaging.install.installing_openh264": "put.gd: Installing Cisco OpenH264 for recording; replacing the Fedora placeholder if present.",
+  "packaging.install.installing_pacman": "Installing %{channel} / %{package} using the configured pacman repositories and signature policy.",
+  "packaging.install.installing_verified": "Installing %{channel} / %{package}; verifying the release SHA256SUMS before installation.",
+  "packaging.install.missing_curl": "Missing curl; install it with your package manager first",
+  "packaging.install.missing_manager": "Missing %{manager}; use --appimage",
+  "packaging.install.missing_pacman": "Missing pacman",
+  "packaging.install.missing_sha256sum": "Missing sha256sum; install coreutils first",
+  "packaging.install.missing_sudo": "Missing sudo",
+  "packaging.install.missing_sudo_native": "Missing sudo; install sudo or use --appimage",
+  "packaging.install.needs_glibc": "AppImage requires glibc 2.39+",
+  "packaging.install.needs_glibc_no_version": "AppImage requires glibc 2.39+; use a supported distro or build from source",
+  "packaging.install.needs_newer_glibc": "AppImage requires glibc 2.39+ (found %{found}); upgrade your distro or build from source",
+  "packaging.install.nightly_check_failed": "Could not check nightly release availability",
+  "packaging.install.no_distro_package": "No matching distro package is published; using AppImage.",
+  "packaging.install.no_download_directory": "Could not create a private download directory",
+  "packaging.install.no_stable_download": "No stable %{package} download exists yet; falling back to nightly.",
+  "packaging.install.no_usable_download": "No usable %{channel} %{package} download (HTTP %{status})",
+  "packaging.install.omarchy_detected": "Omarchy detected: the installer will run Omarchy's system update before installing put.gd.",
+  "packaging.install.omarchy_needs_terminal": "Omarchy needs a terminal for its system update. Run omarchy update, then rerun this installer in a terminal.",
+  "packaging.install.omarchy_update_cancelled": "Omarchy system update cancelled; nothing installed",
+  "packaging.install.omarchy_update_declined": "Omarchy system update declined; nothing installed",
+  "packaging.install.omarchy_update_failed": "Omarchy system update failed; nothing installed",
+  "packaging.install.omarchy_update_prompt": "Run the Omarchy system update now? [y/N]",
+  "packaging.install.openh264_unavailable": "put.gd: Recording needs Cisco OpenH264; fedora-cisco-openh264 is disabled or unavailable. Run:",
+  "packaging.install.openssl_mismatch": "This system's OpenSSL is not the one the native package was built against (%{soname}; Arch derivatives such as Omarchy follow Arch with a delay), so its putgd-cli and S3 and R2 uploads would not load. Using the AppImage.",
+  "packaging.install.ostree_uses_appimage": "OSTree/Atomic system detected; using AppImage to avoid changing the system image.",
+  "packaging.install.pacman_conf_unreadable": "The existing /etc/pacman.d/putgd.conf is not readable by pacman users (an older installer made it root-only). Run: sudo chmod 0644 /etc/pacman.d/putgd.conf",
+  "packaging.install.pacman_package_broken": "The pacman package installed, but its putgd-cli does not start on this system (a shared library it needs is missing or does not match). Removing the package and using the AppImage.",
+  "packaging.install.pacman_package_not_removed": "The pacman package does not start and could not be removed. Remove it with: sudo pacman -R putgd; then use --appimage",
+  "packaging.install.pacman_package_stranded": "The put.gd pacman package installed here cannot run putgd-cli or upload to S3 or R2 on this system. Remove it with: sudo pacman -R putgd (the AppImage now installed replaces it).",
+  "packaging.install.pacman_probe_failed": "pacman could not check whether %{soname} is installed (exit %{status}); nothing installed",
+  "packaging.install.plan_appimage": "Would install executable ~/.local/bin/putgd.AppImage (no sudo). Start: ~/.local/bin/putgd.AppImage",
+  "packaging.install.plan_apt": "Would run sudo apt install ./putgd-VERSION%{suffix}; package adds the signed pkg.put.gd update repository. Start: putgd",
+  "packaging.install.plan_arch_fallback": "If the installed putgd-cli does not start, the pacman package is removed and the AppImage is installed instead.",
+  "packaging.install.plan_arch_openssl": "On an Arch-family system other than Arch Linux itself, the AppImage is installed instead when the installed OpenSSL is older than the package was built against.",
+  "packaging.install.plan_dnf": "Would run sudo dnf install ./putgd-VERSION%{suffix}; package adds the signed pkg.put.gd update repository. Start: putgd",
+  "packaging.install.plan_download": "Would download %{checksums} and %{download}, then verify SHA-256.",
+  "packaging.install.plan_omarchy": "Would ask on /dev/tty, run Omarchy's system update, then configure and sync the put.gd repository and run pacman -S putgd.",
+  "packaging.install.plan_openh264": "Then, in the same sudo step, if noopenh264 is installed or either codec package is missing and fedora-cisco-openh264 is enabled: dnf install -y openh264 gstreamer1-plugin-openh264",
+  "packaging.install.plan_openh264_disabled": "If the codec is needed but the repo is disabled, print: sudo dnf config-manager setopt fedora-cisco-openh264.enabled=1; sudo dnf install -y openh264 gstreamer1-plugin-openh264",
+  "packaging.install.plan_pacman": "Would trust the channel signing key, add /etc/pacman.d/putgd.conf to pacman.conf, and run pacman -Syu putgd from the signed pkg.put.gd repository.",
+  "packaging.install.unknown_option": "Unknown option: %{option} (see --help)",
+  "packaging.install.unsupported_architecture": "Unsupported architecture; only x86_64 is published",
+  "packaging.install.usage": "Install put.gd for x86_64 Linux (curl and sha256sum required).\nUsage: curl -fsSL https://app.put.gd/install | sh -s -- [OPTIONS]\n  --channel stable|nightly  Release channel (default: stable; nightly if none exists)\n  --appimage                Install ~/.local/bin/putgd.AppImage without sudo\n  --dry-run                 Show the plan; only checks channel availability online\n  --help                    Show this help\nNative packages use sudo only for apt/dnf/pacman install, with prompts on your terminal.\nOn an Arch-family system other than Arch Linux itself (Omarchy, Manjaro) whose OpenSSL is older than\nthe one the package was built against, or where the installed putgd-cli does not start, the AppImage is\ninstalled instead.\nAppImage requires glibc 2.39+ and a working AppImage/FUSE runtime.",
+  "packaging.install.using_sudo": "Using sudo only for %{manager} install; sudo and %{manager} may ask for confirmation on your terminal.",
+  "packaging.install.verification_failed": "SHA-256 verification failed; nothing installed. A release may have changed; retry."
+ },
+ "sources": [
+  {
+   "file": "packaging/appimage/AppRun",
+   "text": "The put.gd AppImage needs Plasma 6: native KDE capture uses kbuildsycoca6, which this desktop lacks. Use Plasma 6, or install the put.gd DEB package.",
+   "occurrence": 1,
+   "id": "packaging.app_run.needs_plasma_6"
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "text": "put.gd can't start",
+   "occurrence": 1,
+   "id": "packaging.appimage.start_refused"
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "text": "put.gd could not register native KDE capture permission.",
+   "occurrence": 1,
+   "id": "packaging.app_run.kde_permission_failed"
+  },
+  {
+   "file": "packaging/appimage/AppRun",
+   "text": "put.gd screen recorder",
+   "occurrence": 1,
+   "id": "packaging.app_run.screen_recorder"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "$HOME/.local/bin/putgd.AppImage is a directory",
+   "occurrence": 1,
+   "id": "packaging.install.appimage_path_is_directory",
+   "qt": {
+    "path": "$HOME/.local/bin/putgd.AppImage"
+   }
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "--channel needs stable or nightly",
+   "occurrence": 1,
+   "id": "packaging.install.channel_needs_value"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "--channel needs stable or nightly",
+   "occurrence": 2,
+   "id": "packaging.install.channel_needs_value"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "AppImage requires glibc 2.39+",
+   "occurrence": 1,
+   "id": "packaging.install.needs_glibc"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "AppImage requires glibc 2.39+ (found $libc); upgrade your distro or build from source",
+   "occurrence": 1,
+   "id": "packaging.install.needs_newer_glibc",
+   "qt": {
+    "found": "$libc"
+   }
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "AppImage requires glibc 2.39+; use a supported distro or build from source",
+   "occurrence": 1,
+   "id": "packaging.install.needs_glibc_no_version"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Could not check nightly release availability",
+   "occurrence": 1,
+   "id": "packaging.install.nightly_check_failed"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Could not check release availability",
+   "occurrence": 1,
+   "id": "packaging.install.check_failed"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Could not create a private download directory",
+   "occurrence": 1,
+   "id": "packaging.install.no_download_directory"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Could not download SHA256SUMS",
+   "occurrence": 1,
+   "id": "packaging.install.checksums_download_failed"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "GNOME 50: put.gd will ask you to log out and back in once to finish setting up.",
+   "occurrence": 1,
+   "id": "packaging.install.gnome_relogin"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "If the codec is needed but the repo is disabled, print: sudo dnf config-manager setopt fedora-cisco-openh264.enabled=1; sudo dnf install -y openh264 gstreamer1-plugin-openh264",
+   "occurrence": 1,
+   "id": "packaging.install.plan_openh264_disabled"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "If the installed putgd-cli does not start, the pacman package is removed and the AppImage is installed instead.",
+   "occurrence": 1,
+   "id": "packaging.install.plan_arch_fallback"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Installed. Start: ~/.local/bin/putgd.AppImage",
+   "occurrence": 1,
+   "id": "packaging.install.installed_appimage"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Installing $channel / $package using the configured pacman repositories and signature policy.",
+   "occurrence": 1,
+   "id": "packaging.install.installing_pacman",
+   "qt": {
+    "channel": "$channel",
+    "package": "$package"
+   }
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Installing $channel / $package; verifying the release SHA256SUMS before installation.",
+   "occurrence": 1,
+   "id": "packaging.install.installing_verified",
+   "qt": {
+    "channel": "$channel",
+    "package": "$package"
+   }
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Installing the AppImage instead.",
+   "occurrence": 1,
+   "id": "packaging.install.installing_appimage_instead"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Missing $manager; use --appimage",
+   "occurrence": 1,
+   "id": "packaging.install.missing_manager",
+   "qt": {
+    "manager": "$manager"
+   }
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Missing curl; install it with your package manager first",
+   "occurrence": 1,
+   "id": "packaging.install.missing_curl"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Missing pacman",
+   "occurrence": 1,
+   "id": "packaging.install.missing_pacman"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Missing sha256sum; install coreutils first",
+   "occurrence": 1,
+   "id": "packaging.install.missing_sha256sum"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Missing sudo",
+   "occurrence": 1,
+   "id": "packaging.install.missing_sudo"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Missing sudo; install sudo or use --appimage",
+   "occurrence": 1,
+   "id": "packaging.install.missing_sudo_native"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "No matching distro package is published; using AppImage.",
+   "occurrence": 1,
+   "id": "packaging.install.no_distro_package"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "No stable $package download exists yet; falling back to nightly.",
+   "occurrence": 1,
+   "id": "packaging.install.no_stable_download",
+   "qt": {
+    "package": "$package"
+   }
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "No usable $channel $package download (HTTP $status)",
+   "occurrence": 1,
+   "id": "packaging.install.no_usable_download",
+   "qt": {
+    "channel": "$channel",
+    "package": "$package",
+    "status": "$status"
+   }
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "OSTree/Atomic system detected; using AppImage to avoid changing the system image.",
+   "occurrence": 1,
+   "id": "packaging.install.ostree_uses_appimage"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Omarchy detected: the installer will run Omarchy's system update before installing put.gd.",
+   "occurrence": 1,
+   "id": "packaging.install.omarchy_detected"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Omarchy needs a terminal for its system update. Run omarchy update, then rerun this installer in a terminal.",
+   "occurrence": 1,
+   "id": "packaging.install.omarchy_needs_terminal"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Omarchy system update cancelled; nothing installed",
+   "occurrence": 1,
+   "id": "packaging.install.omarchy_update_cancelled"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Omarchy system update declined; nothing installed",
+   "occurrence": 1,
+   "id": "packaging.install.omarchy_update_declined"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Omarchy system update failed; nothing installed",
+   "occurrence": 1,
+   "id": "packaging.install.omarchy_update_failed"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "On an Arch-family system other than Arch Linux itself, the AppImage is installed instead when the installed OpenSSL is older than the package was built against.",
+   "occurrence": 1,
+   "id": "packaging.install.plan_arch_openssl"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Package download failed",
+   "occurrence": 1,
+   "id": "packaging.install.download_failed"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Package installation failed (a terminal is required); use --appimage for a user install",
+   "occurrence": 1,
+   "id": "packaging.install.install_failed"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "SHA-256 verification failed; nothing installed. A release may have changed; retry.",
+   "occurrence": 1,
+   "id": "packaging.install.verification_failed"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "SHA256SUMS must name exactly one $package package",
+   "occurrence": 1,
+   "id": "packaging.install.checksums_ambiguous",
+   "qt": {
+    "package": "$package"
+   }
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "The existing /etc/pacman.d/putgd.conf is not readable by pacman users (an older installer made it root-only). Run: sudo chmod 0644 /etc/pacman.d/putgd.conf",
+   "occurrence": 1,
+   "id": "packaging.install.pacman_conf_unreadable"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "The package adds the signed pkg.put.gd repository for updates. Start: putgd",
+   "occurrence": 1,
+   "id": "packaging.install.installed_package"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "The pacman package does not start and could not be removed. Remove it with: sudo pacman -R putgd; then use --appimage",
+   "occurrence": 1,
+   "id": "packaging.install.pacman_package_not_removed"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "The pacman package installed, but its putgd-cli does not start on this system (a shared library it needs is missing or does not match). Removing the package and using the AppImage.",
+   "occurrence": 1,
+   "id": "packaging.install.pacman_package_broken"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "The put.gd pacman package installed here cannot run putgd-cli or upload to S3 or R2 on this system. Remove it with: sudo pacman -R putgd (the AppImage now installed replaces it).",
+   "occurrence": 1,
+   "id": "packaging.install.pacman_package_stranded"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Then, in the same sudo step, if noopenh264 is installed or either codec package is missing and fedora-cisco-openh264 is enabled: dnf install -y openh264 gstreamer1-plugin-openh264",
+   "occurrence": 1,
+   "id": "packaging.install.plan_openh264"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "This system's OpenSSL is not the one the native package was built against ($arch_libcrypto; Arch derivatives such as Omarchy follow Arch with a delay), so its putgd-cli and S3 and R2 uploads would not load. Using the AppImage.",
+   "occurrence": 1,
+   "id": "packaging.install.openssl_mismatch",
+   "qt": {
+    "soname": "$arch_libcrypto"
+   }
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Unknown option: $1 (see --help)",
+   "occurrence": 1,
+   "id": "packaging.install.unknown_option",
+   "qt": {
+    "option": "$1"
+   }
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Unsupported architecture; only x86_64 is published",
+   "occurrence": 1,
+   "id": "packaging.install.unsupported_architecture"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Using sudo only for $manager install; sudo and $manager may ask for confirmation on your terminal.",
+   "occurrence": 1,
+   "id": "packaging.install.using_sudo",
+   "qt": {
+    "manager": "$manager"
+   }
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Would ask on /dev/tty, run Omarchy's system update, then configure and sync the put.gd repository and run pacman -S putgd.",
+   "occurrence": 1,
+   "id": "packaging.install.plan_omarchy"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Would download $base/$channel/checksums and $base/$channel/$package, then verify SHA-256.",
+   "occurrence": 1,
+   "id": "packaging.install.plan_download",
+   "qt": {
+    "checksums": "$base/$channel/checksums",
+    "download": "$base/$channel/$package"
+   }
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Would install executable ~/.local/bin/putgd.AppImage (no sudo). Start: ~/.local/bin/putgd.AppImage",
+   "occurrence": 1,
+   "id": "packaging.install.plan_appimage"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Would run sudo apt install ./putgd-VERSION$suffix; package adds the signed pkg.put.gd update repository. Start: putgd",
+   "occurrence": 1,
+   "id": "packaging.install.plan_apt",
+   "qt": {
+    "suffix": "$suffix"
+   }
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Would run sudo dnf install ./putgd-VERSION$suffix; package adds the signed pkg.put.gd update repository. Start: putgd",
+   "occurrence": 1,
+   "id": "packaging.install.plan_dnf",
+   "qt": {
+    "suffix": "$suffix"
+   }
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "Would trust the channel signing key, add /etc/pacman.d/putgd.conf to pacman.conf, and run pacman -Syu putgd from the signed pkg.put.gd repository.",
+   "occurrence": 1,
+   "id": "packaging.install.plan_pacman"
+  },
+  {
+   "file": "packaging/install.sh",
+   "text": "pacman could not check whether $arch_libcrypto is installed (exit $arch_probe); nothing installed",
+   "occurrence": 1,
+   "id": "packaging.install.pacman_probe_failed",
+   "qt": {
+    "soname": "$arch_libcrypto",
+    "status": "$arch_probe"
+   }
+  }
+ ]
+}

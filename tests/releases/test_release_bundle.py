@@ -165,19 +165,24 @@ class Bundle(unittest.TestCase):
             with self.subTest(version=version), self.assertRaises(ValueError):
                 release_bundle.expected_members(version)
 
-    def test_gnome_zip_deterministic_from_explicit_three_files(self):
+    def test_gnome_zip_deterministic_from_explicit_three_files_and_their_strings(self):
         source = self.root / 'source'; extension = source / 'integrations/gnome'; extension.mkdir(parents=True)
+        catalog = source / 'src/strings/en'; catalog.mkdir(parents=True)
         for p, data in [(extension/'extension.js', b'// synthetic extension'),
-                        (extension/'metadata.json', b'{}'), (source/'LICENSE', b'synthetic license')]:
+                        (extension/'metadata.json', b'{}'), (source/'LICENSE', b'synthetic license'),
+                        (catalog/'gnome.toml', b'[gnome.demo.label]\ntext = "Synthetic"\nused_by = ["gnome"]\ncontext = "Fixture."\n')]:
             p.write_bytes(data)
         a = self.root / 'gnome-a.zip'; b = self.root / 'gnome-b.zip'
         release_bundle.create_gnome_zip(source, a, EPOCH)
-        for p in [extension/'extension.js', extension/'metadata.json', source/'LICENSE']:
+        for p in [extension/'extension.js', extension/'metadata.json', source/'LICENSE', catalog/'gnome.toml']:
             os.utime(p, (987654321, 987654321))
         release_bundle.create_gnome_zip(source, b, EPOCH)
         self.assertEqual(a.read_bytes(), b.read_bytes())
         with zipfile.ZipFile(a) as archive:
-            self.assertEqual(archive.namelist(), ['LICENSE', 'extension.js', 'metadata.json'])
+            self.assertEqual(archive.namelist(), ['LICENSE', 'extension.js', 'metadata.json', 'strings.js'])
+            # extension.js imports it: the catalog's English, generated as the build does.
+            self.assertIn(b'"text": "Synthetic"', archive.read('strings.js'))
+            self.assertEqual(archive.getinfo('strings.js').date_time, (2026, 10, 12, 18, 40, 0))
             for name, expected in {'LICENSE': b'synthetic license',
                                    'extension.js': b'// synthetic extension', 'metadata.json': b'{}'}.items():
                 self.assertEqual(archive.read(name), expected)
