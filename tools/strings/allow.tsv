@@ -680,17 +680,6 @@ src/ui/TooLargePrompt.cpp	e059fc6904f0a3146139802d09bc08d1c34f0e25	typography or
 src/ui/TooLargePrompt.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	typography or button role token: "meta"
 src/ui/Ui.cpp	35ab37ca6c013e37233552c78410b85ad74c2c42	HTML markup around the " · " separator
 src/ui/Ui.cpp	f74d67afeed2303d39f859ef6e8926018d1c0ed2	HTML markup around the " · " separator
-src/ui/Ui.cpp	6da0aec4d8a49ff775eb4f3573c641305a58dfde	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
-src/ui/Ui.cpp	09e871c98fef3b901a775def173e4126aaf73b42	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
-src/ui/Ui.cpp	38adb0a14125adb510c8b19c1d0b569422e3f564	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
-src/ui/Ui.cpp	b0c0a3787c5b36b4fe5b178d91a655c6a5cbdf6b	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
-src/ui/Ui.cpp	8dd54d7d02d59f61564cddbffdb7c07ba36467de	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
-src/ui/Ui.cpp	9239ee2cda84eca4c3440e2a7b50148af67da3d4	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
-src/ui/Ui.cpp	772a4bcb6564702a3954bd84a80b8688f24e0663	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
-src/ui/Ui.cpp	0f5059dd8840d7d48439e323ff64edcd8de16c13	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
-src/ui/Ui.cpp	76b113ca1c304a5e0cf85e88982119afec0f61d6	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
-src/ui/Ui.cpp	fcc6c31859e49237e63699f1d595746a553a6a39	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
-src/ui/Ui.cpp	4d064726954a17487f94e931f5b157b733ec22ed	railWidth() width probe for the History and Settings rail labels, which the history and settings areas own; point at their accessors at integration
 src/ui/Ui.cpp	cdf2e5fcd33e60c149dbaeb7315f4ef9de629849	Qt style name
 src/ui/Ui.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	typography or button role token: "meta"
 src/ui/Ui.cpp	02083f4579e08a612425c0c1a17ee47add783b94	typography or button role token: "body"

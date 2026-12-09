@@ -14,7 +14,7 @@ Branch `strings/integration-fixes` from `origin/strings/integration` (269c9c86d)
 | 7 | Two Settings comparisons | done |
 | 8 | Sentence surgery | done: 4 rewritten, the rest listed |
 | 9 | `migrate.py` include placement and ids | done |
-| a | `Ui::railWidth()` from catalog entries | |
+| a | `Ui::railWidth()` from catalog entries | done |
 | b | `CommandText` output rows as fields | |
 | c | SettingsWindow chooser failure uses `FileDialog::Result::clause` | done (with 8) |
 | d | PageComposer destination check full stop (with 8) | kept, marked legacy: stored check reason |
@@ -119,3 +119,7 @@ Left for the lead (each needs every producer of Error.message to give a clause o
 - `_segment`: an id segment is never an entry field (`text`, `other`, `one`, `count`, `params`, `context`,
   `translate`, `used_by`) or a reserved word: `_label` is added. A file named like a field gets an `f_` topic.
 - Fixture tests: `test_apply_puts_the_include_at_file_level`, `test_ids_never_end_in_an_entry_field`.
+
+## a. railWidth
+- `Ui::railWidth()` measures the History and Settings rail labels from the entries those windows show; its 11
+  allow.tsv probes are gone.

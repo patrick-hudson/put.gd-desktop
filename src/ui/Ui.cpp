@@ -76,6 +76,8 @@
 #include <QTemporaryDir>
 #include <utility>
 #include <functional>
+#include "putgd/strings/history.h"
+#include "putgd/strings/settings.h"
 #include "putgd/strings/ui.h"
 
 namespace putgd::Ui {
@@ -337,8 +339,13 @@ int scaled(int pixels) { return int(std::lround(pixels * textScale() * applicati
 int railWidth() {
     const QFontMetrics metrics(labelFont(true));
     int text = 0;
-    for (const auto* name : {"All items", "Images", "Recordings", "Other files", "Failed uploads", "General", "Capture", "Save & share", "Text & redaction", "Hotkeys", "Advanced"})
-        text = std::max(text, metrics.horizontalAdvance(QString::fromLatin1(name)));
+    // The History and Settings rails' labels, from the entries those windows show.
+    namespace history = putgd::strings::history::window;
+    namespace settings = putgd::strings::settings::settings_window;
+    for (const auto& name : {history::all_items(), history::images(), history::recordings(), history::other_files(), history::failed_uploads(),
+                             settings::page_general(), settings::page_capture(), settings::save_share(), settings::page_text(), settings::hotkeys(),
+                             settings::page_advanced()})
+        text = std::max(text, metrics.horizontalAdvance(name));
     const int natural = 2 * space(Space::l) + 2 * space(Space::m) + scaled(Metric::icon) + space(Space::s) + text;
     return std::clamp(natural, Metric::sidebar, Metric::sidebar + 2 * space(Space::xl));
 }
