@@ -131,6 +131,17 @@ FilenameResult UploadNaming::acquiredName(const Artifact& artifact, const Settin
  return result;
 }
 
+bool UploadNaming::nameFromCaptureTime(const Artifact& artifact, const Settings& settings, const QString& action) {
+ if (settings.namingMode != "original" || artifact.originalFile || !artifact.namingPrepared) return false;
+ static const QStringList captures{"region", "window", "monitor", "desktop", "scroll", Settings::repeatActionName(),
+  "edit", Settings::scrollEditActionName(), Settings::recordingActionName()};
+ if (!captures.contains(action)) return false;
+ // The template acquiredName used for this artifact.
+ const auto format = action == Settings::recordingActionName() ? settings.recordingTemplate
+  : artifact.mime == "image/png" ? settings.captureTemplate : QString{};
+ return format.contains(QStringLiteral("{ss}"));
+}
+
 QString UploadNaming::candidate(const Artifact& artifact, const QString& mode, bool rename, int maximumBytes,
                                const RandomNameSettings& random) {
  auto name = QFileInfo(artifact.name).fileName();

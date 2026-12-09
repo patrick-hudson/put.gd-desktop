@@ -65,6 +65,11 @@ public:
  // Set by a test to make this destination's saved settings unusable from then on.
  std::atomic_bool refuseSettings{false};
  Error validateSettings(const QJsonObject& s) const override {if(refuseSettings)return {"config_invalid","This synthetic destination's settings were made unusable",{}};if(s.size()!=1||!s["workspace"].isString())return {"config_invalid","A workspace is required",{}};return {};}
+ // #2479: answers what a check of a free name returns, as Proton does, so a capture's name goes unchecked.
+ bool absentReferences=false;
+ // What a refused upload of a taken name answers with; Proton's helper sends none.
+ Error collisionError{"precondition_changed","Synthetic collision",{}};
+ QJsonObject absentReference(const Destination&,const QString& name) const override {return absentReferences?QJsonObject{{"format",1},{"fileId",fileId(name)}}:QJsonObject{};}
  void checkName(const Destination&,const QString& name,std::function<void(NameCheck)> cb, std::shared_ptr<std::atomic_bool> cancellation = {}) override {if(cancellation&&cancellation->load()){cb({"inconclusive",{},{},{"cancelled","Synthetic name check cancelled",{}}});return;}++checks;countRequest();QMutexLocker lock(&mutex);auto id=fileId(name);auto found=objects.value(id);NameCheck r{objects.contains(id)?"present":"absent",{{"format",1},{"fileId",id}},found.concurrencyToken,{}};lock.unlock();if(deferChecks)QMetaObject::invokeMethod(dispatcher,[this,cb,r]{checkCompletions.append([cb,r]{cb(r);});},Qt::QueuedConnection);else cb(r);}
  void upload(const UploadRequest& request,std::function<void(UploadResult)> cb) override {
   ++uploads;countRequest();
@@ -75,7 +80,7 @@ public:
   auto complete=[this,request,cb] {
    if(failUpload||failCandidates.contains(request.candidate)) {cb({"failed",{},uploadError?uploadError:Error{"fixture_failed","Synthetic failure",{}}});return;}
    QMutexLocker lock(&mutex);const auto id=request.objectReference["fileId"].toString();const auto existing=objects.value(id);
-   if((request.condition=="absent"&&objects.contains(id))||(request.condition=="match"&&existing.concurrencyToken!=request.concurrencyToken)) {lock.unlock();cb({"collision",{}, {"precondition_changed","Synthetic collision",{}}});return;}
+   if((request.condition=="absent"&&objects.contains(id))||(request.condition=="match"&&existing.concurrencyToken!=request.concurrencyToken)) {lock.unlock();cb({"collision",{},collisionError});return;}
    StorageReceipt r;r.destination=request.destination;r.publicationId=request.publicationId;r.objectReference={{"format",1},{"fileId",id},{"revisionId","opaque-version!"+request.publicationId}};r.concurrencyToken="opaque-token!"+request.publicationId;r.directUrl="https://example.invalid/direct?file="+request.publicationId+"#unrelated";objects.insert(id,r);lock.unlock();cb({loseReply?"unknown":"uploaded",r,{}});
   };
   if(deferUploads) {QMetaObject::invokeMethod(dispatcher,[this,complete,request] {requests.append(request);completions.append(complete);},Qt::QueuedConnection);}else complete();

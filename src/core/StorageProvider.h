@@ -190,6 +190,11 @@ public:
  // fixed in Settings. New settings and new uploads use validateSettings.
  virtual Error validateStoredSettings(const QJsonObject& settings) const { return validateSettings(settings); }
  virtual Error validateCredentials(const QJsonObject&) const { return {}; }
+ // The reference a name check would return for `candidate` if the name were free, for a
+ // provider whose own upload refuses a taken name (its result is `collision`). The
+ // preflight uses it without asking for a name put.gd made from a capture's time (#2479).
+ // Empty (the default): always ask.
+ virtual QJsonObject absentReference(const Destination&,const QString& /*candidate*/) const { return {}; }
  // A cancelled name check must stop queued/in-flight work and complete promptly.
  // It is read-only: an inconclusive/cancelled result never reserves a target.
  virtual void checkName(const Destination&,const QString&,std::function<void(NameCheck)>, std::shared_ptr<std::atomic_bool> cancellation = {})=0;

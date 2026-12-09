@@ -305,6 +305,12 @@ private slots:
   auto b=a;b.profileId="b";b.profileRevision="r2";
   const QJsonObject ref{{"accountRootUid","account"},{"folderUid","folder"},{"name","file.txt"},{"nodeUid","node"},{"revisionUid","revision"}};
   QCOMPARE(provider.serializationKey(a,{},"file.txt"),provider.serializationKey(b,ref,{}));
+  // #2479: an unchecked capture's reference is the helper's checkName reference for a free name
+  // (protocol.ts `reference`), so it serializes with the file it becomes; no folder, no reference.
+  const QJsonObject absent{{"accountRootUid","account"},{"folderUid","folder"},{"name","file.txt"}};
+  QCOMPARE(provider.absentReference(a,"file.txt"),absent);
+  QCOMPARE(provider.serializationKey(a,provider.absentReference(a,"file.txt"),"other.txt"),provider.serializationKey(b,ref,{}));
+  auto unset=a;unset.settings["folderUid"]="";QVERIFY(provider.absentReference(unset,"file.txt").isEmpty());
  }
  void failedCheckpointPreventsHelperStart() {
   ProtonProvider provider;ShareRequest req;req.id="share";req.action="revoke";req.receipt=uploaded().items.first().receipt;int callbacks=0;

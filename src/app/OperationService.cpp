@@ -3041,6 +3041,15 @@ Operation OperationService::run(Job job) {
   item.phase="preflight";observe(op.publicJson());
   if(auto e=artifacts.verify(item.uploadArtifact())) {item.error=e;item.uploadStatus="failed";if(!saveItem(item))return op;continue;}
   if(!item.objectReference.isEmpty()&&!item.condition.isEmpty()&&item.uploadStatus!="failed") {targets[QJsonDocument(item.objectReference).toJson(QJsonDocument::Compact)].append(index);continue;}
+  // #2479: a name put.gd made from a capture's time is not asked about first. A provider whose upload
+  // refuses a taken name says what the check would return for a free one; a refused upload is a
+  // collision, reconciled and renamed or skipped below, as a name the check found taken would be.
+  if(op.settings.collisionPolicy!="overwrite"&&!item.isPage()&&UploadNaming::nameFromCaptureTime(item.artifact,op.settings,op.action))
+   if(const auto absent=provider->absentReference(op.destination,item.candidate);!absent.isEmpty()) {
+    item.objectReference=absent;item.concurrencyToken={};item.condition="absent";item.uploadStatus="stored";
+    targets[QJsonDocument(item.objectReference).toJson(QJsonDocument::Compact)].append(index);
+    if(!saveItem(item))return op;continue;
+   }
   bool checked=false;
   for(int attempts=0;attempts<32&&!job.cancelled->load();++attempts) {
    auto check=storageRequest<NameCheck>([&](auto cb) {provider->checkName(op.destination,item.candidate,cb,job.cancelled);});

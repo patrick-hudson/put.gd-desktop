@@ -135,6 +135,54 @@ private slots:
   QDirIterator files(d.path(),QDir::Files|QDir::Hidden,QDirIterator::Subdirectories);
   while(files.hasNext()){QFile file(files.next());QVERIFY(file.open(QIODevice::ReadOnly));QVERIFY2(!file.readAll().contains("\x89PNG"),qPrintable(file.fileName()));}
  }
+ // #2479: a capture's name, made from its time, goes to the upload without a name check first.
+ // A taken one is refused by the upload and ends as the check would have ended it: renamed or skipped.
+ struct CaptureRun{QString status,name,error;int checks=0,uploads=0;};
+ static CaptureRun capture(bool absentReferences,const QString& action,const QString& policy,const QString& format,bool taken) {
+  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();provider->absentReferences=absentReferences;provider->collisionError={};registry.add("opaque",provider);
+  SettingsService settings(d.filePath("config.json"),[&](auto id,auto value){return registry.validate(id,value);});
+  auto doc=configuration(d.path());auto naming=doc["naming"].toObject();naming["collisionPolicy"]=policy;naming["captureTemplate"]=format;naming["imageTemplate"]=format;doc["naming"]=naming;
+  if(!settings.save(doc,{}))return {"settings_refused"};
+  // Someone else's file under every name the template can make this minute.
+  if(taken)for(int second=0;second<60;++second){StorageReceipt other;other.publicationId="someone-else";other.concurrencyToken="other-token";
+   provider->objects.insert(OpaqueProvider::fileId(QString(format).replace("{ss}",QStringLiteral("%1").arg(second,2,10,QChar('0'))).replace("{ext}","png")),other);}
+  Source source;source.payload.kind="image";source.payload.mime="image/png";source.payload.image=QImage(8,8,QImage::Format_ARGB32);source.payload.image.fill(Qt::red);
+  OperationService operations(d.filePath("data"),settings,registry,source);if(!waitFor([&]{return operations.ready();}))return {"not_ready"};
+  QString id;bool replied=false;operations.invoke(action,[&](Error,QJsonObject result){id=result["operationId"].toString();replied=true;});
+  if(!waitFor([&]{return replied;})||id.isEmpty())return {"not_accepted"};
+  if(!waitFor([&]{return operations.diagnostics()["activeOperations"].toInt()==0;}))return {"not_finished"};
+  const auto item=HistoryStore(operations.databasePath()).operation(id).items.value(0);
+  return {item.uploadStatus,item.candidate,item.error.code,provider->checks.load(),provider->uploads.load()};
+ }
+ void captureNameGoesUncheckedAndATakenOneEndsAsBefore_data() {
+  QTest::addColumn<QString>("policy");QTest::addColumn<bool>("taken");QTest::addColumn<QString>("status");QTest::addColumn<QString>("name");
+  QTest::addColumn<int>("checks");QTest::addColumn<int>("uploads");QTest::addColumn<int>("checkedUploads");
+  // checks and uploads without the check first, then the uploads with it (which always checks once).
+  QTest::newRow("free")<<"rename"<<false<<"uploaded"<<"^Shot-\\d\\d\\.png$"<<0<<1<<1;
+  QTest::newRow("taken-rename")<<"rename"<<true<<"uploaded"<<"^Shot-\\d\\d-[0-9a-f-]{36}\\.png$"<<1<<2<<1;
+  QTest::newRow("taken-skip")<<"skip"<<true<<"skipped"<<"^Shot-\\d\\d\\.png$"<<0<<1<<0;
+ }
+ void captureNameGoesUncheckedAndATakenOneEndsAsBefore() {
+  QFETCH(QString,policy);QFETCH(bool,taken);QFETCH(QString,status);QFETCH(QString,name);QFETCH(int,checks);QFETCH(int,uploads);QFETCH(int,checkedUploads);
+  const auto unchecked=capture(true,"region",policy,"Shot-{ss}.{ext}",taken),checked=capture(false,"region",policy,"Shot-{ss}.{ext}",taken);
+  // The same outcome either way: status, error and the shape of the name the file got.
+  for(const auto& run:{unchecked,checked}){QCOMPARE(run.status,status);QVERIFY2(QRegularExpression(name).match(run.name).hasMatch(),qPrintable(run.name));QCOMPARE(run.error,QString());}
+  QCOMPARE(unchecked.checks,checks);QCOMPARE(unchecked.uploads,uploads);
+  QCOMPARE(checked.checks,taken&&policy=="rename"?2:1);QCOMPARE(checked.uploads,checkedUploads);
+ }
+ // A name put.gd didn't make from a capture's time is still checked: the clipboard's,
+ // a template without the seconds (a name the person chose), and random names.
+ void namesNotMadeFromACaptureTimeAreStillChecked_data() {
+  QTest::addColumn<QString>("action");QTest::addColumn<QString>("format");
+  QTest::newRow("clipboard")<<"clipboard"<<"Shot-{ss}.{ext}";
+  QTest::newRow("chosen-name")<<"region"<<"Shot.{ext}";
+  QTest::newRow("minutes-only")<<"region"<<"Shot-{HH}-{mm}.{ext}";
+ }
+ void namesNotMadeFromACaptureTimeAreStillChecked() {
+  QFETCH(QString,action);QFETCH(QString,format);
+  const auto run=capture(true,action,"rename",format,false);
+  QCOMPARE(run.status,QString("uploaded"));QCOMPARE(run.checks,1);QCOMPARE(run.uploads,1);
+ }
  // Cancel on a finished upload (#1433) is refused and leaves its row as it was:
  // a completed upload read as cancelled is hidden in History while its link is live.
  void cancellingAFinishedOperationKeepsItsOutcome() {

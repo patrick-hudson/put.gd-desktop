@@ -262,6 +262,16 @@ private slots:
   for(const auto& item:operation["items"].toArray())QCOMPARE(item.toObject()["uploadStatus"].toString(),QString("uploaded"));
   QCOMPARE(operation["destination"]["profileId"].toString(),QString("test"));
  }
+ // #2479: a file-manager upload keeps its own name, so its name is checked even where a capture's isn't.
+ void fileManagerUploadsStillCheckTheirName() {
+  provider_->absentReferences=true;const auto restore=qScopeGuard([&]{provider_->absentReferences=false;});
+  const int before=provider_->checks.load();
+  const auto a=write(files("checked-name.png"),"png bytes");
+  Error error;const auto accepted=wait([&](JsonReply reply){operations_->uploadFiles({a},{},"system",std::move(reply));},&error);
+  QVERIFY2(!error,qPrintable(error.message));
+  QCOMPARE(finished(accepted["operationId"].toString())["state"].toString(),QString("completed"));
+  QCOMPARE(provider_->checks.load(),before+1);
+ }
  void refusalsComeBeforeAnyOperation() {
   const auto a=write(files("refused.txt"),"x");
   Error error;wait([&](JsonReply reply){operations_->uploadFiles({a},{},"appimage",std::move(reply));},&error);

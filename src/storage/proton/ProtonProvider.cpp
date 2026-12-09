@@ -654,6 +654,13 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
  if(auto nested=result.value("error").toObject();nested.value("code")=="request_timeout"){nested["message"]=deadlineMessage();result["error"]=nested;}
  return result;
 }
+// What the helper's check returns for a free name (protocol.ts `reference`): the upload itself
+// refuses a taken one with NodeWithSameNameExists, answered as `collision`.
+QJsonObject ProtonProvider::absentReference(const Destination& d,const QString& candidate) const {
+ const auto root=d.settings["accountRootUid"].toString(),folder=d.settings["folderUid"].toString();
+ if(root.isEmpty()||folder.isEmpty()||candidate.isEmpty())return {};
+ return {{"accountRootUid",root},{"folderUid",folder},{"name",candidate}};
+}
 void ProtonProvider::checkName(const Destination& d,const QString& name,std::function<void(NameCheck)> reply,std::shared_ptr<std::atomic_bool> cancellation){Error e;auto r=call("checkName",d,{{"candidate",name}},e,cancellation);reply({e?"inconclusive":r["status"].toString("inconclusive"),r["objectReference"].toObject(),r["concurrencyToken"].toString(),e?e:parseError(r["error"].toObject())});}
 void ProtonProvider::upload(const UploadRequest& req,std::function<void(UploadResult)> reply){
  if(req.condition!="absent"){reply({"failed",{}, {"unsupported_capability","Proton Drive can't safely replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",{}}});return;}
