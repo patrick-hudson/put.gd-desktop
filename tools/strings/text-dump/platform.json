@@ -22,6 +22,7 @@
   "platform.budgie_source_adapter.build_has_no_region_selector": "This build has no region selector (requires LayerShellQt and Qt 6.5 or later).",
   "platform.budgie_source_adapter.desktop_capture_cancelled": "Desktop capture cancelled",
   "platform.budgie_source_adapter.display_layout_changed_during_capture": "Display layout changed during capture.",
+  "platform.budgie_source_adapter.no_window_focused": "No window is focused. Focus another app's window and capture again.",
   "platform.budgie_source_adapter.put_gd_cant_capture_its": "put.gd can't capture its own window. Focus another app's window and capture again.",
   "platform.budgie_source_adapter.the_pointer_is_over_a": "The pointer is not over a monitor",
   "platform.budgie_source_adapter.the_screen_is_locked_blanked": "The screen is locked, blanked or not responding. Unlock it and try again.",
@@ -158,11 +159,13 @@
   "platform.gnome_extension_setup.cannot_replace_user_dir": "cannot replace %{user_dir}",
   "platform.gnome_extension_setup.cannot_write_copy_marker_name": "cannot write %{copy_marker_name}",
   "platform.gnome_extension_setup.cannot_write_user_dir": "cannot write %{user_dir}",
+  "platform.gnome_extension_setup.extension_list_unchanged": "put.gd could not change GNOME's extension list (%{reason}).",
   "platform.gnome_extension_setup.gnome_extensions_are_turned_off": "GNOME extensions are turned off for this account. Turn on Extensions in the Extensions app, and put.gd's extension will start too.",
   "platform.gnome_extension_setup.gnomes_extension_list_is_locked": "GNOME's extension list is locked on this system, so put.gd can't turn its extension on.",
   "platform.gnome_extension_setup.gsettings_exited_with_exit_code": "gsettings exited with %{exit_code}",
   "platform.gnome_extension_setup.gsettings_is_installed": "gsettings is not installed",
   "platform.gnome_extension_setup.gsettings_timed_out": "gsettings timed out",
+  "platform.gnome_extension_setup.install_failed": "put.gd could not install its GNOME extension: %{reason}.",
   "platform.gnome_extension_setup.log_out_back_in_once": "Log out and back in once to finish setting up put.gd.",
   "platform.gnome_extension_setup.put_gd_couldnt_remove_its": "put.gd couldn't remove its GNOME extension files from %{user_dir}.",
   "platform.gnome_extension_setup.put_gd_didnt_change_gnomes": "put.gd didn't change GNOME's extension list because it couldn't check which settings database GNOME uses. Start put.gd from your GNOME session.",
@@ -175,6 +178,7 @@
   "platform.gnome_extension_setup.the_put_gd_extension_is": "The put.gd extension is turned off. Turn it back on in the Extensions app to use capture.",
   "platform.gnome_extension_setup.the_put_gd_gnome_shell": "The put.gd GNOME Shell extension was updated. Log out and back in once to load the new version.",
   "platform.gnome_extension_setup.unexpected_reply": "unexpected reply",
+  "platform.gnome_extension_setup.unexpected_reply_with": "unexpected reply: %{reply}",
   "platform.gnome_extension_setup.waiting_gnome_shell": "Waiting for GNOME Shell.",
   "platform.gnome_extension_setup.waiting_gnome_shell_to_start": "Waiting for GNOME Shell to start the put.gd extension.",
   "platform.gnome_protocol.captured_display_frames_exceed_the": "Captured display frames exceed the image size limit.",
@@ -339,6 +343,7 @@
   "platform.labwc_bridge_backend.key_has_no_budgie_shortcut": "This key has no Budgie shortcut name",
   "platform.labwc_bridge_backend.make_an_album": "Make an album",
   "platform.labwc_bridge_backend.make_an_album_from_images": "Make an album from images…",
+  "platform.labwc_bridge_backend.media_keys_schema_missing": "Budgie's media-keys schema is not installed",
   "platform.labwc_bridge_backend.monitor_capture": "Monitor capture",
   "platform.labwc_bridge_backend.rc_xml_has_no_entry": "rc.xml has no entry for this hotkey",
   "platform.labwc_bridge_backend.rc_xml_is_larger_than": "rc.xml is larger than 4 MB.",
@@ -382,6 +387,7 @@
   "platform.native_region_overlay.frozen_frame_dimensions_disagree_with": "Frozen frame dimensions disagree with monitor geometry",
   "platform.native_region_overlay.region_selection_cancelled": "Region selection cancelled",
   "platform.native_region_overlay.region_selection_couldnt_start_because": "Region selection couldn't start because an open menu or another app is holding the keyboard or mouse. Close it, then try again.",
+  "platform.portal_global_shortcuts.hotkeys_declined": "Hotkeys were declined in your desktop's dialog.",
   "platform.portal_global_shortcuts.the_desktop_portal_offers_no": "The desktop portal offers no GlobalShortcuts interface",
   "platform.portal_global_shortcuts.the_portal_did_bind_the": "The portal did not bind the hotkeys.",
   "platform.portal_global_shortcuts.the_portal_did_report_hotkey": "The portal did not report this hotkey",
@@ -397,6 +403,7 @@
   "platform.shortcut_backend.desktop_does_support_restoring_hotkeys": "This desktop does not support restoring hotkeys.",
   "platform.toplevel_mapping.cannot_connect_to_the_wayland": "Cannot connect to the Wayland compositor to confirm the window",
   "platform.toplevel_mapping.hyprland_could_map_the_active": "Hyprland could not map the active window's capture handle",
+  "platform.toplevel_mapping.protocol_missing": "The compositor does not offer %{protocol}",
   "platform.toplevel_mapping.the_active_window_is_in": "The active window is not in the compositor's window list",
   "platform.toplevel_mapping.the_compositor_did_answer_confirming": "The compositor did not answer while confirming the window",
   "platform.toplevel_match.more_than_one_window_matches": "More than one window matches the active window's app ID and title",
@@ -5625,6 +5632,70 @@
    "count": 3,
    "id": "platform.x11_source_adapter.the_combined_monitor_layout_exceeds",
    "qt": {}
+  },
+  {
+   "file": "src/platform/budgie/BudgieSourceAdapter.cpp",
+   "text": "No window is focused. Focus another app's window and capture again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "platform.budgie_source_adapter.no_window_focused",
+   "qt": {}
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "text": "put.gd could not change GNOME's extension list (%1).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "platform.gnome_extension_setup.extension_list_unchanged",
+   "qt": {
+    "reason": "%1"
+   }
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "text": "put.gd could not install its GNOME extension: %1.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "platform.gnome_extension_setup.install_failed",
+   "qt": {
+    "reason": "%1"
+   }
+  },
+  {
+   "file": "src/platform/gnome/GnomeExtensionSetup.cpp",
+   "text": "unexpected reply: %1",
+   "occurrence": 1,
+   "count": 2,
+   "id": "platform.gnome_extension_setup.unexpected_reply_with",
+   "qt": {
+    "reply": "%1"
+   }
+  },
+  {
+   "file": "src/platform/budgie/LabwcBridgeBackend.cpp",
+   "text": "Budgie's media-keys schema is not installed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "platform.labwc_bridge_backend.media_keys_schema_missing",
+   "qt": {}
+  },
+  {
+   "file": "src/platform/wayland/PortalGlobalShortcuts.cpp",
+   "text": "Hotkeys were declined in your desktop's dialog.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "platform.portal_global_shortcuts.hotkeys_declined",
+   "qt": {}
+  },
+  {
+   "file": "src/platform/hyprland/ToplevelMapping.cpp",
+   "text": "The compositor does not offer %1",
+   "occurrence": 1,
+   "count": 1,
+   "id": "platform.toplevel_mapping.protocol_missing",
+   "qt": {
+    "protocol": "%1"
+   }
   }
  ]
 }

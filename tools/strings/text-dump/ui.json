@@ -43,7 +43,10 @@
   "ui.main_window.choose_files_on_computer_to": "Choose files on this computer to upload. Choosing them starts the upload.",
   "ui.main_window.copy_a_selected_regions_image": "Copy a selected region's image to the clipboard only\nNot added to History. The sensitive text check doesn't run.",
   "ui.main_window.copy_image_from_region": "Copy image from region",
+  "ui.main_window.copy_image_from_region_still": "Copy image from region still works from this button's menu.",
   "ui.main_window.copy_release_link": "Copy release link",
+  "ui.main_window.delay_wait_hotkeys": "Wait %{seconds} seconds before captures (hotkeys wait too)",
+  "ui.main_window.delay_wait_not_hotkeys": "Wait %{seconds} seconds before captures (hotkeys capture immediately)",
   "ui.main_window.desktop_capture": "Desktop capture",
   "ui.main_window.destination_doesnt_support_uploads_change": "This destination doesn't support private uploads. Change Sharing or Destination in Settings → Save & share.",
   "ui.main_window.destinations": "Destinations",
@@ -71,7 +74,6 @@
   "ui.main_window.region_capture": "Region capture",
   "ui.main_window.review_destination": "Review destination",
   "ui.main_window.screen_captures_hide_window_clipboard": "• Screen captures hide this window. Clipboard uploads keep it open.",
-  "ui.main_window.scrolling_capture_is_unavailable_region": "Scrolling capture is unavailable: region_unavailable",
   "ui.main_window.select_a_screen_region_copy": "Select a screen region and copy the text in it. Open its menu for Copy image from region.",
   "ui.main_window.select_a_screen_region_to": "Select a screen region to redact, blur, crop, or annotate before uploading. Open its menu for Capture scrolling region & edit, or to edit an existing image; a PNG or JPEG dropped here opens too.",
   "ui.main_window.select_a_screen_region_to_2": "Select a screen region to record. Stopping opens the review window before uploading.",
@@ -94,13 +96,9 @@
   "ui.page_composer.a_folder": "a folder",
   "ui.page_composer.add_images": "Add images…",
   "ui.page_composer.add_images_from_computer": "Add images from this computer",
-  "ui.page_composer.added_added": "Added %{added}.",
-  "ui.page_composer.added_added_count_total": "Added %{added} (%{count} total).",
-  "ui.page_composer.adding_adding_count_images": "Adding %{adding_count} images…",
   "ui.page_composer.adding_images": "Adding images…",
   "ui.page_composer.again": "Try again",
   "ui.page_composer.album": "Album",
-  "ui.page_composer.album_holds_total_limit_text": "This album holds %{total}. %{limit_text} Removing %{sized} is enough.%{on_its_own}",
   "ui.page_composer.album_put_gd": "Album — put.gd",
   "ui.page_composer.album_title": "Album title",
   "ui.page_composer.albums_hold_up_to_64": "Albums hold up to 64 MB.",
@@ -108,7 +106,19 @@
   "ui.page_composer.an_image": "not an image",
   "ui.page_composer.anyone_with_the_link_can": "Anyone with the link can open this album.",
   "ui.page_composer.cant_be_read": "can't be read",
+  "ui.page_composer.caption_lost_one": "The caption for %{name} couldn't be kept; that item was removed.",
   "ui.page_composer.caption_optional": "Caption (optional)",
+  "ui.page_composer.captions_lost_many": "The captions for %{names} couldn't be kept; those items were removed.",
+  "ui.page_composer.changed_before_share": "The album's %{what} changed before it was shared. Check it, then select Share again.",
+  "ui.page_composer.changed_check_share": "The album changed. Check it, then select Share again.",
+  "ui.page_composer.changed_discard_again": "The album changed. Check it, then discard it again.",
+  "ui.page_composer.changed_part.content": "content",
+  "ui.page_composer.changed_part.destination": "destination",
+  "ui.page_composer.changed_part.encrypt": "Encrypt choice",
+  "ui.page_composer.changed_part.items": "items",
+  "ui.page_composer.changed_since_confirmed": "The album changed since it was confirmed. Check it, then discard it again.",
+  "ui.page_composer.changed_while_sharing": "The album changed while it was being shared. Check it, then share again.",
+  "ui.page_composer.check_then_share": "Check it, then select Share again.",
   "ui.page_composer.choose_at_least_one_image": "Choose at least one image.",
   "ui.page_composer.couldnt_be_copied": "couldn't be copied",
   "ui.page_composer.couldnt_read_the_album_retrying": "Couldn't read the album. Retrying…",
@@ -123,39 +133,52 @@
   "ui.page_composer.discard_album_asks_first_because": "Discard this album. Asks first because it has a title or captions",
   "ui.page_composer.discard_album_its_title_captions_2": "Discard this album? Its title and captions are lost.",
   "ui.page_composer.discard_album_put_gd": "Discard album — put.gd",
+  "ui.page_composer.discard_question": "Discard this album?\nIts title and captions are lost.",
   "ui.page_composer.discard_was_cancelled": "Discard was cancelled.",
   "ui.page_composer.discarding": "Discarding…",
   "ui.page_composer.drag_to_reorder": "Drag to reorder",
+  "ui.page_composer.empty_new": "No items yet. Add images, or select items in History and choose Make an album.",
+  "ui.page_composer.empty_typed": "No items yet. Add images, or select items in History and choose Add to unfinished album.",
   "ui.page_composer.encrypt": "Encrypt",
   "ui.page_composer.encrypt_album_only_someone_with": "Encrypt this album. Only someone with the full link can open it",
   "ui.page_composer.encrypt_passphrase": "Encrypt (passphrase)",
+  "ui.page_composer.encrypt_passphrase_tooltip": "Encrypt this album. Opening it needs the full link and the passphrase",
   "ui.page_composer.encrypted_it_also_needs_the": "Encrypted. It also needs the passphrase.",
   "ui.page_composer.encrypted_only_someone_with_the": "Encrypted. Only someone with the full link can open it.",
   "ui.page_composer.every_item_has_a_copy": "Every item has a copy.",
+  "ui.page_composer.goes_to_instead": "%{destination} can't show an album, so this album goes to %{fallback}.",
   "ui.page_composer.gone_cant_show_an_album": "%{gone} can't show an album any more. Choose another destination.",
   "ui.page_composer.item_cant_move_it_has": "This item can't move: it has no copy left, or that place isn't in the album.",
   "ui.page_composer.item_has_no_copy_left": "This item has no copy left, so its caption can't change.",
+  "ui.page_composer.left_out.empty": "empty",
+  "ui.page_composer.left_out.item": "%{name} (%{reason})",
+  "ui.page_composer.left_out.line": "%{count} left out: %{items}.",
+  "ui.page_composer.left_out.over_limit": "over the %{limit} album limit",
   "ui.page_composer.loading_the_album": "Loading the album.",
   "ui.page_composer.local_copy_moved_changed": "local copy moved or changed",
-  "ui.page_composer.missing_items_have_no_copy": "%{missing} items have no copy left.",
   "ui.page_composer.move_down_2": "Move down",
   "ui.page_composer.move_down_alt_down": "Move down (Alt+Down)",
   "ui.page_composer.move_to_bottom": "Move to bottom",
   "ui.page_composer.move_to_top": "Move to top",
   "ui.page_composer.move_up_2": "Move up",
   "ui.page_composer.move_up_alt_up": "Move up (Alt+Up)",
-  "ui.page_composer.n1_item_has_no_copy": "1 item has no copy left.",
-  "ui.page_composer.n_items": "%{n} items",
+  "ui.page_composer.named_size": "%{name} (%{size})",
   "ui.page_composer.no_copy_left": "no copy left",
   "ui.page_composer.no_copy_left_2": "No copy left",
   "ui.page_composer.no_copy_left_on_computer": "No copy left on this computer.",
+  "ui.page_composer.no_deletion_url": "This uploader has no deletion URL, so put.gd can't delete the album later.",
+  "ui.page_composer.no_destination": "None of your destinations can show an album. Albums need an S3, Cloudflare R2, Backblaze B2, WebDAV or custom uploader destination, or SFTP with a Link address.",
   "ui.page_composer.no_file": "no file",
+  "ui.page_composer.not_loaded": "The album hasn't loaded yet. Wait a moment, then try again.",
   "ui.page_composer.nothing_was_shared": "Nothing was shared.",
+  "ui.page_composer.off": "Off",
   "ui.page_composer.on": "On",
   "ui.page_composer.open_destinations": "Open Destinations",
   "ui.page_composer.open_destinations_to_test": "Open Destinations to test",
   "ui.page_composer.open_destinations_to_unlock": "Open Destinations to unlock",
   "ui.page_composer.open_history": "Open History",
+  "ui.page_composer.over_limit_alone_many": "%{names} are over %{limit}, so they can't go in an album. Share them on their own.",
+  "ui.page_composer.over_limit_alone_one": "%{name} is over %{limit}, so it can't go in an album. Share it on its own.",
   "ui.page_composer.put_gds_copy_of_image": "put.gd's copy of this image is gone. Add the image again.",
   "ui.page_composer.reading_the_album": "Reading the album…",
   "ui.page_composer.redacted_copy_gone": "redacted copy gone",
@@ -164,21 +187,26 @@
   "ui.page_composer.remove_from_album": "Remove from album",
   "ui.page_composer.remove_it": "Remove it",
   "ui.page_composer.remove_item_its_caption_is_2": "Remove this item? Its caption is lost.",
-  "ui.page_composer.remove_items_put_gd": "Remove items — put.gd",
-  "ui.page_composer.remove_size_items_their_captions": "Remove %{size} items?\nTheir captions are lost.",
-  "ui.page_composer.remove_size_items_their_captions_2": "Remove %{size} items? Their captions are lost.",
   "ui.page_composer.remove_those": "Remove those",
   "ui.page_composer.remove_those_size": "Remove those %{size}",
+  "ui.page_composer.remove_title_many": "Remove items — put.gd",
+  "ui.page_composer.remove_title_one": "Remove item — put.gd",
   "ui.page_composer.removed_destination": "Removed destination",
   "ui.page_composer.removed_from_history": "removed from History",
   "ui.page_composer.replace_the_earlier_n": "Replace the earlier %{n}",
   "ui.page_composer.replace_the_earlier_size": "Replace the earlier %{size}",
+  "ui.page_composer.row.caption_name": "Caption for item %{number}, %{name}",
+  "ui.page_composer.row.covered_gone": "The redacted copy made for this album was cleaned up, and put.gd never uses the original instead.",
+  "ui.page_composer.row.covered_lost": "The covered copy of %{name} couldn't be saved, so it can't go in an album. Remove it, or add the item again to cover it again.",
+  "ui.page_composer.row.local_changed": "The local copy changed since it was captured, so it can't go in an album.",
+  "ui.page_composer.row.local_moved": "The local copy moved, so it can't go in an album.",
+  "ui.page_composer.run_test": "Run Test upload and link for %{destination}. It must pass before you can share an album.",
   "ui.page_composer.share_album": "Share album",
   "ui.page_composer.share_album_ctrl_enter": "Share album (Ctrl+Enter)",
   "ui.page_composer.share_to": "Share to",
   "ui.page_composer.sharing": "Sharing…",
   "ui.page_composer.sharing_makes_a_link_the": "Sharing makes a new link. The earlier album stays until you delete it.",
-  "ui.page_composer.size_were_uploaded_how_list": "%{size} were uploaded %{how} (%{list}).",
+  "ui.page_composer.still_adding": "Images are still being added to the album. Wait for them, then try again.",
   "ui.page_composer.still_uploading": "still uploading",
   "ui.page_composer.temporary_files_are_being_cleared": "Temporary files are being cleared. Wait a moment, then select Share again.",
   "ui.page_composer.that_destination_cant_show_albums": "That destination can't show albums, or isn't saved.",
@@ -188,16 +216,16 @@
   "ui.page_composer.the_album_is_being_discarded_2": "The album is being discarded.",
   "ui.page_composer.the_album_is_being_shared": "The album is being shared. Wait for it to finish.",
   "ui.page_composer.the_album_keeps_its_own": "The album keeps its own copies of these items.",
-  "ui.page_composer.the_captions_lost_captions_couldnt": "The captions for %{lost_captions} couldn't be kept; those items were removed.",
   "ui.page_composer.the_destination_album_was_going": "The destination this album was going to is gone. Choose another destination.",
   "ui.page_composer.the_encrypted_links_passphrase_isnt": "The Encrypted links passphrase isn't loaded. Unlock it in Destinations.",
   "ui.page_composer.there_are_no_earlier_items": "There are no earlier items to replace.",
   "ui.page_composer.title_optional": "Title (optional)",
   "ui.page_composer.to": "To",
-  "ui.page_composer.to_proton_drive": "to Proton Drive",
   "ui.page_composer.too_large_an_album": "too large for an album",
+  "ui.page_composer.too_long": "The captions and names are too long for one album. Shorten some captions.",
   "ui.page_composer.ui_page_takes_action_that": "ui.page takes action and that action's fields.",
   "ui.page_composer.unfinished_album_shared_yet": "Unfinished album · not shared yet",
+  "ui.page_composer.upload_size": "Upload size: %{size} (albums store content as text)",
   "ui.page_composer.uploader_takes_albums_up_to": "This uploader takes albums up to %{limit}.",
   "ui.page_composer.uploaders_limit_album_limit": "this uploader's %{limit} album limit",
   "ui.qr_code_window.close": "Close",
@@ -223,6 +251,7 @@
   "ui.region_selection.drag_to_select_esc_to": "Drag to select · Esc to cancel",
   "ui.region_selection.enter_to_capture": "Enter to capture",
   "ui.region_selection.enter_to_choose": "Enter to choose",
+  "ui.region_selection.help": "Arrows move · Shift+arrows resize",
   "ui.region_selection.logical_px": "logical px",
   "ui.region_selection.px": "px",
   "ui.region_selection.release_to_capture": "Release to capture",
@@ -230,6 +259,7 @@
   "ui.region_selector.region_selection_cancelled": "Region selection cancelled.",
   "ui.sensitive_prompt.a_language_chosen_in_settings": "A language chosen in Settings has no data installed, so text in it wasn't read.",
   "ui.sensitive_prompt.a_pattern_in_your_redaction": "A pattern in your redaction list didn't finish in time.",
+  "ui.sensitive_prompt.already_covered": "put.gd already covered %{covered}.",
   "ui.sensitive_prompt.an_older_paddleocr_model_pack": "An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract.",
   "ui.sensitive_prompt.apply_suggested_redactions_upload_now": "Apply suggested redactions and upload now",
   "ui.sensitive_prompt.cancel": "Cancel",
@@ -275,7 +305,6 @@
   "ui.sensitive_prompt.without_redacting": "Continue without redacting",
   "ui.sensitive_prompt.your_choice_applies_to_item": "Your choice applies to this item. Cancel shares nothing. The album stays on its History row behind Edit album.",
   "ui.sensitive_prompt.your_choice_applies_to_item_2": "Your choice applies to this item. Cancel shares nothing. Your unfinished album stays.",
-  "ui.too_large_prompt.capture_is_width_height_px": "This capture is %{width} × %{height} px (%{height_2} megapixels), over the editor's %{limit}-megapixel limit.",
   "ui.too_large_prompt.close": "Close",
   "ui.too_large_prompt.close_the_saved_copy_stays": "Close. The saved copy stays.",
   "ui.too_large_prompt.close_without_uploading_the_saved": "Close without uploading. The saved copy stays.",
@@ -290,6 +319,7 @@
   "ui.too_large_prompt.save_a_copy_put_gd": "Save a copy — put.gd",
   "ui.too_large_prompt.save_the_capture_to_a": "Save the capture to a file without editing",
   "ui.too_large_prompt.saving_a_copy": "Saving a copy…",
+  "ui.too_large_prompt.summary": "This capture is %{width} × %{height} px (%{megapixels} megapixels), over the editor's %{limit}-megapixel limit.",
   "ui.too_large_prompt.to_edit_capture_a_shorter": "To edit, capture a shorter part of the page. At this width, the limit is %{fits} px tall.",
   "ui.too_large_prompt.too_large_to_edit": "Too large to edit",
   "ui.too_large_prompt.too_large_to_edit_put": "Too large to edit — put.gd",
@@ -979,14 +1009,6 @@
   },
   {
    "file": "src/ui/MainWindow.cpp",
-   "text": "Scrolling capture is unavailable: region_unavailable",
-   "occurrence": 1,
-   "count": 1,
-   "id": "ui.main_window.scrolling_capture_is_unavailable_region",
-   "qt": {}
-  },
-  {
-   "file": "src/ui/MainWindow.cpp",
    "text": "Select a screen region and copy the text in it. Open its menu for Copy image from region.",
    "occurrence": 1,
    "count": 1,
@@ -1189,46 +1211,6 @@
   },
   {
    "file": "src/ui/PageComposer.cpp",
-   "text": "%1 items",
-   "occurrence": 1,
-   "count": 1,
-   "id": "ui.page_composer.n_items",
-   "qt": {
-    "n": "%1"
-   }
-  },
-  {
-   "file": "src/ui/PageComposer.cpp",
-   "text": "%1 items have no copy left.",
-   "occurrence": 1,
-   "count": 1,
-   "id": "ui.page_composer.missing_items_have_no_copy",
-   "qt": {
-    "missing": "%1"
-   }
-  },
-  {
-   "file": "src/ui/PageComposer.cpp",
-   "text": "%1 were uploaded %2 (%3).",
-   "occurrence": 1,
-   "count": 1,
-   "id": "ui.page_composer.size_were_uploaded_how_list",
-   "qt": {
-    "size": "%1",
-    "how": "%2",
-    "list": "%3"
-   }
-  },
-  {
-   "file": "src/ui/PageComposer.cpp",
-   "text": "1 item has no copy left.",
-   "occurrence": 1,
-   "count": 1,
-   "id": "ui.page_composer.n1_item_has_no_copy",
-   "qt": {}
-  },
-  {
-   "file": "src/ui/PageComposer.cpp",
    "text": "Add images from this computer",
    "occurrence": 1,
    "count": 1,
@@ -1250,37 +1232,6 @@
    "count": 2,
    "id": "ui.page_composer.add_images",
    "qt": {}
-  },
-  {
-   "file": "src/ui/PageComposer.cpp",
-   "text": "Added %1 (%2 total).",
-   "occurrence": 1,
-   "count": 1,
-   "id": "ui.page_composer.added_added_count_total",
-   "qt": {
-    "added": "%1",
-    "count": "%2"
-   }
-  },
-  {
-   "file": "src/ui/PageComposer.cpp",
-   "text": "Added %1.",
-   "occurrence": 1,
-   "count": 1,
-   "id": "ui.page_composer.added_added",
-   "qt": {
-    "added": "%1"
-   }
-  },
-  {
-   "file": "src/ui/PageComposer.cpp",
-   "text": "Adding %1 images…",
-   "occurrence": 1,
-   "count": 1,
-   "id": "ui.page_composer.adding_adding_count_images",
-   "qt": {
-    "adding_count": "%1"
-   }
   },
   {
    "file": "src/ui/PageComposer.cpp",
@@ -1766,26 +1717,6 @@
   },
   {
    "file": "src/ui/PageComposer.cpp",
-   "text": "Remove %1 items?\nTheir captions are lost.",
-   "occurrence": 1,
-   "count": 1,
-   "id": "ui.page_composer.remove_size_items_their_captions",
-   "qt": {
-    "size": "%1"
-   }
-  },
-  {
-   "file": "src/ui/PageComposer.cpp",
-   "text": "Remove %1 items? Their captions are lost.",
-   "occurrence": 1,
-   "count": 1,
-   "id": "ui.page_composer.remove_size_items_their_captions_2",
-   "qt": {
-    "size": "%1"
-   }
-  },
-  {
-   "file": "src/ui/PageComposer.cpp",
    "text": "Remove both",
    "occurrence": 1,
    "count": 2,
@@ -1821,7 +1752,7 @@
    "text": "Remove items — put.gd",
    "occurrence": 1,
    "count": 1,
-   "id": "ui.page_composer.remove_items_put_gd",
+   "id": "ui.page_composer.remove_title_many",
    "qt": {}
   },
   {
@@ -2034,16 +1965,6 @@
   },
   {
    "file": "src/ui/PageComposer.cpp",
-   "text": "The captions for %1 couldn't be kept; those items were removed.",
-   "occurrence": 1,
-   "count": 1,
-   "id": "ui.page_composer.the_captions_lost_captions_couldnt",
-   "qt": {
-    "lost_captions": "%1"
-   }
-  },
-  {
-   "file": "src/ui/PageComposer.cpp",
    "text": "The destination this album was going to is gone. Choose another destination.",
    "occurrence": 1,
    "count": 1,
@@ -2057,19 +1978,6 @@
    "count": 1,
    "id": "ui.page_composer.there_are_no_earlier_items",
    "qt": {}
-  },
-  {
-   "file": "src/ui/PageComposer.cpp",
-   "text": "This album holds %1. %2 Removing %3 is enough.%4",
-   "occurrence": 1,
-   "count": 1,
-   "id": "ui.page_composer.album_holds_total_limit_text",
-   "qt": {
-    "total": "%1",
-    "limit_text": "%2",
-    "sized": "%3",
-    "on_its_own": "%4"
-   }
   },
   {
    "file": "src/ui/PageComposer.cpp",
@@ -2266,14 +2174,6 @@
    "qt": {
     "limit": "%1"
    }
-  },
-  {
-   "file": "src/ui/PageComposer.cpp",
-   "text": "to Proton Drive",
-   "occurrence": 1,
-   "count": 1,
-   "id": "ui.page_composer.to_proton_drive",
-   "qt": {}
   },
   {
    "file": "src/ui/PageComposer.cpp",
@@ -3046,19 +2946,6 @@
   },
   {
    "file": "src/ui/TooLargePrompt.cpp",
-   "text": "This capture is %1 × %2 px (%3 megapixels), over the editor's %4-megapixel limit.",
-   "occurrence": 1,
-   "count": 1,
-   "id": "ui.too_large_prompt.capture_is_width_height_px",
-   "qt": {
-    "width": "%1",
-    "height": "%2",
-    "height_2": "%3",
-    "limit": "%4"
-   }
-  },
-  {
-   "file": "src/ui/TooLargePrompt.cpp",
    "text": "To edit, capture a shorter part of the page. At this width, the limit is %1 px tall.",
    "occurrence": 1,
    "count": 1,
@@ -3514,6 +3401,404 @@
    "count": 1,
    "id": "ui.view_state.your_draft_contains_unsupported_destination",
    "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Copy image from region still works from this button's menu.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.copy_image_from_region_still",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Wait %1 seconds before captures (hotkeys wait too)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.delay_wait_hotkeys",
+   "qt": {
+    "seconds": "%1"
+   }
+  },
+  {
+   "file": "src/ui/MainWindow.cpp",
+   "text": "Wait %1 seconds before captures (hotkeys capture immediately)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.main_window.delay_wait_not_hotkeys",
+   "qt": {
+    "seconds": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The caption for %1 couldn't be kept; that item was removed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.caption_lost_one",
+   "qt": {
+    "name": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The captions for %1 couldn't be kept; those items were removed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.captions_lost_many",
+   "qt": {
+    "names": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album's %1 changed before it was shared. Check it, then select Share again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.changed_before_share",
+   "qt": {
+    "what": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album changed. Check it, then select Share again.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.changed_check_share",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album changed. Check it, then discard it again.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.changed_discard_again",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "content",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.changed_part.content",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "destination",
+   "occurrence": 1,
+   "count": 7,
+   "id": "ui.page_composer.changed_part.destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Encrypt choice",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.changed_part.encrypt",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "items",
+   "occurrence": 1,
+   "count": 3,
+   "id": "ui.page_composer.changed_part.items",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album changed since it was confirmed. Check it, then discard it again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.changed_since_confirmed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album changed while it was being shared. Check it, then share again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.changed_while_sharing",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Check it, then select Share again.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.check_then_share",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Discard this album?\nIts title and captions are lost.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.discard_question",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "No items yet. Add images, or select items in History and choose Make an album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.empty_new",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "No items yet. Add images, or select items in History and choose Add to unfinished album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.empty_typed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Encrypt this album. Opening it needs the full link and the passphrase",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.encrypt_passphrase_tooltip",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "%1 can't show an album, so this album goes to %2.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.goes_to_instead",
+   "qt": {
+    "destination": "%1",
+    "fallback": "%2"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "empty",
+   "occurrence": 1,
+   "count": 3,
+   "id": "ui.page_composer.left_out.empty",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "%1 (%2)",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.left_out.item",
+   "qt": {
+    "name": "%1",
+    "reason": "%2"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "%1 left out: %2.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.left_out.line",
+   "qt": {
+    "count": "%1",
+    "items": "%2"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "over the %1 album limit",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.left_out.over_limit",
+   "qt": {
+    "limit": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "%1 (%2)",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.named_size",
+   "qt": {
+    "name": "%1",
+    "size": "%2"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "This uploader has no deletion URL, so put.gd can't delete the album later.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.no_deletion_url",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "None of your destinations can show an album. Albums need an S3, Cloudflare R2, Backblaze B2, WebDAV or custom uploader destination, or SFTP with a Link address.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.no_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The album hasn't loaded yet. Wait a moment, then try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.not_loaded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Off",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.off",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "%1 are over %2, so they can't go in an album. Share them on their own.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.over_limit_alone_many",
+   "qt": {
+    "names": "%1",
+    "limit": "%2"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "%1 is over %2, so it can't go in an album. Share it on its own.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.over_limit_alone_one",
+   "qt": {
+    "name": "%1",
+    "limit": "%2"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Remove item — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.remove_title_one",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Caption for item %1, %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.row.caption_name",
+   "qt": {
+    "number": "%1",
+    "name": "%2"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The redacted copy made for this album was cleaned up, and put.gd never uses the original instead.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.row.covered_gone",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The covered copy of %1 couldn't be saved, so it can't go in an album. Remove it, or add the item again to cover it again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.row.covered_lost",
+   "qt": {
+    "name": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The local copy changed since it was captured, so it can't go in an album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.row.local_changed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The local copy moved, so it can't go in an album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.row.local_moved",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Run Test upload and link for %1. It must pass before you can share an album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.run_test",
+   "qt": {
+    "destination": "%1"
+   }
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Images are still being added to the album. Wait for them, then try again.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "ui.page_composer.still_adding",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "The captions and names are too long for one album. Shorten some captions.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.too_long",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/PageComposer.cpp",
+   "text": "Upload size: %1 (albums store content as text)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.page_composer.upload_size",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/ui/RegionSelection.h",
+   "text": "Arrows move · Shift+arrows resize",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.region_selection.help",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SensitivePrompt.cpp",
+   "text": "put.gd already covered %1.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.sensitive_prompt.already_covered",
+   "qt": {
+    "covered": "%1"
+   }
+  },
+  {
+   "file": "src/ui/TooLargePrompt.cpp",
+   "text": "This capture is %1 × %2 px (%3 megapixels), over the editor's %4-megapixel limit.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "ui.too_large_prompt.summary",
+   "qt": {
+    "width": "%1",
+    "height": "%2",
+    "megapixels": "%3",
+    "limit": "%4"
+   }
   }
  ]
 }
