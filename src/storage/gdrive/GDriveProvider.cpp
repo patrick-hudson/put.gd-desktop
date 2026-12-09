@@ -18,7 +18,7 @@ namespace putgd {
 namespace {
 Error signInRequiredError() {
     return {QStringLiteral("credential_setup_required"),
-            putgd::strings::storage::gdrive_provider::in_to_google_drive_destination(),
+            putgd::strings::storage::gdrive_provider::not_in_to_google_drive(),
             {}};
 }
 

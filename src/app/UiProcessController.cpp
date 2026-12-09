@@ -9,8 +9,8 @@
 namespace putgd {
 namespace {
 Error unavailable(const QString& code="ui_unavailable") {
- if(code=="ui_incompatible")return {code,putgd::strings::resident::ui_process_controller::the_installed_ui_version_does(),{}};
- return {code,putgd::strings::resident::ui_process_controller::the_window_could_be_opened(),{}};
+ if(code=="ui_incompatible")return {code,putgd::strings::resident::ui_process_controller::the_installed_ui_version_does_not(),{}};
+ return {code,putgd::strings::resident::ui_process_controller::the_window_could_not_be(),{}};
 }
 QJsonObject build(){return QJsonDocument::fromJson(buildManifestJson()).object();}
 }
@@ -25,7 +25,7 @@ UiProcessController::UiProcessController(QString socket,QString epoch,QString he
  connect(&activationDeadline_,&QTimer::timeout,this,[this]{fail(unavailable("ui_show_timeout"),"activation");});
  connect(&stopDeadline_,&QTimer::timeout,this,[this]{if(process_)killHelper("ui_stop_timeout",{{"deadline","stop"},{"deadlineMs",stopDeadline_.interval()}});else completeShutdown();});
  commandDeadline_.setSingleShot(true);commandDeadline_.setInterval(10000);
- connect(&commandDeadline_,&QTimer::timeout,this,[this]{for(auto it=commands_.cbegin();it!=commands_.cend();++it)expiredCommands_.insert(it.key());failCommands({"ui_command_timeout",putgd::strings::resident::ui_process_controller::the_window_did_answer_in(),{{"outcomeUnknown",true}}});});
+ connect(&commandDeadline_,&QTimer::timeout,this,[this]{for(auto it=commands_.cbegin();it!=commands_.cend();++it)expiredCommands_.insert(it.key());failCommands({"ui_command_timeout",putgd::strings::resident::ui_process_controller::the_window_did_not_answer(),{{"outcomeUnknown",true}}});});
  // A helper that exits cannot answer the commands it was sent.
  connect(this,&UiProcessController::helperPidChanged,this,[this](qint64 pid){if(!pid)expiredCommands_.clear();if(!pid)failCommands({"ui_view_closed",putgd::strings::resident::ui_process_controller::the_window_closed_before_answering(),{{"outcomeUnknown",true}}});});
 }

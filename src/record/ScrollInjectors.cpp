@@ -17,7 +17,7 @@
 namespace putgd::record {
 MutterScrollInjector::MutterScrollInjector(MutterScreenCast& cast) : cast_(cast) {
     QString why;
-    if (!MutterScreenCast::remoteDesktopAvailable(&why)) reason_ = putgd::strings::record::scroll_injectors::mutters_remotedesktop_service_is_on(why);
+    if (!MutterScreenCast::remoteDesktopAvailable(&why)) reason_ = putgd::strings::record::scroll_injectors::mutters_remotedesktop_service_is_not(why);
 }
 bool MutterScrollInjector::movePointer(QPoint streamPixel) { return cast_.pointerMotion(streamPixel.x(), streamPixel.y()); }
 bool MutterScrollInjector::movePointerBy(QPointF logicalDelta) { return cast_.pointerMotionBy(logicalDelta.x(), logicalDelta.y()); }

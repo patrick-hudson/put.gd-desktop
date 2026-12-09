@@ -750,7 +750,7 @@ Error RecordingPipeline::start(const Options& options) {
         // than not at all, and say so.
         Options without = options;
         without.microphone = false;
-        const QString reason = failures.isEmpty() ? putgd::strings::record::recording_pipeline::the_microphone_could_be_opened() : failures.last();
+        const QString reason = failures.isEmpty() ? putgd::strings::record::recording_pipeline::the_microphone_could_not_be() : failures.last();
         debugLog("microphone: could not be opened (" + reason + "); recording without it");
         failures.clear();
         if (launchAny(without, without.audio ? audioEncoder : QString(), failures, nullptr)) {

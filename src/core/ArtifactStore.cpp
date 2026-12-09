@@ -236,7 +236,7 @@ Acquisition ArtifactStore::acquire(const QString& op,const ClipboardPayload& p,c
  DiskBudget budget;const auto hold=reserveDisk(root_,required,&budget);
  {
   if(!hold){
-   result.error={"disk_space_insufficient",putgd::strings::core::artifact_store::enough_free_disk_space_needs(ByteSize::fileSummary(required), ByteSize::fileSummary(budget.available()), ByteSize::fileSummary(budget.freeBytes), ByteSize::fileSummary(budget.reserveBytes)),
+   result.error={"disk_space_insufficient",putgd::strings::core::artifact_store::not_enough_free_disk_space(ByteSize::fileSummary(required), ByteSize::fileSummary(budget.available()), ByteSize::fileSummary(budget.freeBytes), ByteSize::fileSummary(budget.reserveBytes)),
     {{"requiredBytes",double(required)},{"availableBytes",double(budget.available())},{"freeBytes",double(budget.freeBytes)},{"reserveBytes",double(budget.reserveBytes)}}};
    result.skipped={};QDir(staging).removeRecursively();return result;
   }
@@ -263,7 +263,7 @@ Acquisition ArtifactStore::acquire(const QString& op,const ClipboardPayload& p,c
   }
   QFile input; QByteArray encoded;
   if(p.kind=="files"||p.kind=="recording") {
-   QFileInfo fi(p.files[i]); if(!fi.isFile()) {fail("source_unavailable",putgd::strings::core::artifact_store::source_is_an_accessible_regular(),i); return result;}
+   QFileInfo fi(p.files[i]); if(!fi.isFile()) {fail("source_unavailable",putgd::strings::core::artifact_store::source_is_not_an_accessible(),i); return result;}
    input.setFileName(fi.absoluteFilePath()); if(!input.open(QIODevice::ReadOnly)) {fail("source_unavailable",putgd::strings::core::artifact_store::cannot_read_source_file(),i); return result;}
    // A finalized recording export is streamed exactly as validated, with its declared
    // type; it is a generated artifact, never an imported original.

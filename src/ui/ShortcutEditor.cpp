@@ -994,7 +994,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
   p.editable = false;
   p.canClear = false;
   p.state = draft.isEmpty() ? QStringLiteral("unset") : QStringLiteral("set");
-  p.shownKey = draft.isEmpty() ? putgd::strings::settings::shortcut_editor::set() : displayChord(draft);
+  p.shownKey = draft.isEmpty() ? putgd::strings::settings::shortcut_editor::not_set() : displayChord(draft);
   if ((!draft.isEmpty() || cmdUnavailable) && !cmdNote.isEmpty()) { p.commandNote = cmdNote; p.commandReason = cmdReason; }
   return p;
  }
@@ -1010,7 +1010,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
     p.bindingNote = putgd::strings::settings::shortcut_editor::pausing_esc_cancels();
     p.bindingTone = QStringLiteral("muted");
    } else {
-    p.shownKey = draft.isEmpty() ? putgd::strings::settings::shortcut_editor::set() : displayChord(draft);
+    p.shownKey = draft.isEmpty() ? putgd::strings::settings::shortcut_editor::not_set() : displayChord(draft);
    }
   } else {
    p.state = QStringLiteral("recording");
@@ -1035,13 +1035,13 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
                           (userEditPending_.contains(action) || !draft.isEmpty());
  if (staleReport) {
   const qint64 elapsedMs = pendingSince_.contains(action) ? pendingSince_.value(action).elapsed() : 0;
-  p.shownKey = draft.isEmpty() ? putgd::strings::settings::shortcut_editor::set() : displayChord(draft);
+  p.shownKey = draft.isEmpty() ? putgd::strings::settings::shortcut_editor::not_set() : displayChord(draft);
   p.canClear = !draft.isEmpty();
   p.portalWithdraw = !draft.isEmpty() && portal;
   if (elapsedMs >= 15000) {
    p.state = QStringLiteral("unconfirmed");
    p.reason = QStringLiteral("unconfirmed");
-   p.bindingNote = putgd::strings::settings::shortcut_editor::hotkey_confirmed_select_check_again();
+   p.bindingNote = putgd::strings::settings::shortcut_editor::hotkey_not_confirmed_select_check();
    p.bindingTone = QStringLiteral("danger");
    p.countsAttention = true;
    p.attentionCanFire = false;
@@ -1100,7 +1100,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
 
  if (backendState == QLatin1String("removed")) {
   p.state = QStringLiteral("removed");
-  p.shownKey = putgd::strings::settings::shortcut_editor::set();
+  p.shownKey = putgd::strings::settings::shortcut_editor::not_set();
   p.canClear = false;
   const QString settingsName = entry["settings"].toString(holder == QLatin1String("budgie") ? putgd::strings::settings::shortcut_editor::budgie_control_center() : putgd::strings::settings::shortcut_editor::system_settings());
   const QString reason = entry["reason"].toString();
@@ -1146,7 +1146,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
  // Unset key (no draft configured).
  if (draft.isEmpty()) {
   p.state = QStringLiteral("unset");
-  p.shownKey = putgd::strings::settings::shortcut_editor::set();
+  p.shownKey = putgd::strings::settings::shortcut_editor::not_set();
   p.canClear = false;
   if (!prepareErr.isEmpty()) { p.bindingNote = prepareErr; p.bindingTone = QStringLiteral("danger"); }
   if (cmdUnavailable) { p.commandNote = cmdNote; p.commandReason = cmdReason; }
@@ -1163,7 +1163,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
  if (backendState == QLatin1String("declined") || (portal && status_["declined"].toBool())) {
   p.state = QStringLiteral("declined");
   p.reason = QStringLiteral("portal_declined");
-  p.shownKey = putgd::strings::settings::shortcut_editor::assigned();
+  p.shownKey = putgd::strings::settings::shortcut_editor::not_assigned();
   p.bindingNote = putgd::strings::settings::shortcut_editor::requested_draft_display(draftDisplay);
   p.bindingTone = QStringLiteral("muted");
   if (!cmdNote.isEmpty()) { p.commandNote = cmdNote; p.commandReason = cmdReason; }
@@ -1174,7 +1174,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
  if (backendState == QLatin1String("unassigned")) {
   p.state = QStringLiteral("unassigned");
   p.reason = QStringLiteral("portal_unassigned");
-  p.shownKey = putgd::strings::settings::shortcut_editor::assigned();
+  p.shownKey = putgd::strings::settings::shortcut_editor::not_assigned();
   p.bindingNote = putgd::strings::settings::shortcut_editor::your_desktop_registered_without_a();
   p.bindingTone = QStringLiteral("warning");
   p.countsAttention = true;
@@ -1204,7 +1204,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
   if (elapsedMs >= 15000) {
    p.state = QStringLiteral("unconfirmed");
    p.reason = QStringLiteral("unconfirmed");
-   p.bindingNote = putgd::strings::settings::shortcut_editor::hotkey_confirmed_select_check_again();
+   p.bindingNote = putgd::strings::settings::shortcut_editor::hotkey_not_confirmed_select_check();
    p.bindingTone = QStringLiteral("danger");
    p.countsAttention = true;
    p.attentionCanFire = false;
@@ -1559,7 +1559,7 @@ void ShortcutEditor::updateWidthsAndStacking() {
  const QFontMetricsF sansFm(sansFont), monoFm(monoMed);
  const int pad = 2 * space(Space::m) + 2;
 
- shared = qMax(shared, int(std::ceil(sansFm.horizontalAdvance(putgd::strings::settings::shortcut_editor::set()))) + pad);
+ shared = qMax(shared, int(std::ceil(sansFm.horizontalAdvance(putgd::strings::settings::shortcut_editor::not_set()))) + pad);
  shared = qMax(shared, int(std::ceil(sansFm.horizontalAdvance(putgd::strings::settings::shortcut_editor::press_keys()))) + pad);
 
  QHash<QString, bool> wideKey;
@@ -1960,7 +1960,7 @@ void ShortcutEditor::triggerRestore(const QString& action, std::function<void(Er
   return;
  }
  if (!restoreAction_) {
-  if (done) done({"unsupported", putgd::strings::settings::shortcut_editor::desktop_does_support_restoring_hotkeys(), {}});
+  if (done) done({"unsupported", putgd::strings::settings::shortcut_editor::desktop_does_not_support_restoring(), {}});
   return;
  }
  const quint64 editGen = ++r->editGeneration;

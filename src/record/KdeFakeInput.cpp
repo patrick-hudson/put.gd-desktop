@@ -34,7 +34,7 @@ struct KdeFakeInput::Impl {
         static const wl_registry_listener listener{global, removed};
         wl_registry_add_listener(registry, &listener, this);
         if (wl_display_roundtrip(display) < 0) { reason = putgd::strings::record::kde_fake_input::the_wayland_connection_failed(); return; }
-        if (!fake) { reason = putgd::strings::record::kde_fake_input::kwin_does_offer_org_kde(); return; }
+        if (!fake) { reason = putgd::strings::record::kde_fake_input::kwin_does_not_offer_org(); return; }
         if (version < 3) reason = putgd::strings::record::kde_fake_input::kwins_org_kde_kwin_fake();
     }
     // The server has read everything sent so far, and the connection is alive.

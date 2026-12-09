@@ -90,7 +90,7 @@ int main(int argc,char** argv) {
  if(args[0]=="setup.revealCredentialSecret")return error("credentials_require_settings",putgd::strings::cli::main::view_credentials_in_destinations());
  // The error log's entries come from put.gd itself; its own windows add theirs (#1753).
  if(args[0]=="errors.record")return error("invalid_request",putgd::strings::cli::main::errors_record_is_put_gds());
- if(parser.isSet("params-stdin")&&args.size()==2)return error("invalid_request",putgd::strings::cli::main::combine_params_with_positional_parameters());
+ if(parser.isSet("params-stdin")&&args.size()==2)return error("invalid_request",putgd::strings::cli::main::not_combine_params_with_positional());
  QByteArray bytes=args.size()==2?args[1].toUtf8():QByteArray("{}");
  if(parser.isSet("params-stdin")){bytes.clear();char chunk[8192];while(const auto count=std::fread(chunk,1,sizeof(chunk),stdin)){bytes.append(chunk,qsizetype(count));if(bytes.size()>1024*1024)break;}if(std::ferror(stdin))return error("invalid_request",putgd::strings::cli::main::cannot_read_json_parameters_from());}
  if(bytes.size()>1024*1024)return error("request_too_large",putgd::strings::cli::main::request_exceeds_1_mb());

@@ -218,7 +218,7 @@ void X11Clipboard::copy(const CopyPayload& payload,std::function<void(Error)> fi
  constexpr qint64 bound=1099511627776LL; // Settings' absolute 1 TiB ceiling.
  QByteArray bytes;
  if(payload.kind=="image"){
-  if(!payload.encodedImage.startsWith(QByteArray::fromHex("89504e470d0a1a0a"))){callback({"artifact_invalid",putgd::strings::platform::x11_clipboard::clipboard_image_is_a_png(),{}});return;}
+  if(!payload.encodedImage.startsWith(QByteArray::fromHex("89504e470d0a1a0a"))){callback({"artifact_invalid",putgd::strings::platform::x11_clipboard::clipboard_image_is_not_a(),{}});return;}
   bytes=payload.encodedImage;content->targets={atom("image/png")};
  }else if(payload.kind=="files"){
   for(const auto& path:payload.files){const auto uri=QUrl::fromLocalFile(path).toEncoded()+"\r\n";if(bytes.size()+uri.size()>bound){callback({"input_excessive",putgd::strings::platform::x11_clipboard::clipboard_file_list_exceeds_the(),{}});return;}bytes+=uri;}

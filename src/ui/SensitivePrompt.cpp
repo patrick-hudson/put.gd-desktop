@@ -38,7 +38,7 @@ QString sensitiveReasonText(const QString& reason){
  if(reason=="model_outdated")return putgd::strings::ui::sensitive_prompt::an_older_paddleocr_model_pack();
  if(reason=="model_corrupt")return putgd::strings::ui::sensitive_prompt::the_paddleocr_model_files_are();
  if(reason=="model_unsafe")return putgd::strings::ui::sensitive_prompt::the_paddleocr_model_folder_failed(paddleModel::displayDirectory());
- if(reason=="unavailable")return putgd::strings::ui::sensitive_prompt::text_recognition_is_available();
+ if(reason=="unavailable")return putgd::strings::ui::sensitive_prompt::text_recognition_is_not_available();
  return putgd::strings::ui::sensitive_prompt::text_recognition_failed();
 }
 QString sensitiveReasonFor(const Error& error){
@@ -103,7 +103,7 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  if(model_.falseAlarmAllowed){
   // #2134: a quiet way to say the check was wrong. It saves a report for diagnostics and leaves the choices as they are.
   auto* line=new QHBoxLayout;line->setSpacing(space(Space::s));line->addWidget(caution,1);
-  falseAlarm_=new QPushButton(putgd::strings::ui::sensitive_prompt::sensitive(),this);falseAlarm_->setObjectName("sensitiveFalseAlarm");Ui::role(falseAlarm_,"quiet");falseAlarm_->setAutoDefault(false);
+  falseAlarm_=new QPushButton(putgd::strings::ui::sensitive_prompt::not_sensitive(),this);falseAlarm_->setObjectName("sensitiveFalseAlarm");Ui::role(falseAlarm_,"quiet");falseAlarm_->setAutoDefault(false);
   falseAlarm_->setToolTip(page?putgd::strings::ui::sensitive_prompt::save_a_report_diagnostics_that():putgd::strings::ui::sensitive_prompt::save_a_report_diagnostics_that_2());falseAlarm_->setAccessibleDescription(falseAlarm_->toolTip());
   connect(falseAlarm_,&QPushButton::clicked,this,[this]{if(!decided_&&falseAlarmState_!="saving"&&falseAlarmState_!="saved")emit falseAlarmRequested();});
   line->addWidget(falseAlarm_,0,Qt::AlignVCenter);box->addLayout(line);

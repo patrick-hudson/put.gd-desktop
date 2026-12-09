@@ -1386,7 +1386,7 @@ Error FileManagerIntegration::monitor(const FileManagerContext& c,bool enabled) 
  if(c.installation!="appimage")return {};
  const auto path=launcherPath(c);
  if(!QFileInfo::exists(path))return enabled?Error{"file_manager_monitor",putgd::strings::resident::file_manager_integration::the_file_manager_launcher_is(),{}}:Error{};
- if(!managedFile(path))return {"file_manager_conflict",putgd::strings::resident::file_manager_integration::the_file_manager_launcher_is_2(),{}};
+ if(!managedFile(path))return {"file_manager_conflict",putgd::strings::resident::file_manager_integration::the_file_manager_launcher_is_not(),{}};
  // What the user can do about it; the details are for the log and diagnostics.
  const auto failed=[](const QJsonObject& details){return Error{"file_manager_monitor",putgd::strings::resident::file_manager_integration::couldnt_watch_appimage_being_deleted(),details};};
  QProcess process;process.start("/bin/sh",{path,enabled?"--install-watch":"--stop-watch"});

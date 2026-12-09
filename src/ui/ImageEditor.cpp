@@ -239,9 +239,9 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   // Writing, flushing and hashing the staged copy run on the export worker.
   const bool started=window->exportForCopy([&](const QByteArray& png,const QSize& size,const QString& digest){
    if(terminal)return;
-   if(png.isEmpty()){copyFailed("edit_export_failed",putgd::strings::editor::image_editor::the_edited_image_could_be());return;}
+   if(png.isEmpty()){copyFailed("edit_export_failed",putgd::strings::editor::image_editor::the_edited_image_could_not());return;}
    if(png.size()>copyBytes){copyFailed("input_excessive",putgd::strings::editor::image_editor::the_edited_image_is_size(ByteSize::localized(png.size(),1), ByteSize::localized(copyBytes,1)));return;}
-   if(digest.isEmpty()){copyFailed("image_job_io",putgd::strings::editor::image_editor::the_image_could_be_prepared());return;}
+   if(digest.isEmpty()){copyFailed("image_job_io",putgd::strings::editor::image_editor::the_image_could_not_be());return;}
    copyInfo={{"bytes",double(png.size())},{"sha256",digest},{"width",size.width()},{"height",size.height()}};
    copyId=QUuid::createUuid().toString(QUuid::WithoutBraces);
    auto frame=envelope(nonce);frame["copyId"]=copyId;frame["bytes"]=QString::number(png.size());frame["sha256"]=digest;frame["width"]=size.width();frame["height"]=size.height();
@@ -251,7 +251,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   if(started){copyPending=true;copyReply=std::move(reply);}
   return started;
  };
- QObject::connect(&copyDeadline,&QTimer::timeout,&app,[&]{if(copyPending)copyFailed("editor_timeout",putgd::strings::editor::image_editor::the_clipboard_did_answer_in());});
+ QObject::connect(&copyDeadline,&QTimer::timeout,&app,[&]{if(copyPending)copyFailed("editor_timeout",putgd::strings::editor::image_editor::the_clipboard_did_not_answer());});
  // Copy text (#1428): each copy waits for the resident's copyResult by its copyId.
  QHash<QString,std::function<void(Error)>> textCopies;
  // An agent's indexed action names the result it read; any other is stale.
@@ -292,7 +292,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  };
  const std::function<bool(std::function<void(QJsonObject,QString,QString)>,QString&,QString&)> reportFalseAlarm=[&](std::function<void(QJsonObject,QString,QString)> reply,QString& code,QString& message)->bool{
   if(terminal||finalizing){code="editor_finalizing";message=putgd::strings::editor::image_editor::the_capture_was_already_decided();return false;}
-  if(!falseAlarmOffered()||!(deciding||checkEditing)){code="false_alarm_unavailable";message=putgd::strings::editor::image_editor::sensitive_is_offered_only_a();return false;}
+  if(!falseAlarmOffered()||!(deciding||checkEditing)){code="false_alarm_unavailable";message=putgd::strings::editor::image_editor::not_sensitive_is_offered_only();return false;}
   if(falseAlarmSaved){code="false_alarm_already_saved";message=putgd::strings::editor::image_editor::a_report_capture_was_already();return false;}
   if(falseAlarmPending){code="editor_busy";message=putgd::strings::editor::image_editor::the_report_is_still_being();return false;}
   if(falseAlarmWorker){code="editor_busy";message=putgd::strings::editor::image_editor::the_report_is_still_being();return false;}
@@ -358,8 +358,8 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
     const auto choice=params["choice"].toString();
     if(params.size()!=1||!QStringList{"redact_upload","edit","upload","cancel"}.contains(choice))return denied("invalid_request",putgd::strings::editor::image_editor::decide_needs_choice_redact_upload());
     if(terminal)return denied("editor_finalizing",putgd::strings::editor::image_editor::the_capture_was_already_decided());
-    if(choice=="redact_upload"&&!redactOffered())return denied("sensitive_choice_unavailable",putgd::strings::editor::image_editor::redact_upload_is_offered_capture());
-    if(choice=="edit"&&!(checkRedact&&window))return denied("sensitive_choice_unavailable",putgd::strings::editor::image_editor::open_in_editor_is_offered());
+    if(choice=="redact_upload"&&!redactOffered())return denied("sensitive_choice_unavailable",putgd::strings::editor::image_editor::redact_upload_is_not_offered());
+    if(choice=="edit"&&!(checkRedact&&window))return denied("sensitive_choice_unavailable",putgd::strings::editor::image_editor::open_in_editor_is_not());
     if(!decide(choice))return denied("editor_finalizing",putgd::strings::editor::image_editor::the_capture_was_already_decided());
     return {{"decided",choice}};
    }
@@ -448,7 +448,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    deferred=true;
    whenActivated(window.get(),1500,[done](bool active){
     if(active){done({{"raised",true}},{},{});return;}
-    done({{"raised",false},{"reason","activation_refused"},{"message",putgd::strings::editor::image_editor::the_desktop_did_bring_the()}},{},{});
+    done({{"raised",false},{"reason","activation_refused"},{"message",putgd::strings::editor::image_editor::the_desktop_did_not_bring()}},{},{});
    });
    return {};
   }
@@ -498,9 +498,9 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    if(!(params.isEmpty()||(params.size()==1&&params["maxEdge"].isDouble())))return denied("invalid_request",putgd::strings::editor::image_editor::preview_accepts_only_maxedge());
    if(params.contains("maxEdge")){const double value=params["maxEdge"].toDouble();if(std::floor(value)!=value||value<64||value>editor::Commands::maximumPreviewEdge)return denied("invalid_request",putgd::strings::editor::image_editor::maxedge_must_be_an_integer());edge=int(value);}
    // The preview is drawn from the same sanitized render as Upload.
-   auto image=document->render();if(image.isNull())return denied("edit_export_failed",putgd::strings::editor::image_editor::the_preview_could_be_rendered());
+   auto image=document->render();if(image.isNull())return denied("edit_export_failed",putgd::strings::editor::image_editor::the_preview_could_not_be_2());
    const QSize source=image.size();if(image.width()>edge||image.height()>edge)image=image.scaled(edge,edge,Qt::KeepAspectRatio,Qt::SmoothTransformation);
-   QByteArray png;{QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);QImageWriter writer(&buffer,"png");if(!writer.write(image))return denied("edit_export_failed",putgd::strings::editor::image_editor::the_preview_could_be_encoded());}
+   QByteArray png;{QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);QImageWriter writer(&buffer,"png");if(!writer.write(image))return denied("edit_export_failed",putgd::strings::editor::image_editor::the_preview_could_not_be());}
    if(png.size()>6*1024*1024)return denied("preview_too_large",putgd::strings::editor::image_editor::request_a_smaller_maxedge());
    return {{"mime","image/png"},{"png",QString::fromLatin1(png.toBase64())},{"width",image.width()},{"height",image.height()},{"sourceWidth",source.width()},{"sourceHeight",source.height()}};
   }

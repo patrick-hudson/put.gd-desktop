@@ -141,7 +141,7 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
  }else if(kind=="storeCredentials") {
   QStringList names;
   const bool named=namedCredentials_&&!namedCredentials_(profile,{},&names);
-  if(named!=input.contains("values")) {complete({"credential_invalid",named?putgd::strings::resident::setup_service::destination_stores_named_values_an():putgd::strings::resident::setup_service::destination_stores_an_access_key(),{}});return;}
+  if(named!=input.contains("values")) {complete({"credential_invalid",named?putgd::strings::resident::setup_service::destination_stores_named_values_not():putgd::strings::resident::setup_service::destination_stores_an_access_key(),{}});return;}
   Credentials value;
   if(named) {
    QMap<QString,QString> typed;const auto values=input["values"].toObject();
@@ -270,7 +270,7 @@ QStringList SetupService::unlockSavedCredentials() {
 void SetupService::credentialHint(const QString& profileId,const QString& expectedRevision,JsonReply reply) {
  if(expectedRevision!=settings_.revision()){reply({"config_conflict",putgd::strings::resident::setup_service::settings_changed_elsewhere_reload_before(),{}},{});return;}
  const auto profiles=settings_.snapshot().profiles;
- if(!profiles.contains(profileId)){reply({"profile_not_found",putgd::strings::resident::setup_service::destination_is_saved_yet(),{}},{});return;}
+ if(!profiles.contains(profileId)){reply({"profile_not_found",putgd::strings::resident::setup_service::destination_is_not_saved_yet(),{}},{});return;}
  const auto profile=profiles[profileId];const auto reference=profile["credentials"].toObject();
  // A UI hint never unlocks or reads the OS secret store. Explicit credential
  // setup already owns that consent, and only this bounded hint leaves its cache.

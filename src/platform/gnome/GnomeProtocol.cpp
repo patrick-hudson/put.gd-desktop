@@ -59,7 +59,7 @@ PayloadResult decodeTransfer(const QJsonObject& metadata,const QByteArray& bytes
    if(count>limits.imagePixels-pixels||count>limits.imageBytes/4-pixels)return fail("input_excessive",putgd::strings::platform::gnome_protocol::captured_display_frames_exceed_the());
    pixels+=count;
    auto decoded=image(bytes.mid(offset,qint64(lengthValue)),limits);if(decoded.error)return decoded;
-   frame.pixels=std::move(decoded.payload.image);if(frame.pixels.size()!=frame.nativeRect.size())return fail("bridge_protocol",putgd::strings::platform::gnome_protocol::gnome_decoded_dimensions_match_capture());
+   frame.pixels=std::move(decoded.payload.image);if(frame.pixels.size()!=frame.nativeRect.size())return fail("bridge_protocol",putgd::strings::platform::gnome_protocol::gnome_decoded_dimensions_not_match());
    identities.insert(frame.identity);frames.append(std::move(frame));offset+=qint64(lengthValue);
   }
   const auto selection=rect(metadata["selection"],valid);if(!valid||offset!=bytes.size())return fail("bridge_protocol",putgd::strings::platform::gnome_protocol::gnome_selection_transfer_coverage_is());

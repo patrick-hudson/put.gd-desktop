@@ -124,7 +124,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  text_=new EditorTextRecognition(doc_,this);
  auto* root=new QVBoxLayout(this);root->setContentsMargins(0,0,0,0);root->setSpacing(0);
  // The document header: the truthful draft state, not a claim about the source.
- header_=Ui::WindowHeader::install(this,root);header_->setDocument(putgd::strings::editor::editor_window::edit_image(),putgd::strings::editor::editor_window::uploaded());
+ header_=Ui::WindowHeader::install(this,root);header_->setDocument(putgd::strings::editor::editor_window::edit_image(),putgd::strings::editor::editor_window::not_uploaded());
 
  auto* toolbar=new Ui::Surface("bg",Qt::BottomEdge,this);toolbar->setObjectName("editorToolbar");toolbar->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);toolbar->installEventFilter(this);
  // Tools at the left, history and zoom at the right; when even folded tools
@@ -284,7 +284,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
   setRedactList({},{});
   quickRedact_->setMenu(menu);
   // #2134: Not sensitive, in the editor the sensitive text check opened: saves a false-alarm report.
-  falseAlarm_=new QPushButton(putgd::strings::editor::editor_window::sensitive(),quickRedactRow_);falseAlarm_->setObjectName("editorFalseAlarm");Ui::role(falseAlarm_,"quiet");falseAlarm_->setAutoDefault(false);
+  falseAlarm_=new QPushButton(putgd::strings::editor::editor_window::not_sensitive(),quickRedactRow_);falseAlarm_->setObjectName("editorFalseAlarm");Ui::role(falseAlarm_,"quiet");falseAlarm_->setAutoDefault(false);
   falseAlarm_->setToolTip(putgd::strings::editor::editor_window::save_a_report_diagnostics_that());falseAlarm_->setAccessibleDescription(falseAlarm_->toolTip());falseAlarm_->hide();
   connect(falseAlarm_,&QPushButton::clicked,this,[this]{if(falseAlarmState_!="saving"&&falseAlarmState_!="saved")emit falseAlarmRequested();});
   // Side by side where the pane has room for both; stacked otherwise (placeDocument), so neither label clips.
@@ -881,7 +881,7 @@ bool EditorWindow::writeCopy(const QString& path,CopyDone done){
  auto result=std::make_shared<Result>();
  auto* thread=QThread::create([snapshot=std::move(snapshot),target,result]{
   result->png=snapshot.exportPng();
-  if(result->png.isEmpty()){result->reason=putgd::strings::editor::editor_window::the_edited_image_could_be();return;}
+  if(result->png.isEmpty()){result->reason=putgd::strings::editor::editor_window::the_edited_image_could_not();return;}
   QSaveFile file(target);file.setDirectWriteFallback(false);
   if(!file.open(QIODevice::WriteOnly)||file.write(result->png)!=result->png.size()||!file.commit()){result->reason=file.errorString();result->png.clear();}
  });
@@ -950,7 +950,7 @@ void EditorWindow::syncSaved(){
  savedLabel_->setToolTip(lastSave_["path"].toString());
  savedLabel_->setAccessibleName(current?putgd::strings::editor::editor_window::saved_a_copy():putgd::strings::editor::editor_window::saved_an_earlier_copy());
  if(lastShowInFolder_.isEmpty()||lastShowInFolder_.value("opened").toBool())saveFeedback_->setAccessibleName(savedLabel_->text());
- header_->setDocument(putgd::strings::editor::editor_window::edit_image(),putgd::strings::editor::editor_window::uploaded());
+ header_->setDocument(putgd::strings::editor::editor_window::edit_image(),putgd::strings::editor::editor_window::not_uploaded());
 }
 void EditorWindow::showSaveFailed(const QString& path,const QString& reason){
  saveFeedbackTimer_->stop();
@@ -970,7 +970,7 @@ void EditorWindow::showSaveFailed(const QString& path,const QString& reason){
  saveError_->setToolTip(path.isEmpty()?QString():QString("%1").arg(where));saveError_->setAccessibleName(putgd::strings::editor::editor_window::save_a_copy_failed());
  saveError_->setAccessibleDescription(putgd::strings::editor::editor_window::couldnt_save_where_why(where, why));
  saveError_->show();savedLabel_->hide();showFolder_->hide();copyPath_->hide();chooseAnother_->show();
- header_->setDocument(putgd::strings::editor::editor_window::edit_image(),putgd::strings::editor::editor_window::uploaded());saveFeedbackVisible_=true;placeDestination();saveFeedback_->announce(saveError_->accessibleDescription());
+ header_->setDocument(putgd::strings::editor::editor_window::edit_image(),putgd::strings::editor::editor_window::not_uploaded());saveFeedbackVisible_=true;placeDestination();saveFeedback_->announce(saveError_->accessibleDescription());
 }
 bool EditorWindow::copySavedPath(){
  if(lastSave_.value("status")!="saved")return false;
@@ -1382,7 +1382,7 @@ void EditorWindow::rebuildCodes(){
 }
 void EditorWindow::textOutcome(const QString& what,Error error,int characters,TextDone done){
  const auto status=!error?QStringLiteral("copied"):error.code=="copy_suppressed"?QStringLiteral("suppressed"):QStringLiteral("failed");
- textFeedback_->setText(status=="copied"?putgd::strings::editor::editor_window::copied_what(what):status=="suppressed"?putgd::strings::editor::editor_window::text_copied_because_your_clipboard():putgd::strings::editor::editor_window::couldnt_copy_the_text(error.message));
+ textFeedback_->setText(status=="copied"?putgd::strings::editor::editor_window::copied_what(what):status=="suppressed"?putgd::strings::editor::editor_window::text_not_copied_because_your():putgd::strings::editor::editor_window::couldnt_copy_the_text(error.message));
  Ui::role(textFeedback_,status=="copied"?"secondary":"danger");textFeedback_->show();
  if(done){if(status=="failed")done(error,{});else done({},{{"copyStatus",status},{"characters",characters}});}
 }
@@ -1391,7 +1391,7 @@ void EditorWindow::copyRecognizedText(bool all,TextDone done,bool agent){
  if(!identity){if(done)done({"text_unavailable",putgd::strings::editor::editor_window::there_is_no_recognized_text(),{}},{});return;}
  const auto text=all?text_->allText(agent):text_->layer().selectedText();
  if(text.isEmpty()){if(done)done({"text_unavailable",all?putgd::strings::editor::editor_window::no_text_was_found():putgd::strings::editor::editor_window::select_words_to_copy(),{}},{});return;}
- if(!textCopier_){textOutcome({},{"clipboard_unavailable",putgd::strings::editor::editor_window::the_clipboard_is_available(),{}},0,done);return;}
+ if(!textCopier_){textOutcome({},{"clipboard_unavailable",putgd::strings::editor::editor_window::the_clipboard_is_not_available(),{}},0,done);return;}
  const int characters=int(textjob::characters(text));const auto what=putgd::strings::editor::editor_window::character_count(characters);
  textCopier_(text,[g=QPointer<EditorWindow>(this),what,characters,done](Error error){if(g)g->textOutcome(what,error,characters,done);else if(done)done(error,{});});
 }
@@ -1400,7 +1400,7 @@ void EditorWindow::copyCode(int index,TextDone done,bool agent){
  if(index<0||index>=codes.size()){if(done)done({"invalid_request",putgd::strings::editor::editor_window::there_is_no_code_with(),{}},{});return;}
  if(codes.at(index).binary){if(done)done({"code_binary",putgd::strings::editor::editor_window::a_binary_code_is_neither(),{}},{});return;}
  if(agent&&!codes.at(index).secret.isEmpty()){if(done)done({"code_withheld",putgd::strings::editor::editor_window::a_code_that_holds_a(),{}},{});return;}
- if(!textCopier_){textOutcome({},{"clipboard_unavailable",putgd::strings::editor::editor_window::the_clipboard_is_available(),{}},0,done);return;}
+ if(!textCopier_){textOutcome({},{"clipboard_unavailable",putgd::strings::editor::editor_window::the_clipboard_is_not_available(),{}},0,done);return;}
  const auto text=codes.at(index).text;const int characters=int(textjob::characters(text));
  textCopier_(text,[g=QPointer<EditorWindow>(this),characters,done](Error error){if(g)g->textOutcome(putgd::strings::editor::editor_window::the_code(),error,characters,done);else if(done)done(error,{});});
 }

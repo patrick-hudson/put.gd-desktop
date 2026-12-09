@@ -90,11 +90,11 @@ context = "User text from src/ui/Dialog.cpp."
 text = "Warning"
 context = "User text from src/ui/Dialog.cpp."
 
-[ui.file_dialog.a_chosen_location_is_a]
+[ui.file_dialog.a_chosen_location_is_not]
 text = "A chosen location is not a local file."
 context = "User text from src/ui/FileDialog.cpp."
 
-[ui.file_dialog.the_chosen_location_is_a]
+[ui.file_dialog.the_chosen_location_is_not]
 text = "The chosen location is not a local file."
 context = "User text from src/ui/FileDialog.cpp."
 
@@ -150,7 +150,7 @@ context = "User text from src/ui/MainWindow.cpp."
 text = "Change output"
 context = "User text from src/ui/MainWindow.cpp."
 
-[ui.main_window.changes_saved]
+[ui.main_window.changes_not_saved]
 text = "Changes not saved"
 context = "User text from src/ui/MainWindow.cpp."
 
@@ -398,7 +398,7 @@ context = "User text from src/ui/PageComposer.cpp."
 text = "an album"
 context = "User text from src/ui/PageComposer.cpp."
 
-[ui.page_composer.an_image]
+[ui.page_composer.not_an_image]
 text = "not an image"
 context = "User text from src/ui/PageComposer.cpp."
 
@@ -431,7 +431,7 @@ text = "Couldn't save the album. %{save_error}"
 params = {save_error = "string"}
 context = "User text from src/ui/PageComposer.cpp."
 
-[ui.page_composer.covered_copy_saved]
+[ui.page_composer.covered_copy_not_saved]
 text = "covered copy not saved"
 context = "User text from src/ui/PageComposer.cpp."
 
@@ -735,7 +735,7 @@ context = "User text from src/ui/PageComposer.cpp."
 text = "ui.page takes action and that action's fields."
 context = "User text from src/ui/PageComposer.cpp."
 
-[ui.page_composer.unfinished_album_shared_yet]
+[ui.page_composer.unfinished_album_not_shared_yet]
 text = "Unfinished album · not shared yet"
 context = "User text from src/ui/PageComposer.cpp."
 
@@ -753,7 +753,7 @@ context = "User text from src/ui/PageComposer.cpp."
 text = "Close"
 context = "User text from src/ui/QrCodeWindow.cpp."
 
-[ui.qr_code_window.copied_because_your_clipboard_changed]
+[ui.qr_code_window.not_copied_because_your_clipboard]
 text = "Not copied because your clipboard changed."
 context = "User text from src/ui/QrCodeWindow.cpp."
 
@@ -974,7 +974,7 @@ context = "User text from src/ui/SensitivePrompt.cpp."
 text = "Save a report for diagnostics that this isn't sensitive. The upload still waits for your choice."
 context = "User text from src/ui/SensitivePrompt.cpp."
 
-[ui.sensitive_prompt.sensitive]
+[ui.sensitive_prompt.not_sensitive]
 text = "Not sensitive"
 context = "User text from src/ui/SensitivePrompt.cpp."
 
@@ -995,7 +995,7 @@ context = "User text from src/ui/SensitivePrompt.cpp."
 text = "Text recognition failed."
 context = "User text from src/ui/SensitivePrompt.cpp."
 
-[ui.sensitive_prompt.text_recognition_is_available]
+[ui.sensitive_prompt.text_recognition_is_not_available]
 text = "Text recognition is not available."
 context = "User text from src/ui/SensitivePrompt.cpp."
 
@@ -1237,7 +1237,7 @@ context = "User text from src/ui/UiApplicationController.cpp."
 text = "Error"
 context = "User text from src/ui/UiApplicationController.cpp. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
-[ui.ui_application_controller.hotkeys_could_be_paused_recording]
+[ui.ui_application_controller.hotkeys_could_not_be_paused]
 text = "Hotkeys could not be paused. Try recording again."
 context = "User text from src/ui/UiApplicationController.cpp."
 
@@ -1285,11 +1285,11 @@ context = "User text from src/ui/UiApplicationController.cpp. The window's topic
 text = "Upload files is already open."
 context = "User text from src/ui/UiApplicationController.cpp."
 
-[ui.ui_application_controller.window_does_support_that_command]
+[ui.ui_application_controller.window_does_not_support_that]
 text = "This window does not support that command version."
 context = "User text from src/ui/UiApplicationController.cpp."
 
-[ui.ui_application_controller.window_does_support_that_command_2]
+[ui.ui_application_controller.window_does_not_support_that_2]
 text = "This window does not support that command."
 context = "User text from src/ui/UiApplicationController.cpp."
 

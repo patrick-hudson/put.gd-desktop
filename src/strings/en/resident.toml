@@ -25,7 +25,7 @@ context = "Message text from src/app/AppImageInstall.cpp."
 text = "put.gd can't write to the AppImage's folder"
 context = "Message text from src/app/AppImageInstall.cpp."
 
-[resident.app_image_install.put_gd_is_running_from]
+[resident.app_image_install.put_gd_is_not_running]
 text = "put.gd is not running from an AppImage file"
 context = "Message text from src/app/AppImageInstall.cpp."
 
@@ -146,7 +146,7 @@ context = "Message text from src/app/DiagnosticsBundle.cpp."
 text = "The last upload to this destination failed due to a credential or configuration error, so the upload didn't start. Fix the destination in Destinations, then try again."
 context = "Message text from src/app/DiagnosticsBundle.cpp."
 
-[resident.diagnostics_bundle.the_output_folder_does_exist]
+[resident.diagnostics_bundle.the_output_folder_does_not]
 text = "The output folder does not exist"
 context = "Message text from src/app/DiagnosticsBundle.cpp."
 
@@ -290,7 +290,7 @@ context = "Message text from src/app/FalseAlarmReports.cpp."
 text = "Couldn't save the report: the diagnostics folder isn't available."
 context = "Message text from src/app/FalseAlarmReports.cpp."
 
-[resident.false_alarm_reports.the_editors_report_is_in]
+[resident.false_alarm_reports.the_editors_report_is_not]
 text = "The editor's report is not in the expected form"
 context = "Message text from src/app/FalseAlarmReports.cpp."
 
@@ -390,7 +390,7 @@ context = "Message text from src/app/FileManagerIntegration.cpp."
 text = "The file manager launcher is missing"
 context = "Message text from src/app/FileManagerIntegration.cpp."
 
-[resident.file_manager_integration.the_file_manager_launcher_is_2]
+[resident.file_manager_integration.the_file_manager_launcher_is_not]
 text = "The file manager launcher is not managed by put.gd"
 context = "Message text from src/app/FileManagerIntegration.cpp."
 
@@ -406,7 +406,7 @@ context = "Message text from src/app/FileManagerIntegration.cpp."
 text = "Choose a default destination in Settings → Save & share, then try again."
 context = "Message text from src/app/FileUploads.cpp."
 
-[resident.file_uploads.enough_free_disk_space_upload]
+[resident.file_uploads.not_enough_free_disk_space]
 text = "Not enough free disk space. This upload needs %{disk_bytes}. The disk with put.gd's data folder has %{free_bytes} free, and put.gd reserves %{kept}. Free up at least %{step} and try again."
 params = {disk_bytes = "string", free_bytes = "string", kept = "string", step = "string"}
 context = "Message text from src/app/FileUploads.cpp."
@@ -666,11 +666,11 @@ context = "Message text from src/app/HistoryService.cpp."
 text = "The local copy moved or changed, so it can't go in an album."
 context = "Message text from src/app/HistoryService.cpp."
 
-[resident.history_service.the_qr_code_could_be]
+[resident.history_service.the_qr_code_could_not]
 text = "The QR code could not be encoded"
 context = "Message text from src/app/HistoryService.cpp."
 
-[resident.history_service.the_qr_code_could_be_2]
+[resident.history_service.the_qr_code_could_not_2]
 text = "The QR code could not be saved"
 context = "Message text from src/app/HistoryService.cpp."
 
@@ -734,7 +734,7 @@ context = "Message text from src/app/LocalServer.cpp."
 text = "This error log entry doesn't offer that step"
 context = "Message text from src/app/LocalServer.cpp."
 
-[resident.local_server.existing_endpoint_is_an_owned]
+[resident.local_server.existing_endpoint_is_not_an]
 text = "Existing endpoint is not an owned session socket"
 context = "Message text from src/app/LocalServer.cpp."
 
@@ -810,7 +810,7 @@ context = "Message text from src/app/LocalServer.cpp."
 text = "This resident can't share albums."
 context = "Message text from src/app/LocalServer.cpp."
 
-[resident.local_server.resident_does_check_updates]
+[resident.local_server.resident_does_not_check_updates]
 text = "This resident does not check for updates"
 context = "Message text from src/app/LocalServer.cpp."
 
@@ -842,7 +842,7 @@ context = "Message text from src/app/LocalServer.cpp."
 text = "Runtime directory has a different owner"
 context = "Message text from src/app/LocalServer.cpp."
 
-[resident.local_server.runtime_directory_must_be_a]
+[resident.local_server.runtime_directory_must_not_be]
 text = "Runtime directory must not be a symbolic link"
 context = "Message text from src/app/LocalServer.cpp."
 
@@ -918,7 +918,7 @@ context = "Message text from src/app/LoginStartup.cpp."
 text = "Login startup requires an accessible executable"
 context = "Message text from src/app/LoginStartup.cpp."
 
-[resident.login_startup.login_startup_script_is_managed]
+[resident.login_startup.login_startup_script_is_not]
 text = "Login startup script is not managed by put.gd"
 context = "Message text from src/app/LoginStartup.cpp."
 
@@ -958,7 +958,7 @@ context = "Message text from src/main.cpp."
 text = "New credentials were stored during the check. Test again."
 context = "Message text from src/main.cpp."
 
-[resident.main.desktop_does_support_restoring_hotkeys]
+[resident.main.desktop_does_not_support_restoring]
 text = "This desktop does not support restoring hotkeys."
 context = "Message text from src/main.cpp."
 
@@ -1026,19 +1026,19 @@ context = "Message text from src/main.cpp."
 text = "The destination was removed while its host key was trusted"
 context = "Message text from src/main.cpp."
 
-[resident.main.the_test_file_may_be]
+[resident.main.the_test_file_may_not]
 text = "The test file may not be reachable or may still be at the destination. Check the destination and remove the test file if it is still there."
 context = "Message text from src/main.cpp."
 
-[resident.main.the_test_file_may_be_2]
+[resident.main.the_test_file_may_not_2]
 text = "The test file may not be reachable, may still be in Google Drive, or the resumable upload check didn't complete. Check Google Drive and test again."
 context = "Message text from src/main.cpp."
 
-[resident.main.the_test_file_may_be_3]
+[resident.main.the_test_file_may_not_3]
 text = "The test file may not be reachable or may still be in your Dropbox App folder. Check Dropbox and test again."
 context = "Message text from src/main.cpp."
 
-[resident.main.the_test_image_may_have]
+[resident.main.the_test_image_may_not]
 text = "The test image may not have uploaded or may still be on Imgur. Check its link and test again."
 context = "Message text from src/main.cpp."
 
@@ -1495,7 +1495,7 @@ context = "User text from src/app/OperationService.cpp."
 text = "History is changing this upload. Try again in a moment."
 context = "Message text from src/app/OperationService.cpp."
 
-[resident.operation_service.history_record_found]
+[resident.operation_service.history_record_not_found]
 text = "History record not found"
 context = "Message text from src/app/OperationService.cpp."
 
@@ -1596,7 +1596,7 @@ context = "Message text from src/app/OperationService.cpp."
 text = "This operation has no sensitive text warning waiting, and no editor that check opened"
 context = "Message text from src/app/OperationService.cpp."
 
-[resident.operation_service.operation_is_waiting_a_sensitive]
+[resident.operation_service.operation_is_not_waiting_a]
 text = "This operation is not waiting for a sensitive text decision"
 context = "Message text from src/app/OperationService.cpp."
 
@@ -1699,7 +1699,7 @@ context = "Message text from src/app/OperationService.cpp."
 text = "Text recognition is currently running. Wait for it to finish before deleting the model."
 context = "Message text from src/app/OperationService.cpp."
 
-[resident.operation_service.text_recognition_method_is_built]
+[resident.operation_service.text_recognition_method_is_not]
 text = "This text recognition method is not built yet"
 context = "Message text from src/app/OperationService.cpp."
 
@@ -1767,7 +1767,7 @@ context = "Message text from src/app/OperationService.cpp."
 text = "The encrypted link's random data file name is already taken at the destination, so the upload didn't finish."
 context = "Message text from src/app/OperationService.cpp."
 
-[resident.operation_service.the_image_preview_could_be]
+[resident.operation_service.the_image_preview_could_not]
 text = "The image preview could not be made"
 context = "Message text from src/app/OperationService.cpp."
 
@@ -1879,7 +1879,7 @@ context = "Message text from src/app/OperationService.cpp."
 text = "Upload was interrupted before it finished. Select Retry upload in History."
 context = "Message text from src/app/OperationService.cpp."
 
-[resident.operation_service.uploaded_the_destination_chosen_in]
+[resident.operation_service.not_uploaded_the_destination_chosen]
 text = "Not uploaded: the destination chosen in the editor couldn't take it (%{message}). It was kept on this computer."
 params = {message = "string"}
 context = "Message text from src/app/OperationService.cpp."
@@ -1921,7 +1921,7 @@ context = "Message text from src/app/PageService.cpp."
 text = "This History entry isn't an album."
 context = "Message text from src/app/PageService.cpp."
 
-[resident.page_service.history_record_found]
+[resident.page_service.history_record_not_found]
 text = "History record not found"
 context = "Message text from src/app/PageService.cpp."
 
@@ -1966,11 +1966,11 @@ context = "Message text from src/app/PageService.cpp."
 text = "The unfinished album changed since it was read. Read it again, then make the change."
 context = "Message text from src/app/PageService.cpp."
 
-[resident.recording_backend.microphone_recording_is_available_on]
+[resident.recording_backend.microphone_recording_is_not_available]
 text = "Microphone recording is not available on this installation."
 context = "Message text from src/app/RecordingBackend.h."
 
-[resident.recording_backend.screen_recording_is_available_on]
+[resident.recording_backend.screen_recording_is_not_available]
 text = "Screen recording is not available on this installation"
 context = "Message text from src/app/RecordingBackend.h."
 
@@ -1982,7 +1982,7 @@ context = "Message text from src/app/RecordingHelperBackend.cpp."
 text = "Screen recording is unavailable"
 context = "Message text from src/app/RecordingHelperBackend.cpp."
 
-[resident.recording_helper_backend.the_microphone_list_could_be]
+[resident.recording_helper_backend.the_microphone_list_could_not]
 text = "The microphone list could not be read."
 context = "Message text from src/app/RecordingHelperBackend.cpp."
 
@@ -2014,16 +2014,16 @@ context = "Message text from src/app/RecordingService.cpp."
 text = "Cannot write the copy"
 context = "Message text from src/app/RecordingService.cpp."
 
-[resident.recording_service.click_highlights_are_available_a]
+[resident.recording_service.click_highlights_are_not_available]
 text = "Click highlights are not available for a %{kind} recording on this desktop"
 params = {kind = "string"}
 context = "Message text from src/app/RecordingService.cpp."
 
-[resident.recording_service.click_highlights_are_available_on]
+[resident.recording_service.click_highlights_are_not_available_2]
 text = "Click highlights are not available on this desktop"
 context = "Message text from src/app/RecordingService.cpp."
 
-[resident.recording_service.codec_is_supported_here]
+[resident.recording_service.codec_is_not_supported_here]
 text = "This codec is not supported here"
 context = "Message text from src/app/RecordingService.cpp."
 
@@ -2031,7 +2031,7 @@ context = "Message text from src/app/RecordingService.cpp."
 text = "Couldn't create the temporary recording folder."
 context = "Message text from src/app/RecordingService.cpp."
 
-[resident.recording_service.desktop_does_list_windows_recording]
+[resident.recording_service.desktop_does_not_list_windows]
 text = "This desktop does not list windows for recording; a window target without an identity records the focused window"
 context = "Message text from src/app/RecordingService.cpp."
 
@@ -2055,7 +2055,7 @@ context = "Message text from src/app/RecordingService.cpp."
 text = "encrypt is true or false"
 context = "Message text from src/app/RecordingService.cpp."
 
-[resident.recording_service.enough_free_disk_space_to]
+[resident.recording_service.not_enough_free_disk_space]
 text = "Not enough free disk space to record. %{free_bytes} is free, put.gd reserves %{reserved_bytes} for the system, and a recording needs %{minimum_budget_bytes} more. Free up at least %{shortfall} and try again."
 params = {free_bytes = "string", reserved_bytes = "string", minimum_budget_bytes = "string", shortfall = "string"}
 context = "Message text from src/app/RecordingService.cpp."
@@ -2080,11 +2080,11 @@ context = "Message text from src/app/RecordingService.cpp."
 text = "Free up space in put.gd's data folder before exporting or recording again"
 context = "Message text from src/app/RecordingService.cpp."
 
-[resident.recording_service.microphone_recording_is_available_on]
+[resident.recording_service.microphone_recording_is_not_available]
 text = "Microphone recording is not available on this installation."
 context = "Message text from src/app/RecordingService.cpp."
 
-[resident.recording_service.microphone_recording_is_supported_here]
+[resident.recording_service.microphone_recording_is_not_supported]
 text = "Microphone recording is not supported here"
 context = "Message text from src/app/RecordingService.cpp."
 
@@ -2112,7 +2112,7 @@ context = "Message text from src/app/RecordingService.cpp."
 text = "No region selection is open"
 context = "Message text from src/app/RecordingService.cpp."
 
-[resident.recording_service.output_format_is_supported_here]
+[resident.recording_service.output_format_is_not_supported]
 text = "This output format is not supported here"
 context = "Message text from src/app/RecordingService.cpp."
 
@@ -2132,7 +2132,7 @@ context = "Message text from src/app/RecordingService.cpp."
 text = "put.gd is shutting down."
 context = "Message text from src/app/RecordingService.cpp."
 
-[resident.recording_service.put_gds_own_windows_are]
+[resident.recording_service.put_gds_own_windows_are_not]
 text = "put.gd's own windows are not recorded; focus another window or pass its identity from recording.windows"
 context = "Message text from src/app/RecordingService.cpp."
 
@@ -2167,7 +2167,7 @@ context = "Message text from src/app/RecordingService.cpp."
 text = "Region selection cancelled."
 context = "Message text from src/app/RecordingService.cpp."
 
-[resident.recording_service.screen_recording_is_available_on]
+[resident.recording_service.screen_recording_is_not_available]
 text = "Screen recording is not available on this installation"
 context = "Message text from src/app/RecordingService.cpp."
 
@@ -2175,7 +2175,7 @@ context = "Message text from src/app/RecordingService.cpp."
 text = "select takes rect [x, y, width, height] with a positive size"
 context = "Message text from src/app/RecordingService.cpp."
 
-[resident.recording_service.system_audio_capture_is_supported]
+[resident.recording_service.system_audio_capture_is_not]
 text = "System audio capture is not supported here"
 context = "Message text from src/app/RecordingService.cpp."
 
@@ -2195,7 +2195,7 @@ context = "Message text from src/app/RecordingService.cpp."
 text = "The edit revision moved; inspect and retry"
 context = "Message text from src/app/RecordingService.cpp."
 
-[resident.recording_service.the_edit_was_answered]
+[resident.recording_service.the_edit_was_not_answered]
 text = "The edit was not answered"
 context = "Message text from src/app/RecordingService.cpp."
 
@@ -2275,7 +2275,7 @@ context = "Message text from src/app/RecordingService.cpp."
 text = "Your edits changed, so the upload didn't start. Check your edits, then select Upload again."
 context = "Message text from src/app/RecordingService.cpp."
 
-[resident.scroll_backend.scrolling_capture_is_available_on]
+[resident.scroll_backend.scrolling_capture_is_not_available]
 text = "Scrolling capture is not available on this installation"
 context = "Message text from src/app/ScrollBackend.h."
 
@@ -2291,7 +2291,7 @@ context = "Message text from src/app/ScrollCaptureService.cpp."
 text = "Command is unavailable in this state"
 context = "Message text from src/app/ScrollCaptureService.cpp."
 
-[resident.scroll_capture_service.could_reach_the_top_of]
+[resident.scroll_capture_service.could_not_reach_the_top]
 text = "Could not reach the top of the page. The image starts partway down."
 context = "Message text from src/app/ScrollCaptureService.cpp."
 
@@ -2400,7 +2400,7 @@ context = "Message text from src/app/SetupService.cpp."
 text = "This destination has no stored secret key"
 context = "Message text from src/app/SetupService.cpp."
 
-[resident.setup_service.destination_is_saved_yet]
+[resident.setup_service.destination_is_not_saved_yet]
 text = "This destination is not saved yet"
 context = "Message text from src/app/SetupService.cpp."
 
@@ -2408,7 +2408,7 @@ context = "Message text from src/app/SetupService.cpp."
 text = "This destination stores an access key and secret key"
 context = "Message text from src/app/SetupService.cpp."
 
-[resident.setup_service.destination_stores_named_values_an]
+[resident.setup_service.destination_stores_named_values_not]
 text = "This destination stores named values, not an access key"
 context = "Message text from src/app/SetupService.cpp."
 
@@ -2484,7 +2484,7 @@ context = "Message text from src/app/SetupService.cpp."
 text = "Cannot open interface control pipes"
 context = "Message text from src/ipc/StdioDevice.cpp."
 
-[resident.stdio_device.interface_control_pipes_are_implemented]
+[resident.stdio_device.interface_control_pipes_are_not]
 text = "Interface control pipes are not implemented on this platform"
 context = "Message text from src/ipc/StdioDevice.cpp."
 
@@ -2520,15 +2520,15 @@ context = "Message text from src/app/TextService.cpp."
 text = "Invalid text recognition parameters"
 context = "Message text from src/app/TextService.cpp."
 
-[resident.text_service.operation_found]
+[resident.text_service.operation_not_found]
 text = "Operation not found"
 context = "Message text from src/app/TextService.cpp."
 
-[resident.text_service.paddleocr_model_is_downloaded_download]
+[resident.text_service.paddleocr_model_is_not_downloaded]
 text = "PaddleOCR model is not downloaded. Download it in Settings → Text & redaction, or switch to Tesseract."
 context = "Message text from src/app/TextService.cpp."
 
-[resident.text_service.paddleocrs_model_pack_does_support]
+[resident.text_service.paddleocrs_model_pack_does_not]
 text = "PaddleOCR's model pack does not support this language. Switch to Tesseract for other languages."
 context = "Message text from src/app/TextService.cpp."
 
@@ -2565,7 +2565,7 @@ context = "Message text from src/app/UiProcessController.cpp."
 text = "Open put.gd's window before driving it."
 context = "Message text from src/app/UiProcessController.cpp."
 
-[resident.ui_process_controller.the_installed_ui_version_does]
+[resident.ui_process_controller.the_installed_ui_version_does_not]
 text = "The installed UI version does not match the running app. Restart put.gd after pending uploads finish."
 context = "Message text from src/app/UiProcessController.cpp."
 
@@ -2573,11 +2573,11 @@ context = "Message text from src/app/UiProcessController.cpp."
 text = "The window closed before answering."
 context = "Message text from src/app/UiProcessController.cpp."
 
-[resident.ui_process_controller.the_window_could_be_opened]
+[resident.ui_process_controller.the_window_could_not_be]
 text = "The window could not be opened. Try opening it again from the tray."
 context = "Message text from src/app/UiProcessController.cpp."
 
-[resident.ui_process_controller.the_window_did_answer_in]
+[resident.ui_process_controller.the_window_did_not_answer]
 text = "The window did not answer in time. Check it before retrying."
 context = "Message text from src/app/UiProcessController.cpp."
 
@@ -2593,7 +2593,7 @@ context = "Message text from src/app/UpdateService.cpp."
 text = "An update is being installed"
 context = "Message text from src/app/UpdateService.cpp."
 
-[resident.update_service.build_does_check_updates]
+[resident.update_service.build_does_not_check_updates]
 text = "This build does not check for updates"
 context = "Message text from src/app/UpdateService.cpp."
 
@@ -2637,7 +2637,7 @@ context = "Message text from src/app/UpdateService.cpp."
 text = "Restarting needs confirm: true"
 context = "Message text from src/app/UpdateService.cpp."
 
-[resident.update_service.the_software_updater_could_be]
+[resident.update_service.the_software_updater_could_not]
 text = "The software updater could not be started"
 context = "Message text from src/app/UpdateService.cpp."
 
@@ -2757,11 +2757,11 @@ count = "max_files"
 params = {max_files = "int"}
 context = "Message text from src/app/FileUploads.cpp."
 
-[resident.file_uploads.is_a_regular_file_folder]
+[resident.file_uploads.is_not_a_regular_file]
 text = "is not a regular file or folder"
 context = "Message text from src/app/FileUploads.cpp."
 
-[resident.file_uploads.is_an_absolute_path]
+[resident.file_uploads.is_not_an_absolute_path]
 text = "is not an absolute path"
 context = "Message text from src/app/FileUploads.cpp."
 
@@ -2823,12 +2823,12 @@ context = "Refusal for a file selection with several problems: problems is their
 [resident.file_uploads.kept_for_system]
 text = "%{reserve} for the system"
 params = {reserve = "string"}
-context = "What put.gd keeps free on the disk, inside resident.file_uploads.enough_free_disk_space_upload."
+context = "What put.gd keeps free on the disk, inside resident.file_uploads.not_enough_free_disk_space."
 
 [resident.file_uploads.kept_for_system_and_uploads]
 text = "%{reserve} for the system and %{reserved} for uploads in progress"
 params = {reserve = "string", reserved = "string"}
-context = "What put.gd keeps free on the disk, inside resident.file_uploads.enough_free_disk_space_upload."
+context = "What put.gd keeps free on the disk, inside resident.file_uploads.not_enough_free_disk_space."
 
 [resident.file_uploads.another_saved_destination]
 text = "another saved destination"

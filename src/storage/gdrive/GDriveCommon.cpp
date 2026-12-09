@@ -335,7 +335,7 @@ QString serializeOAuthSession(const OAuthSession& session) {
 
 Error namedCredentials(const QJsonObject& profile, const QMap<QString, QString>& values, QStringList* names) {
     if (profile["provider"].toString() != providerId)
-        return {QStringLiteral("credential_invalid"), putgd::strings::storage::gdrive_common::a_google_drive_destination(), {}};
+        return {QStringLiteral("credential_invalid"), putgd::strings::storage::gdrive_common::not_a_google_drive_destination(), {}};
     if (names) *names = {oauthClientKey(), oauthSessionKey()};
     if (values.isEmpty()) return {};
     const bool allowLoopback = isLoopbackUrl(profile["settings"].toObject()["apiUrl"].toString());

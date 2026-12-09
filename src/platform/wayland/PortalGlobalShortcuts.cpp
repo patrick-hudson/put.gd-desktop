@@ -119,7 +119,7 @@ void PortalGlobalShortcuts::response(uint code,const QVariantMap& results){
  }
  if(stage_=="bind"){
   stage_.clear();
-  if(code!=0){declined_=code==1;error_=code==1?putgd::strings::platform::portal_global_shortcuts::hotkeys_declined():putgd::strings::platform::portal_global_shortcuts::the_portal_did_bind_the();emit changed();return;}
+  if(code!=0){declined_=code==1;error_=code==1?putgd::strings::platform::portal_global_shortcuts::hotkeys_declined():putgd::strings::platform::portal_global_shortcuts::the_portal_did_not_bind();emit changed();return;}
   bound_=true;declined_=false;error_.clear();changedByDesktop_.clear();
   triggers_.clear();
   for(const auto& shortcut:shortcutsFrom(results.value("shortcuts")))triggers_.insert(shortcut.id,shortcut.properties.value("trigger_description").toString());
@@ -128,7 +128,7 @@ void PortalGlobalShortcuts::response(uint code,const QVariantMap& results){
  }
  if(stage_=="list"){
   stage_.clear();
-  if(code!=0){error_=putgd::strings::platform::portal_global_shortcuts::the_portal_did_report_its();emit changed();return;}
+  if(code!=0){error_=putgd::strings::platform::portal_global_shortcuts::the_portal_did_not_report_2();emit changed();return;}
   const auto before=triggers_;
   triggers_.clear();
   for(const auto& shortcut:shortcutsFrom(results.value("shortcuts")))triggers_.insert(shortcut.id,shortcut.properties.value("trigger_description").toString());
@@ -198,7 +198,7 @@ QJsonObject PortalGlobalShortcuts::status()const{
   else if(declined_){entry["state"]="declined";entry["error"]=error_;}
   else if(bound_&&(!triggers_.contains(it.key())||triggers_.value(it.key()).isEmpty())){entry["state"]="unassigned";entry["managed"]=true;}
   else if(bound_){entry["state"]=changedByDesktop_.contains(it.key())?"changed":"bound";entry["bound"]=true;entry["managed"]=true;}
-  else{entry["state"]="shortcut_unavailable";entry["error"]=error_.isEmpty()?putgd::strings::platform::portal_global_shortcuts::the_portal_did_report_hotkey():error_;}
+  else{entry["state"]="shortcut_unavailable";entry["error"]=error_.isEmpty()?putgd::strings::platform::portal_global_shortcuts::the_portal_did_not_report():error_;}
   out[it.key()]=entry;
  }
  return out;

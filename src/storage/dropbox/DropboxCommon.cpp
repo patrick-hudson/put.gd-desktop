@@ -333,7 +333,7 @@ QString serializeOAuthSession(const OAuthSession& session) {
 
 Error namedCredentials(const QJsonObject& profile, const QMap<QString, QString>& values, QStringList* names) {
     if (profile["provider"].toString() != providerId)
-        return {QStringLiteral("credential_invalid"), putgd::strings::storage::dropbox_common::a_dropbox_destination(), {}};
+        return {QStringLiteral("credential_invalid"), putgd::strings::storage::dropbox_common::not_a_dropbox_destination(), {}};
     if (names) *names = {appKeyKey(), oauthSessionKey()};
     if (values.isEmpty()) return {};
     for (auto it = values.cbegin(); it != values.cend(); ++it) {

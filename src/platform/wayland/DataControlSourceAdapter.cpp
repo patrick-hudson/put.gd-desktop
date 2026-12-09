@@ -4,7 +4,7 @@
 #include "putgd/strings/platform.h"
 namespace putgd {
 namespace {
-const auto captureUnavailable=putgd::strings::platform::data_control_source_adapter::capture_is_available_on_desktop();
+const auto captureUnavailable=putgd::strings::platform::data_control_source_adapter::capture_is_not_available_on();
 }
 DataControlSourceAdapter::DataControlSourceAdapter(QObject* parent):QObject(parent) {
  connect(&clipboard_,&DataControlClipboard::changed,this,[this]{

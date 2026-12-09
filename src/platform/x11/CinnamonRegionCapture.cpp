@@ -32,7 +32,7 @@ CinnamonRegionCapture::CinnamonRegionCapture(QList<CaptureFrame> frames,Resource
  deadline_.setSingleShot(true);
  connect(&deadline_,&QTimer::timeout,this,[this]{
   QJsonArray pending;for(const auto& name:std::as_const(pending_))pending.append(name.chopped(4).toInt());
-  finish(failure("capture_timeout",putgd::strings::platform::cinnamon_region_capture::cinnamon_did_finish_the_desktop(),"deadline",{{"pendingFrames",pending}}));
+  finish(failure("capture_timeout",putgd::strings::platform::cinnamon_region_capture::cinnamon_did_not_finish_the(),"deadline",{{"pendingFrames",pending}}));
  });
  poll_.setInterval(20);
  connect(&poll_,&QTimer::timeout,this,&CinnamonRegionCapture::pollFiles);

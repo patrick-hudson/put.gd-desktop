@@ -171,7 +171,7 @@ void SettingsWindow::imgurCommand(const QJsonObject& params, std::function<void(
         if (!usable(addDestination_)) { reply(unavailable, {}); return; }
         const auto count = profile_->count();
         addS3Profile(QStringLiteral("Imgur"), params["label"].toString(), QStringLiteral("imgur"));
-        if (profile_->count() == count) { reply({"profile_limit", putgd::strings::settings::settings_imgur::the_destination_could_be_added(), {}}, {}); return; }
+        if (profile_->count() == count) { reply({"profile_limit", putgd::strings::settings::settings_imgur::the_destination_could_not_be(), {}}, {}); return; }
         queueEdit(profileLabel_);
     } else {
         const auto requested = params["profileId"].toString();
@@ -232,7 +232,7 @@ void SettingsWindow::imgurCommand(const QJsonObject& params, std::function<void(
         const auto host = profileId_->text();
         const auto count = profile_->count();
         addS3Profile(name, params["label"].toString(), type);
-        if (profile_->count() == count) { reply({"profile_limit", putgd::strings::settings::settings_imgur::the_destination_could_be_added(), {}}, {}); return; }
+        if (profile_->count() == count) { reply({"profile_limit", putgd::strings::settings::settings_imgur::the_destination_could_not_be(), {}}, {}); return; }
         linkHost_ = host;
         linkNew_ = profileId_->text();
         queueEdit(profileLabel_);

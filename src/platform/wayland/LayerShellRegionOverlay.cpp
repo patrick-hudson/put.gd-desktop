@@ -142,7 +142,7 @@ bool LayerShellRegionOverlay::addSurface(const CaptureFrame& frame,QScreen* scre
  auto* surface=new Surface(*this,frame,screen);surfaces_.append(surface);surface->winId();
  // Every output needs its own selector surface; one that Qt moved elsewhere
  // would leave its head without input and map drags to the wrong output.
- if(surface->windowHandle()->screen()!=screen){cancel({"display_changed",putgd::strings::platform::layer_shell_region_overlay::a_selection_surface_is_on(),{}});return false;}
+ if(surface->windowHandle()->screen()!=screen){cancel({"display_changed",putgd::strings::platform::layer_shell_region_overlay::a_selection_surface_is_not(),{}});return false;}
  surface->show();return true;
 }
 void LayerShellRegionOverlay::surfacePainted(const void* surface){

@@ -239,7 +239,7 @@ OrtRuntime OrtRuntime::load(const QStringList& explicitCandidates) {
                            ? QString::fromUtf8(base->GetVersionString())
                            : QStringLiteral("unknown");
    ::dlclose(handle);
-   lastFailure = putgd::strings::core::ort_loader::candidate_onnx_runtime_ver_does(candidate, ver, QString::number(kOrtApiVersion));
+   lastFailure = putgd::strings::core::ort_loader::candidate_onnx_runtime_ver_does_not(candidate, ver, QString::number(kOrtApiVersion));
    continue;
   }
 

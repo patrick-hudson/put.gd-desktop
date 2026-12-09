@@ -317,7 +317,7 @@ void HistoryService::qr(const QString& id,const QString& mode,const QString& pat
   qr::Matrix matrix;if((e=qr::encode(url.toUtf8(),matrix)))return QJsonObject{};
   QJsonObject result{{"historyId",id},{"modules",matrix.size}};
   if(mode=="show"){result["url"]=url;return result;}
-  const auto png=qr::png(matrix);if(png.isEmpty()){e={"save_failed",putgd::strings::resident::history_service::the_qr_code_could_be(),{}};return QJsonObject{};}const auto scale=qr::exportScale(matrix);
+  const auto png=qr::png(matrix);if(png.isEmpty()){e={"save_failed",putgd::strings::resident::history_service::the_qr_code_could_not(),{}};return QJsonObject{};}const auto scale=qr::exportScale(matrix);
   result["width"]=matrix.edge()*scale;result["height"]=matrix.edge()*scale;result["bytes"]=double(png.size());
   result["sha256"]=QString::fromLatin1(QCryptographicHash::hash(png,QCryptographicHash::Sha256).toHex());
   if(mode=="copy"){result["png"]=QString::fromLatin1(png.toBase64());return result;}
@@ -336,7 +336,7 @@ void HistoryService::qr(const QString& id,const QString& mode,const QString& pat
     if(!saved&&errno==EEXIST){e={"file_exists",putgd::strings::resident::history_service::the_file_exists_pass_overwrite(),{{"path",path}}};return QJsonObject{};}
    }
   }
-  if(!saved){e={"save_failed",putgd::strings::resident::history_service::the_qr_code_could_be_2(),{{"path",path}}};return QJsonObject{};}
+  if(!saved){e={"save_failed",putgd::strings::resident::history_service::the_qr_code_could_not_2(),{{"path",path}}};return QJsonObject{};}
   result["saved"]=true;result["path"]=path;return result;
  },[this,mode,reply,ticket,revision,show](Error e,QJsonObject result) {
   if(e){reply(e,{});return;}

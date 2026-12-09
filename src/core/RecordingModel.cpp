@@ -249,7 +249,7 @@ Error parseConfig(const QJsonObject& params, RecordingConfig& out) {
     const auto available = codecs(config.format);
     // A serialized config round-trips an empty codec for GIF/WebP.
     if (params.contains("codec") && !(params["codec"].isString() && params["codec"].toString().isEmpty() && available.isEmpty())) {
-        if (!params["codec"].isString() || !available.contains(params["codec"].toString())) return invalid(putgd::strings::core::recording_model::codec_is_valid_format(), "codec");
+        if (!params["codec"].isString() || !available.contains(params["codec"].toString())) return invalid(putgd::strings::core::recording_model::codec_is_not_valid_format(), "codec");
         config.codec = params["codec"].toString();
     } else config.codec = available.isEmpty() ? QString{} : available.first();
     qint64 fps = 30;

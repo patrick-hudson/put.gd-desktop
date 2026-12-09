@@ -30,7 +30,7 @@ public:
     // default}], defaultIsMonitor}. Asks the sound server and opens no device.
     virtual void microphones(const QString& device, Reply reply) {
         Q_UNUSED(device);
-        reply({}, {{"available", false}, {"reason", "microphone_unsupported"}, {"message", putgd::strings::resident::recording_backend::microphone_recording_is_available_on()}, {"devices", QJsonArray{}}, {"defaultIsMonitor", false}});
+        reply({}, {{"available", false}, {"reason", "microphone_unsupported"}, {"message", putgd::strings::resident::recording_backend::microphone_recording_is_not_available()}, {"devices", QJsonArray{}}, {"defaultIsMonitor", false}});
     }
     // Makes capabilities() current (a lazy helper probe); never starts capture.
     virtual void refreshCapabilities(std::function<void()> done) { done(); }
@@ -102,7 +102,7 @@ public:
     void exportClip(const QString&, const RecordingEdit&, const RecordingConfig&, const QString&, Reply reply) override { reply(unavailable(), {}); }
     void discard(const QString&) override {}
 private:
-    Error unavailable() const { return {"recording_unavailable", putgd::strings::resident::recording_backend::screen_recording_is_available_on(), {{"reason", reason_}}}; }
+    Error unavailable() const { return {"recording_unavailable", putgd::strings::resident::recording_backend::screen_recording_is_not_available(), {{"reason", reason_}}}; }
     QString reason_;
 };
 }

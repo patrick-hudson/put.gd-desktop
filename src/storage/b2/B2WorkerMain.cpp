@@ -355,7 +355,7 @@ private:
     QJsonObject dispatch(Error& error, bool& uncertain) {
         const auto method = request_["method"].toString();
         if (auto e = validateSettings(destination_.settings)) { error = e; return {}; }
-        if (destination_.providerId != "backblaze-b2") { error = {"b2_protocol", putgd::strings::storage::b2_worker_main::request_is_a_backblaze_b2(), {}}; return {}; }
+        if (destination_.providerId != "backblaze-b2") { error = {"b2_protocol", putgd::strings::storage::b2_worker_main::request_is_not_a_backblaze(), {}}; return {}; }
         // Test connection always authorizes the key afresh.
         const bool adopted = method != "testDestination" && client_.adopt(seed_);
         seed_ = {};
@@ -370,7 +370,7 @@ private:
         if (method == "refreshLink") {
             auto result=stat(error);if(error||result["status"]!="own")return result;
             auto saved=StorageReceipt::fromJson(request_["receipt"].toObject());
-            if(settings()["linkMode"]!="authorized"){error={"link_refresh_unsupported",putgd::strings::storage::common::link_does_expire(),{}};return {};}
+            if(settings()["linkMode"]!="authorized"){error={"link_refresh_unsupported",putgd::strings::storage::common::link_does_not_expire(),{}};return {};}
             // Download-only tokens work by filename, so the saved version must
             // still be the version that name serves. Never renew onto a replacement.
             const auto versions=client_.versions(saved.objectReference["key"].toString(),error);

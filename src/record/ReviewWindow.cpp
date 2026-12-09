@@ -994,7 +994,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     auto* name = new QLabel(putgd::strings::record::review_window::review_recording(), title);
     name->setObjectName("reviewTitleName");
     name->setFont(Ui::font(Ui::Type::body, true));
-    auto* draft = new QLabel(putgd::strings::record::review_window::uploaded(), title);
+    auto* draft = new QLabel(putgd::strings::record::review_window::not_uploaded(), title);
     draft->setObjectName("draftState");
     Ui::role(draft, "meta");
     titleRow->addWidget(name);
@@ -3574,7 +3574,7 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
         const auto time = whole("time");
         if (!time || *time < 0 || *time > options_.durationUs) return invalid(putgd::strings::record::review_window::setcoveredge_takes_edge_start_end());
         stopPlayback();
-        if (!panel_->commitCoverEdge(params["edge"] == "start", *time)) return state(putgd::strings::record::review_window::the_covers_time_fields_are());
+        if (!panel_->commitCoverEdge(params["edge"] == "start", *time)) return state(putgd::strings::record::review_window::the_covers_time_fields_are_not());
         return done();
     }
     if (action == "seekCoverStart" || action == "seekCoverEnd" || action == "setCoverEdgeToPlayhead" || action == "coverKind") {
@@ -3721,7 +3721,7 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     if (action == "format") {
         const QStringList wanted{params["format"].toString(), params["codec"].toString()};
         for (auto* entry : formats_->actions()) if (entry->data().toStringList() == wanted) { entry->trigger(); return done(); }
-        return invalid(putgd::strings::record::review_window::output_format_is_offered());
+        return invalid(putgd::strings::record::review_window::output_format_is_not_offered());
     }
     return invalid(putgd::strings::record::review_window::unknown_review_action());
 }

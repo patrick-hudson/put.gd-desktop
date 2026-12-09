@@ -1444,7 +1444,7 @@ void OperationService::decideSensitive(const QString& id,const QString& choice,J
  const auto session=checkSessions_.value(id);
  const bool queued=std::any_of(checkQueue_.cbegin(),checkQueue_.cend(),[&](const Job& job){return job.op.id==id;});
  if(queued||(session&&session->phase()=="checking")||(session&&session->phase()=="starting")){reply({"sensitive_check_running",putgd::strings::resident::operation_service::the_capture_is_still_being(),{{"operationId",id}}},{});return;}
- if(!session||session->phase()!="prompt"){reply({"sensitive_decision_unavailable",putgd::strings::resident::operation_service::operation_is_waiting_a_sensitive(),{{"operationId",id}}},{});return;}
+ if(!session||session->phase()!="prompt"){reply({"sensitive_decision_unavailable",putgd::strings::resident::operation_service::operation_is_not_waiting_a(),{{"operationId",id}}},{});return;}
  QPointer<OperationService> owner(this);
  // The session checks the prompt number under the lock that queues the decision, so it can't reach the next file's prompt.
  session->decide(choice,prompt,[owner,id,reply](Error error,QJsonObject result){
@@ -1666,7 +1666,7 @@ bool OperationService::applyEditorDestination(Operation& op) {
   op.settings=Settings::fromValidated(document);}
  // Kept locally, as the check's own local-only paths: no destination, so History files it on this computer.
  op.destination={};
- const auto note=putgd::strings::resident::operation_service::uploaded_the_destination_chosen_in(e.message);
+ const auto note=putgd::strings::resident::operation_service::not_uploaded_the_destination_chosen(e.message);
  op.note=op.note.isEmpty()?note:op.note+" "+note;
  logging::info(logOperation(),"Editor destination choice not used",{{"operationId",op.id},{"profileId",chosen},{"code",e.code}});
  return true;
@@ -1941,7 +1941,7 @@ void OperationService::textCommand(const QString& command,const QJsonObject& par
  const auto id=params["id"].toString();
  if(command=="inspect"){QJsonObject result;const auto error=text_->inspect(id,result);reply(error,result);}
  else if(command=="cancel")text_->cancel(id,std::move(reply));
- else reply({"not_implemented",putgd::strings::resident::operation_service::text_recognition_method_is_built(),{}},{});
+ else reply({"not_implemented",putgd::strings::resident::operation_service::text_recognition_method_is_not(),{}},{});
 }
 Error OperationService::acceptRecording(Operation& op) {
  if(scroll_&&scroll_->active())return {"scroll_active",putgd::strings::resident::operation_service::a_scrolling_capture_is_already(),{}};
@@ -3568,7 +3568,7 @@ void OperationService::pumpPosters() {
   if(operationId.isEmpty()){const auto record=store.detail(task.itemId,&e);if(e)return QJsonObject{};operationId=record["operationId"].toString();}
   auto op=store.operation(operationId,&e);if(e){if(e.code=="operation_not_found")e={"preview_source_missing",putgd::strings::resident::operation_service::the_stored_file_is_no(),{}};return QJsonObject{};}
   const auto found=std::find_if(op.items.cbegin(),op.items.cend(),[&](const OperationItem& item){return item.artifact.id==task.itemId;});
-  if(found==op.items.cend()){e={"history_not_found",putgd::strings::resident::operation_service::history_record_found(),{}};return QJsonObject{};}
+  if(found==op.items.cend()){e={"history_not_found",putgd::strings::resident::operation_service::history_record_not_found(),{}};return QJsonObject{};}
   const auto& item=*found;const auto category=item.artifact.category;
   if(category!="videos"&&category!="images"){e={"preview_unsupported",putgd::strings::resident::operation_service::previews_are_made_images_videos(),{}};return QJsonObject{};}
   QJsonObject result{{"id",task.itemId},{"operationId",operationId}};
@@ -3593,7 +3593,7 @@ void OperationService::pumpPosters() {
   if(from.isEmpty()){e={"preview_source_missing",putgd::strings::resident::operation_service::neither_the_stored_file_nor(),{}};return QJsonObject{};}
   ArtifactStore artifacts(root+"/artifacts");Error failure;QString made;
   if(category=="videos")made=artifacts.poster(source,task.budget,task.maximumPixels,cancelled,&failure,task.allCores);
-  else if(!cancelled->load()){made=artifacts.preview(source,task.budget,task.maximumPixels);if(made.isEmpty())failure={"preview_failed",putgd::strings::resident::operation_service::the_image_preview_could_be(),{}};}
+  else if(!cancelled->load()){made=artifacts.preview(source,task.budget,task.maximumPixels);if(made.isEmpty())failure={"preview_failed",putgd::strings::resident::operation_service::the_image_preview_could_not(),{}};}
   else failure={"cancelled",putgd::strings::resident::operation_service::preview_cancelled(),{}};
   if(made.isEmpty()){e=failure;return QJsonObject{};}
   result["state"]="made";result["previewPath"]=made;result["source"]=from;result["elapsedMs"]=double(clock.elapsed());

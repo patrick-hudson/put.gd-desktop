@@ -60,7 +60,7 @@ MicrophoneList listMicrophones() {
 
 MicrophoneChoice chooseMicrophone(const MicrophoneList& list, const QString& wanted) {
     MicrophoneChoice choice;
-    if (!list.server) { choice.reason = QStringLiteral("sound_server_unavailable"); choice.message = putgd::strings::record::microphones::the_sound_server_did_answer(); return choice; }
+    if (!list.server) { choice.reason = QStringLiteral("sound_server_unavailable"); choice.message = putgd::strings::record::microphones::the_sound_server_did_not(); return choice; }
     if (!wanted.isEmpty()) {
         if (recording::monitorSourceName(wanted)) { choice.reason = QStringLiteral("microphone_is_monitor"); choice.message = putgd::strings::record::microphones::the_chosen_device_is_an(); return choice; }
         for (const auto& device : list.devices) if (device.id == wanted) { choice.device = device; return choice; }
@@ -138,7 +138,7 @@ bool MicrophoneMonitor::open(const QString& device, QString* failure) {
         gst_object_unref(sink);
     }
     if (gst_element_set_state(pipeline, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE) {
-        if (failure) *failure = putgd::strings::record::microphones::the_microphone_could_be_opened();
+        if (failure) *failure = putgd::strings::record::microphones::the_microphone_could_not_be();
         gst_element_set_state(pipeline, GST_STATE_NULL);
         gst_object_unref(pipeline);
         return false;

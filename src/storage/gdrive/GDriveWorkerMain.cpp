@@ -947,7 +947,7 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
             }
             if (parts[0] != "GET") {
                 sendHttpHtml(sock.get(), 405, "Method Not Allowed",
-                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::method_allowed_2(),
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::method_not_allowed(),
                                              putgd::strings::storage::common::to_put_gd_to_finish()));
                 continue;
             }
@@ -973,7 +973,7 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
             const QUrl reqUrl(QStringLiteral("http://127.0.0.1") + QString::fromUtf8(parts[1]), QUrl::StrictMode);
             if (!reqUrl.isValid() || reqUrl.path() != QLatin1String("/callback")) {
                 sendHttpHtml(sock.get(), 404, "Not Found",
-                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::found_2(),
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::not_found(),
                                              putgd::strings::storage::common::to_put_gd_to_finish()));
                 continue;
             }
@@ -1003,7 +1003,7 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
             if (errCount == 1 && !gotErr.isEmpty()) {
                 oauthError = gotErr;
                 sendHttpHtml(sock.get(), 200, "OK",
-                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::sign_in_completed(),
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::sign_in_not_completed(),
                                              putgd::strings::storage::gdrive_worker_main::google_sign_in_was_cancelled()));
                 break;
             }
@@ -1141,7 +1141,7 @@ QJsonObject handleRefreshToken(const QJsonObject& request, Error& error) {
     if (!clientOpt) return {};
     auto sessionOpt = parseOAuthSessionJson(request["credentials"].toObject()[oauthSessionKey()].toString());
     if (!sessionOpt) {
-        error = {QStringLiteral("credential_setup_required"), putgd::strings::storage::gdrive_worker_main::in_to_google_drive(), {}};
+        error = {QStringLiteral("credential_setup_required"), putgd::strings::storage::gdrive_worker_main::not_in_to_google_drive(), {}};
         return {};
     }
     OAuthClient client = std::move(*clientOpt);
@@ -1191,7 +1191,7 @@ bool initDriveClient(const QJsonObject& request, DriveClient& dc, Destination& d
     if (!clientOpt) return false;
     auto sessionOpt = parseOAuthSessionJson(request["credentials"].toObject()[oauthSessionKey()].toString());
     if (!sessionOpt) {
-        error = {QStringLiteral("credential_setup_required"), putgd::strings::storage::gdrive_worker_main::in_to_google_drive(), {}};
+        error = {QStringLiteral("credential_setup_required"), putgd::strings::storage::gdrive_worker_main::not_in_to_google_drive(), {}};
         return false;
     }
     dc.settings = destination.settings;

@@ -137,7 +137,7 @@ context = "Cli text from src/cli/EncryptCommands.cpp."
 text = "Cannot read JSON parameters from standard input"
 context = "Cli text from src/cli/main.cpp."
 
-[cli.main.combine_params_with_positional_parameters]
+[cli.main.not_combine_params_with_positional]
 text = "Do not combine --params-stdin with positional parameters"
 context = "Cli text from src/cli/main.cpp."
 
@@ -465,7 +465,7 @@ context = "Cli text from src/cli/SessionRequest.cpp."
 text = "The passphrase file must hold one line of at most 1 KB."
 context = "Cli text from src/cli/SessionRequest.cpp."
 
-[cli.update_check.build_does_check_updates]
+[cli.update_check.build_does_not_check_updates]
 text = "This build does not check for updates"
 context = "Cli text from src/cli/UpdateCheck.cpp."
 
@@ -477,7 +477,7 @@ context = "Cli text from src/cli/UpdateCheck.cpp."
 text = "Cannot start the software updater"
 context = "Cli text from src/cli/UpdateCheck.cpp."
 
-[cli.update_check.installation_does_update_from_put]
+[cli.update_check.installation_does_not_update_from]
 text = "This installation does not update from put.gd's repository"
 context = "Cli text from src/cli/UpdateCheck.cpp."
 

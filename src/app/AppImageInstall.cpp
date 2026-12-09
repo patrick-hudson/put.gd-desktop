@@ -61,7 +61,7 @@ Access hostAccess() {
 Image inspect(const QString& path,qint64 requiredBytes,Error& error,[[maybe_unused]] const Access& access) {
  Image image;
  const QFileInfo given(path);
- if(path.isEmpty()||!given.isAbsolute()){error={"update_install_unavailable",putgd::strings::resident::app_image_install::put_gd_is_running_from(),{}};return {};}
+ if(path.isEmpty()||!given.isAbsolute()){error={"update_install_unavailable",putgd::strings::resident::app_image_install::put_gd_is_not_running(),{}};return {};}
  // A link to the image is followed: the file itself is replaced, and the link keeps working.
  const auto canonical=given.canonicalFilePath();const QFileInfo file(canonical);
  if(canonical.isEmpty()||!file.isFile()||!isAppImage(canonical)){error={"update_install_unavailable",putgd::strings::resident::app_image_install::the_appimage_put_gd_is(),{{"image",path}}};return {};}

@@ -203,7 +203,7 @@ void FileDialog::portalResponse(uint response,const QVariantMap& results){
  // Every chosen file or none: a chooser that returns a location put.gd can't read fails whole, never quietly
  // short of a file (OpenMany).
  QStringList paths;for(const auto& uri:uris){const QUrl url(uri);if(!url.isLocalFile()){paths.clear();break;}paths.append(url.toLocalFile());}
- if(paths.isEmpty()){finish("failed",{},uris.size()>1?putgd::strings::ui::file_dialog::a_chosen_location_is_a():putgd::strings::ui::file_dialog::the_chosen_location_is_a(),uris.size()>1?putgd::strings::ui::file_dialog::local_only_many_clause():putgd::strings::ui::file_dialog::local_only_clause());return;}
+ if(paths.isEmpty()){finish("failed",{},uris.size()>1?putgd::strings::ui::file_dialog::a_chosen_location_is_not():putgd::strings::ui::file_dialog::the_chosen_location_is_not(),uris.size()>1?putgd::strings::ui::file_dialog::local_only_many_clause():putgd::strings::ui::file_dialog::local_only_clause());return;}
  finish("chosen",options_.mode==Mode::OpenMany?paths:paths.mid(0,1));
 }
 void FileDialog::subscribe(const QString& handle){

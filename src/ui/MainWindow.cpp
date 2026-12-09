@@ -404,7 +404,7 @@ void MainWindow::updateOutputSummary(){
 void MainWindow::updateSaveStatus(){
  if(!saveStatus_||!explanation_)return;
  const auto text=settings_?settings_->autosaveText():QString();const bool unsaved=settings_&&settings_->changesUnsaved();
- const auto feedback=unsaved?putgd::strings::ui::main_window::changes_saved():text;
+ const auto feedback=unsaved?putgd::strings::ui::main_window::changes_not_saved():text;
  // Council 22: the page's banner carries the warning; this line stays in the band's secondary ink.
  if(saveStatus_->text()!=feedback||saveStatus_->property("feedbackTone").toString()!="neutral")Ui::feedback(saveStatus_,feedback);
  saveStatus_->setToolTip(unsaved?text:QString());saveStatus_->setAccessibleDescription(unsaved?text:QString());

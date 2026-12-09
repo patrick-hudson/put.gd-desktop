@@ -73,7 +73,7 @@ struct WaylandOutputs::Impl:QObject {
  uint32_t managerName=0,managerVersion=0;wl_callback* initialSync=nullptr;
  QSocketNotifier* readNotifier=nullptr;QSocketNotifier* writeNotifier=nullptr;QTimer reconnect;
  QMap<uint32_t,Output*> outputs;QSet<uint32_t> overflowOutputs,unsupportedOutputs;bool overflowUntracked=false;
- QList<CaptureFrame> current;quint64 epoch=0;QString error=putgd::strings::platform::wayland_outputs::native_output_discovery_has_connected();
+ QList<CaptureFrame> current;quint64 epoch=0;QString error=putgd::strings::platform::wayland_outputs::native_output_discovery_has_not();
  bool dispatching=false,lossPending=false,closing=false;
  explicit Impl(WaylandOutputs& q):q(q){
   reconnect.setInterval(1000);connect(&reconnect,&QTimer::timeout,this,[this]{if(!display)open();});

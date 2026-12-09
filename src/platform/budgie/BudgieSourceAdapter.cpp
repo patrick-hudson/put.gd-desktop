@@ -83,7 +83,7 @@ void BudgieSourceAdapter::probePointer(const QList<CaptureFrame>& frozen,std::fu
   // The cursor image can straddle two outputs; the hotspot lies in one buffer.
   const CaptureFrame* found=nullptr;
   for(const auto& position:positions)for(const auto& frame:frozen)if(frame.identity==position.output&&QRect(QPoint(),frame.nativeRect.size()).contains(position.buffer))found=&frame;
-  if(found)reply(found->logicalRect,{});else reply({},{"capture_target",putgd::strings::platform::budgie_source_adapter::the_pointer_is_over_a(),{}});
+  if(found)reply(found->logicalRect,{});else reply({},{"capture_target",putgd::strings::platform::budgie_source_adapter::the_pointer_is_not_over(),{}});
  });
 }
 void BudgieSourceAdapter::sessionLocked(std::function<void(bool)> reply){

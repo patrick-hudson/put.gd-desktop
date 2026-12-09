@@ -1303,7 +1303,7 @@ context = "User text from src/ui/EditorWindow.cpp."
 text = "selectAffectedText has no other parameters"
 context = "User text from src/ui/EditorWindow.cpp."
 
-[editor.editor_window.sensitive]
+[editor.editor_window.not_sensitive]
 text = "Not sensitive"
 context = "User text from src/ui/EditorWindow.cpp."
 
@@ -1387,7 +1387,7 @@ context = "User text from src/ui/EditorWindow.cpp."
 text = "Delete"
 context = "User text from src/ui/EditorWindow.cpp."
 
-[editor.editor_window.text_copied_because_your_clipboard]
+[editor.editor_window.text_not_copied_because_your]
 text = "Text not copied because your clipboard changed"
 context = "User text from src/ui/EditorWindow.cpp."
 
@@ -1403,7 +1403,7 @@ context = "User text from src/ui/EditorWindow.cpp."
 text = "That geometry is empty, unchanged or outside the image"
 context = "User text from src/ui/EditorWindow.cpp."
 
-[editor.editor_window.the_clipboard_is_available]
+[editor.editor_window.the_clipboard_is_not_available]
 text = "The clipboard is not available"
 context = "User text from src/ui/EditorWindow.cpp."
 
@@ -1427,7 +1427,7 @@ context = "User text from src/ui/EditorWindow.cpp."
 text = "The edit was already submitted or discarded"
 context = "User text from src/ui/EditorWindow.cpp."
 
-[editor.editor_window.the_edited_image_could_be]
+[editor.editor_window.the_edited_image_could_not]
 text = "the edited image could not be encoded"
 context = "User text from src/ui/EditorWindow.cpp."
 
@@ -1493,7 +1493,7 @@ text = "Upload to %{label} instead"
 params = {label = "string"}
 context = "User text from src/ui/EditorWindow.cpp."
 
-[editor.editor_window.uploaded]
+[editor.editor_window.not_uploaded]
 text = "Not uploaded"
 context = "User text from src/ui/EditorWindow.cpp."
 
@@ -1644,7 +1644,7 @@ context = "User text from src/ui/ImageEditor.cpp."
 text = "maxEdge must be an integer from 64 to 1600"
 context = "User text from src/ui/ImageEditor.cpp."
 
-[editor.image_editor.open_in_editor_is_offered]
+[editor.image_editor.open_in_editor_is_not]
 text = "Open in editor is not offered for this capture"
 context = "User text from src/ui/ImageEditor.cpp."
 
@@ -1668,7 +1668,7 @@ context = "User text from src/ui/ImageEditor.cpp."
 text = "recognize has no parameters"
 context = "User text from src/ui/ImageEditor.cpp."
 
-[editor.image_editor.redact_upload_is_offered_capture]
+[editor.image_editor.redact_upload_is_not_offered]
 text = "Redact and upload is not offered for this capture: nothing was found to cover"
 context = "User text from src/ui/ImageEditor.cpp."
 
@@ -1700,7 +1700,7 @@ context = "User text from src/ui/ImageEditor.cpp."
 text = "Saving a report for diagnostics…"
 context = "User text from src/ui/ImageEditor.cpp."
 
-[editor.image_editor.sensitive_is_offered_only_a]
+[editor.image_editor.not_sensitive_is_offered_only]
 text = "Not sensitive is offered only while a capture the sensitive text check flagged waits for a decision, or in the editor that check opened"
 context = "User text from src/ui/ImageEditor.cpp."
 
@@ -1740,7 +1740,7 @@ context = "User text from src/ui/ImageEditor.cpp."
 text = "The capture was already uploaded or discarded"
 context = "User text from src/ui/ImageEditor.cpp."
 
-[editor.image_editor.the_clipboard_did_answer_in]
+[editor.image_editor.the_clipboard_did_not_answer]
 text = "the clipboard did not answer in time"
 context = "User text from src/ui/ImageEditor.cpp."
 
@@ -1752,7 +1752,7 @@ context = "User text from src/ui/ImageEditor.cpp."
 text = "The covered image couldn't be encoded."
 context = "User text from src/ui/ImageEditor.cpp."
 
-[editor.image_editor.the_desktop_did_bring_the]
+[editor.image_editor.the_desktop_did_not_bring]
 text = "The desktop did not bring the editor forward; it may show a \"ready\" notice or highlight its taskbar entry. Click that to show the editor."
 context = "User text from src/ui/ImageEditor.cpp."
 
@@ -1760,7 +1760,7 @@ context = "User text from src/ui/ImageEditor.cpp."
 text = "The edit was already submitted or discarded"
 context = "User text from src/ui/ImageEditor.cpp."
 
-[editor.image_editor.the_edited_image_could_be]
+[editor.image_editor.the_edited_image_could_not]
 text = "the edited image could not be encoded as PNG"
 context = "User text from src/ui/ImageEditor.cpp."
 
@@ -1777,7 +1777,7 @@ context = "User text from src/ui/ImageEditor.cpp."
 text = "The file exists; pass overwrite to replace it"
 context = "User text from src/ui/ImageEditor.cpp."
 
-[editor.image_editor.the_image_could_be_prepared]
+[editor.image_editor.the_image_could_not_be]
 text = "the image could not be prepared for the clipboard"
 context = "User text from src/ui/ImageEditor.cpp."
 
@@ -1789,11 +1789,11 @@ context = "User text from src/ui/ImageEditor.cpp."
 text = "The image is still being copied or saved"
 context = "User text from src/ui/ImageEditor.cpp."
 
-[editor.image_editor.the_preview_could_be_encoded]
+[editor.image_editor.the_preview_could_not_be]
 text = "The preview could not be encoded"
 context = "User text from src/ui/ImageEditor.cpp."
 
-[editor.image_editor.the_preview_could_be_rendered]
+[editor.image_editor.the_preview_could_not_be_2]
 text = "The preview could not be rendered"
 context = "User text from src/ui/ImageEditor.cpp."
 

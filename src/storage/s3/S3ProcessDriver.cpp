@@ -37,7 +37,7 @@ Error invalidRequest(const QString& method,const QJsonObject& request){
   if(candidate.toUtf8().size()>1024||candidate.contains(QChar(0)))return {"s3_key_invalid",putgd::strings::storage::s3::the_object_key_exceeds_s3s(),{}};
   return {"s3_precondition_invalid",putgd::strings::storage::s3::persist_an_exact_object_key(),{}};
  }
- return {"s3_request_invalid",putgd::strings::storage::s3_process_driver::storage_request_does_match_its(),{}};
+ return {"s3_request_invalid",putgd::strings::storage::s3_process_driver::storage_request_does_not_match(),{}};
 }
 // What the helper may have done before it ended (#2028): an upload may have stored the file,
 // a deletion may have deleted it, and requests that change nothing are simply tried again.

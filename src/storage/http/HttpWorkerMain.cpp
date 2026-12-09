@@ -134,7 +134,7 @@ QString transportReason(QNetworkReply::NetworkError error) {
     switch (error) {
     case QNetworkReply::ConnectionRefusedError: return putgd::strings::storage::transport::connection_refused();
     case QNetworkReply::RemoteHostClosedError: return putgd::strings::storage::transport::the_server_closed_the_connection();
-    case QNetworkReply::HostNotFoundError: return putgd::strings::storage::transport::host_found();
+    case QNetworkReply::HostNotFoundError: return putgd::strings::storage::transport::host_not_found();
     case QNetworkReply::TimeoutError: return putgd::strings::storage::transport::timed_out();
     case QNetworkReply::SslHandshakeFailedError: return putgd::strings::storage::transport::the_tls_handshake_failed_the();
     case QNetworkReply::TemporaryNetworkFailureError:
@@ -193,11 +193,11 @@ public:
     QString fetchProblem(const QUrl& url, bool allowInsecure, bool* unresolved = nullptr, bool* plainHttp = nullptr) {
         if (unresolved) *unresolved = false;
         if (plainHttp) *plainHttp = false;
-        if (!url.isValid() || url.host().isEmpty() || !QStringList{"http", "https"}.contains(url.scheme())) return putgd::strings::storage::http_worker_main::it_is_an_address_put();
+        if (!url.isValid() || url.host().isEmpty() || !QStringList{"http", "https"}.contains(url.scheme())) return putgd::strings::storage::http_worker_main::it_is_not_an_address();
         if (!transportAllowed(url, allowInsecure)) { if (plainHttp) *plainHttp = true; return putgd::strings::storage::http_worker_main::it_uses_plain_http_which(); }
         if (const auto problem = returnedAddressProblem(url, origin_); !problem.isEmpty()) return problem;
         const auto leads = where(url.host());
-        if (leads == Where::Unresolved) { if (unresolved) *unresolved = true; return putgd::strings::storage::http_worker_main::its_host_could_be_looked(); }
+        if (leads == Where::Unresolved) { if (unresolved) *unresolved = true; return putgd::strings::storage::http_worker_main::its_host_could_not_be(); }
         if (leads == Where::Here && where(origin_.host()) != Where::Here) return putgd::strings::storage::http::it_points_at_computer();
         return {};
     }
@@ -240,9 +240,9 @@ public:
             tick.stop();
             if (probe.state() != QAbstractSocket::ConnectedState) {
                 // Nothing was sent: the request does not exist yet.
-                out.detail = out.stopped ? putgd::strings::storage::transport::cancelled() : out.deadline ? putgd::strings::storage::transport::could_connect_within_the_connect()
+                out.detail = out.stopped ? putgd::strings::storage::transport::cancelled() : out.deadline ? putgd::strings::storage::transport::could_not_connect_within_the()
                            : probe.error() == QAbstractSocket::ConnectionRefusedError ? putgd::strings::storage::transport::connection_refused()
-                           : probe.error() == QAbstractSocket::HostNotFoundError ? putgd::strings::storage::transport::host_found()
+                           : probe.error() == QAbstractSocket::HostNotFoundError ? putgd::strings::storage::transport::host_not_found()
                            : probe.error() == QAbstractSocket::NetworkError ? putgd::strings::storage::transport::the_network_is_unavailable()
                            : probe.error() == QAbstractSocket::SocketTimeoutError ? putgd::strings::storage::transport::timed_out() : putgd::strings::storage::transport::network_error_error(int(probe.error()));
                 probe.abort();
@@ -312,7 +312,7 @@ public:
         if (out.status == 0 || out.stopped || out.deadline) {
             // An aborted reply has no usable status even when headers had arrived.
             if (out.stopped || out.deadline) out.status = 0;
-            out.detail = out.stopped ? putgd::strings::storage::transport::cancelled() : out.deadline ? (out.connected ? putgd::strings::storage::transport::no_reply_within_the_request() : putgd::strings::storage::transport::could_connect_within_the_connect())
+            out.detail = out.stopped ? putgd::strings::storage::transport::cancelled() : out.deadline ? (out.connected ? putgd::strings::storage::transport::no_reply_within_the_request() : putgd::strings::storage::transport::could_not_connect_within_the())
                                                                                   : transportReason(reply->error());
         } else {
             // Whether the whole reply arrived. First by what arrived: a body shorter than
@@ -350,7 +350,7 @@ public:
         out.url = url;
         bool unresolved = false, plainHttp = false;
         if (const auto problem = fetchProblem(url, allowInsecure, &unresolved, &plainHttp); !problem.isEmpty()) {
-            if (unresolved) out.detail = putgd::strings::storage::transport::host_found();
+            if (unresolved) out.detail = putgd::strings::storage::transport::host_not_found();
             else { out.blocked = problem; out.blockedPlainHttp = plainHttp; }
             return out;
         }
@@ -461,7 +461,7 @@ public:
     ~Worker() { for (auto& value : secrets_) value.fill(QChar('\0')); }
     QJsonObject run(Error& error, bool& uncertain) {
         const auto method = request_["method"].toString();
-        if (destination_.providerId != providerId) { error = {"http_protocol", putgd::strings::storage::http_worker_main::request_is_a_custom_uploader(), {}}; return {}; }
+        if (destination_.providerId != providerId) { error = {"http_protocol", putgd::strings::storage::http_worker_main::request_is_not_a_custom(), {}}; return {}; }
         if (auto e = validateSettings(destination_.settings)) { error = e; return {}; }
         if (method == "upload") return upload(error, uncertain);
         if (method == "remove") return remove(error, uncertain);

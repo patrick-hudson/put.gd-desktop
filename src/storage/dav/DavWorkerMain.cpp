@@ -116,7 +116,7 @@ QString transportReason(QNetworkReply::NetworkError error) {
     switch (error) {
     case QNetworkReply::ConnectionRefusedError: return putgd::strings::storage::transport::connection_refused();
     case QNetworkReply::RemoteHostClosedError: return putgd::strings::storage::transport::the_server_closed_the_connection();
-    case QNetworkReply::HostNotFoundError: return putgd::strings::storage::transport::host_found();
+    case QNetworkReply::HostNotFoundError: return putgd::strings::storage::transport::host_not_found();
     case QNetworkReply::TimeoutError: return putgd::strings::storage::transport::timed_out();
     case QNetworkReply::SslHandshakeFailedError: return putgd::strings::storage::transport::the_secure_connection_failed();
     case QNetworkReply::TemporaryNetworkFailureError:
@@ -201,7 +201,7 @@ public:
                const std::function<void(qint64)>& sent = {}, int deadlineMs = requestTimeoutMs, const std::function<void(const QByteArray&)>& sink = {},
                int stallMs = stallTimeoutMs, const std::function<void()>& heartbeat = {}) {
         Reply out;
-        if (!http::transportAllowed(url, allowInsecure_)) { out.detail = putgd::strings::storage::dav_worker_main::plain_http_is_allowed_destination(); return out; }
+        if (!http::transportAllowed(url, allowInsecure_)) { out.detail = putgd::strings::storage::dav_worker_main::plain_http_is_not_allowed(); return out; }
         QNetworkRequest request(url);
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
         request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
@@ -258,7 +258,7 @@ public:
             const auto failure = reply->error();
             const bool timedOut = !out.stopped && !out.deadline && (failure == QNetworkReply::OperationCanceledError || failure == QNetworkReply::TimeoutError);
             out.tlsFailed = !out.stopped && !out.deadline && failure == QNetworkReply::SslHandshakeFailedError;
-            out.detail = out.stopped ? putgd::strings::storage::transport::cancelled() : out.deadline ? (connected ? putgd::strings::storage::transport::no_reply_in_time() : putgd::strings::storage::transport::could_connect_in_time())
+            out.detail = out.stopped ? putgd::strings::storage::transport::cancelled() : out.deadline ? (connected ? putgd::strings::storage::transport::no_reply_in_time() : putgd::strings::storage::transport::could_not_connect_in_time())
                        : timedOut ? putgd::strings::storage::transport::the_transfer_stalled() : transportReason(failure);
             // A connection that ended under a request whose bytes were all sent may have done its work.
             if (failure == QNetworkReply::RemoteHostClosedError || failure == QNetworkReply::ContentReSendError) out.reached = out.reached || connected;
@@ -382,7 +382,7 @@ public:
     }
     QJsonObject run(Error& error, bool& uncertain) {
         const auto method = request_["method"].toString();
-        if (!isDav(provider_)) { error = {"webdav_protocol", putgd::strings::storage::dav_worker_main::a_nextcloud_webdav_destination(), {}}; return {}; }
+        if (!isDav(provider_)) { error = {"webdav_protocol", putgd::strings::storage::dav_worker_main::not_a_nextcloud_webdav_destination(), {}}; return {}; }
         if (method == "signIn") return signIn(error);
         if (auto e = validateSettings(provider_, settings())) { error = e; return {}; }
         if (provider_ == nextcloudId && settings()["server"].toString().isEmpty()) { error = {"webdav_settings_invalid", putgd::strings::storage::dav_worker_main::enter_the_nextcloud_server_address(), {{"field", "server"}}}; return {}; }

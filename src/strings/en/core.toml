@@ -112,7 +112,7 @@ context = "Message text from src/core/ArtifactStore.cpp."
 text = "Couldn't write the queued file."
 context = "Message text from src/core/ArtifactStore.cpp."
 
-[core.artifact_store.enough_free_disk_space_needs]
+[core.artifact_store.not_enough_free_disk_space]
 text = "Not enough free disk space. This needs %{required}, and %{available} is available in put.gd's data folder (%{free_bytes} free, with %{reserve_bytes} kept free for the system). Free up space and try again."
 params = {required = "string", available = "string", free_bytes = "string", reserve_bytes = "string"}
 context = "Message text from src/core/ArtifactStore.cpp."
@@ -163,7 +163,7 @@ text = "Queued files would pass the Space for queued files limit of %{pending_ar
 params = {pending_artifact_bytes = "string"}
 context = "Message text from src/core/ArtifactStore.cpp."
 
-[core.artifact_store.source_is_an_accessible_regular]
+[core.artifact_store.source_is_not_an_accessible]
 text = "Source is not an accessible regular file"
 context = "Message text from src/core/ArtifactStore.cpp."
 
@@ -475,7 +475,7 @@ context = "Message text from src/core/EditorJob.cpp."
 text = "The capture is still being checked for sensitive text"
 context = "Message text from src/core/EditorJob.cpp."
 
-[core.editor_job.the_clipboard_is_available]
+[core.editor_job.the_clipboard_is_not_available]
 text = "The clipboard is not available"
 context = "Message text from src/core/EditorJob.cpp."
 
@@ -483,7 +483,7 @@ context = "Message text from src/core/EditorJob.cpp."
 text = "The edit was already submitted or discarded"
 context = "Message text from src/core/EditorJob.cpp."
 
-[core.editor_job.the_edited_image_could_be]
+[core.editor_job.the_edited_image_could_not]
 text = "The edited image could not be prepared"
 context = "Message text from src/core/EditorJob.cpp."
 
@@ -499,7 +499,7 @@ context = "Message text from src/core/EditorJob.cpp."
 text = "The editor closed before answering"
 context = "Message text from src/core/EditorJob.cpp."
 
-[core.editor_job.the_editor_did_answer_command]
+[core.editor_job.the_editor_did_not_answer]
 text = "The editor did not answer this command in time"
 context = "Message text from src/core/EditorJob.cpp."
 
@@ -511,15 +511,15 @@ context = "Message text from src/core/EditorJob.cpp."
 text = "The editor window is still opening"
 context = "Message text from src/core/EditorJob.cpp."
 
-[core.editor_job.the_editors_report_could_be]
+[core.editor_job.the_editors_report_could_not]
 text = "The editor's report could not be read"
 context = "Message text from src/core/EditorJob.cpp."
 
-[core.editor_job.the_editors_staging_is_available]
+[core.editor_job.the_editors_staging_is_not]
 text = "The editor's private staging is not available"
 context = "Message text from src/core/EditorJob.cpp."
 
-[core.editor_job.the_image_could_be_opened]
+[core.editor_job.the_image_could_not_be]
 text = "The image could not be opened for editing"
 context = "Message text from src/core/EditorJob.cpp."
 
@@ -527,15 +527,15 @@ context = "Message text from src/core/EditorJob.cpp."
 text = "The image editor closed with an error after handing off the image. The upload didn't start."
 context = "Message text from src/core/EditorJob.cpp."
 
-[core.editor_job.the_image_editor_could_start]
+[core.editor_job.the_image_editor_could_not]
 text = "The image editor could not start"
 context = "Message text from src/core/EditorJob.cpp."
 
-[core.editor_job.the_image_editor_did_respond]
+[core.editor_job.the_image_editor_did_not]
 text = "The image editor did not respond in time"
 context = "Message text from src/core/EditorJob.cpp."
 
-[core.editor_job.the_image_editor_is_available]
+[core.editor_job.the_image_editor_is_not]
 text = "The image editor is not available on this platform"
 context = "Message text from src/core/EditorJob.cpp."
 
@@ -652,7 +652,7 @@ text = "%{display} has a name that is not valid UTF-8"
 params = {display = "string"}
 context = "Message text from src/core/FolderZip.cpp."
 
-[core.folder_zip.display_is_a_folder]
+[core.folder_zip.display_is_not_a_folder]
 text = "%{display} is not a folder"
 params = {display = "string"}
 context = "Message text from src/core/FolderZip.cpp."
@@ -693,7 +693,7 @@ context = "Message text from src/core/HistoryStore.cpp."
 text = "Couldn't update the History database to the new format. Your earlier records were kept."
 context = "Message text from src/core/HistoryStore.cpp."
 
-[core.history_store.deletion_found]
+[core.history_store.deletion_not_found]
 text = "Deletion not found"
 context = "Message text from src/core/HistoryStore.cpp."
 
@@ -713,7 +713,7 @@ context = "Message text from src/core/HistoryStore.cpp."
 text = "History page must be between 1 and 200 records"
 context = "Message text from src/core/HistoryStore.cpp."
 
-[core.history_store.history_record_found]
+[core.history_store.history_record_not_found]
 text = "History record not found"
 context = "Message text from src/core/HistoryStore.cpp."
 
@@ -741,7 +741,7 @@ context = "Message text from src/core/HistoryStore.cpp."
 text = "This item isn't an encrypted link."
 context = "Message text from src/core/HistoryStore.cpp."
 
-[core.history_store.operation_found]
+[core.history_store.operation_not_found]
 text = "Operation not found"
 context = "Message text from src/core/HistoryStore.cpp."
 
@@ -749,7 +749,7 @@ context = "Message text from src/core/HistoryStore.cpp."
 text = "Recording was interrupted. The upload didn't start."
 context = "Message text from src/core/HistoryStore.cpp."
 
-[core.history_store.share_link_request_found]
+[core.history_store.share_link_request_not_found]
 text = "Share link request not found."
 context = "Message text from src/core/HistoryStore.cpp."
 
@@ -777,7 +777,7 @@ context = "Message text from src/core/HistoryStore.cpp."
 text = "The saved link changed. Select it again."
 context = "Message text from src/core/HistoryStore.cpp."
 
-[core.history_store.uploaded_file_record_found]
+[core.history_store.uploaded_file_record_not_found]
 text = "Uploaded file record not found."
 context = "Message text from src/core/HistoryStore.cpp."
 
@@ -785,7 +785,7 @@ context = "Message text from src/core/HistoryStore.cpp."
 text = "Couldn't process this image."
 context = "Message text from src/core/ImageJob.cpp."
 
-[core.image_job.image_could_be_decoded]
+[core.image_job.image_could_not_be_decoded]
 text = "Image could not be decoded"
 context = "Message text from src/core/ImageJob.cpp."
 
@@ -826,7 +826,7 @@ context = "Message text from src/core/LocalArchive.cpp."
 text = "Couldn't finish clearing the logs. Try again."
 context = "Message text from src/core/Log.cpp."
 
-[core.log.logging_is_running_in_process]
+[core.log.logging_is_not_running_in]
 text = "Logging is not running in this process"
 context = "Message text from src/core/Log.cpp."
 
@@ -840,7 +840,7 @@ text = "%{candidate}: missing OrtGetApiBase"
 params = {candidate = "string"}
 context = "Message text from src/ocr/OrtLoader.cpp."
 
-[core.ort_loader.candidate_onnx_runtime_ver_does]
+[core.ort_loader.candidate_onnx_runtime_ver_does_not]
 text = "%{candidate}: ONNX Runtime %{ver} does not support C API v%{k_ort_api_version}"
 params = {candidate = "string", ver = "string", k_ort_api_version = "string"}
 context = "Message text from src/ocr/OrtLoader.cpp."
@@ -974,7 +974,7 @@ context = "Message text from src/core/PaddleModel.cpp."
 text = "The video exceeds the preview limits"
 context = "Message text from src/core/PosterJob.cpp."
 
-[core.poster_job.the_video_preview_could_be]
+[core.poster_job.the_video_preview_could_not]
 text = "The video preview could not be made"
 context = "Message text from src/core/PosterJob.cpp."
 
@@ -1084,7 +1084,7 @@ context = "Message text from src/core/RecordingModel.cpp."
 text = "clickHighlights must be a boolean"
 context = "Message text from src/core/RecordingModel.cpp."
 
-[core.recording_model.codec_is_valid_format]
+[core.recording_model.codec_is_not_valid_format]
 text = "Codec is not valid for this format"
 context = "Message text from src/core/RecordingModel.cpp."
 
@@ -1684,7 +1684,7 @@ context = "Message text from src/core/SettingsService.cpp."
 text = "Settings changed elsewhere. Reload them before saving."
 context = "Message text from src/core/SettingsService.cpp."
 
-[core.source_adapter.delayed_capture_is_available_on]
+[core.source_adapter.delayed_capture_is_not_available]
 text = "Delayed capture is not available on this desktop"
 context = "Message text from src/core/SourceAdapter.h."
 
@@ -1736,11 +1736,11 @@ context = "Message text from src/core/StorageReceipt.cpp."
 text = "An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract."
 context = "Message text from src/core/TextJob.cpp."
 
-[core.text_job.paddleocr_model_is_downloaded_download]
+[core.text_job.paddleocr_model_is_not_downloaded]
 text = "PaddleOCR model is not downloaded. Download it in Settings → Text & redaction, or switch to Tesseract."
 context = "Message text from src/core/TextJob.cpp."
 
-[core.text_job.paddleocrs_model_pack_does_support]
+[core.text_job.paddleocrs_model_pack_does_not]
 text = "PaddleOCR's model pack does not support this language. Switch to Tesseract for other languages."
 context = "Message text from src/core/TextJob.cpp."
 
@@ -1783,7 +1783,7 @@ context = "Message text from src/core/TextJobProtocol.cpp."
 text = "An entry needs a letter or digit"
 context = "Message text from src/core/TextJobProtocol.cpp."
 
-[core.text_job_protocol.pattern_does_compile_error_string]
+[core.text_job_protocol.pattern_does_not_compile_error]
 text = "This pattern does not compile: %{error_string} at offset %{pattern_error_offset}"
 params = {error_string = "string", pattern_error_offset = "int"}
 context = "Message text from src/core/TextJobProtocol.cpp."
@@ -1796,11 +1796,11 @@ context = "Message text from src/core/TextJobProtocol.cpp."
 text = "Text recognition cancelled"
 context = "Message text from src/core/TextJobProtocol.cpp."
 
-[core.text_job_protocol.text_recognition_could_read_the]
+[core.text_job_protocol.text_recognition_could_not_read]
 text = "Text recognition could not read the image or write its result"
 context = "Message text from src/core/TextJobProtocol.cpp."
 
-[core.text_job_protocol.text_recognition_data_language_is]
+[core.text_job_protocol.text_recognition_data_language_is_not]
 text = "Text recognition data for this language is not installed"
 context = "Message text from src/core/TextJobProtocol.cpp."
 
@@ -1828,7 +1828,7 @@ context = "Message text from src/core/TextJobProtocol.cpp."
 text = "The image is too large for text recognition"
 context = "Message text from src/core/TextJobProtocol.cpp."
 
-[core.text_job_protocol.the_text_recognition_helper_does]
+[core.text_job_protocol.the_text_recognition_helper_does_not]
 text = "The text recognition helper does not match this build of put.gd"
 context = "Message text from src/core/TextJobProtocol.cpp."
 
@@ -1840,7 +1840,7 @@ context = "Message text from src/core/Update.cpp."
 text = "The update channel is stable or nightly"
 context = "Message text from src/core/Update.cpp."
 
-[core.update.the_update_feed_is_a]
+[core.update.the_update_feed_is_not]
 text = "The update feed is not a JSON object"
 context = "Message text from src/core/Update.cpp."
 
@@ -1860,7 +1860,7 @@ context = "Message text from src/core/Update.cpp."
 text = "The update feed's release is neither an object nor null"
 context = "Message text from src/core/Update.cpp."
 
-[core.update.the_update_feeds_tag_does]
+[core.update.the_update_feeds_tag_does_not]
 text = "The update feed's tag does not match its version"
 context = "Message text from src/core/Update.cpp."
 

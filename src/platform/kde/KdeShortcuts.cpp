@@ -175,7 +175,7 @@ void KdeShortcuts::setRecording(bool active,std::function<void(Error)> reply){
   connect(pending,&QDBusPendingCallWatcher::finished,this,[this,pending,generation,remaining,error,reply]{
    QDBusPendingReply<> result=*pending;pending->deleteLater();
    if(generation!=generation_)*error={"shortcut_recording_interrupted",putgd::strings::platform::kde_shortcuts::hotkey_configuration_changed_recording_again(),{}};
-   else if(result.isError())*error={"shortcut_recording_failed",putgd::strings::platform::kde_shortcuts::kde_did_acknowledge_pausing_hotkeys(),{}};
+   else if(result.isError())*error={"shortcut_recording_failed",putgd::strings::platform::kde_shortcuts::kde_did_not_acknowledge_pausing(),{}};
    if(--*remaining==0&&reply)reply(*error);
   });
  }
@@ -247,7 +247,7 @@ void KdeShortcuts::bindOne(QString action,QString requested,quint64 generation,q
  if(invalid||!normalized.error.isEmpty()){
   const auto error=invalid?QString("shortcut_invalid"):normalized.error;
   const auto state=error=="shortcut_ambiguous"?QString("shortcut_unmapped"):error;
-  effective_.remove(action);status_[action]=QJsonObject{{"requested",requested},{"bound",false},{"state",state},{"error",error}};emit changed();if(complete)complete({error,putgd::strings::platform::kde_shortcuts::a_saved_hotkey_could_be(),{}});return;
+  effective_.remove(action);status_[action]=QJsonObject{{"requested",requested},{"bound",false},{"state",state},{"error",error}};emit changed();if(complete)complete({error,putgd::strings::platform::kde_shortcuts::a_saved_hotkey_could_not(),{}});return;
  }
  effective_[action]=seq;
  const auto desired=seq.isEmpty()?QList<KdeKeySequence>{}:QList<KdeKeySequence>{wire(seq)};
@@ -295,7 +295,7 @@ void KdeShortcuts::bindOne(QString action,QString requested,quint64 generation,q
    const auto reportConflict=[this,action,requested,seq,generation,complete](const QList<KdeKeySequence>& actualKeys){
     status_[action]=QJsonObject{{"requested",requested},{"effective",seq.toString(QKeySequence::PortableText)},{"layout",int(layout_)},{"actual",actualArray(actualKeys)},{"bound",false},{"state","shortcut_conflict"}};
     emit changed();connectComponent(generation);
-    if(complete)complete({"shortcut_conflict",putgd::strings::platform::kde_shortcuts::a_saved_hotkey_could_be(),{}});
+    if(complete)complete({"shortcut_conflict",putgd::strings::platform::kde_shortcuts::a_saved_hotkey_could_not(),{}});
    };
    // Plasma 6.6 replaces a rejected key with an empty sequence, clearing the prior working binding.
    // Put the previous active desktop binding back before reporting change_failed.

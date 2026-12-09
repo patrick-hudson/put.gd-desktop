@@ -259,7 +259,7 @@ std::optional<ServiceAccount> parseServiceAccountJson(const QString& jsonText, b
 
 Error namedCredentials(const QJsonObject& profile, const QMap<QString, QString>& values, QStringList* names) {
     if (profile["provider"].toString() != providerId)
-        return {QStringLiteral("credential_invalid"), putgd::strings::storage::gcs_common::a_google_cloud_storage_destination(), {}};
+        return {QStringLiteral("credential_invalid"), putgd::strings::storage::gcs_common::not_a_google_cloud_storage(), {}};
     if (names) *names = {serviceAccountKey()};
     if (values.isEmpty()) return {};
     const bool allowLoopback = isLoopbackUrl(profile["settings"].toObject()["apiUrl"].toString());

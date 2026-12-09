@@ -118,7 +118,7 @@ void KWinWindows::run(const QString& token, std::shared_ptr<Request> request, co
     }
     request->timer = new QTimer(this);
     request->timer->setSingleShot(true);
-    connect(request->timer, &QTimer::timeout, this, [this, token] { finish(token, {"helper_unavailable", putgd::strings::platform::kwin_windows::kwin_did_list_its_windows(), {}}); });
+    connect(request->timer, &QTimer::timeout, this, [this, token] { finish(token, {"helper_unavailable", putgd::strings::platform::kwin_windows::kwin_did_not_list_its(), {}}); });
     requests_.insert(token, request);
     request->timer->start(timeoutMs);
     auto* load = new QDBusPendingCallWatcher(bus.asyncCall(scripting("loadScript", {request->script->fileName(), request->plugin}), timeoutMs), this);
@@ -133,7 +133,7 @@ void KWinWindows::run(const QString& token, std::shared_ptr<Request> request, co
         connect(started, &QDBusPendingCallWatcher::finished, this, [this, started, token] {
             const QDBusPendingReply<> ran = *started;
             started->deleteLater();
-            if (ran.isError() && requests_.contains(token)) finish(token, {"helper_unavailable", putgd::strings::platform::kwin_windows::kwin_could_run_the_window(), {{"dbus_error", ran.error().name()}}});
+            if (ran.isError() && requests_.contains(token)) finish(token, {"helper_unavailable", putgd::strings::platform::kwin_windows::kwin_could_not_run_the(), {{"dbus_error", ran.error().name()}}});
         });
     });
 }

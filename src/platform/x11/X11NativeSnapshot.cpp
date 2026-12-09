@@ -89,7 +89,7 @@ QJsonObject X11NativeSnapshot::freeze(const QString& action,const QSet<qint64>& 
   // The pointer's root position names the output: frozen here, at invocation.
   auto pointer=x11::reply(xcb_query_pointer_reply(connection_,xcb_query_pointer(connection_,root_),nullptr));
   if(pointer&&pointer->same_screen)for(const auto& output:before["outputs"].toArray()){const auto native=output.toObject()["native"].toArray();if(rectangle(native).contains(pointer->root_x,pointer->root_y)){area=native;break;}}
-  if(area.isEmpty()){error={"capture_target",putgd::strings::platform::x11_native_snapshot::the_pointer_is_over_a(),{}};return {};}
+  if(area.isEmpty()){error={"capture_target",putgd::strings::platform::x11_native_snapshot::the_pointer_is_not_over(),{}};return {};}
  }
  if(action=="window"){
   auto active=x11::reply(xcb_get_property_reply(connection_,xcb_get_property(connection_,0,root_,atom("_NET_ACTIVE_WINDOW"),XCB_ATOM_WINDOW,0,1),nullptr));if(!active||active->format!=32||xcb_get_property_value_length(active.get())!=4){error=targetError();return {};}

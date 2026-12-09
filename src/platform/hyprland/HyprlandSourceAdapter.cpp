@@ -175,9 +175,9 @@ void HyprlandSourceAdapter::captureActiveWindow(const ResourceLimits& limits,qui
 void HyprlandSourceAdapter::probePointer(const QList<CaptureFrame>& frozen,std::function<void(QRectF,Error)> reply){
  ipc_.json("j/cursorpos",[frozen,reply=std::move(reply)](QJsonDocument document,Error error){
   const auto position=document.object();
-  if(error||!position["x"].isDouble()||!position["y"].isDouble())reply({},{"capture_target",putgd::strings::platform::hyprland_source_adapter::hyprland_did_report_the_pointer(),{{"reason",error.message}}});
+  if(error||!position["x"].isDouble()||!position["y"].isDouble())reply({},{"capture_target",putgd::strings::platform::hyprland_source_adapter::hyprland_did_not_report_the(),{{"reason",error.message}}});
   else if(const auto* frame=outputAt(frozen,QPointF(position["x"].toDouble(),position["y"].toDouble())))reply(frame->logicalRect,{});
-  else reply({},{"capture_target",putgd::strings::platform::hyprland_source_adapter::the_pointer_is_over_a(),{}});
+  else reply({},{"capture_target",putgd::strings::platform::hyprland_source_adapter::the_pointer_is_not_over(),{}});
  });
 }
 void HyprlandSourceAdapter::sessionLocked(std::function<void(bool)> reply){

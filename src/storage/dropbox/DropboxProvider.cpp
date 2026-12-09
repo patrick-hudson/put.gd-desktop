@@ -18,7 +18,7 @@ namespace putgd {
 namespace {
 Error signInRequiredError() {
     return {QStringLiteral("credential_setup_required"),
-            putgd::strings::storage::dropbox_provider::in_to_dropbox_destination_unlock(),
+            putgd::strings::storage::dropbox_provider::not_in_to_dropbox_destination(),
             {}};
 }
 

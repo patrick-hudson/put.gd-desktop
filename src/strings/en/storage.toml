@@ -357,11 +357,11 @@ context = "Message text from src/storage/catbox/CatboxCommon.cpp."
 text = "the reply was too long to be a link"
 context = "Message text shared by several storage files (first: src/storage/catbox/CatboxCommon.cpp)."
 
-[storage.catbox_common.a_catbox_destination]
+[storage.catbox_common.not_a_catbox_destination]
 text = "Not a Catbox destination."
 context = "Message text from src/storage/catbox/CatboxCommon.cpp."
 
-[storage.catbox_common.a_catbox_litterbox_destination]
+[storage.catbox_common.not_a_catbox_litterbox_destination]
 text = "Not a Catbox or Litterbox destination."
 context = "Message text from src/storage/catbox/CatboxCommon.cpp."
 
@@ -397,19 +397,19 @@ context = "Message text from src/storage/catbox/CatboxCommon.cpp."
 text = "That doesn't look like a Catbox userhash. Copy it from your Catbox account page: letters and digits only."
 context = "Message text from src/storage/catbox/CatboxCommon.cpp."
 
-[storage.catbox_common.the_link_was_on_the]
+[storage.catbox_common.the_link_was_not_on]
 text = "the link was not on the test server"
 context = "Message text from src/storage/catbox/CatboxCommon.cpp."
 
-[storage.catbox_common.the_link_was_on_the_2]
+[storage.catbox_common.the_link_was_not_on_2]
 text = "the link was not on the service's file host"
 context = "Message text from src/storage/catbox/CatboxCommon.cpp."
 
-[storage.catbox_common.the_reply_was_a_single]
+[storage.catbox_common.the_reply_was_not_a]
 text = "the reply was not a single address"
 context = "Message text from src/storage/catbox/CatboxCommon.cpp."
 
-[storage.catbox_common.the_reply_was_an_address]
+[storage.catbox_common.the_reply_was_not_an]
 text = "the reply was not an address"
 context = "Message text from src/storage/catbox/CatboxCommon.cpp."
 
@@ -469,11 +469,11 @@ context = "Message text shared by several storage files (first: src/storage/catb
 text = "the link carried more than a file address"
 context = "Message text shared by several storage files (first: src/storage/catbox/CatboxCommon.cpp)."
 
-[storage.common.the_link_did_name_one]
+[storage.common.the_link_did_not_name]
 text = "the link did not name one stored file"
 context = "Message text shared by several storage files (first: src/storage/catbox/CatboxCommon.cpp)."
 
-[storage.common.the_link_was_an_https]
+[storage.common.the_link_was_not_an]
 text = "the link was not an https address"
 context = "Message text shared by several storage files (first: src/storage/catbox/CatboxCommon.cpp)."
 
@@ -647,7 +647,7 @@ context = "Message text from src/storage/dav/DavProvider.cpp."
 text = "This destination has no such setup step"
 context = "Message text from src/storage/dav/DavProvider.cpp."
 
-[storage.dav_provider.in_to_nextcloud_destination_unlock]
+[storage.dav_provider.not_in_to_nextcloud_destination]
 text = "Not signed in to this Nextcloud destination. Unlock saved credentials, or select Sign in… in Destinations."
 context = "Message text from src/storage/dav/DavProvider.cpp."
 
@@ -795,7 +795,7 @@ context = "Message text shared by several storage files (first: src/storage/drop
 text = "The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue."
 context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxProvider.cpp)."
 
-[storage.dropbox_common.a_dropbox_destination]
+[storage.dropbox_common.not_a_dropbox_destination]
 text = "Not a Dropbox destination."
 context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
 
@@ -855,7 +855,7 @@ context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
 text = "Dropbox uploads don't overwrite an existing file by name. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names."
 context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
 
-[storage.dropbox_provider.in_to_dropbox_destination_unlock]
+[storage.dropbox_provider.not_in_to_dropbox_destination]
 text = "Not signed in to this Dropbox destination. Unlock saved credentials, or select Sign in with Dropbox… in Destinations."
 context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
 
@@ -919,7 +919,7 @@ context = "Message text shared by several storage files (first: src/storage/gdri
 text = "This upload receipt is missing the Google Drive file identity required for safe deletion."
 context = "Message text shared by several storage files (first: src/storage/gdrive/GDriveProvider.cpp)."
 
-[storage.gdrive_common.a_google_drive_destination]
+[storage.gdrive_common.not_a_google_drive_destination]
 text = "Not a Google Drive destination."
 context = "Message text from src/storage/gdrive/GDriveCommon.cpp."
 
@@ -1015,7 +1015,7 @@ context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
 text = "Google Drive uploads don't overwrite an existing file by name. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names."
 context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
 
-[storage.gdrive_provider.in_to_google_drive_destination]
+[storage.gdrive_provider.not_in_to_google_drive]
 text = "Not signed in to this Google Drive destination. Unlock saved credentials, or select Sign in with Google… in Destinations."
 context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
 
@@ -1103,7 +1103,7 @@ context = "Message text from src/storage/gcs/GcsCrypto.cpp."
 text = "Unsupported upload precondition for Google Cloud Storage."
 context = "Message text shared by several storage files (first: src/storage/gcs/GcsProvider.cpp)."
 
-[storage.gcs_common.a_google_cloud_storage_destination]
+[storage.gcs_common.not_a_google_cloud_storage]
 text = "Not a Google Cloud Storage destination."
 context = "Message text from src/storage/gcs/GcsCommon.cpp."
 
@@ -1288,11 +1288,11 @@ context = "Message text from src/storage/uguu/UguuCommon.cpp."
 text = "the link pointed somewhere other than the server"
 context = "Message text from src/storage/uguu/UguuCommon.cpp."
 
-[storage.uguu_common.the_link_was_a_single]
+[storage.uguu_common.the_link_was_not_a]
 text = "the link was not a single plain address"
 context = "Message text from src/storage/uguu/UguuCommon.cpp."
 
-[storage.uguu_common.the_link_was_an_address]
+[storage.uguu_common.the_link_was_not_an]
 text = "the link was not an address"
 context = "Message text from src/storage/uguu/UguuCommon.cpp."
 
@@ -1300,7 +1300,7 @@ context = "Message text from src/storage/uguu/UguuCommon.cpp."
 text = "the link was empty or too long"
 context = "Message text from src/storage/uguu/UguuCommon.cpp."
 
-[storage.uguu_common.the_link_was_on_the]
+[storage.uguu_common.the_link_was_not_on]
 text = "the link was not on the server's host or its file domain"
 context = "Message text from src/storage/uguu/UguuCommon.cpp."
 
@@ -1308,11 +1308,11 @@ context = "Message text from src/storage/uguu/UguuCommon.cpp."
 text = "the reply carried no link"
 context = "Message text from src/storage/uguu/UguuCommon.cpp."
 
-[storage.uguu_common.the_reply_did_list_exactly]
+[storage.uguu_common.the_reply_did_not_list]
 text = "the reply did not list exactly one file"
 context = "Message text from src/storage/uguu/UguuCommon.cpp."
 
-[storage.uguu_common.the_reply_did_report_success]
+[storage.uguu_common.the_reply_did_not_report]
 text = "the reply did not report success"
 context = "Message text from src/storage/uguu/UguuCommon.cpp."
 
@@ -1320,7 +1320,7 @@ context = "Message text from src/storage/uguu/UguuCommon.cpp."
 text = "the reply reported a different file size"
 context = "Message text from src/storage/uguu/UguuCommon.cpp."
 
-[storage.uguu_common.the_reply_was_uguus_json]
+[storage.uguu_common.the_reply_was_not_uguus]
 text = "the reply was not Uguu's JSON"
 context = "Message text from src/storage/uguu/UguuCommon.cpp."
 
@@ -1885,7 +1885,7 @@ context = "Message text from src/storage/http/HttpCommon.cpp."
 text = "The file's request body text is too long."
 context = "Message text from src/storage/http/HttpCommon.cpp."
 
-[storage.http_common.uploaders_requestmethod_is_one_put]
+[storage.http_common.uploaders_requestmethod_is_not_one]
 text = "This uploader's RequestMethod is not one put.gd supports. Use GET, POST, PUT or PATCH."
 context = "Message text from src/storage/http/HttpCommon.cpp."
 
@@ -1994,7 +1994,7 @@ text = "Missing saved secret value for: %{values}. Enter it in Destinations and 
 params = {values = "string"}
 context = "Message text from src/storage/http/HttpProvider.cpp."
 
-[storage.common.destination_does_store_named_values]
+[storage.common.destination_does_not_store_named]
 text = "This destination does not store named values"
 context = "Message text shared by several storage files (first: src/storage/http/HttpImport.cpp)."
 
@@ -2106,7 +2106,7 @@ context = "Message text from src/storage/http/HttpTemplate.cpp."
 text = "A stored value this destination refers to is missing."
 context = "Message text from src/storage/http/HttpTemplate.cpp."
 
-[storage.http_template.json_path_is_supported_use]
+[storage.http_template.json_path_is_not_supported]
 text = "This JSON path is not supported. Use names, [index] and ['name'] steps, such as files[0].url."
 context = "Message text from src/storage/http/HttpTemplate.cpp."
 
@@ -2128,7 +2128,7 @@ context = "Message text from src/storage/http/HttpTemplate.cpp."
 text = "{secret:…} must stand on its own here and can't be nested inside another placeholder."
 context = "Message text from src/storage/http/HttpTemplate.cpp."
 
-[storage.http_template.the_placeholder_left_is_supported]
+[storage.http_template.the_placeholder_left_is_not]
 text = "The placeholder {%{left}} is not supported."
 params = {left = "string"}
 context = "Message text from src/storage/http/HttpTemplate.cpp."
@@ -2143,7 +2143,7 @@ text = "The placeholder {%{name}} reads the reply and cannot be used in the requ
 params = {name = "string"}
 context = "Message text from src/storage/http/HttpTemplate.cpp."
 
-[storage.http_template.the_regular_expression_is_valid]
+[storage.http_template.the_regular_expression_is_not]
 text = "The regular expression is not valid."
 context = "Message text from src/storage/http/HttpTemplate.cpp."
 
@@ -2151,7 +2151,7 @@ context = "Message text from src/storage/http/HttpTemplate.cpp."
 text = "The value is too long."
 context = "Message text from src/storage/http/HttpTemplate.cpp."
 
-[storage.http_template.xpath_is_supported_use_steps]
+[storage.http_template.xpath_is_not_supported_use]
 text = "This XPath is not supported. Use steps such as /files/file[1]/url, //url or /file/@href."
 context = "Message text from src/storage/http/HttpTemplate.cpp."
 
@@ -2287,11 +2287,11 @@ context = "Message text shared by several storage files (first: src/storage/uguu
 text = "connection refused"
 context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
-[storage.transport.could_connect_within_the_connect]
+[storage.transport.could_not_connect_within_the]
 text = "could not connect within the connect timeout"
 context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
-[storage.transport.host_found]
+[storage.transport.host_not_found]
 text = "host not found"
 context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
@@ -2332,7 +2332,7 @@ context = "Why a network request failed, as a clause inside a message such as \"
 text = "Enter your Uguu server's address first."
 context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
 
-[storage.uguu_worker_main.request_is_an_uguu_destination]
+[storage.uguu_worker_main.request_is_not_an_uguu]
 text = "Request is not for an Uguu destination"
 context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
 
@@ -2461,7 +2461,7 @@ context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
 text = "This file wasn't uploaded to Catbox with a userhash, so it can't be deleted."
 context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
 
-[storage.catbox_worker_main.request_is_a_catbox_litterbox]
+[storage.catbox_worker_main.request_is_not_a_catbox]
 text = "Request is not for a Catbox or Litterbox destination"
 context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
 
@@ -2604,7 +2604,7 @@ context = "Message text from src/storage/b2/B2WorkerMain.cpp."
 text = "This file name has more than 100 versions in Backblaze B2. Use a different Folder in bucket or file name."
 context = "Message text from src/storage/b2/B2WorkerMain.cpp."
 
-[storage.b2_worker_main.request_is_a_backblaze_b2]
+[storage.b2_worker_main.request_is_not_a_backblaze]
 text = "Request is not for a Backblaze B2 destination"
 context = "Message text from src/storage/b2/B2WorkerMain.cpp."
 
@@ -2644,7 +2644,7 @@ context = "Message text shared by several storage files (first: src/storage/b2/B
 text = "Couldn't reserve a temporary test file name. Try running Test upload and link again."
 context = "Message text shared by several storage files (first: src/storage/b2/B2WorkerMain.cpp)."
 
-[storage.common.link_does_expire]
+[storage.common.link_does_not_expire]
 text = "This link does not expire"
 context = "Message text shared by several storage files (first: src/storage/b2/B2WorkerMain.cpp)."
 
@@ -2764,7 +2764,7 @@ context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
 text = "Google rejected the Service Account key. Check that the key is active and your system clock is accurate, then save it again in Destinations."
 context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
 
-[storage.gcs_worker_main.link_does_expire]
+[storage.gcs_worker_main.link_does_not_expire]
 text = "This link does not expire."
 context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
 
@@ -2772,7 +2772,7 @@ context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
 text = "Missing expected generation for conditional replace."
 context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
 
-[storage.gcs_worker_main.request_is_a_google_cloud]
+[storage.gcs_worker_main.request_is_not_a_google]
 text = "Request is not for a Google Cloud Storage destination."
 context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
 
@@ -2796,7 +2796,7 @@ context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
 text = "The saved receipt is missing object identity fields."
 context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
 
-[storage.gcs_worker_main.the_saved_resumable_upload_does]
+[storage.gcs_worker_main.the_saved_resumable_upload_does_not]
 text = "The saved resumable upload does not belong to this destination."
 context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
 
@@ -3312,7 +3312,7 @@ context = "Message text from src/storage/http/HttpWorkerMain.cpp."
 text = "Couldn't reach the server (host not found), so nothing was deleted."
 context = "Message text from src/storage/http/HttpWorkerMain.cpp."
 
-[storage.http_worker_main.it_is_an_address_put]
+[storage.http_worker_main.it_is_not_an_address]
 text = "it is not an address put.gd can open"
 context = "Message text from src/storage/http/HttpWorkerMain.cpp."
 
@@ -3332,11 +3332,11 @@ context = "Message text from src/storage/http/HttpWorkerMain.cpp."
 text = "it uses plain HTTP, which this destination does not allow"
 context = "Message text from src/storage/http/HttpWorkerMain.cpp."
 
-[storage.http_worker_main.its_host_could_be_looked]
+[storage.http_worker_main.its_host_could_not_be]
 text = "its host could not be looked up"
 context = "Message text from src/storage/http/HttpWorkerMain.cpp."
 
-[storage.http_worker_main.request_is_a_custom_uploader]
+[storage.http_worker_main.request_is_not_a_custom]
 text = "Request is not for a custom uploader destination"
 context = "Message text from src/storage/http/HttpWorkerMain.cpp."
 
@@ -3623,7 +3623,7 @@ text = "Left the test file %{name} on the server because put.gd couldn't confirm
 params = {name = "string"}
 context = "Message text from src/storage/dav/DavWorkerMain.cpp."
 
-[storage.dav_worker_main.a_nextcloud_webdav_destination]
+[storage.dav_worker_main.not_a_nextcloud_webdav_destination]
 text = "Not a Nextcloud or WebDAV destination"
 context = "Message text from src/storage/dav/DavWorkerMain.cpp."
 
@@ -3724,7 +3724,7 @@ context = "Message text from src/storage/dav/DavWorkerMain.cpp."
 text = "Plain http:// addresses on other computers require Allow plain HTTP for this destination."
 context = "Message text from src/storage/dav/DavWorkerMain.cpp."
 
-[storage.dav_worker_main.plain_http_is_allowed_destination]
+[storage.dav_worker_main.plain_http_is_not_allowed]
 text = "plain HTTP is not allowed for this destination"
 context = "Message text from src/storage/dav/DavWorkerMain.cpp."
 
@@ -3808,7 +3808,7 @@ context = "Message text from src/storage/dav/DavWorkerMain.cpp."
 text = "Unsupported WebDAV worker method"
 context = "Message text from src/storage/dav/DavWorkerMain.cpp."
 
-[storage.transport.could_connect_in_time]
+[storage.transport.could_not_connect_in_time]
 text = "could not connect in time"
 context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
@@ -3840,7 +3840,7 @@ context = "Message text shared by several storage files (first: src/storage/drop
 text = "Enter a valid folder name (1–255 UTF-8 bytes, without slashes or control characters)."
 context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
-[storage.common.found_2]
+[storage.common.not_found]
 text = "Not found"
 context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
@@ -3864,7 +3864,7 @@ context = "Message text shared by several storage files (first: src/storage/drop
 text = "Invalid upload filename or publication ID."
 context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
-[storage.common.method_allowed_2]
+[storage.common.method_not_allowed]
 text = "Method not allowed"
 context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
@@ -3884,7 +3884,7 @@ context = "Message text shared by several storage files (first: src/storage/drop
 text = "Sign-in check failed"
 context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
-[storage.common.sign_in_completed]
+[storage.common.sign_in_not_completed]
 text = "Sign-in not completed"
 context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
@@ -4248,7 +4248,7 @@ context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
 text = "Generated Dropbox sign-in URL failed validation."
 context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
 
-[storage.dropbox_worker_main.in_to_dropbox]
+[storage.dropbox_worker_main.not_in_to_dropbox]
 text = "Not signed in to Dropbox."
 context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
 
@@ -4292,7 +4292,7 @@ context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
 text = "Revoked put.gd's share link, but another share link is still active on this file in Dropbox."
 context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
 
-[storage.dropbox_worker_main.the_dropbox_file_folder_was]
+[storage.dropbox_worker_main.the_dropbox_file_folder_was_not]
 text = "The Dropbox file or folder was not found."
 context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
 
@@ -4324,7 +4324,7 @@ context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
 text = "The selected Dropbox folder was deleted or moved. Choose another folder or create a new one in Destinations."
 context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
 
-[storage.dropbox_worker_main.the_selected_dropbox_path_is]
+[storage.dropbox_worker_main.the_selected_dropbox_path_is_not]
 text = "The selected Dropbox path is not a folder. Choose another folder or create a new one in Destinations."
 context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
 
@@ -4653,7 +4653,7 @@ context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
 text = "Google's token service returned no access token."
 context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
 
-[storage.gdrive_worker_main.in_to_google_drive]
+[storage.gdrive_worker_main.not_in_to_google_drive]
 text = "Not signed in to Google Drive."
 context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
 
@@ -4881,7 +4881,7 @@ context = "Message text shared by several storage files (first: src/storage/sftp
 text = "The connection to the server ended before it answered."
 context = "Message text from src/storage/sftp/SftpClient.cpp."
 
-[storage.sftp_client.the_file_changed_could_be]
+[storage.sftp_client.the_file_changed_could_not]
 text = "The file changed or could not be read while it was uploading"
 context = "Message text from src/storage/sftp/SftpClient.cpp."
 
@@ -4890,7 +4890,7 @@ text = "The server answered with SFTP version %{version}, but put.gd requires SF
 params = {version = "int"}
 context = "Message text from src/storage/sftp/SftpClient.cpp."
 
-[storage.sftp_client.the_server_did_start_sftp]
+[storage.sftp_client.the_server_did_not_start]
 text = "The server did not start SFTP"
 context = "Message text from src/storage/sftp/SftpClient.cpp."
 
@@ -5280,11 +5280,11 @@ context = "Message text from src/storage/sftp/SftpSsh.cpp."
 text = "Can't check known_hosts files because ssh-keygen isn't installed."
 context = "Message text from src/storage/sftp/SftpSsh.cpp."
 
-[storage.sftp_ssh.could_create_the_askpass_folder]
+[storage.sftp_ssh.could_not_create_the_askpass]
 text = "could not create the askpass folder"
 context = "Message text from src/storage/sftp/SftpSsh.cpp."
 
-[storage.sftp_ssh.could_open_the_askpass_socket]
+[storage.sftp_ssh.could_not_open_the_askpass]
 text = "could not open the askpass socket"
 context = "Message text from src/storage/sftp/SftpSsh.cpp."
 
@@ -5901,7 +5901,7 @@ context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
 text = "Retained artifact metadata is invalid"
 context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
 
-[storage.s3_process_driver.storage_request_does_match_its]
+[storage.s3_process_driver.storage_request_does_not_match]
 text = "Storage request does not match its supported schema"
 context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
 
@@ -6287,7 +6287,7 @@ context = "Message text from src/storage/s3/S3Driver.cpp."
 text = "The S3 request timed out. Check your network and Endpoint, or raise Connect timeout or Request timeout in Advanced connection settings."
 context = "Message text from src/storage/s3/S3Driver.cpp."
 
-[storage.s3_driver.the_saved_multipart_upload_does]
+[storage.s3_driver.the_saved_multipart_upload_does_not]
 text = "The saved multipart upload does not belong to this destination"
 context = "Message text from src/storage/s3/S3Driver.cpp."
 

@@ -125,7 +125,7 @@ std::optional<RunFrame> FrameTap::freshFrame(int timeoutMs) {
         stop();
         if (start(source)) {
             // The stream cannot be linked again: no frame will come.
-            { std::lock_guard lock(mutex_); if (reason_.isEmpty()) reason_ = putgd::strings::record::frame_tap::the_stream_could_be_linked(); }
+            { std::lock_guard lock(mutex_); if (reason_.isEmpty()) reason_ = putgd::strings::record::frame_tap::the_stream_could_not_be(); }
             lost_.store(true);
             return std::nullopt;
         }
@@ -453,7 +453,7 @@ void FrameTap::fallBack(FramePace::Verdict why) {
     const qint64 given = frames_.load();
     stop();
     if (start(lower)) {
-        { std::lock_guard lock(mutex_); if (reason_.isEmpty()) reason_ = putgd::strings::record::frame_tap::the_source_could_be_started(); }
+        { std::lock_guard lock(mutex_); if (reason_.isEmpty()) reason_ = putgd::strings::record::frame_tap::the_source_could_not_be(); }
         lost_.store(true);
         return;
     }

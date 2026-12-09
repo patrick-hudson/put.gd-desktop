@@ -306,7 +306,7 @@ void SettingsWindow::dropboxCommand(const QJsonObject& params, std::function<voi
         const auto count = profile_->count();
         addS3Profile(QStringLiteral("Dropbox"), params["label"].toString(), dropbox::providerId);
         if (profile_->count() == count) {
-            reply({QStringLiteral("profile_limit"), putgd::strings::settings::settings_dropbox::the_destination_could_be_added(), {}}, {});
+            reply({QStringLiteral("profile_limit"), putgd::strings::settings::settings_dropbox::the_destination_could_not_be(), {}}, {});
             return;
         }
         queueEdit(profileLabel_);

@@ -307,7 +307,7 @@ void SettingsWindow::gdriveCommand(const QJsonObject& params, std::function<void
         const auto count = profile_->count();
         addS3Profile(QStringLiteral("Google Drive"), params["label"].toString(), gdrive::providerId);
         if (profile_->count() == count) {
-            reply({QStringLiteral("profile_limit"), putgd::strings::settings::settings_gdrive::the_destination_could_be_added(), {}}, {});
+            reply({QStringLiteral("profile_limit"), putgd::strings::settings::settings_gdrive::the_destination_could_not_be(), {}}, {});
             return;
         }
         queueEdit(profileLabel_);

@@ -51,7 +51,7 @@ Error LoginStartup::monitor(const QString& dataRoot,bool enabled) {
  const auto path=scriptPath(dataRoot);QFile script(path);
  if(!script.exists())return {};
  if(!script.open(QIODevice::ReadOnly)||script.size()>64*1024||!script.readAll().contains("\n# X-putgd-Managed=true\n"))
-  return {"autostart_conflict",putgd::strings::resident::login_startup::login_startup_script_is_managed(),{}};
+  return {"autostart_conflict",putgd::strings::resident::login_startup::login_startup_script_is_not(),{}};
  QProcess process;process.start("/bin/sh",{path,enabled?"--install-watch":"--stop-watch"});
  if(!process.waitForStarted(3000)||!process.waitForFinished(10000)) {
   process.kill();process.waitForFinished();return {"autostart_monitor",putgd::strings::resident::login_startup::cannot_configure_the_user_login(),{}};

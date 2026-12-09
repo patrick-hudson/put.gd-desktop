@@ -46,7 +46,7 @@ public:
    if(path.isEmpty()||!file.isFile()||file.size()!=source.bytes){out.reason=QStringLiteral("copy_gone");return out;}
    source.path=path;source.offset=0;source.copy=true;return out;
   }
-  Error missing;if(id.isEmpty())missing={"history_not_found",putgd::strings::resident::page_service::history_record_found(),{}};else out.record=store_.detail(id,&missing);
+  Error missing;if(id.isEmpty())missing={"history_not_found",putgd::strings::resident::page_service::history_record_not_found(),{}};else out.record=store_.detail(id,&missing);
   auto& source=out.source;source.historyId=id;source.caption=row.value("caption").toString();
   source.name=row.value("name").toString();source.type=row.value("type").toString();source.sha256=expected;source.bytes=qint64(row.value("bytes").toDouble());
   // Edit as new page: the page's own copy of this item first. A covered copy is the only source of a redacted item:

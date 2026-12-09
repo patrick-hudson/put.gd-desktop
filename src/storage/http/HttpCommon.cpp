@@ -739,7 +739,7 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
     if (method.isEmpty()) method = fieldText("RequestType").trimmed().toUpper(); // before 12.4
     if (method.isEmpty()) method = "POST";
     if (!QStringList{"GET", "POST", "PUT", "PATCH"}.contains(method)) {
-        out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::uploaders_requestmethod_is_one_put());
+        out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::uploaders_requestmethod_is_not_one());
         return out;
     }
 

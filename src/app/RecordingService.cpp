@@ -39,7 +39,7 @@ Error diskSpaceError(const ArtifactStore::DiskBudget& disk) {
     const qint64 needed = disk.reserveBytes + disk.reservedBytes + 3 * RecordingService::minimumBudgetBytes;
     const qint64 shortfall = std::max<qint64>(1, needed - disk.freeBytes);
     return {"disk_space_insufficient",
-            putgd::strings::resident::recording_service::enough_free_disk_space_to(ArtifactStore::sizeText(disk.freeBytes), ArtifactStore::sizeText(disk.reserveBytes + disk.reservedBytes), ArtifactStore::sizeText(3 * RecordingService::minimumBudgetBytes), ArtifactStore::sizeText(shortfall)),
+            putgd::strings::resident::recording_service::not_enough_free_disk_space(ArtifactStore::sizeText(disk.freeBytes), ArtifactStore::sizeText(disk.reserveBytes + disk.reservedBytes), ArtifactStore::sizeText(3 * RecordingService::minimumBudgetBytes), ArtifactStore::sizeText(shortfall)),
             {{"freeBytes", double(disk.freeBytes)}, {"reserveBytes", double(disk.reserveBytes)}, {"reservedBytes", double(disk.reservedBytes)},
              {"availableBytes", double(disk.available())}, {"requiredBytes", double(3 * RecordingService::minimumBudgetBytes)},
              {"shortfallBytes", double(shortfall)}, {"hint", putgd::strings::resident::recording_service::free_up_space_in_put()}}};
@@ -227,7 +227,7 @@ QJsonObject RecordingService::withMicrophone(QJsonObject capabilities, const QJs
     if (available) audio["microphoneDevice"] = microphones["device"];
     else {
         audio["microphoneReason"] = supported ? microphones["reason"].toString("no_microphone") : QStringLiteral("microphone_elements_missing");
-        audio["microphoneMessage"] = supported ? microphones["message"].toString(putgd::strings::resident::recording_service::no_microphone_is_available()) : putgd::strings::resident::recording_service::microphone_recording_is_available_on();
+        audio["microphoneMessage"] = supported ? microphones["message"].toString(putgd::strings::resident::recording_service::no_microphone_is_available()) : putgd::strings::resident::recording_service::microphone_recording_is_not_available();
     }
     capabilities["audio"] = audio;
     return capabilities;
@@ -556,7 +556,7 @@ void RecordingService::command(const QString& command, const QJsonObject& params
                 QMetaObject::invokeMethod(self, [self, reply, error, microphones, supported]() mutable {
                     if (!self || self->stopping_) return;
                     if (error) { reply(error, {}); return; }
-                    if (!supported) { microphones["available"] = false; microphones["reason"] = "microphone_elements_missing"; microphones["message"] = putgd::strings::resident::recording_service::microphone_recording_is_available_on(); microphones.remove("device"); }
+                    if (!supported) { microphones["available"] = false; microphones["reason"] = "microphone_elements_missing"; microphones["message"] = putgd::strings::resident::recording_service::microphone_recording_is_not_available(); microphones.remove("device"); }
                     reply({}, microphones);
                 }, Qt::QueuedConnection);
             });
@@ -564,7 +564,7 @@ void RecordingService::command(const QString& command, const QJsonObject& params
         return;
     }
     if (command == "windows") {
-        if (!windows_) { reply({"recording_unsupported", putgd::strings::resident::recording_service::desktop_does_list_windows_recording(), {}}, {}); return; }
+        if (!windows_) { reply({"recording_unsupported", putgd::strings::resident::recording_service::desktop_does_not_list_windows(), {}}, {}); return; }
         windows_->listWindows([self, reply](Error error, QJsonObject result) {
             if (!self || self->stopping_) return;
             if (error) { reply(error, {}); return; }
@@ -592,7 +592,7 @@ void RecordingService::command(const QString& command, const QJsonObject& params
             // unavailable and the recording goes on without narration.
             if (!params["audio"].toObject()["microphone"].toBool() || remembered) { self->prepareSession(params, reply, remembered); return; }
             if (!self->backend_->capabilities()["audio"].toObject()["microphone"].toBool() && self->backend_->capabilities()["available"].toBool()) {
-                reply({"recording_unsupported", putgd::strings::resident::recording_service::microphone_recording_is_supported_here(), {{"field", "audio.microphone"}, {"reason", "microphone_elements_missing"}}}, {});
+                reply({"recording_unsupported", putgd::strings::resident::recording_service::microphone_recording_is_not_supported(), {{"field", "audio.microphone"}, {"reason", "microphone_elements_missing"}}}, {});
                 return;
             }
             self->backend_->microphones(self->microphoneDevice(params), [self, reply, params](Error, QJsonObject microphones) {
@@ -709,20 +709,20 @@ void RecordingService::prepareSession(const QJsonObject& params, JsonReply reply
             const auto hint = caps["hint"].toString();
             QJsonObject details{{"reason", caps["reason"].toString()}};
             if (!hint.isEmpty()) details["hint"] = hint;
-            reply({"recording_unavailable", message.isEmpty() ? putgd::strings::resident::recording_service::screen_recording_is_available_on() : hint.isEmpty() ? message : message + ' ' + hint, details}, {});
+            reply({"recording_unavailable", message.isEmpty() ? putgd::strings::resident::recording_service::screen_recording_is_not_available() : hint.isEmpty() ? message : message + ' ' + hint, details}, {});
             return;
         }
         if (!caps["targets"].toArray().contains(s.target.kind)) { reply({"recording_unsupported", caps["targetReasons"].toObject()[s.target.kind].toString(putgd::strings::resident::recording_service::recording_source_isnt_supported_on()), {{"kind", s.target.kind}}}, {}); return; }
-        if (!caps["formats"].toArray().contains(s.config.format)) { reply({"recording_unsupported", putgd::strings::resident::recording_service::output_format_is_supported_here(), {{"format", s.config.format}}}, {}); return; }
-        if (!s.config.codec.isEmpty() && !caps["codecs"].toObject()[s.config.format].toArray().contains(s.config.codec)) { reply({"recording_unsupported", putgd::strings::resident::recording_service::codec_is_supported_here(), {{"codec", s.config.codec}}}, {}); return; }
-        if (s.config.audio.system && !caps["audio"].toObject()["system"].toBool()) { reply({"recording_unsupported", putgd::strings::resident::recording_service::system_audio_capture_is_supported(), {{"field", "audio.system"}}}, {}); return; }
+        if (!caps["formats"].toArray().contains(s.config.format)) { reply({"recording_unsupported", putgd::strings::resident::recording_service::output_format_is_not_supported(), {{"format", s.config.format}}}, {}); return; }
+        if (!s.config.codec.isEmpty() && !caps["codecs"].toObject()[s.config.format].toArray().contains(s.config.codec)) { reply({"recording_unsupported", putgd::strings::resident::recording_service::codec_is_not_supported_here(), {{"codec", s.config.codec}}}, {}); return; }
+        if (s.config.audio.system && !caps["audio"].toObject()["system"].toBool()) { reply({"recording_unsupported", putgd::strings::resident::recording_service::system_audio_capture_is_not(), {{"field", "audio.system"}}}, {}); return; }
         if (s.config.clickHighlights) {
             const auto clicks = clickCapability();
             const bool here = clicks["available"].toBool();
             if (!here || !clicks["targets"].toArray().contains(s.target.kind)) {
                 if (!remembered) {
-                    reply({"recording_unsupported", here ? clicks["targetReasons"].toObject()[s.target.kind].toString(putgd::strings::resident::recording_service::click_highlights_are_available_a(s.target.kind))
-                                                         : clicks["message"].toString(putgd::strings::resident::recording_service::click_highlights_are_available_on()),
+                    reply({"recording_unsupported", here ? clicks["targetReasons"].toObject()[s.target.kind].toString(putgd::strings::resident::recording_service::click_highlights_are_not_available(s.target.kind))
+                                                         : clicks["message"].toString(putgd::strings::resident::recording_service::click_highlights_are_not_available_2()),
                            {{"field", "clickHighlights"}, {"reason", here ? QStringLiteral("click_target_unsupported") : clicks["reason"].toString("click_route_missing")}}}, {});
                     return;
                 }
@@ -798,7 +798,7 @@ void RecordingService::resolveWindow(quint64 generation) {
         }
         if (chosen.isEmpty()) {
             if (!s.target.identity.isEmpty()) { fail({"recording_target", putgd::strings::resident::recording_service::no_external_window_has_identity(), {{"identity", s.target.identity}}}); return; }
-            fail({"recording_target", result["activeExcluded"].toBool() ? putgd::strings::resident::recording_service::put_gds_own_windows_are()
+            fail({"recording_target", result["activeExcluded"].toBool() ? putgd::strings::resident::recording_service::put_gds_own_windows_are_not()
                                                                          : putgd::strings::resident::recording_service::no_external_window_has_focus(),
                   {{"reason", result["activeExcluded"].toBool() ? "own_window" : "no_active_window"}}});
             return;
@@ -1054,7 +1054,7 @@ void RecordingService::commandSession(const QString& command, const QJsonObject&
             for (const auto& value : proposals) {
                 const auto number = quint64(value.toDouble());
                 const auto outcome = session_->proposalOutcomes.constFind(number);
-                if (outcome == session_->proposalOutcomes.constEnd()) { answer({"recording_state", putgd::strings::resident::recording_service::the_edit_was_answered(), {{"proposal", double(number)}}}, {}); return; }
+                if (outcome == session_->proposalOutcomes.constEnd()) { answer({"recording_state", putgd::strings::resident::recording_service::the_edit_was_not_answered(), {{"proposal", double(number)}}}, {}); return; }
                 if (outcome->isEmpty()) continue;
                 const auto code = (*outcome)["code"].toString();
                 answer({code.isEmpty() ? QStringLiteral("recording_refused") : code, (*outcome)["message"].toString(), {{"revision", (*outcome)["revision"]}, {"proposal", double(number)}}}, {});

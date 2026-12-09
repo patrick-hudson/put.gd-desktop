@@ -46,7 +46,7 @@ public:
  // on screen: {} at expiry, cancelled when the user dismissed it or the
  // acquisition was cancelled, or why this desktop cannot show one. It reads no
  // pixels and freezes no target.
- virtual void countdown(int,std::function<void(Error)> reply) { reply({"delay_unavailable",putgd::strings::core::source_adapter::delayed_capture_is_available_on(),{}}); }
+ virtual void countdown(int,std::function<void(Error)> reply) { reply({"delay_unavailable",putgd::strings::core::source_adapter::delayed_capture_is_not_available(),{}}); }
  // Whether the session's screen is locked now. A desktop with no way to tell
  // answers false; its capture path then decides.
  virtual void sessionLocked(std::function<void(bool)> reply) { reply(false); }

@@ -237,7 +237,7 @@ QJsonObject FalseAlarmReports::compose(const QJsonObject& helper,const QJsonObje
   &&helper.value("recognition").isObject()&&helper.value("findings").isArray()&&helper.value("words").isObject()&&helper.value("codes").isArray();
  const auto image=helper.value("image").toObject();
  shaped=shaped&&whole(image.value("width"),1,1000000)&&whole(image.value("height"),1,1000000);
- if(!shaped){error={"edit_output_invalid",putgd::strings::resident::false_alarm_reports::the_editors_report_is_in(),{}};return {};}
+ if(!shaped){error={"edit_output_invalid",putgd::strings::resident::false_alarm_reports::the_editors_report_is_not(),{}};return {};}
  QList<int> remap;const auto words=cleanWords(helper.value("words").toObject(),remap);
  QJsonArray codes;
  for(const auto& value:helper.value("codes").toArray()){if(codes.size()>=64)break;const auto c=value.toObject();const auto b=box(c.value("box"));if(QStringList{"otp","wifi","key"}.contains(c.value("kind").toString())&&!b.isUndefined())codes.append(QJsonObject{{"kind",c.value("kind")},{"box",b}});}

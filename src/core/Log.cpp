@@ -352,7 +352,7 @@ QJsonObject status() {
 }
 void cleanup() {if(const auto writer=current())writer->push({Command::Cleanup,{},{}});}
 QJsonObject clear(Error& error) {
- if(!current()){error={"logging_unavailable",putgd::strings::core::log::logging_is_running_in_process(),{}};return {};}
+ if(!current()){error={"logging_unavailable",putgd::strings::core::log::logging_is_not_running_in(),{}};return {};}
  bool completed=false;auto result=wait(Command::Clear,10000,&completed);
  if(!completed)error={"logging_busy",putgd::strings::core::log::couldnt_finish_clearing_the_logs(),{}};
  return result;

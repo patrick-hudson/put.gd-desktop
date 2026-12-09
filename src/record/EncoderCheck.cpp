@@ -62,14 +62,14 @@ QString runTest(const QString& description) {
 }
 QString openEncoder(const QString& name) {
     const AVCodec* codec = avcodec_find_encoder_by_name(name.toUtf8().constData());
-    if (!codec) return putgd::strings::record::encoder_check::built_into_ffmpeg();
+    if (!codec) return putgd::strings::record::encoder_check::not_built_into_ffmpeg();
     // Opening NVENC initialises CUDA, which takes seconds and wakes a sleeping
     // discrete GPU; the driver's encode library being loadable is the probe's
     // test, and the export still falls through when the open fails.
     if (name.endsWith("_nvenc")) {
         for (const char* library : {"libcuda.so.1", "libnvidia-encode.so.1"}) {
             void* handle = dlopen(library, RTLD_LAZY | RTLD_LOCAL);
-            if (!handle) return putgd::strings::record::encoder_check::library_is_installed(QString::fromLatin1(library));
+            if (!handle) return putgd::strings::record::encoder_check::library_is_not_installed(QString::fromLatin1(library));
             dlclose(handle);
         }
         return {};

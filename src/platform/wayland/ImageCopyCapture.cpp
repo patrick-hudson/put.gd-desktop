@@ -70,7 +70,7 @@ struct ImageCopyCapture::Impl:QObject {
  struct Freeze {Impl* owner=nullptr;wl_callback* callback=nullptr;std::function<void(Toplevel,Error)> reply;};QList<Freeze*> freezes;
  QList<QThread*> workers;QSet<quint64> turning;QHash<quint64,Error> turnedAway;bool cancelling=false;
  QSocketNotifier* readNotifier=nullptr;QSocketNotifier* writeNotifier=nullptr;QTimer reconnect;wl_callback* initialSync=nullptr;
- QString error=putgd::strings::platform::image_copy_capture::image_copy_capture_has_connected();bool connected=false,dispatching=false,lossPending=false,closing=false;
+ QString error=putgd::strings::platform::image_copy_capture::image_copy_capture_has_not();bool connected=false,dispatching=false,lossPending=false,closing=false;
  explicit Impl(ImageCopyCapture& q):q(q){reconnect.setInterval(1000);connect(&reconnect,&QTimer::timeout,this,[this]{if(!display)open();});open();reconnect.start();}
  ~Impl() override{closing=true;reconnect.stop();cancelAll({"cancelled",putgd::strings::platform::image_copy_capture::image_capture_closed(),{}});reset();for(auto* worker:workers){worker->wait();delete worker;}}
  void notify(){emit q.changed();}
@@ -192,18 +192,18 @@ struct ImageCopyCapture::Impl:QObject {
  QList<Toplevel> wlrToplevels()const{QList<Toplevel> out;for(const auto* w:wlrWindows)if(w->done)out.append(w->current);return out;}
  // Availability ------------------------------------------------------------
  QString outputReason()const{
-  if(!display)return error.isEmpty()?putgd::strings::platform::image_copy_capture::connected_to_the_wayland_compositor():error;
+  if(!display)return error.isEmpty()?putgd::strings::platform::image_copy_capture::not_connected_to_the_wayland():error;
   if(!connected)return putgd::strings::platform::image_copy_capture::waiting_the_compositors_globals();
-  if(!copy)return putgd::strings::platform::image_copy_capture::the_compositor_does_offer_ext();
-  if(!outputSources)return putgd::strings::platform::image_copy_capture::the_compositor_does_offer_ext_2();
-  if(!shm)return putgd::strings::platform::image_copy_capture::the_compositor_does_offer_wl();
+  if(!copy)return putgd::strings::platform::image_copy_capture::the_compositor_does_not_offer();
+  if(!outputSources)return putgd::strings::platform::image_copy_capture::the_compositor_does_not_offer_2();
+  if(!shm)return putgd::strings::platform::image_copy_capture::the_compositor_does_not_offer_3();
   if(outputs.isEmpty())return versions.contains("wl_output")?putgd::strings::platform::image_copy_capture::output_capture_needs_wl_output():putgd::strings::platform::image_copy_capture::waiting_compositor_outputs();
   // wl_output.name follows the bind, a round trip after the initial sync; until then captureOutput can't find the output.
   for(const auto* output:outputs)if(output->name.isEmpty())return putgd::strings::platform::image_copy_capture::waiting_compositor_outputs();
   return {};
  }
  QString windowReason()const{
-  if(!display||!connected||!copy||!shm)return outputReason().isEmpty()?putgd::strings::platform::image_copy_capture::the_compositor_does_offer_ext():outputReason();
+  if(!display||!connected||!copy||!shm)return outputReason().isEmpty()?putgd::strings::platform::image_copy_capture::the_compositor_does_not_offer():outputReason();
   if(!windowSources)return putgd::strings::platform::image_copy_capture::window_capture_needs_ext_foreign();
   if(!extList)return putgd::strings::platform::image_copy_capture::window_capture_needs_ext_foreign_2();
   if(!wlrList)return putgd::strings::platform::image_copy_capture::finding_the_active_window_needs();
@@ -249,7 +249,7 @@ struct ImageCopyCapture::Impl:QObject {
   auto* request=new Request;request->owner=this;request->id=++nextId;request->window=window;request->target=target;request->limits=limits;request->reply=std::move(reply);request->source=source;
   requests.insert(request->id,request);
   request->timer=new QTimer(this);request->timer->setSingleShot(true);
-  connect(request->timer,&QTimer::timeout,this,[this,id=request->id]{if(auto* r=requests.value(id))finish(r,{},{"capture_timeout",putgd::strings::platform::image_copy_capture::the_compositor_did_deliver_the(),{}});});
+  connect(request->timer,&QTimer::timeout,this,[this,id=request->id]{if(auto* r=requests.value(id))finish(r,{},{"capture_timeout",putgd::strings::platform::image_copy_capture::the_compositor_did_not_deliver(),{}});});
   request->timer->start(captureTimeoutMs);
   // Screenshots never paint the cursor.
   request->session=ext_image_copy_capture_manager_v1_create_session(copy,source,0);
@@ -303,7 +303,7 @@ struct ImageCopyCapture::Impl:QObject {
    ++request->retries;ext_image_copy_capture_frame_v1_destroy(request->frame);request->frame=nullptr;constraints(request);return;
   }
   if(reason==EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_STOPPED){finish(request,{},{request->window?"target_unavailable":"capture_failed",request->window?putgd::strings::platform::image_copy_capture::the_window_closed_during_capture():putgd::strings::platform::image_copy_capture::the_compositor_stopped_the_capture(),{}});return;}
-  finish(request,{},{"capture_failed",putgd::strings::platform::image_copy_capture::the_compositor_could_copy_the(),{{"reason",int(reason)}}});
+  finish(request,{},{"capture_failed",putgd::strings::platform::image_copy_capture::the_compositor_could_not_copy(),{{"reason",int(reason)}}});
  }
  void ready(Request* request,QImage::Format format){
   // The image owns the mapping from here; every protocol object goes now.

@@ -264,7 +264,7 @@ QJsonObject probeMedia() {
     // Recording keeps an H.264 working clip, so without a working H.264 encoder
     // or decoder nothing records; say what to install rather than only why.
     const auto reason = result.value("reason").toString();
-    if (reason == "wlr_capture_unavailable") result["message"] = imageCopy.reason.isEmpty() ? putgd::strings::record::media_probe::the_compositor_does_offer_ext() : imageCopy.reason;
+    if (reason == "wlr_capture_unavailable") result["message"] = imageCopy.reason.isEmpty() ? putgd::strings::record::media_probe::the_compositor_does_not_offer() : imageCopy.reason;
     if (reason == "live_encoder_missing" || reason == "h264_encoder_unusable" || reason == "h264_decoder_unusable") {
         result["message"] = reason == "h264_decoder_unusable" ? putgd::strings::record::media_probe::screen_recording_needs_an_h()
             : reason == "h264_encoder_unusable" ? putgd::strings::record::media_probe::screen_recording_needs_an_h_264_encoder_none_works(putgd::strings::list(strings(gst["liveH264Encoders"].toArray()), putgd::strings::Conjunction::None))

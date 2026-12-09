@@ -118,12 +118,12 @@ void X11Shortcuts::setRecording(bool active,std::function<void(Error)> reply){
   // Discard shortcut presses queued before ungrabbing, including those read
   // during the roundtrip. Mapping events may update the saved bindings only.
   events();bind(requested_);
-  reply(acknowledged?Error{}:Error{"shortcut_unavailable",putgd::strings::platform::x11_shortcuts::the_desktop_did_acknowledge_pausing(),{}});
+  reply(acknowledged?Error{}:Error{"shortcut_unavailable",putgd::strings::platform::x11_shortcuts::the_desktop_did_not_acknowledge(),{}});
  }else{
   if(available())events();
   recording_=false;bind(requested_);
-  Error error;if(!available())error={"shortcut_unavailable",putgd::strings::platform::x11_shortcuts::hotkeys_could_be_restored(),{}};
-  else for(auto it=status_.begin();it!=status_.end();++it){const auto entry=it.value().toObject();if(!entry["requested"].toString().isEmpty()&&!entry["bound"].toBool()){error={"shortcut_restore_failed",putgd::strings::platform::x11_shortcuts::a_saved_hotkey_could_be(),{}};break;}}
+  Error error;if(!available())error={"shortcut_unavailable",putgd::strings::platform::x11_shortcuts::hotkeys_could_not_be_restored(),{}};
+  else for(auto it=status_.begin();it!=status_.end();++it){const auto entry=it.value().toObject();if(!entry["requested"].toString().isEmpty()&&!entry["bound"].toBool()){error={"shortcut_restore_failed",putgd::strings::platform::x11_shortcuts::a_saved_hotkey_could_not(),{}};break;}}
   reply(error);
  }
 }

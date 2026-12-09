@@ -89,7 +89,7 @@ context = "User text from src/record/AvSync.cpp."
 text = "The audio is silent: the marker's sound did not reach the recording"
 context = "User text from src/record/AvSync.cpp."
 
-[record.av_sync.the_clip_does_decode]
+[record.av_sync.the_clip_does_not_decode]
 text = "The clip does not decode"
 context = "User text from src/record/AvSync.cpp."
 
@@ -353,7 +353,7 @@ context = "Message text from src/record/ClipExporter.cpp."
 text = "Writing the output failed"
 context = "User text from src/record/ClipExporter.cpp."
 
-[record.encoder_check.built_into_ffmpeg]
+[record.encoder_check.not_built_into_ffmpeg]
 text = "not built into this FFmpeg"
 context = "User text from src/record/EncoderCheck.cpp."
 
@@ -381,7 +381,7 @@ context = "User text from src/record/EncoderCheck.cpp."
 text = "Install FFmpeg's codec library: sudo apt install libavcodec-extra."
 context = "Message text from src/record/EncoderCheck.cpp."
 
-[record.encoder_check.library_is_installed]
+[record.encoder_check.library_is_not_installed]
 text = "%{library} is not installed"
 params = {library = "string"}
 context = "User text from src/record/EncoderCheck.cpp."
@@ -575,11 +575,11 @@ context = "Message text from src/record/FrameTap.cpp."
 text = "The frame tap is already running"
 context = "Message text from src/record/FrameTap.cpp."
 
-[record.frame_tap.the_source_could_be_started]
+[record.frame_tap.the_source_could_not_be]
 text = "the source could not be started again at a lower rate"
 context = "User text from src/record/FrameTap.cpp."
 
-[record.frame_tap.the_stream_could_be_linked]
+[record.frame_tap.the_stream_could_not_be]
 text = "the stream could not be linked again"
 context = "User text from src/record/FrameTap.cpp."
 
@@ -607,7 +607,7 @@ context = "Message text from src/record/ImageCopySource.cpp."
 text = "Output capture needs wl_output version 4 for output names"
 context = "User text from src/record/ImageCopySource.cpp."
 
-[record.image_copy_source.put_gd_does_record_its]
+[record.image_copy_source.put_gd_does_not_record]
 text = "put.gd does not record its own windows"
 context = "Message text from src/record/ImageCopySource.cpp."
 
@@ -615,19 +615,19 @@ context = "Message text from src/record/ImageCopySource.cpp."
 text = "Recording the active window needs zwlr-foreign-toplevel-management-v1"
 context = "User text from src/record/ImageCopySource.cpp."
 
-[record.image_copy_source.the_compositor_did_describe_the]
+[record.image_copy_source.the_compositor_did_not_describe]
 text = "The compositor did not describe the capture buffers"
 context = "Message text from src/record/ImageCopySource.cpp."
 
-[record.image_copy_source.the_compositor_does_offer_ext]
+[record.image_copy_source.the_compositor_does_not_offer]
 text = "The compositor does not offer ext-image-copy-capture-v1"
 context = "User text from src/record/ImageCopySource.cpp."
 
-[record.image_copy_source.the_compositor_does_offer_ext_2]
+[record.image_copy_source.the_compositor_does_not_offer_2]
 text = "The compositor does not offer ext-output-image-capture-source-manager-v1"
 context = "User text from src/record/ImageCopySource.cpp."
 
-[record.image_copy_source.the_compositor_does_offer_wl]
+[record.image_copy_source.the_compositor_does_not_offer_3]
 text = "The compositor does not offer wl_shm"
 context = "User text from src/record/ImageCopySource.cpp."
 
@@ -639,7 +639,7 @@ context = "User text from src/record/ImageCopySource.cpp."
 text = "The recorded window or output closed. The recording up to that point was kept."
 context = "User text from src/record/ImageCopySource.cpp."
 
-[record.image_copy_source.the_recording_source_could_be]
+[record.image_copy_source.the_recording_source_could_not]
 text = "The recording source could not be created"
 context = "Message text from src/record/ImageCopySource.cpp."
 
@@ -663,7 +663,7 @@ context = "User text from src/record/ImageCopySource.cpp."
 text = "Cannot connect to the Wayland display"
 context = "Message text from src/record/KdeFakeInput.cpp."
 
-[record.kde_fake_input.kwin_does_offer_org_kde]
+[record.kde_fake_input.kwin_does_not_offer_org]
 text = "KWin does not offer org_kde_kwin_fake_input to this program (through Plasma 6.7 it needs the putgd-record desktop entry)"
 context = "Message text from src/record/KdeFakeInput.cpp."
 
@@ -721,7 +721,7 @@ context = "Message text from src/record/MediaProbe.cpp."
 text = "Screen recording needs an H.264 encoder, and none is available here."
 context = "Message text from src/record/MediaProbe.cpp."
 
-[record.media_probe.the_compositor_does_offer_ext]
+[record.media_probe.the_compositor_does_not_offer]
 text = "The compositor does not offer ext-image-copy-capture-v1"
 context = "Message text from src/record/MediaProbe.cpp."
 
@@ -751,11 +751,11 @@ context = "Message text from src/record/Microphones.cpp."
 text = "The microphone chosen in Settings → Capture isn't connected."
 context = "Message text from src/record/Microphones.cpp."
 
-[record.microphones.the_microphone_could_be_opened]
+[record.microphones.the_microphone_could_not_be]
 text = "the microphone could not be opened"
 context = "Message text from src/record/Microphones.cpp."
 
-[record.microphones.the_sound_server_did_answer]
+[record.microphones.the_sound_server_did_not]
 text = "The sound server did not answer, so no microphone can be opened."
 context = "Message text from src/record/Microphones.cpp."
 
@@ -1009,7 +1009,7 @@ text = "%{method} failed: %{message}"
 params = {method = "string", message = "string"}
 context = "User text from src/record/PortalScreenCast.cpp."
 
-[record.portal_screen_cast.screen_sharing_did_start]
+[record.portal_screen_cast.screen_sharing_did_not_start]
 text = "Screen sharing did not start"
 context = "User text from src/record/PortalScreenCast.cpp."
 
@@ -1033,7 +1033,7 @@ context = "User text from src/record/PortalScreenCast.cpp."
 text = "The portal shared no stream"
 context = "User text from src/record/PortalScreenCast.cpp."
 
-[record.poster.a_supported_video_file]
+[record.poster.not_a_supported_video_file]
 text = "Not a supported video file"
 context = "User text from src/record/Poster.cpp."
 
@@ -1127,7 +1127,7 @@ context = "User text from src/record/RecordSession.cpp."
 text = "Invalid saved-copy result"
 context = "User text from src/record/RecordSession.cpp."
 
-[record.record_session.microphone_recording_is_available_on]
+[record.record_session.microphone_recording_is_not_available]
 text = "Microphone recording is not available on this installation."
 context = "Message text from src/record/RecordSession.cpp."
 
@@ -1205,15 +1205,15 @@ context = "User text from src/record/RecordSession.cpp."
 text = "The compositor has reported no pointer position for this recording (labwc reports it only for an output with a hardware cursor), so clicks cannot be highlighted"
 context = "User text from src/record/RecordSession.cpp."
 
-[record.record_session.the_portal_does_offer_kind]
+[record.record_session.the_portal_does_not_offer]
 text = "The portal does not offer this kind of screen cast"
 context = "User text from src/record/RecordSession.cpp."
 
-[record.record_session.the_region_is_on_the]
+[record.record_session.the_region_is_not_on]
 text = "The region is not on the shared monitor"
 context = "User text from src/record/RecordSession.cpp."
 
-[record.record_session.the_review_window_is_open]
+[record.record_session.the_review_window_is_not]
 text = "The review window is not open"
 context = "User text from src/record/RecordSession.cpp."
 
@@ -1302,7 +1302,7 @@ context = "Message text from src/record/RecordingPipeline.cpp."
 text = "The disk filled up before the recording could finish saving. No reviewable recording was saved. Free up space and try again."
 context = "Message text from src/record/RecordingPipeline.cpp."
 
-[record.recording_pipeline.the_microphone_could_be_opened]
+[record.recording_pipeline.the_microphone_could_not_be]
 text = "The microphone could not be opened"
 context = "Message text from src/record/RecordingPipeline.cpp."
 
@@ -1769,7 +1769,7 @@ context = "User text from src/record/ReviewWindow.cpp."
 text = "Output format"
 context = "User text from src/record/ReviewWindow.cpp."
 
-[record.review_window.output_format_is_offered]
+[record.review_window.output_format_is_not_offered]
 text = "This output format is not offered"
 context = "User text from src/record/ReviewWindow.cpp."
 
@@ -2058,7 +2058,7 @@ context = "User text from src/record/ReviewWindow.cpp."
 text = "The cover rect must lie inside the canvas"
 context = "User text from src/record/ReviewWindow.cpp."
 
-[record.review_window.the_covers_time_fields_are]
+[record.review_window.the_covers_time_fields_are_not]
 text = "The cover's time fields are not shown"
 context = "User text from src/record/ReviewWindow.cpp."
 
@@ -2175,7 +2175,7 @@ text = "Upload to %{label} instead"
 params = {label = "string"}
 context = "User text from src/record/ReviewWindow.cpp."
 
-[record.review_window.uploaded]
+[record.review_window.not_uploaded]
 text = "Not uploaded"
 context = "User text from src/record/ReviewWindow.cpp."
 
@@ -2411,7 +2411,7 @@ context = "User text from src/record/ScrollCapture.cpp."
 text = "select takes rect: [x, y, width, height]"
 context = "User text from src/record/ScrollCapture.cpp."
 
-[record.scroll_capture.the_capture_could_be_written]
+[record.scroll_capture.the_capture_could_not_be]
 text = "The capture could not be written to its staging file"
 context = "Message text from src/record/ScrollCapture.cpp."
 
@@ -2427,7 +2427,7 @@ context = "Message text from src/record/ScrollCapture.cpp."
 text = "The capture was stopped before anything was captured"
 context = "User text from src/record/ScrollCapture.cpp."
 
-[record.scroll_capture.the_captures_staging_file_could]
+[record.scroll_capture.the_captures_staging_file_could_not]
 text = "The capture's staging file could not be read"
 context = "Message text from src/record/ScrollCapture.cpp."
 
@@ -2501,7 +2501,7 @@ text = "KWin screen casting is unavailable: %{why}"
 params = {why = "string"}
 context = "User text from src/record/ScrollInjectors.cpp."
 
-[record.scroll_injectors.mutters_remotedesktop_service_is_on]
+[record.scroll_injectors.mutters_remotedesktop_service_is_not]
 text = "Mutter's RemoteDesktop service is not on the session bus (%{why})"
 params = {why = "string"}
 context = "User text from src/record/ScrollInjectors.cpp."
@@ -2601,7 +2601,7 @@ context = "User text from src/record/X11ScrollInjector.cpp."
 text = "The X11 display has no screen"
 context = "User text from src/record/X11ScrollInjector.cpp."
 
-[record.x11_scroll_injector.the_x_server_did_answer]
+[record.x11_scroll_injector.the_x_server_did_not]
 text = "The X server did not answer for XTEST"
 context = "User text from src/record/X11ScrollInjector.cpp."
 

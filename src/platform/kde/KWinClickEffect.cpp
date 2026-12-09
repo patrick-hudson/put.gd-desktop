@@ -114,7 +114,7 @@ void KWinClickEffect::watchClicks(const QJsonObject&, RecordingClicks::Sink, Rec
         };
         auto switchOn = [guard, reply, done, failed](State now) {
             if (!guard) { done(); return; }
-            if (!now.loaded) { failed(putgd::strings::platform::kwin_click_effect::kwin_could_load_its_mouse()); return; }
+            if (!now.loaded) { failed(putgd::strings::platform::kwin_click_effect::kwin_could_not_load_its()); return; }
             if (!now.known) { failed(putgd::strings::platform::kwin_click_effect::kwin_version_doesnt_report_whether()); return; }
             auto finish = [guard, reply, done](bool wasOn) {
                 guard->on_ = true;
@@ -137,7 +137,7 @@ void KWinClickEffect::watchClicks(const QJsonObject&, RecordingClicks::Sink, Rec
             if (now.loaded) { switchOn(now); return; }
             guard->effects(QStringLiteral("loadEffect"), [guard, done, failed, switchOn](bool ok, QVariantList values) {
                 if (!guard) { done(); return; }
-                if (!ok || !values.value(0).toBool()) { failed(putgd::strings::platform::kwin_click_effect::kwin_could_load_its_mouse()); return; }
+                if (!ok || !values.value(0).toBool()) { failed(putgd::strings::platform::kwin_click_effect::kwin_could_not_load_its()); return; }
                 guard->loadedByUs_ = true;
                 guard->state(switchOn);
             });

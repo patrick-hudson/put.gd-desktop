@@ -31,7 +31,7 @@ int openUpdater(int argc,char** argv) {
  QCoreApplication app(argc,argv);
  const auto build=update::build(manifest());
  const auto action=update::systemAction(build.target);
- if(action["kind"]!="software-updates")return finish({"software_updates_unavailable",putgd::strings::cli::update_check::installation_does_update_from_put(),{{"repository",action["repository"]}}});
+ if(action["kind"]!="software-updates")return finish({"software_updates_unavailable",putgd::strings::cli::update_check::installation_does_not_update_from(),{{"repository",action["repository"]}}});
  if(action["updater"].isNull())return finish({"software_updates_unavailable",putgd::strings::cli::update_check::no_software_updater_is_installed(),{{"command",action["command"]}}});
  if(!update::openSoftwareUpdates(action))return finish({"software_updates_failed",putgd::strings::cli::update_check::cannot_start_the_software_updater(),{{"updater",action["updater"].toObject()["id"]}}});
  return finish({},{{"opened",action["updater"].toObject()["id"]},{"action",action}});
@@ -46,7 +46,7 @@ int runUpdateMode(int argc,char** argv) {
  if(argc==2)return openUpdater(argc,argv);
  QCoreApplication app(argc,argv);QCoreApplication::setOrganizationName("putgd");QCoreApplication::setApplicationName("putgd-cli");
  const auto build=update::build(manifest());
- if(!build.supported)return finish({"update_check_unavailable",putgd::strings::cli::update_check::build_does_check_updates(),{{"reason",build.reason}}});
+ if(!build.supported)return finish({"update_check_unavailable",putgd::strings::cli::update_check::build_does_not_check_updates(),{{"reason",build.reason}}});
  useHostCaBundle();
  Error error;const auto result=fetchUpdate(build,QString::fromLocal8Bit(argv[2]),error);
  return finish(error,result);

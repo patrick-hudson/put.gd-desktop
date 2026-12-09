@@ -18,5 +18,5 @@ void querySessionLocked(QObject* context,std::function<void(bool locked)> done);
 // presenting every ordinary surface while the session is locked or the output
 // is off, and not every desktop has a lock query (Budgie's gtklock sets none).
 // The layer-shell countdown reports it, and nothing is captured.
-inline Error countdownNotShown() { return {QStringLiteral("session_locked"),putgd::strings::platform::session_lock::the_countdown_was_on_screen(),{{QStringLiteral("check"),QStringLiteral("countdown_presented")}}}; }
+inline Error countdownNotShown() { return {QStringLiteral("session_locked"),putgd::strings::platform::session_lock::the_countdown_was_not_on(),{{QStringLiteral("check"),QStringLiteral("countdown_presented")}}}; }
 }

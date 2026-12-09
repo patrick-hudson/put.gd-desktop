@@ -61,7 +61,7 @@ QUrl releaseFileUrl(const QString& tag,const QString& name,Error& error) {return
 QUrl mirrorFileUrl(const QString& tag,const QString& name,Error& error) {return releaseFile("PUTGD_UPDATE_MIRROR_URL",mirrorDownloads,tag,name,error);}
 QJsonObject evaluate(const QByteArray& feed,const Build& build,const QString& channel,Error& error) {
  QJsonParseError parseError;const auto document=QJsonDocument::fromJson(feed,&parseError);
- if(parseError.error!=QJsonParseError::NoError||!document.isObject()){error=invalidFeed(putgd::strings::core::update::the_update_feed_is_a());return {};}
+ if(parseError.error!=QJsonParseError::NoError||!document.isObject()){error=invalidFeed(putgd::strings::core::update::the_update_feed_is_not());return {};}
  const auto root=document.object();
  if(root["schema"]!=1){error=invalidFeed(putgd::strings::core::update::the_update_feed_uses_an());return {};}
  if(root["channel"]!=channel){error=invalidFeed(putgd::strings::core::update::the_update_feed_is_another());return {};}
@@ -75,7 +75,7 @@ QJsonObject evaluate(const QByteArray& feed,const Build& build,const QString& ch
  // A stable feed lists only stable versions and a nightly feed only nightlies.
  if(!version||(channel=="nightly")!=(version->kind=="nightly")||(channel=="stable"&&version->kind!="stable")){error=invalidFeed(putgd::strings::core::update::the_update_feed_names_an());return {};}
  const auto tag="v"+latest;
- if(release["tag"]!=tag){error=invalidFeed(putgd::strings::core::update::the_update_feeds_tag_does());return {};}
+ if(release["tag"]!=tag){error=invalidFeed(putgd::strings::core::update::the_update_feeds_tag_does_not());return {};}
  result["latest"]=latest;result["tag"]=tag;
  if(release["publishedAt"].isString())result["publishedAt"]=release["publishedAt"].toString().left(64);
  // The links are built here, not taken from the feed: an unsigned feed may only

@@ -98,9 +98,9 @@ SourceAdapter::PreparedAcquisition KdeSourceAdapter::prepareAcquisition(const QS
   auto snapshot=std::make_shared<PointerSnapshot>();const auto generation=generation_;
   windows_.pointer([snapshot,frozen](Error error,QPointF position){
    snapshot->done=true;
-   if(error)snapshot->error={"capture_target",putgd::strings::platform::kde_source_adapter::kwin_did_report_the_pointer(),{{"reason",error.message}}};
+   if(error)snapshot->error={"capture_target",putgd::strings::platform::kde_source_adapter::kwin_did_not_report_the(),{{"reason",error.message}}};
    else if(const auto* frame=outputAt(frozen,position))snapshot->selection=frame->logicalRect;
-   else snapshot->error={"capture_target",putgd::strings::platform::kde_source_adapter::the_pointer_is_over_a(),{}};
+   else snapshot->error={"capture_target",putgd::strings::platform::kde_source_adapter::the_pointer_is_not_over(),{}};
    if(auto ready=std::exchange(snapshot->ready,{}))ready();
   });
   return [guard,snapshot,frozen,revision,generation](const ResourceLimits& limits,std::function<void(PayloadResult)> cb){
@@ -191,14 +191,14 @@ SourceAdapter::PreparedAcquisition KdeSourceAdapter::prepareAcquisition(const QS
 }
 void KdeSourceAdapter::verifyExternalWindow(const QString& windowId,std::function<void(Error)> reply){
  const QUuid frozenId(windowId);
- if(frozenId.isNull()){reply({"target_unavailable",putgd::strings::platform::kde_source_adapter::kwin_did_identify_the_captured(),{}});return;}
+ if(frozenId.isNull()){reply({"target_unavailable",putgd::strings::platform::kde_source_adapter::kwin_did_not_identify_the(),{}});return;}
  auto message=QDBusMessage::createMethodCall("org.kde.KWin","/KWin","org.kde.KWin","getWindowInfo");message.setArguments({windowId});message.setAutoStartService(false);
  auto* call=new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message,1000),this);
  connect(call,&QDBusPendingCallWatcher::finished,this,[call,frozenId,reply=std::move(reply)]()mutable{
   const QDBusPendingReply<QVariantMap> result=*call;call->deleteLater();
   const auto info=result.isError()?QVariantMap{}:result.value();
   const auto text=[](const QVariant& value){return value.metaType().id()==QMetaType::QString||value.metaType().id()==QMetaType::QByteArray;};
-  if(result.isError()||!text(info.value("uuid"))||QUuid(info.value("uuid").toString())!=frozenId||!text(info.value("resourceClass"))||!text(info.value("desktopFile"))){reply({"target_unavailable",putgd::strings::platform::kde_source_adapter::kwin_could_verify_the_captured(),{}});return;}
+  if(result.isError()||!text(info.value("uuid"))||QUuid(info.value("uuid").toString())!=frozenId||!text(info.value("resourceClass"))||!text(info.value("desktopFile"))){reply({"target_unavailable",putgd::strings::platform::kde_source_adapter::kwin_could_not_verify_the(),{}});return;}
   // Plasma 6.3/6.6 exposes the native xdg app ID here, not a verified PID.
   // The supervised helper sets this dedicated ID before creating any surface.
   if(info.value("resourceClass").toString()=="putgd-ui"||info.value("desktopFile").toString()=="putgd-ui"){reply({"target_unavailable",putgd::strings::platform::kde_source_adapter::put_gd_cant_capture_its(),{}});return;}

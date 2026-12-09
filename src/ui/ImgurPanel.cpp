@@ -430,8 +430,8 @@ QString ImgurPanel::signInText() const {
     case Busy::None: break;
     }
     return signIn_ == SignIn::SignedIn ? putgd::strings::settings::imgur_panel::in()
-         : signIn_ == SignIn::SignedOut ? putgd::strings::settings::imgur_panel::in_2()
-         : putgd::strings::settings::imgur_panel::checked_yet_select_check_browser();
+         : signIn_ == SignIn::SignedOut ? putgd::strings::settings::imgur_panel::not_in()
+         : putgd::strings::settings::imgur_panel::not_checked_yet_select_check();
 }
 QString ImgurPanel::testLabel() const { return putgd::strings::settings::imgur_panel::test_upload_link(); }
 QString ImgurPanel::testScope() const {

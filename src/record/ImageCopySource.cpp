@@ -172,9 +172,9 @@ struct ImageCopySource::Impl {
   return true;
  }
  QString outputReason()const{
-  if(!copy)return putgd::strings::record::image_copy_source::the_compositor_does_offer_ext();
-  if(!outputSources)return putgd::strings::record::image_copy_source::the_compositor_does_offer_ext_2();
-  if(!shm)return putgd::strings::record::image_copy_source::the_compositor_does_offer_wl();
+  if(!copy)return putgd::strings::record::image_copy_source::the_compositor_does_not_offer();
+  if(!outputSources)return putgd::strings::record::image_copy_source::the_compositor_does_not_offer_2();
+  if(!shm)return putgd::strings::record::image_copy_source::the_compositor_does_not_offer_3();
   if(outputs.isEmpty())return putgd::strings::record::image_copy_source::output_capture_needs_wl_output();
   return {};
  }
@@ -272,7 +272,7 @@ struct ImageCopySource::Impl {
   QElapsedTimer clock;clock.start();
   while(!constraints&&!failure&&clock.elapsed()<openTimeoutMs)if(wl_display_roundtrip(display)<0)return {"recording_unavailable",putgd::strings::record::image_copy_source::the_wayland_connection_failed(),{}};
   if(failure)return failure;
-  if(!constraints)return {"recording_unavailable",putgd::strings::record::image_copy_source::the_compositor_did_describe_the(),{{"protocol","ext-image-copy-capture-v1"}}};
+  if(!constraints)return {"recording_unavailable",putgd::strings::record::image_copy_source::the_compositor_did_not_describe(),{{"protocol","ext-image-copy-capture-v1"}}};
   return {};
  }
  // Own cursor ------------------------------------------------------------------
@@ -520,7 +520,7 @@ Error ImageCopySource::open(const Target& target,QSize* size,QString* identity,Q
   WaylandToplevel chosen;
   if(target.identity.isEmpty()){Error error;const auto active=matchActiveToplevel(ext,wlr,error);if(!active)return {"recording_target",error.message,error.details};chosen=*active;}
   else{bool found=false;for(const auto& w:std::as_const(ext))if(w.identifier==target.identity){chosen=w;found=true;}if(!found)return {"recording_target",putgd::strings::record::image_copy_source::no_window_matches_identity_list(),{}};}
-  if(putgdAppId(chosen.appId))return {"recording_target",putgd::strings::record::image_copy_source::put_gd_does_record_its(),{}};
+  if(putgdAppId(chosen.appId))return {"recording_target",putgd::strings::record::image_copy_source::put_gd_does_not_record(),{}};
   for(auto* w:std::as_const(d_->extWindows))if(w->done&&w->current.identifier==chosen.identifier)d_->source=ext_foreign_toplevel_image_capture_source_manager_v1_create_source(d_->windowSources,static_cast<ext_foreign_toplevel_handle_v1*>(w->native));
   if(identity)*identity=chosen.identifier;if(appId)*appId=chosen.appId;
  }else{
@@ -533,7 +533,7 @@ Error ImageCopySource::open(const Target& target,QSize* size,QString* identity,Q
   recorded=output;
   if(identity)*identity=name;
  }
- if(!d_->source)return {"recording_target",putgd::strings::record::image_copy_source::the_recording_source_could_be(),{}};
+ if(!d_->source)return {"recording_target",putgd::strings::record::image_copy_source::the_recording_source_could_not(),{}};
  // The cursor is this source's to draw only for an upright output on a seat with a pointer:
  // a window source has no cursor session in wlroots, and a turned output's is not handled here.
  d_->ownCursor=pointer&&!target.window&&d_->seat&&d_->seatPointer&&d_->transform==WL_OUTPUT_TRANSFORM_NORMAL;

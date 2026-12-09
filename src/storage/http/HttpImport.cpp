@@ -36,7 +36,7 @@ QSet<QString>& unsettled() {
 }
 }
 Error namedCredentials(const QJsonObject& profile, const QMap<QString, QString>& values, QStringList* names) {
-    if (profile["provider"] != providerId) return {"setup_unsupported", putgd::strings::storage::common::destination_does_store_named_values(), {}};
+    if (profile["provider"] != providerId) return {"setup_unsupported", putgd::strings::storage::common::destination_does_not_store_named(), {}};
     const auto settings = profile["settings"].toObject();
     const auto keys = secretKeys(settings);
     if (names) *names = keys;

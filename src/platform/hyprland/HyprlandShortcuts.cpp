@@ -65,7 +65,7 @@ struct HyprlandShortcuts::Registry:QObject {
  HyprlandShortcuts& q;
  wl_display* display=nullptr;wl_registry* registry=nullptr;hyprland_global_shortcuts_manager_v1* manager=nullptr;
  QHash<QString,Entry*> entries;QSocketNotifier* notifier=nullptr;QSocketNotifier* writeNotifier=nullptr;QTimer reconnect;
- QString error=putgd::strings::platform::hyprland_shortcuts::the_hyprland_shortcut_protocol_has();bool connected=false,dispatching=false,closing=false,everConnected=false;int failures=0;
+ QString error=putgd::strings::platform::hyprland_shortcuts::the_hyprland_shortcut_protocol_has_not();bool connected=false,dispatching=false,closing=false,everConnected=false;int failures=0;
  explicit Registry(HyprlandShortcuts& q):q(q){reconnect.setSingleShot(true);connect(&reconnect,&QTimer::timeout,this,[this]{open();});open();}
  ~Registry() override{closing=true;reset();}
  void open(){
@@ -80,8 +80,8 @@ struct HyprlandShortcuts::Registry:QObject {
   },[](void*,wl_registry*,uint32_t){}};
   wl_registry_add_listener(registry,&listener,this);
   // One bounded round trip for the globals; Hyprland answers in microseconds.
-  if(!roundTrip()){fail(putgd::strings::platform::hyprland_shortcuts::the_compositor_did_answer_the());return;}
-  if(!manager){error=putgd::strings::platform::hyprland_shortcuts::the_compositor_does_offer_hyprland();reset();retry(30000);q.changed();return;}
+  if(!roundTrip()){fail(putgd::strings::platform::hyprland_shortcuts::the_compositor_did_not_answer());return;}
+  if(!manager){error=putgd::strings::platform::hyprland_shortcuts::the_compositor_does_not_offer();reset();retry(30000);q.changed();return;}
   notifier=new QSocketNotifier(wl_display_get_fd(display),QSocketNotifier::Read,this);
   writeNotifier=new QSocketNotifier(wl_display_get_fd(display),QSocketNotifier::Write,this);writeNotifier->setEnabled(false);
   QObject::connect(writeNotifier,&QSocketNotifier::activated,this,[this]{flush();});
@@ -404,7 +404,7 @@ void HyprlandShortcuts::applyBinds(QJsonArray binds,int reloads){
   return;
  }
  if(planned.reloadFirst||!planned.remove.isEmpty()){
-  if(reloads>=maximumReloadsPerApply){ipcError_=putgd::strings::platform::hyprland_shortcuts::put_gds_hyprland_binds_did();finish();return;}
+  if(reloads>=maximumReloadsPerApply){ipcError_=putgd::strings::platform::hyprland_shortcuts::put_gds_hyprland_binds_did_not();finish();return;}
   reloadThen([this,reloads](Error error){
    if(error){ipcError_=error.message;finish();return;}
    ensureLayerRule([this,reloads]{
@@ -504,7 +504,7 @@ QJsonObject HyprlandShortcuts::status()const{
   }
   else if(failed_.contains(action)){entry["state"]="shortcut_unavailable";entry["error"]=failed_.value(action);}
   else if(bound_.contains(action)){entry["state"]="bound";entry["bound"]=true;}
-  else{entry["state"]="pending";if(applied_&&!applying_)entry["error"]=putgd::strings::platform::hyprland_shortcuts::hyprlands_bind_list_does_show();}
+  else{entry["state"]="pending";if(applied_&&!applying_)entry["error"]=putgd::strings::platform::hyprland_shortcuts::hyprlands_bind_list_does_not();}
   out[action]=entry;
  }
  return out;

@@ -276,13 +276,13 @@ void UpdateService::restart(const QJsonObject& params,JsonReply reply) {
  QTimer::singleShot(0,this,[quit=quit_]{quit();});
 }
 void UpdateService::check(JsonReply reply) {
- if(!build_.supported){reply({"update_check_unavailable",putgd::strings::resident::update_service::build_does_check_updates(),{{"reason",build_.reason}}},{});return;}
+ if(!build_.supported){reply({"update_check_unavailable",putgd::strings::resident::update_service::build_does_not_check_updates(),{{"reason",build_.reason}}},{});return;}
  waiting_.append(std::move(reply));
  if(process_){manualRunning_=true;return;}
  run(true);
 }
 void UpdateService::openSoftwareUpdates(JsonReply reply) {
- if(!build_.supported){reply({"update_check_unavailable",putgd::strings::resident::update_service::build_does_check_updates(),{{"reason",build_.reason}}},{});return;}
+ if(!build_.supported){reply({"update_check_unavailable",putgd::strings::resident::update_service::build_does_not_check_updates(),{{"reason",build_.reason}}},{});return;}
  // A short-lived child checks the repository file again and starts the updater.
  auto* process=new QProcess(this);process->setProcessChannelMode(QProcess::SeparateChannels);
  auto output=std::make_shared<QByteArray>();auto done=std::make_shared<JsonReply>(std::move(reply));
@@ -297,7 +297,7 @@ void UpdateService::openSoftwareUpdates(JsonReply reply) {
   if(answer["schemaVersion"]==1&&answer["ok"]==true){
    logging::info(logApp(),"Opened the software updater",{{"updater",answer["result"].toObject()["opened"]}});
    std::exchange(*done,{})({},answer["result"].toObject());
-  } else std::exchange(*done,{})({e["code"].toString("software_updates_failed"),e["message"].toString(putgd::strings::resident::update_service::the_software_updater_could_be()),e["details"].toObject()},{});
+  } else std::exchange(*done,{})({e["code"].toString("software_updates_failed"),e["message"].toString(putgd::strings::resident::update_service::the_software_updater_could_not()),e["details"].toObject()},{});
  });
  process->start(program_,prefix_+QStringList{"--open-software-updates"},QIODevice::ReadOnly);
 }

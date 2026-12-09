@@ -169,7 +169,7 @@ void UploaderRows::refreshRow(const Row& row) {
     if (reveal) reveal->setVisible(secret);
     row.value->setEchoMode(secret && !(reveal && reveal->isChecked()) ? QLineEdit::Password : QLineEdit::Normal);
     const auto key = http::secretKey(list_, row.name->text().trimmed());
-    row.value->setPlaceholderText(!secret ? putgd::strings::settings::custom_uploader_panel::value() : stored_.contains(key) ? storedPlaceholder : storedKnown_ ? putgd::strings::settings::custom_uploader_panel::stored_yet() : putgd::strings::settings::custom_uploader_panel::secret_value());
+    row.value->setPlaceholderText(!secret ? putgd::strings::settings::custom_uploader_panel::value() : stored_.contains(key) ? storedPlaceholder : storedKnown_ ? putgd::strings::settings::custom_uploader_panel::not_stored_yet() : putgd::strings::settings::custom_uploader_panel::secret_value());
 }
 void UploaderRows::renumber() {
     const auto noun = objectNoun(list_);
@@ -410,7 +410,7 @@ void CustomUploaderPanel::syncVisibility() {
     requestForm_->setRowVisible(insecureRow_, insecure_->isChecked() || (url.scheme() == "http" && !http::loopbackHost(url.host())));
     // A body kept secret cannot be masked like a one-line field; say so to whatever reads this form.
     data_->setProperty("putgdSensitive", dataSecret_->isChecked());
-    data_->setPlaceholderText(!dataSecret_->isChecked() ? QString() : !dataTyped_.isEmpty() ? putgd::strings::settings::custom_uploader_panel::imported_stored_yet()
+    data_->setPlaceholderText(!dataSecret_->isChecked() ? QString() : !dataTyped_.isEmpty() ? putgd::strings::settings::custom_uploader_panel::imported_not_stored_yet()
                                                         : dataStored_ ? storedPlaceholder : putgd::strings::settings::custom_uploader_panel::type_the_body_text_then());
 }
 void CustomUploaderPanel::setSettings(const QJsonObject& s) {

@@ -48,7 +48,7 @@ Error walk(const QString& folder,const std::function<Error(const Entry&)>& visit
  Descriptor parent;parent.fd=::open(QFile::encodeName(info.absolutePath()).constData(),O_PATH|O_DIRECTORY|O_CLOEXEC);
  Entry top;top.parent=parent.fd;top.leaf=leaf.constData();top.directory=true;
  if(parent.fd<0||fstatat(parent.fd,leaf.constData(),&top.info,AT_SYMLINK_NOFOLLOW)!=0)return unreadable(display,errno);
- if(!S_ISDIR(top.info.st_mode))return {"source_unavailable",putgd::strings::core::folder_zip::display_is_a_folder(display),{}};
+ if(!S_ISDIR(top.info.st_mode))return {"source_unavailable",putgd::strings::core::folder_zip::display_is_not_a_folder(display),{}};
  QByteArray raw=leaf+'/';if(!raw.isValidUtf8())return {"source_unsupported",putgd::strings::core::folder_zip::display_has_a_name_that(display),{}};top.name=raw;
  if(auto e=visit(top))return e;
  std::vector<std::pair<std::unique_ptr<DIR,DirectoryClose>,int>> stack;

@@ -189,7 +189,7 @@ std::optional<QString> installCopy(const QString& bundledDir,const QString& user
  return std::nullopt;
 }
 QString settingsReason(const ProcessResult& result){
- if(!result.started)return putgd::strings::platform::gnome_extension_setup::gsettings_is_installed();
+ if(!result.started)return putgd::strings::platform::gnome_extension_setup::gsettings_is_not_installed();
  const auto error=result.standardError.trimmed();
  return error.isEmpty()?putgd::strings::platform::gnome_extension_setup::gsettings_exited_with_exit_code(result.exitCode):error;
 }
@@ -381,11 +381,11 @@ SetupStatus runExtensionSetup(const SetupInputs& in){
  if(systemCopy)details["installedVersion"]=systemVersion;
 
  if(!systemCopy){
-  if(in.bundledDir.isEmpty())return status("not_installed","gnome_extension_missing",putgd::strings::platform::gnome_extension_setup::put_gds_gnome_extension_is(),details);
+  if(in.bundledDir.isEmpty())return status("not_installed","gnome_extension_missing",putgd::strings::platform::gnome_extension_setup::put_gds_gnome_extension_is_not(),details);
   // Before anything is written: a blocked system must not gain a copy or a setting.
   const auto allowReply=runGet(in,"allow-extension-installation");
   if(allowReply.started&&allowReply.exitCode==0&&allowReply.standardOutput.trimmed()=="false")
-   return status("extension_blocked","gnome_extension_blocked",putgd::strings::platform::gnome_extension_setup::system_does_allow_per_user(),details);
+   return status("extension_blocked","gnome_extension_blocked",putgd::strings::platform::gnome_extension_setup::system_does_not_allow_per(),details);
   const auto bundledVersion=metadataVersion(in.bundledDir);
   const bool replacing=userCopy.managed;
   // Keep a copy in step with this AppImage; an older image never downgrades a newer copy.

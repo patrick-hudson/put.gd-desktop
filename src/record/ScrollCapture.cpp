@@ -1428,7 +1428,7 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
     const bool truncated = reason == "height_cap" || reason == "lost_track" || reason == "top_not_reached";
     const qint64 rows = canvas.bottom() - canvas.top();
     if (spoolFailed)
-        outcome->error = {"encoding_failed", diskFull ? putgd::strings::record::scroll_capture::couldnt_write_the_capture_to() : putgd::strings::record::scroll_capture::the_capture_could_be_written(),
+        outcome->error = {"encoding_failed", diskFull ? putgd::strings::record::scroll_capture::couldnt_write_the_capture_to() : putgd::strings::record::scroll_capture::the_capture_could_not_be(),
                           {{"stage", "capture"}, {"check", "spool"}}};
     else if (end == SessionEnd::Discarded) {}
     else if (end == SessionEnd::Finished && (stats.placed == 0 || rows <= 0)) outcome->nothing = true;
@@ -1447,7 +1447,7 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
         // The spool as one PNG, straight from the file's pages.
         const qint64 raw = rows * qint64(width) * 4;
         const uchar* pixels = rows > 0 ? canvas.image() : nullptr;
-        if (!pixels) outcome->error = {"encoding_failed", putgd::strings::record::scroll_capture::the_captures_staging_file_could(), {{"stage", "encode"}, {"check", "spool"}}};
+        if (!pixels) outcome->error = {"encoding_failed", putgd::strings::record::scroll_capture::the_captures_staging_file_could_not(), {{"stage", "encode"}, {"check", "spool"}}};
         else {
             const QImage image(pixels, width, int(rows), qsizetype(width) * 4, QImage::Format_RGB32);
             BoundedFile png(raw + raw / 1000 + rows + 65536, job->discard);

@@ -45,7 +45,7 @@ StdioDevice::StdioDevice(int input,int output,QObject* parent):QIODevice(parent)
  connect(reader_,&QSocketNotifier::activated,this,[this]{emit readyRead();});
  connect(writer_,&QSocketNotifier::activated,this,[this]{writer_->setEnabled(false);emit bytesWritten(0);});
 #else
- setErrorString(putgd::strings::resident::stdio_device::interface_control_pipes_are_implemented());
+ setErrorString(putgd::strings::resident::stdio_device::interface_control_pipes_are_not());
 #endif
 }
 StdioDevice::~StdioDevice(){

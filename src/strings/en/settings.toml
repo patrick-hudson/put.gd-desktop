@@ -221,7 +221,7 @@ context = "User text from src/ui/CustomUploaderPanel.cpp."
 text = "Import .sxcu…"
 context = "User text from src/ui/CustomUploaderPanel.cpp."
 
-[settings.custom_uploader_panel.imported_stored_yet]
+[settings.custom_uploader_panel.imported_not_stored_yet]
 text = "•••••••• imported, not stored yet"
 context = "User text from src/ui/CustomUploaderPanel.cpp."
 
@@ -309,7 +309,7 @@ context = "User text from src/ui/CustomUploaderPanel.cpp."
 text = "•••••••• stored"
 context = "User text from src/ui/CustomUploaderPanel.cpp."
 
-[settings.custom_uploader_panel.stored_yet]
+[settings.custom_uploader_panel.not_stored_yet]
 text = "Not stored yet"
 context = "User text from src/ui/CustomUploaderPanel.cpp."
 
@@ -733,7 +733,7 @@ context = "User text from src/ui/EncryptedLinksPanel.cpp."
 text = "Passphrase loaded"
 context = "User text from src/ui/EncryptedLinksPanel.cpp."
 
-[settings.encrypted_links_panel.passphrase_loaded_2]
+[settings.encrypted_links_panel.passphrase_not_loaded]
 text = "Passphrase not loaded"
 context = "User text from src/ui/EncryptedLinksPanel.cpp."
 
@@ -1061,7 +1061,7 @@ context = "User text from src/ui/ErrorLogPage.cpp."
 text = "Resolved"
 context = "User text from src/ui/ErrorLogPage.cpp."
 
-[settings.error_log_page.resolved_2]
+[settings.error_log_page.not_resolved]
 text = "Not resolved"
 context = "User text from src/ui/ErrorLogPage.cpp."
 
@@ -1157,7 +1157,7 @@ context = "User text from src/ui/ErrorLogPage.cpp."
 text = "Test connection started."
 context = "User text from src/ui/ErrorLogPage.cpp."
 
-[settings.error_log_page.the_error_log_does_support]
+[settings.error_log_page.the_error_log_does_not]
 text = "The error log does not support that command."
 context = "User text from src/ui/ErrorLogPage.cpp."
 
@@ -1477,7 +1477,7 @@ context = "User text from src/ui/ImgurPanel.cpp."
 text = "Check browser"
 context = "User text from src/ui/ImgurPanel.cpp."
 
-[settings.imgur_panel.checked_yet_select_check_browser]
+[settings.imgur_panel.not_checked_yet_select_check]
 text = "Not checked yet. Select Check browser to see."
 context = "User text from src/ui/ImgurPanel.cpp."
 
@@ -1517,7 +1517,7 @@ context = "User text from src/ui/ImgurPanel.cpp."
 text = "Signed in"
 context = "User text from src/ui/ImgurPanel.cpp."
 
-[settings.imgur_panel.in_2]
+[settings.imgur_panel.not_in]
 text = "Not signed in"
 context = "User text from src/ui/ImgurPanel.cpp."
 
@@ -1674,7 +1674,7 @@ context = "User text from src/ui/SettingsDav.cpp."
 text = "That control isn't shown or can't be used for this destination right now."
 context = "User text from src/ui/SettingsDav.cpp."
 
-[settings.settings_dav.the_destination_could_be_added]
+[settings.settings_dav.the_destination_could_not_be]
 text = "The destination could not be added."
 context = "User text from src/ui/SettingsDav.cpp."
 
@@ -1742,7 +1742,7 @@ context = "User text from src/ui/SettingsDropbox.cpp."
 text = "That control isn't shown or can't be used for this destination right now."
 context = "User text from src/ui/SettingsDropbox.cpp."
 
-[settings.settings_dropbox.the_destination_could_be_added]
+[settings.settings_dropbox.the_destination_could_not_be]
 text = "The destination could not be added."
 context = "User text from src/ui/SettingsDropbox.cpp."
 
@@ -1819,7 +1819,7 @@ context = "User text from src/ui/SettingsGDrive.cpp."
 text = "That control isn't shown or can't be used for this destination right now."
 context = "User text from src/ui/SettingsGDrive.cpp."
 
-[settings.settings_gdrive.the_destination_could_be_added]
+[settings.settings_gdrive.the_destination_could_not_be]
 text = "The destination could not be added."
 context = "User text from src/ui/SettingsGDrive.cpp."
 
@@ -1896,7 +1896,7 @@ context = "User text from src/ui/SettingsImgur.cpp."
 text = "The browser window closed before you signed in. Select Sign in to try again."
 context = "User text from src/ui/SettingsImgur.cpp."
 
-[settings.settings_imgur.the_destination_could_be_added]
+[settings.settings_imgur.the_destination_could_not_be]
 text = "The destination could not be added."
 context = "User text from src/ui/SettingsImgur.cpp."
 
@@ -2052,7 +2052,7 @@ context = "User text from src/ui/SettingsWindow.cpp."
 text = "Available"
 context = "User text from src/ui/SettingsWindow.cpp."
 
-[settings.settings_window.available_yet]
+[settings.settings_window.not_available_yet]
 text = "Not available yet."
 context = "User text from src/ui/SettingsWindow.cpp."
 
@@ -2436,7 +2436,7 @@ context = "User text from src/ui/SettingsWindow.cpp."
 text = "Credentials, tokens, signed links, file contents, screenshots, and clipboard text are never included."
 context = "User text from src/ui/SettingsWindow.cpp."
 
-[settings.settings_window.credentials_typed_but_stored]
+[settings.settings_window.credentials_typed_but_not_stored]
 text = "Credentials typed but not stored"
 context = "User text from src/ui/SettingsWindow.cpp."
 
@@ -2597,7 +2597,7 @@ text = "Download the Apache-2.0 %{pack_name} model pack and verify its SHA-256 d
 params = {pack_name = "string"}
 context = "User text from src/ui/SettingsWindow.cpp."
 
-[settings.settings_window.downloaded]
+[settings.settings_window.not_downloaded]
 text = "Not downloaded"
 context = "User text from src/ui/SettingsWindow.cpp."
 
@@ -2606,7 +2606,7 @@ text = "Downloaded (%{pack_name}, %{size_label}), waiting for ONNX Runtime"
 params = {pack_name = "string", size_label = "string"}
 context = "User text from src/ui/SettingsWindow.cpp."
 
-[settings.settings_window.downloaded_pack_name_size_label_2]
+[settings.settings_window.not_downloaded_pack_name_size]
 text = "Not downloaded (%{pack_name}, %{size_label})"
 params = {pack_name = "string", size_label = "string"}
 context = "User text from src/ui/SettingsWindow.cpp."
@@ -3725,7 +3725,7 @@ context = "User text from src/ui/SettingsWindow.cpp."
 text = "Replace the checked object"
 context = "User text from src/ui/SettingsWindow.cpp."
 
-[settings.settings_window.reported]
+[settings.settings_window.not_reported]
 text = "Not reported"
 context = "User text from src/ui/SettingsWindow.cpp."
 
@@ -4724,7 +4724,7 @@ context = "User text from src/ui/ShortcutEditor.cpp."
 text = "Ask your desktop to confirm put.gd's hotkeys again"
 context = "User text from src/ui/ShortcutEditor.cpp."
 
-[settings.shortcut_editor.assigned]
+[settings.shortcut_editor.not_assigned]
 text = "Not assigned"
 context = "User text from src/ui/ShortcutEditor.cpp."
 
@@ -4803,7 +4803,7 @@ context = "User text from src/ui/ShortcutEditor.cpp."
 text = "Couldn't start recording: Reopen Settings from the running app."
 context = "User text from src/ui/ShortcutEditor.cpp."
 
-[settings.shortcut_editor.desktop_does_support_restoring_hotkeys]
+[settings.shortcut_editor.desktop_does_not_support_restoring]
 text = "This desktop does not support restoring hotkeys."
 context = "User text from src/ui/ShortcutEditor.cpp."
 
@@ -4842,7 +4842,7 @@ context = "User text from src/ui/ShortcutEditor.cpp."
 text = "Finish the Encrypted links check in Destinations first."
 context = "User text from src/ui/ShortcutEditor.cpp."
 
-[settings.shortcut_editor.hotkey_confirmed_select_check_again]
+[settings.shortcut_editor.hotkey_not_confirmed_select_check]
 text = "Hotkey not confirmed. Select Check again."
 context = "User text from src/ui/ShortcutEditor.cpp."
 
@@ -4951,7 +4951,7 @@ context = "User text from src/ui/ShortcutEditor.cpp."
 text = "Select to set a hotkey"
 context = "User text from src/ui/ShortcutEditor.cpp."
 
-[settings.shortcut_editor.set]
+[settings.shortcut_editor.not_set]
 text = "Not set"
 context = "User text from src/ui/ShortcutEditor.cpp."
 

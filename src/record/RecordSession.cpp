@@ -299,7 +299,7 @@ void RecordSession::command(const QString& command, const QJsonObject& params, R
     }
     if (command == "review") {
         // #283: recording.review drives the review window as a user does.
-        if (!review_) { reply({"recording_state", putgd::strings::record::record_session::the_review_window_is_open(), {}}, {}); return; }
+        if (!review_) { reply({"recording_state", putgd::strings::record::record_session::the_review_window_is_not(), {}}, {}); return; }
         const auto result = review_->drive(params);
         if (!result.code.isEmpty()) reply({result.code, result.message, {}}, {});
         else reply({}, result.state);
@@ -461,7 +461,7 @@ void RecordSession::prepare(const QJsonObject& params, Reply reply) {
     QString missing;
     if (!capabilities_["audio"].toObject()["microphone"].toBool() || !microphoneElements(&missing)) {
         microphone_.reason = QStringLiteral("microphone_elements_missing");
-        microphone_.message = putgd::strings::record::record_session::microphone_recording_is_available_on();
+        microphone_.message = putgd::strings::record::record_session::microphone_recording_is_not_available();
     } else microphone_ = chooseMicrophone(listMicrophones(), config_.audio.microphoneDevice);
     debugLog(microphone_.available() ? "microphone: " + microphone_.device.id : "microphone: unavailable (" + microphone_.reason + ")");
     if (target_.kind == "region" && target_.rect.isEmpty()) { select(std::move(reply)); return; }
@@ -585,7 +585,7 @@ void RecordSession::preparePortal(Reply reply) {
     // explicit rectangle on the shared monitor (overlays cannot be placed on Wayland).
     const quint32 types = target_.kind == "window" ? PortalScreenCast::Window : PortalScreenCast::Monitor;
     const int offered = capabilities_["portal"].toObject()["sourceTypes"].toInt();
-    if (!(offered & int(types))) { reply({"recording_unsupported", putgd::strings::record::record_session::the_portal_does_offer_kind(), {{"kind", target_.kind}}}, {}); return; }
+    if (!(offered & int(types))) { reply({"recording_unsupported", putgd::strings::record::record_session::the_portal_does_not_offer(), {{"kind", target_.kind}}}, {}); return; }
     QPointer<RecordSession> guard(this);
     const auto token = loadPortalToken();
     debugLog(token.isEmpty() ? QStringLiteral("portal: no restore token for %1").arg(portalTokenKey()) : QStringLiteral("portal: restoring %1").arg(portalTokenKey()));
@@ -722,7 +722,7 @@ void RecordSession::finishWayland(quint32 node, int fd, const QRect& shared, con
     resolved.rect = streamRect;
     if (source == "portal" && target_.kind == "region" && !target_.rect.isEmpty()) {
         const QRect inside = target_.rect.intersected(shared);
-        if (inside.width() < 2 || inside.height() < 2) { cancelLocal(); reply({"recording_target", putgd::strings::record::record_session::the_region_is_on_the(), {{"shared", rectJson(shared)}}}, {}); return; }
+        if (inside.width() < 2 || inside.height() < 2) { cancelLocal(); reply({"recording_target", putgd::strings::record::record_session::the_region_is_not_on(), {{"shared", rectJson(shared)}}}, {}); return; }
         portalCrop_ = inside.translated(-shared.topLeft());
         portalCrop_.setWidth(portalCrop_.width() & ~1);
         portalCrop_.setHeight(portalCrop_.height() & ~1);

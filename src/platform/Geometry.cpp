@@ -12,7 +12,7 @@ QImage composeFrames(const QList<CaptureFrame>& frames,const QRectF& selection,q
   if(!finite(f.logicalRect)||f.nativeRect.isEmpty()||f.identity.isEmpty()||!std::isfinite(f.density)||f.density<=0||f.pixels.isNull()||f.pixels.width()!=f.nativeRect.width()||f.pixels.height()!=f.nativeRect.height()) {error={"capture_geometry",putgd::strings::platform::geometry::invalid_monitor_frame_metadata(),{}};return {};}
   if(f.logicalRect.intersects(selection)){participating.append(&f);density=std::max(density,f.density);}
  }
- if(participating.isEmpty()){error={"capture_geometry",putgd::strings::platform::geometry::selection_does_intersect_an_enabled(),{}};return {};}
+ if(participating.isEmpty()){error={"capture_geometry",putgd::strings::platform::geometry::selection_does_not_intersect_an(),{}};return {};}
  if(participating.size()==1){
   const auto& f=*participating.first();const auto part=f.logicalRect.intersected(selection);
   const qreal sx=f.pixels.width()/f.logicalRect.width(),sy=f.pixels.height()/f.logicalRect.height();

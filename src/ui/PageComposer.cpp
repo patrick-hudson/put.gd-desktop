@@ -84,11 +84,11 @@ qint64 bundleWithin(const QString& title,qint64 upload,bool encrypted){
 // A short phrase for a reason an add left an item out: History's, or images from this computer.
 QString leftOutReason(const QString& reason,qint64 limit=0){
  if(reason=="page")return putgd::strings::ui::page_composer::an_album();
- if(reason=="not_image")return putgd::strings::ui::page_composer::an_image();if(reason=="folder")return putgd::strings::ui::page_composer::a_folder();if(reason=="unreadable")return putgd::strings::ui::page_composer::cant_be_read();
+ if(reason=="not_image")return putgd::strings::ui::page_composer::not_an_image();if(reason=="folder")return putgd::strings::ui::page_composer::a_folder();if(reason=="unreadable")return putgd::strings::ui::page_composer::cant_be_read();
  if(reason=="empty")return putgd::strings::ui::page_composer::left_out::empty();if(reason=="not_saved")return putgd::strings::ui::page_composer::couldnt_be_copied();if(reason=="too_large")return putgd::strings::ui::page_composer::too_large_an_album();
  if(reason=="over_size_limit")return limit>0?putgd::strings::ui::page_composer::left_out::over_limit(HistoryModel::fileSize(limit)):putgd::strings::ui::page_composer::left_out::over_default_limit();if(reason=="running"||reason=="uploading")return putgd::strings::ui::page_composer::still_uploading();
  if(reason=="no_file")return putgd::strings::ui::page_composer::no_file();if(reason=="cleaned_up")return putgd::strings::ui::page_composer::no_copy_left();
- if(reason=="local_moved"||reason=="local_changed")return putgd::strings::ui::page_composer::local_copy_moved_changed();if(reason=="history_removed")return putgd::strings::ui::page_composer::removed_from_history();if(reason=="covered_gone")return putgd::strings::ui::page_composer::redacted_copy_gone();if(reason=="covered_lost")return putgd::strings::ui::page_composer::covered_copy_saved();
+ if(reason=="local_moved"||reason=="local_changed")return putgd::strings::ui::page_composer::local_copy_moved_changed();if(reason=="history_removed")return putgd::strings::ui::page_composer::removed_from_history();if(reason=="covered_gone")return putgd::strings::ui::page_composer::redacted_copy_gone();if(reason=="covered_lost")return putgd::strings::ui::page_composer::covered_copy_not_saved();
  // Legacy fallback: a reason this window has no phrase for is the producer's own sentence, turned into a clause.
  auto text=reason;if(text.endsWith('.'))text.chop(1);if(!text.isEmpty())text[0]=text[0].toLower();return text;
 }
@@ -981,7 +981,7 @@ void PageComposer::updateUnfinished(){
  // While the album isn't shared (it has items or typed text), one quiet line says so; from Edit as new album it names
  // the album it came from. Add images… sits beside it once the album has items.
  const auto rows=draft_.value("rows").toArray();const bool unfinished=!rows.isEmpty()||typed();
- auto text=putgd::strings::ui::page_composer::unfinished_album_shared_yet();
+ auto text=putgd::strings::ui::page_composer::unfinished_album_not_shared_yet();
  if(const auto from=draft_.value("fromTitle").toString().trimmed();draft_.value("editKind").toString()=="editAsNew"&&!from.isEmpty())text=putgd::strings::ui::page_composer::title_from(text,from);
  unfinished_->setText(text);unfinished_->setVisible(unfinished);addImages_->setVisible(!rows.isEmpty());addImages_->setEnabled(!locked());
  if(auto* add=empty_->findChild<QPushButton*>("pageEmptyAddImages"))add->setEnabled(!locked());

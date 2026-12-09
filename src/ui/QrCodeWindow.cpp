@@ -68,7 +68,7 @@ void QrCodeWindow::copyImage() {
  actions_.copy([g=QPointer<QrCodeWindow>(this)](Error e,QJsonObject result){
   if(!g)return;g->copy_->setEnabled(true);g->last_={{"action","copy"},{"copyStatus",result["copyStatus"].toString(e?"failed":"copied")}};if(e)g->last_["error"]=e.code;
   const auto status=g->last_["copyStatus"].toString();
-  Ui::feedback(g->status_,e?e.message:status=="suppressed"?putgd::strings::ui::qr_code_window::copied_because_your_clipboard_changed():putgd::strings::ui::qr_code_window::qr_code_copied(),bool(e)||status!="copied");
+  Ui::feedback(g->status_,e?e.message:status=="suppressed"?putgd::strings::ui::qr_code_window::not_copied_because_your_clipboard():putgd::strings::ui::qr_code_window::qr_code_copied(),bool(e)||status!="copied");
  });
 }
 void QrCodeWindow::saveImage() {

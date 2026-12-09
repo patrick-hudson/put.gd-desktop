@@ -31,7 +31,7 @@ constexpr qint64 discoveryBudget=32*1024*1024;
 Error failure(const QString& code){
  if(code=="cancelled")return {code,putgd::strings::core::image_job::image_processing_cancelled(),{}};
  if(code=="input_excessive")return {code,putgd::strings::core::image_job::the_image_exceeds_the_image(),{}};
- if(code=="source_unsupported")return {code,putgd::strings::core::image_job::image_could_be_decoded(),{}};
+ if(code=="source_unsupported")return {code,putgd::strings::core::image_job::image_could_not_be_decoded(),{}};
  if(code=="image_job_timeout")return {code,putgd::strings::core::image_job::image_processing_timed_out(),{}};
  return {code,putgd::strings::core::image_job::couldnt_process_image(),{}};
 }

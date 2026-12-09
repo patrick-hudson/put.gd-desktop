@@ -94,7 +94,7 @@ QJsonObject DavProvider::call(const QString& method, const Destination& destinat
     const auto credential = given ? std::optional<Credentials>(*given) : credentials_.cached(destination.profileId, destination.credentialReference);
     if (needsCredentials && (!credential || credential->accessKey.isEmpty() || credential->secretKey.isEmpty())) {
         error = {"credential_setup_required", id_ == dav::nextcloudId
-            ? putgd::strings::storage::dav_provider::in_to_nextcloud_destination_unlock()
+            ? putgd::strings::storage::dav_provider::not_in_to_nextcloud_destination()
             : putgd::strings::storage::dav_provider::credentials_destination_are_locked_missing(), {}};
         return {};
     }
@@ -362,7 +362,7 @@ void DavProvider::setup(const QString& kind, const Destination& destination, con
         // The inspection uses one credential, and only that one is bound to the account it found:
         // a replacement stored meanwhile is never bound to the old origin or account.
         const auto used = store->cached(destination.profileId, destination.credentialReference);
-        if (!used) { reply({"credential_setup_required", nextcloud ? putgd::strings::storage::dav_provider::in_to_nextcloud_destination_unlock() : putgd::strings::storage::common::credentials_destination_are_locked_missing_2(), {}}, {}); return; }
+        if (!used) { reply({"credential_setup_required", nextcloud ? putgd::strings::storage::dav_provider::not_in_to_nextcloud_destination() : putgd::strings::storage::common::credentials_destination_are_locked_missing_2(), {}}, {}); return; }
         background([this, destination, used](Error& error) {
             Credentials given = *used;
             return call("inspectAccount", destination, {}, error, nullptr, {}, {}, {}, {}, {}, true, &given);

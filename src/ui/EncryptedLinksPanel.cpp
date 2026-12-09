@@ -136,7 +136,7 @@ void EncryptedLinksPanel::refresh() {
  if(form_&&passphraseRow_)form_->setRowVisible(passphraseRow_,pass);
  store_->setEnabled(!passphrase_->text().isEmpty());
  unlock_->setVisible(pass&&!loaded_&&credentialMode_=="keychain");
- stored_->setText(loaded_?putgd::strings::settings::encrypted_links_panel::passphrase_loaded():credentialMode_=="session"?putgd::strings::settings::encrypted_links_panel::no_passphrase_session_yet():putgd::strings::settings::encrypted_links_panel::passphrase_loaded_2());
+ stored_->setText(loaded_?putgd::strings::settings::encrypted_links_panel::passphrase_loaded():credentialMode_=="session"?putgd::strings::settings::encrypted_links_panel::no_passphrase_session_yet():putgd::strings::settings::encrypted_links_panel::passphrase_not_loaded());
 }
 QJsonObject EncryptedLinksPanel::viewState() const {
  // available: whether encrypting can be turned on here; modeEnabled: whether the choice can change (Off always can).

@@ -362,7 +362,7 @@ bool Askpass::start(QProcessEnvironment& environment, QString program, QString* 
     auto base = qEnvironmentVariable("XDG_RUNTIME_DIR");
     if (base.isEmpty() || !QFileInfo(base).isDir()) base = QDir::tempPath();
     auto pattern = QFile::encodeName(base + "/putgd-sftp-XXXXXX");
-    if (!::mkdtemp(pattern.data())) { if (error) *error = putgd::strings::storage::sftp_ssh::could_create_the_askpass_folder(); return false; }
+    if (!::mkdtemp(pattern.data())) { if (error) *error = putgd::strings::storage::sftp_ssh::could_not_create_the_askpass(); return false; }
     directory_ = QFile::decodeName(pattern);
     ::chmod(pattern.constData(), 0700);
     socket_ = directory_ + "/a";
@@ -373,7 +373,7 @@ bool Askpass::start(QProcessEnvironment& environment, QString program, QString* 
     address.sun_family = AF_UNIX;
     std::memcpy(address.sun_path, path.constData(), size_t(path.size()));
     if (listener_ < 0 || ::bind(listener_, reinterpret_cast<sockaddr*>(&address), sizeof address) != 0 || ::listen(listener_, 4) != 0) {
-        if (error) *error = putgd::strings::storage::sftp_ssh::could_open_the_askpass_socket();
+        if (error) *error = putgd::strings::storage::sftp_ssh::could_not_open_the_askpass();
         return false;
     }
     ::chmod(path.constData(), 0600);

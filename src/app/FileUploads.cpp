@@ -95,7 +95,7 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
   result.files.append(path);result.origins.append(origin);batch+=info.size();result.diskBytes+=info.size();
  };
  for(const auto& path:paths){
-  if(!QFileInfo(path).isAbsolute()){reject(path,"invalid_path",putgd::strings::resident::file_uploads::is_an_absolute_path());continue;}
+  if(!QFileInfo(path).isAbsolute()){reject(path,"invalid_path",putgd::strings::resident::file_uploads::is_not_an_absolute_path());continue;}
   const QFileInfo info(path);
   if(!info.exists()){reject(path,"source_missing",putgd::strings::resident::file_uploads::no_longer_exists());continue;}
   if(info.isDir()){
@@ -125,7 +125,7 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
    if(!counted){reject(path,"input_excessive",putgd::strings::resident::file_uploads::folder_has_more_than_max(limits.maxFiles));break;}
    continue;
   }
-  if(!info.isFile()){reject(path,"source_unsupported",putgd::strings::resident::file_uploads::is_a_regular_file_folder());continue;}
+  if(!info.isFile()){reject(path,"source_unsupported",putgd::strings::resident::file_uploads::is_not_a_regular_file());continue;}
   if(result.files.size()+oversized.size()>=limits.maxFiles){reject(path,"input_excessive",putgd::strings::resident::file_uploads::exceeds_the_files_in_a(limits.maxFiles));break;}
   addFile(info.absoluteFilePath(),info,path);
  }
@@ -144,7 +144,7 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
   // Up, so freeing this much is always enough.
   const auto shortfall=result.diskBytes+disk.reserveBytes+disk.reservedBytes-disk.freeBytes;
   const qint64 step=shortfall>=ByteSize::GiB?ByteSize::GiB/100:ByteSize::MiB;
-  result.error={"disk_space_insufficient",putgd::strings::resident::file_uploads::enough_free_disk_space_upload(ByteSize::fileSummary(result.diskBytes), ByteSize::fileSummary(disk.freeBytes), kept, ByteSize::summary((shortfall+step-1)/step*step)),{{"requiredBytes",double(result.diskBytes)},{"availableBytes",double(diskAvailable)},{"freeBytes",double(disk.freeBytes)},{"reserveBytes",double(disk.reserveBytes)},{"reservedBytes",double(disk.reservedBytes)}}};
+  result.error={"disk_space_insufficient",putgd::strings::resident::file_uploads::not_enough_free_disk_space(ByteSize::fileSummary(result.diskBytes), ByteSize::fileSummary(disk.freeBytes), kept, ByteSize::summary((shortfall+step-1)/step*step)),{{"requiredBytes",double(result.diskBytes)},{"availableBytes",double(diskAvailable)},{"freeBytes",double(disk.freeBytes)},{"reserveBytes",double(disk.reserveBytes)},{"reservedBytes",double(disk.reservedBytes)}}};
  }
  if(!problems.isEmpty()){
   auto list=listed.join('\n');

@@ -101,7 +101,7 @@ Scan scan(const QString& rc) {
         } else if (stack.size() == 1 && !selfClosed) result.rootEnd = begin;
         if (!stack.isEmpty()) stack.removeLast();
     }
-    if (reader.hasError()) result.error = putgd::strings::platform::budgie_clicks::labwcs_rc_xml_is_well(reader.lineNumber(), reader.errorString());
+    if (reader.hasError()) result.error = putgd::strings::platform::budgie_clicks::labwcs_rc_xml_is_not(reader.lineNumber(), reader.errorString());
     else if (result.rootEnd < 0) result.error = putgd::strings::platform::budgie_clicks::labwcs_rc_xml_has_no();
     return result;
 }
@@ -223,10 +223,10 @@ QJsonObject BudgieClicks::clickCapability() const {
     auto bus = QDBusConnection::sessionBus();
     const QFileInfo rc(rcPath_);
     if (!exported_ || !bus.isConnected()) { reason = "session_bus_unavailable"; message = putgd::strings::platform::budgie_clicks::the_session_bus_is_unavailable(); }
-    else if (!bus.interface() || bus.interface()->serviceOwner(service).value() != bus.baseService()) { reason = "budgie_service_unavailable"; message = putgd::strings::platform::budgie_clicks::put_gd_does_own_org(); }
+    else if (!bus.interface() || bus.interface()->serviceOwner(service).value() != bus.baseService()) { reason = "budgie_service_unavailable"; message = putgd::strings::platform::budgie_clicks::put_gd_does_not_own(); }
     else if (!rc.isFile()) { reason = "labwc_config_missing"; message = putgd::strings::platform::budgie_clicks::config_missing(rcPath_); }
     else if (!rc.isWritable() || !QFileInfo(rc.absolutePath()).isWritable()) { reason = "labwc_config_read_only"; message = putgd::strings::platform::budgie_clicks::config_read_only(rcPath_); }
-    else if (!fixedPath_ && !isLabwc(labwc_) && !runningLabwc().value_or(LabwcSession{}).pid) { reason = "labwc_not_running"; message = putgd::strings::platform::budgie_clicks::labwc_is_running_in_session(); }
+    else if (!fixedPath_ && !isLabwc(labwc_) && !runningLabwc().value_or(LabwcSession{}).pid) { reason = "labwc_not_running"; message = putgd::strings::platform::budgie_clicks::labwc_is_not_running_in(); }
     capability["available"] = reason.isEmpty();
     capability["targets"] = reason.isEmpty() ? QJsonArray{"monitor", "desktop", "region"} : QJsonArray{};
     if (!reason.isEmpty()) { capability["reason"] = reason; capability["message"] = message; }

@@ -475,7 +475,7 @@ public:
         const auto method = request_["method"].toString();
         if (auto e = validateSettings(destination_.settings)) { error = e; return {}; }
         if (destination_.providerId != providerId) {
-            error = {QStringLiteral("gcs_protocol"), putgd::strings::storage::gcs_worker_main::request_is_a_google_cloud(), {}};
+            error = {QStringLiteral("gcs_protocol"), putgd::strings::storage::gcs_worker_main::request_is_not_a_google(), {}};
             return {};
         }
         if (auto e = client_.ensureToken()) { error = e; return {}; }
@@ -1139,7 +1139,7 @@ private:
         if (error || current["status"].toString() != QLatin1String("own")) return current;
         auto saved = StorageReceipt::fromJson(request_["receipt"].toObject());
         if (saved.destination.settings["linkMode"].toString() != QLatin1String("signed")) {
-            error = {QStringLiteral("link_refresh_unsupported"), putgd::strings::storage::gcs_worker_main::link_does_expire(), {}};
+            error = {QStringLiteral("link_refresh_unsupported"), putgd::strings::storage::gcs_worker_main::link_does_not_expire(), {}};
             return {};
         }
         QString expiresAt;
@@ -1243,7 +1243,7 @@ private:
         if (uri.isEmpty()) return {};
         if (journal["bucket"].toString() != bucket() || !validUploadUri(uri, settings())) {
             error = {QStringLiteral("gcs_journal_invalid"),
-                     putgd::strings::storage::gcs_worker_main::the_saved_resumable_upload_does(), {}};
+                     putgd::strings::storage::gcs_worker_main::the_saved_resumable_upload_does_not(), {}};
             return {};
         }
         error = abortResumableSession(uri);

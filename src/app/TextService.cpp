@@ -19,7 +19,7 @@
 
 namespace putgd {
 namespace {
-Error notFound(){return {"operation_not_found",putgd::strings::resident::text_service::operation_found(),{}};}
+Error notFound(){return {"operation_not_found",putgd::strings::resident::text_service::operation_not_found(),{}};}
 QJsonArray jsonStrings(const QStringList& values){QJsonArray array;for(const auto& value:values)array.append(value);return array;}
 // "German" for deu; the identifier itself when Qt does not know the code.
 QString languageName(const QString& identifier){
@@ -112,7 +112,7 @@ QJsonObject TextService::capabilities(const QHash<QString,Error>& sourceErrors,c
     {{QStringLiteral("engine"),QStringLiteral("paddle")},{QStringLiteral("reason"),modelError==QLatin1String("outdated_pack")?QStringLiteral("model_outdated"):QStringLiteral("model_corrupt")}}};
   }else{
    paddleError={QStringLiteral("engine_unavailable"),
-    putgd::strings::resident::text_service::paddleocr_model_is_downloaded_download(),
+    putgd::strings::resident::text_service::paddleocr_model_is_not_downloaded(),
     {{QStringLiteral("engine"),QStringLiteral("paddle")},{QStringLiteral("reason"),QStringLiteral("model_missing")}}};
   }
   paddle["error"]=paddleError.toJson();
@@ -153,7 +153,7 @@ void TextService::recognize(Request request,JsonReply reply){
    for(const auto& language:std::as_const(request.languages)){
     if(!supported.contains(language)){
      auto err=textjob::failure("language_unavailable",language);
-     err.message=putgd::strings::resident::text_service::paddleocrs_model_pack_does_support();
+     err.message=putgd::strings::resident::text_service::paddleocrs_model_pack_does_not();
      err.details[QStringLiteral("engine")]=QStringLiteral("paddle");
      reply(err,{});return;
     }

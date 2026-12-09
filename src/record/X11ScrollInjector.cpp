@@ -23,7 +23,7 @@ X11ScrollInjector::X11ScrollInjector() {
     const auto* extension = xcb_get_extension_data(connection_, &xcb_test_id);
     if (!extension || !extension->present) { reason_ = putgd::strings::record::x11_scroll_injector::the_x_server_has_no(); return; }
     std::unique_ptr<xcb_test_get_version_reply_t, decltype(&free)> version(xcb_test_get_version_reply(connection_, xcb_test_get_version(connection_, XCB_TEST_MAJOR_VERSION, XCB_TEST_MINOR_VERSION), nullptr), free);
-    if (!version) { reason_ = putgd::strings::record::x11_scroll_injector::the_x_server_did_answer(); return; }
+    if (!version) { reason_ = putgd::strings::record::x11_scroll_injector::the_x_server_did_not(); return; }
     // XInput 2 raw events, where the server has them (2.1 or later).
     const auto* input = xcb_get_extension_data(connection_, &xcb_input_id);
     if (!input || !input->present) return;

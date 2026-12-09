@@ -581,7 +581,7 @@ QJsonObject DiagnosticsBundles::build(const Context& context,const BundleRequest
   if(info.isDir())path=uniqueName(info.absoluteFilePath(),now);
   else if(info.exists()||info.isSymLink()){error={"diagnostics_output_exists",putgd::strings::resident::diagnostics_bundle::a_file_already_exists_at(),{{"path",request.output}}};return {};}
   else if(!request.output.endsWith(".zip",Qt::CaseInsensitive)){error={"invalid_request",putgd::strings::resident::diagnostics_bundle::the_output_path_must_be(),{}};return {};}
-  else if(!info.dir().exists()){error={"diagnostics_output_unavailable",putgd::strings::resident::diagnostics_bundle::the_output_folder_does_exist(),{{"path",info.absolutePath()}}};return {};}
+  else if(!info.dir().exists()){error={"diagnostics_output_unavailable",putgd::strings::resident::diagnostics_bundle::the_output_folder_does_not(),{{"path",info.absolutePath()}}};return {};}
   else path=info.absoluteFilePath();
  }
  QSaveFile file(path);file.setDirectWriteFallback(false);

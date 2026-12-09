@@ -131,7 +131,7 @@ Error measureAvSync(const QString& clip, QJsonObject& result, const QList<double
         for (;;) {
             const int rc = avcodec_receive_frame(decoder.context, frame);
             if (rc == AVERROR(EAGAIN) || rc == AVERROR_EOF) return {};
-            if (rc < 0) return failed("av_sync_decode", putgd::strings::record::av_sync::the_clip_does_decode());
+            if (rc < 0) return failed("av_sync_decode", putgd::strings::record::av_sync::the_clip_does_not_decode());
             const double t = seconds(frame->best_effort_timestamp, base);
             if (index == videoIndex) {
                 double value = 0;

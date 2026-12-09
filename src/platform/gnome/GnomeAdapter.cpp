@@ -505,8 +505,8 @@ void GnomeAdapter::applyShortcutBindings(std::function<void(Error)> reply){
     // Capture scrolling region & edit (#2183, version 27) or the five extra hotkey actions (version 28)
     // does not know those keys; that is the login step's to fix, not a failed restore.
     const bool versionUnknown=(action==Settings::textActionName()&&extVersion<23)||(action==Settings::imageCopyActionName()&&extVersion<26)||(action==Settings::scrollEditActionName()&&extVersion<27)||(Settings::extraShortcutActionNames().contains(action)&&extVersion<28);
-    if(recording_){entry["state"]="recording";if(!versionUnknown&&(!entry["bound"].isBool()||entry["bound"].toBool()))error={"shortcut_recording_failed",putgd::strings::platform::gnome_adapter::gnome_did_release_all_of(),{}};}
-    if(!recording_&&reply&&!versionUnknown&&!requested_.value(action).isEmpty()&&!entry["bound"].toBool())error={"shortcut_restore_failed",putgd::strings::platform::gnome_adapter::a_saved_hotkey_could_be(),{}};
+    if(recording_){entry["state"]="recording";if(!versionUnknown&&(!entry["bound"].isBool()||entry["bound"].toBool()))error={"shortcut_recording_failed",putgd::strings::platform::gnome_adapter::gnome_did_not_release_all(),{}};}
+    if(!recording_&&reply&&!versionUnknown&&!requested_.value(action).isEmpty()&&!entry["bound"].toBool())error={"shortcut_restore_failed",putgd::strings::platform::gnome_adapter::a_saved_hotkey_could_not(),{}};
     if(action=="scroll"&&extVersion<22&&!recording_){entry["bound"]=false;entry["error"]="helper_outdated";}
     if(versionUnknown&&!recording_){entry["bound"]=false;entry["error"]=requested_.value(action).isEmpty()?"disabled":"helper_outdated";}
     bindings_[action]=entry;

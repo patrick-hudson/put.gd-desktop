@@ -31,7 +31,7 @@ UiApplicationController::UiApplicationController(UiSession& session,UiControl& c
   // A timeout is not evidence of suspension: discard capture and restore via
   // the ordered private pipe. The supervisor also restores if this pipe dies.
   control_.send("shortcutRecording",{{"active",false}});
-  finishShortcutRecordingRequests({"shortcut_recording_timeout",putgd::strings::ui::ui_application_controller::hotkeys_could_be_paused_recording(),{}});
+  finishShortcutRecordingRequests({"shortcut_recording_timeout",putgd::strings::ui::ui_application_controller::hotkeys_could_not_be_paused(),{}});
  });
  // #60: the setting picks the scheme and "system" follows the desktop live;
  // CLI/MCP patches arrive through the same accepted revisions.
@@ -307,8 +307,8 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   const auto name=payload["command"].toString();const auto params=payload["params"].toObject();
   auto answer=[guard=QPointer<UiApplicationController>(this),sequence](Error error,QJsonObject result){if(guard&&!guard->exiting_)guard->control_.send("commandResult",{{"replyTo",sequence},{"error",error.toJson()},{"result",result}});};
   Error error;QJsonObject result;
-  if(payload["version"]!=1)error={"ui_command_unsupported",putgd::strings::ui::ui_application_controller::window_does_support_that_command(),{{"version",payload["version"]}}};
-  else if(!QStringList{"moveDestination","diagnostics","historySaveDiagnostics","history","historyQr","fileDialog","customUploader","r2Destination","davDestination","sftpDestination","gcsDestination","gdriveDestination","dropboxDestination","catboxDestination","protonDestination","errorLog","encryptedLinks","settingsPage","hotkeys","page","uguuDestination","imgurDestination"}.contains(name))error={"ui_command_unknown",putgd::strings::ui::ui_application_controller::window_does_support_that_command_2(),{}};
+  if(payload["version"]!=1)error={"ui_command_unsupported",putgd::strings::ui::ui_application_controller::window_does_not_support_that(),{{"version",payload["version"]}}};
+  else if(!QStringList{"moveDestination","diagnostics","historySaveDiagnostics","history","historyQr","fileDialog","customUploader","r2Destination","davDestination","sftpDestination","gcsDestination","gdriveDestination","dropboxDestination","catboxDestination","protonDestination","errorLog","encryptedLinks","settingsPage","hotkeys","page","uguuDestination","imgurDestination"}.contains(name))error={"ui_command_unknown",putgd::strings::ui::ui_application_controller::window_does_not_support_that_2(),{}};
   // #2179: ui.page drives the composer; the resident opens it first for open and editPage.
   else if(name=="page"){
    if(closing_||!page_||!page_->isVisible()){answer({"ui_view_closed",putgd::strings::ui::ui_application_controller::open_the_album_before_driving(),{}},{});return;}

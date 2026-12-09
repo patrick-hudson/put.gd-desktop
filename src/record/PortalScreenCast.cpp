@@ -115,7 +115,7 @@ void PortalScreenCast::start(quint32 sourceTypes, const QString& restoreToken, D
             guard->request("Start", {QVariant::fromValue(QDBusObjectPath(guard->session_)), QString()}, {}, [guard](quint32 code, QVariantMap results) {
                 if (!guard) return;
                 if (code == 1) { guard->fail({"cancelled", putgd::strings::record::portal_screen_cast::screen_sharing_was_cancelled_before(), {}}); return; }
-                if (code != 0) { guard->fail({"recording_portal_failed", putgd::strings::record::portal_screen_cast::screen_sharing_did_start(), {{"code", int(code)}}}); return; }
+                if (code != 0) { guard->fail({"recording_portal_failed", putgd::strings::record::portal_screen_cast::screen_sharing_did_not_start(), {{"code", int(code)}}}); return; }
                 Result result;
                 result.streams = parseStreams(results.value("streams"));
                 result.restoreToken = results.value("restore_token").toString();

@@ -148,7 +148,7 @@ void LabwcBridgeBackend::probe(std::function<void(bool,QString)> reply,QString c
   if(!QFileInfo::exists(rc)){reply(false,putgd::strings::platform::labwc_bridge_backend::config_missing(rc));return;}
   reply(true,{});
  });
- QObject::connect(process,&QProcess::errorOccurred,process,[process,reply](QProcess::ProcessError error){if(error==QProcess::FailedToStart){process->deleteLater();reply(false,putgd::strings::platform::labwc_bridge_backend::gsettings_is_installed());}});
+ QObject::connect(process,&QProcess::errorOccurred,process,[process,reply](QProcess::ProcessError error){if(error==QProcess::FailedToStart){process->deleteLater();reply(false,putgd::strings::platform::labwc_bridge_backend::gsettings_is_not_installed());}});
  process->start();
 }
 LabwcBridgeBackend::LabwcBridgeBackend(QObject* parent,QString configDirectory):ShortcutBackend(parent),configDirectory_(std::move(configDirectory)){
@@ -183,7 +183,7 @@ void LabwcBridgeBackend::next(){
  auto* timer=new QTimer(process_);timer->setSingleShot(true);connect(timer,&QTimer::timeout,process_,[this]{if(process_)process_->kill();});timer->start(gsettingsTimeoutMs);
  auto finish=[this,done=std::move(job.done)](int code){auto* process=process_;process_=nullptr;const auto out=QString::fromUtf8(process->readAllStandardOutput()).trimmed();const auto err=QString::fromUtf8(process->readAllStandardError()).trimmed();process->deleteLater();if(code!=0&&!err.isEmpty())lastError_=err.left(300);if(done)done(code,out);next();};
  connect(process_,&QProcess::finished,this,[finish](int code,QProcess::ExitStatus status){finish(status==QProcess::NormalExit?code:-1);});
- connect(process_,&QProcess::errorOccurred,this,[this,finish](QProcess::ProcessError error){if(error==QProcess::FailedToStart){lastError_=putgd::strings::platform::labwc_bridge_backend::gsettings_could_start();finish(-1);}});
+ connect(process_,&QProcess::errorOccurred,this,[this,finish](QProcess::ProcessError error){if(error==QProcess::FailedToStart){lastError_=putgd::strings::platform::labwc_bridge_backend::gsettings_could_not_start();finish(-1);}});
  process_->start();
 }
 quint64 LabwcBridgeBackend::bumpActionGen(const QString& action){
@@ -298,7 +298,7 @@ void LabwcBridgeBackend::apply(){
  run({"get",schema,"custom-keybindings"},[this](int code,QString out){
   if(code!=0){
    available_=false;applying_=false;
-   for(const auto& a:pendingOps_.keys())finishActionOp(a,pendingOps_.value(a).gen,{"shortcut_unavailable",lastError_.isEmpty()?putgd::strings::platform::labwc_bridge_backend::budgies_shortcut_bridge_did_answer():lastError_,{}});
+   for(const auto& a:pendingOps_.keys())finishActionOp(a,pendingOps_.value(a).gen,{"shortcut_unavailable",lastError_.isEmpty()?putgd::strings::platform::labwc_bridge_backend::budgies_shortcut_bridge_did_not():lastError_,{}});
    restoring_.clear();report();return;
   }
   // A pause acknowledged while this read was queued wins: no key may reach rc.xml while recording.
@@ -393,7 +393,7 @@ void LabwcBridgeBackend::apply(){
     if(actionGen_.value(a)!=gen)continue;
     if(code!=0||*batchError||!actualPaths.contains(pathFor(a))){
      pending_.remove(a);pendingWriteGen_.remove(a);restoring_.remove(a);settled_.insert(a);
-     finishActionOp(a,gen,{"shortcut_unavailable",putgd::strings::platform::labwc_bridge_backend::budgie_did_accept_updating_that(),{}});
+     finishActionOp(a,gen,{"shortcut_unavailable",putgd::strings::platform::labwc_bridge_backend::budgie_did_not_accept_updating(),{}});
     }else{
      pendingWriteGen_[a]=gen;
     }
@@ -404,7 +404,7 @@ void LabwcBridgeBackend::apply(){
     if(actionGen_.value(a)!=gen)continue;
     if(code!=0||*batchError||actualPaths.contains(pathFor(a))){
      pendingClearGen_.remove(a);
-     finishActionOp(a,gen,{"shortcut_unavailable",putgd::strings::platform::labwc_bridge_backend::budgie_did_accept_clearing_that(),{}});
+     finishActionOp(a,gen,{"shortcut_unavailable",putgd::strings::platform::labwc_bridge_backend::budgie_did_not_accept_clearing(),{}});
     }else{
      pendingClearGen_[a]=gen;
     }
@@ -516,7 +516,7 @@ void LabwcBridgeBackend::setPaused(bool paused,std::function<void(Error)> reply)
  for(const auto& action:std::as_const(keys)){
   ++*remaining;
   if(desktopChanged_.contains(action)&&!desktopKey_.value(action).isEmpty()){pausedDesktopKeys_.insert(action,desktopKey_.value(action));resumedDesktopBatchOk_.remove(action);}
-  run({"set",entrySchema+':'+pathFor(action),"binding","''"},[remaining,failure,reply](int code,QString){if(code!=0)*failure={"shortcut_recording_failed",putgd::strings::platform::labwc_bridge_backend::budgie_did_accept_pausing_put(),{}};if(--*remaining==0&&reply)reply(*failure);});
+  run({"set",entrySchema+':'+pathFor(action),"binding","''"},[remaining,failure,reply](int code,QString){if(code!=0)*failure={"shortcut_recording_failed",putgd::strings::platform::labwc_bridge_backend::budgie_did_not_accept_pausing(),{}};if(--*remaining==0&&reply)reply(*failure);});
  }
  report();
 }

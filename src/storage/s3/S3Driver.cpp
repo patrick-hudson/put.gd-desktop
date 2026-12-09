@@ -2022,7 +2022,7 @@ void NetworkS3Driver::abandon(const Destination& destination, const QJsonObject&
         return;
     }
     if (key.isEmpty() || recorded.toUtf8().size() > 1024 || !s3KeyAddressable(recorded) || !key.startsWith(objectKey(destination, {}))) {
-        reply({"s3_multipart_invalid", putgd::strings::storage::s3_driver::the_saved_multipart_upload_does(), {}});
+        reply({"s3_multipart_invalid", putgd::strings::storage::s3_driver::the_saved_multipart_upload_does_not(), {}});
         return;
     }
     auto client = state_->client(destination);

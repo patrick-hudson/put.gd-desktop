@@ -95,7 +95,7 @@ X11Target X11Capture::freeze(const QString& action,Error& error) {
   auto pointer=reply(xcb_query_pointer_reply(connection_,xcb_query_pointer(connection_,root_),nullptr));
   target.logicalSelection={};
   if(pointer&&pointer->same_screen)for(const auto& f:std::as_const(target.layout))if(f.nativeRect.contains(pointer->root_x,pointer->root_y)){target.nativeArea=f.nativeRect;target.logicalSelection=f.logicalRect;break;}
-  if(target.nativeArea.isNull())error={"capture_target",putgd::strings::platform::x11_capture::the_pointer_is_over_a(),{}};
+  if(target.nativeArea.isNull())error={"capture_target",putgd::strings::platform::x11_capture::the_pointer_is_not_over(),{}};
  }
  return target;
 }

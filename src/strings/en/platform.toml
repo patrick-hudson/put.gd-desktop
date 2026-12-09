@@ -33,7 +33,7 @@ context = "User text from src/platform/wayland/AsyncFdReader.cpp."
 text = "Couldn't tell labwc to reload its configuration."
 context = "Message text from src/platform/budgie/BudgieClicks.cpp."
 
-[platform.budgie_clicks.labwc_is_running_in_session]
+[platform.budgie_clicks.labwc_is_not_running_in]
 text = "labwc is not running in this session."
 context = "Message text from src/platform/budgie/BudgieClicks.cpp."
 
@@ -41,12 +41,12 @@ context = "Message text from src/platform/budgie/BudgieClicks.cpp."
 text = "labwc's rc.xml has no root element to add mouse binds to"
 context = "Message text from src/platform/budgie/BudgieClicks.cpp."
 
-[platform.budgie_clicks.labwcs_rc_xml_is_well]
+[platform.budgie_clicks.labwcs_rc_xml_is_not]
 text = "labwc's rc.xml is not well-formed XML (line %{line_number}): %{error_string}"
 params = {line_number = "int", error_string = "string"}
 context = "Message text from src/platform/budgie/BudgieClicks.cpp."
 
-[platform.budgie_clicks.put_gd_does_own_org]
+[platform.budgie_clicks.put_gd_does_not_own]
 text = "This put.gd does not own org.putgd.App.Budgie on the session bus, so labwc's mouse binds cannot reach it."
 context = "Message text from src/platform/budgie/BudgieClicks.cpp."
 
@@ -90,7 +90,7 @@ context = "User text from src/platform/budgie/BudgieSourceAdapter.cpp."
 text = "put.gd can't capture its own window. Focus another app's window and capture again."
 context = "User text from src/platform/budgie/BudgieSourceAdapter.cpp."
 
-[platform.budgie_source_adapter.the_pointer_is_over_a]
+[platform.budgie_source_adapter.the_pointer_is_not_over]
 text = "The pointer is not over a monitor"
 context = "User text from src/platform/budgie/BudgieSourceAdapter.cpp."
 
@@ -214,7 +214,7 @@ context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
 text = "Cinnamon capture exceeds the image size limit."
 context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
 
-[platform.cinnamon_region_capture.cinnamon_did_finish_the_desktop]
+[platform.cinnamon_region_capture.cinnamon_did_not_finish_the]
 text = "Cinnamon did not finish the desktop capture"
 context = "User text from src/platform/x11/CinnamonRegionCapture.cpp."
 
@@ -266,7 +266,7 @@ context = "Message text from src/platform/CountdownProcess.cpp."
 text = "Monitor capture cancelled"
 context = "User text from src/platform/wayland/CursorOutputProbe.cpp."
 
-[platform.cursor_output_probe.the_compositor_did_report_which]
+[platform.cursor_output_probe.the_compositor_did_not_report]
 text = "The compositor did not report which monitor the pointer is on"
 context = "Message text from src/platform/wayland/CursorOutputProbe.cpp."
 
@@ -322,7 +322,7 @@ context = "User text from src/platform/wayland/DataControlClipboard.cpp."
 text = "Clipboard changed during image format discovery"
 context = "User text from src/platform/wayland/DataControlClipboard.cpp."
 
-[platform.data_control_clipboard.clipboard_image_could_be_decoded]
+[platform.data_control_clipboard.clipboard_image_could_not_be]
 text = "Clipboard image could not be decoded"
 context = "User text from src/platform/wayland/DataControlClipboard.cpp."
 
@@ -366,7 +366,7 @@ context = "Message text from src/platform/wayland/DataControlClipboard.cpp."
 text = "Native Wayland data-control clipboard import is unavailable"
 context = "User text from src/platform/wayland/DataControlClipboard.cpp."
 
-[platform.data_control_clipboard.native_wayland_data_control_has]
+[platform.data_control_clipboard.native_wayland_data_control_has_not]
 text = "Native Wayland data control has not connected"
 context = "Message text from src/platform/wayland/DataControlClipboard.cpp."
 
@@ -402,7 +402,7 @@ context = "User text from src/platform/wayland/DataControlClipboard.cpp."
 text = "Wayland clipboard connection closed. Restart put.gd if the session disconnected."
 context = "Message text from src/platform/wayland/DataControlClipboard.cpp."
 
-[platform.data_control_source_adapter.capture_is_available_on_desktop]
+[platform.data_control_source_adapter.capture_is_not_available_on]
 text = "Capture is not available on this desktop"
 context = "User text from src/platform/wayland/DataControlSourceAdapter.cpp."
 
@@ -426,7 +426,7 @@ context = "Message text from src/platform/Geometry.cpp."
 text = "No valid capture selection"
 context = "Message text from src/platform/Geometry.cpp."
 
-[platform.geometry.selection_does_intersect_an_enabled]
+[platform.geometry.selection_does_not_intersect_an]
 text = "Selection does not intersect an enabled monitor"
 context = "Message text from src/platform/Geometry.cpp."
 
@@ -434,7 +434,7 @@ context = "Message text from src/platform/Geometry.cpp."
 text = "A newer action replaced this clipboard copy."
 context = "User text from src/platform/gnome/GnomeAdapter.cpp."
 
-[platform.gnome_adapter.a_saved_hotkey_could_be]
+[platform.gnome_adapter.a_saved_hotkey_could_not]
 text = "A saved hotkey could not be restored."
 context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
 
@@ -478,7 +478,7 @@ context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
 text = "GNOME capture request expired or was cancelled."
 context = "User text from src/platform/gnome/GnomeAdapter.cpp."
 
-[platform.gnome_adapter.gnome_did_release_all_of]
+[platform.gnome_adapter.gnome_did_not_release_all]
 text = "GNOME did not release all of put.gd's hotkeys."
 context = "Message text from src/platform/gnome/GnomeAdapter.cpp."
 
@@ -651,7 +651,7 @@ text = "gsettings exited with %{exit_code}"
 params = {exit_code = "int"}
 context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
 
-[platform.gnome_extension_setup.gsettings_is_installed]
+[platform.gnome_extension_setup.gsettings_is_not_installed]
 text = "gsettings is not installed"
 context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
 
@@ -677,11 +677,11 @@ text = "put.gd's GNOME extension requires GNOME 50. This session runs GNOME %{ve
 params = {version = "string"}
 context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
 
-[platform.gnome_extension_setup.put_gds_gnome_extension_is]
+[platform.gnome_extension_setup.put_gds_gnome_extension_is_not]
 text = "put.gd's GNOME extension is not installed. Reinstall the put.gd package."
 context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
 
-[platform.gnome_extension_setup.system_does_allow_per_user]
+[platform.gnome_extension_setup.system_does_not_allow_per]
 text = "This system does not allow per-user GNOME extensions, so an AppImage can't add put.gd's. Ask your administrator to install the put.gd package."
 context = "User text from src/platform/gnome/GnomeExtensionSetup.cpp."
 
@@ -763,7 +763,7 @@ context = "User text from src/platform/gnome/GnomeProtocol.cpp."
 text = "GNOME clipboard MIME type is unsupported"
 context = "User text from src/platform/gnome/GnomeProtocol.cpp."
 
-[platform.gnome_protocol.gnome_decoded_dimensions_match_capture]
+[platform.gnome_protocol.gnome_decoded_dimensions_not_match]
 text = "GNOME decoded dimensions do not match capture metadata"
 context = "User text from src/platform/gnome/GnomeProtocol.cpp."
 
@@ -787,19 +787,19 @@ context = "User text from src/platform/gnome/GnomeProtocol.cpp."
 text = "This Hyprland session cannot run put.gd's Lua binds, so recordings cannot highlight clicks."
 context = "User text from src/platform/hyprland/HyprlandClicks.cpp."
 
-[platform.hyprland_clicks.hyprlands_sockets_are_reachable_so]
+[platform.hyprland_clicks.hyprlands_sockets_are_not_reachable]
 text = "Hyprland's sockets are not reachable, so put.gd cannot watch clicks."
 context = "User text from src/platform/hyprland/HyprlandClicks.cpp."
 
-[platform.hyprland_ipc.hyprland_did_answer_its_ipc]
+[platform.hyprland_ipc.hyprland_did_not_answer_its]
 text = "Hyprland did not answer its IPC socket in time"
 context = "User text from src/platform/hyprland/HyprlandIpc.cpp."
 
-[platform.hyprland_ipc.hyprland_did_take_the_ipc]
+[platform.hyprland_ipc.hyprland_did_not_take_the]
 text = "Hyprland did not take the IPC request in time"
 context = "User text from src/platform/hyprland/HyprlandIpc.cpp."
 
-[platform.hyprland_ipc.hyprland_instance_signature_does_name]
+[platform.hyprland_ipc.hyprland_instance_signature_does_not]
 text = "HYPRLAND_INSTANCE_SIGNATURE does not name a Hyprland session"
 context = "User text from src/platform/hyprland/HyprlandIpc.cpp."
 
@@ -815,7 +815,7 @@ context = "User text from src/platform/hyprland/HyprlandIpc.cpp."
 text = "Hyprland's IPC socket refused the request"
 context = "User text from src/platform/hyprland/HyprlandIpc.cpp."
 
-[platform.hyprland_ipc.hyprlands_reply_is_json]
+[platform.hyprland_ipc.hyprlands_reply_is_not_json]
 text = "Hyprland's reply is not JSON"
 context = "User text from src/platform/hyprland/HyprlandIpc.cpp."
 
@@ -831,7 +831,7 @@ context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
 text = "Hyprland hotkeys support a single key combination."
 context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
 
-[platform.hyprland_shortcuts.hyprlands_bind_list_does_show]
+[platform.hyprland_shortcuts.hyprlands_bind_list_does_not]
 text = "Hyprland's bind list does not show this hotkey"
 context = "User text from src/platform/hyprland/HyprlandShortcuts.cpp."
 
@@ -843,19 +843,19 @@ context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
 text = "Keypad keys cannot be bound on Hyprland"
 context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
 
-[platform.hyprland_shortcuts.put_gds_hyprland_binds_did]
+[platform.hyprland_shortcuts.put_gds_hyprland_binds_did_not]
 text = "put.gd's Hyprland binds did not clear after reload"
 context = "User text from src/platform/hyprland/HyprlandShortcuts.cpp."
 
-[platform.hyprland_shortcuts.the_compositor_did_answer_the]
+[platform.hyprland_shortcuts.the_compositor_did_not_answer]
 text = "The compositor did not answer the shortcut protocol query"
 context = "User text from src/platform/hyprland/HyprlandShortcuts.cpp."
 
-[platform.hyprland_shortcuts.the_compositor_does_offer_hyprland]
+[platform.hyprland_shortcuts.the_compositor_does_not_offer]
 text = "The compositor does not offer hyprland-global-shortcuts-v1"
 context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
 
-[platform.hyprland_shortcuts.the_hyprland_shortcut_protocol_has]
+[platform.hyprland_shortcuts.the_hyprland_shortcut_protocol_has_not]
 text = "The Hyprland shortcut protocol has not connected"
 context = "Message text from src/platform/hyprland/HyprlandShortcuts.cpp."
 
@@ -875,7 +875,7 @@ context = "User text from src/platform/hyprland/HyprlandSourceAdapter.cpp."
 text = "Focus another app's window and capture again."
 context = "User text from src/platform/hyprland/HyprlandSourceAdapter.cpp."
 
-[platform.hyprland_source_adapter.hyprland_did_report_the_pointer]
+[platform.hyprland_source_adapter.hyprland_did_not_report_the]
 text = "Hyprland did not report the pointer position"
 context = "User text from src/platform/hyprland/HyprlandSourceAdapter.cpp."
 
@@ -883,7 +883,7 @@ context = "User text from src/platform/hyprland/HyprlandSourceAdapter.cpp."
 text = "The active window changed while it was being confirmed"
 context = "User text from src/platform/hyprland/HyprlandSourceAdapter.cpp."
 
-[platform.hyprland_source_adapter.the_pointer_is_over_a]
+[platform.hyprland_source_adapter.the_pointer_is_not_over]
 text = "The pointer is not over a monitor"
 context = "User text from src/platform/hyprland/HyprlandSourceAdapter.cpp."
 
@@ -915,7 +915,7 @@ context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
 text = "Capture exceeds the image size limit."
 context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
 
-[platform.image_copy_capture.connected_to_the_wayland_compositor]
+[platform.image_copy_capture.not_connected_to_the_wayland]
 text = "Not connected to the Wayland compositor"
 context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
 
@@ -931,7 +931,7 @@ context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
 text = "Image capture closed"
 context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
 
-[platform.image_copy_capture.image_copy_capture_has_connected]
+[platform.image_copy_capture.image_copy_capture_has_not]
 text = "Image copy capture has not connected"
 context = "Message text from src/platform/wayland/ImageCopyCapture.cpp."
 
@@ -939,23 +939,23 @@ context = "Message text from src/platform/wayland/ImageCopyCapture.cpp."
 text = "Output capture needs wl_output version 4 for output names"
 context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
 
-[platform.image_copy_capture.the_compositor_could_copy_the]
+[platform.image_copy_capture.the_compositor_could_not_copy]
 text = "The compositor could not copy the frame"
 context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
 
-[platform.image_copy_capture.the_compositor_did_deliver_the]
+[platform.image_copy_capture.the_compositor_did_not_deliver]
 text = "The compositor did not deliver the frame in time"
 context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
 
-[platform.image_copy_capture.the_compositor_does_offer_ext]
+[platform.image_copy_capture.the_compositor_does_not_offer]
 text = "The compositor does not offer ext-image-copy-capture-v1"
 context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
 
-[platform.image_copy_capture.the_compositor_does_offer_ext_2]
+[platform.image_copy_capture.the_compositor_does_not_offer_2]
 text = "The compositor does not offer ext-output-image-capture-source-manager-v1"
 context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
 
-[platform.image_copy_capture.the_compositor_does_offer_wl]
+[platform.image_copy_capture.the_compositor_does_not_offer_3]
 text = "The compositor does not offer wl_shm"
 context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
 
@@ -1003,7 +1003,7 @@ context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
 text = "Window capture needs ext-foreign-toplevel-list-v1"
 context = "User text from src/platform/wayland/ImageCopyCapture.cpp."
 
-[platform.kde_shortcuts.a_saved_hotkey_could_be]
+[platform.kde_shortcuts.a_saved_hotkey_could_not]
 text = "A saved hotkey could not be restored."
 context = "User text from src/platform/kde/KdeShortcuts.cpp."
 
@@ -1019,7 +1019,7 @@ context = "User text from src/platform/kde/KdeShortcuts.cpp."
 text = "Hotkey configuration changed. Try recording again."
 context = "Message text from src/platform/kde/KdeShortcuts.cpp."
 
-[platform.kde_shortcuts.kde_did_acknowledge_pausing_hotkeys]
+[platform.kde_shortcuts.kde_did_not_acknowledge_pausing]
 text = "KDE did not acknowledge pausing hotkeys."
 context = "Message text from src/platform/kde/KdeShortcuts.cpp."
 
@@ -1103,15 +1103,15 @@ context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
 text = "Display layout changed during region selection"
 context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
 
-[platform.kde_source_adapter.kwin_could_verify_the_captured]
+[platform.kde_source_adapter.kwin_could_not_verify_the]
 text = "KWin could not verify the captured window identity"
 context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
 
-[platform.kde_source_adapter.kwin_did_identify_the_captured]
+[platform.kde_source_adapter.kwin_did_not_identify_the]
 text = "KWin did not identify the captured window"
 context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
 
-[platform.kde_source_adapter.kwin_did_report_the_pointer]
+[platform.kde_source_adapter.kwin_did_not_report_the]
 text = "KWin did not report the pointer position"
 context = "Message text from src/platform/kde/KdeSourceAdapter.cpp."
 
@@ -1139,7 +1139,7 @@ context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
 text = "Region selection is already active"
 context = "User text from src/platform/kde/KdeSourceAdapter.cpp."
 
-[platform.kde_source_adapter.the_pointer_is_over_a]
+[platform.kde_source_adapter.the_pointer_is_not_over]
 text = "The pointer is not over a monitor"
 context = "Message text from src/platform/kde/KdeSourceAdapter.cpp."
 
@@ -1195,7 +1195,7 @@ context = "User text from src/platform/kde/KWinCapture.cpp."
 text = "KWin screenshot service changed"
 context = "User text from src/platform/kde/KWinCapture.cpp."
 
-[platform.kwin_capture.screenshot2_has_been_probed]
+[platform.kwin_capture.screenshot2_has_not_been_probed]
 text = "ScreenShot2 has not been probed"
 context = "User text from src/platform/kde/KWinCapture.h."
 
@@ -1211,7 +1211,7 @@ context = "Message text from src/platform/kde/KWinCapture.cpp."
 text = "Couldn't turn on KWin's Mouse Click Animation effect through KGlobalAccel."
 context = "User text from src/platform/kde/KWinClickEffect.cpp."
 
-[platform.kwin_click_effect.kwin_could_load_its_mouse]
+[platform.kwin_click_effect.kwin_could_not_load_its]
 text = "KWin could not load its Mouse Click Animation effect."
 context = "User text from src/platform/kde/KWinClickEffect.cpp."
 
@@ -1263,11 +1263,11 @@ context = "User text from src/platform/kde/KWinWindows.cpp."
 text = "Cannot write the KWin script"
 context = "User text from src/platform/kde/KWinWindows.cpp."
 
-[platform.kwin_windows.kwin_could_run_the_window]
+[platform.kwin_windows.kwin_could_not_run_the]
 text = "KWin could not run the window-list script"
 context = "User text from src/platform/kde/KWinWindows.cpp."
 
-[platform.kwin_windows.kwin_did_list_its_windows]
+[platform.kwin_windows.kwin_did_not_list_its]
 text = "KWin did not list its windows"
 context = "User text from src/platform/kde/KWinWindows.cpp."
 
@@ -1295,15 +1295,15 @@ context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
 text = "Budgie Control Center"
 context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
 
-[platform.labwc_bridge_backend.budgie_did_accept_clearing_that]
+[platform.labwc_bridge_backend.budgie_did_not_accept_clearing]
 text = "Budgie did not accept clearing that hotkey."
 context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
 
-[platform.labwc_bridge_backend.budgie_did_accept_pausing_put]
+[platform.labwc_bridge_backend.budgie_did_not_accept_pausing]
 text = "Budgie did not accept pausing put.gd's hotkeys."
 context = "Message text from src/platform/budgie/LabwcBridgeBackend.cpp."
 
-[platform.labwc_bridge_backend.budgie_did_accept_updating_that]
+[platform.labwc_bridge_backend.budgie_did_not_accept_updating]
 text = "Budgie did not accept updating that hotkey."
 context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
 
@@ -1323,7 +1323,7 @@ context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
 text = "Budgie's labwc bridge hasn't removed this hotkey yet."
 context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
 
-[platform.labwc_bridge_backend.budgies_shortcut_bridge_did_answer]
+[platform.labwc_bridge_backend.budgies_shortcut_bridge_did_not]
 text = "Budgie's shortcut bridge did not answer."
 context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
 
@@ -1347,11 +1347,11 @@ context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
 text = "Desktop capture"
 context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
 
-[platform.labwc_bridge_backend.gsettings_could_start]
+[platform.labwc_bridge_backend.gsettings_could_not_start]
 text = "gsettings could not start"
 context = "Message text from src/platform/budgie/LabwcBridgeBackend.cpp."
 
-[platform.labwc_bridge_backend.gsettings_is_installed]
+[platform.labwc_bridge_backend.gsettings_is_not_installed]
 text = "gsettings is not installed"
 context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
 
@@ -1435,7 +1435,7 @@ context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
 text = "Window capture"
 context = "User text from src/platform/budgie/LabwcBridgeBackend.cpp."
 
-[platform.layer_shell_region_overlay.a_selection_surface_is_on]
+[platform.layer_shell_region_overlay.a_selection_surface_is_not]
 text = "A selection surface is not on its output"
 context = "User text from src/platform/wayland/LayerShellRegionOverlay.cpp."
 
@@ -1550,15 +1550,15 @@ context = "A shortcut's error in status() (Settings, putgd-cli, agents) when a G
 text = "The desktop portal offers no GlobalShortcuts interface"
 context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
 
-[platform.portal_global_shortcuts.the_portal_did_bind_the]
+[platform.portal_global_shortcuts.the_portal_did_not_bind]
 text = "The portal did not bind the hotkeys."
 context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
 
-[platform.portal_global_shortcuts.the_portal_did_report_hotkey]
+[platform.portal_global_shortcuts.the_portal_did_not_report]
 text = "The portal did not report this hotkey"
 context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
 
-[platform.portal_global_shortcuts.the_portal_did_report_its]
+[platform.portal_global_shortcuts.the_portal_did_not_report_2]
 text = "The portal did not report its hotkeys."
 context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
 
@@ -1570,7 +1570,7 @@ context = "User text from src/platform/wayland/PortalGlobalShortcuts.cpp."
 text = "Region selection cancelled"
 context = "User text from src/platform/wayland/RegionProcess.h."
 
-[platform.region_process.the_region_helper_could_complete]
+[platform.region_process.the_region_helper_could_not]
 text = "The region helper could not complete selection"
 context = "User text from src/platform/wayland/RegionProcess.cpp."
 
@@ -1590,11 +1590,11 @@ context = "Message text from src/platform/wayland/RegionProtocol.cpp."
 text = "The region helper returned invalid geometry"
 context = "Message text from src/platform/wayland/RegionProtocol.cpp."
 
-[platform.session_lock.the_countdown_was_on_screen]
+[platform.session_lock.the_countdown_was_not_on]
 text = "The countdown was not on screen when the capture delay ended (a locked or blanked screen), so nothing was captured."
 context = "Message text from src/platform/SessionLock.h."
 
-[platform.shortcut_backend.desktop_does_support_restoring_hotkeys]
+[platform.shortcut_backend.desktop_does_not_support_restoring]
 text = "This desktop does not support restoring hotkeys."
 context = "User text from src/platform/wayland/ShortcutBackend.h."
 
@@ -1602,15 +1602,15 @@ context = "User text from src/platform/wayland/ShortcutBackend.h."
 text = "Cannot connect to the Wayland compositor to confirm the window"
 context = "Message text from src/platform/hyprland/ToplevelMapping.cpp."
 
-[platform.toplevel_mapping.hyprland_could_map_the_active]
+[platform.toplevel_mapping.hyprland_could_not_map_the]
 text = "Hyprland could not map the active window's capture handle"
 context = "Message text from src/platform/hyprland/ToplevelMapping.cpp."
 
-[platform.toplevel_mapping.the_active_window_is_in]
+[platform.toplevel_mapping.the_active_window_is_not]
 text = "The active window is not in the compositor's window list"
 context = "Message text from src/platform/hyprland/ToplevelMapping.cpp."
 
-[platform.toplevel_mapping.the_compositor_did_answer_confirming]
+[platform.toplevel_mapping.the_compositor_did_not_answer]
 text = "The compositor did not answer while confirming the window"
 context = "Message text from src/platform/hyprland/ToplevelMapping.cpp."
 
@@ -1634,7 +1634,7 @@ context = "Message text from src/platform/wayland/ToplevelMatch.h."
 text = "Cannot connect to the Wayland display"
 context = "User text from src/platform/wayland/VirtualPointer.cpp."
 
-[platform.virtual_pointer.the_compositor_does_offer_zwlr]
+[platform.virtual_pointer.the_compositor_does_not_offer]
 text = "The compositor does not offer zwlr_virtual_pointer_manager_v1"
 context = "User text from src/platform/wayland/VirtualPointer.cpp."
 
@@ -1755,7 +1755,7 @@ context = "User text from src/platform/wayland/WaylandOutputs.cpp."
 text = "Native output connection is unavailable"
 context = "User text from src/platform/wayland/WaylandOutputs.cpp."
 
-[platform.wayland_outputs.native_output_discovery_has_connected]
+[platform.wayland_outputs.native_output_discovery_has_not]
 text = "Native output discovery has not connected"
 context = "Message text from src/platform/wayland/WaylandOutputs.cpp."
 
@@ -1827,7 +1827,7 @@ context = "Message text from src/platform/x11/X11Capture.cpp."
 text = "The active window is unavailable or changed."
 context = "Message text from src/platform/x11/X11Capture.cpp."
 
-[platform.x11_capture.the_pointer_is_over_a]
+[platform.x11_capture.the_pointer_is_not_over]
 text = "The pointer is not over a monitor"
 context = "Message text from src/platform/x11/X11Capture.cpp."
 
@@ -1899,7 +1899,7 @@ context = "User text from src/platform/x11/X11Clipboard.cpp."
 text = "Clipboard image dimensions exceed the size limit."
 context = "User text from src/platform/x11/X11Clipboard.cpp."
 
-[platform.x11_clipboard.clipboard_image_is_a_png]
+[platform.x11_clipboard.clipboard_image_is_not_a]
 text = "Clipboard image is not a PNG"
 context = "User text from src/platform/x11/X11Clipboard.cpp."
 
@@ -2039,7 +2039,7 @@ context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
 text = "The active window is unavailable or changed."
 context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
 
-[platform.x11_native_snapshot.the_pointer_is_over_a]
+[platform.x11_native_snapshot.the_pointer_is_not_over]
 text = "The pointer is not over a monitor"
 context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
 
@@ -2047,7 +2047,7 @@ context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
 text = "Unsupported native capture action"
 context = "Message text from src/platform/x11/X11NativeSnapshot.cpp."
 
-[platform.x11_shortcuts.a_saved_hotkey_could_be]
+[platform.x11_shortcuts.a_saved_hotkey_could_not]
 text = "A saved hotkey could not be restored."
 context = "Message text from src/platform/x11/X11Shortcuts.cpp."
 
@@ -2055,11 +2055,11 @@ context = "Message text from src/platform/x11/X11Shortcuts.cpp."
 text = "Hotkeys cannot be paused in this session."
 context = "User text from src/platform/x11/X11Shortcuts.cpp."
 
-[platform.x11_shortcuts.hotkeys_could_be_restored]
+[platform.x11_shortcuts.hotkeys_could_not_be_restored]
 text = "Hotkeys could not be restored."
 context = "Message text from src/platform/x11/X11Shortcuts.cpp."
 
-[platform.x11_shortcuts.the_desktop_did_acknowledge_pausing]
+[platform.x11_shortcuts.the_desktop_did_not_acknowledge]
 text = "The desktop did not acknowledge pausing hotkeys."
 context = "Message text from src/platform/x11/X11Shortcuts.cpp."
 

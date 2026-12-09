@@ -199,7 +199,7 @@ void SettingsWindow::davCommand(const QJsonObject& params, std::function<void(Er
         if (!usable(addDestination_)) { reply(unavailable, {}); return; }
         const auto count = profile_->count();
         addS3Profile(provider == dav::nextcloudId ? "Nextcloud" : "WebDAV", params["label"].toString(), provider);
-        if (profile_->count() == count) { reply({"profile_limit", putgd::strings::settings::settings_dav::the_destination_could_be_added(), {}}, {}); return; }
+        if (profile_->count() == count) { reply({"profile_limit", putgd::strings::settings::settings_dav::the_destination_could_not_be(), {}}, {}); return; }
         queueEdit(profileLabel_);
     } else {
         const auto requested = params["profileId"].toString();

@@ -391,7 +391,7 @@ QString checkNodes(const Template& nodes, TemplateUse use, bool nested = false) 
             if (use == TemplateUse::Request && responseFunctions.contains(name))
                 return putgd::strings::storage::http_template::the_placeholder_name_reads_the(name);
             if (use == TemplateUse::Response && name == "input") return putgd::strings::storage::http_template::input_in_response(QStringLiteral("{input}"));
-            return putgd::strings::storage::http_template::the_placeholder_left_is_supported(name.left(32));
+            return putgd::strings::storage::http_template::the_placeholder_left_is_not(name.left(32));
         }
         const int count = int(node.parameters.size());
         if (name == "random" && count < 2) return putgd::strings::storage::http_template::random_choices(QStringLiteral("{random}"));
@@ -411,14 +411,14 @@ QString checkNodes(const Template& nodes, TemplateUse use, bool nested = false) 
             bool plain = true;
             const auto path = literalOf(node.parameters.last(), plain);
             if (plain && name == "json" && !jsonPathSupported(path))
-                return putgd::strings::storage::http_template::json_path_is_supported_use();
+                return putgd::strings::storage::http_template::json_path_is_not_supported();
             if (plain && name == "xml" && !xpathSupported(path))
-                return putgd::strings::storage::http_template::xpath_is_supported_use_steps();
+                return putgd::strings::storage::http_template::xpath_is_not_supported_use();
         }
         if (name == "regex") {
             bool plain = true;
             const auto pattern = literalOf(node.parameters[count > 2 ? 1 : 0], plain);
-            if (plain && !QRegularExpression(pattern).isValid()) return putgd::strings::storage::http_template::the_regular_expression_is_valid();
+            if (plain && !QRegularExpression(pattern).isValid()) return putgd::strings::storage::http_template::the_regular_expression_is_not();
         }
         for (const auto& parameter : node.parameters)
             if (const auto problem = checkNodes(parameter, use, true); !problem.isEmpty()) return problem;

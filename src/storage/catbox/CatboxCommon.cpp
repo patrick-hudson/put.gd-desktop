@@ -45,7 +45,7 @@ bool isLoopbackUrl(const QString& urlText) {
 }
 
 Error validateSettings(const QString& provider, const QJsonObject& settings) {
-    if (!isCatboxFamily(provider)) return invalid(putgd::strings::storage::catbox_common::a_catbox_litterbox_destination());
+    if (!isCatboxFamily(provider)) return invalid(putgd::strings::storage::catbox_common::not_a_catbox_litterbox_destination());
     const auto& keys = settingKeys(provider);
     for (auto it = settings.begin(); it != settings.end(); ++it)
         if (!keys.contains(it.key())) return invalid(putgd::strings::storage::catbox_common::settings_unknown_field(serviceName(provider), it.key().left(64)));
@@ -86,23 +86,23 @@ QString acceptedLink(const QString& provider, const QJsonObject& settings, const
     const auto text = replyText.trimmed();
     if (text.isEmpty()) return fail(putgd::strings::storage::catbox_common::the_reply_was_empty());
     if (text.size() > 512) return fail(putgd::strings::storage::catbox::the_reply_was_too_to());
-    for (const auto c : text) if (c.unicode() <= 0x20 || c.unicode() >= 0x7f) return fail(putgd::strings::storage::catbox_common::the_reply_was_a_single());
+    for (const auto c : text) if (c.unicode() <= 0x20 || c.unicode() >= 0x7f) return fail(putgd::strings::storage::catbox_common::the_reply_was_not_a());
     const QUrl url(text, QUrl::StrictMode);
-    if (!url.isValid() || url.host().isEmpty()) return fail(putgd::strings::storage::catbox_common::the_reply_was_an_address());
+    if (!url.isValid() || url.host().isEmpty()) return fail(putgd::strings::storage::catbox_common::the_reply_was_not_an());
     const auto api = settings.value("apiUrl").toString();
     const bool fixture = isLoopbackUrl(api);
     const QUrl apiUrl(api, QUrl::StrictMode);
     if (fixture) {
         // A test fixture answers with its own host, over the scheme it was reached with.
-        if (url.scheme() != QLatin1String("http") || url.host() != apiUrl.host() || url.port() != apiUrl.port()) return fail(putgd::strings::storage::catbox_common::the_link_was_on_the());
+        if (url.scheme() != QLatin1String("http") || url.host() != apiUrl.host() || url.port() != apiUrl.port()) return fail(putgd::strings::storage::catbox_common::the_link_was_not_on());
     } else {
         const auto host = provider == litterboxId ? litterboxFileHost : catboxFileHost;
-        if (url.scheme() != QLatin1String("https")) return fail(putgd::strings::storage::common::the_link_was_an_https());
-        if (url.host() != host || url.port() != -1) return fail(putgd::strings::storage::catbox_common::the_link_was_on_the_2());
+        if (url.scheme() != QLatin1String("https")) return fail(putgd::strings::storage::common::the_link_was_not_an());
+        if (url.host() != host || url.port() != -1) return fail(putgd::strings::storage::catbox_common::the_link_was_not_on_2());
     }
     if (!url.userInfo().isEmpty() || url.hasQuery() || url.hasFragment()) return fail(putgd::strings::storage::common::the_link_carried_more_than());
     static const QRegularExpression path(QStringLiteral("\\A/[A-Za-z0-9]{1,64}(\\.[A-Za-z0-9]{1,16})?\\z"));
-    if (!path.match(url.path(QUrl::FullyEncoded)).hasMatch()) return fail(putgd::strings::storage::common::the_link_did_name_one());
+    if (!path.match(url.path(QUrl::FullyEncoded)).hasMatch()) return fail(putgd::strings::storage::common::the_link_did_not_name());
     if (why) why->clear();
     return url.toString(QUrl::FullyEncoded);
 }
@@ -130,7 +130,7 @@ Error namedCredentials(const QJsonObject& profile, const QMap<QString, QString>&
         if (values.isEmpty()) return {};
         return {QStringLiteral("credential_invalid"), putgd::strings::storage::catbox_common::litterbox_uploads_are_anonymous_keep(), {}};
     }
-    if (provider != catboxId) return {QStringLiteral("credential_invalid"), putgd::strings::storage::catbox_common::a_catbox_destination(), {}};
+    if (provider != catboxId) return {QStringLiteral("credential_invalid"), putgd::strings::storage::catbox_common::not_a_catbox_destination(), {}};
     if (names) *names = {userhashKey()};
     for (auto it = values.cbegin(); it != values.cend(); ++it) {
         if (it.key() != userhashKey()) return {QStringLiteral("credential_invalid"), putgd::strings::storage::catbox_common::unknown_credential_field_catbox(), {}};

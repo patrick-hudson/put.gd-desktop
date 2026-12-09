@@ -46,7 +46,7 @@ QString LocalServer::defaultSocketPath() {return QDir(defaultRuntimeDirectory())
 Result LocalServer::listen(const QString& supplied) {
  const auto runtime=supplied.isEmpty()?defaultRuntimeDirectory():supplied;
  if(runtime.isEmpty()||!QDir::isAbsolutePath(runtime))return {{"session_unavailable",putgd::strings::resident::local_server::no_user_runtime_directory(),{}},false};
- QFileInfo fi(runtime);if(fi.isSymLink())return {{"session_unavailable",putgd::strings::resident::local_server::runtime_directory_must_be_a(),{}},false};
+ QFileInfo fi(runtime);if(fi.isSymLink())return {{"session_unavailable",putgd::strings::resident::local_server::runtime_directory_must_not_be(),{}},false};
  if(!QDir().mkpath(runtime))return {{"session_unavailable",putgd::strings::resident::local_server::cannot_create_runtime_directory(),{}},false};
 #ifdef Q_OS_UNIX
  struct stat status{};const auto bytes=QFile::encodeName(runtime);if(::lstat(bytes.constData(),&status)!=0||status.st_uid!=::getuid()||!S_ISDIR(status.st_mode))return {{"session_unavailable",putgd::strings::resident::local_server::runtime_directory_has_a_different(),{}},false};
@@ -56,7 +56,7 @@ Result LocalServer::listen(const QString& supplied) {
  // Probe an existing endpoint. Never unlink a live resident session.
  if(QFileInfo::exists(path)) {const auto probe=probeLocalSession(path,200);if(probe==LocalSessionState::Connected)return {{"session_running",putgd::strings::resident::local_server::a_resident_process_already_owns(),{}},false};
 #ifdef Q_OS_UNIX
-  struct stat socketStatus{};const auto encoded=QFile::encodeName(path);if(::lstat(encoded.constData(),&socketStatus)!=0||socketStatus.st_uid!=::getuid()||!S_ISSOCK(socketStatus.st_mode))return {{"session_unavailable",putgd::strings::resident::local_server::existing_endpoint_is_an_owned(),{}},false};
+  struct stat socketStatus{};const auto encoded=QFile::encodeName(path);if(::lstat(encoded.constData(),&socketStatus)!=0||socketStatus.st_uid!=::getuid()||!S_ISSOCK(socketStatus.st_mode))return {{"session_unavailable",putgd::strings::resident::local_server::existing_endpoint_is_not_an(),{}},false};
 #endif
   if(probe!=LocalSessionState::Absent)return {{"session_unavailable",putgd::strings::resident::local_server::cannot_establish_whether_the_existing(),{}},false};
   if(!LocalIpcServer::removeServer(path))return {{"session_unavailable",putgd::strings::resident::local_server::cannot_remove_stale_session_socket(),{}},false};
@@ -954,7 +954,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  if(method=="settings.validate") {if(!fields(p,{"document"})||!p["document"].isObject()) {reply(invalid(),{});return;}auto error=settings_.validateDocument(p["document"].toObject());reply(error,{{"valid",!error}});return;}
  // AppImage installs (#293 phase 3): only with confirm: true.
  if(method=="update.install"||method=="update.restart") {
-  if(!updates_){reply({"update_check_unavailable",putgd::strings::resident::local_server::resident_does_check_updates(),{}},{});return;}
+  if(!updates_){reply({"update_check_unavailable",putgd::strings::resident::local_server::resident_does_not_check_updates(),{}},{});return;}
   if(method=="update.install")updates_->install(p,reply);else updates_->restart(p,reply);
   return;
  }
@@ -982,10 +982,10 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  else if(method=="desktop.setup.recheck")operations_.recheckDesktopSetup([reply](QJsonObject result){reply({},result);});
  else if(method=="diagnostics")reply({},operations_.diagnostics());
  // The daily update check (#293): its state, and a check now.
- else if(method=="update.status"){if(updates_)reply({},updates_->status());else reply({"update_check_unavailable",putgd::strings::resident::local_server::resident_does_check_updates(),{}},{});}
- else if(method=="update.check"){if(updates_)updates_->check(reply);else reply({"update_check_unavailable",putgd::strings::resident::local_server::resident_does_check_updates(),{}},{});}
+ else if(method=="update.status"){if(updates_)reply({},updates_->status());else reply({"update_check_unavailable",putgd::strings::resident::local_server::resident_does_not_check_updates(),{}},{});}
+ else if(method=="update.check"){if(updates_)updates_->check(reply);else reply({"update_check_unavailable",putgd::strings::resident::local_server::resident_does_not_check_updates(),{}},{});}
  // Repository installs (#293 phase 2): the desktop's software updater.
- else if(method=="update.openSoftwareUpdates"){if(updates_)updates_->openSoftwareUpdates(reply);else reply({"update_check_unavailable",putgd::strings::resident::local_server::resident_does_check_updates(),{}},{});}
+ else if(method=="update.openSoftwareUpdates"){if(updates_)updates_->openSoftwareUpdates(reply);else reply({"update_check_unavailable",putgd::strings::resident::local_server::resident_does_not_check_updates(),{}},{});}
  else if(method=="history.clear")history_.clear(reply);
  else if(method=="cache.clear")operations_.cleanup(reply);
  // Removes every persistent log file and starts a new one (#74).

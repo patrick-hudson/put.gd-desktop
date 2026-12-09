@@ -50,7 +50,7 @@ struct VirtualPointer::Impl {
         wl_registry_add_listener(registry, &listener, this);
         // Globals, then the output names.
         if (wl_display_roundtrip(display) < 0 || wl_display_roundtrip(display) < 0) return putgd::strings::platform::virtual_pointer::the_wayland_connection_failed();
-        if (!manager) return putgd::strings::platform::virtual_pointer::the_compositor_does_offer_zwlr();
+        if (!manager) return putgd::strings::platform::virtual_pointer::the_compositor_does_not_offer();
         return {};
     }
     bool sync() { return wl_display_roundtrip(display) >= 0 && wl_display_get_error(display) == 0; }

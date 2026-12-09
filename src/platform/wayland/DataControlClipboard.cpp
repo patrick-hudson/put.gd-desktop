@@ -57,7 +57,7 @@ struct DataControlClipboard::Impl:QObject {
  // interface name differs. Compositors without ext (KWin before 6.4) still
  // offer wlr, so it is bound under its own name and driven through the ext API.
  uint32_t managerName=0,seatName=0,wlrName=0,wlrVersion=0;const char* protocol=nullptr;QSocketNotifier* readNotifier=nullptr;QSocketNotifier* writeNotifier=nullptr;QTimer reconnect,copyTimer;bool closing=false,dispatching=false,lossPending=false,selectionReady=false,assumedEmpty=false;quint64 revision=0,generation=0;
- QString error=putgd::strings::platform::data_control_clipboard::native_wayland_data_control_has();QHash<ext_data_control_offer_v1*,QStringList> offers;ext_data_control_offer_v1* selection=nullptr;
+ QString error=putgd::strings::platform::data_control_clipboard::native_wayland_data_control_has_not();QHash<ext_data_control_offer_v1*,QStringList> offers;ext_data_control_offer_v1* selection=nullptr;
  struct Source {Impl* owner;ext_data_control_source_v1* native;QHash<QString,QByteArray> data;QString token;};QHash<ext_data_control_source_v1*,Source*> sources;
  std::optional<quint64> lastCopyRevision;
  std::function<void(Error)> copyReply;QString copyToken;wl_callback* copyFence=nullptr;QHash<QString,QByteArray> pendingCopyData;bool copyCommitted=false;quint64 copyEpoch=0,copyRevision=0,pendingCopyEpoch=0;
@@ -196,7 +196,7 @@ struct DataControlClipboard::Impl:QObject {
      // named format unless detection is off; the signature was checked above.
      QBuffer buffer;buffer.setData(bytes);buffer.open(QIODevice::ReadOnly);QImageReader reader(&buffer,"png");reader.setAutoDetectImageFormat(false);
      const auto size=reader.size();if(!size.isValid()||qint64(size.width())*size.height()>limits.imagePixels||qint64(size.width())*size.height()>limits.imageBytes/4){*result=failure("input_excessive",putgd::strings::platform::data_control_clipboard::clipboard_image_dimensions_exceed_the());return;}
-     image=reader.read();if(image.isNull()){*result=failure("source_unsupported",putgd::strings::platform::data_control_clipboard::clipboard_image_could_be_decoded());return;}
+     image=reader.read();if(image.isNull()){*result=failure("source_unsupported",putgd::strings::platform::data_control_clipboard::clipboard_image_could_not_be());return;}
     }else{
      Error error;image=ImageJob().decode(bytes,limits,error,cancelled);if(error){*result={{},error};return;}
     }

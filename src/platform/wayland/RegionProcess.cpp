@@ -17,7 +17,7 @@
 namespace putgd {
 namespace {
 QJsonObject build() { return QJsonDocument::fromJson(buildManifestJson()).object(); }
-Error unavailable(const QString& code) { return {code,putgd::strings::platform::region_process::the_region_helper_could_complete(),{}}; }
+Error unavailable(const QString& code) { return {code,putgd::strings::platform::region_process::the_region_helper_could_not(),{}}; }
 
 }
 struct WaylandRegionProcess::Prepared {

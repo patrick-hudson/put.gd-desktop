@@ -178,7 +178,7 @@ void ScrollCaptureService::complete(QJsonObject r){
  // What the person is told of the result: one note, and one notice when it is a warning.
  QString note,warn;
  if(reason=="height_cap"){note=putgd::strings::resident::scroll_capture_service::stopped_at_cap_px_the(QLocale(QLocale::English).toString(cap));warn=reason;}
- else if(reason=="top_not_reached"){note=putgd::strings::resident::scroll_capture_service::could_reach_the_top_of();warn=reason;}
+ else if(reason=="top_not_reached"){note=putgd::strings::resident::scroll_capture_service::could_not_reach_the_top();warn=reason;}
  else if(reason=="lost_track"){note=putgd::strings::resident::scroll_capture_service::lost_track_of_the_page();warn=reason;}
  else if(r["noteCode"]=="idle")note=putgd::strings::resident::scroll_capture_service::finished_by_itself_after_10();
  // Auto-scroll stopped at a blank stretch it cannot tell from the end: said, as the page may go on.

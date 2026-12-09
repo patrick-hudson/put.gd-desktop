@@ -60,7 +60,7 @@ QString defaultPath(QString path) { return path.isEmpty() ? QCoreApplication::ap
 RecordingHelperBackend::RecordingHelperBackend(QString helperPath, QObject* parent) : QObject(parent), helper_(policy(), defaultPath(std::move(helperPath))) {}
 void RecordingHelperBackend::setTimeouts(int startupMs, int commandMs, int prepareMs, int exportMs) { helper_.setStartupMs(startupMs); commandMs_ = commandMs; prepareMs_ = prepareMs; exportMs_ = exportMs; }
 void RecordingHelperBackend::microphones(const QString& device, Reply reply) {
-    const QJsonObject none{{"available", false}, {"reason", "microphone_probe_failed"}, {"message", putgd::strings::resident::recording_helper_backend::the_microphone_list_could_be()}, {"devices", QJsonArray{}}, {"defaultIsMonitor", false}};
+    const QJsonObject none{{"available", false}, {"reason", "microphone_probe_failed"}, {"message", putgd::strings::resident::recording_helper_backend::the_microphone_list_could_not()}, {"devices", QJsonArray{}}, {"defaultIsMonitor", false}};
     if (!helper_.executable()) { reply({}, none); return; }
     auto* process = new QProcess(this);
     auto* deadline = new QTimer(process);

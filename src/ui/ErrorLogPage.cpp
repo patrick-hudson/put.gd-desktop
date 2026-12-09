@@ -237,7 +237,7 @@ void ErrorLogPage::populate() {
   const int times=entry["occurrences"].toInt(1);
   item->setText(MessageColumn,times>1?putgd::strings::settings::error_log_page::title_times(entry["title"].toString(),times):entry["title"].toString());item->setToolTip(MessageColumn,entry["message"].toString());
   const bool resolved=entry["resolved"].toBool();item->setText(StatusColumn,resolved?putgd::strings::settings::error_log_page::resolved():putgd::strings::settings::error_log_page::open());
-  item->setToolTip(StatusColumn,resolved?entry["resolution"].toString():putgd::strings::settings::error_log_page::resolved_2());
+  item->setToolTip(StatusColumn,resolved?entry["resolution"].toString():putgd::strings::settings::error_log_page::not_resolved());
   item->setData(StatusColumn,Qt::AccessibleTextRole,resolved?putgd::strings::settings::error_log_page::resolved_as(entry["resolution"].toString()):putgd::strings::settings::error_log_page::open());
   item->setSizeHint(0,QSize(0,Ui::scaled(44)));
  }
@@ -495,6 +495,6 @@ void ErrorLogPage::command(const QJsonObject& params,std::function<void(Error,QJ
   if(!confirm_){reply({"ui_no_confirmation",putgd::strings::settings::error_log_page::no_clear_confirmation_is_open(),{}},{});return;}
   finishClear(action=="confirmClear",[answer](Error e,QJsonObject){answer(e,{});});return;
  }
- reply({"ui_command_unknown",putgd::strings::settings::error_log_page::the_error_log_does_support(),{}},{});
+ reply({"ui_command_unknown",putgd::strings::settings::error_log_page::the_error_log_does_not(),{}},{});
 }
 }

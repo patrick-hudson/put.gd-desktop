@@ -97,7 +97,7 @@ QString transportReason(QNetworkReply::NetworkError error) {
     switch (error) {
     case QNetworkReply::ConnectionRefusedError: return putgd::strings::storage::transport::connection_refused();
     case QNetworkReply::RemoteHostClosedError: return putgd::strings::storage::transport::the_server_closed_the_connection();
-    case QNetworkReply::HostNotFoundError: return putgd::strings::storage::transport::host_found();
+    case QNetworkReply::HostNotFoundError: return putgd::strings::storage::transport::host_not_found();
     case QNetworkReply::TimeoutError: return putgd::strings::storage::transport::timed_out();
     case QNetworkReply::SslHandshakeFailedError: return putgd::strings::storage::transport::the_tls_handshake_failed_the();
     case QNetworkReply::TemporaryNetworkFailureError:
@@ -168,7 +168,7 @@ public:
         if (out.status == 0 || out.stopped || out.deadline) {
             if (out.stopped || out.deadline) out.status = 0;
             out.detail = out.stopped ? QStringLiteral("cancelled")
-                       : out.deadline ? (out.connected ? putgd::strings::storage::transport::no_reply_within_the_request() : putgd::strings::storage::transport::could_connect_within_the_connect())
+                       : out.deadline ? (out.connected ? putgd::strings::storage::transport::no_reply_within_the_request() : putgd::strings::storage::transport::could_not_connect_within_the())
                                       : transportReason(failure);
         } else if (failure != QNetworkReply::NoError && !(out.status >= 300 && int(failure) > 200 && failure != QNetworkReply::ContentReSendError &&
                                                          failure != QNetworkReply::ProtocolUnknownError && failure != QNetworkReply::ProtocolFailure)) {
@@ -218,7 +218,7 @@ public:
           client_(destination_.settings.value("connectTimeoutMs").toInt(10000), destination_.settings.value("requestTimeoutMs").toInt(600000)) {}
     QJsonObject run(Error& error, bool& uncertain) {
         const auto method = request_.value("method").toString();
-        if (destination_.providerId != providerId) { error = {"uguu_protocol", putgd::strings::storage::uguu_worker_main::request_is_an_uguu_destination(), {}}; return {}; }
+        if (destination_.providerId != providerId) { error = {"uguu_protocol", putgd::strings::storage::uguu_worker_main::request_is_not_an_uguu(), {}}; return {}; }
         if (auto e = validateSettings(destination_.settings)) { error = e; return {}; }
         if (destination_.settings.value("server").toString().isEmpty()) { error = {"uguu_settings_invalid", putgd::strings::storage::uguu_worker_main::enter_your_uguu_servers_address(), {{"field", "server"}}}; return {}; }
         if (method == "upload") return upload(error, uncertain);

@@ -95,13 +95,13 @@ bool recentColorList(const QJsonValue& value,QStringList& colors){
 Error failure(const QString& code){
  if(code=="edit_cancelled"||code=="cancelled")return {"cancelled",putgd::strings::core::editor_job::edit_discarded_the_upload_didnt(),{}};
  if(code=="input_excessive")return {"edit_input_too_large",putgd::strings::core::editor_job::image_is_too_large_to(),{}};
- if(code=="source_unsupported")return {"source_unsupported",putgd::strings::core::editor_job::the_image_could_be_opened(),{}};
- if(code=="edit_export_failed")return {"edit_export_failed",putgd::strings::core::editor_job::the_edited_image_could_be(),{}};
- if(code=="editor_timeout")return {code,putgd::strings::core::editor_job::the_image_editor_did_respond(),{}};
- if(code=="editor_start")return {code,putgd::strings::core::editor_job::the_image_editor_could_start(),{}};
+ if(code=="source_unsupported")return {"source_unsupported",putgd::strings::core::editor_job::the_image_could_not_be(),{}};
+ if(code=="edit_export_failed")return {"edit_export_failed",putgd::strings::core::editor_job::the_edited_image_could_not(),{}};
+ if(code=="editor_timeout")return {code,putgd::strings::core::editor_job::the_image_editor_did_not(),{}};
+ if(code=="editor_start")return {code,putgd::strings::core::editor_job::the_image_editor_could_not(),{}};
  if(code=="edit_staging_failed")return {code,putgd::strings::core::editor_job::couldnt_save_the_image_editing(),{}};
  if(code=="sensitive_check_timeout")return {code,putgd::strings::core::editor_job::put_gd_couldnt_check_the(),{}};
- if(code=="editor_unavailable")return {code,putgd::strings::core::editor_job::the_image_editor_is_available(),{}};
+ if(code=="editor_unavailable")return {code,putgd::strings::core::editor_job::the_image_editor_is_not(),{}};
  if(code=="editor_output_invalid"||code=="edit_output_invalid")return {"edit_output_invalid",putgd::strings::core::editor_job::the_editor_returned_an_image(),{}};
  // #2011: an edited image the helper handed off, then a helper that crashed or exited with an error. Its image is not used.
  if(code=="editor_exit_handed_off")return {"editor_exit",putgd::strings::core::editor_job::the_image_editor_closed_with(),{}};
@@ -248,7 +248,7 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
   const Error invalid{"edit_output_invalid",putgd::strings::core::editor_job::the_editor_returned_an_image(),{}};
   qint64 count=0;const auto hash=payload["sha256"].toString();
   struct stat identity{};
-  if(!stagingPinned)return {"editor_io",putgd::strings::core::editor_job::the_editors_staging_is_available(),{}};
+  if(!stagingPinned)return {"editor_io",putgd::strings::core::editor_job::the_editors_staging_is_not(),{}};
   const int fd=::openat(stagingFd,"copy.png",O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
   ::unlinkat(stagingFd,"copy.png",0);
   if(fd<0)return {"editor_io",putgd::strings::core::editor_job::the_edited_image_the_clipboard(),{}};
@@ -357,7 +357,7 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
     &&!inspectSanitizedPng(report.covered,&size)&&size.width()==coveredInfo["width"].toInt()&&size.height()==coveredInfo["height"].toInt()&&qint64(size.width())*size.height()<=admissionPixels
     &&QJsonDocument::fromJson(report.json).isObject();
    discard();
-   if(!taken){answer({"edit_output_invalid",putgd::strings::core::editor_job::the_editors_report_could_be(),{}},{});return;}
+   if(!taken){answer({"edit_output_invalid",putgd::strings::core::editor_job::the_editors_report_could_not(),{}},{});return;}
    // The input as staged, unchanged: its digest still matches.
    struct stat current{};
    if(::fstat(input.handle(),&current)||!sameFile(inputIdentity,current)||current.st_size!=inputIdentity.st_size||digest(input,inputIdentity.st_size)!=inputHash||!input.seek(0)){answer({"editor_io",putgd::strings::core::editor_job::the_original_image_is_no(),{}},{});return;}
@@ -383,7 +383,7 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
    }
    copying=true;copyId=payload["copyId"].toString();QByteArray bytes;auto error=takeCopy(payload,bytes);
    const auto handler=session->copyHandler();
-   if(!error&&!handler)error={"clipboard_unavailable",putgd::strings::core::editor_job::the_clipboard_is_available(),{}};
+   if(!error&&!handler)error={"clipboard_unavailable",putgd::strings::core::editor_job::the_clipboard_is_not_available(),{}};
    if(error){session->finishCopy(error);return;}
    handler(std::move(bytes),[session](Error result){session->finishCopy(std::move(result));});
    return;
@@ -405,7 +405,7 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
    if(payload.size()!=5||!payload["copyId"].isString()||payload["copyId"].toString().isEmpty()||payload["copyId"].toString().size()>64||!payload["text"].isString()||payload["text"].toString().size()>maximumTextCopyCharacters){protocolFailed=true;return;}
    const auto id=payload["copyId"].toString();const auto handler=session->textCopyHandler();
    if(textCopies.contains(id)){protocolFailed=true;return;}
-   if(!handler||textCopies.size()>=maximumTextCopies){auto frame=envelope(nonce);frame["copyId"]=id;frame["ok"]=false;frame["code"]=handler?"editor_busy":"clipboard_unavailable";frame["message"]=handler?putgd::strings::core::editor_job::earlier_copies_are_still_being():putgd::strings::core::editor_job::the_clipboard_is_available();if(control.send("copyResult",frame).isEmpty())protocolFailed=true;return;}
+   if(!handler||textCopies.size()>=maximumTextCopies){auto frame=envelope(nonce);frame["copyId"]=id;frame["ok"]=false;frame["code"]=handler?"editor_busy":"clipboard_unavailable";frame["message"]=handler?putgd::strings::core::editor_job::earlier_copies_are_still_being():putgd::strings::core::editor_job::the_clipboard_is_not_available();if(control.send("copyResult",frame).isEmpty())protocolFailed=true;return;}
    textCopies.insert(id);
    handler(payload["text"].toString(),[session,id](Error result){session->finishTextCopy(id,std::move(result));});
    return;
@@ -504,7 +504,7 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
    const qint64 limit=pending.command=="apply"&&recognizing?qMax<qint64>(commandTimeoutMs_,textjob::maximumDeadlineMs+5000):pending.command=="reportFalseAlarm"||(oversized&&pending.command=="saveCopy")?qMax<qint64>(commandTimeoutMs_,65000):commandTimeoutMs_;
    outstanding.insert(id,{std::move(pending.reply),clock.elapsed()+limit});
   }
-  for(auto it=outstanding.begin();it!=outstanding.end();){if(clock.elapsed()>it->deadline){it->reply({"editor_timeout",putgd::strings::core::editor_job::the_editor_did_answer_command(),{}},{});if(expired.size()<256)expired.insert(it.key());it=outstanding.erase(it);}else ++it;}
+  for(auto it=outstanding.begin();it!=outstanding.end();){if(clock.elapsed()>it->deadline){it->reply({"editor_timeout",putgd::strings::core::editor_job::the_editor_did_not_answer(),{}},{});if(expired.size()<256)expired.insert(it.key());it=outstanding.erase(it);}else ++it;}
   process.waitForReadyRead(50);
  }
  for(auto& pending:outstanding)pending.reply({"editor_closed",putgd::strings::core::editor_job::the_editor_closed_before_answering(),{}},{});

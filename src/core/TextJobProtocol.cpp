@@ -163,7 +163,7 @@ QString redactPatternError(const QString& pattern){
  // messages describe the syntax, not the text, and the offset counts from the
  // start of the pattern.
  const QRegularExpression compiled(pattern,QRegularExpression::UseUnicodePropertiesOption);
- if(!compiled.isValid())return putgd::strings::core::text_job_protocol::pattern_does_compile_error_string(compiled.errorString(), compiled.patternErrorOffset());
+ if(!compiled.isValid())return putgd::strings::core::text_job_protocol::pattern_does_not_compile_error(compiled.errorString(), compiled.patternErrorOffset());
  if(compiled.match(QString()).hasMatch())return putgd::strings::core::text_job_protocol::pattern_matches_empty_text();
  return {};
 }
@@ -172,12 +172,12 @@ QStringList parentErrorCodes(){return {"text_job_timeout","text_job_failed","tex
 Error failure(const QString& code,const QString& language){
  if(code=="cancelled")return {code,putgd::strings::core::text_job_protocol::text_recognition_cancelled(),{}};
  if(code=="input_excessive")return {code,putgd::strings::core::text_job_protocol::the_image_is_too_large(),{}};
- if(code=="text_job_io")return {code,putgd::strings::core::text_job_protocol::text_recognition_could_read_the(),{}};
- if(code=="language_unavailable")return {code,putgd::strings::core::text_job_protocol::text_recognition_data_language_is(),validLanguage(language)?QJsonObject{{"language",language}}:QJsonObject{}};
+ if(code=="text_job_io")return {code,putgd::strings::core::text_job_protocol::text_recognition_could_not_read(),{}};
+ if(code=="language_unavailable")return {code,putgd::strings::core::text_job_protocol::text_recognition_data_language_is_not(),validLanguage(language)?QJsonObject{{"language",language}}:QJsonObject{}};
  if(code=="engine_unavailable")return {code,putgd::strings::core::text_job_protocol::text_recognition_needs_the_tesseract(),{}};
  if(code=="helper_sandbox_unavailable")return {code,putgd::strings::core::text_job_protocol::text_recognition_isnt_available_because(),{}};
  if(code=="text_job_timeout")return {code,putgd::strings::core::text_job_protocol::text_recognition_timed_out(),{}};
- if(code=="text_incompatible")return {code,putgd::strings::core::text_job_protocol::the_text_recognition_helper_does(),{}};
+ if(code=="text_incompatible")return {code,putgd::strings::core::text_job_protocol::the_text_recognition_helper_does_not(),{}};
  if(code=="text_busy")return {code,strings::core::text_job_protocol::still_running(),{}};
  if(code=="text_helper_missing")return {code,putgd::strings::core::text_job_protocol::text_recognition_needs_the_putgd(),{}};
  return {"text_job_failed",putgd::strings::core::text_job_protocol::text_recognition_failed(),{}};

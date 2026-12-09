@@ -511,7 +511,7 @@ int main(int argc,char* argv[]) {
    result=trail->completed(result);
    auto journalError=checkpointFile(path,putgd::withoutSignedTestLinks({{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}}));
    if(!error&&journalError)error=journalError;
-   if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())))error={"destination_test_incomplete",putgd::strings::resident::main::the_test_file_may_be(),{}};
+   if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())))error={"destination_test_incomplete",putgd::strings::resident::main::the_test_file_may_not(),{}};
    reply(error);
   };
   if(provider=="s3"){s3->testDestination(destination,checkpoint,finished);return;}
@@ -572,7 +572,7 @@ int main(int argc,char* argv[]) {
     result=trail->completed(result);
     auto journalError=checkpointFile(path,putgd::dav::redactShareTokensIn(QJsonValue(putgd::withoutSignedTestLinks({{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}}))).toObject());
     if(!error&&journalError)error=journalError;
-    if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())))error={"destination_test_incomplete",putgd::strings::resident::main::the_test_file_may_be(),{}};
+    if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())))error={"destination_test_incomplete",putgd::strings::resident::main::the_test_file_may_not(),{}};
     reply(error,result);
    });
    });
@@ -732,7 +732,7 @@ int main(int argc,char* argv[]) {
     if(!error&&(cancellation&&cancellation->load()))
      error={"cancelled",putgd::strings::resident::main::the_destination_test_was_cancelled(),{}};
     if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())||!resumableOk))
-     error={"destination_test_incomplete",putgd::strings::resident::main::the_test_file_may_be_2(),{}};
+     error={"destination_test_incomplete",putgd::strings::resident::main::the_test_file_may_not_2(),{}};
     reply(error,result);
    });
    return;
@@ -810,7 +810,7 @@ int main(int argc,char* argv[]) {
     if(!error&&(cancellation&&cancellation->load()))
      error={"cancelled",putgd::strings::resident::main::the_destination_test_was_cancelled(),{}};
     if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())||result["shareCleanupStatus"].toString()==QLatin1String("unconfirmed")))
-     error={"destination_test_incomplete",putgd::strings::resident::main::the_test_file_may_be_3(),{}};
+     error={"destination_test_incomplete",putgd::strings::resident::main::the_test_file_may_not_3(),{}};
     reply(error,result);
    });
    return;
@@ -834,7 +834,7 @@ int main(int argc,char* argv[]) {
     // The journal keeps what the test found; the image's delete keys are never in it.
     if(kind=="testDestination"){auto journalError=checkpointFile(path,{{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}});if(!error&&journalError)error=journalError;}
     if(kind=="testDestination"&&!error&&(!result.value("uploaded").toBool()||result.value("linkAfterDelete").toString()!="missing"))
-     error={"destination_test_incomplete",putgd::strings::resident::main::the_test_image_may_have(),{}};
+     error={"destination_test_incomplete",putgd::strings::resident::main::the_test_image_may_not(),{}};
     reply(error,result);
    });
    return;
@@ -1059,7 +1059,7 @@ int main(int argc,char* argv[]) {
 #ifdef PUTGD_NATIVE_BUDGIE
    if(budgie){budgie->restoreShortcut(action,std::move(done));return;}
 #endif
-   done({"unsupported",putgd::strings::resident::main::desktop_does_support_restoring_hotkeys(),{}});return;
+   done({"unsupported",putgd::strings::resident::main::desktop_does_not_support_restoring(),{}});return;
   }
   if(op=="clear"){
 #ifdef PUTGD_NATIVE_KDE

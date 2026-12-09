@@ -139,7 +139,7 @@ Error Client::handshake(bool& noise) {
         if (!error.isEmpty()) { noise = true; protocolError_ = error; return lost(); }
         if (!packet) continue;
         const auto reply = wire::parse(*packet, &error);
-        if (!reply || reply->type != wire::Version) { noise = true; protocolError_ = error.isEmpty() ? putgd::strings::storage::sftp_client::the_server_did_start_sftp() : error; return lost(); }
+        if (!reply || reply->type != wire::Version) { noise = true; protocolError_ = error.isEmpty() ? putgd::strings::storage::sftp_client::the_server_did_not_start() : error; return lost(); }
         if (reply->version != 3) { protocolError_ = putgd::strings::storage::sftp_client::the_server_answered_with_sftp(reply->version); return lost(); }
         extensions_ = reply->extensions;
         break;
@@ -257,7 +257,7 @@ Error Client::write(const QByteArray& handle, QIODevice& source, qint64 total, Q
         while (offset < total && int(inFlight.size()) < window && status.code == wire::Ok) {
             chunk.resize(qsizetype(qMin<qint64>(qint64(writeChunk_), total - offset)));
             const auto read = source.read(chunk.data(), chunk.size());
-            if (read != chunk.size()) { give(); return {"artifact_changed", putgd::strings::storage::sftp_client::the_file_changed_could_be(), {}}; }
+            if (read != chunk.size()) { give(); return {"artifact_changed", putgd::strings::storage::sftp_client::the_file_changed_could_not(), {}}; }
             hash.addData(QByteArrayView(chunk.constData(), read));
             const auto id = nextId();
             if (auto e = request(id, wire::write(id, handle, quint64(offset), chunk.constData(), quint32(read)))) { give(); return e; }

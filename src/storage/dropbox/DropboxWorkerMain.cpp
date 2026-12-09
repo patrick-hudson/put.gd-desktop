@@ -435,7 +435,7 @@ Error mapApiError(const Response& r, const QString& fallbackCode, const QString&
                 details};
     if (isPathNotFound(r))
         return {QStringLiteral("dropbox_not_found"),
-                putgd::strings::storage::dropbox_worker_main::the_dropbox_file_folder_was(),
+                putgd::strings::storage::dropbox_worker_main::the_dropbox_file_folder_was_not(),
                 details};
     return {fallbackCode, fallbackMessage, details};
 }
@@ -659,7 +659,7 @@ bool verifyFolder(DropboxClient& dc, const QString& folderPath, QString* liveFol
     }
     if (r.json[".tag"].toString() != QLatin1String("folder")) {
         error = {QStringLiteral("dropbox_folder_unavailable"),
-                 putgd::strings::storage::dropbox_worker_main::the_selected_dropbox_path_is(),
+                 putgd::strings::storage::dropbox_worker_main::the_selected_dropbox_path_is_not(),
                  {{"folderPath", folderPath}}};
         return false;
     }
@@ -988,7 +988,7 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
             }
             if (parts[0] != "GET") {
                 sendHttpHtml(sock.get(), 405, "Method Not Allowed",
-                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::method_allowed_2(),
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::method_not_allowed(),
                                              putgd::strings::storage::common::to_put_gd_to_finish()));
                 continue;
             }
@@ -1013,7 +1013,7 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
             const QUrl reqUrl(QStringLiteral("http://127.0.0.1") + QString::fromUtf8(parts[1]), QUrl::StrictMode);
             if (!reqUrl.isValid() || reqUrl.path() != QLatin1String("/callback")) {
                 sendHttpHtml(sock.get(), 404, "Not Found",
-                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::found_2(),
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::not_found(),
                                              putgd::strings::storage::common::to_put_gd_to_finish()));
                 continue;
             }
@@ -1040,7 +1040,7 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
             if (errCount == 1 && !gotErr.isEmpty()) {
                 oauthError = gotErr;
                 sendHttpHtml(sock.get(), 200, "OK",
-                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::sign_in_completed(),
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::sign_in_not_completed(),
                                              putgd::strings::storage::dropbox_worker_main::dropbox_sign_in_was_cancelled()));
                 break;
             }
@@ -1169,7 +1169,7 @@ QJsonObject handleRefreshToken(const QJsonObject& request, Error& error) {
     if (!appKeyOpt) return {};
     auto sessionOpt = parseOAuthSessionJson(request["credentials"].toObject()[oauthSessionKey()].toString());
     if (!sessionOpt) {
-        error = {QStringLiteral("credential_setup_required"), putgd::strings::storage::dropbox_worker_main::in_to_dropbox(), {}};
+        error = {QStringLiteral("credential_setup_required"), putgd::strings::storage::dropbox_worker_main::not_in_to_dropbox(), {}};
         return {};
     }
     QString appKey = std::move(*appKeyOpt);
@@ -1260,7 +1260,7 @@ bool initDropboxClient(const QJsonObject& request, DropboxClient& dc, Destinatio
     if (!appKeyOpt) return false;
     auto sessionOpt = parseOAuthSessionJson(request["credentials"].toObject()[oauthSessionKey()].toString());
     if (!sessionOpt) {
-        error = {QStringLiteral("credential_setup_required"), putgd::strings::storage::dropbox_worker_main::in_to_dropbox(), {}};
+        error = {QStringLiteral("credential_setup_required"), putgd::strings::storage::dropbox_worker_main::not_in_to_dropbox(), {}};
         return false;
     }
     if (*appKeyOpt != sessionOpt->appKey) {

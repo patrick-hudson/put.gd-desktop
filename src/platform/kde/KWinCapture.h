@@ -22,7 +22,7 @@ public:
 signals:
  void changed();
 private:
- quint64 probeGeneration_=0;bool entryMatches_=false,permissionDenied_=false;uint version_=0;QString error_=putgd::strings::platform::kwin_capture::screenshot2_has_been_probed();
+ quint64 probeGeneration_=0;bool entryMatches_=false,permissionDenied_=false;uint version_=0;QString error_=putgd::strings::platform::kwin_capture::screenshot2_has_not_been_probed();
  QDBusServiceWatcher watcher_;QList<QObject*> requests_;QList<QThread*> workers_;
 };
 }

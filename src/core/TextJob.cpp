@@ -205,13 +205,13 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
       ?putgd::strings::core::text_job::the_paddleocr_model_files_are()
       :status.state==QLatin1String("unsafe")
       ?putgd::strings::core::text_job::the_paddleocr_model_folder_failed(paddleModel::displayDirectory(effectiveModelDir.isEmpty()?paddleModel::defaultDirectory():effectiveModelDir))
-      :putgd::strings::core::text_job::paddleocr_model_is_downloaded_download();
+      :putgd::strings::core::text_job::paddleocr_model_is_not_downloaded();
     }else{
      error.message=putgd::strings::core::text_job::paddleocr_could_not_start(paddleModel::ortInstallHint());
     }
    }else if(error.code==QLatin1String("language_unavailable")){
     error.details[QStringLiteral("engine")]=QStringLiteral("paddle");
-    error.message=putgd::strings::core::text_job::paddleocrs_model_pack_does_support();
+    error.message=putgd::strings::core::text_job::paddleocrs_model_pack_does_not();
    }
   }
   return {};

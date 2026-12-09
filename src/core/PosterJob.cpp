@@ -41,7 +41,7 @@ Error failure(const QString& code){
  if(code=="input_excessive")return {code,putgd::strings::core::poster_job::the_video_exceeds_the_preview(),{}};
  if(code=="poster_timeout")return {code,putgd::strings::core::poster_job::video_preview_timed_out(),{}};
  if(code=="poster_helper_missing")return {code,putgd::strings::core::poster_job::video_previews_need_the_putgd(),{}};
- return {code,putgd::strings::core::poster_job::the_video_preview_could_be(),{}};
+ return {code,putgd::strings::core::poster_job::the_video_preview_could_not(),{}};
 }
 }
 PosterJob::PosterJob(QString path,int timeout,bool allCores):helperPath_(path.isEmpty()?defaultHelper():std::move(path)),timeoutMs_(std::clamp(timeout,100,30000)),allCores_(allCores){}

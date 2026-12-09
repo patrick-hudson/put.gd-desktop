@@ -43,7 +43,7 @@ struct Decoder {
         av_dict_set(&options, "format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,ogg", 0);
         const int opened = avformat_open_input(&format, QFile::encodeName(path).constData(), nullptr, &options);
         av_dict_free(&options);
-        if (opened < 0) return fail(putgd::strings::record::poster::a_supported_video_file());
+        if (opened < 0) return fail(putgd::strings::record::poster::not_a_supported_video_file());
         if (avformat_find_stream_info(format, nullptr) < 0) return fail(putgd::strings::record::poster::cannot_read_the_video());
         const AVCodec* decoder = nullptr;
         index = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);

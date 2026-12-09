@@ -267,7 +267,7 @@ Error keyFileProblem(const QString& path, QString* privateKey) {
     return {};
 }
 Error namedCredentials(const QJsonObject& profile, const QMap<QString, QString>& values, QStringList* names) {
-    if (profile["provider"] != providerId) return {"setup_unsupported", putgd::strings::storage::common::destination_does_store_named_values(), {}};
+    if (profile["provider"] != providerId) return {"setup_unsupported", putgd::strings::storage::common::destination_does_not_store_named(), {}};
     const QStringList keys{passwordKey(), passphraseKey()};
     if (names) *names = keys;
     for (auto it = values.cbegin(); it != values.cend(); ++it) {
