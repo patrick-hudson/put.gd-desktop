@@ -1538,21 +1538,6 @@
    "count": 1
   },
   {
-   "id": "core.recording_model.put_gd_recording_controls",
-   "file": "src/core/RecordingModel.h",
-   "line": 109,
-   "text": "put.gd recording controls",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd recording controls",
-   "params": [],
-   "flags": [
-    "new"
-   ],
-   "refuse": "literal: recording bar window title, an identity compositor rules match (translate=false)",
-   "count": 1
-  },
-  {
    "id": "core.sensitive_text.card_numbers",
    "file": "src/core/SensitiveText.cpp",
    "line": 11,

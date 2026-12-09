@@ -103,10 +103,9 @@ enum class RecordingState { Preparing, Ready, Starting, Recording, Paused, Stopp
 // runs. Each phase stands for one resident state (recording::residentState).
 enum class HelperPhase { Idle, Preparing, Ready, Starting, Recording, Paused, Stopping, Recorded, Exporting, Cancelled, Failed };
 namespace recording {
-// The recording bar's window title (the helper's recording and scroll capture bars). The resident sends it with
-// each recording frame as the bar's marker, so the GNOME Shell extension finds the bar by what it is told, and
-// keeps no copy of these words.
-inline constexpr const char* controlBarTitle = "put.gd recording controls";
+// The recording bar's window title (the helper's recording and scroll capture bars) is the catalog's
+// translate=false core.recording_model.control_bar_title. The resident sends it with each recording frame as the
+// bar's marker, so the GNOME Shell extension finds the bar by what it is told, and keeps no copy of these words.
 constexpr int maximumMasks = 64;
 constexpr int maximumEditCommands = 100;
 constexpr int maximumCuts = 64;

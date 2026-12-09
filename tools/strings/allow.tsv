@@ -113,7 +113,6 @@ src/core/Log.cpp	25450aa903ba2511a1cd7a07cb0dbfcfcbe9160d	log text, a log filter
 src/core/Log.cpp	4597e060939db2f539b24fd225b1d2915faed98d	log text, a log filter rule or the crash record marker read back from the log
 src/core/Log.cpp	11786650b0c389dd1bf49e0e752118e6e95d3538	log text, a log filter rule or the crash record marker read back from the log
 src/core/PaddleModelManifest.h	116eb450b18eae83eadc591a6677e442c3d35824	model pack name, a brand
-src/core/RecordingModel.h	b8b67adc836e1d7596b6e273ba9eb27d12167811	recording bar window title, an identity compositor rules match (translate=false)
 src/core/SystemUpdates.cpp	232bb0ecd3d4b1e8d811980781a133604c89c392	a shell command the user runs, or a desktop application's own name
 src/core/SystemUpdates.cpp	4827ea22716a74aaf8bbe499fc314bb93f73c65e	a shell command the user runs, or a desktop application's own name
 src/core/SystemUpdates.cpp	530bae18dc3ef87d29898f180f4ae3bbbde67e2f	a shell command the user runs, or a desktop application's own name

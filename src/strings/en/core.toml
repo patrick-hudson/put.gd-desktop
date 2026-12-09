@@ -6,6 +6,11 @@ text = "put.gd"
 translate = false
 context = "The product name, everywhere it appears. A brand, never translated."
 
+[core.recording_model.control_bar_title]
+text = "put.gd recording controls"
+translate = false
+context = "The recording and scroll capture bars' window title. An identity, not translated: the resident sends it to the GNOME Shell extension as the bar's marker, the extension's legacy fallback (LEGACY_RECORDING_BAR_TITLE) matches the same words, and compositor window rules can match it."
+
 [core.save.failed]
 text = "Couldn't save %{path}: %{reason}."
 params = {path = "path", reason = "string"}

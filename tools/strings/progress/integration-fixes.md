@@ -9,7 +9,7 @@ Branch `strings/integration-fixes` from `origin/strings/integration` (269c9c86d)
 | 2 | History inspector rows from facts | done |
 | 3 | One list helper | done |
 | 4 | Remove `ByteSize::labels` | done: no caller left after the storage merge |
-| 5 | Recording bar title `translate=false` | |
+| 5 | Recording bar title `translate=false` | done: core.recording_model.control_bar_title |
 | 6 | Export errors keyed on `error.code` | |
 | 7 | Two Settings comparisons | |
 | 8 | Sentence surgery | |

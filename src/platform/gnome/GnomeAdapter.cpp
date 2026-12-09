@@ -26,6 +26,7 @@
 #include <cmath>
 #include <limits>
 #include <utility>
+#include "putgd/strings/core.h"
 #include "putgd/strings/platform.h"
 namespace putgd {
 namespace {
@@ -364,7 +365,7 @@ void GnomeAdapter::showFrameImpl(const QJsonObject& shown,RecordingShell::Reply 
  // no frame to prove it (the extension's RecordingFrame has the measurement).
  auto frame=shown;if(scroll)frame["beat"]=true;
  // The bar's marker: the extension matches the helper's bar window to what this says, never to words of its own.
- frame["bar"]=QString::fromLatin1(recording::controlBarTitle);
+ frame["bar"]=putgd::strings::core::recording_model::control_bar_title();
  // The extension waits up to two seconds for the bar window to map before placing it.
  call("ShowRecordingFrame",{json(frame)},std::move(reply),4000);
 }

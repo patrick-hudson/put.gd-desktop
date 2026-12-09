@@ -81,3 +81,4 @@ core.text_job_protocol.with_missing_language	Glued sentence written as whole cat
 core.text_job_protocol.with_missing_languages	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
 core.text_job_protocol.with_truncation	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
 core.update.base_url_invalid	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+core.recording_model.control_bar_title	The recording bar title, a translate=false identity (the GNOME extension and compositor rules match it), moved from the literal recording::controlBarTitle in src/core/RecordingModel.h; English unchanged.

@@ -34,6 +34,7 @@
 #include <utility>
 #ifdef PUTGD_RECORD_LAYER_SHELL
 #include <LayerShellQt/Window>
+#include "putgd/strings/core.h"
 #include "putgd/strings/record.h"
 #endif
 
@@ -44,6 +45,7 @@ namespace {
 constexpr int minimumSelectionSize=4;
 }
 
+QString controlBarTitle() { return putgd::strings::core::recording_model::control_bar_title(); }
 SurfaceMode surfaceMode() {
     static const SurfaceMode mode = [] {
         if (!QGuiApplication::platformName().startsWith("wayland")) return SurfaceMode::X11;
@@ -414,7 +416,7 @@ ControlBar::ControlBar(const Options& options, const RecordingConfig& config, QW
     config_.audio.system = audioIntent_ && options_.audioSupported && !config_.silent();
     config_.audio.microphone = microphoneIntent_ && options_.microphoneAvailable && !config_.silent();
     setObjectName("putgd-record-bar");
-    setWindowTitle(QString::fromLatin1(controlBarTitle));
+    setWindowTitle(controlBarTitle());
     setAttribute(Qt::WA_ShowWithoutActivating);
     // The app's painted controls; the bar paints its own surface.
     Fonts::load();

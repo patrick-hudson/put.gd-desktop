@@ -24,7 +24,7 @@ const QStringList allPauses{"pointer", "scrolled", "no_movement", "lost"};
 }
 ScrollBar::ScrollBar(QWidget* parent) : QWidget(parent, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::X11BypassWindowManagerHint | Qt::WindowDoesNotAcceptFocus) {
     setObjectName("putgd-scroll-bar");
-    setWindowTitle(QString::fromLatin1(controlBarTitle));
+    setWindowTitle(controlBarTitle());
     setAttribute(Qt::WA_ShowWithoutActivating);
     Fonts::load();
     if (auto* app = qobject_cast<QApplication*>(QCoreApplication::instance())) Ui::apply(*app);
