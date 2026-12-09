@@ -16,7 +16,9 @@
 // WLR_BACKENDS=headless WLR_RENDERER=pixman, two outputs, and a real
 // ext-session-lock client. Nothing behind a lock screen is ever captured, and
 // the witness never answers from another compositor than the one captured.
-// Skips when labwc is not installed.
+// Skips when labwc is not installed, or older than 0.9.0: capture needs
+// ext-image-copy-capture-v1, which labwc first offers in 0.9.0 (labwc NEWS.md,
+// #2740). An unreadable version runs the test as before.
 #include "platform/budgie/BudgieSourceAdapter.h"
 #include "platform/wayland/ImageCopyCapture.h"
 #include "platform/wayland/WaylandOutputs.h"
@@ -28,6 +30,8 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
+#include <QRegularExpression>
+#include <QVersionNumber>
 #include <QtTest>
 #include "fixtures/Waits.h"
 
@@ -40,6 +44,13 @@ struct BudgieCaptureTestAccess {
 using namespace putgd;
 namespace {
 template<typename T> bool waitFor(T condition,int ms=10000){return putgd::test::waitFor(std::move(condition),ms);}
+// "labwc 0.9.3 (+xwayland ...)"; null when the version can't be read.
+QVersionNumber labwcVersion(const QString& program){
+ QProcess process;process.setProcessChannelMode(QProcess::MergedChannels);process.start(program,{"--version"});
+ if(!process.waitForFinished(5000)){process.kill();process.waitForFinished(1000);return {};}
+ const auto match=QRegularExpression(QStringLiteral("labwc\\s+v?(\\d+\\.\\d+(?:\\.\\d+)?)")).match(QString::fromUtf8(process.readAll()));
+ return match.hasMatch()?QVersionNumber::fromString(match.captured(1)):QVersionNumber{};
+}
 // One client's connection to labwc, passed through unchanged except that its
 // data-control devices never hear that the selection became empty. Hyprland
 // 0.56 sends no such event when the owner of the selection quits, and
@@ -166,6 +177,9 @@ private slots:
   keepersBefore_=keepers();
   labwcProgram_=QStandardPaths::findExecutable("labwc");
   if(labwcProgram_.isEmpty())QSKIP("labwc is not installed");
+  const QVersionNumber minimum(0,9,0);
+  if(const auto version=labwcVersion(labwcProgram_);!version.isNull()&&version<minimum)
+   QSKIP(qPrintable(QStringLiteral("labwc %1 is installed; this test needs %2 or later for ext-image-copy-capture-v1").arg(version.toString(),minimum.toString())));
   wlCopy_=QStandardPaths::findExecutable("wl-copy");wlPaste_=QStandardPaths::findExecutable("wl-paste");
   QVERIFY(runtime_.isValid());QFile::setPermissions(runtime_.path(),QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner);
   config_=runtime_.filePath("labwc");QDir().mkpath(config_);
