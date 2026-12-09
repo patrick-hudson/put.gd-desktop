@@ -24,6 +24,15 @@ Plans: tools/strings/plans/{resident,core,encrypt,cli}.json. Sites rewritten by 
 - file-manager-script.sh's notification is a placeholder filled from the catalog when the script is
   written; the written script is byte-identical.
 
+## Builds and tests (2026-12-08)
+- d69 ~/work/strings-resident-core, full dev build (nice -j4): passes.
+- ctest on d69 (nice -j4): 191 of 191 pass.
+- check_identical.py --baseline ac785af31: 1621 identical, 0 differ, 0 missing, 0 unsourced, 240 justified.
+- tests/ci/test_strings.py: passes (report mode); with ENFORCE's checks run on these areas' files:
+  no prose outside the catalog, no unused ids, no compared output, no widget-text reads.
+- contracts.py release (in a git clone on d69), proton, lab, observer, evidence: pass.
+- Surface pytest on d69: 565 passed, 5 skipped.
+
 ## For the lead
 - cmake: putgd_log, putgd_text_protocol, putgd_capture_style (Core.cmake), putgd_encrypt_page
   (Encrypt.cmake), putgd_minisign (Executables.cmake), putgd_session_protocol, putgd_ui_control
