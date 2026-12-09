@@ -40,3 +40,13 @@ Branch strings/consumers from origin/feat/strings-migration-base.
 - integrations/gnome/metadata.json (name, description) and the KIO/Peony plugin JSON stay native,
   like .desktop files.
 - Docs (separate PR): install.sh is now generated from install.sh.in.
+
+## Verified (2026-12-08, head 4b38e75f8 code)
+- aurora-amd putgd-build Toolbx, /var/home/patrick/work/strings-consumers: full dev build; full ctest
+  189/189; contracts release, proton, lab, observer, evidence; surface pytest 569 passed; MCP
+  integration suite (uv --locked) 10/10.
+- aurora has no gjs or file-manager headers, so on k72 (nice, files only, no build tree):
+  gnome_region_selection_contract and gnome_ui_ownership_contract with the generated strings.js;
+  Nautilus, Caja and Peony plugins compiled -Werror against putgd-strings.h, and their -check
+  helpers load them and see the catalog's labels.
+- check_identical.py --baseline ac785af31: 179 identical, 0 differ, 0 missing, 0 unsourced.
