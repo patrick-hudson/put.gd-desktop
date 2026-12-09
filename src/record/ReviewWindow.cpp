@@ -1286,7 +1286,9 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
         }
     }
     formatMenu_->addSeparator();
-    includeAudio_ = formatMenu_->addAction(putgd::strings::record::review_window::include_to_lower(audioName().toLower()));
+    // The format menu's audio toggle: audioName() as a whole entry each way, never re-cased.
+    includeAudio_ = formatMenu_->addAction(options_.microphoneRecorded ? (options_.systemRecorded ? putgd::strings::record::review_window::include_system_audio_and_microphone() : putgd::strings::record::review_window::include_microphone())
+                                                                       : putgd::strings::record::review_window::include_system_audio());
     includeAudio_->setObjectName("includeAudio");
     includeAudio_->setCheckable(true);
     format_->setMenu(formatMenu_);

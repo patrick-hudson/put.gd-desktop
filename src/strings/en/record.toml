@@ -1664,10 +1664,17 @@ context = "User text from src/record/ReviewWindow.cpp."
 text = "frameStep takes delta 1 or -1"
 context = "Message text from src/record/ReviewWindow.cpp."
 
-[record.review_window.include_to_lower]
-text = "Include %{to_lower}"
-params = {to_lower = "string"}
-context = "User text from src/record/ReviewWindow.cpp."
+[record.review_window.include_microphone]
+text = "Include microphone"
+context = "The review window's format menu toggle that keeps the recorded microphone in the export."
+
+[record.review_window.include_system_audio]
+text = "Include system audio"
+context = "The review window's format menu toggle that keeps the recorded system audio in the export."
+
+[record.review_window.include_system_audio_and_microphone]
+text = "Include system audio and microphone"
+context = "The review window's format menu toggle that keeps both recorded sound sources in the export."
 
 [record.review_window.keep_reviewing]
 text = "Keep reviewing"

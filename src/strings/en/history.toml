@@ -1582,6 +1582,15 @@ context = "User text from src/ui/HistoryWindow.cpp."
 text = "Nothing was copied to the clipboard"
 context = "User text from src/ui/HistoryWindow.cpp."
 
+[history.window.nothing_was_copied]
+text = "Nothing was copied to the clipboard."
+context = "History's error or notice when Copy put nothing on the clipboard and the resident gave no reason."
+
+[history.window.nothing_was_copied_because]
+text = "Nothing was copied to the clipboard: %{reason}"
+params = {reason = "string"}
+context = "History's error or notice when Copy put nothing on the clipboard; reason is the resident's copy error message, a whole sentence."
+
 [history.window.old_version_still_stored]
 text = "Old version still stored"
 context = "User text from src/ui/HistoryWindow.cpp."

@@ -483,7 +483,7 @@ QList<HistoryModel::Fact> HistoryModel::statusFactsOf(const QJsonObject& r,const
  const auto label=[&r](){return F{failureLabel(r),FactRole::Label,Tone::Danger,QStringLiteral("failure")};};
  const auto savedLocally=[&](){return state_(strings::history::status::saved_locally(),"saved_locally");};
  const auto copied=[&](){return F{strings::history::status::copied_to_clipboard(),FactRole::State,Tone::Success,QStringLiteral("copied_to_clipboard")};};
- auto message=r["error"].toObject()["message"].toString();if(message.isEmpty())message=op["error"].toObject()["message"].toString();
+ auto error=r["error"].toObject();if(error["message"].toString().isEmpty())error=op["error"].toObject();auto message=error["message"].toString();
  if(const auto remote=remoteState(r);!remote.isEmpty())
   return {F{remoteStateText(r),FactRole::State,remote=="deletion_failed"||remote=="sharing_failed"?Tone::Danger:Tone::Neutral,"remote:"+remote}};
  const QList<F> unavailable{state_(strings::history::status::saved_previously(),"saved_previously"),state_(strings::history::status::file_unavailable(),"file_unavailable")};
@@ -500,8 +500,8 @@ QList<HistoryModel::Fact> HistoryModel::statusFactsOf(const QJsonObject& r,const
   auto lead=label();lead.key=QStringLiteral("failure_lead");
   if(failure(r)==Failure::Upload&&!failedTarget.isEmpty())lead.text=strings::history::model::upload_to_failed(failedTarget);
   QList<F> facts{lead};
-  // The stored message, unless it only repeats the label.
-  if(!message.isEmpty()&&message!=failureLabel(r))facts.append(state_(message,"error"));
+  // The stored message, unless it only repeats the label: the text helper's bare failure ("Text recognition failed").
+  if(!message.isEmpty()&&!(error["code"]=="text_job_failed"&&failure(r)==Failure::TextRecognition))facts.append(state_(message,"error"));
   if(r["local"].toObject()["status"]=="saved")facts+=localCopyUnavailable(r)?unavailable:QList<F>{savedLocally()};
   return facts;
  }

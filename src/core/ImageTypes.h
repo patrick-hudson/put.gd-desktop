@@ -13,6 +13,14 @@ inline QStringList imageTypes() {
             QStringLiteral("avif"), QStringLiteral("bmp"), QStringLiteral("tif"), QStringLiteral("tiff"), QStringLiteral("heic"), QStringLiteral("heif"),
             QStringLiteral("jxl"), QStringLiteral("ico"), QStringLiteral("svg")};
 }
+// Whether accepted types (any case) hold every image type put.gd knows: an uploader set to Images only.
+// Code decides on this, never on typePhrase's words.
+inline bool takesEveryImage(const QStringList& acceptedTypes) {
+    if (acceptedTypes.isEmpty()) return false;
+    for (const auto& type : imageTypes())
+        if (!acceptedTypes.contains(type, Qt::CaseInsensitive)) return false;
+    return true;
+}
 // The type phrase T for a destination that takes only some types, from its accepted types: png and apng
 // read "PNG", jpg and jpeg "JPEG" ("PNG, JPEG and GIF" for Imgur), and "images" when every image type
 // put.gd knows is accepted (an uploader set to Images only). Empty for no list. The resident's notices
@@ -22,9 +30,7 @@ inline QString typePhrase(const QStringList& acceptedTypes, bool start = false) 
     if (acceptedTypes.isEmpty()) return {};
     QStringList lower;
     for (const auto& type : acceptedTypes) lower.append(type.toLower());
-    bool everyImage = true;
-    for (const auto& type : imageTypes()) everyImage &= lower.contains(type);
-    if (everyImage) return start ? putgd::strings::core::image_types::images_start() : putgd::strings::core::image_types::images();
+    if (takesEveryImage(acceptedTypes)) return start ? putgd::strings::core::image_types::images_start() : putgd::strings::core::image_types::images();
     QStringList names;
     for (const auto& type : std::as_const(lower)) {
         const auto name = type == QLatin1String("png") || type == QLatin1String("apng") ? QStringLiteral("PNG")

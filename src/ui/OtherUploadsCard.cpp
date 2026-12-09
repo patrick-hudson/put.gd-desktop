@@ -88,9 +88,7 @@ bool OtherUploadsCard::choose(const QString& id) {
 // "<Name> takes images only."
 // Decided from the types themselves, never from the phrase's words.
 QString OtherUploadsCard::takes() const {
-    const auto known = destinationrules::imageTypes();
-    const bool everyImage = std::all_of(known.cbegin(), known.cend(), [&](const QString& type) { return accepted_.contains(type, Qt::CaseInsensitive); });
-    return everyImage ? strings::history::other_uploads::takes_images(hostLabel_) : strings::history::other_uploads::takes_types(hostLabel_, destinationrules::typePhrase(accepted_));
+    return destinationrules::takesEveryImage(accepted_) ? strings::history::other_uploads::takes_images(hostLabel_) : strings::history::other_uploads::takes_types(hostLabel_, destinationrules::typePhrase(accepted_));
 }
 
 QString OtherUploadsCard::line() const {

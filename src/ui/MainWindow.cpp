@@ -118,16 +118,27 @@ protected:
   if(event->key()==Qt::Key_Return||event->key()==Qt::Key_Enter){click();event->accept();return;}QToolButton::keyPressEvent(event);}
  void contextMenuEvent(QContextMenuEvent* event)override{if(!menu()){event->ignore();return;}openMenu(event->reason()==QContextMenuEvent::Mouse?event->globalPos():mapToGlobal(rect().bottomLeft()),event->reason()!=QContextMenuEvent::Mouse);event->accept();}
 };
-// The one reason Save & share also states inline, under Destination (#2151).
-const QString& noOutputText(){static const QString text(putgd::strings::ui::main_window::captures_have_no_output_choose());return text;}
-QString unavailableOutput(const QJsonObject& document,const QString& action){
+// Why an action's capture has nowhere to go. NoOutput is the one reason Save & share also states
+// inline, under Destination (#2151).
+enum class OutputGap {None,NoOutput,DestinationMissing,NoPrivateUploads};
+OutputGap outputGap(const QJsonObject& document,const QString& action){
  const auto route=Settings::effectiveAction(document,action);const bool local=document["archive"].toObject()["keepUploads"].toBool();
- if(route["destination"]!="upload"||route["profileId"].toString().isEmpty())return local?QString{}:noOutputText();
+ if(route["destination"]!="upload"||route["profileId"].toString().isEmpty())return local?OutputGap::None:OutputGap::NoOutput;
  QJsonObject profile;for(const auto& value:document["profiles"].toArray())if(value.toObject()["id"]==route["profileId"])profile=value.toObject();
- if(profile.isEmpty())return putgd::strings::ui::main_window::the_upload_destination_is_unavailable();
- if(route["publicationMode"]=="private"&&profile["provider"]!="proton-drive"&&profile["provider"]!="google-drive"&&profile["provider"]!="dropbox")return putgd::strings::ui::main_window::destination_doesnt_support_uploads_change();
+ if(profile.isEmpty())return OutputGap::DestinationMissing;
+ if(route["publicationMode"]=="private"&&profile["provider"]!="proton-drive"&&profile["provider"]!="google-drive"&&profile["provider"]!="dropbox")return OutputGap::NoPrivateUploads;
+ return OutputGap::None;
+}
+QString outputGapText(OutputGap gap){
+ switch(gap){
+ case OutputGap::None:return {};
+ case OutputGap::NoOutput:return putgd::strings::ui::main_window::captures_have_no_output_choose();
+ case OutputGap::DestinationMissing:return putgd::strings::ui::main_window::the_upload_destination_is_unavailable();
+ case OutputGap::NoPrivateUploads:return putgd::strings::ui::main_window::destination_doesnt_support_uploads_change();
+ }
  return {};
 }
+QString unavailableOutput(const QJsonObject& document,const QString& action){return outputGapText(outputGap(document,action));}
 // The hotkey a row or tooltip names: the key the desktop confirms for the configured one
 // (the tray's hint, commandtext::boundHotkey), else the configured key.
 QString shownHotkey(const QJsonObject& diagnostics,const QString& action,const QString& configured){
@@ -526,14 +537,14 @@ void MainWindow::refreshCommands(){
  }
 }
 void MainWindow::updateAvailability(){
- QStringList unavailable,reasons;int routed=0;for(auto* button:actionButtons_){if(!Settings::presentationOrder().contains(button->property("captureAction").toString()))continue;++routed;const auto reason=unavailableOutput(session_.document(),button->property("captureAction").toString());if(reason.isEmpty())continue;unavailable<<button->accessibleName();if(!reasons.contains(reason))reasons<<reason;}
+ QStringList unavailable,reasons;int routed=0;bool onlyNoOutput=true;for(auto* button:actionButtons_){if(!Settings::presentationOrder().contains(button->property("captureAction").toString()))continue;++routed;const auto gap=outputGap(session_.document(),button->property("captureAction").toString());if(gap==OutputGap::None)continue;onlyNoOutput&=gap==OutputGap::NoOutput;const auto reason=outputGapText(gap);unavailable<<button->accessibleName();if(!reasons.contains(reason))reasons<<reason;}
  const auto message=unavailable.isEmpty()?QString{}:unavailable.size()==routed?reasons.join(" "):putgd::strings::ui::main_window::choose_output_for(unavailable.join(", "));outputWarningText_->setText(message);outputWarningText_->setAccessibleDescription(putgd::strings::ui::main_window::output_warning_description(message));auto* recovery=findChild<QWidget*>("actionRecoveryNotification");// #2151: Save & share shows the same no-output warning under Destination, so the band hides its pill there.
  const bool capture=tabs_&&tabs_->currentIndex()==2&&settings_&&settings_->currentPage()=="Output";// The band's warning and the recovery notice stay unless the page shows every reason inline: only the
  // no-output reason is said under Destination, never a failing action's own output. Read from the
  // accepted document, as the reasons are, so the page's own refresh order never matters.
  const auto document=session_.document();const auto defaults=document.contains("captureDefaults")?document["captureDefaults"].toObject():Settings::effectiveAction(document,"region");
  const bool defaultHasNoOutput=(defaults["destination"]!="upload"||defaults["profileId"].toString().isEmpty())&&!document["archive"].toObject()["keepUploads"].toBool();
- const bool explained=capture&&defaultHasNoOutput&&!reasons.isEmpty()&&!(settings_&&settings_->changesUnsaved())&&std::all_of(reasons.cbegin(),reasons.cend(),[](const QString& reason){return reason==noOutputText();});
+ const bool explained=capture&&defaultHasNoOutput&&!reasons.isEmpty()&&!(settings_&&settings_->changesUnsaved())&&onlyNoOutput;
  if(explained&&recovery&&recovery->property("outputRecovery").toBool())recovery->hide();outputWarning_->setVisible(!(settings_&&settings_->changesUnsaved())&&!explained&&!unavailable.isEmpty()&&!(recovery&&!recovery->isHidden()&&recovery->property("outputRecovery").toBool()));if(outputGroup_)outputGroup_->setVisible(!capture);
 }
 void MainWindow::showActionFailure(const QString& action,const Error& error){

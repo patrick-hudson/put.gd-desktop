@@ -451,10 +451,6 @@ ControlBar::ControlBar(const Options& options, const RecordingConfig& config, QW
     choices->setSpacing(Ui::space(Ui::Space::s));
     target_ = new QLabel(options.targetLabel, choices_);
     target_->setObjectName("target");
-    auto targetText = options.targetLabel;
-    const auto dimensions = targetText.lastIndexOf(QStringLiteral(" · "));
-    if (dimensions >= 0) targetText = targetText.left(dimensions + 3) + targetText.mid(dimensions + 3).replace(' ', QChar(0x00a0));
-    target_->setText(targetText);
     target_->setWordWrap(true);
     target_->setMinimumWidth(0);
     target_->setToolTip(options.targetLabel);
@@ -660,7 +656,8 @@ void ControlBar::refresh() {
         for (auto* label : {target_, lockedFacts_}) {
             if (label->isHidden()) continue;
             const int natural = label->fontMetrics().horizontalAdvance(label->text()) + Ui::space(Ui::Space::xs);
-            const int minimum = label == target_ ? std::min(natural, label->fontMetrics().horizontalAdvance(options_.targetLabel.section(QStringLiteral(" · "), -1)) + Ui::space(Ui::Space::xs)) : 1;
+            // The target ("Region 1920×1080", one catalog entry) keeps its whole line; only the locked facts wrap.
+            const int minimum = label == target_ ? natural : 1;
             const int width = std::clamp(room - (label == target_ ? other : 0), minimum, natural);
             label->setWordWrap(true);
             label->setFixedWidth(width);

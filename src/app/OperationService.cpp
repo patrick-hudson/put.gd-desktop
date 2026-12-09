@@ -30,6 +30,7 @@
 #include "core/HostEnvironment.h"
 #include "FileUploads.h"
 #include "core/DestinationRules.h"
+#include "core/ImageTypes.h"
 #include "FalseAlarmReports.h"
 #include "core/ImageJob.h"
 #include "core/ImageFormat.h"
@@ -3916,7 +3917,7 @@ QJsonObject OperationService::routes() const {
   const auto link=FileUploads::otherUploads(snapshot,providers_,profileId);
   if(!link.isEmpty()){entry["otherUploads"]=link;return entry;}
   const auto phrase=FileUploads::typePhrase(caps.acceptedTypes);const auto name=FileUploads::label(snapshot,profileId).left(120);
-  entry["reason"]=strings::resident::file_uploads::with_recovery(phrase==QLatin1String("images")?putgd::strings::resident::operation_service::takes_images_only(name,what):putgd::strings::resident::operation_service::takes_files_only(name,phrase,what),FileUploads::recovery(name));
+  entry["reason"]=strings::resident::file_uploads::with_recovery(destinationrules::takesEveryImage(caps.acceptedTypes)?putgd::strings::resident::operation_service::takes_images_only(name,what):putgd::strings::resident::operation_service::takes_files_only(name,phrase,what),FileUploads::recovery(name));
   entry["reasonCode"]=QStringLiteral("destination_type_unsupported");
   return entry;
  };
