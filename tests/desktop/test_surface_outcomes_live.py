@@ -441,6 +441,54 @@ class LiveOutcomes(unittest.TestCase):
         ctx.click.assert_any_call('text:Revoke link…',window='history')
         ctx.note.assert_called_once_with('revocation_count=1')
 
+    def test_proton_cleanup_captions_are_the_catalog_text(self):
+        import tomllib
+        catalog=tomllib.loads((Path(__file__).resolve().parents[2]/'src/strings/en/history.toml').read_text())['history']
+        self.assertEqual(outcomes_live.REVOKE_LINK,catalog['window']['revoke_link']['text'])
+        self.assertEqual(outcomes_live.FINISH_SHARE_LINK,catalog['model']['finish_share_link']['text'])
+
+    def _unfinished_link_ctx(self, finished):
+        """A Proton row whose publish ended unknown (#2493): Revoke is disabled until Finish share link runs.
+
+        FINISHED is the row after the retry settles: a link, or still none.
+        """
+        unfinished={'id':'owned-history','operationId':'op-1','shareOperationId':'share-1','shareStatus':'unknown',
+                    'linkFinishable':True,'linkAvailable':False}
+        pressed=[]
+        def call(method,params=None):
+            if method=='operation.inspect':return {'state':'completed'}
+            if 'Revoke' in ''.join(pressed):return {'shareStatus':'revoked','linkAvailable':False}
+            return finished if pressed else unfinished
+        ctx=SimpleNamespace(destination='proton',profile={'windows':{}},focus=Mock(),scroll=Mock(),
+                            click=Mock(side_effect=lambda control,window:pressed.append(control)),
+                            geometry=Mock(return_value=dict(x=0,y=0,width=1280,height=760)),accessible=Mock(return_value=[]),
+                            frame=Mock(),note=Mock(),call=Mock(side_effect=call),
+                            wait=lambda fn,*a,**kw:fn() or self.fail('wait never settled: '+a[0]),
+                            expect=lambda ok,note:self.assertTrue(ok,note))
+        return ctx,pressed
+
+    def test_proton_cleanup_finishes_an_unknown_share_link_then_revokes_it(self):
+        ctx,pressed=self._unfinished_link_ctx({'id':'owned-history','operationId':'op-1','shareOperationId':'share-2',
+                                               'shareStatus':'shared','linkFinishable':False,'linkAvailable':True})
+        with patch.object(outcomes_live.outcomes,'_history'),patch.object(outcomes_live.history,'_wait_window'),\
+             patch.object(outcomes_live.history,'_confirm_button') as confirm:
+            outcomes_live._cleanup(ctx,{'id':'owned-history'})
+        self.assertEqual(pressed,['text:Finish share link','text:Revoke link…'])
+        confirm.assert_called_once_with(ctx,'confirmAction','Revoke link')
+        notes=[c.args[0] for c in ctx.note.call_args_list]
+        self.assertEqual(notes,['finish_share_link_count=1','finished_share_status=shared','revocation_count=1'])
+        self.assertIn('history-after-finish-share-link',[c.args[0] for c in ctx.frame.call_args_list])
+
+    def test_proton_cleanup_keeps_the_row_when_finish_share_link_makes_no_link(self):
+        ctx,pressed=self._unfinished_link_ctx({'id':'owned-history','operationId':'op-1','shareOperationId':'share-2',
+                                               'shareStatus':'unknown','linkFinishable':True,'linkAvailable':False})
+        with patch.object(outcomes_live.outcomes,'_history'),patch.object(outcomes_live.history,'_confirm_button') as confirm,\
+             self.assertRaisesRegex(AssertionError,'Finish share link made the link'):
+            outcomes_live._cleanup(ctx,{'id':'owned-history'})
+        # Nothing is revoked or cleared: the caller retains the guest and marks it for recovery, as before.
+        self.assertEqual(pressed,['text:Finish share link'])
+        confirm.assert_not_called()
+
     def test_retried_delete_ignores_its_stale_status_and_reports_a_new_failure(self):
         details=[{'id':'owned','remoteStatus':'unknown','deleteOperationId':'delete-1'},
                  {'id':'owned','remoteStatus':'unknown','deleteOperationId':'delete-1'},
