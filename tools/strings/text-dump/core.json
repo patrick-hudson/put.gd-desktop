@@ -20,10 +20,10 @@
   "core.artifact_store.file_exceeds_the_upload_size": "This file exceeds the upload size limits.",
   "core.artifact_store.file_is_expected_destination_accepts": "This file is %{expected}. This destination accepts files up to %{maximum_object_bytes}.",
   "core.artifact_store.invalid_operation_id": "Invalid operation ID",
-  "core.artifact_store.left_is_bytes_destination_accepts": "%{left} is %{bytes}. This destination accepts files up to %{maximum_object_bytes}.",
-  "core.artifact_store.left_is_bytes_the_largest": "%{left} is %{bytes}. The Largest file limit is %{max_file_bytes}.",
-  "core.artifact_store.left_is_size_the_largest": "%{left} is %{size}. The Largest file limit is %{max_file_bytes}.",
-  "core.artifact_store.left_was_moved_deleted_after": "%{left} was moved or deleted after it was copied. Copy it again from where it is now.",
+  "core.artifact_store.left_is_bytes_destination_accepts": "%{name} is %{bytes}. This destination accepts files up to %{limit}.",
+  "core.artifact_store.left_is_bytes_the_largest": "%{name} is %{bytes}. The Largest file limit is %{limit}.",
+  "core.artifact_store.left_is_size_the_largest": "%{name} is %{size}. The Largest file limit is %{limit}.",
+  "core.artifact_store.left_was_moved_deleted_after": "%{name} was moved or deleted after it was copied. Copy it again from where it is now.",
   "core.artifact_store.put_gds_saved_copy_of": "put.gd's saved copy of this file is missing.",
   "core.artifact_store.put_gds_saved_copy_of_2": "put.gd's saved copy of this file changed.",
   "core.artifact_store.queued_files_would_pass_the": "Queued files would pass the Space for queued files limit of %{pending_artifact_bytes}.",
@@ -162,9 +162,9 @@
   "core.folder_zip.compression_failed": "Compression failed",
   "core.folder_zip.display_has_a_name_that": "%{display} has a name that is not valid UTF-8",
   "core.folder_zip.display_is_a_folder": "%{display} is not a folder",
-  "core.folder_zip.left_has_a_backslash_in": "%{left} has a backslash in its name, which a zip archive can't hold portably",
-  "core.folder_zip.left_has_a_name_that": "%{left} has a name that is not valid UTF-8",
-  "core.folder_zip.left_has_a_path_too": "%{left} has a path too long for a zip archive",
+  "core.folder_zip.left_has_a_backslash_in": "%{name} has a backslash in its name, which a zip archive can't hold portably",
+  "core.folder_zip.left_has_a_name_that": "%{name} has a name that is not valid UTF-8",
+  "core.folder_zip.left_has_a_path_too": "%{name} has a path too long for a zip archive",
   "core.folder_zip.name_changed_put_gd_was": "%{name} changed while put.gd was zipping it. Try again.",
   "core.history_store.a_newer_deletion_of_file": "A newer deletion of this file took over. Check its entry in History.",
   "core.history_store.an_earlier_deletion_of_file": "An earlier deletion of this file saved its progress. Select Retry deletion in History instead.",
@@ -197,7 +197,7 @@
   "core.image_job.image_processing_cancelled": "Image processing cancelled",
   "core.image_job.image_processing_timed_out": "Image processing timed out",
   "core.image_job.the_image_exceeds_the_image": "The image exceeds the image size limit.",
-  "core.image_types.choose_where_other_uploads_go": "Choose where other uploads go in Destinations → %{left}, then upload again.",
+  "core.image_types.choose_where_other_uploads_go": "Choose where other uploads go in Destinations → %{destination}, then upload again.",
   "core.link_format.encrypted_file": "Encrypted file",
   "core.local_archive.couldnt_save_a_local_copy": "Couldn't save a local copy. Check the folder, then select Retry local save.",
   "core.log.couldnt_finish_clearing_the_logs": "Couldn't finish clearing the logs. Try again.",
@@ -295,8 +295,8 @@
   "core.recording_model.there_is_no_edit_history": "There is no edit history to step",
   "core.recording_model.there_is_nothing_to_redo": "There is nothing to redo",
   "core.recording_model.there_is_nothing_to_undo": "There is nothing to undo",
-  "core.recording_model.to_upper_exports_are_limited": "%{to_upper} exports are limited to %{animation_max_us} s. Trim or cut the clip to %{animation_max_us} s or less.",
-  "core.recording_model.to_upper_exports_are_limited_2": "%{to_upper} exports are limited to %{animation_max_edge} px. Set maxEdge to %{animation_max_edge} or less.",
+  "core.recording_model.to_upper_exports_are_limited": "%{format} exports are limited to %{seconds} s. Trim or cut the clip to %{seconds} s or less.",
+  "core.recording_model.to_upper_exports_are_limited_2": "%{format} exports are limited to %{pixels} px. Set maxEdge to %{pixels} or less.",
   "core.recording_model.trim_end_must_be_microseconds": "Trim end must be microseconds within the clip or null",
   "core.recording_model.trim_start_must_be_microseconds": "Trim start must be microseconds within the clip",
   "core.recording_model.undo_redo_are_sent_alone": "undo and redo are sent alone and take no fields",
@@ -308,7 +308,7 @@
   "core.recording_model.you_can_add_at_most": "You can add at most 64 covers",
   "core.recording_model.you_can_add_at_most_2": "You can add at most 64 cuts",
   "core.sanitized_png.the_editor_returned_an_image": "The editor returned an image that is not a sanitized PNG",
-  "core.sensitive_text.covered_text": "Covered %{text}.",
+  "core.sensitive_text.covered_text": "Covered %{kinds}.",
   "core.sensitive_text.name": "your username or name",
   "core.settings.a_pattern_is_longer_than": "A pattern is longer than %{max_redact_pattern_length} characters",
   "core.settings.action_fields_profile_references_are": "Action fields or profile references are invalid.",
@@ -500,9 +500,9 @@
    "count": 2,
    "id": "core.artifact_store.left_is_size_the_largest",
    "qt": {
-    "left": "%1",
+    "name": "%1",
     "size": "%2",
-    "max_file_bytes": "%3"
+    "limit": "%3"
    }
   },
   {
@@ -512,9 +512,9 @@
    "count": 2,
    "id": "core.artifact_store.left_is_bytes_the_largest",
    "qt": {
-    "left": "%1",
+    "name": "%1",
     "bytes": "%2",
-    "max_file_bytes": "%3"
+    "limit": "%3"
    }
   },
   {
@@ -524,9 +524,9 @@
    "count": 1,
    "id": "core.artifact_store.left_is_bytes_destination_accepts",
    "qt": {
-    "left": "%1",
+    "name": "%1",
     "bytes": "%2",
-    "maximum_object_bytes": "%3"
+    "limit": "%3"
    }
   },
   {
@@ -536,7 +536,7 @@
    "count": 1,
    "id": "core.artifact_store.left_was_moved_deleted_after",
    "qt": {
-    "left": "%1"
+    "name": "%1"
    }
   },
   {
@@ -1785,7 +1785,7 @@
    "count": 1,
    "id": "core.folder_zip.left_has_a_backslash_in",
    "qt": {
-    "left": "%1"
+    "name": "%1"
    }
   },
   {
@@ -1805,7 +1805,7 @@
    "count": 2,
    "id": "core.folder_zip.left_has_a_name_that",
    "qt": {
-    "left": "%1"
+    "name": "%1"
    }
   },
   {
@@ -1815,7 +1815,7 @@
    "count": 1,
    "id": "core.folder_zip.left_has_a_path_too",
    "qt": {
-    "left": "%1"
+    "name": "%1"
    }
   },
   {
@@ -2206,7 +2206,7 @@
    "count": 1,
    "id": "core.image_types.choose_where_other_uploads_go",
    "qt": {
-    "left": "%1"
+    "destination": "%1"
    }
   },
   {
@@ -2634,8 +2634,8 @@
    "count": 1,
    "id": "core.recording_model.to_upper_exports_are_limited_2",
    "qt": {
-    "to_upper": "%1",
-    "animation_max_edge": "%2"
+    "format": "%1",
+    "pixels": "%2"
    }
   },
   {
@@ -2645,8 +2645,8 @@
    "count": 1,
    "id": "core.recording_model.to_upper_exports_are_limited",
    "qt": {
-    "to_upper": "%1",
-    "animation_max_us": "%2"
+    "format": "%1",
+    "seconds": "%2"
    }
   },
   {
@@ -3128,7 +3128,7 @@
    "count": 1,
    "id": "core.sensitive_text.covered_text",
    "qt": {
-    "text": "%1"
+    "kinds": "%1"
    }
   },
   {

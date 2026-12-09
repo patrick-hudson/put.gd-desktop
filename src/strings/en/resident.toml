@@ -412,8 +412,8 @@ params = {disk_bytes = "string", free_bytes = "string", kept = "string", step = 
 context = "Message text from src/app/FileUploads.cpp."
 
 [resident.file_uploads.left_cant_serve_an_encrypted]
-text = "%{left} can't serve an encrypted file this large, which uploads as a page with its data in a file beside it."
-params = {left = "string"}
+text = "%{destination} can't serve an encrypted file this large, which uploads as a page with its data in a file beside it."
+params = {destination = "string"}
 context = "Message text from src/app/FileUploads.cpp."
 
 [resident.file_uploads.name_cant_take_encrypted_uploads]
@@ -1552,8 +1552,8 @@ params = {name = "string", label = "string"}
 context = "Message text from src/app/OperationService.cpp."
 
 [resident.operation_service.neither_own_nor_left_supports]
-text = "Neither %{own} nor %{left} supports private uploads."
-params = {own = "string", left = "string"}
+text = "Neither %{first} nor %{second} supports private uploads."
+params = {first = "string", second = "string"}
 context = "Message text from src/app/OperationService.cpp."
 
 [resident.operation_service.neither_the_stored_file_nor]
@@ -1643,8 +1643,8 @@ text = "Reports can't be saved here"
 context = "Message text from src/app/OperationService.cpp."
 
 [resident.operation_service.retry_didnt_start_left_message]
-text = "Retry didn't start. %{left}: %{message}"
-params = {left = "string", message = "string"}
+text = "Retry didn't start. %{name}: %{message}"
+params = {name = "string", message = "string"}
 context = "Message text from src/app/OperationService.cpp."
 
 [resident.operation_service.save_to_the_local_archive]

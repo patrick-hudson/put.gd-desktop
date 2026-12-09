@@ -130,7 +130,7 @@
   "resident.file_uploads.is_size_destinations_limit_is": "is %{size} (this destination's limit is %{object_limit})",
   "resident.file_uploads.is_size_exceeds_the_largest": "is %{size} (exceeds the Largest file limit of %{max_file_bytes})",
   "resident.file_uploads.kept_for_system": "%{reserve} for the system",
-  "resident.file_uploads.left_cant_serve_an_encrypted": "%{left} can't serve an encrypted file this large, which uploads as a page with its data in a file beside it.",
+  "resident.file_uploads.left_cant_serve_an_encrypted": "%{destination} can't serve an encrypted file this large, which uploads as a page with its data in a file beside it.",
   "resident.file_uploads.name_cant_take_encrypted_uploads": "%{name} can't take encrypted uploads. Turn off Encrypt or choose another destination.",
   "resident.file_uploads.name_contains_a_control_character": "name contains a control character, newline, or backslash",
   "resident.file_uploads.name_doesnt_support_uploads_choose": "%{name} doesn't support private uploads. Choose another destination.",
@@ -436,7 +436,7 @@
   "resident.operation_service.name_changed_after_its_encrypted": "%{name} changed after its encrypted-page check. Select Test upload and link in %{label} again.",
   "resident.operation_service.name_needs_a_passed_test": "%{name} needs a passed Test upload and link before it can show an album. Select Test upload and link in %{label}, then select Retry upload.",
   "resident.operation_service.name_needs_one_passed_test": "%{name} needs one passed Test upload and link before it can encrypt. It checks that encrypted pages open over https (or over http on this computer). Select it in %{label}.",
-  "resident.operation_service.neither_own_nor_left_supports": "Neither %{own} nor %{left} supports private uploads.",
+  "resident.operation_service.neither_own_nor_left_supports": "Neither %{first} nor %{second} supports private uploads.",
   "resident.operation_service.neither_the_stored_file_nor": "Neither the stored file nor a local copy is available",
   "resident.operation_service.no_destination_has_id": "No destination has this ID",
   "resident.operation_service.no_open_editor_has_operation": "No open editor has this operation ID",
@@ -461,7 +461,7 @@
   "resident.operation_service.qr_code_wasnt_copied_because": "QR code wasn't copied because your clipboard changed or another copy started.",
   "resident.operation_service.recordings": "MP4 and WebM recordings",
   "resident.operation_service.reports_cant_be_saved_here": "Reports can't be saved here",
-  "resident.operation_service.retry_didnt_start_left_message": "Retry didn't start. %{left}: %{message}",
+  "resident.operation_service.retry_didnt_start_left_message": "Retry didn't start. %{name}: %{message}",
   "resident.operation_service.save_to_the_local_archive": "Save to the local archive",
   "resident.operation_service.saved_without_capture_style_because": "Saved without capture style because the styled image exceeds your image limits.",
   "resident.operation_service.saved_without_capture_style_because_2": "Saved without capture style because the styled image was too large to store or upload.",
@@ -1710,7 +1710,7 @@
    "count": 1,
    "id": "resident.file_uploads.left_cant_serve_an_encrypted",
    "qt": {
-    "left": "%1"
+    "destination": "%1"
    }
   },
   {
@@ -4752,8 +4752,8 @@
    "count": 1,
    "id": "resident.operation_service.neither_own_nor_left_supports",
    "qt": {
-    "own": "%1",
-    "left": "%2"
+    "first": "%1",
+    "second": "%2"
    }
   },
   {
@@ -4967,7 +4967,7 @@
    "count": 1,
    "id": "resident.operation_service.retry_didnt_start_left_message",
    "qt": {
-    "left": "%1",
+    "name": "%1",
     "message": "%2"
    }
   },

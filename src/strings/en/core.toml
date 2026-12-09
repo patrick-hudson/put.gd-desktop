@@ -121,23 +121,23 @@ text = "Invalid operation ID"
 context = "Message text from src/core/ArtifactStore.cpp."
 
 [core.artifact_store.left_is_bytes_destination_accepts]
-text = "%{left} is %{bytes}. This destination accepts files up to %{maximum_object_bytes}."
-params = {left = "string", bytes = "string", maximum_object_bytes = "string"}
+text = "%{name} is %{bytes}. This destination accepts files up to %{limit}."
+params = {name = "string", bytes = "string", limit = "string"}
 context = "Message text from src/core/ArtifactStore.cpp."
 
 [core.artifact_store.left_is_bytes_the_largest]
-text = "%{left} is %{bytes}. The Largest file limit is %{max_file_bytes}."
-params = {left = "string", bytes = "string", max_file_bytes = "string"}
+text = "%{name} is %{bytes}. The Largest file limit is %{limit}."
+params = {name = "string", bytes = "string", limit = "string"}
 context = "Message text from src/core/ArtifactStore.cpp."
 
 [core.artifact_store.left_is_size_the_largest]
-text = "%{left} is %{size}. The Largest file limit is %{max_file_bytes}."
-params = {left = "string", size = "string", max_file_bytes = "string"}
+text = "%{name} is %{size}. The Largest file limit is %{limit}."
+params = {name = "string", size = "string", limit = "string"}
 context = "Message text from src/core/ArtifactStore.cpp."
 
 [core.artifact_store.left_was_moved_deleted_after]
-text = "%{left} was moved or deleted after it was copied. Copy it again from where it is now."
-params = {left = "string"}
+text = "%{name} was moved or deleted after it was copied. Copy it again from where it is now."
+params = {name = "string"}
 context = "Message text from src/core/ArtifactStore.cpp."
 
 [core.artifact_store.put_gds_saved_copy_of]
@@ -648,18 +648,18 @@ params = {display = "string"}
 context = "Message text from src/core/FolderZip.cpp."
 
 [core.folder_zip.left_has_a_backslash_in]
-text = "%{left} has a backslash in its name, which a zip archive can't hold portably"
-params = {left = "string"}
+text = "%{name} has a backslash in its name, which a zip archive can't hold portably"
+params = {name = "string"}
 context = "Message text from src/core/FolderZip.cpp."
 
 [core.folder_zip.left_has_a_name_that]
-text = "%{left} has a name that is not valid UTF-8"
-params = {left = "string"}
+text = "%{name} has a name that is not valid UTF-8"
+params = {name = "string"}
 context = "Message text from src/core/FolderZip.cpp."
 
 [core.folder_zip.left_has_a_path_too]
-text = "%{left} has a path too long for a zip archive"
-params = {left = "string"}
+text = "%{name} has a path too long for a zip archive"
+params = {name = "string"}
 context = "Message text from src/core/FolderZip.cpp."
 
 [core.folder_zip.name_changed_put_gd_was]
@@ -792,8 +792,8 @@ text = "The image exceeds the image size limit."
 context = "Message text from src/core/ImageJob.cpp."
 
 [core.image_types.choose_where_other_uploads_go]
-text = "Choose where other uploads go in Destinations → %{left}, then upload again."
-params = {left = "string"}
+text = "Choose where other uploads go in Destinations → %{destination}, then upload again."
+params = {destination = "string"}
 context = "Message text from src/core/ImageTypes.h."
 
 [core.link_format.encrypted_file]
@@ -1188,13 +1188,13 @@ text = "There is nothing to undo"
 context = "Message text from src/core/RecordingModel.cpp."
 
 [core.recording_model.to_upper_exports_are_limited]
-text = "%{to_upper} exports are limited to %{animation_max_us} s. Trim or cut the clip to %{animation_max_us} s or less."
-params = {to_upper = "string", animation_max_us = "int"}
+text = "%{format} exports are limited to %{seconds} s. Trim or cut the clip to %{seconds} s or less."
+params = {format = "string", seconds = "int"}
 context = "Message text from src/core/RecordingModel.cpp."
 
 [core.recording_model.to_upper_exports_are_limited_2]
-text = "%{to_upper} exports are limited to %{animation_max_edge} px. Set maxEdge to %{animation_max_edge} or less."
-params = {to_upper = "string", animation_max_edge = "int"}
+text = "%{format} exports are limited to %{pixels} px. Set maxEdge to %{pixels} or less."
+params = {format = "string", pixels = "int"}
 context = "Message text from src/core/RecordingModel.cpp."
 
 [core.recording_model.trim_end_must_be_microseconds]
@@ -1242,8 +1242,8 @@ text = "The editor returned an image that is not a sanitized PNG"
 context = "Message text from src/core/SanitizedPng.cpp."
 
 [core.sensitive_text.covered_text]
-text = "Covered %{text}."
-params = {text = "string"}
+text = "Covered %{kinds}."
+params = {kinds = "string"}
 context = "Message text from src/core/SensitiveText.cpp."
 
 [core.settings.a_pattern_is_longer_than]
