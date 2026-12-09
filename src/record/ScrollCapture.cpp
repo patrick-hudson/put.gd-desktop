@@ -474,7 +474,7 @@ void ScrollCapture::prepare(const QJsonObject& params, Reply reply) {
     // else the resident's `scroll` hotkey where one is bound.
     // X11 finishes on Esc as well as on the bound `scroll` hotkey: the bar names both (#1515's acceptance on Cinnamon).
     const QString bound = params["finishKey"].toString().left(40).remove(QLatin1Char('\n'));
-    finishKey_ = surfaceMode() == SurfaceMode::X11 ? (bound.isEmpty() ? putgd::strings::record::scroll_capture::esc() : QStringLiteral("Esc\n") + bound) : bound;
+    finishKey_ = surfaceMode() == SurfaceMode::X11 ? (bound.isEmpty() ? putgd::strings::record::scroll_capture::esc() : putgd::strings::record::scroll_capture::esc() + QLatin1Char('\n') + bound) : bound;
     debugLog(QStringLiteral("scroll: prepare frames %1 injector %2 maxHeight %3 fromTop %4 autoStart %5 driver %6").arg(frames_, probe["injector"].toString()).arg(maxHeight_).arg(fromTop_).arg(autoStart_).arg(driver));
     if (params.contains("rect")) {
         if (auto e = setRect(rectFromJson(params["rect"]))) { reply(e, {}); return; }

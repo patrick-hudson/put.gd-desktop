@@ -76,10 +76,6 @@ context = "User text from src/editor/EditorCanvas.cpp."
 text = "Select affected text"
 context = "User text from src/editor/EditorCanvas.cpp."
 
-[editor.editor_canvas.size_marks_none_selected]
-text = "%{size} marks, none selected."
-params = {size = "int"}
-context = "User text from src/editor/EditorCanvas.cpp."
 
 [editor.editor_canvas.some_text_will_be_cut]
 text = "Some text will be cut off by this crop"
@@ -147,9 +143,6 @@ context = "User text from src/editor/EditorCommands.cpp."
 text = "Arrow points must differ"
 context = "User text from src/editor/EditorCommands.cpp."
 
-[editor.editor_commands.arrows]
-text = "Arrows"
-context = "User text from src/editor/EditorCommands.cpp."
 
 [editor.editor_commands.at_lies_outside_the_image]
 text = "at lies outside the image"
@@ -208,9 +201,6 @@ context = "User text from src/editor/EditorCommands.cpp."
 text = "Line points must differ"
 context = "User text from src/editor/EditorCommands.cpp."
 
-[editor.editor_commands.lines]
-text = "Lines"
-context = "User text from src/editor/EditorCommands.cpp."
 
 [editor.editor_commands.no_shape_has_id]
 text = "No shape has this id"
@@ -779,7 +769,7 @@ context = "User text from src/ui/EditorWindow.cpp."
 
 [editor.editor_window.fit_percent]
 text = "Fit · %{percent}%"
-params = {percent = "string"}
+params = {percent = "int"}
 context = "User text from src/ui/EditorWindow.cpp."
 
 [editor.editor_window.focus_properties]
@@ -925,7 +915,7 @@ context = "User text from src/ui/EditorWindow.cpp."
 
 [editor.editor_window.name_in_image_pixels_minimum]
 text = "%{name} in image pixels, %{minimum_blur} to %{maximum_blur}"
-params = {name = "string", minimum_blur = "string", maximum_blur = "string"}
+params = {name = "string", minimum_blur = "int", maximum_blur = "int"}
 context = "User text from src/ui/EditorWindow.cpp."
 
 [editor.editor_window.next_number]
@@ -1190,9 +1180,6 @@ context = "User text from src/ui/EditorWindow.cpp."
 text = "Redo (Ctrl+Shift+Z)"
 context = "User text from src/ui/EditorWindow.cpp."
 
-[editor.editor_window.regular_expressions_of_up_to]
-text = "regular expressions of up to 500 characters"
-context = "User text from src/ui/EditorWindow.cpp."
 
 [editor.editor_window.remove_mark]
 text = "Remove mark"
@@ -1510,12 +1497,9 @@ context = "User text from src/ui/EditorWindow.cpp."
 
 [editor.editor_window.width_height_px_becomes_width]
 text = "%{width} × %{height} px becomes %{width_2} × %{height_2} px."
-params = {width = "string", height = "string", width_2 = "string", height_2 = "string"}
+params = {width = "int", height = "int", width_2 = "int", height_2 = "int"}
 context = "User text from src/ui/EditorWindow.cpp."
 
-[editor.editor_window.words_phrases_of_up_to]
-text = "words or phrases of up to 100 characters on one line"
-context = "User text from src/ui/EditorWindow.cpp."
 
 [editor.editor_window.x]
 text = "X"
@@ -2299,3 +2283,13 @@ context = "Keyboard help in the editor: a key or gesture name in the key column.
 [editor.editor_window.key_ctrl_shift_c]
 text = "Ctrl+Shift+C"
 context = "Keyboard help in the editor: a key or gesture name in the key column."
+
+[editor.editor_window.tool_key]
+text = "%{tool} (%{key})"
+params = {tool = "string", key = "string"}
+context = "Tooltip of an editor tool button: its name, then its key."
+
+[editor.editor_window.tool_key_detail]
+text = "%{tool} (%{key}) — %{note}"
+params = {tool = "string", key = "string", note = "string"}
+context = "Tooltip of an editor tool button with a note: its name, its key, then a lower-case clause."

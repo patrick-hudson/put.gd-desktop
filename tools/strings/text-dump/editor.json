@@ -19,7 +19,6 @@
   "editor.editor_canvas.rectangle": "Rectangle",
   "editor.editor_canvas.redaction": "Redaction",
   "editor.editor_canvas.select_affected_text": "Select affected text",
-  "editor.editor_canvas.size_marks_none_selected": "%{size} marks, none selected.",
   "editor.editor_canvas.some_text_will_be_cut": "Some text will be cut off by this crop",
   "editor.editor_canvas.some_text_will_be_cut_2": "Some text will be cut off in the saved image",
   "editor.editor_canvas.step": "Step",
@@ -36,7 +35,6 @@
   "editor.editor_commands.add_needs_only_a_shape": "add needs only a shape object",
   "editor.editor_commands.an_existing_shape_cannot_change": "An existing shape cannot change kind",
   "editor.editor_commands.arrow_points_must_differ": "Arrow points must differ",
-  "editor.editor_commands.arrows": "Arrows",
   "editor.editor_commands.at_lies_outside_the_image": "at lies outside the image",
   "editor.editor_commands.at_must_be_x_y": "at must be [x, y]",
   "editor.editor_commands.backdrop_must_be_an_object": "backdrop must be an object",
@@ -51,7 +49,6 @@
   "editor.editor_commands.font_must_be_a_family": "font must be a family name of at most 100 printable characters; empty means the default",
   "editor.editor_commands.from_must_be_x_y": "from must be [x, y]",
   "editor.editor_commands.line_points_must_differ": "Line points must differ",
-  "editor.editor_commands.lines": "Lines",
   "editor.editor_commands.no_shape_has_id": "No shape has this id",
   "editor.editor_commands.no_text_at_that_point": "No text at that point",
   "editor.editor_commands.number_must_be_an_integer": "number must be an integer from 1 to 999",
@@ -294,7 +291,6 @@
   "editor.editor_window.redacttext_terms_patterns_need_the": "redactText terms and patterns need the list category",
   "editor.editor_window.redo_2": "Redo",
   "editor.editor_window.redo_ctrl_shift_z": "Redo (Ctrl+Shift+Z)",
-  "editor.editor_window.regular_expressions_of_up_to": "regular expressions of up to 500 characters",
   "editor.editor_window.remove_mark": "Remove mark",
   "editor.editor_window.remove_selected_mark": "Remove selected mark (Delete)",
   "editor.editor_window.remove_suggestions": "Remove suggestions",
@@ -374,7 +370,6 @@
   "editor.editor_window.white": "White",
   "editor.editor_window.width": "Width",
   "editor.editor_window.width_height_px_becomes_width": "%{width} × %{height} px becomes %{width_2} × %{height_2} px.",
-  "editor.editor_window.words_phrases_of_up_to": "words or phrases of up to 100 characters on one line",
   "editor.editor_window.x": "X",
   "editor.editor_window.x_position": "X position",
   "editor.editor_window.y": "Y",
@@ -480,16 +475,6 @@
     "x": "%2",
     "y": "%3",
     "font_pixels": "%4"
-   }
-  },
-  {
-   "file": "src/editor/EditorCanvas.cpp",
-   "text": "%1 marks, none selected.",
-   "occurrence": 1,
-   "count": 1,
-   "id": "editor.editor_canvas.size_marks_none_selected",
-   "qt": {
-    "size": "%1"
    }
   },
   {
@@ -741,14 +726,6 @@
   },
   {
    "file": "src/editor/EditorCommands.cpp",
-   "text": "Arrows",
-   "occurrence": 1,
-   "count": 1,
-   "id": "editor.editor_commands.arrows",
-   "qt": {}
-  },
-  {
-   "file": "src/editor/EditorCommands.cpp",
    "text": "Blur strength must be an integer from 2 to 64",
    "occurrence": 1,
    "count": 1,
@@ -812,14 +789,6 @@
    "occurrence": 1,
    "count": 1,
    "id": "editor.editor_commands.line_points_must_differ",
-   "qt": {}
-  },
-  {
-   "file": "src/editor/EditorCommands.cpp",
-   "text": "Lines",
-   "occurrence": 1,
-   "count": 1,
-   "id": "editor.editor_commands.lines",
    "qt": {}
   },
   {
@@ -4302,14 +4271,6 @@
   },
   {
    "file": "src/ui/EditorWindow.cpp",
-   "text": "regular expressions of up to 500 characters",
-   "occurrence": 1,
-   "count": 1,
-   "id": "editor.editor_window.regular_expressions_of_up_to",
-   "qt": {}
-  },
-  {
-   "file": "src/ui/EditorWindow.cpp",
    "text": "removeMark has no other parameters",
    "occurrence": 1,
    "count": 1,
@@ -4386,14 +4347,6 @@
    "occurrence": 1,
    "count": 1,
    "id": "editor.editor_window.the_edited_image_could_be",
-   "qt": {}
-  },
-  {
-   "file": "src/ui/EditorWindow.cpp",
-   "text": "words or phrases of up to 100 characters on one line",
-   "occurrence": 1,
-   "count": 1,
-   "id": "editor.editor_window.words_phrases_of_up_to",
    "qt": {}
   },
   {

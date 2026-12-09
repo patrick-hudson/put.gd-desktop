@@ -88,3 +88,5 @@ editor.editor_window.key_shift_drag	Hand rewrite: a key name the scanner filed a
 editor.editor_window.key_ctrl_z	Hand rewrite: a key name the scanner filed as an identity; key names are user-facing labels; English unchanged.
 editor.editor_window.key_ctrl_shift_z	Hand rewrite: a key name the scanner filed as an identity; key names are user-facing labels; English unchanged.
 editor.editor_window.key_ctrl_shift_c	Hand rewrite: a key name the scanner filed as an identity; key names are user-facing labels; English unchanged.
+editor.editor_window.tool_key	Hand rewrite: a "%1 (%2)" format string made an entry; English unchanged.
+editor.editor_window.tool_key_detail	Hand rewrite: a "%1 (%2) — %3" format string made an entry; English unchanged.

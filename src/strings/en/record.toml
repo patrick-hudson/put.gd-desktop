@@ -798,7 +798,7 @@ context = "User text from src/record/MutterScreenCast.cpp."
 
 [record.mutter_screen_cast.window_window_id]
 text = "window %{window_id}"
-params = {window_id = "string"}
+params = {window_id = "int"}
 context = "User text from src/record/MutterScreenCast.cpp."
 
 [record.overlays.animated_gif]
@@ -1348,10 +1348,6 @@ context = "User text from src/record/ReviewPanel.cpp."
 text = "Cut"
 context = "User text from src/record/ReviewPanel.cpp."
 
-[record.review_panel.cut_to_lower_time]
-text = "Cut %{to_lower} time"
-params = {to_lower = "string"}
-context = "User text from src/record/ReviewPanel.cpp."
 
 [record.review_panel.del]
 text = "Del"
@@ -1394,27 +1390,13 @@ context = "User text from src/record/ReviewPanel.cpp."
 text = "Redact"
 context = "User text from src/record/ReviewPanel.cpp."
 
-[record.review_panel.remove]
-text = "Remove"
-context = "User text from src/record/ReviewPanel.cpp."
 
-[record.review_panel.reset]
-text = "Reset"
-context = "User text from src/record/ReviewPanel.cpp."
 
 [record.review_panel.selected]
 text = "Selected"
 context = "User text from src/record/ReviewPanel.cpp."
 
-[record.review_panel.set_cut_to_lower_to]
-text = "Set cut %{to_lower} to playhead"
-params = {to_lower = "string"}
-context = "User text from src/record/ReviewPanel.cpp."
 
-[record.review_panel.set_edge_to_playhead]
-text = "Set %{edge} to playhead"
-params = {edge = "string"}
-context = "User text from src/record/ReviewPanel.cpp."
 
 [record.review_panel.set_to_playhead]
 text = "Set to playhead"

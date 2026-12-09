@@ -327,7 +327,6 @@
   "record.review_panel.cover_type": "Cover type",
   "record.review_panel.covered_pixels_are_removed_from": "Covered pixels are removed from the saved and uploaded clip.",
   "record.review_panel.cut": "Cut",
-  "record.review_panel.cut_to_lower_time": "Cut %{to_lower} time",
   "record.review_panel.del": "Del",
   "record.review_panel.edits": "Edits",
   "record.review_panel.edits_panel": "Edits panel",
@@ -338,11 +337,7 @@
   "record.review_panel.permanently_cover_the_area": "Permanently cover the area",
   "record.review_panel.play_across": "Play across",
   "record.review_panel.redact": "Redact",
-  "record.review_panel.remove": "Remove",
-  "record.review_panel.reset": "Reset",
   "record.review_panel.selected": "Selected",
-  "record.review_panel.set_cut_to_lower_to": "Set cut %{to_lower} to playhead",
-  "record.review_panel.set_edge_to_playhead": "Set %{edge} to playhead",
   "record.review_panel.set_to_playhead": "Set to playhead",
   "record.review_panel.shows_from": "Shows from",
   "record.review_panel.starts": "Starts",
@@ -3878,16 +3873,6 @@
   },
   {
    "file": "src/record/ReviewPanel.cpp",
-   "text": "Cut %1 time",
-   "occurrence": 1,
-   "count": 1,
-   "id": "record.review_panel.cut_to_lower_time",
-   "qt": {
-    "to_lower": "%1"
-   }
-  },
-  {
-   "file": "src/record/ReviewPanel.cpp",
    "text": "Del",
    "occurrence": 1,
    "count": 1,
@@ -4066,22 +4051,6 @@
   },
   {
    "file": "src/record/ReviewPanel.cpp",
-   "text": "Remove",
-   "occurrence": 1,
-   "count": 1,
-   "id": "record.review_panel.remove",
-   "qt": {}
-  },
-  {
-   "file": "src/record/ReviewPanel.cpp",
-   "text": "Reset",
-   "occurrence": 1,
-   "count": 1,
-   "id": "record.review_panel.reset",
-   "qt": {}
-  },
-  {
-   "file": "src/record/ReviewPanel.cpp",
    "text": "Selected",
    "occurrence": 1,
    "count": 2,
@@ -4095,26 +4064,6 @@
    "count": 2,
    "id": "record.review_panel.selected",
    "qt": {}
-  },
-  {
-   "file": "src/record/ReviewPanel.cpp",
-   "text": "Set %1 to playhead",
-   "occurrence": 1,
-   "count": 1,
-   "id": "record.review_panel.set_edge_to_playhead",
-   "qt": {
-    "edge": "%1"
-   }
-  },
-  {
-   "file": "src/record/ReviewPanel.cpp",
-   "text": "Set cut %1 to playhead",
-   "occurrence": 1,
-   "count": 1,
-   "id": "record.review_panel.set_cut_to_lower_to",
-   "qt": {
-    "to_lower": "%1"
-   }
   },
   {
    "file": "src/record/ReviewPanel.cpp",
