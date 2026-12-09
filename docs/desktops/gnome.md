@@ -40,8 +40,11 @@ script runs as root and can't set per-user GNOME state.
   no longer matches, or anything added to the directory reports `foreign_user_copy`
   and leaves it alone. GNOME loads a user copy ahead of a package's, so an older
   manual copy must be removed before the package can load. A
-  copy it owns is kept in step with the running AppImage (never downgraded) and is
-  removed if a system copy later appears.
+  copy it owns is kept in step with the running AppImage (never downgraded): a change
+  to any of its files, `strings.js` included, refreshes it. A refresh at the same
+  extension version can report `ready` without asking for a logout; the running Shell
+  keeps the old text until the next login. It is removed if a system
+  copy later appears.
 - `putgd --remove-gnome-extension` (or `putgd.AppImage --remove-gnome-extension`)
   removes that owned copy and its setting, then asks you to log out to unload it.
   Quit put.gd first. Deleting the directory by hand also works.

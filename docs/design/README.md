@@ -17,6 +17,7 @@ the [overview](overview.md) and [architecture](architecture.md).
 - The synthetic UI catalog and widget tests establish design and widget behavior only.
 - Windows and Flatpak are out of scope.
 - A file meant to be encrypted never uploads unencrypted, with no exceptions. A file put.gd can't encrypt fails before anything is sent, and the user turns off Encrypt to upload it as an ordinary link. The resident never maps libcrypto: `putgd-cli` encrypts every file, and it is the only put.gd component that verifies the page before decrypting (the pinned viewer decrypts in the browser), and the key leaves the computer only in the link's fragment.
+- Every string a person or an agent reads comes from the English catalog in `src/strings/en/`, except log lines, codes and keys, MCP tool descriptions, the pinned encrypted viewer and `.desktop`/AppStream files. An `en.cat` that is missing, damaged or fails the build checks (fingerprint and slot count) falls back to the English compiled into each program.
 - Text is recognized only on an explicit action, and nothing recognized is stored. Recognition runs only in the temporary `putgd-ocr` helper, so the resident and `putgd-ui` never link or load Tesseract, Leptonica or ZXing-cpp.
 
 ## Documents
@@ -47,4 +48,5 @@ the [overview](overview.md) and [architecture](architecture.md).
 - [Design manifesto](design-manifesto.md): Rams' ten principles, the Pragmatic Design Manifesto, the interaction sources (Nielsen, Calm Technology, Raskin, Cooper), accessibility where it makes sense and the twelve-item review list that UI design work and UI design reviews, council reviews included, are judged against.
 - [Visual language](visual-language.md): the desktop visual language, its shared implementation, and the rule that the wheel over a closed control scrolls the page instead of changing the value.
 - [Interface wording](voice.md): the voice guide for titles, status lines, tooltips, notifications, errors, Settings descriptions and dialogs.
+- [Interface strings](strings.md): the English catalog, its generator, how `en.cat` loads and falls back, what each program without Qt gets, what stays out of the catalog, the CI check, and how to add or change a string.
 - [UI catalog](ui-catalog.md): `putgd-ui-catalog` and the complete render CI publishes.
