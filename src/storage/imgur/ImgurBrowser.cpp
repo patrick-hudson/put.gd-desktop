@@ -718,13 +718,13 @@ Browser choose(const QJsonObject& settings, const QProcessEnvironment& env, Erro
         const auto wrapped = snapBehindWrapper(explicitPath);
         const QString chosen = wrapped.isEmpty() ? explicitPath : wrapped;
         const QFileInfo info(chosen);
-        if (!info.isFile() || !info.isExecutable()) { error = {"imgur_browser_missing", "The browser set for Imgur uploads isn't there any more. Choose another in Destinations → Imgur.", {}}; return {}; }
+        if (!info.isFile() || !info.isExecutable()) { error = {"imgur_browser_missing", putgd::strings::storage::imgur_browser::the_browser_set_imgur_uploads(), {}}; return {}; }
         // A Flatpak's exported launcher (<installation>/exports/bin/<id>): one put.gd drives, with network
         // access, started the way detect() starts it, so flatpak itself says which installation runs.
         if (info.absolutePath().endsWith(QLatin1String("/exports/bin"))) {
             for (const auto& b : flatpakBrowsers(host::findProgram(QStringLiteral("flatpak"), env), env))
                 if (b.flatpak == info.fileName()) return b;
-            error = {"imgur_browser_missing", "put.gd can use Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed with Flatpak, with network access, but not this Flatpak browser. Choose another in Destinations → Imgur.", {}};
+            error = {"imgur_browser_missing", putgd::strings::storage::imgur_browser::put_gd_can_use_flatpak_browser(), {}};
             return {};
         }
         Browser b{info.fileName(), chosen, snapName(chosen), kindOf(chosen)};
@@ -735,8 +735,8 @@ Browser choose(const QJsonObject& settings, const QProcessEnvironment& env, Erro
     for (const auto& b : detect(env))
         if (wanted == "auto" || kindName(b.kind) == wanted) return b;
     error = {"imgur_browser_missing", wanted == "auto"
-        ? QStringLiteral("Imgur uploads need Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed from your distribution or as a Snap, or with Flatpak. Install one, or choose another destination.")
-        : QStringLiteral("The browser chosen for Imgur uploads isn't installed. Choose another in Destinations → Imgur."), {}};
+        ? putgd::strings::storage::imgur_browser::imgur_uploads_need_chromium_chrome()
+        : putgd::strings::storage::imgur_browser::the_browser_chosen_imgur_uploads(), {}};
     return {};
 }
 QString sandboxFolder(const Browser& browser, const QProcessEnvironment& env) {
@@ -859,7 +859,7 @@ struct Launch {
         if (guardian < 0) {
             if (watch[1] >= 0) ::close(watch[1]);
             cleanup();
-            error = {"imgur_browser_failed", "Couldn't start the browser safely.", {}};
+            error = {"imgur_browser_failed", putgd::strings::storage::imgur_browser::couldnt_start_the_browser_safely(), {}};
             return {};
         }
         ::setpgid(guardian, guardian);
@@ -904,7 +904,7 @@ struct Launch {
             if (pid > 0) { ::kill(pid, SIGKILL); int status = 0; while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {} }
             dismiss();
             cleanup();
-            error = {"imgur_browser_failed", "Couldn't start the browser.", {}};
+            error = {"imgur_browser_failed", putgd::strings::storage::imgur_browser::couldnt_start_the_browser(), {}};
             return {};
         }
         std::unique_ptr<Session> session;

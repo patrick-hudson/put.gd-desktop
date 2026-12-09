@@ -624,11 +624,11 @@
   "storage.imgur_browser.firefox_is_already_put_gds": "Firefox is already using put.gd's Imgur profile. Wait for the other upload or close that window, then try again.",
   "storage.imgur_browser.firefox_opened_no_window_put": "Firefox opened no window put.gd can drive.",
   "storage.imgur_browser.firefoxs_automation_port_didnt_accept": "Firefox's automation port didn't accept the connection.",
-  "storage.imgur_browser.imgur_uploads_need_chromium_chrome": "Imgur uploads need Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed from your distribution or as a Snap, or Firefox installed with Flatpak. Install one, or choose another destination.",
+  "storage.imgur_browser.imgur_uploads_need_chromium_chrome": "Imgur uploads need Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed from your distribution or as a Snap, or with Flatpak. Install one, or choose another destination.",
   "storage.imgur_browser.imgurs_page_didnt_run_put": "Imgur's page didn't run put.gd's check. It may have changed.",
   "storage.imgur_browser.imgurs_upload_page_has_no": "Imgur's upload page has no file input put.gd can use. It may have changed.",
   "storage.imgur_browser.no_browser_was_chosen_imgur": "No browser was chosen for Imgur uploads.",
-  "storage.imgur_browser.put_gd_can_use_firefox": "put.gd can use Firefox installed with Flatpak, with network access, but not this Flatpak browser. Choose another in Destinations → Imgur.",
+  "storage.imgur_browser.put_gd_can_use_flatpak_browser": "put.gd can use Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed with Flatpak, with network access, but not this Flatpak browser. Choose another in Destinations → Imgur.",
   "storage.imgur_browser.put_gd_cant_tell_which": "put.gd can't tell which kind of browser the program set for Imgur uploads is. Choose Chromium or Firefox in Destinations → Imgur.",
   "storage.imgur_browser.the_browser_chosen_imgur_uploads": "The browser chosen for Imgur uploads isn't installed. Choose another in Destinations → Imgur.",
   "storage.imgur_browser.the_browser_closed_before_the": "The browser closed before the step finished.",
@@ -7677,7 +7677,7 @@
   },
   {
    "file": "src/storage/imgur/ImgurBrowser.cpp",
-   "text": "Imgur uploads need Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed from your distribution or as a Snap, or Firefox installed with Flatpak. Install one, or choose another destination.",
+   "text": "Imgur uploads need Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed from your distribution or as a Snap, or with Flatpak. Install one, or choose another destination.",
    "occurrence": 1,
    "count": 1,
    "id": "storage.imgur_browser.imgur_uploads_need_chromium_chrome",
@@ -7837,10 +7837,10 @@
   },
   {
    "file": "src/storage/imgur/ImgurBrowser.cpp",
-   "text": "put.gd can use Firefox installed with Flatpak, with network access, but not this Flatpak browser. Choose another in Destinations → Imgur.",
+   "text": "put.gd can use Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed with Flatpak, with network access, but not this Flatpak browser. Choose another in Destinations → Imgur.",
    "occurrence": 1,
    "count": 1,
-   "id": "storage.imgur_browser.put_gd_can_use_firefox",
+   "id": "storage.imgur_browser.put_gd_can_use_flatpak_browser",
    "qt": {}
   },
   {

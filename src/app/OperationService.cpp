@@ -2009,7 +2009,7 @@ Error OperationService::encryptRefusal(const QString& action,const QString& prof
   // ("Upload didn't start"), not a failure. Uploading without encryption is the way on.
   if(const auto profileId=state.value("profileId").toString();!profileId.isEmpty()&&!state.value("available").toBool())
    if(const auto reason=encryptUnavailableFor(profileId);!reason.isEmpty())
-    return ruleRefusal({"encrypt_unavailable",reason+QStringLiteral(" Or upload it without encryption."),{{"profileId",profileId}}});
+    return ruleRefusal({"encrypt_unavailable",putgd::strings::resident::operation_service::encrypt_unavailable_refusal(reason),{{"profileId",profileId}}});
  }
  // #2136: a file manager's encrypted upload where encrypting can't work at all is refused before
  // anything is copied, with the provider's reason and the entry that does work.

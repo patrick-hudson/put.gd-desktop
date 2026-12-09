@@ -3664,3 +3664,8 @@ context = "Error when put.gd's recording or scroll capture helper says it is rea
 text = "saveCopy needs an absolute path ending in .%{extension}"
 params = {extension = "code"}
 context = "recording.saveCopy refusal for agents: extension is the recording format's (mp4, webm). saveCopy is the command as typed."
+
+[resident.operation_service.encrypt_unavailable_refusal]
+text = "%{reason} Or upload it without encryption."
+params = {reason = "string"}
+context = "A capture that asks to encrypt where its destination never can (#2464), refused before the selector opens: reason is why the destination can't encrypt (a sentence), then the way on."

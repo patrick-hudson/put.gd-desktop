@@ -138,3 +138,4 @@ resident.upload_client.names_and_more	Glued sentence written as whole catalog en
 resident.upload_client.network_items_unreachable	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
 resident.upload_client.no_gio	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
 resident.upload_client.usage	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
+resident.operation_service.encrypt_unavailable_refusal	Hand rewrite of nightly #2464's reason + " Or upload it without encryption." glue (added after the migration's base): one entry with the reason sentence as a param; English unchanged.

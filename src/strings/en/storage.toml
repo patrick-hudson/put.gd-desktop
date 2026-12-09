@@ -2855,7 +2855,7 @@ text = "Firefox's automation port didn't accept the connection."
 context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
 
 [storage.imgur_browser.imgur_uploads_need_chromium_chrome]
-text = "Imgur uploads need Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed from your distribution or as a Snap, or Firefox installed with Flatpak. Install one, or choose another destination."
+text = "Imgur uploads need Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed from your distribution or as a Snap, or with Flatpak. Install one, or choose another destination."
 context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
 
 [storage.imgur_browser.imgurs_page_didnt_run_put]
@@ -2870,8 +2870,8 @@ context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
 text = "No browser was chosen for Imgur uploads."
 context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
 
-[storage.imgur_browser.put_gd_can_use_firefox]
-text = "put.gd can use Firefox installed with Flatpak, with network access, but not this Flatpak browser. Choose another in Destinations → Imgur."
+[storage.imgur_browser.put_gd_can_use_flatpak_browser]
+text = "put.gd can use Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed with Flatpak, with network access, but not this Flatpak browser. Choose another in Destinations → Imgur."
 context = "Message text from src/storage/imgur/ImgurBrowser.cpp."
 
 [storage.imgur_browser.put_gd_cant_tell_which]
