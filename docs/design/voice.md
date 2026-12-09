@@ -2,7 +2,9 @@
 
 How put.gd's interface text reads: titles, status lines, tooltips, hints, notifications,
 errors, Settings descriptions and dialogs. Every new or changed string follows it.
-Wording changes happen in the English catalog, `src/strings/en/<area>.toml`.
+Wording changes happen in the English catalog, `src/strings/en/<area>.toml`. The encrypted
+viewer's text is in `src/encrypt/viewer.html`, and `.desktop` and AppStream wording stays in
+those files.
 [Interface strings](strings.md) says how to add or change an entry. Strings
 written before #2028 are rewritten area by area, and until that is done an old string is not
 a precedent. Action names and the other shared words are in

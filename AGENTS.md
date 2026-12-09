@@ -157,7 +157,8 @@ against `docs/design/design-manifesto.md` (Rams' ten principles, the Pragmatic D
 its interaction sources and its twelve-item review list); council reviewers are never told a
 target score.
 Every string a person or an agent reads comes from the English catalog in `src/strings/en/`,
-never a literal in code; `tests/ci/test_strings.py` enforces it. Add or change a string, and move
+never a literal in code; `tests/ci/test_strings.py` enforces it. Log lines, codes and keys, MCP tool
+descriptions, the pinned `src/encrypt/viewer.html` and `.desktop`/AppStream files stay outside it. Add or change a string, and move
 a branch's old literals in, as `docs/design/strings.md` says.
 New windows reuse the app style (`putgd::Ui`, `src/ui/Ui.h`) and IconArt glyphs, and every interactive
 capability stays controllable through session methods, `putgd-cli` and the MCP helper.

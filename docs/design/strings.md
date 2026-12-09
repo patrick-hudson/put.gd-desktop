@@ -145,8 +145,9 @@ update the `context`.
 2. **Pick an id,** `area.topic.name`. It needs three or more segments of lower-case
    letters, digits and single underscores. The topic is usually the class or feature
    (`tray.update`, `history.drag`); the name says what the string is (`title`, `body`,
-   `left_out_files`). A segment can't be a C++ keyword, and an entry can't also be the
-   start of another id.
+   `left_out_files`). Each segment starts with a letter. A segment can't be a reserved
+   word: C++ keywords and the names in `CPP_RESERVED` in `tools/strings/generate.py`
+   (such as `linux`, `errno`, `major`). An entry can't also be the start of another id.
 3. **Write the whole sentence** with `%{name}` placeholders. Declare each one in `params`:
 
    | Type | Use it for | Prints |
@@ -174,7 +175,8 @@ update the `context`.
    ```
 
    For any other program, add its name to `used_by` and use its form from the
-   [table above](#programs-without-qt). After a change to an `mcp` entry, regenerate the
+   [table above](#programs-without-qt). `used_by` replaces the default `cpp`, so an entry
+   C++ also uses lists both, as in `used_by = ["cpp", "gnome"]`. After a change to an `mcp` entry, regenerate the
    committed module:
 
    ```sh
@@ -271,7 +273,9 @@ moves them:
    python3 tools/strings/migrate.py --rebase src/ui/MyWindow.cpp src/app/MyService.cpp
    ```
 
-   With no paths, it scans everything shipped. It writes a plan,
+   It plans and rewrites C and C++ literals only. Move a literal in the GNOME extension,
+   a shell script or the MCP helper by hand, even when its file is named. With no paths,
+   it scans everything shipped. It writes a plan,
    `tools/strings/inventory.json`, that gives each literal an id, `%{name}` params named
    from its `.arg()` calls and a guessed type. Literals it can't rewrite safely (glued
    sentences, plurals, re-cased or self-parsed text) are marked `refuse`.

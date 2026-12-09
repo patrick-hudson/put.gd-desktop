@@ -41,7 +41,9 @@ script runs as root and can't set per-user GNOME state.
   and leaves it alone. GNOME loads a user copy ahead of a package's, so an older
   manual copy must be removed before the package can load. A
   copy it owns is kept in step with the running AppImage (never downgraded): a change
-  to any of its files, `strings.js` included, refreshes it. It is removed if a system
+  to any of its files, `strings.js` included, refreshes it. A refresh at the same
+  extension version can report `ready` without asking for a logout; the running Shell
+  keeps the old text until the next login. It is removed if a system
   copy later appears.
 - `putgd --remove-gnome-extension` (or `putgd.AppImage --remove-gnome-extension`)
   removes that owned copy and its setting, then asks you to log out to unload it.

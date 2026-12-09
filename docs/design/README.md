@@ -17,7 +17,7 @@ the [overview](overview.md) and [architecture](architecture.md).
 - The synthetic UI catalog and widget tests establish design and widget behavior only.
 - Windows and Flatpak are out of scope.
 - A file meant to be encrypted never uploads unencrypted, with no exceptions. A file put.gd can't encrypt fails before anything is sent, and the user turns off Encrypt to upload it as an ordinary link. The resident never maps libcrypto: `putgd-cli` encrypts every file, and it is the only put.gd component that verifies the page before decrypting (the pinned viewer decrypts in the browser), and the key leaves the computer only in the link's fragment.
-- Every string a person or an agent reads comes from the English catalog in `src/strings/en/`. A missing, damaged or foreign `en.cat` falls back to the English compiled into each program.
+- Every string a person or an agent reads comes from the English catalog in `src/strings/en/`, except log lines, codes and keys, MCP tool descriptions, the pinned encrypted viewer and `.desktop`/AppStream files. An `en.cat` that is missing, damaged or fails the build checks (fingerprint and slot count) falls back to the English compiled into each program.
 - Text is recognized only on an explicit action, and nothing recognized is stored. Recognition runs only in the temporary `putgd-ocr` helper, so the resident and `putgd-ui` never link or load Tesseract, Leptonica or ZXing-cpp.
 
 ## Documents
