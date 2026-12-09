@@ -53,8 +53,8 @@ static FmMenuItem *upload_item(GList *files, guint count, gboolean encrypt) {
     *arg++ = uri ? uri : fm_file_info_get_uri(file->data);
   }
   FmMenuItem *item = encrypt
-    ? fm_menu_item_new("PutgdMenu::UploadEncrypted", PUTGD_FM_ENCRYPTED_LABEL, "Upload the selected items as encrypted links with put.gd", PUTGD_FM_ICON)
-    : fm_menu_item_new("PutgdMenu::Upload", PUTGD_FM_LABEL, "Upload the selected items with put.gd", PUTGD_FM_ICON);
+    ? fm_menu_item_new("PutgdMenu::UploadEncrypted", PUTGD_STR_FILEMANAGER_MENU_UPLOAD_ENCRYPTED, PUTGD_STR_FILEMANAGER_MENU_UPLOAD_ENCRYPTED_TIP, PUTGD_FM_ICON)
+    : fm_menu_item_new("PutgdMenu::Upload", PUTGD_STR_FILEMANAGER_MENU_UPLOAD, PUTGD_STR_FILEMANAGER_MENU_UPLOAD_TIP, PUTGD_FM_ICON);
   g_signal_connect_data(item, "activate", G_CALLBACK(upload), argv, free_argv, 0);
   return item;
 }

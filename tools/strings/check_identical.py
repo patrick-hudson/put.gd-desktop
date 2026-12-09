@@ -3,7 +3,8 @@
 
 tools/strings/migrate.py --apply records each rewrite in tools/strings/text-dump/<area>.json:
 the source literal (file, text, occurrence) and the id it became, with the Qt
-placeholder each %{name} replaced. This reads every recorded literal from the baseline
+placeholder each %{name} replaced (for the JS, shell and Python consumers, the text that stood
+there: "${}" for a JS template's ${...}). This reads every recorded literal from the baseline
 commit's source, rebuilds the Qt form of the catalog's current English for its id and
 compares the two byte for byte. It lists
 
@@ -42,7 +43,13 @@ def baseline_literals(root, revision, rel, cache):
             cache[rel] = None
         else:
             seen, found = Counter(), {}
-            for _, line, text, *_ in scan.lex_cpp(result.stdout.decode("utf-8", errors="replace")):
+            source = result.stdout.decode("utf-8", errors="replace")
+            # C++ through its own lexer; the non-Qt consumers (JS, shell, Python) as scan.py reads them.
+            if rel.endswith((".cpp", ".h", ".hpp", ".c")):
+                literals = [(line, text) for _, line, text, *_ in scan.lex_cpp(source)]
+            else:
+                literals = [(r.line, r.text) for r in scan.scan_source(rel, source)]
+            for line, text in literals:
                 seen[text] += 1
                 found[(text, seen[text])] = line
             cache[rel] = (found, seen)

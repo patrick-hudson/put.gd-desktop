@@ -707,3 +707,48 @@ src/ui/ViewState.cpp	90c93523ff95f6469ea7fab8ffa47ed0ddc9bc0c	Settings page key 
 src/ui/ViewState.cpp	4d064726954a17487f94e931f5b157b733ec22ed	Settings page key in saved window state: "Advanced"
 src/ui/ViewState.cpp	805e86a8cbf628e38e4c45612c005a504009e79a	Settings page key in saved window state: "Errors"
 src/ui/main.cpp	26fd2455175b55211dde433816d5d30a048650d3	--version banner: program name and version
+integrations/gnome/extension.js	0a1f23901af11bbf572b07ddecb5a2b77721654b	D-Bus introspection XML of the extension's interface
+integrations/gnome/extension.js	b8b67adc836e1d7596b6e273ba9eb27d12167811	the recording bar's legacy window title, an identity a resident from before the frame named its bar by (stays literal)
+integrations/gnome/extension.js	3afc17d76ca196b3f3fb83ec5a00aa173fb0c0b6	St CSS
+integrations/gnome/extension.js	eeaef58c9a686eb93fcfdf440d3b9ffea2993ae4	St CSS
+integrations/gnome/extension.js	3508ae99bdb383b7c83f0cffde9fb826520e951c	St CSS
+integrations/gnome/extension.js	a2ff201444d03529927ffc6609e7e8af434c6a34	St CSS
+integrations/gnome/extension.js	bfffd736cddd08a4eee689949c3399cb61da773b	D-Bus method, property or signal name
+integrations/gnome/extension.js	d59eda5e95c2cb4377ff03f6ea14fef44cafc6d1	tray tooltip internals: the extension catches these and never shows or returns their text
+integrations/gnome/extension.js	5517412e35d1d4507ac916f506d258dff6989255	tray tooltip internals: the extension catches these and never shows or returns their text
+integrations/gnome/extension.js	474ae52625b87d7628ae7b20a499329a99e07119	D-Bus method, property or signal name
+integrations/gnome/extension.js	41f8a35bbdbf722f709e638d2c0148009ac838a6	tray tooltip internals: the extension catches these and never shows or returns their text
+integrations/gnome/extension.js	768e0c1c69573fb588f61f1308a015c11468e05f	D-Bus method, property or signal name
+integrations/gnome/extension.js	256b4f23e5dd439e28730893b50c9c7f39443e85	tray tooltip internals: the extension catches these and never shows or returns their text
+integrations/gnome/extension.js	e43048ffd184a1273d4a0622238294cc2c1df57f	tray tooltip internals: the extension catches these and never shows or returns their text
+integrations/gnome/extension.js	4a500b58b288ab6630bab6a33cacb9c873f7121f	tray tooltip internals: the extension catches these and never shows or returns their text
+integrations/gnome/extension.js	2cd7fcf131db16f880b56b0e5d18bebdcce101ab	tray tooltip internals: the extension catches these and never shows or returns their text
+integrations/gnome/extension.js	5f9c8ba410a3c3c58978f38c9e91ee7ededbfa4a	tray tooltip internals: the extension catches these and never shows or returns their text
+integrations/gnome/extension.js	6243f279f2ca01250a85c67f3957254407543230	tray tooltip internals: the extension catches these and never shows or returns their text
+integrations/gnome/extension.js	2aeede80be6f6dfc0aa4d1cbd6487e24e27a81be	request stage code in a failure's details
+integrations/gnome/extension.js	7f2f6a15cf8da2b27e5a4af47b58e7ad71c0b3d9	JavaScript error class name
+integrations/gnome/extension.js	97c89a4d6630adeb18fa12ba9976a31413fe293e	D-Bus method, property or signal name
+integrations/gnome/extension.js	a94a58406ef24e931ffe5c077c69b8bd8e3ac282	capture source code
+integrations/gnome/extension.js	b6692e29c0835a1a838248a76a843139444be133	frame identity key
+integrations/gnome/extension.js	69a99f9e0471ecc44a9c1231c9a913f5432bfd87	file path
+integrations/gnome/extension.js	79cbc5eb672a54c2b82572afd52f2a6a4f85e598	D-Bus method, property or signal name
+integrations/gnome/extension.js	bc5de071a8adc9ea913c6f9e5f0005a2d40cc14d	D-Bus method, property or signal name
+src/filemanager/peony-menu.cpp	b55c4dfb0f2d203cde6e18caecdd1072b51c85ea	the Peony plugin's name: Peony keys plugins by it and matches putgd-peony.json's name, an identity
+packaging/linux/icons/render.cpp	2883e8a6b18a7f17aeae7cec1db41b42fa26c55c	build tool output: putgd-render-icons runs only at build time and is never installed
+packaging/linux/icons/render.cpp	04042ed6db669520d110de43dfec04e638be8fd6	build tool output: putgd-render-icons runs only at build time and is never installed
+packaging/appimage/AppRun	1fc8cb87d3ddee086e924477814818503ffafe15	desktop entry template; its Name comes from the catalog through %s
+packaging/appimage/AppRun	36d2ed4fd8352798257aa6b1ecf8cb1b0f2b9b6c	desktop entry template; its Name comes from the catalog through %s
+packaging/appimage/AppRun	7282277cfee922ee85f8a09194e67a119a673049	desktop entry template; its Name comes from the catalog through %s
+packaging/appimage/AppRun	a1de9b900c447606bebfa9bc9ba0a51ee20a9277	trap command
+packaging/appimage/AppRun	d1182fb47c1d6ddda80a525c9edfb80bcb3967d7	trap command
+packaging/appimage/AppRun	14ff1c842deebe7e06cf7ffc397b9b1beadd3b2c	awk program
+tools/mcp/share_mcp/server.py	9239ee2cda84eca4c3440e2a7b50148af67da3d4	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	772a4bcb6564702a3954bd84a80b8688f24e0663	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	4bed336194a9a5c86b6a734f03b3570d2aae1a68	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	c3328c39b0e29f78e9ff45db674248b1d245887d	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	90c93523ff95f6469ea7fab8ffa47ed0ddc9bc0c	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	4d064726954a17487f94e931f5b157b733ec22ed	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	805e86a8cbf628e38e4c45612c005a504009e79a	ui.settingsPage API page key (SETTINGS_PAGES), an identity
+tools/mcp/share_mcp/server.py	c2388815545e8be32e2a06e5f50eb66a476470d7	the helper's command-line error (argparse), not returned to agents; the helper's own text stays English beside its tool descriptions
+tools/mcp/share_mcp/server.py	335340041b023568c20f1b81b107382785ac2a28	the MCP server's instructions, which stay English in Python like the tool descriptions
+tools/mcp/share_mcp/server.py	3aef7971aef9193502afc485ea8818a4c67edc4a	the helper's --help description (argparse); the helper's own text stays English beside its tool descriptions

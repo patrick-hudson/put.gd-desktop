@@ -22,8 +22,10 @@ async function rejects(promise, predicate) {
     throw new Error('Expected the operation to reject');
 }
 const assert = {equal, deepEqual, rejects};
-if (ARGV.length !== 1)
-    throw new Error('Supply the production GNOME extension source path');
+if (ARGV.length !== 2)
+    throw new Error('Supply the production GNOME extension source path and the strings.js the build generated beside it');
+// The extension's English, as the build installs it beside extension.js.
+const {str} = await import(FileIO.File.new_for_path(ARGV[1]).get_uri());
 const [loaded, contents] = FileIO.File.new_for_path(ARGV[0]).load_contents(null);
 if (!loaded)
     throw new Error('Could not read extension source');

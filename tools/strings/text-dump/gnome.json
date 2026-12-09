@@ -1,0 +1,753 @@
+{
+ "version": 1,
+ "ids": {
+  "gnome.bridge.another_gnome_region_selection_active": "Another GNOME region selection is active",
+  "gnome.bridge.cannot_acquire_selection_grab": "GNOME cannot acquire the selection input grab",
+  "gnome.bridge.cannot_allocate_window_framebuffer": "GNOME could not allocate the window framebuffer",
+  "gnome.bridge.cannot_allocate_window_texture": "GNOME could not allocate the window texture",
+  "gnome.bridge.cannot_freeze_desktop": "GNOME could not freeze the desktop",
+  "gnome.bridge.cannot_freeze_hotkey_source": "GNOME could not freeze the hotkey source",
+  "gnome.bridge.capture_countdown_cancelled": "Capture countdown cancelled",
+  "gnome.bridge.capture_png_exceeds_image_limits": "Capture PNG exceeds image limits",
+  "gnome.bridge.clipboard_changed_before_source_acquisition": "Clipboard changed before source acquisition",
+  "gnome.bridge.clipboard_file_offer_exceeds_file": "Clipboard file offer exceeds file-count limits",
+  "gnome.bridge.clipboard_no_supported_content": "Clipboard has no supported files, image, or plain text",
+  "gnome.bridge.clipboard_no_usable_content": "Clipboard offers no usable local files, image, or plain text",
+  "gnome.bridge.clipboard_offer_exceeds_resource_limits": "Clipboard offer exceeds resource limits",
+  "gnome.bridge.clipboard_owner_changed_during_source": "Clipboard owner changed during source acquisition",
+  "gnome.bridge.clipboard_owner_deadline": "Clipboard owner exceeded the five-second transfer deadline",
+  "gnome.bridge.clipboard_owner_incomplete": "Clipboard owner did not complete its bounded transfer",
+  "gnome.bridge.clipboard_result_chunk_invalid": "Clipboard result chunk is invalid",
+  "gnome.bridge.clipboard_result_exceeds_bridge_limits": "Clipboard result exceeds bridge limits",
+  "gnome.bridge.clipboard_result_transfer_incomplete": "Clipboard result transfer is incomplete",
+  "gnome.bridge.clipboard_result_transfer_offset_invalid": "Clipboard result transfer offset is invalid",
+  "gnome.bridge.configured_transfer_exceeds_bridge_byte": "Configured transfer exceeds the bridge byte range",
+  "gnome.bridge.countdown_already_running_request": "A countdown is already running for this request",
+  "gnome.bridge.countdown_options_exceed_control_message": "Countdown options exceed the control-message limit",
+  "gnome.bridge.display_layout_changed_before_capture": "Display layout changed before capture",
+  "gnome.bridge.display_layout_changed_during_capture": "Display layout changed during capture",
+  "gnome.bridge.display_layout_changed_during_delay": "Display layout changed during the capture delay",
+  "gnome.bridge.focus_external_application_window_before": "Focus an external application window before capture",
+  "gnome.bridge.focused_external_window_unavailable": "Focused external window is unavailable",
+  "gnome.bridge.focused_window_no_monitor": "The focused window has no monitor",
+  "gnome.bridge.frozen_desktop_does_not_cover": "Frozen desktop does not cover the monitor",
+  "gnome.bridge.frozen_window_disappeared": "Frozen external window disappeared or changed geometry",
+  "gnome.bridge.frozen_window_exceeds_image_limits": "Frozen window exceeds image limits",
+  "gnome.bridge.frozen_window_geometry_changed_during": "Frozen window geometry changed during capture",
+  "gnome.bridge.gnome_acquisition_cancelled": "GNOME acquisition cancelled",
+  "gnome.bridge.gnome_extension_disabled": "GNOME extension disabled",
+  "gnome.bridge.gnome_region_selection_cancelled": "GNOME region selection cancelled",
+  "gnome.bridge.gnome_request_cancelled": "GNOME request cancelled",
+  "gnome.bridge.gnome_session_locked": "GNOME session locked",
+  "gnome.bridge.gnome_source_acquisition_timed_out": "GNOME source acquisition timed out",
+  "gnome.bridge.gnome_user_session_unavailable": "GNOME user session is unavailable",
+  "gnome.bridge.invalid_capture_outcome": "Invalid capture outcome",
+  "gnome.bridge.invalid_delay": "Invalid capture delay",
+  "gnome.bridge.invalid_recording_frame": "Invalid recording frame",
+  "gnome.bridge.invalid_region_appearance": "Invalid region appearance",
+  "gnome.bridge.invalid_region_selection_mode": "Invalid region selection mode",
+  "gnome.bridge.invalid_region_theme_token": "Invalid region theme token",
+  "gnome.bridge.invalid_repeat_area": "Invalid repeat area",
+  "gnome.bridge.invalid_repeat_layout": "Invalid repeat layout",
+  "gnome.bridge.invalid_resource_limits": "Invalid resource limits",
+  "gnome.bridge.invalid_supported_image_mime_list": "Invalid supported image MIME list",
+  "gnome.bridge.monitor_capture_exceeds_image_limits": "Monitor capture exceeds image limits",
+  "gnome.bridge.monitor_frames_exceed_image_limits": "Monitor frames exceed image limits",
+  "gnome.bridge.monitor_layout_changed_since_last": "The monitor layout changed since the last region capture. Capture a region again.",
+  "gnome.bridge.mutter_current_native_monitor_mode": "Mutter current native monitor mode is unavailable",
+  "gnome.bridge.mutter_display_configuration_unavailable": "Mutter display configuration is unavailable",
+  "gnome.bridge.mutter_logical_monitor_metadata_unavailable": "Mutter logical monitor metadata is unavailable",
+  "gnome.bridge.native_request_failed": "GNOME native request failed; inspect helper setup",
+  "gnome.bridge.no_enabled_monitor": "No enabled monitor is available",
+  "gnome.bridge.no_region_to_repeat": "There is no region to repeat yet. Capture a region first.",
+  "gnome.bridge.pointer_not_over_monitor": "The pointer is not over a monitor",
+  "gnome.bridge.recording_frame_exceeds_control_message": "Recording frame exceeds the control-message limit",
+  "gnome.bridge.recording_frame_hidden_while_bar": "The recording frame was hidden while its bar was placed",
+  "gnome.bridge.region_preview_exceeds_control_message": "Region preview exceeds the control-message limit",
+  "gnome.bridge.remembered_region_lies_outside_desktop": "The remembered region lies outside the desktop",
+  "gnome.bridge.request_id_invalid_already_use": "Request ID is invalid or already in use",
+  "gnome.bridge.request_id_stale": "Request ID is stale or does not belong to this caller",
+  "gnome.bridge.request_not_from_resident_gnome": "Request is not from the resident GNOME bridge",
+  "gnome.bridge.resident_application_disconnected": "Resident application disconnected",
+  "gnome.bridge.resource_limits_exceed_control_message": "Resource limits exceed the control-message limit",
+  "gnome.bridge.result_copy_superseded": "Clipboard changed or a newer invocation superseded result copying",
+  "gnome.bridge.screen_locked_after_delay": "The screen was locked when the capture delay ended, so nothing was captured.",
+  "gnome.bridge.shell_returned_invalid_png": "Shell returned an invalid PNG",
+  "gnome.bridge.shortcut_configuration_exceeds_control_message": "Shortcut configuration exceeds control-message limits",
+  "gnome.bridge.source_request_already_been_consumed": "Source request has already been consumed",
+  "gnome.bridge.too_many_pending_gnome_bridge": "Too many pending GNOME bridge requests",
+  "gnome.bridge.transfer_offset_chunk_size_invalid": "Transfer offset or chunk size is invalid",
+  "gnome.bridge.unknown_gnome_source_action": "Unknown GNOME source action",
+  "gnome.bridge.unsupported_clipboard_result_mime": "Unsupported clipboard result MIME",
+  "gnome.countdown.accessible_name": "Capture countdown",
+  "gnome.countdown.label": "Capturing in %{remaining} · Click to cancel",
+  "gnome.region_selection.capture_region": "Capture region",
+  "gnome.region_selection.display": "Display %{number}",
+  "gnome.region_selection.enter_to_capture": "Enter to capture",
+  "gnome.region_selection.enter_to_choose": "Enter to choose",
+  "gnome.region_selection.entire_display": "Entire display · %{size}",
+  "gnome.region_selection.first_line": "%{context} · %{accept} · Esc to cancel",
+  "gnome.region_selection.help": "Arrows move · Shift+arrows resize",
+  "gnome.region_selection.help_drag": "Drag to select · Arrows move · Shift+arrows resize",
+  "gnome.region_selection.help_drag_tab": "Drag to select · Arrows move · Shift+arrows resize · Tab next display",
+  "gnome.region_selection.help_tab": "Arrows move · Shift+arrows resize · Tab next display",
+  "gnome.region_selection.hint": "Drag to select · Esc to cancel",
+  "gnome.region_selection.logical_px": "logical px",
+  "gnome.region_selection.no_region": "No region selected. %{instructions}",
+  "gnome.region_selection.on_display": "%{display} · %{context}",
+  "gnome.region_selection.px": "px",
+  "gnome.region_selection.recording_next": "Start recording comes next",
+  "gnome.region_selection.recording_region": "Recording region",
+  "gnome.region_selection.region": "Region %{width} × %{height} at %{x}, %{y}. %{instructions}",
+  "gnome.region_selection.release_to_capture": "Release to capture",
+  "gnome.region_selection.release_to_choose_recording_area": "Release to choose recording area",
+  "gnome.region_selection.size": "%{width} × %{height} %{unit}"
+ },
+ "sources": [
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "A countdown is already running for this request",
+   "occurrence": 1,
+   "id": "gnome.bridge.countdown_already_running_request"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Another GNOME region selection is active",
+   "occurrence": 1,
+   "id": "gnome.bridge.another_gnome_region_selection_active"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Another GNOME region selection is active",
+   "occurrence": 2,
+   "id": "gnome.bridge.another_gnome_region_selection_active"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Another GNOME region selection is active",
+   "occurrence": 3,
+   "id": "gnome.bridge.another_gnome_region_selection_active"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Another GNOME region selection is active",
+   "occurrence": 4,
+   "id": "gnome.bridge.another_gnome_region_selection_active"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Arrows move · Shift+arrows resize",
+   "occurrence": 1,
+   "id": "gnome.region_selection.help"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Capture PNG exceeds image limits",
+   "occurrence": 1,
+   "id": "gnome.bridge.capture_png_exceeds_image_limits"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Capture countdown",
+   "occurrence": 1,
+   "id": "gnome.countdown.accessible_name"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Capture countdown cancelled",
+   "occurrence": 1,
+   "id": "gnome.bridge.capture_countdown_cancelled"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Capture region",
+   "occurrence": 1,
+   "id": "gnome.region_selection.capture_region"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Capture region",
+   "occurrence": 2,
+   "id": "gnome.region_selection.capture_region"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Capturing in ${} · Click to cancel",
+   "occurrence": 1,
+   "id": "gnome.countdown.label",
+   "qt": {
+    "remaining": "${}"
+   }
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Clipboard changed before source acquisition",
+   "occurrence": 1,
+   "id": "gnome.bridge.clipboard_changed_before_source_acquisition"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Clipboard changed or a newer invocation superseded result copying",
+   "occurrence": 1,
+   "id": "gnome.bridge.result_copy_superseded"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Clipboard file offer exceeds file-count limits",
+   "occurrence": 1,
+   "id": "gnome.bridge.clipboard_file_offer_exceeds_file"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Clipboard has no supported files, image, or plain text",
+   "occurrence": 1,
+   "id": "gnome.bridge.clipboard_no_supported_content"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Clipboard offer exceeds resource limits",
+   "occurrence": 1,
+   "id": "gnome.bridge.clipboard_offer_exceeds_resource_limits"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Clipboard offers no usable local files, image, or plain text",
+   "occurrence": 1,
+   "id": "gnome.bridge.clipboard_no_usable_content"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Clipboard owner changed during source acquisition",
+   "occurrence": 1,
+   "id": "gnome.bridge.clipboard_owner_changed_during_source"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Clipboard owner did not complete its bounded transfer",
+   "occurrence": 1,
+   "id": "gnome.bridge.clipboard_owner_incomplete"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Clipboard owner exceeded the five-second transfer deadline",
+   "occurrence": 1,
+   "id": "gnome.bridge.clipboard_owner_deadline"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Clipboard result chunk is invalid",
+   "occurrence": 1,
+   "id": "gnome.bridge.clipboard_result_chunk_invalid"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Clipboard result exceeds bridge limits",
+   "occurrence": 1,
+   "id": "gnome.bridge.clipboard_result_exceeds_bridge_limits"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Clipboard result transfer is incomplete",
+   "occurrence": 1,
+   "id": "gnome.bridge.clipboard_result_transfer_incomplete"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Clipboard result transfer offset is invalid",
+   "occurrence": 1,
+   "id": "gnome.bridge.clipboard_result_transfer_offset_invalid"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Configured transfer exceeds the bridge byte range",
+   "occurrence": 1,
+   "id": "gnome.bridge.configured_transfer_exceeds_bridge_byte"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Countdown options exceed the control-message limit",
+   "occurrence": 1,
+   "id": "gnome.bridge.countdown_options_exceed_control_message"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Display ${}",
+   "occurrence": 1,
+   "id": "gnome.region_selection.display",
+   "qt": {
+    "number": "${}"
+   }
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Display 1",
+   "occurrence": 1,
+   "id": "gnome.region_selection.display",
+   "qt": {
+    "number": "1"
+   }
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Display layout changed before capture",
+   "occurrence": 1,
+   "id": "gnome.bridge.display_layout_changed_before_capture"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Display layout changed during capture",
+   "occurrence": 1,
+   "id": "gnome.bridge.display_layout_changed_during_capture"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Display layout changed during capture",
+   "occurrence": 2,
+   "id": "gnome.bridge.display_layout_changed_during_capture"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Display layout changed during the capture delay",
+   "occurrence": 1,
+   "id": "gnome.bridge.display_layout_changed_during_delay"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Drag to select · Esc to cancel",
+   "occurrence": 1,
+   "id": "gnome.region_selection.hint"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Enter to capture",
+   "occurrence": 1,
+   "id": "gnome.region_selection.enter_to_capture"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Enter to choose",
+   "occurrence": 1,
+   "id": "gnome.region_selection.enter_to_choose"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Focus an external application window before capture",
+   "occurrence": 1,
+   "id": "gnome.bridge.focus_external_application_window_before"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Focused external window is unavailable",
+   "occurrence": 1,
+   "id": "gnome.bridge.focused_external_window_unavailable"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Frozen desktop does not cover the monitor",
+   "occurrence": 1,
+   "id": "gnome.bridge.frozen_desktop_does_not_cover"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Frozen external window disappeared or changed geometry",
+   "occurrence": 1,
+   "id": "gnome.bridge.frozen_window_disappeared"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Frozen window exceeds image limits",
+   "occurrence": 1,
+   "id": "gnome.bridge.frozen_window_exceeds_image_limits"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Frozen window geometry changed during capture",
+   "occurrence": 1,
+   "id": "gnome.bridge.frozen_window_geometry_changed_during"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "GNOME acquisition cancelled",
+   "occurrence": 1,
+   "id": "gnome.bridge.gnome_acquisition_cancelled"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "GNOME cannot acquire the selection input grab",
+   "occurrence": 1,
+   "id": "gnome.bridge.cannot_acquire_selection_grab"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "GNOME could not allocate the window framebuffer",
+   "occurrence": 1,
+   "id": "gnome.bridge.cannot_allocate_window_framebuffer"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "GNOME could not allocate the window texture",
+   "occurrence": 1,
+   "id": "gnome.bridge.cannot_allocate_window_texture"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "GNOME could not freeze the desktop",
+   "occurrence": 1,
+   "id": "gnome.bridge.cannot_freeze_desktop"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "GNOME could not freeze the hotkey source",
+   "occurrence": 1,
+   "id": "gnome.bridge.cannot_freeze_hotkey_source"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "GNOME extension disabled",
+   "occurrence": 1,
+   "id": "gnome.bridge.gnome_extension_disabled"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "GNOME extension disabled",
+   "occurrence": 2,
+   "id": "gnome.bridge.gnome_extension_disabled"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "GNOME native request failed; inspect helper setup",
+   "occurrence": 1,
+   "id": "gnome.bridge.native_request_failed"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "GNOME region selection cancelled",
+   "occurrence": 1,
+   "id": "gnome.bridge.gnome_region_selection_cancelled"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "GNOME region selection cancelled",
+   "occurrence": 2,
+   "id": "gnome.bridge.gnome_region_selection_cancelled"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "GNOME request cancelled",
+   "occurrence": 1,
+   "id": "gnome.bridge.gnome_request_cancelled"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "GNOME session locked",
+   "occurrence": 1,
+   "id": "gnome.bridge.gnome_session_locked"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "GNOME source acquisition timed out",
+   "occurrence": 1,
+   "id": "gnome.bridge.gnome_source_acquisition_timed_out"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "GNOME user session is unavailable",
+   "occurrence": 1,
+   "id": "gnome.bridge.gnome_user_session_unavailable"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "GNOME user session is unavailable",
+   "occurrence": 2,
+   "id": "gnome.bridge.gnome_user_session_unavailable"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Invalid capture delay",
+   "occurrence": 1,
+   "id": "gnome.bridge.invalid_delay"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Invalid capture delay",
+   "occurrence": 2,
+   "id": "gnome.bridge.invalid_delay"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Invalid capture outcome",
+   "occurrence": 1,
+   "id": "gnome.bridge.invalid_capture_outcome"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Invalid capture outcome",
+   "occurrence": 2,
+   "id": "gnome.bridge.invalid_capture_outcome"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Invalid recording frame",
+   "occurrence": 1,
+   "id": "gnome.bridge.invalid_recording_frame"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Invalid region appearance",
+   "occurrence": 1,
+   "id": "gnome.bridge.invalid_region_appearance"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Invalid region selection mode",
+   "occurrence": 1,
+   "id": "gnome.bridge.invalid_region_selection_mode"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Invalid region theme token",
+   "occurrence": 1,
+   "id": "gnome.bridge.invalid_region_theme_token"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Invalid repeat area",
+   "occurrence": 1,
+   "id": "gnome.bridge.invalid_repeat_area"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Invalid repeat layout",
+   "occurrence": 1,
+   "id": "gnome.bridge.invalid_repeat_layout"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Invalid resource limits",
+   "occurrence": 1,
+   "id": "gnome.bridge.invalid_resource_limits"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Invalid supported image MIME list",
+   "occurrence": 1,
+   "id": "gnome.bridge.invalid_supported_image_mime_list"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Monitor capture exceeds image limits",
+   "occurrence": 1,
+   "id": "gnome.bridge.monitor_capture_exceeds_image_limits"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Monitor frames exceed image limits",
+   "occurrence": 1,
+   "id": "gnome.bridge.monitor_frames_exceed_image_limits"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Mutter current native monitor mode is unavailable",
+   "occurrence": 1,
+   "id": "gnome.bridge.mutter_current_native_monitor_mode"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Mutter display configuration is unavailable",
+   "occurrence": 1,
+   "id": "gnome.bridge.mutter_display_configuration_unavailable"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Mutter logical monitor metadata is unavailable",
+   "occurrence": 1,
+   "id": "gnome.bridge.mutter_logical_monitor_metadata_unavailable"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "No enabled monitor is available",
+   "occurrence": 1,
+   "id": "gnome.bridge.no_enabled_monitor"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "No enabled monitor is available",
+   "occurrence": 2,
+   "id": "gnome.bridge.no_enabled_monitor"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Recording frame exceeds the control-message limit",
+   "occurrence": 1,
+   "id": "gnome.bridge.recording_frame_exceeds_control_message"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Recording region",
+   "occurrence": 1,
+   "id": "gnome.region_selection.recording_region"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Recording region",
+   "occurrence": 2,
+   "id": "gnome.region_selection.recording_region"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Region preview exceeds the control-message limit",
+   "occurrence": 1,
+   "id": "gnome.bridge.region_preview_exceeds_control_message"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Release to capture",
+   "occurrence": 1,
+   "id": "gnome.region_selection.release_to_capture"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Release to choose recording area",
+   "occurrence": 1,
+   "id": "gnome.region_selection.release_to_choose_recording_area"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Request ID is invalid or already in use",
+   "occurrence": 1,
+   "id": "gnome.bridge.request_id_invalid_already_use"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Request ID is stale or does not belong to this caller",
+   "occurrence": 1,
+   "id": "gnome.bridge.request_id_stale"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Request is not from the resident GNOME bridge",
+   "occurrence": 1,
+   "id": "gnome.bridge.request_not_from_resident_gnome"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Resident application disconnected",
+   "occurrence": 1,
+   "id": "gnome.bridge.resident_application_disconnected"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Resource limits exceed the control-message limit",
+   "occurrence": 1,
+   "id": "gnome.bridge.resource_limits_exceed_control_message"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Shell returned an invalid PNG",
+   "occurrence": 1,
+   "id": "gnome.bridge.shell_returned_invalid_png"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Shortcut configuration exceeds control-message limits",
+   "occurrence": 1,
+   "id": "gnome.bridge.shortcut_configuration_exceeds_control_message"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Source request has already been consumed",
+   "occurrence": 1,
+   "id": "gnome.bridge.source_request_already_been_consumed"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "The focused window has no monitor",
+   "occurrence": 1,
+   "id": "gnome.bridge.focused_window_no_monitor"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "The monitor layout changed since the last region capture. Capture a region again.",
+   "occurrence": 1,
+   "id": "gnome.bridge.monitor_layout_changed_since_last"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "The pointer is not over a monitor",
+   "occurrence": 1,
+   "id": "gnome.bridge.pointer_not_over_monitor"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "The recording frame was hidden while its bar was placed",
+   "occurrence": 1,
+   "id": "gnome.bridge.recording_frame_hidden_while_bar"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "The remembered region lies outside the desktop",
+   "occurrence": 1,
+   "id": "gnome.bridge.remembered_region_lies_outside_desktop"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "The screen was locked when the capture delay ended, so nothing was captured.",
+   "occurrence": 1,
+   "id": "gnome.bridge.screen_locked_after_delay"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "The screen was locked when the capture delay ended, so nothing was captured.",
+   "occurrence": 2,
+   "id": "gnome.bridge.screen_locked_after_delay"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "The screen was locked when the capture delay ended, so nothing was captured.",
+   "occurrence": 3,
+   "id": "gnome.bridge.screen_locked_after_delay"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "There is no region to repeat yet. Capture a region first.",
+   "occurrence": 1,
+   "id": "gnome.bridge.no_region_to_repeat"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Too many pending GNOME bridge requests",
+   "occurrence": 1,
+   "id": "gnome.bridge.too_many_pending_gnome_bridge"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Transfer offset or chunk size is invalid",
+   "occurrence": 1,
+   "id": "gnome.bridge.transfer_offset_chunk_size_invalid"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Unknown GNOME source action",
+   "occurrence": 1,
+   "id": "gnome.bridge.unknown_gnome_source_action"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "Unsupported clipboard result MIME",
+   "occurrence": 1,
+   "id": "gnome.bridge.unsupported_clipboard_result_mime"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "logical px",
+   "occurrence": 1,
+   "id": "gnome.region_selection.logical_px"
+  },
+  {
+   "file": "integrations/gnome/extension.js",
+   "text": "px",
+   "occurrence": 1,
+   "id": "gnome.region_selection.px"
+  }
+ ]
+}

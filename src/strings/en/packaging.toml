@@ -1,7 +1,338 @@
 # packaging: AppRun, launchers and installers: packaging/ (shell consumers use used_by = ["shell"]).
 # Every id here starts with packaging. The entry format is in tools/strings/generate.py.
+# AppRun sources the generated strings.sh from inside the AppImage (usr/share/putgd/strings).
+
+[packaging.app_run.capture_entry]
+text = "put.gd AppImage capture"
+used_by = ["shell"]
+context = "Name of the hidden desktop entry AppRun writes so KWin lets the mounted AppImage take screenshots; Plasma's permission prompts and settings can show it."
+
+[packaging.app_run.dismiss]
+text = "Dismiss"
+used_by = ["shell"]
+context = "The button on the notification AppRun shows when the AppImage refuses to start."
+
+[packaging.app_run.kde_permission_failed]
+text = "put.gd could not register native KDE capture permission."
+used_by = ["shell"]
+context = "AppRun's message on stderr when Plasma's service cache didn't take the AppImage's capture permission entry; the AppImage then stops."
+
+[packaging.app_run.needs_plasma_6]
+text = "The put.gd AppImage needs Plasma 6: native KDE capture uses kbuildsycoca6, which this desktop lacks. Use Plasma 6, or install the put.gd DEB package."
+used_by = ["shell"]
+context = "Body of the notification or dialog when the AppImage refuses to start on a KDE desktop without kbuildsycoca6."
+
+[packaging.app_run.recorder_entry]
+text = "put.gd AppImage screen recorder"
+used_by = ["shell"]
+context = "Name of the hidden desktop entry AppRun writes so KWin offers its screencast and fake input to the mounted recorder; Plasma's permission prompts and settings can show it."
+
+[packaging.app_run.screen_recorder]
+text = "put.gd screen recorder"
+used_by = ["shell"]
+context = "Name of the hidden desktop entry that gives the AppImage's recorder windows their icon; task managers can show it. The packages' record.desktop says the same."
 
 [packaging.appimage.start_refused]
 text = "put.gd can't start"
-used_by = ["cpp", "shell"]
+used_by = ["shell"]
 context = "Title of the notification or dialog when the AppImage refuses to start on this desktop."
+
+[packaging.install.channel_needs_value]
+text = "--channel needs stable or nightly"
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed. --channel was given without stable or nightly."
+
+[packaging.install.unknown_option]
+text = "Unknown option: %{option} (see --help)"
+params = {option = "code"}
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed. option is what the user typed."
+
+[packaging.install.unsupported_architecture]
+text = "Unsupported architecture; only x86_64 is published"
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed."
+
+[packaging.install.missing_curl]
+text = "Missing curl; install it with your package manager first"
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed."
+
+[packaging.install.missing_sha256sum]
+text = "Missing sha256sum; install coreutils first"
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed."
+
+[packaging.install.ostree_uses_appimage]
+text = "OSTree/Atomic system detected; using AppImage to avoid changing the system image."
+used_by = ["shell"]
+context = "Installer progress line, after put.gd: on the terminal."
+
+[packaging.install.no_distro_package]
+text = "No matching distro package is published; using AppImage."
+used_by = ["shell"]
+context = "Installer progress line, after put.gd: on the terminal."
+
+[packaging.install.needs_glibc_no_version]
+text = "AppImage requires glibc 2.39+; use a supported distro or build from source"
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed. getconf couldn't tell the C library."
+
+[packaging.install.needs_glibc]
+text = "AppImage requires glibc 2.39+"
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed. The C library isn't glibc."
+
+[packaging.install.needs_newer_glibc]
+text = "AppImage requires glibc 2.39+ (found %{found}); upgrade your distro or build from source"
+params = {found = "code"}
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed. found is getconf's answer, such as glibc 2.35."
+
+[packaging.install.check_failed]
+text = "Could not check release availability"
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed."
+
+[packaging.install.no_stable_download]
+text = "No stable %{package} download exists yet; falling back to nightly."
+params = {package = "code"}
+used_by = ["shell"]
+context = "Installer progress line, after put.gd: on the terminal. package is the package label, such as fedora44 or appimage."
+
+[packaging.install.nightly_check_failed]
+text = "Could not check nightly release availability"
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed."
+
+[packaging.install.no_usable_download]
+text = "No usable %{channel} %{package} download (HTTP %{status})"
+params = {channel = "code", package = "code", status = "code"}
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed. channel is stable or nightly, package the package label, status the HTTP status."
+
+[packaging.install.installing_pacman]
+text = "Installing %{channel} / %{package} using the configured pacman repositories and signature policy."
+params = {channel = "code", package = "code"}
+used_by = ["shell"]
+context = "Installer progress line, after put.gd: on the terminal."
+
+[packaging.install.installing_verified]
+text = "Installing %{channel} / %{package}; verifying the release SHA256SUMS before installation."
+params = {channel = "code", package = "code"}
+used_by = ["shell"]
+context = "Installer progress line, after put.gd: on the terminal."
+
+[packaging.install.plan_download]
+text = "Would download %{checksums} and %{download}, then verify SHA-256."
+params = {checksums = "code", download = "code"}
+used_by = ["shell"]
+context = "Installer --dry-run plan line, after put.gd: on the terminal. The two values are download addresses."
+
+[packaging.install.plan_appimage]
+text = "Would install executable ~/.local/bin/putgd.AppImage (no sudo). Start: ~/.local/bin/putgd.AppImage"
+used_by = ["shell"]
+context = "Installer --dry-run plan line, after put.gd: on the terminal."
+
+[packaging.install.plan_omarchy]
+text = "Would ask on /dev/tty, run Omarchy's system update, then configure and sync the put.gd repository and run pacman -S putgd."
+used_by = ["shell"]
+context = "Installer --dry-run plan line, after put.gd: on the terminal."
+
+[packaging.install.plan_pacman]
+text = "Would trust the channel signing key, add /etc/pacman.d/putgd.conf to pacman.conf, and run pacman -Syu putgd from the signed pkg.put.gd repository."
+used_by = ["shell"]
+context = "Installer --dry-run plan line, after put.gd: on the terminal."
+
+[packaging.install.plan_arch_openssl]
+text = "On an Arch-family system other than Arch Linux itself, the AppImage is installed instead when the installed OpenSSL is older than the package was built against."
+used_by = ["shell"]
+context = "Installer --dry-run plan line, after put.gd: on the terminal."
+
+[packaging.install.plan_arch_fallback]
+text = "If the installed putgd-cli does not start, the pacman package is removed and the AppImage is installed instead."
+used_by = ["shell"]
+context = "Installer --dry-run plan line, after put.gd: on the terminal."
+
+[packaging.install.plan_dnf]
+text = "Would run sudo dnf install ./putgd-VERSION%{suffix}; package adds the signed pkg.put.gd update repository. Start: putgd"
+params = {suffix = "code"}
+used_by = ["shell"]
+context = "Installer --dry-run plan line, after put.gd: on the terminal. suffix ends the package file name, such as -fedora44-x86_64.rpm."
+
+[packaging.install.plan_openh264]
+text = "Then, in the same sudo step, if noopenh264 is installed or either codec package is missing and fedora-cisco-openh264 is enabled: dnf install -y openh264 gstreamer1-plugin-openh264"
+used_by = ["shell"]
+context = "Installer --dry-run plan line, after put.gd: on the terminal."
+
+[packaging.install.plan_openh264_disabled]
+text = "If the codec is needed but the repo is disabled, print: sudo dnf config-manager setopt fedora-cisco-openh264.enabled=1; sudo dnf install -y openh264 gstreamer1-plugin-openh264"
+used_by = ["shell"]
+context = "Installer --dry-run plan line, after put.gd: on the terminal."
+
+[packaging.install.plan_apt]
+text = "Would run sudo apt install ./putgd-VERSION%{suffix}; package adds the signed pkg.put.gd update repository. Start: putgd"
+params = {suffix = "code"}
+used_by = ["shell"]
+context = "Installer --dry-run plan line, after put.gd: on the terminal. suffix ends the package file name, such as -debian13-x86_64.deb."
+
+[packaging.install.no_download_directory]
+text = "Could not create a private download directory"
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed."
+
+[packaging.install.checksums_download_failed]
+text = "Could not download SHA256SUMS"
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed."
+
+[packaging.install.checksums_ambiguous]
+text = "SHA256SUMS must name exactly one %{package} package"
+params = {package = "code"}
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed. package is the package label."
+
+[packaging.install.download_failed]
+text = "Package download failed"
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed."
+
+[packaging.install.verification_failed]
+text = "SHA-256 verification failed; nothing installed. A release may have changed; retry."
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed."
+
+[packaging.install.appimage_path_is_directory]
+text = "%{path} is a directory"
+params = {path = "path"}
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed. path is where the AppImage goes."
+
+[packaging.install.installed_appimage]
+text = "Installed. Start: ~/.local/bin/putgd.AppImage"
+used_by = ["shell"]
+context = "Installer progress line, after put.gd: on the terminal. The AppImage is in place."
+
+[packaging.install.omarchy_needs_terminal]
+text = "Omarchy needs a terminal for its system update. Run omarchy update, then rerun this installer in a terminal."
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed."
+
+[packaging.install.omarchy_detected]
+text = "Omarchy detected: the installer will run Omarchy's system update before installing put.gd."
+used_by = ["shell"]
+context = "Installer progress line, after put.gd: on the terminal."
+
+[packaging.install.omarchy_update_cancelled]
+text = "Omarchy system update cancelled; nothing installed"
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed."
+
+[packaging.install.omarchy_update_declined]
+text = "Omarchy system update declined; nothing installed"
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed. The user didn't answer y to the prompt."
+
+[packaging.install.pacman_conf_unreadable]
+text = "The existing /etc/pacman.d/putgd.conf is not readable by pacman users (an older installer made it root-only). Run: sudo chmod 0644 /etc/pacman.d/putgd.conf"
+used_by = ["shell"]
+context = "Installer progress line, after put.gd: on the terminal."
+
+[packaging.install.omarchy_update_failed]
+text = "Omarchy system update failed; nothing installed"
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed."
+
+[packaging.install.missing_pacman]
+text = "Missing pacman"
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed."
+
+[packaging.install.openssl_mismatch]
+text = "This system's OpenSSL is not the one the native package was built against (%{soname}; Arch derivatives such as Omarchy follow Arch with a delay), so its putgd-cli and S3 and R2 uploads would not load. Using the AppImage."
+params = {soname = "code"}
+used_by = ["shell"]
+context = "Installer progress line, after put.gd: on the terminal. soname is the OpenSSL the package needs, such as libcrypto.so=4-64."
+
+[packaging.install.pacman_package_stranded]
+text = "The put.gd pacman package installed here cannot run putgd-cli or upload to S3 or R2 on this system. Remove it with: sudo pacman -R putgd (the AppImage now installed replaces it)."
+used_by = ["shell"]
+context = "Installer progress line, after put.gd: on the terminal."
+
+[packaging.install.pacman_probe_failed]
+text = "pacman could not check whether %{soname} is installed (exit %{status}); nothing installed"
+params = {soname = "code", status = "code"}
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed. status is pacman's exit status."
+
+[packaging.install.missing_sudo]
+text = "Missing sudo"
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed."
+
+[packaging.install.pacman_package_broken]
+text = "The pacman package installed, but its putgd-cli does not start on this system (a shared library it needs is missing or does not match). Removing the package and using the AppImage."
+used_by = ["shell"]
+context = "Installer progress line, after put.gd: on the terminal."
+
+[packaging.install.pacman_package_not_removed]
+text = "The pacman package does not start and could not be removed. Remove it with: sudo pacman -R putgd; then use --appimage"
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed."
+
+[packaging.install.installing_appimage_instead]
+text = "Installing the AppImage instead."
+used_by = ["shell"]
+context = "Installer progress line, after put.gd: on the terminal."
+
+[packaging.install.missing_sudo_native]
+text = "Missing sudo; install sudo or use --appimage"
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed."
+
+[packaging.install.missing_manager]
+text = "Missing %{manager}; use --appimage"
+params = {manager = "code"}
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed. manager is apt or dnf."
+
+[packaging.install.using_sudo]
+text = "Using sudo only for %{manager} install; sudo and %{manager} may ask for confirmation on your terminal."
+params = {manager = "code"}
+used_by = ["shell"]
+context = "Installer progress line, after put.gd: on the terminal. manager is apt or dnf."
+
+[packaging.install.installing_openh264]
+text = "put.gd: Installing Cisco OpenH264 for recording; replacing the Fedora placeholder if present."
+used_by = ["shell"]
+context = "Installer progress line (Fedora), written by the root step after dnf installs the package."
+
+[packaging.install.openh264_unavailable]
+text = "put.gd: Recording needs Cisco OpenH264; fedora-cisco-openh264 is disabled or unavailable. Run:"
+used_by = ["shell"]
+context = "Installer line (Fedora), written by the root step; the two commands to run follow on their own lines."
+
+[packaging.install.install_failed]
+text = "Package installation failed (a terminal is required); use --appimage for a user install"
+used_by = ["shell"]
+context = "Installer error, after put.gd: on stderr; nothing more is installed."
+
+[packaging.install.installed_package]
+text = "The package adds the signed pkg.put.gd repository for updates. Start: putgd"
+used_by = ["shell"]
+context = "Installer progress line, after put.gd: on the terminal. The package is installed."
+
+[packaging.install.gnome_relogin]
+text = "GNOME 50: put.gd will ask you to log out and back in once to finish setting up."
+used_by = ["shell"]
+context = "Installer progress line, after put.gd: on the terminal. Last line on GNOME 50."
+
+[packaging.install.usage]
+text = "Install put.gd for x86_64 Linux (curl and sha256sum required).\nUsage: curl -fsSL https://app.put.gd/install | sh -s -- [OPTIONS]\n  --channel stable|nightly  Release channel (default: stable; nightly if none exists)\n  --appimage                Install ~/.local/bin/putgd.AppImage without sudo\n  --dry-run                 Show the plan; only checks channel availability online\n  --help                    Show this help\nNative packages use sudo only for apt/dnf/pacman install, with prompts on your terminal.\nOn an Arch-family system other than Arch Linux itself (Omarchy, Manjaro) whose OpenSSL is older than\nthe one the package was built against, or where the installed putgd-cli does not start, the AppImage is\ninstalled instead.\nAppImage requires glibc 2.39+ and a working AppImage/FUSE runtime."
+used_by = ["shell"]
+context = "The installer's --help text (curl -fsSL https://app.put.gd/install | sh -s -- --help). Option names, paths and commands stay as they are."
+
+[packaging.install.omarchy_update_prompt]
+text = "Run the Omarchy system update now? [y/N]"
+used_by = ["shell"]
+context = "The installer asks this on the terminal before running Omarchy's system update; y or yes goes ahead. The answer follows on the same line."

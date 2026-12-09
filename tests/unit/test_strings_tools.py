@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The string catalog's tools: tools/strings/generate.py and tools/strings/migrate.py.
+"""The string catalog's tools: tools/strings/generate.py, migrate.py and substitute.py.
 
 A catalog the generator lets through with a hole in it (an undeclared placeholder, a
 missing plural form, two entries one C macro) shows people broken text or fails a
@@ -29,6 +29,7 @@ import check_identical  # noqa: E402
 import compare_renders  # noqa: E402
 import generate  # noqa: E402
 import migrate  # noqa: E402
+import substitute  # noqa: E402
 
 # ByteSize::fileSummary's labels (src/core/ByteSize.h): halves round up, as Qt's
 # QString::number does. tests/unit/test_strings.cpp checks the C++ side of the same ties.
@@ -254,6 +255,56 @@ void Fixture::sites(QLabel* a, const Item& item, int n, bool paused) {
 '''
 
 
+class Substitute(unittest.TestCase):
+    """A standalone script (packaging/install.sh) gets its English at build time: the script
+    it makes must run the text as words, never as shell, and a marker that can't be filled
+    must stop the build rather than publish a hole."""
+    CATALOG = '''
+[demo.script.plain]
+text = "Don't stop; it's $HOME's `job`"
+used_by = ["shell"]
+context = "Fixture."
+
+[demo.script.filled]
+text = "Missing %{tool} in \\"$PATH\\""
+params = {tool = "code"}
+used_by = ["shell"]
+context = "Fixture."
+
+[demo.script.help]
+text = "Usage: demo [--x]\\nNothing else."
+used_by = ["shell"]
+context = "Fixture."
+
+[demo.script.cpp_only]
+text = "Not for scripts"
+context = "Fixture."
+'''
+
+    def entries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "demo.toml"
+            path.write_text(self.CATALOG)
+            return {e.id: e for e in generate.load(path)}
+
+    def test_markers_become_shell_words_that_print_the_english(self):
+        template = ("#!/bin/sh\n#@ a template note\ntool=sha256sum\nprintf '%s\\n' @'demo.script.plain'@\n"
+                    "printf '%s\\n' @\"demo.script.filled tool=$tool\"@\ncat <<'X'\n@=demo.script.help@\nX\n")
+        script = substitute.substitute(template, self.entries())
+        self.assertNotIn("#@", script)
+        self.assertEqual(substitute.ids(template), ["demo.script.plain", "demo.script.filled", "demo.script.help"])
+        out = subprocess.run(["sh", "-c", script], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(out, "Don't stop; it's $HOME's `job`\nMissing sha256sum in \"$PATH\"\nUsage: demo [--x]\nNothing else.\n")
+
+    def test_a_marker_that_cant_be_filled_stops(self):
+        entries = self.entries()
+        for template in ("@'demo.script.cpp_only'@", "@'demo.script.missing'@", "@'demo.script.filled'@",
+                         "@\"demo.script.filled\"@", "@\"demo.script.filled tool=$t other=$o\"@", "@=demo.script.filled@",
+                         "@\"demo.script.filled tool=$t'@"):
+            with self.subTest(template=template), self.assertRaises(substitute.SubstituteError):
+                substitute.substitute(template, entries)
+
+
 class Migrate(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -395,6 +446,29 @@ class Migrate(unittest.TestCase):
         report = check_identical.check(self.root, "HEAD", self.root / "src/strings/en")
         self.assertEqual(report["unsourced"], [])
         self.assertEqual([j["id"] for j in report["justified"]], ["ui.fixture.hand"])
+
+    def test_check_identical_reads_the_non_qt_consumers_baselines(self):
+        # JS, shell and Python sources are read as scan.py reads them: a JS template's ${...} is "${}".
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        extension = self.root / "integrations/gnome/extension.js"
+        extension.parent.mkdir(parents=True)
+        extension.write_text("const a = `Capturing in ${n} · Click to cancel`;\nconst b = 'Capture countdown';\n")
+        git = ["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        subprocess.run(git + ["add", "-A"], check=True)
+        subprocess.run(git + ["commit", "-q", "-m", "baseline"], check=True)
+        catalog = self.root / "src/strings/en"
+        catalog.mkdir(parents=True, exist_ok=True)
+        (catalog / "gnome.toml").write_text(
+            '[gnome.countdown.label]\ntext = "Capturing in %{remaining} · Click to cancel"\nparams = {remaining = "int"}\n'
+            'used_by = ["gnome"]\ncontext = "c"\n\n[gnome.countdown.name]\ntext = "Capture countdown"\nused_by = ["gnome"]\ncontext = "c"\n')
+        dump = self.root / "tools/strings/text-dump/gnome.json"
+        dump.parent.mkdir(parents=True, exist_ok=True)
+        rel = "integrations/gnome/extension.js"
+        dump.write_text(json.dumps({"version": 1, "ids": {}, "sources": [
+            {"file": rel, "text": "Capturing in ${} · Click to cancel", "occurrence": 1, "id": "gnome.countdown.label", "qt": {"remaining": "${}"}},
+            {"file": rel, "text": "Capture countdown", "occurrence": 1, "id": "gnome.countdown.name"}]}))
+        report = check_identical.check(self.root, "HEAD", catalog)
+        self.assertEqual((report["identical"], report["differs"], report["missing"], report["unsourced"]), (2, [], [], []))
 
 
 def png(width, height, pixels, filters=0):
