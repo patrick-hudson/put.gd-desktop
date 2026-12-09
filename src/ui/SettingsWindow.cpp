@@ -583,7 +583,16 @@ private:
  QRect textArea()const{QStyleOptionFrame option;initStyleOption(&option);return style()->subElementRect(QStyle::SE_LineEditContents,&option,this).marginsRemoved(textMargins()).adjusted(2,1,-2,-1);}
 };
 // What a chooser that could not open says, before what stays as it was.
-QString chooserFailureText(const QString& error){return error.isEmpty()?putgd::strings::settings::settings_window::chooser_failed():putgd::strings::settings::settings_window::chooser_failed_reason(error.left(1).toLower()+error.mid(1)+(error.endsWith('.')?"":"."));}
+// An exception's Remove button names its action mid-sentence: one whole entry per routed action.
+QString removeExceptionName(const QString& action){
+ namespace remove=putgd::strings::settings::settings_window::remove_exception_for;
+ static const QHash<QString,QString(*)()> names{{"region",&remove::region},{"window",&remove::window},{"monitor",&remove::monitor},{"desktop",&remove::desktop},
+  {"scroll",&remove::scroll},{"edit",&remove::edit},{"record",&remove::record},{"clipboard",&remove::clipboard}};
+ if(const auto name=names.value(action))return name();
+ return putgd::strings::settings::settings_window::remove_exception(Settings::actionLabel(action));
+}
+// The chooser's reason comes as its clause form (FileDialog::Result::clause), never re-cased here.
+QString chooserFailureText(const FileDialog::Result& result){return result.clause.isEmpty()?putgd::strings::settings::settings_window::chooser_failed():putgd::strings::settings::settings_window::chooser_failed_reason(result.clause);}
 // An update channel inside a sentence, and at its start: stable and nightly have catalog words; another id shows as it is.
 QString channelWord(const QString& id){return id=="stable"?putgd::strings::settings::settings_window::channel_word::stable():id=="nightly"?putgd::strings::settings::settings_window::channel_word::nightly():id;}
 // Show or Hide and the secret's name, by the kind of secret the field holds (secretKind).
@@ -663,7 +672,7 @@ public:
  bool chooseFolder(){return chooser_->open({FileDialog::Mode::Folder,putgd::strings::settings::settings_window::save_diagnostics_packages_to_put(),folder_->text(),{},{}},[this](const FileDialog::Result& result){chooserFinished(result);});}
  // A cancel changes nothing and says nothing; a failure keeps the folder and offers Try again.
  void chooserFinished(const FileDialog::Result& result){
-  chooserFailure_->setVisible(result.failed());if(result.failed())chooserError_->setText(chooserFailureText(result.error));
+  chooserFailure_->setVisible(result.failed());if(result.failed())chooserError_->setText(chooserFailureText(result));
   if(result.chosen())setFolder(result.path,true);fit();
  }
  FileDialog& folderDialog(){return *chooser_;}
@@ -1210,7 +1219,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   auto* status=captureStatus_[action]=new QLabel(editor);status->setObjectName("captureStatus"+title(action));status->setWordWrap(true);status->hide();
   QWidget* effective=summary;if(action=="record"){auto* inheritance=new QLabel(putgd::strings::settings::settings_window::record_screen_same_as_capture());inheritance->setObjectName("recordingOutputInheritance");inheritance->setWordWrap(true);Ui::role(inheritance,"muted");captureDefaults->addRow(inheritance);}
 
-  auto* row=new Ui::Surface("surface",{},exceptionBody);row->setProperty("preferenceCard",true);row->setObjectName("captureException"+title(action));auto* box=new QVBoxLayout(row);box->setContentsMargins(0,0,0,0);box->setSpacing(0);auto* header=new QWidget;header->setProperty("preferenceRow",true);auto* heading=new QHBoxLayout(header);heading->setContentsMargins(space(Space::l),space(Space::m),space(Space::l),space(Space::m));heading->setSpacing(space(Space::l));auto* caption=new QVBoxLayout;caption->setContentsMargins(0,0,0,0);caption->setSpacing(space(Space::xs));caption->addWidget(line);caption->addWidget(effective);heading->addLayout(caption,1);auto* remove=new QPushButton(putgd::strings::settings::settings_window::remove(),row);remove->setObjectName("remove"+title(action)+"Exception");remove->setAccessibleName(putgd::strings::settings::settings_window::remove_exception(actionLabel(action).toLower()));Ui::role(remove,"quiet");heading->addWidget(remove);box->addWidget(header);box->addWidget(editor);exceptionRows->addWidget(row,exceptionRows->rowCount(),0);editor->hide();row->hide();
+  auto* row=new Ui::Surface("surface",{},exceptionBody);row->setProperty("preferenceCard",true);row->setObjectName("captureException"+title(action));auto* box=new QVBoxLayout(row);box->setContentsMargins(0,0,0,0);box->setSpacing(0);auto* header=new QWidget;header->setProperty("preferenceRow",true);auto* heading=new QHBoxLayout(header);heading->setContentsMargins(space(Space::l),space(Space::m),space(Space::l),space(Space::m));heading->setSpacing(space(Space::l));auto* caption=new QVBoxLayout;caption->setContentsMargins(0,0,0,0);caption->setSpacing(space(Space::xs));caption->addWidget(line);caption->addWidget(effective);heading->addLayout(caption,1);auto* remove=new QPushButton(putgd::strings::settings::settings_window::remove(),row);remove->setObjectName("remove"+title(action)+"Exception");remove->setAccessibleName(removeExceptionName(action));Ui::role(remove,"quiet");heading->addWidget(remove);box->addWidget(header);box->addWidget(editor);exceptionRows->addWidget(row,exceptionRows->rowCount(),0);editor->hide();row->hide();
   auto* add=exceptionMenu->addAction(QString(actionLabel(action)).replace('&',QStringLiteral("&&")));add->setObjectName("add"+title(action)+"Exception");connect(add,&QAction::triggered,this,[this,inherit]{inherit->setChecked(false);captureExceptions_->setChecked(true);});connect(remove,&QPushButton::clicked,inherit,[inherit]{inherit->setChecked(true);});connect(inherit,&QCheckBox::toggled,add,[add](bool inherited){add->setVisible(inherited);});
   connect(override,&QCheckBox::toggled,this,[inherit](bool on){inherit->setChecked(!on);});
   connect(inherit,&QCheckBox::toggled,this,[this,inherit]{if(!loading_)queueCaptureEdit(inherit);});
@@ -3105,7 +3114,7 @@ bool SettingsWindow::chooseOutputFolder(QLineEdit* field){
 // A cancel says nothing; a failure is not a cancel: it is shown under the row
 // whose Browse… opened it, the folder unchanged, with Try again.
 void SettingsWindow::outputFolderChosen(QLineEdit* field,const FileDialog::Result& result){
- if(auto* failure=chooserFailures_.value(field)){failure->setVisible(result.failed());if(result.failed())failure->findChild<QLabel*>()->setText(chooserFailureText(result.error));}
+ if(auto* failure=chooserFailures_.value(field)){failure->setVisible(result.failed());if(result.failed())failure->findChild<QLabel*>()->setText(chooserFailureText(result));}
  if(result.chosen()){field->setText(result.path);queueEdit(field);}
 }
 void SettingsWindow::folderChooserFinished(const QString& dialog,const QString& field,const FileDialog::Result& result){

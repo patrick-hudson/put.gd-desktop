@@ -284,5 +284,13 @@ settings.settings_window.template_help_captures	Hand rewrite of "Template for " 
 settings.settings_window.template_help_images	Hand rewrite of "Template for " + noun + ". Tokens: …": one entry per template, tokens as code params; English unchanged.
 settings.settings_window.template_help_text	Hand rewrite of "Template for " + "clipboard text" + ". Tokens: …": one entry per template, tokens as code params; English unchanged.
 settings.settings_window.use_different_output_for	Hand rewrite of actionLabel + ": use a different output"; English unchanged.
-settings.settings_window.remove_exception	Hand rewrite of "Remove " + label + " exception"; English unchanged. The action label comes from core's action table and is still lower-cased here.
+settings.settings_window.remove_exception	Hand rewrite of "Remove " + label + " exception"; English unchanged. Only an action with no remove_exception_for entry uses it, with its label as it is.
 settings.settings_window.exceptions_count	Hand rewrite of "%1 %2" with "exception"/"exceptions": a real plural; English unchanged.
+settings.settings_window.remove_exception_for.clipboard	Whole per-action entry for "Remove " + actionLabel(action).toLower() + " exception" (the label was re-cased to sit mid-sentence); English unchanged.
+settings.settings_window.remove_exception_for.desktop	Whole per-action entry for "Remove " + actionLabel(action).toLower() + " exception" (the label was re-cased to sit mid-sentence); English unchanged.
+settings.settings_window.remove_exception_for.edit	Whole per-action entry for "Remove " + actionLabel(action).toLower() + " exception" (the label was re-cased to sit mid-sentence); English unchanged.
+settings.settings_window.remove_exception_for.monitor	Whole per-action entry for "Remove " + actionLabel(action).toLower() + " exception" (the label was re-cased to sit mid-sentence); English unchanged.
+settings.settings_window.remove_exception_for.record	Whole per-action entry for "Remove " + actionLabel(action).toLower() + " exception" (the label was re-cased to sit mid-sentence); English unchanged.
+settings.settings_window.remove_exception_for.region	Whole per-action entry for "Remove " + actionLabel(action).toLower() + " exception" (the label was re-cased to sit mid-sentence); English unchanged.
+settings.settings_window.remove_exception_for.scroll	Whole per-action entry for "Remove " + actionLabel(action).toLower() + " exception" (the label was re-cased to sit mid-sentence); English unchanged.
+settings.settings_window.remove_exception_for.window	Whole per-action entry for "Remove " + actionLabel(action).toLower() + " exception" (the label was re-cased to sit mid-sentence); English unchanged.

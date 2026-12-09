@@ -5762,9 +5762,9 @@ text = "Couldn't open the folder chooser."
 context = "Settings: a folder chooser that couldn't open, with no reason given."
 
 [settings.settings_window.chooser_failed_reason]
-text = "Couldn't open the folder chooser: %{reason}"
+text = "Couldn't open the folder chooser: %{reason}."
 params = {reason = "string"}
-context = "Settings: a folder chooser that couldn't open. reason is the chooser's error as a lower-case clause ending with a period."
+context = "Settings: a folder chooser that couldn't open. reason is the chooser's clause form (FileDialog::Result::clause, such as ui.file_dialog.window_closed_clause): lower case, no period."
 
 [settings.settings_window.operation_line]
 text = "%{action} · %{state} · %{time}"
@@ -7470,7 +7470,39 @@ context = "Capture output exceptions: accessible name of an action's override sw
 [settings.settings_window.remove_exception]
 text = "Remove %{action} exception"
 params = {action = "string"}
-context = "Capture output exceptions: accessible name of an exception's Remove button. action is the action's label in lower case, such as capture window."
+context = "Capture output exceptions: accessible name of an exception's Remove button, for an action with no entry of its own below (remove_exception_for). action is the action's label."
+
+[settings.settings_window.remove_exception_for.region]
+text = "Remove capture region exception"
+context = "Capture output exceptions: accessible name of the Remove button of the Capture region action's exception (core.settings: its label, mid-sentence)."
+
+[settings.settings_window.remove_exception_for.window]
+text = "Remove capture window exception"
+context = "Capture output exceptions: accessible name of the Remove button of the Capture window action's exception (core.settings: its label, mid-sentence)."
+
+[settings.settings_window.remove_exception_for.monitor]
+text = "Remove capture monitor exception"
+context = "Capture output exceptions: accessible name of the Remove button of the Capture monitor action's exception (core.settings: its label, mid-sentence)."
+
+[settings.settings_window.remove_exception_for.desktop]
+text = "Remove capture desktop exception"
+context = "Capture output exceptions: accessible name of the Remove button of the Capture desktop action's exception (core.settings: its label, mid-sentence)."
+
+[settings.settings_window.remove_exception_for.scroll]
+text = "Remove capture scrolling region exception"
+context = "Capture output exceptions: accessible name of the Remove button of the Capture scrolling region action's exception (core.settings: its label, mid-sentence)."
+
+[settings.settings_window.remove_exception_for.edit]
+text = "Remove capture region & edit exception"
+context = "Capture output exceptions: accessible name of the Remove button of the Capture region & edit action's exception (core.settings: its label, mid-sentence)."
+
+[settings.settings_window.remove_exception_for.record]
+text = "Remove record screen exception"
+context = "Capture output exceptions: accessible name of the Remove button of the Record screen action's exception (core.settings: its label, mid-sentence)."
+
+[settings.settings_window.remove_exception_for.clipboard]
+text = "Remove upload clipboard exception"
+context = "Capture output exceptions: accessible name of the Remove button of the Upload clipboard action's exception (core.settings: its label, mid-sentence)."
 
 [settings.settings_window.custom_uploader_default]
 text = "Custom uploader"

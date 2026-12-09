@@ -796,6 +796,14 @@ context = "Message text from src/core/ImageJob.cpp."
 text = "The image exceeds the image size limit."
 context = "Message text from src/core/ImageJob.cpp."
 
+[core.image_types.images]
+text = "images"
+context = "destinationrules::typePhrase inside a sentence: a destination that takes every image type (\"takes images\")."
+
+[core.image_types.images_start]
+text = "Images"
+context = "destinationrules::typePhrase at the start of a line: a destination that takes every image type (the tray's \"Images only\")."
+
 [core.image_types.choose_where_other_uploads_go]
 text = "Choose where other uploads go in Destinations → %{destination}, then upload again."
 params = {destination = "string"}

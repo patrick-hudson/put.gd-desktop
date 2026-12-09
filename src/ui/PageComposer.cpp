@@ -811,6 +811,7 @@ void PageComposer::updateLines(){
    blocking_<<Line{gone.isEmpty()?putgd::strings::ui::page_composer::the_destination_album_was_going():putgd::strings::ui::page_composer::gone_cant_show_an_album(destinationName(gone))};
   }else{
    const auto check=dest.value("check").toObject();const auto state=check.value("state").toString();
+   // Legacy: a destination check's stored reason (kept across runs, any build's English) ends as a sentence here.
    if(state=="failed"){auto why=check.value("reason").toString().trimmed();if(!why.isEmpty()&&!why.endsWith('.'))why+='.';blocking_<<Line{why.isEmpty()?putgd::strings::ui::page_composer::check_failed(name):putgd::strings::ui::page_composer::check_failed_with(name,why),"test",putgd::strings::ui::page_composer::open_destinations()};}
    else if(state!="passed"){Line line{putgd::strings::ui::page_composer::run_test(name),"test",putgd::strings::ui::page_composer::open_destinations()};line.setup=true;blocking_<<line;}
    const auto encrypt=dest.value("encrypt").toObject();

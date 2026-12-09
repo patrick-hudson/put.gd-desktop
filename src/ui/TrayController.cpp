@@ -933,9 +933,8 @@ void TrayController::refreshMenu() {
   int at=1;
   for(const auto& id:std::as_const(inUse)){
    const auto types=FileUploads::acceptedTypes(settings,operations_.providers(),id);if(types.isEmpty()||state.outputRows.size()>=9)continue;
-   // Legacy: typePhrase gives a mid-sentence phrase ("images"); these rows start with it. The core area owns a
-   // sentence-start form; until it has one, the first letter is raised here.
-   auto phrase=FileUploads::typePhrase(types);phrase=phrase.left(1).toUpper()+phrase.mid(1);
+   // These rows start with the phrase: its line-start form ("Images").
+   const auto phrase=FileUploads::typePhrase(types,true);
    const auto link=FileUploads::otherUploads(settings,id);
    
    const auto row=output.mixed?(link.isEmpty()?strings::tray::menu::types_only_named(name(id),phrase):strings::tray::menu::other_uploads_named(name(id),name(link)))

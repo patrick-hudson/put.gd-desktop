@@ -310,7 +310,7 @@ Error withOtherUploadsFix(Error problem,const Settings& settings,const ProviderR
  problem.details.insert("cause",cause);
  return ruleRefusal(problem,true);
 }
-QString typePhrase(const QStringList& acceptedTypes){return destinationrules::typePhrase(acceptedTypes);}
+QString typePhrase(const QStringList& acceptedTypes,bool start){return destinationrules::typePhrase(acceptedTypes,start);}
 QString recovery(const QString& name){return destinationrules::otherUploadsRecovery(name);}
 QString typeWords(const QString& fileName){
  const auto base=fileName.section('/',-1);const auto dot=base.lastIndexOf('.');

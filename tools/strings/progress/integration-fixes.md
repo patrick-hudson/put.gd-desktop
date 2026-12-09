@@ -12,12 +12,12 @@ Branch `strings/integration-fixes` from `origin/strings/integration` (269c9c86d)
 | 5 | Recording bar title `translate=false` | done: core.recording_model.control_bar_title |
 | 6 | Export errors keyed on `error.code` | done |
 | 7 | Two Settings comparisons | done |
-| 8 | Sentence surgery | |
+| 8 | Sentence surgery | done: 4 rewritten, the rest listed |
 | 9 | `migrate.py` include placement and ids | |
 | a | `Ui::railWidth()` from catalog entries | |
 | b | `CommandText` output rows as fields | |
-| c | SettingsWindow chooser failure uses `FileDialog::Result::clause` | |
-| d | PageComposer destination check full stop (with 8) | |
+| c | SettingsWindow chooser failure uses `FileDialog::Result::clause` | done (with 8) |
+| d | PageComposer destination check full stop (with 8) | kept, marked legacy: stored check reason |
 | e | GNOME extension copy refreshed on any bundled file change | done |
 
 ## 1. Thousands separators
@@ -88,3 +88,26 @@ covers platform and ui too: no nightly site there grouped a count with `QLocale(
   compares every bundled file and the file list (`bundleDiffers`): strings.js, metadata.json, a file added.
 - test_gnome_extension_setup `changedBundleFileRefreshesTheCopy` (strings.js alone, metadata.json alone, a new file,
   and nothing copied when nothing changed).
+
+## 8. Sentence surgery
+Rewritten (catalog text made in this build):
+- SettingsWindow `chooserFailureText` lower-cased the chooser's error and added a full stop: it takes
+  `FileDialog::Result::clause` now (item c); the entry carries the full stop.
+- TrayController's Output rows raised the first letter of `typePhrase`: `typePhrase(types, start)` gives
+  core.image_types.images_start ("Images"); "images" and the format-name list (via the list helper) came out of
+  literals in ImageTypes.h.
+- SettingsWindow "Remove %{action} exception" lower-cased core's action label: one whole entry per routed action
+  (`remove_exception_for.*`).
+Kept, marked legacy (stored English or any producer's text, no producer to give a clause form):
+- PageComposer: a destination check's stored reason gets a full stop (item d); `leftOutReason` fallback lowers an
+  unknown stored reason.
+- HistoryService: stored "confirm whether the partial file" and pre-`details.cleanup` records; HistoryModel "Page · ";
+  HistoryWindow stored page errors and " Try again".
+Left for the lead (each needs every producer of Error.message to give a clause or sentence form, or wording work):
+- `endSentence()` adds a full stop to resident/adapter Error.message: ShortcutEditor (10 sites), SettingsWindow
+  (9 sites: update, OCR pack download, install, Paddle).
+- TrayController `failureReason` lowers and chops any Error.message without a known code.
+- HistoryService `readdedMessage` chops a storage check error's full stop into parentheses.
+- OperationService cleanup notice ends a storage message with a full stop; HistoryWindow page left-out reasons get one.
+- Dialog `topic()` cuts " — put.gd" off window titles: 64 title entries carry it; a title format entry
+  ("%{topic} — put.gd") and topic entries would replace it.
