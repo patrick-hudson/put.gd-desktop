@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/strings"))
 import generate  # noqa: E402
 import scan  # noqa: E402
+import substitute  # noqa: E402
 
 # Report mode. Until the migration moves the tree's literals into the catalog, the checks
 # on the tree's existing prose (literals outside the catalog, ids defined but unused, code
@@ -31,6 +32,9 @@ ENFORCE = False
 CATALOG = ROOT / "src/strings/en"
 ALLOW = ROOT / "tools/strings/allow.tsv"
 MCP_MODULE = ROOT / "tools/mcp/share_mcp/strings.py"
+# Standalone scripts that can't source strings.sh: each is generated from its template and
+# committed (tools/strings/substitute.py), as template -> script.
+SUBSTITUTED = {"packaging/install.sh.in": "packaging/install.sh"}
 USAGE_BASES = (*scan.SCANNED, "tests/unit", "tests/integration")
 CPP_USE = re.compile(r"\bstrings::((?:[a-z][a-z0-9_]*::){2,}[a-z][a-z0-9_]*)\s*\(")
 JS_USE = re.compile(r"\bstr\(\s*['\"]([a-z0-9_.]+)['\"]")
@@ -53,6 +57,8 @@ def sources():
         if path.suffix in (".cpp", ".h", ".c", ".js", ".py", ".sh") or path.name == "AppRun":
             if rel != "tools/mcp/share_mcp/strings.py":
                 yield rel, path.read_text(encoding="utf-8", errors="replace")
+    for rel in SUBSTITUTED:
+        yield rel, (ROOT / rel).read_text(encoding="utf-8")
 
 
 def allowlist():
@@ -92,6 +98,15 @@ class Catalog(unittest.TestCase):
                          "regenerate: python3 tools/strings/generate.py --catalog src/strings/en "
                          "--python tools/mcp/share_mcp/strings.py")
 
+    def test_substituted_scripts_are_current(self):
+        entries = {e.id: e for e in generate.load(CATALOG)}
+        for template, script in SUBSTITUTED.items():
+            with self.subTest(script=script):
+                self.assertEqual((ROOT / script).read_text(encoding="utf-8"),
+                                 substitute.substitute((ROOT / template).read_text(encoding="utf-8"), entries),
+                                 f"edit {template}, not {script}, then run: python3 tools/strings/substitute.py "
+                                 f"--catalog src/strings/en {template} {script}")
+
 
 class Usage(unittest.TestCase):
     @classmethod
@@ -116,6 +131,8 @@ class Usage(unittest.TestCase):
                 uses = [("mcp", m) for m in PY_USE.findall(src)]
             elif rel.endswith(".c"):
                 uses = [("c", m) for m in C_USE.findall(src)]
+            if rel in SUBSTITUTED:
+                uses = [("shell", ident) for ident in substitute.ids(src)]
             for consumer, ident in uses:
                 known = macros if consumer == "c" else defined[consumer]
                 (used.add(ident) if ident in known else undefined.append(f"{rel}: {ident} ({consumer})"))

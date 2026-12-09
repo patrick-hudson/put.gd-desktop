@@ -213,7 +213,7 @@ HELP
                     die 'Omarchy needs a terminal for its system update. Run omarchy update, then rerun this installer in a terminal.'
                 fi
                 note "Omarchy detected: the installer will run Omarchy's system update before installing put.gd."
-                printf 'Run the Omarchy system update now? [y/N] ' > /dev/tty
+                printf '%s ' 'Run the Omarchy system update now? [y/N]' > /dev/tty
                 IFS= read -r answer < /dev/tty || die 'Omarchy system update cancelled; nothing installed'
                 case "$answer" in y|Y|yes|YES) ;; *) die 'Omarchy system update declined; nothing installed' ;; esac
                 # Our explicit confirmation precedes -y so a declined native prompt
