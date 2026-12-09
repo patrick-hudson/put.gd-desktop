@@ -1,5 +1,14 @@
 # Proton runtime provisioning and protocol
 
+## Before changing the helper
+
+Any change to the helper's source changes the helper hash, which reopens two release gates: the native relink proof and P6, the desktop resource acceptance.
+So first list the deferred tweaks with `gh issue list --label "bundle with next helper change"`.
+Fold each open one into your change, or say in the pull request which you left out and why.
+When you defer a helper-only tweak because it's too small for its own relink and P6, give its issue that label.
+
+## Provisioning and protocol
+
 Before configuring the application, run:
 
 ```sh
