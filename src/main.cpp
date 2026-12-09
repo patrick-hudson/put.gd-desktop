@@ -450,6 +450,7 @@ int main(int argc,char* argv[]) {
  qputenv("QT_FORCE_STDERR_LOGGING","1");
  const auto stateRoot=putgd::logging::stateRoot();
  putgd::logging::open(stateRoot+"/logs",{settings.snapshot().logDays,settings.snapshot().logBytes},"putgd");
+ putgd::strings::logCatalogState();
  putgd::RunMarker::begin(stateRoot,putgd::buildVersion());
  // The crash handler (#124) writes this resident's record to running.crash;
  // the next start turns it into a log record. Modules loaded after startup

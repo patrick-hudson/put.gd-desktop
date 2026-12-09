@@ -2,7 +2,9 @@
 // that any file it can't trust falls back to the compiled English with one log line, that
 // lookups work before QCoreApplication and from static initializers, and that params are
 // filled once. Each layout runs a copy of this executable with --child, which never
-// creates a QCoreApplication.
+// creates a QCoreApplication. --child <log folder> then opens a persistent log, as the
+// resident does after its first lookups, to show the warning reaches it once.
+#include "core/Log.h"
 #include "core/Strings.h"
 #include "core/StringsList.h"
 #include "putgd/strings/core.h"
@@ -29,11 +31,18 @@ static const QString early = strings::tray::update::title();
 namespace {
 constexpr auto titleEnglish = "Update available";
 
-int child() {
+int child(const char* logFolder) {
     // Several lookups, to show the failure line is written once, not per lookup.
     const auto title = strings::tray::update::title();
     strings::tray::update::body(QStringLiteral("1"));
     strings::settings::error_log::clear_resolved(2);
+    if (logFolder) {
+        putgd::logging::open(QString::fromLocal8Bit(logFolder), {}, QStringLiteral("putgd"));
+        strings::logCatalogState();
+        strings::logCatalogState();
+        strings::tray::update::title();
+        putgd::logging::close();
+    }
     std::printf("state=%s\npath=%s\nearly=%s\ntitle=%s\n", qPrintable(strings::catalogState()), qPrintable(strings::catalogPath()),
                 early.toUtf8().constData(), title.toUtf8().constData());
     return 0;
@@ -93,7 +102,7 @@ private:
     // Copies this executable to <root>/<name>/<bin> and the catalog bytes, if any, to
     // <root>/<name>/<share>/putgd/strings/en.cat, then runs the copy.
     QMap<QString, QString> run(const QString& name, const QString& bin, const QString& share, const QByteArray& catalog,
-                               const QString& stringsDir = {}, QByteArray* errors = nullptr) {
+                               const QString& stringsDir = {}, QByteArray* errors = nullptr, const QString& logFolder = {}) {
         const auto base = root_.filePath(name);
         const auto program = base + "/" + bin + "/test_strings";
         [&] {
@@ -113,7 +122,7 @@ private:
         environment.insert("QT_FORCE_STDERR_LOGGING", "1");
         if (!stringsDir.isEmpty()) environment.insert("PUTGD_STRINGS_DIR", stringsDir);
         process.setProcessEnvironment(environment);
-        process.start(program, {"--child"});
+        process.start(program, logFolder.isEmpty() ? QStringList{"--child"} : QStringList{"--child", logFolder});
         if (!process.waitForFinished(30000) || process.exitCode() != 0) return {};
         if (errors) *errors = process.readAllStandardError();
         QMap<QString, QString> result;
@@ -278,10 +287,26 @@ private slots:
         QCOMPARE(result.value("early"), QString::fromUtf8(titleEnglish));
         QCOMPARE(int(errors.count("English string catalog not used")), 1);
     }
+    // The resident's first lookups run before its log is open (some in static initializers):
+    // the warning still reaches the persistent log, once, when the log opens.
+    void fallbackReachesTheLogOpenedLater() {
+        const auto logs = root_.filePath("fallback-log/logs");
+        QByteArray errors;
+        const auto result = run(QStringLiteral("fallback-log"), "usr/bin", "usr/share", QByteArray(), {}, &errors, logs);
+        QCOMPARE(result.value("state"), QStringLiteral("missing"));
+        QCOMPARE(int(errors.count("English string catalog not used")), 1);
+        QByteArray written;
+        for (const auto& name : QDir(logs).entryList({"putgd-*.jsonl"}, QDir::Files)) {
+            QFile file(logs + "/" + name);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            written += file.readAll();
+        }
+        QCOMPARE(int(written.count("English string catalog not used")), 1);
+    }
 };
 
 int main(int argc, char** argv) {
-    if (argc > 1 && std::strcmp(argv[1], "--child") == 0) return child();
+    if (argc > 1 && std::strcmp(argv[1], "--child") == 0) return child(argc > 2 ? argv[2] : nullptr);
     const auto beforeApplication = strings::tray::update::title();
     QCoreApplication application(argc, argv);
     StringsTest test;

@@ -75,6 +75,8 @@ class Catalog(unittest.TestCase):
             '[a.b.c]\ntext = "Hi %{n}"\nparams = {n = "float"}\n' + ok: "has type 'float'",
             '[a.b.c]\none = "One"\n' + ok: "one and other together",
             '[a.b.c]\none = "One"\nother = "Many"\n' + ok: "count =",
+            '[a.b.c]\none = "%{n} one"\nother = "%{n} many"\ncount = "n"\nparams = {n = "int"}\ntranslate = false\n' + ok:
+                "translate = false takes text",
             '[a.b.c]\none = "%{n} one"\nother = "%{n}"\ncount = "n"\nparams = {n = "string"}\n' + ok: "declared int or number param",
             '[a.b.c]\ntext = "%{n} items"\nparams = {n = "number"}\nused_by = ["cpp", "gnome"]\n' + ok: "number params",
             '[a.b.c]\none = "One in %{p}"\nother = "%{n} files"\ncount = "n"\nparams = {n = "int", p = "path"}\n' + ok:

@@ -25,6 +25,11 @@ QString catalogState();
 // executable's own folder (its real path) and then at most three of its ancestors.
 // Empty when none exists.
 QString catalogPath();
+// The resident calls this once its persistent log is open. The one fallback warning goes out
+// at the first lookup, which can run in a static initializer before main, so before the log's
+// message handler exists; when it did, this writes it again, to the log. Does nothing when
+// en.cat is in use or the log already has the warning.
+void logCatalogState();
 
 namespace detail {
 // One compiled English string: UTF-8 bytes, no terminator counted.

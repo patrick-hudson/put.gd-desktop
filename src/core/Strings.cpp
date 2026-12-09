@@ -41,6 +41,8 @@ struct Catalog {
 constinit Catalog catalog;
 constinit std::once_flag once;
 constinit std::atomic<bool> reported{false};
+// Whether the persistent log holds that report (logCatalogState).
+constinit std::atomic<bool> logged{false};
 
 quint32 little(const unsigned char* p) {
     return quint32(p[0]) | quint32(p[1]) << 8 | quint32(p[2]) << 16 | quint32(p[3]) << 24;
@@ -187,12 +189,19 @@ void load() {
     ::madvise(map, size, MADV_DONTNEED);
 }
 
+void warnFallback() {
+    qCWarning(logApp).noquote() << QStringLiteral("English string catalog not used (%1%2): using the built-in English")
+        .arg(QLatin1String(catalog.state), *catalog.path ? QStringLiteral(", ") + QString::fromLocal8Bit(catalog.path) : QString());
+}
+
 // Once per process, and outside call_once, so the log may itself use strings.
 void ready() {
     std::call_once(once, load);
     if (catalog.map || reported.exchange(true)) return;
-    qCWarning(logApp).noquote() << QStringLiteral("English string catalog not used (%1%2): using the built-in English")
-        .arg(QLatin1String(catalog.state), *catalog.path ? QStringLiteral(", ") + QString::fromLocal8Bit(catalog.path) : QString());
+    // Before the resident opens its log (a static initializer's lookup runs before main), this
+    // goes to stderr only; logCatalogState writes it to the log once that is open.
+    if (logging::isOpen()) logged = true;
+    warnFallback();
 }
 
 QString english(detail::Text text) {
@@ -217,6 +226,12 @@ QString catalogState() {
 QString catalogPath() {
     ready();
     return QString::fromLocal8Bit(catalog.path);
+}
+
+void logCatalogState() {
+    ready();
+    if (catalog.map || !logging::isOpen() || logged.exchange(true)) return;
+    warnFallback();
 }
 
 namespace detail {

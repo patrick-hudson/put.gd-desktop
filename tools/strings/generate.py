@@ -176,6 +176,9 @@ def _check(entry, errors):
         errors.append(f"{ident}: has text and plural forms; use one or the other")
         return
     if entry.text is None:
+        if entry.translate is False:
+            errors.append(f"{ident}: translate = false takes text, not one and other: an identity has one form")
+            return
         if entry.one is None or entry.other is None:
             errors.append(f"{ident}: needs text, or one and other together")
             return

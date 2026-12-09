@@ -526,7 +526,9 @@ else:
                 self.assertEqual(sudo[0][1:], [manager, 'install', './putgd-26.1031.1' + self.env['SUFFIX']])
             else:
                 self.assertEqual(sudo[0][1:3], ['sh', '-c'])
-                self.assertEqual(sudo[0][-2:], ['sh', './putgd-26.1031.1' + self.env['SUFFIX']])
+                # The script, then $0 and the package; the two catalog lines follow as $2 and $3.
+                self.assertEqual(sudo[0][4:6], ['sh', './putgd-26.1031.1' + self.env['SUFFIX']])
+                self.assertEqual(len(sudo[0]), 8)
                 self.assertEqual(self.dnf_installs(), [['install', './putgd-26.1031.1' + self.env['SUFFIX']]])
 
     def fedora(self):
