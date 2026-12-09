@@ -1700,7 +1700,10 @@ class NightlyTests(unittest.TestCase):
                     patch.object(nightly.subprocess, 'run', return_value=SimpleNamespace(returncode=0)):
                 rows = nightly.run_host('d69', builder, 'vtest', root, archive, root, local_workers=Mock())
             self.assertEqual({c['assertion'] for c in rows[0]['cells'].values()},
-                             {"worker infrastructure failed: OSError: [Errno 7] Argument list too long: 'ssh'"})
+                             {'worker infrastructure failed: OSError: [Errno 7] Argument list too long: ssh'})
+            # Other errors' messages can carry the SSH command line; public rows name only their type.
+            timeout = subprocess.TimeoutExpired(['ssh', '-i', '/home/key', 'builder', 'tar -xf -'], 600)
+            self.assertEqual(nightly.infrastructure_reason(timeout), 'worker infrastructure failed: TimeoutExpired')
 
     def test_a_recheck_runs_and_accepts_only_the_selected_rows(self):
         with tempfile.TemporaryDirectory() as tmp:

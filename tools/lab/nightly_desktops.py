@@ -2029,9 +2029,15 @@ def removal_command(inputs):
 
 
 def infrastructure_reason(error):
-    """Name the failure and its message, so a grey row says what broke rather than only its type."""
-    detail = str(error).strip()
-    return 'worker infrastructure failed: '+type(error).__name__+(': '+detail[:300] if detail else '')
+    """Name an OS error's cause (errno, message, program), so a grey row says what broke.
+
+    Other errors keep only their type: their messages can carry the SSH command line, and rows are public.
+    """
+    reason = 'worker infrastructure failed: '+type(error).__name__
+    if isinstance(error, OSError) and error.strerror:
+        reason += f': [Errno {error.errno}] {error.strerror}'
+        reason += f': {Path(str(error.filename)).name}' if error.filename is not None else ''
+    return reason
 
 
 def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None, controller=None):
