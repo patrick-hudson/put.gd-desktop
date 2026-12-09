@@ -73,6 +73,7 @@ class Page:
         self.url = ''
         self.base = ''
         self.uploads = []
+        self.notice = ''
 
     def navigate(self, url, intercept):
         self.url = url
@@ -87,7 +88,7 @@ class Page:
         intercept('https://ads.example.net/track.js')
 
     def state_json(self):
-        text = 'Content not available in your region' if MODE == 'region' else 'Upload images'
+        text = 'Content not available in your region' if MODE == 'region' else (self.notice or 'Upload images')
         return json.dumps({'ready': MODE not in ('layout', 'region'), 'state': 'complete', 'authed': MODE == 'signedin',
                            'large': False, 'captcha': False, 'text': text, 'origin': self.base})
 
@@ -116,6 +117,11 @@ class Page:
         note('files.log', path)
         with open(path, 'rb') as f:
             data = f.read()
+        # A browser takes a file's type from its name; Imgur's page refuses a file without an image type
+        # with a notice and sends nothing.
+        if os.path.splitext(path)[1].lower() not in ('.png', '.apng', '.jpg', '.jpeg', '.gif'):
+            self.notice = "Sorry, you can't upload that type of file"
+            return
         api = 'https://api.imgur.com/3/'
         # Imgur's page names its client ID either way: an Authorization header (played as Chromium)
         # or a client_id in the call's address (played as Firefox).

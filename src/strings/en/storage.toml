@@ -3005,7 +3005,7 @@ text = "put.gd couldn't delete all of this destination's Imgur sign-in. Close an
 context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
 
 [storage.imgur_worker_main.put_gd_couldnt_hand_the]
-text = "put.gd couldn't hand the file to the browser's sandbox."
+text = "put.gd couldn't hand the file to the browser."
 context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
 
 [storage.imgur_worker_main.put_gd_couldnt_make_a]

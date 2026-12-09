@@ -23,6 +23,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
@@ -185,13 +186,21 @@ private:
         error = {"imgur_layout_changed", putgd::strings::storage::imgur_worker_main::imgurs_upload_page_didnt_offer(), {}};
         return false;
     }
-    // The path the browser reads the file from: a Snap or Flatpak browser sees neither /tmp nor the
-    // rest of home, so it gets a copy in its own folder.
-    QString stage(const QString& path, const QString& name, Error& error) {
-        // Always an absolute path: a browser resolves a relative one against its own working folder.
-        if (!browser_.sandboxed()) return QFileInfo(path).absoluteFilePath();
-        const auto staged = run_ + "/" + (name.isEmpty() ? QFileInfo(path).fileName() : QFileInfo(name).fileName());
-        if (!QFile::copy(path, staged)) { error = {"imgur_browser_profile_denied", putgd::strings::storage::imgur_worker_main::put_gd_couldnt_hand_the(), {}}; return {}; }
+    // The path the browser reads the file from: always a copy in this run's own folder, named as the upload is.
+    // The browser takes the file's type from its name, and a stored artifact's name has no extension: handed
+    // that file, the page sees no type and Imgur says it can't take it. A Snap or Flatpak browser also sees
+    // neither /tmp nor the rest of home, and this folder is one it can read.
+    QString stage(const Artifact& artifact, const QString& name, Error& error) {
+        auto file = QFileInfo(name.isEmpty() ? artifact.name : name).fileName();
+        if (file.startsWith('.')) file.clear();
+        // A name without a type Imgur takes gets the artifact's own, so the browser still sees an image.
+        static const QHash<QString, QString> suffixes{{QStringLiteral("image/png"), QStringLiteral("png")}, {QStringLiteral("image/apng"), QStringLiteral("png")},
+                                                      {QStringLiteral("image/jpeg"), QStringLiteral("jpg")}, {QStringLiteral("image/gif"), QStringLiteral("gif")}};
+        if (!acceptedTypes().contains(QFileInfo(file).suffix().toLower()))
+            file = (file.isEmpty() ? QStringLiteral("image") : file) + "." + suffixes.value(artifact.mime.toLower(), QStringLiteral("png"));
+        const auto folder = run_ + "/upload";
+        const auto staged = folder + "/" + file;
+        if (!QDir().mkpath(folder) || !QFile::copy(artifact.path, staged)) { error = {"imgur_browser_profile_denied", putgd::strings::storage::imgur_worker_main::put_gd_couldnt_hand_the(), {}}; return {}; }
         return staged;
     }
 
@@ -471,7 +480,7 @@ private:
         Page page;
         QStringList albums;
         if (session->navigate(upload_page(), error) && waitReady(*session, page, error)) {
-            const auto path = stage(artifact.path, name, error);
+            const auto path = stage(artifact, name, error);
             if (!error) {
                 QJsonObject sent;
                 // Signed in, a profile whose sign-in lapsed goes to the visible window before anything is sent.

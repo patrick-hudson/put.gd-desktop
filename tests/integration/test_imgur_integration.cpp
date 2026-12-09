@@ -30,9 +30,11 @@ class ImgurIntegration final : public QObject {
         QJsonObject s{{"account", "anonymous"}, {"browser", "auto"}, {"browserPath", browser(name)}, {"uploadUrl", base_ + "/upload"}, {"requestTimeoutMs", 60000}};
         return {imgur::providerId, "imgur-fixture", "revision-one", s, {{"mode", "session"}, {"reference", QJsonValue::Null}}};
     }
+    // Stored as put.gd stores artifacts: under an ID, without the name's extension.
     Artifact artifact(const QString& name, const QByteArray& bytes) {
         Artifact a;
-        a.path = dir_.filePath("files/" + name);
+        a.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        a.path = dir_.filePath("files/" + a.id);
         QDir().mkpath(dir_.filePath("files"));
         QFile f(a.path);
         if (f.open(QIODevice::WriteOnly)) f.write(bytes);
@@ -300,6 +302,24 @@ private slots:
         QVERIFY2(removed.status == "removed", qPrintable(removed.status + " " + removed.error.message));
         QVERIFY(!removed.progress.value("albumDeleted").toBool());
         QCOMPARE(stat(r.receipt), QString("missing"));
+    }
+    // The browser takes the file's type from its name, so it gets a copy named as the upload is, never the
+    // stored artifact (whose name has no extension, which Imgur's page refuses as a type it can't take).
+    // A name without an image extension gets the artifact's own type.
+    void browserGetsTheFileUnderAnImageName_data() {
+        QTest::addColumn<QString>("browser"); QTest::addColumn<QString>("name"); QTest::addColumn<QString>("mime"); QTest::addColumn<QString>("handed");
+        QTest::newRow("chromium") << "chromium" << "shot.png" << "image/png" << "/upload/shot.png";
+        QTest::newRow("firefox") << "firefox" << "shot.png" << "image/png" << "/upload/shot.png";
+        QTest::newRow("no extension") << "chromium" << "shot" << "image/jpeg" << "/upload/shot.jpg";
+    }
+    void browserGetsTheFileUnderAnImageName() {
+        QFETCH(QString, browser); QFETCH(QString, name); QFETCH(QString, mime); QFETCH(QString, handed);
+        auto a = artifact(name, png());
+        a.mime = mime;
+        const auto r = upload(destination(browser), a);
+        QVERIFY2(r.status == "uploaded", qPrintable(r.error.code + ": " + r.error.message));
+        const auto file = lines("files.log").last();
+        QVERIFY2(file.startsWith(dir_.filePath("tmp") + "/imgur-run-") && file.endsWith(handed), qPrintable(file));
     }
     // A type Imgur refuses or drops never starts a browser.
     void refusedTypesStartNoBrowser() {
