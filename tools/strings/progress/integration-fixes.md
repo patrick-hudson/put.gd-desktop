@@ -13,7 +13,7 @@ Branch `strings/integration-fixes` from `origin/strings/integration` (269c9c86d)
 | 6 | Export errors keyed on `error.code` | done |
 | 7 | Two Settings comparisons | done |
 | 8 | Sentence surgery | done: 4 rewritten, the rest listed |
-| 9 | `migrate.py` include placement and ids | |
+| 9 | `migrate.py` include placement and ids | done |
 | a | `Ui::railWidth()` from catalog entries | |
 | b | `CommandText` output rows as fields | |
 | c | SettingsWindow chooser failure uses `FileDialog::Result::clause` | done (with 8) |
@@ -111,3 +111,11 @@ Left for the lead (each needs every producer of Error.message to give a clause o
 - OperationService cleanup notice ends a storage message with a full stop; HistoryWindow page left-out reasons get one.
 - Dialog `topic()` cuts " — put.gd" off window titles: 64 title entries carry it; a title format entry
   ("%{topic} — put.gd") and topic entries would replace it.
+
+## 9. migrate.py
+- `include_at`: the new `#include "putgd/strings/<area>.h"` goes after the last file-level `#include`: never inside
+  `extern "C"`, `#if/#ifdef/#else` or after a `.moc` include; a header's include guard counts as file level; after
+  `#pragma once` when there is no include.
+- `_segment`: an id segment is never an entry field (`text`, `other`, `one`, `count`, `params`, `context`,
+  `translate`, `used_by`) or a reserved word: `_label` is added. A file named like a field gets an `f_` topic.
+- Fixture tests: `test_apply_puts_the_include_at_file_level`, `test_ids_never_end_in_an_entry_field`.

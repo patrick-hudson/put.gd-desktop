@@ -325,16 +325,60 @@ def english(text, args, refuse):
 
 # ---------------------------------------------------------------- planning
 
+def _segment(name, fallback):
+    """name as an id segment: never a C++ reserved word or an entry field (text, other, count...), which would
+    make its table read as an entry, nor starting with a digit."""
+    if not name:
+        name = fallback
+    if not name[0].isalpha():
+        name = "n" + name
+    return name + "_label" if name in generate.FIELDS or name in generate.CPP_RESERVED else name
+
+
 def _slug(text, limit=5):
     words = re.findall(r"[a-z0-9]+", QT_ARG.sub(" ", text).lower().replace("'", ""))
-    words = [w for w in words if w not in generate.CPP_RESERVED] or ["text"]
-    slug = "_".join(words[:limit])
-    return slug if slug[0].isalpha() else "n" + slug
+    words = [w for w in words if w not in generate.CPP_RESERVED]
+    return _segment("_".join(words[:limit]), "words")
 
 
 def _topic(rel):
     stem = _snake(Path(rel).name.split(".")[0]) or "file"
-    return stem if stem[0].isalpha() and stem not in generate.CPP_RESERVED else "f_" + stem
+    return stem if stem[0].isalpha() and stem not in generate.CPP_RESERVED and stem not in generate.FIELDS else "f_" + stem
+
+
+_DIRECTIVE = re.compile(r"^\s*#\s*(if|ifdef|ifndef|elif|else|endif|include|define|pragma)\b(.*)$")
+_EXTERN_C = re.compile(r'^\s*extern\s+"C(?:\+\+)?"\s*\{')
+
+
+def include_at(src):
+    """Where a new #include line goes: after the last #include at file level, never inside an #if/#ifdef
+    block, an extern "C" block or after a .moc include (Qt's moc output, which goes last). A header's include
+    guard (#ifndef X / #define X first) counts as file level. 0 when there is no such #include."""
+    lines = src.splitlines(keepends=True)
+    directives = [(i, m.group(1), m.group(2)) for i, line in enumerate(lines) if (m := _DIRECTIVE.match(line))]
+    guard = (len(directives) >= 2 and directives[0][1] == "ifndef" and directives[1][1] == "define"
+             and directives[0][2].split()[:1] == directives[1][2].split()[:1])
+    depth, extern, braces, offset, at = 0, False, 0, 0, None
+    for i, line in enumerate(lines):
+        match = _DIRECTIVE.match(line)
+        if extern:
+            braces += line.count("{") - line.count("}")
+            extern = braces > 0
+        elif match is None and _EXTERN_C.match(line):
+            braces = line.count("{") - line.count("}")
+            extern = braces > 0
+        elif match:
+            kind, rest = match.group(1), match.group(2)
+            if kind in ("if", "ifdef", "ifndef"):
+                depth += 1
+            elif kind == "endif":
+                depth -= 1
+            elif kind == "include" and depth == (1 if guard else 0) and ".moc" not in rest:
+                at = offset + len(line)
+            elif kind == "pragma" and rest.strip() == "once" and at is None:
+                at = offset + len(line)
+        offset += len(line)
+    return at or 0
 
 
 def suggest_id(rel, text, params, taken, shared):
@@ -588,10 +632,7 @@ def apply(root, entries, catalog):
                                     "qt": {p["name"]: p["qt"] for p in entry.get("params", []) if "qt" in p}})
         includes = [f'#include "putgd/strings/{area}.h"' for area in sorted(areas) if f'"putgd/strings/{area}.h"' not in src]
         if includes:
-            last = None
-            for last in re.finditer(r"^#include .*$", src, re.M):
-                pass
-            at = last.end() + 1 if last else 0
+            at = include_at(src)
             src = src[:at] + "\n".join(includes) + "\n" + src[at:]
         path.write_text(src, encoding="utf-8")
     for ident, entry in sorted(additions.items()):

@@ -365,6 +365,38 @@ class Migrate(unittest.TestCase):
         self.assertEqual(self.source.read_text(), moved)
         self.assertEqual((self.root / "src/strings/en/ui.toml").read_text(), "")
 
+    def test_apply_puts_the_include_at_file_level(self):
+        # Not inside extern "C", not inside #if/#else, not after Qt's .moc include.
+        self.source.write_text('#include "ui/Fixture.h"\nextern "C" {\n#include <x11.h>\n}\n#if HAVE_X\n#include "x.h"\n'
+                               '#else\n#include "y.h"\n#endif\n#include <QLabel>\n\n'
+                               'void Fixture::show(QLabel* a) {\n    a->setText(QStringLiteral("Upload finished"));\n}\n'
+                               '#include "Fixture.moc"\n', encoding="utf-8")
+        self.assertEqual(self.run_migrate("plan"), 0)
+        self.assertEqual(self.run_migrate("apply"), 0)
+        lines = self.source.read_text().splitlines()
+        self.assertEqual(lines[lines.index("#include <QLabel>") + 1], '#include "putgd/strings/ui.h"')
+        self.assertEqual(lines[-1], '#include "Fixture.moc"')
+        # A header with an include guard: inside the guard, after its last file-level include.
+        header = self.root / "src/ui/Fixture.h"
+        header.write_text('#ifndef FIXTURE_H\n#define FIXTURE_H\n#include <QString>\n#ifdef Q_OS_LINUX\n#include <unistd.h>\n#endif\n'
+                          'inline QString title() { return QStringLiteral("Open the folder"); }\n#endif\n', encoding="utf-8")
+        self.inventory.unlink()
+        self.assertEqual(self.run_migrate("plan", "src/ui/Fixture.h"), 0)
+        self.assertEqual(self.run_migrate("apply"), 0)
+        lines = header.read_text().splitlines()
+        self.assertEqual(lines[3], '#include "putgd/strings/ui.h"')
+
+    def test_ids_never_end_in_an_entry_field(self):
+        self.source.write_text('void Fixture::show(QLabel* a, QLabel* b) {\n    a->setText(QStringLiteral("Text"));\n'
+                               '    b->setText(QStringLiteral("Other"));\n}\n', encoding="utf-8")
+        self.assertEqual(self.run_migrate("plan"), 0)
+        ids = sorted(e["id"] for e in self.entries())
+        self.assertEqual(ids, ["ui.fixture.other_label", "ui.fixture.text_label"])
+        self.assertEqual(self.run_migrate("apply"), 0)
+        self.assertEqual(sorted(e.id for e in generate.load(self.root / "src/strings/en")), ids)
+        # A file named after a field gets a topic that isn't one.
+        self.assertEqual(migrate._topic("src/ui/Text.cpp"), "f_text")
+
     def test_rebase_keeps_ids_and_plans_new_literals(self):
         self.run_migrate("plan")
         before = {(e["text"], e["occurrence"]): e["id"] for e in self.entries()}
