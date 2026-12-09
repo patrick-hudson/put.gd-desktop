@@ -1,2 +1,3217 @@
 # record: Recording and scrolling capture: src/record.
 # Every id here starts with record. The entry format is in tools/strings/generate.py.
+
+[record.av_sync.a_built_in_ffmpeg_encoder]
+text = "A built-in FFmpeg encoder is missing"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.cannot_allocate_a_frame]
+text = "Cannot allocate a frame"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.cannot_allocate_audio]
+text = "Cannot allocate audio"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.cannot_allocate_the_encoder]
+text = "Cannot allocate the encoder"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.cannot_configure_the_decoder]
+text = "Cannot configure the decoder"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.cannot_convert_the_audio]
+text = "Cannot convert the audio"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.cannot_create_the_marker_file]
+text = "Cannot create the marker file"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.cannot_finish_the_marker_file]
+text = "Cannot finish the marker file"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.cannot_open_the_clip]
+text = "Cannot open the clip"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.cannot_open_the_decoder]
+text = "Cannot open the decoder"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.cannot_open_the_encoder]
+text = "Cannot open the encoder"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.cannot_read_the_clips_streams]
+text = "Cannot read the clip's streams"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.cannot_write_a_marker_packet]
+text = "Cannot write a marker packet"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.cannot_write_the_marker_file]
+text = "Cannot write the marker file"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.cannot_write_the_marker_header]
+text = "Cannot write the marker header"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.fewer_than_two_flashes_in]
+text = "Fewer than two flashes in the video"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.no_decoder_the_clips_stream]
+text = "No decoder for the clip's stream"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.no_flash_has_a_tone]
+text = "No flash has a tone burst within half a period"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.no_flashes_in_the_video]
+text = "No flashes in the video: put the marker clip in the recorded area"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.the_audio_delay_is_0]
+text = "The audio delay is 0 to 999 ms"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.the_audio_gap_is_0]
+text = "The audio gap is 0 to 999 ms"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.the_audio_is_silent_the]
+text = "The audio is silent: the marker's sound did not reach the recording"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.the_clip_does_decode]
+text = "The clip does not decode"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.the_clip_has_no_audio]
+text = "The clip has no audio stream; record with system audio"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.the_clip_has_no_video]
+text = "The clip has no video stream"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.the_clip_is_too_to]
+text = "The clip is too short to measure"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.the_encoder_refused_a_frame]
+text = "The encoder refused a frame"
+context = "Message text from src/record/AvSync.cpp."
+
+[record.av_sync.the_marker_lasts_2_to]
+text = "The marker lasts 2 to 600 seconds"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.unexpected_audio_sample_rate]
+text = "Unexpected audio sample rate"
+context = "User text from src/record/AvSync.cpp."
+
+[record.av_sync.unsupported_video_pixel_format]
+text = "Unsupported video pixel format"
+context = "User text from src/record/AvSync.cpp."
+
+[record.click_check.the_press_at_x_y]
+text = "The press at %{x},%{y} is outside the %{width}x%{height} clip"
+params = {x = "int", y = "int", width = "int", height = "int"}
+context = "Message text from src/record/ClickCheck.cpp."
+
+[record.clip_exporter.audio_decoding_failed]
+text = "Audio decoding failed"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.audio_filtering_failed]
+text = "Audio filtering failed"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cancelled]
+text = "Export cancelled"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_allocate_a_filter_graph]
+text = "Cannot allocate a filter graph"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_allocate_a_frame_the]
+text = "Cannot allocate a frame for the GIF palette"
+context = "Message text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_allocate_audio]
+text = "Cannot allocate audio"
+context = "Message text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_allocate_the_audio_queue]
+text = "Cannot allocate the audio queue"
+context = "Message text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_allocate_the_frame]
+text = "Cannot allocate the frame"
+context = "Message text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_build_the_gif_palette]
+text = "Cannot build the GIF palette graph"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_build_the_gif_palette_2]
+text = "Cannot build the GIF palette"
+context = "Message text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_configure_the_audio_filter]
+text = "Cannot configure the audio filter graph"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_configure_the_video_filter]
+text = "Cannot configure the video filter graph"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_convert_the_frame]
+text = "Cannot convert the frame"
+context = "Message text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_create_the_audio_sink]
+text = "Cannot create the audio sink"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_create_the_audio_source]
+text = "Cannot create the audio source"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_create_the_audio_stream]
+text = "Cannot create the audio stream"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_create_the_output_container]
+text = "Cannot create the output container"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_create_the_palette_source]
+text = "Cannot create the palette source"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_create_the_video_sink]
+text = "Cannot create the video sink"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_create_the_video_source]
+text = "Cannot create the video source"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_create_the_video_stream]
+text = "Cannot create the video stream"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_cut_the_clip_audio]
+text = "Cannot cut the clip audio"
+context = "Message text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_decode_the_clip_audio]
+text = "Cannot decode the clip audio"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_decode_the_working_clip]
+text = "Cannot decode the working clip"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_finish_the_output_file]
+text = "Cannot finish the output file"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_keep_a_decoded_frame]
+text = "Cannot keep a decoded frame"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_keep_a_frame_the]
+text = "Cannot keep a frame for the GIF palette"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_load_the_gif_palette]
+text = "Cannot load the GIF palette"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_open_the_audio_encoder]
+text = "Cannot open the audio encoder"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_open_the_working_clip]
+text = "Cannot open the working clip"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_queue_the_clip_audio]
+text = "Cannot queue the clip audio"
+context = "Message text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_read_the_audio_queue]
+text = "Cannot read the audio queue"
+context = "Message text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_read_the_working_clip]
+text = "Cannot read the working clip"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_reopen_the_working_clip]
+text = "Cannot reopen the working clip"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_write_the_output_file]
+text = "Cannot write the output file"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.cannot_write_the_output_header]
+text = "Cannot write the output header"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.couldnt_send_a_video_frame]
+text = "Couldn't send a video frame to the graphics card for encoding."
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.decoding_failed]
+text = "Decoding failed"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.decoding_failed_name_code_rc]
+text = "Decoding failed (%{name}, code %{rc})"
+params = {name = "string", rc = "int"}
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.encoding_failed]
+text = "Encoding failed"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.filtering_failed]
+text = "Filtering failed"
+context = "User text from src/record/ClipExporter.cpp."
+
+
+[record.clip_exporter.invalid_audio_filter_graph]
+text = "Invalid audio filter graph"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.invalid_video_filter_graph]
+text = "Invalid video filter graph"
+context = "User text from src/record/ClipExporter.cpp."
+
+
+[record.clip_exporter.no_audio_encoder_is_available]
+text = "No audio encoder is available for this format"
+context = "Message text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.no_encoder_is_available_format]
+text = "No encoder is available for this format"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.no_frame_could_be_decoded]
+text = "No frame could be decoded at this time"
+context = "Message text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.reading_the_clip_audio_failed]
+text = "Reading the clip audio failed"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.reading_the_working_clip_failed]
+text = "Reading the working clip failed"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.the_produced_no_file]
+text = "The export produced no file"
+context = "Message text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.the_recordings_audio_track_couldnt]
+text = "The recording's audio track couldn't be found."
+context = "Message text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.the_trimmed_clip_has_no]
+text = "The trimmed clip has no frames."
+context = "Message text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.the_trimmed_clip_produced_no]
+text = "The trimmed clip produced no frames."
+context = "Message text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.the_working_clip_has_no]
+text = "The working clip has no video"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.unexpected_audio_sample_format]
+text = "Unexpected audio sample format"
+context = "Message text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.unexpected_gif_palette_frame_format]
+text = "Unexpected GIF palette frame format"
+context = "Message text from src/record/ClipExporter.cpp."
+
+[record.clip_exporter.writing_the_output_failed]
+text = "Writing the output failed"
+context = "User text from src/record/ClipExporter.cpp."
+
+[record.encoder_check.built_into_ffmpeg]
+text = "not built into this FFmpeg"
+context = "User text from src/record/EncoderCheck.cpp."
+
+[record.encoder_check.ffmpeg_has_no_h_264]
+text = "this FFmpeg has no H.264 decoder"
+context = "Message text from src/record/EncoderCheck.cpp."
+
+[record.encoder_check.install_a_gstreamer_h_264]
+text = "Install a GStreamer H.264 encoder: x264enc, openh264enc or your GPU's VA-API encoder."
+context = "Message text from src/record/EncoderCheck.cpp."
+
+[record.encoder_check.install_an_ffmpeg_build_with]
+text = "Install an FFmpeg build with an H.264 decoder."
+context = "Message text from src/record/EncoderCheck.cpp."
+
+[record.encoder_check.install_an_h_264_encoder]
+text = "Install an H.264 encoder: sudo apt install gstreamer1.0-plugins-ugly (x264), or gstreamer1.0-plugins-bad with your GPU's VA-API driver."
+context = "Message text from src/record/EncoderCheck.cpp."
+
+[record.encoder_check.install_ciscos_openh264_in_place]
+text = "Install Cisco's OpenH264 in place of Fedora's placeholder: sudo dnf install openh264 gstreamer1-plugin-openh264 (if the fedora-cisco-openh264 repository is off, first run sudo dnf config-manager setopt fedora-cisco-openh264.enabled=1)."
+context = "User text from src/record/EncoderCheck.cpp."
+
+[record.encoder_check.install_ffmpegs_codec_library_sudo]
+text = "Install FFmpeg's codec library: sudo apt install libavcodec-extra."
+context = "Message text from src/record/EncoderCheck.cpp."
+
+[record.encoder_check.library_is_installed]
+text = "%{library} is not installed"
+params = {library = "string"}
+context = "User text from src/record/EncoderCheck.cpp."
+
+[record.encoder_check.no_output_within_4_s]
+text = "no output within 4 s"
+context = "Message text from src/record/EncoderCheck.cpp."
+
+[record.encoder_check.no_va_api_device_accepts]
+text = "no VA-API device accepts it"
+context = "User text from src/record/EncoderCheck.cpp."
+
+[record.encoder_check.parse_failed]
+text = "parse failed"
+context = "Message text from src/record/EncoderCheck.cpp."
+
+[record.encoder_check.pipeline_error]
+text = "pipeline error"
+context = "Message text from src/record/EncoderCheck.cpp."
+
+[record.encoder_check.refused_to_start]
+text = "refused to start"
+context = "Message text from src/record/EncoderCheck.cpp."
+
+[record.encoder_check.the_appimage_tries_your_graphics]
+text = "The AppImage tries your graphics driver's encoder (VA-API or NVIDIA NVENC) and then its own x264, and neither started here. Use the put.gd DEB or RPM package, and please report this."
+context = "User text from src/record/EncoderCheck.cpp."
+
+[record.filmstrip.cannot_convert_the_frame]
+text = "Cannot convert the frame"
+context = "User text from src/record/Filmstrip.cpp."
+
+[record.filmstrip.cannot_decode_the_working_clip]
+text = "Cannot decode the working clip"
+context = "User text from src/record/Filmstrip.cpp."
+
+[record.filmstrip.cannot_open_the_working_clip]
+text = "Cannot open the working clip"
+context = "User text from src/record/Filmstrip.cpp."
+
+[record.filmstrip.no_frame_could_be_decoded]
+text = "No frame could be decoded at this time"
+context = "User text from src/record/Filmstrip.cpp."
+
+[record.filmstrip.reading_the_working_clip_failed]
+text = "Reading the working clip failed"
+context = "User text from src/record/Filmstrip.cpp."
+
+[record.filmstrip.the_working_clip_has_no]
+text = "The working clip has no video"
+context = "User text from src/record/Filmstrip.cpp."
+
+[record.filmstrip_timeline.at_duration_clip]
+text = "%{at} · %{duration} clip"
+params = {at = "string", duration = "string"}
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.click_to_move_the_playhead]
+text = "Click to move the playhead, drag to select time, drag a bracket to trim, or drag an edge or a cover to retime it"
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.cut_end_edge_end]
+text = "Cut end edge, %{end}"
+params = {end = "string"}
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.cut_end_start_left_out]
+text = "Cut, %{end}, %{start} left out"
+params = {end = "string", start = "string"}
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.cut_length]
+text = "Cut · %{length}"
+params = {length = "string"}
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.cut_start_edge_start]
+text = "Cut start edge, %{start}"
+params = {start = "string"}
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.drag_to_move_edge]
+text = "Drag to move this edge"
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.drag_to_move_it_in]
+text = "Drag to move it in time"
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.drag_to_scroll_the_timeline]
+text = "Drag to scroll the timeline"
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.drag_to_scrub]
+text = "Drag to scrub"
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.longest_duration_clip]
+text = "%{longest} · %{duration} clip"
+params = {longest = "string", duration = "string"}
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.name_end_edge_end]
+text = "%{name} end edge, %{end}"
+params = {name = "string", end = "string"}
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.name_start_edge_start]
+text = "%{name} start edge, %{start}"
+params = {name = "string", start = "string"}
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.no_covers_yet]
+text = "No covers yet"
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.opens_the_edits_list]
+text = "Opens the Edits list"
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.playhead_of_duration]
+text = "%{playhead} of %{duration}"
+params = {playhead = "string", duration = "string"}
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.playhead_playhead]
+text = "Playhead, %{playhead}"
+params = {playhead = "string"}
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.recording_time]
+text = "recording time"
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.recording_timeline]
+text = "Recording timeline"
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+
+[record.filmstrip_timeline.selection_end_end]
+text = "Selection end, %{end}"
+params = {end = "string"}
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.selection_start_start]
+text = "Selection start, %{start}"
+params = {start = "string"}
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.trim_end_trim_end]
+text = "Trim end, %{trim_end}"
+params = {trim_end = "string"}
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.trim_start_trim_start]
+text = "Trim start, %{trim_start}"
+params = {trim_start = "string"}
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.filmstrip_timeline.visible_part_of_the_timeline]
+text = "Visible part of the timeline, %{end}"
+params = {end = "string"}
+context = "User text from src/record/FilmstripTimeline.cpp."
+
+[record.format_box.browser_playback_older_safari_unsupported]
+text = "Browser playback · Older Safari unsupported"
+context = "User text from src/record/FormatBox.h."
+
+[record.format_box.recommended_browser_sharing]
+text = "Recommended for browser sharing"
+context = "User text from src/record/FormatBox.h."
+
+[record.format_box.silent_animation_larger_files]
+text = "Silent animation · Larger files"
+context = "User text from src/record/FormatBox.h."
+
+[record.format_box.silent_animation_smaller_than_gif]
+text = "Silent animation · Smaller than GIF"
+context = "User text from src/record/FormatBox.h."
+
+[record.format_box.smaller_files_limited_browser_compatibility]
+text = "Smaller files · Limited browser compatibility"
+context = "User text from src/record/FormatBox.h."
+
+
+[record.frame_tap.parse_failed]
+text = "parse failed"
+context = "Message text from src/record/FrameTap.cpp."
+
+[record.frame_tap.the_frame_tap_is_already]
+text = "The frame tap is already running"
+context = "Message text from src/record/FrameTap.cpp."
+
+[record.frame_tap.the_source_could_be_started]
+text = "the source could not be started again at a lower rate"
+context = "User text from src/record/FrameTap.cpp."
+
+[record.frame_tap.the_stream_could_be_linked]
+text = "the stream could not be linked again"
+context = "User text from src/record/FrameTap.cpp."
+
+[record.frame_tap.the_stream_ended]
+text = "the stream ended"
+context = "Message text from src/record/FrameTap.cpp."
+
+[record.image_copy_source.cannot_allocate_capture_buffers]
+text = "Cannot allocate capture buffers"
+context = "User text from src/record/ImageCopySource.cpp."
+
+[record.image_copy_source.cannot_connect_to_the_wayland]
+text = "Cannot connect to the Wayland compositor"
+context = "Message text from src/record/ImageCopySource.cpp."
+
+[record.image_copy_source.no_monitor_has_name]
+text = "No monitor has this name."
+context = "Message text from src/record/ImageCopySource.cpp."
+
+[record.image_copy_source.no_window_matches_identity_list]
+text = "No window matches this identity. List windows with recording.windows."
+context = "Message text from src/record/ImageCopySource.cpp."
+
+[record.image_copy_source.output_capture_needs_wl_output]
+text = "Output capture needs wl_output version 4 for output names"
+context = "User text from src/record/ImageCopySource.cpp."
+
+[record.image_copy_source.put_gd_does_record_its]
+text = "put.gd does not record its own windows"
+context = "Message text from src/record/ImageCopySource.cpp."
+
+[record.image_copy_source.recording_the_active_window_needs]
+text = "Recording the active window needs zwlr-foreign-toplevel-management-v1"
+context = "User text from src/record/ImageCopySource.cpp."
+
+[record.image_copy_source.the_compositor_did_describe_the]
+text = "The compositor did not describe the capture buffers"
+context = "Message text from src/record/ImageCopySource.cpp."
+
+[record.image_copy_source.the_compositor_does_offer_ext]
+text = "The compositor does not offer ext-image-copy-capture-v1"
+context = "User text from src/record/ImageCopySource.cpp."
+
+[record.image_copy_source.the_compositor_does_offer_ext_2]
+text = "The compositor does not offer ext-output-image-capture-source-manager-v1"
+context = "User text from src/record/ImageCopySource.cpp."
+
+[record.image_copy_source.the_compositor_does_offer_wl]
+text = "The compositor does not offer wl_shm"
+context = "User text from src/record/ImageCopySource.cpp."
+
+[record.image_copy_source.the_compositor_offers_no_32]
+text = "The compositor offers no 32-bit shared-memory capture format"
+context = "User text from src/record/ImageCopySource.cpp."
+
+[record.image_copy_source.the_recorded_window_output_closed]
+text = "The recorded window or output closed. The recording up to that point was kept."
+context = "User text from src/record/ImageCopySource.cpp."
+
+[record.image_copy_source.the_recording_source_could_be]
+text = "The recording source could not be created"
+context = "Message text from src/record/ImageCopySource.cpp."
+
+[record.image_copy_source.the_wayland_connection_failed]
+text = "The Wayland connection failed"
+context = "Message text from src/record/ImageCopySource.cpp."
+
+[record.image_copy_source.the_wayland_connection_recording_was]
+text = "The Wayland connection for recording was lost"
+context = "User text from src/record/ImageCopySource.cpp."
+
+[record.image_copy_source.window_recording_needs_ext_foreign]
+text = "Window recording needs ext-foreign-toplevel-image-capture-source-manager-v1, which this compositor does not offer (labwc 0.20 or later and Mir 2.29 or later have it)"
+context = "User text from src/record/ImageCopySource.cpp."
+
+[record.image_copy_source.window_recording_needs_ext_foreign_2]
+text = "Window recording needs ext-foreign-toplevel-list-v1"
+context = "User text from src/record/ImageCopySource.cpp."
+
+[record.kde_fake_input.cannot_connect_to_the_wayland]
+text = "Cannot connect to the Wayland display"
+context = "Message text from src/record/KdeFakeInput.cpp."
+
+[record.kde_fake_input.kwin_does_offer_org_kde]
+text = "KWin does not offer org_kde_kwin_fake_input to this program (through Plasma 6.7 it needs the putgd-record desktop entry)"
+context = "Message text from src/record/KdeFakeInput.cpp."
+
+[record.kde_fake_input.kwins_org_kde_kwin_fake]
+text = "KWin's org_kde_kwin_fake_input is too old for absolute pointer motion"
+context = "Message text from src/record/KdeFakeInput.cpp."
+
+[record.kde_fake_input.scrolling_capture]
+text = "Scrolling capture"
+context = "User text from src/record/KdeFakeInput.cpp."
+
+[record.kde_fake_input.the_wayland_connection_failed]
+text = "The Wayland connection failed"
+context = "Message text from src/record/KdeFakeInput.cpp."
+
+[record.kde_screencast.a_kwin_screen_cast_is]
+text = "A KWin screen cast is already open"
+context = "User text from src/record/KdeScreencast.cpp."
+
+[record.kde_screencast.kwin_closed_the_screen_cast]
+text = "KWin closed the screen cast"
+context = "User text from src/record/KdeScreencast.cpp."
+
+[record.kde_screencast.no_connected_monitor_has_name]
+text = "No connected monitor has this name."
+context = "User text from src/record/KdeScreencast.cpp."
+
+[record.kde_screencast.screen_cast_cancelled]
+text = "Screen cast cancelled"
+context = "User text from src/record/KdeScreencast.cpp."
+
+[record.kde_screencast.window_uuid]
+text = "window %{uuid}"
+params = {uuid = "string"}
+context = "User text from src/record/KdeScreencast.cpp."
+
+[record.main.timed_out]
+text = "timed out"
+context = "Message text from src/record/main.cpp."
+
+[record.media_probe.click_highlights_need_xinput_2]
+text = "Click highlights need XInput 2.1 raw button events, and %{why}."
+params = {why = "string"}
+context = "User text from src/record/MediaProbe.cpp."
+
+[record.media_probe.recording_the_whole_desktop_only]
+text = "Recording the whole desktop only covers one monitor here. Record a monitor instead."
+context = "User text from src/record/MediaProbe.cpp."
+
+[record.media_probe.screen_recording_needs_an_h]
+text = "Screen recording needs an H.264 decoder, and FFmpeg cannot open one here."
+context = "Message text from src/record/MediaProbe.cpp."
+
+[record.media_probe.screen_recording_needs_an_h_3]
+text = "Screen recording needs an H.264 encoder, and none is available here."
+context = "Message text from src/record/MediaProbe.cpp."
+
+[record.media_probe.the_compositor_does_offer_ext]
+text = "The compositor does not offer ext-image-copy-capture-v1"
+context = "Message text from src/record/MediaProbe.cpp."
+
+[record.microphones.installations_gstreamer_has_no_missing]
+text = "This installation's GStreamer has no %{missing} element, which microphone recording needs."
+params = {missing = "string"}
+context = "User text from src/record/Microphones.cpp."
+
+[record.microphones.no_microphone]
+text = "no microphone"
+context = "Message text from src/record/Microphones.cpp."
+
+[record.microphones.no_microphone_is_connected]
+text = "No microphone is connected."
+context = "Message text from src/record/Microphones.cpp."
+
+[record.microphones.parse_failed]
+text = "parse failed"
+context = "Message text from src/record/Microphones.cpp."
+
+
+[record.microphones.the_chosen_device_is_an]
+text = "The chosen device is an output's monitor, not a microphone."
+context = "Message text from src/record/Microphones.cpp."
+
+[record.microphones.the_microphone_chosen_in_settings]
+text = "The microphone chosen in Settings → Capture isn't connected."
+context = "Message text from src/record/Microphones.cpp."
+
+[record.microphones.the_microphone_could_be_opened]
+text = "the microphone could not be opened"
+context = "Message text from src/record/Microphones.cpp."
+
+[record.microphones.the_sound_server_did_answer]
+text = "The sound server did not answer, so no microphone can be opened."
+context = "Message text from src/record/Microphones.cpp."
+
+[record.microphones.the_system_has_no_input]
+text = "The system has no default input. Choose a microphone in Settings → Capture."
+context = "Message text from src/record/Microphones.cpp."
+
+[record.microphones.the_systems_input_is_an]
+text = "The system's default input is an output monitor, not a microphone. Plug in a microphone, or choose one in Settings → Capture."
+context = "Message text from src/record/Microphones.cpp."
+
+[record.mutter_screen_cast.a_mutter_screen_cast_is]
+text = "A Mutter screen cast is already open"
+context = "User text from src/record/MutterScreenCast.cpp."
+
+[record.mutter_screen_cast.monitor_connector]
+text = "monitor '%{connector}'"
+params = {connector = "string"}
+context = "User text from src/record/MutterScreenCast.cpp."
+
+[record.mutter_screen_cast.mutter_closed_the_screen_cast]
+text = "Mutter closed the screen cast"
+context = "User text from src/record/MutterScreenCast.cpp."
+
+[record.mutter_screen_cast.mutter_has_no_monitor_with]
+text = "Mutter has no monitor with this connector"
+context = "User text from src/record/MutterScreenCast.cpp."
+
+[record.mutter_screen_cast.mutter_has_no_window_with]
+text = "Mutter has no window with this id"
+context = "User text from src/record/MutterScreenCast.cpp."
+
+[record.mutter_screen_cast.mutter_refused_the_area]
+text = "Mutter refused the area"
+context = "User text from src/record/MutterScreenCast.cpp."
+
+[record.mutter_screen_cast.screen_cast_cancelled]
+text = "Screen cast cancelled"
+context = "User text from src/record/MutterScreenCast.cpp."
+
+[record.mutter_screen_cast.window_window_id]
+text = "window %{window_id}"
+params = {window_id = "int"}
+context = "User text from src/record/MutterScreenCast.cpp."
+
+[record.overlays.animated_gif]
+text = "Animated GIF"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.animated_webp]
+text = "Animated WebP"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.browser_video]
+text = "Browser video"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.cancel]
+text = "Cancel"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.cancel_recording]
+text = "Cancel recording"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.compatible_video]
+text = "Compatible video"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.discard]
+text = "Discard…"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.discard_recording]
+text = "Discard this recording?"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.discard_recording_2]
+text = "Discard recording"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.display_changed_during_region_selection]
+text = "Display changed during region selection"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.display_screen]
+text = "Display %{screen}"
+params = {screen = "int"}
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.gif_webp_have_no_audio]
+text = "GIF and WebP have no audio"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.keep_paused]
+text = "Keep paused"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.keep_recording]
+text = "Keep recording"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.microphone]
+text = "Microphone"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.microphone_disconnected]
+text = "Microphone disconnected"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.microphone_level]
+text = "Microphone level"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.no_audio]
+text = "No audio"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.no_microphone]
+text = "No microphone"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.no_microphone_available]
+text = "No microphone available"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.pause]
+text = "Pause"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.paused]
+text = "Paused"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.ready_to_record]
+text = "Ready to record"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.recommended_browser_sharing]
+text = "Recommended for browser sharing."
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.record_audio_from_microphone_label]
+text = "Record audio from %{microphone_label}"
+params = {microphone_label = "string"}
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.record_system_audio]
+text = "Record system audio"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.recording]
+text = "Recording"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.recording_format]
+text = "Recording format"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.recording_format_2]
+text = "Recording and export format"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.recording_from_microphone_label_the]
+text = "Recording from %{microphone_label}. The microphone stays open while this is on."
+params = {microphone_label = "string"}
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.recording_region]
+text = "Recording region"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.recording_system_audio]
+text = "Recording system audio"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.region_selection_cancelled]
+text = "Region selection cancelled."
+context = "Message text from src/record/Overlays.h."
+
+[record.overlays.resume]
+text = "Resume"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.silent_animated_webp_up_to]
+text = "Silent animated WebP, up to 60 s and 1280 px"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.silent_animation_up_to_60]
+text = "Silent animation, up to 60 s and 1280 px"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.smaller_files_but_firefox_chrome]
+text = "Smaller files, but Firefox and Chrome on Linux can't play H.265 links (Safari and Edge can). Use MP4 (H.264) for wider browser support."
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.smaller_video]
+text = "Smaller video"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.start_recording]
+text = "Start recording"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.stop_recording]
+text = "Stop recording"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.stopping]
+text = "Stopping…"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.system_audio]
+text = "System audio"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.system_audio_microphone]
+text = "System audio and microphone"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.system_audio_microphone_disconnected]
+text = "System audio · microphone disconnected"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.system_audio_off]
+text = "System audio off"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.system_audio_video_only]
+text = "System audio (video only)"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.vp9_with_opus_audio_plays]
+text = "VP9 with Opus audio. Plays in most browsers except older Safari."
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.with_microphone]
+text = "With microphone"
+context = "User text from src/record/Overlays.cpp."
+
+[record.overlays.with_system_audio]
+text = "With system audio"
+context = "User text from src/record/Overlays.cpp."
+
+[record.portal_screen_cast.a_portal_session_is_already]
+text = "A portal session is already open"
+context = "User text from src/record/PortalScreenCast.cpp."
+
+[record.portal_screen_cast.method_failed_message]
+text = "%{method} failed: %{message}"
+params = {method = "string", message = "string"}
+context = "User text from src/record/PortalScreenCast.cpp."
+
+[record.portal_screen_cast.screen_sharing_did_start]
+text = "Screen sharing did not start"
+context = "User text from src/record/PortalScreenCast.cpp."
+
+[record.portal_screen_cast.screen_sharing_was_cancelled_before]
+text = "Screen sharing was cancelled before recording started."
+context = "User text from src/record/PortalScreenCast.cpp."
+
+[record.portal_screen_cast.the_portal_refused_the_requested]
+text = "The portal refused the requested sources"
+context = "User text from src/record/PortalScreenCast.cpp."
+
+[record.portal_screen_cast.the_portal_refused_to_create]
+text = "The portal refused to create a screen cast session"
+context = "User text from src/record/PortalScreenCast.cpp."
+
+[record.portal_screen_cast.the_portal_returned_no_session]
+text = "The portal returned no session handle"
+context = "User text from src/record/PortalScreenCast.cpp."
+
+[record.portal_screen_cast.the_portal_shared_no_stream]
+text = "The portal shared no stream"
+context = "User text from src/record/PortalScreenCast.cpp."
+
+[record.poster.a_supported_video_file]
+text = "Not a supported video file"
+context = "User text from src/record/Poster.cpp."
+
+[record.poster.cannot_decode_the_video]
+text = "Cannot decode the video"
+context = "User text from src/record/Poster.cpp."
+
+[record.poster.cannot_read_the_video]
+text = "Cannot read the video"
+context = "User text from src/record/Poster.cpp."
+
+[record.poster.no_decoder_video]
+text = "No decoder for this video"
+context = "User text from src/record/Poster.cpp."
+
+[record.poster.no_frame_could_be_decoded]
+text = "No frame could be decoded"
+context = "Message text from src/record/Poster.cpp."
+
+[record.poster.out_of_memory]
+text = "Out of memory"
+context = "User text from src/record/Poster.cpp."
+
+[record.poster.the_file_has_no_video]
+text = "The file has no video"
+context = "User text from src/record/Poster.cpp."
+
+[record.poster.the_video_frame_exceeds_the]
+text = "The video frame exceeds the pixel limit"
+context = "Message text from src/record/Poster.cpp."
+
+[record.poster.the_video_has_no_frame]
+text = "The video has no frame size"
+context = "User text from src/record/Poster.cpp."
+
+[record.record_session.a_gnome_window_identity_is]
+text = "A GNOME window identity is Mutter's window id"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.a_region_recording_must_stay]
+text = "A region recording must stay on one monitor. Select a region inside a single monitor."
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.an_is_already_running]
+text = "An export is already running"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.audio_sources_can_only_be]
+text = "Audio sources can only be changed before you select Record."
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.cannot_encode_the_preview]
+text = "Cannot encode the preview"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.couldnt_finish_saving_the_recording]
+text = "Couldn't finish saving the recording."
+context = "Message text from src/record/RecordSession.cpp."
+
+[record.record_session.desktop_has_no_region_selector]
+text = "This desktop has no region selector for recordings. Specify the region with target.rect."
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.exporting_to_upper]
+text = "Exporting %{to_upper}…"
+params = {to_upper = "string"}
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.failed_message]
+text = "Export failed: %{message}"
+params = {message = "string"}
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.gif_webp_are_silent]
+text = "GIF and WebP are silent"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.invalid_edit]
+text = "Invalid edit"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.invalid_preview_request]
+text = "Invalid preview request"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.invalid_request]
+text = "Invalid export request"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.invalid_saved_copy_result]
+text = "Invalid saved-copy result"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.microphone_recording_is_available_on]
+text = "Microphone recording is not available on this installation."
+context = "Message text from src/record/RecordSession.cpp."
+
+[record.record_session.monitor_identity]
+text = "Monitor %{identity}"
+params = {identity = "string"}
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.no_h_264_encoder_is]
+text = "No H.264 encoder is installed"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.no_microphone_can_be_opened]
+text = "No microphone can be opened"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.no_monitor_has_name]
+text = "No monitor has this name"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.no_region_selection_is_open]
+text = "No region selection is open"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.no_usable_recording_was_saved]
+text = "No usable recording was saved."
+context = "Message text from src/record/RecordSession.cpp."
+
+[record.record_session.nothing_is_recording]
+text = "Nothing is recording"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.nothing_to_before_stop]
+text = "Nothing to export before stop"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.nothing_to_preview_before_stop]
+text = "Nothing to preview before stop"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.recording_cancelled_before_it_started]
+text = "Recording cancelled before it started."
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.recording_cancelled_before_the_capture]
+text = "Recording cancelled before the capture source opened."
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.recording_is_already_starting]
+text = "Recording is already starting"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.recording_the_whole_desktop_only]
+text = "Recording the whole desktop only covers one monitor here. Record a monitor instead."
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.region_selection_cancelled_before_recording]
+text = "Region selection cancelled before recording started."
+context = "Message text from src/record/RecordSession.cpp."
+
+[record.record_session.region_width_height]
+text = "Region %{width}×%{height}"
+params = {width = "int", height = "int"}
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.select_takes_a_rectangle_of]
+text = "select takes a rectangle of at least 4 x 4 pixels"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.system_audio_cannot_be_recorded]
+text = "System audio cannot be recorded here"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.the_compositor_has_reported_no]
+text = "The compositor has reported no pointer position for this recording (labwc reports it only for an output with a hardware cursor), so clicks cannot be highlighted"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.the_portal_does_offer_kind]
+text = "The portal does not offer this kind of screen cast"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.the_region_is_on_the]
+text = "The region is not on the shared monitor"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.the_review_window_is_open]
+text = "The review window is not open"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.the_session_already_recorded]
+text = "The session already recorded"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.the_staging_directory_is_missing]
+text = "The staging directory is missing"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.the_window_closed_before_recording]
+text = "The window closed before recording started"
+context = "Message text from src/record/RecordSession.cpp."
+
+[record.record_session.unknown_recording_helper_command]
+text = "Unknown recording helper command"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.whole_desktop]
+text = "Whole desktop"
+context = "User text from src/record/RecordSession.cpp."
+
+[record.record_session.window_width_height]
+text = "Window %{width}×%{height}"
+params = {width = "int", height = "int"}
+context = "User text from src/record/RecordSession.cpp."
+
+[record.recording_pipeline.already_stopping]
+text = "Already stopping"
+context = "User text from src/record/RecordingPipeline.cpp."
+
+[record.recording_pipeline.capture_failed_message]
+text = "Capture failed: %{message}"
+params = {message = "string"}
+context = "User text from src/record/RecordingPipeline.cpp."
+
+[record.recording_pipeline.couldnt_open_the_microphone_recording]
+text = "Couldn't open the microphone. This recording has no microphone audio."
+context = "User text from src/record/RecordingPipeline.cpp."
+
+[record.recording_pipeline.encoder_refused_to_start]
+text = "%{encoder} refused to start"
+params = {encoder = "string"}
+context = "Message text from src/record/RecordingPipeline.cpp."
+
+[record.recording_pipeline.invalid_pipeline_options]
+text = "Invalid pipeline options"
+context = "Message text from src/record/RecordingPipeline.cpp."
+
+
+[record.recording_pipeline.no_aac_encoder_is_available]
+text = "No AAC encoder is available for the recording's audio"
+context = "Message text from src/record/RecordingPipeline.cpp."
+
+[record.recording_pipeline.no_h_264_encoder_could]
+text = "No H.264 encoder could start the capture"
+context = "Message text from src/record/RecordingPipeline.cpp."
+
+[record.recording_pipeline.nothing_is_recording]
+text = "Nothing is recording"
+context = "Message text from src/record/RecordingPipeline.cpp."
+
+
+[record.recording_pipeline.parse_failed]
+text = "parse failed"
+context = "Message text from src/record/RecordingPipeline.cpp."
+
+[record.recording_pipeline.pipewire_isnt_running_so_the]
+text = "PipeWire isn't running, so the screen couldn't be recorded. Try again once it's back."
+context = "Message text from src/record/RecordingPipeline.cpp."
+
+[record.recording_pipeline.probe_attach_failed]
+text = "probe attach failed"
+context = "Message text from src/record/RecordingPipeline.cpp."
+
+[record.recording_pipeline.recording_failed_the_video_stream]
+text = "Recording failed. The video stream ended before its first frame and couldn't be started again."
+context = "User text from src/record/RecordingPipeline.cpp."
+
+[record.recording_pipeline.stopping_the_recording_timed_out]
+text = "Stopping the recording timed out before the video finished saving."
+context = "Message text from src/record/RecordingPipeline.cpp."
+
+[record.recording_pipeline.the_disk_filled_up_before]
+text = "The disk filled up before the recording could finish saving. No reviewable recording was saved. Free up space and try again."
+context = "Message text from src/record/RecordingPipeline.cpp."
+
+[record.recording_pipeline.the_microphone_could_be_opened]
+text = "The microphone could not be opened"
+context = "Message text from src/record/RecordingPipeline.cpp."
+
+[record.recording_pipeline.the_microphone_disconnected_the_rest]
+text = "The microphone disconnected. The rest of the recording has no microphone audio."
+context = "User text from src/record/RecordingPipeline.cpp."
+
+[record.recording_pipeline.the_microphone_must_name_an]
+text = "The microphone must name an input device"
+context = "Message text from src/record/RecordingPipeline.cpp."
+
+[record.recording_pipeline.the_pipeline_is_already_running]
+text = "The pipeline is already running"
+context = "Message text from src/record/RecordingPipeline.cpp."
+
+
+
+[record.review_panel.blur]
+text = "Blur"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.blur_strength]
+text = "Blur strength"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.blurred_text_can_sometimes_be]
+text = "Blurred text can sometimes be recovered. Use Redact for secrets."
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.cover]
+text = "Cover"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.cover_type]
+text = "Cover type"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.covered_pixels_are_removed_from]
+text = "Covered pixels are removed from the saved and uploaded clip."
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.cut]
+text = "Cut"
+context = "User text from src/record/ReviewPanel.cpp."
+
+
+[record.review_panel.del]
+text = "Del"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.edits]
+text = "Edits"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.edits_panel]
+text = "Edits panel"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.ends]
+text = "Ends"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.excluded_from_output]
+text = "Excluded from output"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.frame_fps]
+text = "Frame %{fps}"
+params = {fps = "int"}
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.no_edits_yet]
+text = "No edits yet"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.permanently_cover_the_area]
+text = "Permanently cover the area"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.play_across]
+text = "Play across"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.redact]
+text = "Redact"
+context = "User text from src/record/ReviewPanel.cpp."
+
+
+
+[record.review_panel.selected]
+text = "Selected"
+context = "User text from src/record/ReviewPanel.cpp."
+
+
+
+[record.review_panel.set_to_playhead]
+text = "Set to playhead"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.shows_from]
+text = "Shows from"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.starts]
+text = "Starts"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.strength]
+text = "Strength"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.trim]
+text = "Trim"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.undo_any_edit]
+text = "Undo any edit"
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_panel.upload_sends_the_whole_clip]
+text = "Upload sends the whole clip."
+context = "User text from src/record/ReviewPanel.cpp."
+
+[record.review_window.a_change_wasnt_applied]
+text = "a change wasn't applied"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.a_chosen_copy_is_waiting]
+text = "A chosen copy is waiting for your last change to be saved"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.addmask_takes_kind_blur_solid]
+text = "addMask takes kind blur|solid and an optional rect [x, y, width, height] in canvas pixels"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.adjustcut_takes_start_end_in]
+text = "adjustCut takes start < end, in microseconds within the recording"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.again]
+text = "Try again"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.arm_redact_blur_to_draw]
+text = "Arm Redact or Blur to draw a box, or select a mask first"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.arrows_move_the_box_esc]
+text = "Arrows move the box · Esc for frames"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.blur]
+text = "Blur"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.blur_an_area_the_selected]
+text = "Blur an area for the selected time range, or the whole recording (B). Blurred text can sometimes be recovered."
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.blurred_text_can_sometimes_be]
+text = "Blurred text can sometimes be recovered. Use Redact for secrets."
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.cancel]
+text = "Cancel"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.cancel_cover_placement_esc]
+text = "Cancel cover placement (Esc)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.clip]
+text = "This clip"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.clip_rec_playhead]
+text = "clip · rec %{playhead}"
+params = {playhead = "string"}
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.clip_time]
+text = "Clip time"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.clip_time_2]
+text = "clip time"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.close]
+text = "Close"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.copy_path]
+text = "Copy path"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.couldnt_apply_an_edit_so]
+text = "Couldn't apply an edit, so the upload didn't start. Check your edits, then select Upload again."
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.couldnt_apply_an_edit_so_2]
+text = "Couldn't apply an edit, so no copy was saved. Check your edits, then select Save a copy… again."
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.couldnt_open_the_folder_copy]
+text = "Couldn't open the folder. Copy the path and open it in your file manager."
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.couldnt_save_the_copy_because]
+text = "Couldn't save the copy because permission was denied. Choose another location, then try again."
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.coverkind_takes_kind_solid_blur]
+text = "coverKind takes kind solid|blur"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.cut]
+text = "Cut"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.cut_selected_time_c]
+text = "Cut selected time (C)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.destination_takes_profileid_a_saved]
+text = "destination takes profileId: a saved destination's ID, or \"\" for the recording's own"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.details]
+text = "Details…"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.discard]
+text = "Discard…"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.discard_recording]
+text = "Discard recording"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.discard_recording_edits]
+text = "Discard recording and edits"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.discard_recording_its_edits_deletes]
+text = "Discard this recording and its edits?\nDeletes the recording along with its trim, cuts, and covers. Copies you saved stay."
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.discard_recording_put_gd]
+text = "Discard recording — put.gd"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.disk_is_full_free_up]
+text = "Disk is full. Free up space, then try again."
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.dismiss]
+text = "Dismiss"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.doesnt_restore_a_cut_use]
+text = "Delete doesn't restore a cut — use Restore or Ctrl+Z"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.drag_on_the_frame_to]
+text = "Drag on the frame to place the redaction"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.drag_on_the_frame_to_2]
+text = "Drag on the frame to place the blur"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.draw_the_blur_text_can]
+text = "Draw the blur (text can be recovered)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.draw_the_redaction]
+text = "Draw the redaction"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.edge_is_start_end]
+text = "edge is start or end"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.edited_clip_time_length_original]
+text = "Edited clip time / length. Original recording: %{playhead} of %{duration_us}."
+params = {playhead = "string", duration_us = "string"}
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.editpoint_takes_delta_1_1]
+text = "editPoint takes delta 1 or -1"
+context = "Message text from src/record/ReviewWindow.cpp."
+
+[record.review_window.edits]
+text = "Edits"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.encrypt]
+text = "Encrypt"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.encrypt_cant_change_an_runs]
+text = "Encrypt can't change while an export runs"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.encrypt_takes_on]
+text = "encrypt takes on: true or false"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.encrypt_upload_only_someone_with]
+text = "Encrypt this upload. Only someone with the full link can open it"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.encrypted_recording_uploads_as_a]
+text = "Encrypted, this recording uploads as a page with a data file beside it, which %{label}'s links can't serve. Turn off Encrypt or choose another destination."
+params = {label = "string"}
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.esc]
+text = "Esc"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.every_cover_is_shown_in]
+text = "Every cover is shown in the lanes"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.excluded_from_output]
+text = ", excluded from output"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.failed]
+text = "Export failed"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.fit]
+text = "Fit"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.fit_100]
+text = "Fit · 100%"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.fit_zoom_percent]
+text = "Fit · %{zoom_percent}%"
+params = {zoom_percent = "int"}
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.format_is_limited_to_animation]
+text = "%{format} is limited to %{animation_max_edge} px, and this recording is %{width} × %{height} px. Choose a smaller size or another format before exporting."
+params = {format = "string", animation_max_edge = "int", width = "int", height = "int"}
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.format_is_limited_to_seconds]
+text = "%{format} is limited to %{seconds} s and the clip is %{kept_us}. Trim or cut it to %{seconds} s or less before exporting."
+params = {format = "string", seconds = "int", kept_us = "string"}
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.framestep_takes_delta_1_1]
+text = "frameStep takes delta 1 or -1"
+context = "Message text from src/record/ReviewWindow.cpp."
+
+[record.review_window.include_to_lower]
+text = "Include %{to_lower}"
+params = {to_lower = "string"}
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.keep_reviewing]
+text = "Keep reviewing"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.keep_the_first_seconds_s]
+text = "Keep the first %{seconds} s"
+params = {seconds = "int"}
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.label_cant_take_encrypted_uploads]
+text = "%{label} can't take encrypted uploads."
+params = {label = "string"}
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.label_cant_take_encrypted_uploads_2]
+text = "%{label} can't take encrypted uploads. Turn off Encrypt or choose another destination."
+params = {label = "string"}
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.loading_the_frame_to_draw]
+text = "Loading the frame to draw on…"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.local_only]
+text = "Local only"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.markselection_takes_edge_start_end]
+text = "markSelection takes edge start|end"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.microphone]
+text = "Microphone"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.name_selected_width_height_at]
+text = "%{name} selected: %{width} × %{height} at %{x}, %{y}. Arrows move, Shift+arrows resize, Ctrl+arrows 10 px; Delete removes, Escape deselects."
+params = {name = "string", width = "int", height = "int", x = "int", y = "int"}
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.next_frame]
+text = "Next frame"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.next_frame_2]
+text = "Next frame (.)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.no_audio_recorded]
+text = "no audio recorded"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.no_copy_was_saved_because]
+text = "No copy was saved because %{why}. Check your edits, then select Save a copy… again."
+params = {why = "string"}
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.no_cover_is_being_placed]
+text = "No cover is being placed"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.no_cover_selected]
+text = "No cover selected."
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.no_cut_has_id]
+text = "No cut has this ID"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.no_discard_confirmation_is_open]
+text = "No discard confirmation is open"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.no_mask_has_id]
+text = "No mask has this ID"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.no_saved_destination_with_id]
+text = "No saved destination with this ID can take this recording"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.no_sound]
+text = "no sound"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.nothing_is_kept_to_play]
+text = "Nothing is kept to play"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.output_format]
+text = "Output format"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.output_format_is_offered]
+text = "This output format is not offered"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.panel_takes_open]
+text = "panel takes open true|false"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.pause]
+text = "Pause"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.pause_preview_space]
+text = "Pause preview (Space)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.paused]
+text = "Paused"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.picture_zoom]
+text = "Picture zoom"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.place_cancel_the_cover_first]
+text = "Place or cancel the cover first"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.placemask_at_takes_x_y]
+text = "placeMask at takes [x, y] in canvas pixels inside the canvas"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.placemask_takes_exactly_one_of]
+text = "placeMask takes exactly one of rect [x, y, width, height] or, while placing, at [x, y]"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.placemask_takes_rect_x_y]
+text = "placeMask takes rect [x, y, width, height] in canvas pixels, or while placing at [x, y]"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.play]
+text = "Play"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.play_silent_preview_space]
+text = "Play silent preview (Space)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.playback_speed]
+text = "Playback speed"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.playback_speed_0_5_to]
+text = "Playback speed: 0.5× to 4× (L plays faster)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.preview_is_silent]
+text = "Preview is silent"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.previous_frame]
+text = "Previous frame"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.previous_frame_2]
+text = "Previous frame (,)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.project_a]
+text = "Project a…"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.rec_playhead_excluded]
+text = "rec %{playhead} · excluded"
+params = {playhead = "string"}
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.recording_error]
+text = "Recording error"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.recording_frame]
+text = "Recording frame"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.recording_has_no_other_destination]
+text = "This recording has no other destination to choose"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.recording_has_no_upload_destination]
+text = "This recording has no upload destination"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.redact]
+text = "Redact"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.redact_an_area_the_selected]
+text = "Redact an area for the selected time range, or the whole recording (X)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.redo]
+text = "Redo"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.redo_ctrl_shift_z]
+text = "Redo (Ctrl+Shift+Z)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.resize_takes_width_height_in]
+text = "resize takes width and height in pixels, 200 to 16000"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.retimecover_takes_start_end_in]
+text = "retimeCover takes start < end, in microseconds within the recording"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.retry_loading_frame]
+text = "Retry loading this frame"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.retry_preview]
+text = "Retry preview"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.review_recording]
+text = "Review recording"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.review_recording_put_gd]
+text = "Review recording — put.gd"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.save_a_copy]
+text = "Save a copy…"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.save_a_copy_first]
+text = "Save a copy first"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.save_a_copy_put_gd]
+text = "Save a copy — put.gd"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.save_edited_clip_to_a]
+text = "Save edited clip to a file"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.scrolltimeline_takes_start_in_microseconds]
+text = "scrollTimeline takes start in microseconds within the recording"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.seek_takes_a_clip_time]
+text = "seek takes a clip time in microseconds within the recording"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.select]
+text = "Select"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.select_a_blur_arm_blur]
+text = "Select a blur (or arm Blur) first"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.select_a_blur_mask_first]
+text = "Select a blur mask first"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.select_a_cover_first]
+text = "Select a cover first"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.select_a_cover_to_set]
+text = "Select a cover to set its times"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.select_a_mask_first]
+text = "Select a mask first"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.select_a_time_range_on]
+text = "Select a time range on the timeline to cut (C)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.select_time_on_the_filmstrip]
+text = "Select time on the filmstrip to cut it"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.select_v]
+text = "Select (V)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.selectedit_takes_kind_cut_cover]
+text = "selectEdit takes kind cut|cover|trim and the editId of an edit in the Edits list (a trim has none)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.selectrange_takes_start_end_in]
+text = "selectRange takes start < end, in microseconds within the recording"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.setcoveredge_takes_edge_start_end]
+text = "setCoverEdge takes edge start|end and a recording time in microseconds"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.setcutedge_takes_edge_start_end]
+text = "setCutEdge takes edge start|end"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.settrim_takes_start_end_end]
+text = "setTrim takes start < end (end null: the recording's end), in microseconds within the recording"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.shared_link]
+text = "Shared link"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.show_edits_panel]
+text = "Show edits panel"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.show_in_folder]
+text = "Show in folder"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.show_the_frame_under_the]
+text = "Show the frame under the pointer as it rests on the timeline (S)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.skim]
+text = "Skim"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.skim_takes_a_recording_time]
+text = "skim takes a recording time in microseconds"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.skimming_is_off_s_turn]
+text = "Skimming is off (S); turn it on with setSkimming first"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.snap]
+text = "Snap"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.snap_edges_to_the_playhead]
+text = "Snap edges to the playhead, trim ends, cuts, covers and the selection (N); hold Ctrl while dragging to place freely"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.speed_is_0_5_1]
+text = "speed is 0.5, 1, 2 or 4"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.strength_is_2_to_64]
+text = "strength is 2 to 64"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.system_audio]
+text = "System audio"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.system_audio_microphone]
+text = "System audio and microphone"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.that_change_wasnt_applied]
+text = "That change wasn't applied."
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.the_clip_is_within_the]
+text = "The clip is within the format's length limit"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.the_cover_is_excluded_from]
+text = "The cover is excluded from the output"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.the_cover_must_end_after]
+text = "The cover must end after it starts"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.the_cover_must_start_before]
+text = "The cover must start before it ends"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.the_cover_rect_must_lie]
+text = "The cover rect must lie inside the canvas"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.the_covers_time_fields_are]
+text = "The cover's time fields are not shown"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.the_discard_confirmation_is_open]
+text = "The discard confirmation is open; answer it first (keepReviewing or confirmDiscard)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.the_edits_panel_is_shown]
+text = "The Edits panel is shown beside the viewer at this window size; make the window smaller to fold it"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.the_frame_at_the_playhead]
+text = "The frame at the playhead isn't shown yet. Try again once it is."
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.the_mask_rect_must_lie]
+text = "The mask rect must lie inside the canvas"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.the_picture_is_at_fit]
+text = "The picture is at Fit; set viewerZoom actual before panning"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.the_review_controls_are_disabled]
+text = "The review controls are disabled while an export runs"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.the_review_window_is_closed]
+text = "The review window is closed"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.the_save_copy_dialog_is]
+text = "The Save copy dialog is open; close it first (closeFileDialog)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.the_timeline_is_at_fit]
+text = "The timeline is at Fit: the whole recording is in view"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.the_timeline_is_being_dragged]
+text = "The timeline is being dragged; zoom is ignored until the drag ends"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.the_timeline_skims_only_paused]
+text = "The timeline skims only while paused"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.there_are_no_edits_to]
+text = "There are no edits to step through"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.there_is_no_error_to]
+text = "There is no error to explain"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.there_is_no_failed_to]
+text = "There is no failed export to retry"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.there_is_nothing_to_redo]
+text = "There is nothing to redo"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.there_is_nothing_to_undo]
+text = "There is nothing to undo"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.trim_end_must_be_after]
+text = "Trim end must be after the trim start"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.trim_start_must_be_before]
+text = "Trim start must be before the trim end"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.undo]
+text = "Undo"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.undo_ctrl_z]
+text = "Undo (Ctrl+Z)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.unknown_review_action]
+text = "Unknown review action"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.upload]
+text = "Private upload"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.upload_2]
+text = "Upload"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.upload_already_waiting_your_last]
+text = "Upload already waiting for your last change to be saved."
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.upload_edited_clip_ctrl_enter]
+text = "Upload edited clip (Ctrl+Enter). Preview is silent, but video formats keep recorded audio."
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.upload_only]
+text = "Upload only"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.upload_to]
+text = "Upload to"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.upload_to_label_instead]
+text = "Upload to %{label} instead"
+params = {label = "string"}
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.uploaded]
+text = "Not uploaded"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.use_mp4_h_264]
+text = "Use MP4 (H.264)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.use_mp4_h_264_broader]
+text = "Use MP4 (H.264) for broader playback compatibility."
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.viewerpan_takes_dx_dy_in]
+text = "viewerPan takes dx and dy in source pixels"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.viewerzoom_takes_mode_fit_actual]
+text = "viewerZoom takes mode fit|actual"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.wait_until_your_last_change]
+text = "Wait until your last change is saved, then try again"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.why_the_recording_stopped]
+text = "Why the recording stopped"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.your_last_change_wasnt_confirmed]
+text = "your last change wasn't confirmed in time"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.zoom_the_timeline]
+text = "Zoom the timeline"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.zoom_the_timeline_fit_a]
+text = "Zoom the timeline: Fit, or a closer level (= and -, Shift+Z fits)"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.review_window.zoom_video]
+text = "Zoom video"
+context = "User text from src/record/ReviewWindow.cpp."
+
+[record.scroll_bar.cancel]
+text = "Cancel"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.discard_capture]
+text = "Discard this capture"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.done]
+text = "Done"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.finish_capture]
+text = "Finish capture"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.following]
+text = "Following"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.found_the_page_again]
+text = "Found the page again"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.height_so_far]
+text = "Height so far"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.let_go_of_the_mouse]
+text = "Let go of the mouse"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.lost_the_page]
+text = "Lost the page"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.move_the_mouse_to_pause]
+text = "Move the mouse to pause"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.nothing_scrolled_here]
+text = "Nothing scrolled here"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.pause_scroll]
+text = "Pause auto-scroll"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.paused_mouse_moved]
+text = "Paused (mouse moved)"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.paused_scrolled]
+text = "Paused (scrolled)"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.ready]
+text = "Ready"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.saving]
+text = "Saving…"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.scroll]
+text = "Auto-scroll"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.scroll_automatically_move_the_mouse]
+text = "Scroll automatically. Move the mouse to pause."
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.scroll_back_a_little]
+text = "Scroll back a little"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.scroll_in_a_moment]
+text = "Auto-scroll in a moment…"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.scroll_lost_the_page]
+text = "Auto-scroll lost the page"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.scroll_select_scroll]
+text = "Scroll, or select Auto-scroll"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.scroll_the_page]
+text = "Scroll the page"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.scroll_the_page_yourself]
+text = "Scroll the page yourself"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.scrolling]
+text = "Auto-scrolling"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.scrolling_to_the_top]
+text = "Scrolling to the top…"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_bar.select_done_to_finish]
+text = "Select Done to finish"
+context = "User text from src/record/ScrollBar.cpp."
+
+[record.scroll_capture.a_modifier_key_stayed_held]
+text = "A modifier key stayed held down, so auto-scroll couldn't start. Release the keys and try again."
+context = "Message text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.a_selection_is_already_being]
+text = "A selection is already being applied"
+context = "User text from src/record/ScrollCapture.cpp."
+
+
+[record.scroll_capture.autoscroll_takes_on]
+text = "autoScroll takes on: true or false"
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.couldnt_write_the_capture_to]
+text = "Couldn't write the capture to its staging file because the disk is full. Free up space and try again."
+context = "Message text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.couldnt_write_the_captured_png]
+text = "Couldn't write the captured PNG. Check free disk space and try again."
+context = "Message text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.desktop_doesnt_allow_put_gd]
+text = "This desktop doesn't allow put.gd to scroll automatically."
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.desktop_has_no_region_selector]
+text = "This desktop has no region selector for scrolling capture."
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.esc]
+text = "Esc"
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.invalid_scroll_capture_request]
+text = "Invalid scroll capture request"
+context = "User text from src/record/ScrollCapture.cpp."
+
+
+[record.scroll_capture.no_region_selection_is_open]
+text = "No region selection is open"
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.no_screen_capture_source_is]
+text = "No screen capture source is available for this desktop."
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.nobody_scrolled_used_the_bar]
+text = "nobody scrolled or used the bar for %{idle_limit_ms} minutes, so the capture ended there"
+params = {idle_limit_ms = "int"}
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.nothing_is_being_captured]
+text = "Nothing is being captured"
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.nothing_is_ready_to_capture]
+text = "Nothing is ready to capture"
+context = "User text from src/record/ScrollCapture.cpp."
+
+
+[record.scroll_capture.pointer_takes_at_x_y]
+text = "pointer takes at: [x, y] and t"
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.region_selection_cancelled]
+text = "Region selection cancelled."
+context = "Message text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.scroll_stopped_where_the_page]
+text = "auto-scroll stopped where the page showed nothing: a blank stretch taller than the region looks like the end of the page; if the page goes on, scroll past it yourself"
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.scrolling_capture_cancelled]
+text = "Scrolling capture cancelled."
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.scrolling_capture_cancelled_before_it]
+text = "Scrolling capture cancelled before it started."
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.select_takes_rect_x_y]
+text = "select takes rect: [x, y, width, height]"
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.the_capture_could_be_written]
+text = "The capture could not be written to its staging file"
+context = "Message text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.the_capture_is_already_stopping]
+text = "The capture is already stopping"
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.the_capture_was_finished_put]
+text = "the capture was finished while put.gd could not find its place on the page; the image ends where it last could"
+context = "Message text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.the_capture_was_stopped_before]
+text = "The capture was stopped before anything was captured"
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.the_captures_staging_file_could]
+text = "The capture's staging file could not be read"
+context = "Message text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.the_desktop_refused_the_scroll]
+text = "The desktop refused the scroll input"
+context = "Message text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.the_display_changed_during_the]
+text = "The display changed during the capture"
+context = "Message text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.the_encoded_png_exceeded_its]
+text = "The encoded PNG exceeded its size limit."
+context = "Message text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.the_frame_stream_ended_during]
+text = "The frame stream ended during the capture"
+context = "Message text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.the_helper_already_has_a]
+text = "The helper already has a scroll capture"
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.the_helper_has_no_prepared]
+text = "The helper has no prepared scroll capture"
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.the_region_must_be_at]
+text = "The region must be at least %{scroll_min_edge} px in each direction"
+params = {scroll_min_edge = "int"}
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.the_region_must_stay_on]
+text = "The region must stay on one monitor."
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.the_screen_capture_stream_didnt]
+text = "The screen capture stream didn't send a frame in time. Try again."
+context = "Message text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.the_staging_directory_is_missing]
+text = "The staging directory is missing"
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_capture.unknown_scroll_capture_command]
+text = "Unknown scroll capture command"
+context = "User text from src/record/ScrollCapture.cpp."
+
+[record.scroll_injectors.build_has_no_kwin_screen]
+text = "This build has no KWin screen cast"
+context = "User text from src/record/ScrollInjectors.cpp."
+
+[record.scroll_injectors.desktop_has_no_dialog_free]
+text = "This desktop has no dialog-free frame stream"
+context = "User text from src/record/ScrollInjectors.cpp."
+
+[record.scroll_injectors.desktop_has_no_region_selector]
+text = "This desktop has no region selector for scrolling capture."
+context = "User text from src/record/ScrollInjectors.cpp."
+
+[record.scroll_injectors.gstreamers_appsrc_videocrop_videoconvert_appsink]
+text = "GStreamer's appsrc, videocrop, videoconvert and appsink are needed"
+context = "User text from src/record/ScrollInjectors.cpp."
+
+[record.scroll_injectors.gstreamers_ximagesrc_videoconvert_appsink_are]
+text = "GStreamer's ximagesrc, videoconvert and appsink are needed"
+context = "User text from src/record/ScrollInjectors.cpp."
+
+[record.scroll_injectors.kwin_screen_casting_is_unavailable]
+text = "KWin screen casting is unavailable: %{why}"
+params = {why = "string"}
+context = "User text from src/record/ScrollInjectors.cpp."
+
+[record.scroll_injectors.mutters_remotedesktop_service_is_on]
+text = "Mutter's RemoteDesktop service is not on the session bus (%{why})"
+params = {why = "string"}
+context = "User text from src/record/ScrollInjectors.cpp."
+
+[record.scroll_injectors.mutters_remotedesktop_service_is_unavailable]
+text = "Mutter's RemoteDesktop service is unavailable: %{why}"
+params = {why = "string"}
+context = "User text from src/record/ScrollInjectors.cpp."
+
+[record.scroll_injectors.mutters_screen_cast_service_is]
+text = "Mutter's screen cast service is unavailable: %{why}"
+params = {why = "string"}
+context = "User text from src/record/ScrollInjectors.cpp."
+
+[record.scroll_injectors.no_display_session]
+text = "No display session"
+context = "User text from src/record/ScrollInjectors.cpp."
+
+[record.scroll_injectors.the_pipewire_session_gstreamers_pipewiresrc]
+text = "The PipeWire session and GStreamer's pipewiresrc are needed"
+context = "User text from src/record/ScrollInjectors.cpp."
+
+[record.scroll_injectors.zwlr_pointer_manager_v1_version]
+text = "zwlr_virtual_pointer_manager_v1 version 1 cannot map a pointer to one of several outputs"
+context = "User text from src/record/ScrollInjectors.cpp."
+
+[record.scroll_session.a_modifier_key_stayed_down]
+text = "a modifier key stayed down, so no wheel step was sent"
+context = "User text from src/record/ScrollSession.cpp."
+
+[record.scroll_session.scroll_was_turned_off_on]
+text = "auto-scroll was turned off on the way to the top"
+context = "User text from src/record/ScrollSession.cpp."
+
+[record.scroll_session.the_capture_was_finished_on]
+text = "the capture was finished on the way to the top"
+context = "User text from src/record/ScrollSession.cpp."
+
+[record.scroll_session.the_desktop_refused_the_scroll]
+text = "the desktop refused the scroll input"
+context = "User text from src/record/ScrollSession.cpp."
+
+[record.scroll_session.the_frame_source_gave_no]
+text = "the frame source gave no frame after the last wheel steps, so the end of the page is not proven"
+context = "User text from src/record/ScrollSession.cpp."
+
+[record.scroll_session.the_frame_source_gave_no_2]
+text = "the frame source gave no fresh frame after the last steps up, so the top of the page is not proven"
+context = "User text from src/record/ScrollSession.cpp."
+
+[record.scroll_session.the_page_never_came_to]
+text = "the page never came to rest on the way to the top, so its top cannot be told"
+context = "User text from src/record/ScrollSession.cpp."
+
+[record.scroll_session.the_page_was_still_scrolling]
+text = "the page was still scrolling up when the time for the way to the top was over"
+context = "User text from src/record/ScrollSession.cpp."
+
+[record.scroll_session.the_way_to_the_top]
+text = "the way to the top was paused by the mouse"
+context = "Message text from src/record/ScrollSession.cpp."
+
+[record.scroll_session.the_way_to_the_top_2]
+text = "the way to the top was interrupted"
+context = "Message text from src/record/ScrollSession.cpp."
+
+
+[record.wayland_acquisition.no_pipewire_socket_in_the]
+text = "no PipeWire socket in the session"
+context = "Message text from src/record/WaylandAcquisition.cpp."
+
+[record.wayland_acquisition.the_pipewire_socket_path_is]
+text = "the PipeWire socket path is too long"
+context = "Message text from src/record/WaylandAcquisition.cpp."
+
+[record.x11_clicks.no_x_server_connection]
+text = "no X server connection"
+context = "Message text from src/record/X11Clicks.cpp."
+
+[record.x11_clicks.the_x_server_has_no]
+text = "the X server has no XInput 2.1"
+context = "Message text from src/record/X11Clicks.cpp."
+
+[record.x11_clicks.the_x_server_refused_raw]
+text = "the X server refused raw button events"
+context = "Message text from src/record/X11Clicks.cpp."
+
+[record.x11_escape_watch.the_x_server_refused_raw]
+text = "the X server refused raw key events"
+context = "Message text from src/record/X11EscapeWatch.cpp."
+
+[record.x11_scroll_injector.cannot_connect_to_the_x11]
+text = "Cannot connect to the X11 display"
+context = "User text from src/record/X11ScrollInjector.cpp."
+
+[record.x11_scroll_injector.the_x11_display_has_no]
+text = "The X11 display has no screen"
+context = "User text from src/record/X11ScrollInjector.cpp."
+
+[record.x11_scroll_injector.the_x_server_did_answer]
+text = "The X server did not answer for XTEST"
+context = "User text from src/record/X11ScrollInjector.cpp."
+
+[record.x11_scroll_injector.the_x_server_has_no]
+text = "The X server has no XTEST extension"
+context = "User text from src/record/X11ScrollInjector.cpp."
+
+[record.x11_targets.a_native_x11_session_is]
+text = "A native X11 session is unavailable"
+context = "Message text from src/record/X11Targets.cpp."
+
+[record.x11_targets.cannot_connect_to_the_x11]
+text = "Cannot connect to the X11 display"
+context = "Message text from src/record/X11Targets.cpp."
+
+[record.x11_targets.no_connected_monitor_has_name]
+text = "No connected monitor has this name."
+context = "Message text from src/record/X11Targets.cpp."
+
+[record.x11_targets.the_recorded_area_is_too]
+text = "The recorded area is too small"
+context = "Message text from src/record/X11Targets.cpp."
+
+[record.x11_targets.the_region_must_stay_inside]
+text = "The region must stay inside the desktop area."
+context = "Message text from src/record/X11Targets.cpp."
+
+[record.x11_targets.the_window_isnt_visible_on]
+text = "The window isn't visible on this display."
+context = "Message text from src/record/X11Targets.cpp."
+
+[record.x11_targets.unknown_target_kind]
+text = "Unknown target kind"
+context = "Message text from src/record/X11Targets.cpp."
+
+[record.x11_targets.window_identity_must_be_a]
+text = "Window identity must be a decimal or 0x-prefixed X window id"
+context = "Message text from src/record/X11Targets.cpp."
+
+[record.x11_targets.window_targets_need_an_x]
+text = "Window targets need an X window id on X11"
+context = "Message text from src/record/X11Targets.cpp."
+
+[record.xinput_setup.no_x_screen]
+text = "no X screen"
+context = "User text from src/record/XInputSetup.h."
+
+[record.xinput_setup.no_x_server_connection]
+text = "no X server connection"
+context = "User text from src/record/XInputSetup.h."
+
+[record.xinput_setup.the_x_server_has_no]
+text = "the X server has no XInput extension"
+context = "User text from src/record/XInputSetup.h."
+
+[record.xinput_setup.the_x_server_has_no_2]
+text = "the X server has no XInput 2.1"
+context = "User text from src/record/XInputSetup.h."
+
+[record.filmstrip.cannot_open_the_working_clip_reason]
+text = "Cannot open the working clip: %{reason}"
+params = {reason = "string"}
+context = "Review filmstrip error when FFmpeg can't open the working clip. reason is FFmpeg's own error text."
+
+[record.filmstrip.cannot_read_the_working_clip_reason]
+text = "Cannot read the working clip: %{reason}"
+params = {reason = "string"}
+context = "Review filmstrip error when FFmpeg can't read the working clip's streams. reason is FFmpeg's own error text."
+
+[record.frame_tap.the_frame_source_could_not_be_built]
+text = "The frame source could not be built: %{reason}"
+params = {reason = "string"}
+context = "Scrolling capture error when its GStreamer frame source can't be built. reason is GStreamer's error text."
+
+[record.frame_tap.the_frame_source_could_not_be_started]
+text = "The frame source could not be started"
+context = "Scrolling capture error when its frame source can't start and nothing says why."
+
+[record.frame_tap.the_frame_source_could_not_be_started_reason]
+text = "The frame source could not be started: %{reason}"
+params = {reason = "string"}
+context = "Scrolling capture error when its frame source can't start. reason is a lower-case clause saying why."
+
+[record.frame_tap.the_source_sent_frames_a_second]
+text = "the source sent %{rate} frames a second"
+params = {rate = "string"}
+context = "Clause in the scroll capture's diagnostics: why it lowered its frame rate. rate has one decimal."
+
+[record.frame_tap.the_loop_missed_share_of_the_frames]
+text = "the loop missed %{share}% of the frames"
+params = {share = "string"}
+context = "Clause in the scroll capture's diagnostics: why it lowered its frame rate. share is a whole percentage."
+
+[record.mask_names.redaction_number]
+text = "Redaction %{number}"
+params = {number = "int"}
+context = "Name of a redaction cover in the recording review: Redaction 1, Redaction 2…"
+
+[record.mask_names.blur_number]
+text = "Blur %{number}"
+params = {number = "int"}
+context = "Name of a blur cover in the recording review: Blur 1, Blur 2…"
+
+[record.media_probe.screen_recording_needs_an_h_264_encoder_none_works]
+text = "Screen recording needs an H.264 encoder, and none of the installed ones (%{encoders}) works here."
+params = {encoders = "string"}
+context = "Recording unavailable: no installed H.264 encoder works. encoders is a comma list of GStreamer element names."
+
+[record.mutter_screen_cast.mutter_refused_a_remote_desktop_session]
+text = "Mutter refused a remote desktop session: %{reason}"
+params = {reason = "string"}
+context = "Scrolling capture error on GNOME. reason is the D-Bus error text."
+
+[record.mutter_screen_cast.mutters_remote_desktop_session_has_no_id]
+text = "Mutter's remote desktop session has no id: %{reason}"
+params = {reason = "string"}
+context = "Scrolling capture error on GNOME. reason is the D-Bus error text."
+
+[record.mutter_screen_cast.mutter_refused_a_screen_cast_session]
+text = "Mutter refused a screen cast session: %{reason}"
+params = {reason = "string"}
+context = "Recording error on GNOME. reason is the D-Bus error text."
+
+[record.mutter_screen_cast.mutter_could_not_start_the_screen_cast]
+text = "Mutter could not start the screen cast: %{reason}"
+params = {reason = "string"}
+context = "Recording error on GNOME. reason is the D-Bus error text."
+
+[record.portal_screen_cast.the_portal_gave_no_pipewire_connection]
+text = "The portal gave no PipeWire connection: %{reason}"
+params = {reason = "string"}
+context = "Recording error through the ScreenCast portal. reason is the D-Bus error text."
+
+[record.recording_pipeline.pipewire_is_not_reachable]
+text = "PipeWire is not reachable: %{reason}"
+params = {reason = "string"}
+context = "Recording error when the PipeWire socket can't be opened. reason is a lower-case clause."
+
+[record.clip_exporter.no_va_api_device_accepts_encoder]
+text = "No VA-API device accepts %{encoder}"
+params = {encoder = "code"}
+context = "Export error when no VA-API device takes the FFmpeg encoder. encoder is an FFmpeg encoder name."
+
+[record.clip_exporter.cannot_open_the_video_encoder_name]
+text = "Cannot open the video encoder %{encoder}"
+params = {encoder = "code"}
+context = "Export error when FFmpeg can't open the video encoder. encoder is an FFmpeg encoder name."
+
+[record.kde_screencast.kwin_refused_the_screen_cast]
+text = "KWin refused the screen cast: %{reason}"
+params = {reason = "string"}
+context = "Recording error on Plasma. reason is KWin's error text."
+
+[record.kde_screencast.kwin_screen_casting_is_unavailable_reason]
+text = "KWin screen casting is unavailable: %{reason}"
+params = {reason = "string"}
+context = "Recording error on Plasma. reason is a lower-case clause saying why."
+
+[record.scroll_bar.height_px]
+text = "%{height} px"
+params = {height = "string"}
+context = "The scroll capture bar's height so far. height is already formatted with English digit grouping."
+
+[record.scroll_bar.select_done_or_press_key]
+text = "Select Done, or press %{key}"
+params = {key = "string"}
+context = "Scroll capture bar hint: how to finish. key is a key name such as Esc."
+
+[record.scroll_bar.select_done_or_press_keys]
+text = "Select Done, or press %{keys} or %{last}"
+params = {keys = "string", last = "string"}
+context = "Scroll capture bar hint with two or more finishing keys. keys is a comma list of the others, last the final one."
+
+[record.filmstrip_timeline.more_covers_not_shown]
+one = "%{count} more cover not shown: %{names}"
+other = "%{count} more covers not shown: %{names}"
+count = "count"
+params = {count = "int", names = "string"}
+context = "Accessible name of the timeline's overflow marker. names is a comma list of the hidden covers' names."
+
+[record.filmstrip_timeline.cover_name_span]
+text = "%{name}, %{span}"
+params = {name = "string", span = "string"}
+context = "Accessible name of a cover on the timeline: its name, then its time span."
+
+[record.filmstrip_timeline.time_span]
+text = "%{start}–%{end}"
+params = {start = "string", end = "string"}
+context = "A time range on the review timeline, start to end, with an en dash."
+
+[record.overlays.smaller_video_mp4_h265]
+text = "Smaller video — MP4 (H.265)"
+context = "Recording bar format list: the H.265 MP4 format's title (purpose, then container and codec)."
+
+[record.overlays.compatible_video_mp4_h264]
+text = "Compatible video — MP4 (H.264)"
+context = "Recording bar format list: the H.264 MP4 format's title."
+
+[record.overlays.compatible_video_mp4_h264_recommended]
+text = "Compatible video — MP4 (H.264) · Recommended"
+context = "Recording bar format list: the H.264 MP4 format's full label, with its recommendation."
+
+[record.overlays.browser_video_webm_vp9]
+text = "Browser video — WebM (VP9)"
+context = "Recording bar format list: the WebM format's title."
+
+[record.overlays.animated_webp_silent]
+text = "Animated WebP — silent"
+context = "Recording bar format list: the animated WebP format's title."
+
+[record.overlays.gif_has_no_audio]
+text = "GIF has no audio"
+context = "Recording bar note beside the audio choices when GIF is the format."
+
+[record.overlays.webp_has_no_audio]
+text = "WebP has no audio"
+context = "Recording bar note beside the audio choices when animated WebP is the format."
+
+[record.overlays.audio_summary]
+text = "Audio: %{audio}"
+params = {audio = "string"}
+context = "Accessible name of the recording bar's audio fact while recording. audio is the fact shown, such as With microphone."
+
+[record.overlays.click_highlights]
+text = "Click highlights"
+context = "Recording bar fact while recording: clicks are highlighted in the video."
+
+[record.overlays.recording_format_named]
+text = "Recording format: %{format}"
+params = {format = "string"}
+context = "Accessible name of the recording bar's format fact. format is the format's purpose, such as Compatible video."
+
+[record.overlays.format_change_in_review]
+text = "%{format}\nChange the export format in review"
+params = {format = "string"}
+context = "Tooltip of the recording bar's format fact. format is the format's full label."
+
+[record.review_panel.time_span]
+text = "%{start}–%{end}"
+params = {start = "string", end = "string"}
+context = "A time span in the review panel and its edit list, start to end with an en dash and no spaces."
+
+[record.review_panel.time_span_spoken]
+text = "%{start} to %{end}"
+params = {start = "string", end = "string"}
+context = "A time span as a screen reader says it in the review panel."
+
+[record.review_panel.time_range]
+text = "%{start} – %{end}"
+params = {start = "string", end = "string"}
+context = "A time range shown in the review panel, start to end with a spaced en dash, in the mono face."
+
+[record.review_panel.row_name_span]
+text = "%{name}, %{span}"
+params = {name = "string", span = "string"}
+context = "Accessible name of an edit list row: the edit's name, then its span as spoken."
+
+[record.review_panel.reset_trim]
+text = "Reset trim"
+context = "Edit list row action that resets the trim."
+
+[record.review_panel.restore_cut]
+text = "Restore cut"
+context = "Edit list row action that restores a cut."
+
+[record.review_panel.remove_cover]
+text = "Remove %{name}"
+params = {name = "string"}
+context = "Edit list row action that removes a cover. name is the cover's name, such as Blur 2."
+
+[record.review_panel.selected_range_length]
+text = "%{range} · %{length}"
+params = {range = "string", length = "string"}
+context = "Review panel line under Selected time: the range, then its length. Either may be rich text."
+
+[record.review_panel.cut_range_left_out]
+text = "%{range} · %{length} left out of the clip."
+params = {range = "string", length = "string"}
+context = "Review panel line for a selected cut: its range, then how much it leaves out. Either may be rich text."
+
+[record.review_panel.drag_a_bracket_to_trim]
+text = "Drag a bracket to trim the ends, or set them at the playhead"
+context = "Review panel gesture list: what I and O do."
+
+[record.review_panel.drag_key]
+text = "drag"
+context = "Review panel gesture list: the pointer gesture shown where key caps would be."
+
+[record.review_panel.drag_across_the_filmstrip]
+text = "Drag across the filmstrip to select time"
+context = "Review panel gesture list: what dragging does."
+
+[record.review_panel.start_or_end_the_selected_time]
+text = "Start or end the selected time at the playhead"
+context = "Review panel gesture list: what [ and ] do."
+
+[record.review_panel.cut_the_selected_time]
+text = "Cut the selected time"
+context = "Review panel gesture list: what C and Del do."
+
+[record.review_panel.redact_or_blur_part_of_the_picture]
+text = "Redact or blur part of the picture for that time"
+context = "Review panel gesture list: what X and B do."
+
+[record.review_panel.ctrl_z_key]
+text = "Ctrl+Z"
+context = "Review panel gesture list: the undo key, shown on a key cap."
+
+[record.review_panel.gesture_keys_action]
+text = "%{keys}: %{action}"
+params = {keys = "string", action = "string"}
+context = "Accessible name of a gesture line: its keys (joined with \" or \"), then what they do."
+
+[record.review_panel.selected_time]
+text = "Selected time"
+context = "Review panel heading when time is selected."
+
+[record.review_panel.place_or_cancel_the_cover_first]
+text = "Place or cancel the cover first"
+context = "Tooltip of the review panel's Cut while a cover is being placed."
+
+[record.review_panel.cut_selected_time_c]
+text = "Cut selected time (C)"
+context = "Tooltip of the review panel's Cut."
+
+[record.review_panel.redact_an_area_removing_those_pixels]
+text = "Redact an area for the selected time range, removing those pixels (X)"
+context = "Tooltip of the review panel's Redact."
+
+[record.review_panel.blur_an_area_for_the_selected_time]
+text = "Blur an area for the selected time range (B). Blurred text can sometimes be recovered."
+context = "Tooltip of the review panel's Blur."
+
+[record.review_panel.restore]
+text = "Restore"
+context = "Review panel button that puts a selected cut back into the clip."
+
+[record.review_panel.restore_this_cut_to_the_clip]
+text = "Restore this cut to the clip"
+context = "Tooltip of the review panel's Restore."
+
+[record.review_panel.play_from_1_second_before_the_cut]
+text = "Play from 1 second before the cut"
+context = "Tooltip of the review panel's Play across."
+
+[record.review_panel.blur_the_covered_area]
+text = "Blur the covered area. Blurred text can sometimes be recovered."
+context = "Tooltip of a cover's Blur choice."
+
+[record.review_panel.blur_strength_range]
+text = "Blur strength, 2 to 64"
+context = "Accessible description and tooltip of a blur cover's strength field."
+
+[record.review_panel.until]
+text = "Until"
+context = "Review panel label of a cover's end edge."
+
+[record.review_panel.shows_from_go]
+text = "Shows from →"
+context = "Review panel link that jumps to the first kept frame a cover shows on."
+
+[record.review_panel.until_go]
+text = "Until →"
+context = "Review panel link that jumps to the last kept frame a cover shows on."
+
+[record.review_panel.go_to_first_kept_covered_frame]
+text = "Go to first kept covered frame (Home)"
+context = "Accessible description of Shows from →."
+
+[record.review_panel.go_to_last_kept_covered_frame]
+text = "Go to last kept covered frame (End)"
+context = "Accessible description of Until →."
+
+[record.review_panel.shows_from_time]
+text = "Shows from time"
+context = "Accessible name of a cover's start time field."
+
+[record.review_panel.until_time]
+text = "Until time"
+context = "Accessible name of a cover's end time field."
+
+[record.review_panel.time_as_m_ss_t]
+text = "Time as m:ss.t in original recording time. Snaps to the nearest frame."
+context = "Accessible description of a cover or cut time field."
+
+[record.review_panel.set_shows_from_to_playhead]
+text = "Set Shows from to playhead"
+context = "Accessible name of Set to playhead beside a cover's start time."
+
+[record.review_panel.set_until_to_playhead]
+text = "Set Until to playhead"
+context = "Accessible name of Set to playhead beside a cover's end time."
+
+[record.review_panel.set_shows_from_to_the_playhead_key]
+text = "Set Shows from to the playhead (⇧I)"
+context = "Tooltip of Set to playhead beside a cover's start time, with its key."
+
+[record.review_panel.set_until_to_the_playhead_key]
+text = "Set Until to the playhead (⇧O)"
+context = "Tooltip of Set to playhead beside a cover's end time, with its key."
+
+[record.review_panel.cut_starts_time]
+text = "Cut starts time"
+context = "Accessible name of a selected cut's start time field."
+
+[record.review_panel.cut_ends_time]
+text = "Cut ends time"
+context = "Accessible name of a selected cut's end time field."
+
+[record.review_panel.set_cut_starts_to_playhead]
+text = "Set cut starts to playhead"
+context = "Accessible name of Set to playhead beside a cut's start time."
+
+[record.review_panel.set_cut_ends_to_playhead]
+text = "Set cut ends to playhead"
+context = "Accessible name of Set to playhead beside a cut's end time."
+
+[record.review_panel.set_cut_start_to_the_playhead]
+text = "Set cut start to the playhead"
+context = "Tooltip of Set to playhead beside a cut's start time."
+
+[record.review_panel.set_cut_end_to_the_playhead]
+text = "Set cut end to the playhead"
+context = "Tooltip of Set to playhead beside a cut's end time."
+
+[record.review_window.error_showing_an_earlier_frame]
+text = "%{error} Showing an earlier frame (%{at})."
+params = {error = "string", at = "string"}
+context = "Review preview error while an older frame stays on screen. error is a whole sentence, at the older frame's time."
+
+[record.review_window.without_audio]
+text = "without audio"
+context = "Clause in the review footer's format summary: the export carries no audio."
+
+[record.review_window.with_system_audio_and_microphone]
+text = "with system audio and microphone"
+context = "Clause in the review footer's format summary."
+
+[record.review_window.with_microphone]
+text = "with microphone"
+context = "Clause in the review footer's format summary."
+
+[record.review_window.with_system_audio]
+text = "with system audio"
+context = "Clause in the review footer's format summary."
+
+[record.review_window.that_change_wasnt_applied_reason]
+text = "That change wasn't applied: %{reason}"
+params = {reason = "string"}
+context = "Review status when the resident refused an edit. reason is the resident's whole message, with its own full stop."
+
+[record.review_window.upload_didnt_start_because]
+text = "The upload didn't start because %{reason}. Select Upload again."
+params = {reason = "string"}
+context = "Review status when a waiting upload was cancelled. reason is a lower-case clause such as the_clip_changed."
+
+[record.review_window.the_clip_changed]
+text = "the clip changed"
+context = "Clause for upload_didnt_start_because when nothing more specific is known."
+
+[record.review_window.animated_gif_limits]
+text = "Animated GIF · no sound · at most %{seconds} s, %{edge} px"
+params = {seconds = "int", edge = "int"}
+context = "Review format menu item for GIF with its limits."
+
+[record.review_window.animated_webp_limits]
+text = "Animated WebP · no sound · at most %{seconds} s, %{edge} px"
+params = {seconds = "int", edge = "int"}
+context = "Review format menu item for animated WebP with its limits."
+
+[record.review_window.destination_line]
+text = "Destination: %{name}"
+params = {name = "string"}
+context = "First line of the review's destination details."
+
+[record.review_window.sharing_line]
+text = "Sharing: %{mode}"
+params = {mode = "string"}
+context = "Line of the review's destination details: how the link is shared."
+
+[record.review_window.audio_line]
+text = "Audio: %{audio}"
+params = {audio = "string"}
+context = "Last line of the review's destination details. audio is a clause such as with microphone."
+
+[record.review_window.destination_doesnt_accept_format]
+text = "%{destination} doesn't accept %{format}, so this clip goes to %{other}, where it sends other uploads."
+params = {destination = "string", format = "string", other = "string"}
+context = "Review destination details when the recording's destination refuses the format."
+
+[record.review_window.problem_use_another_format]
+text = "%{problem} Use another format."
+params = {problem = "string"}
+context = "Review upload warning when no destination takes this format. problem is a whole sentence."
+
+[record.review_window.problem_trim_or_smaller_format]
+text = "%{problem} Trim it or use a smaller format."
+params = {problem = "string"}
+context = "Review upload warning when no destination takes this size. problem is a whole sentence."
+
+[record.review_window.upload_to_summary]
+text = "Upload to: %{destination}"
+params = {destination = "string"}
+context = "Tooltip of the review's destination choice."
+
+[record.review_window.saved_name]
+text = "Saved %{name}"
+params = {name = "string"}
+context = "Review status after Save a copy. name is the file name."
+
+[record.review_window.earlier_copy_saved_name]
+text = "Earlier copy saved: %{name}"
+params = {name = "string"}
+context = "Review status for a copy saved before the latest edit. name is the file name."
+
+[record.review_window.export_failed_put_gd]
+text = "Export failed — put.gd"
+context = "Window title of the review's export failure details."
+
+[record.review_window.recording_error_put_gd]
+text = "Recording error — put.gd"
+context = "Window title of the review's error details."
+
+[record.review_window.timelinezoom_takes_a_level]
+text = "timelineZoom takes a level of timeline.zoomLevels: %{levels} (1 is Fit)"
+params = {levels = "string"}
+context = "Agent error for review.timelineZoom. levels is a comma list of numbers."
+
+[record.review_window.setskimming_takes_on]
+text = "setSkimming takes on true|false"
+context = "Agent error for review.setSkimming without a boolean."
+
+[record.review_window.setsnapping_takes_on]
+text = "setSnapping takes on true|false"
+context = "Agent error for review.setSnapping without a boolean."
+
+[record.review_window.place_whole_recording]
+text = "%{what} · whole recording"
+params = {what = "string"}
+context = "Review place banner for a cover over the whole recording. what is the prompt, such as Draw the redaction."
+
+[record.review_window.place_span]
+text = "%{what} · %{start} – %{end}"
+params = {what = "string", start = "string", end = "string"}
+context = "Review place banner for a cover over a time range."
+
+[record.review_window.time_span]
+text = "%{start}–%{end}"
+params = {start = "string", end = "string"}
+context = "A time span in the review's undo notes."
+
+[record.review_window.undo_cut]
+text = "Cut %{span}"
+params = {span = "string"}
+context = "What an undo or redo changed: a cut."
+
+[record.review_window.undo_cover]
+text = "%{name} %{span}"
+params = {name = "string", span = "string"}
+context = "What an undo or redo changed: a cover, by name."
+
+[record.review_window.undo_trim]
+text = "Trim %{span}"
+params = {span = "string"}
+context = "What an undo or redo changed: the trim."
+
+[record.review_window.undid]
+text = "Undid: %{what}"
+params = {what = "string"}
+context = "Review note after Undo."
+
+[record.review_window.redid]
+text = "Redid: %{what}"
+params = {what = "string"}
+context = "Review note after Redo."
+
+[record.review_window.frame_error_file_missing]
+text = "Couldn't show the frame at %{at}. The recording file is missing."
+params = {at = "string"}
+context = "Review preview error."
+
+[record.review_window.frame_error_permissions]
+text = "Couldn't read the recording at %{at}. Check file permissions."
+params = {at = "string"}
+context = "Review preview error."
+
+[record.review_window.frame_error_damaged]
+text = "Couldn't read the recording at %{at}. The file may be damaged."
+params = {at = "string"}
+context = "Review preview error."
+
+[record.review_window.frame_error_no_video]
+text = "Couldn't show the frame at %{at}. The recording has no readable video track."
+params = {at = "string"}
+context = "Review preview error."
+
+[record.review_window.frame_error_no_frame]
+text = "No frame at %{at}. Try a nearby frame."
+params = {at = "string"}
+context = "Review preview error."
+
+[record.review_window.frame_error_decode]
+text = "Couldn't decode the frame at %{at}. Select Retry preview."
+params = {at = "string"}
+context = "Review preview error."
+
+[record.review_window.couldnt_save_a_copy_there]
+text = "Couldn't save a copy there: %{reason}"
+params = {reason = "string"}
+context = "Review error when the save dialog failed. reason is the dialog's error text."
+
+[record.review_window.couldnt_export_the_recording]
+text = "Couldn't export the recording: %{reason}"
+params = {reason = "string"}
+context = "Review status for a retryable export error that doesn't say what failed. reason is the error's first line."
+
+[record.review_window.speed]
+text = "Speed %{speed}"
+params = {speed = "string"}
+context = "Review note after J or L changes the playback speed. speed is the menu label, such as 2×."

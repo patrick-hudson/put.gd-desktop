@@ -34,6 +34,7 @@
 #include <utility>
 #ifdef PUTGD_RECORD_LAYER_SHELL
 #include <LayerShellQt/Window>
+#include "putgd/strings/record.h"
 #endif
 
 namespace putgd::record {
@@ -138,9 +139,9 @@ class LevelBar final : public QWidget {
 public:
     explicit LevelBar(QWidget* parent) : QWidget(parent) {
         setObjectName("microphoneLevel");
-        setAccessibleName("Microphone level");
+        setAccessibleName(putgd::strings::record::overlays::microphone_level());
         setFixedSize(Ui::scaled(44), Ui::scaled(10));
-        setToolTip("Microphone level");
+        setToolTip(putgd::strings::record::overlays::microphone_level());
     }
     void setLevel(float level) {
         // Peaks rise at once and fall slowly; quiet speech still moves the bar (square-root scale).
@@ -169,26 +170,26 @@ private:
 };
 }
 QString formatHint(const QString& format, const QString& codec) {
-    if (format == "mp4" && codec == "h265") return QStringLiteral("Smaller files, but Firefox and Chrome on Linux can't play H.265 links (Safari and Edge can). Use MP4 (H.264) for wider browser support.");
-    if (format == "mp4") return QStringLiteral("Recommended for browser sharing.");
-    if (format == "webm") return QStringLiteral("VP9 with Opus audio. Plays in most browsers except older Safari.");
-    if (format == "gif") return QStringLiteral("Silent animation, up to 60 s and 1280 px");
-    return QStringLiteral("Silent animated WebP, up to 60 s and 1280 px");
+    if (format == "mp4" && codec == "h265") return putgd::strings::record::overlays::smaller_files_but_firefox_chrome();
+    if (format == "mp4") return putgd::strings::record::overlays::recommended_browser_sharing();
+    if (format == "webm") return putgd::strings::record::overlays::vp9_with_opus_audio_plays();
+    if (format == "gif") return putgd::strings::record::overlays::silent_animation_up_to_60();
+    return putgd::strings::record::overlays::silent_animated_webp_up_to();
 }
 // A format's words in parts: its purpose ("Smaller video"), the purpose with its codec (the popup's title), and the
 // whole label with any recommendation. The format box shows each part from these, never by cutting the label.
 QString formatPurpose(const QString& format, const QString& codec) {
-    if (format == "mp4") return codec == "h265" ? QStringLiteral("Smaller video") : QStringLiteral("Compatible video");
-    if (format == "webm") return QStringLiteral("Browser video");
-    return format == "gif" ? QStringLiteral("Animated GIF") : QStringLiteral("Animated WebP");
+    if (format == "mp4") return codec == "h265" ? putgd::strings::record::overlays::smaller_video() : putgd::strings::record::overlays::compatible_video();
+    if (format == "webm") return putgd::strings::record::overlays::browser_video();
+    return format == "gif" ? putgd::strings::record::overlays::animated_gif() : putgd::strings::record::overlays::animated_webp();
 }
 QString formatTitle(const QString& format, const QString& codec) {
-    if (format == "mp4") return formatPurpose(format, codec) + (codec == "h265" ? QStringLiteral(" — MP4 (H.265)") : QStringLiteral(" — MP4 (H.264)"));
-    if (format == "webm") return formatPurpose(format, codec) + QStringLiteral(" — WebM (VP9)");
-    return format == "gif" ? formatPurpose(format, codec) : formatPurpose(format, codec) + QStringLiteral(" — silent");
+    if (format == "mp4") return codec == "h265" ? putgd::strings::record::overlays::smaller_video_mp4_h265() : putgd::strings::record::overlays::compatible_video_mp4_h264();
+    if (format == "webm") return putgd::strings::record::overlays::browser_video_webm_vp9();
+    return format == "gif" ? formatPurpose(format, codec) : putgd::strings::record::overlays::animated_webp_silent();
 }
 QString formatLabel(const QString& format, const QString& codec) {
-    return format == "mp4" && codec != "h265" ? formatTitle(format, codec) + QStringLiteral(" · Recommended") : formatTitle(format, codec);
+    return format == "mp4" && codec != "h265" ? putgd::strings::record::overlays::compatible_video_mp4_h264_recommended() : formatTitle(format, codec);
 }
 namespace {
 void addFormat(QComboBox* box, const QString& format, const QString& codec) {
@@ -202,7 +203,7 @@ void addFormat(QComboBox* box, const QString& format, const QString& codec) {
 
 namespace {
 QString displayName(QScreen* screen) {
-    return QStringLiteral("Display %1").arg(QGuiApplication::screens().indexOf(screen) + 1);
+    return putgd::strings::record::overlays::display_screen(QGuiApplication::screens().indexOf(screen) + 1);
 }
 }
 
@@ -210,7 +211,7 @@ class SelectionOverlay::Surface final : public QWidget {
 public:
     Surface(SelectionOverlay& owner, QScreen* screen) : QWidget(nullptr, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::X11BypassWindowManagerHint | Qt::WindowDoesNotAcceptFocus), owner_(owner), logical_(screen->geometry()) {
         setObjectName("putgd-record-select");
-        setAccessibleName("Recording region");
+        setAccessibleName(putgd::strings::record::overlays::recording_region());
         describeRegion(this, {}, true, displayName(screen), screen->geometry());
         setAttribute(Qt::WA_TranslucentBackground);
         setScreen(screen);
@@ -287,8 +288,8 @@ void SelectionOverlay::start() {
     for (auto* s : surfaces_) if (s->geometry().contains(QCursor::pos())) focus = s;
     if (focus) { keyboardScreen_ = hintScreen_ = QGuiApplication::screens().indexOf(focus->screen()); focus->grabKeyboard(); for (auto* surface : surfaces_) surface->refresh(); }
     hint_.start();
-    connect(qGuiApp, &QGuiApplication::screenAdded, this, [this] { cancel({"display_changed", "Display changed during region selection", {}}); });
-    connect(qGuiApp, &QGuiApplication::screenRemoved, this, [this] { cancel({"display_changed", "Display changed during region selection", {}}); });
+    connect(qGuiApp, &QGuiApplication::screenAdded, this, [this] { cancel({"display_changed", putgd::strings::record::overlays::display_changed_during_region_selection(), {}}); });
+    connect(qGuiApp, &QGuiApplication::screenRemoved, this, [this] { cancel({"display_changed", putgd::strings::record::overlays::display_changed_during_region_selection(), {}}); });
 }
 void SelectionOverlay::press(QPointF point) { if (finished_) return; keyboardScreen_ = -1; anchor_ = point; dragging_ = true; selection_ = QRectF(point, QSizeF{}); for (auto* surface : surfaces_) surface->refresh(); }
 void SelectionOverlay::move(QPointF point) { if (!dragging_ || finished_) return; selection_ = QRectF(anchor_, point).normalized(); ++stats_.moves; for (auto* s : surfaces_) s->refresh(); }
@@ -456,17 +457,17 @@ ControlBar::ControlBar(const Options& options, const RecordingConfig& config, QW
     target_->setMinimumWidth(0);
     target_->setToolTip(options.targetLabel);
     target_->setAccessibleName(options.targetLabel);
-    audio_ = new QCheckBox("System audio", choices_);
+    audio_ = new QCheckBox(putgd::strings::record::overlays::system_audio(), choices_);
     audio_->setChecked(config.audio.system);
-    microphone_ = new QCheckBox("Microphone", choices_);
+    microphone_ = new QCheckBox(putgd::strings::record::overlays::microphone(), choices_);
     microphone_->setObjectName("microphone");
     microphone_->setChecked(config.audio.microphone);
     meter_ = new LevelBar(choices_);
     format_ = new FormatBox(choices_);
     format_->setObjectName("format");
     format_->setProperty("purposeMinimum", true);
-    format_->setAccessibleName("Recording format");
-    format_->setToolTip("Recording and export format");
+    format_->setAccessibleName(putgd::strings::record::overlays::recording_format());
+    format_->setToolTip(putgd::strings::record::overlays::recording_format_2());
     for (const auto& format : options.formats) {
         const auto codecs = options.codecs[format].toArray();
         if (codecs.isEmpty()) addFormat(format_, format, {});
@@ -487,27 +488,27 @@ ControlBar::ControlBar(const Options& options, const RecordingConfig& config, QW
     choices->addWidget(lockedFacts_);
     for (auto* label : {target_, lockedAudio_, lockedFormat_, lockedFacts_}) { Ui::role(label, "muted"); Ui::setLocked(label, true); }
     for (auto* w : std::initializer_list<QWidget*>{target_, audio_, microphone_, meter_, format_, formatAudio_, lockedAudio_, lockedFormat_}) choices->addWidget(w);
-    record_ = new QPushButton("Start recording", this); record_->setObjectName("record");
+    record_ = new QPushButton(putgd::strings::record::overlays::start_recording(), this); record_->setObjectName("record");
     Ui::role(record_, "primary");
     record_->setProperty("uiSemanticIcon", true);
-    pause_ = new QPushButton("Pause", this);
+    pause_ = new QPushButton(putgd::strings::record::overlays::pause(), this);
     pause_->setIcon(Ui::icon("pause"));
-    resume_ = new QPushButton("Resume", this);
+    resume_ = new QPushButton(putgd::strings::record::overlays::resume(), this);
     resume_->setIcon(Ui::icon("play"));
-    stop_ = new QPushButton("Stop recording", this); stop_->setObjectName("stop");
+    stop_ = new QPushButton(putgd::strings::record::overlays::stop_recording(), this); stop_->setObjectName("stop");
     stop_->setIcon(Ui::icon("stop"));
     Ui::role(stop_, "primary");
-    cancel_ = new QPushButton("Cancel", this);
+    cancel_ = new QPushButton(putgd::strings::record::overlays::cancel(), this);
     cancel_->setObjectName("cancel");
-    cancel_->setToolTip("Cancel recording");
+    cancel_->setToolTip(putgd::strings::record::overlays::cancel_recording());
     Ui::role(cancel_, "quiet");
     // The discard question, in the bar so it stays where the bar may be (never over the clip).
-    question_ = new QLabel("Discard this recording?", this);
+    question_ = new QLabel(putgd::strings::record::overlays::discard_recording(), this);
     question_->setObjectName("discardQuestion");
     Ui::role(question_, "strong");
-    keep_ = new QPushButton("Keep recording", this);
+    keep_ = new QPushButton(putgd::strings::record::overlays::keep_recording(), this);
     keep_->setObjectName("keepRecording");
-    discard_ = new QPushButton("Discard recording", this);
+    discard_ = new QPushButton(putgd::strings::record::overlays::discard_recording_2(), this);
     discard_->setObjectName("discardRecording");
     Ui::role(discard_, "danger");
     for (auto* w : std::initializer_list<QWidget*>{dot_, state_label_, time_, choices_, question_}) top_->addWidget(w);
@@ -574,7 +575,7 @@ void ControlBar::refresh() {
     record_->setIcon(Ui::icon("record-dot", tokens.live));
     setProperty("themeScheme", Theme::name(Theme::scheme()));
     dot_->setColor(recording ? tokens.live : paused ? tokens.textMuted : tokens.textSecondary);
-    state_label_->setText(recording ? QStringLiteral("Recording") : paused ? QStringLiteral("Paused") : ready ? QStringLiteral("Ready to record") : QStringLiteral("Stopping…"));
+    state_label_->setText(recording ? putgd::strings::record::overlays::recording() : paused ? putgd::strings::record::overlays::paused() : ready ? putgd::strings::record::overlays::ready_to_record() : putgd::strings::record::overlays::stopping());
     // Once recording starts these are information, not disabled choices.
     const bool withSound = config_.audio.system && !config_.silent();
     audio_->setEnabled(ready && options_.audioSupported && !config_.silent());
@@ -582,21 +583,21 @@ void ControlBar::refresh() {
     audio_->blockSignals(true);
     audio_->setChecked(audioIntent_);
     audio_->blockSignals(false);
-    audio_->setText(config_.silent() ? QStringLiteral("System audio (video only)") : QStringLiteral("System audio"));
-    audio_->setToolTip(config_.silent() ? QStringLiteral("GIF and WebP have no audio") : ready ? QStringLiteral("Record system audio") : withSound ? QStringLiteral("Recording system audio") : QStringLiteral("System audio off"));
+    audio_->setText(config_.silent() ? putgd::strings::record::overlays::system_audio_video_only() : putgd::strings::record::overlays::system_audio());
+    audio_->setToolTip(config_.silent() ? putgd::strings::record::overlays::gif_webp_have_no_audio() : ready ? putgd::strings::record::overlays::record_system_audio() : withSound ? putgd::strings::record::overlays::recording_system_audio() : putgd::strings::record::overlays::system_audio_off());
     const bool narrated = config_.audio.microphone && !config_.silent();
     microphone_->setEnabled(ready && options_.microphoneAvailable && !config_.silent());
     // Without one the toggle says so itself; why is in its tooltip.
-    microphone_->setText(options_.microphoneAvailable ? QStringLiteral("Microphone") : QStringLiteral("No microphone"));
+    microphone_->setText(options_.microphoneAvailable ? putgd::strings::record::overlays::microphone() : putgd::strings::record::overlays::no_microphone());
     Ui::setLocked(microphone_, !microphone_->isEnabled());
     microphone_->blockSignals(true);
     // Without a microphone the box is empty whatever was chosen last time; the choice is kept for when one is there.
     microphone_->setChecked(microphoneIntent_ && options_.microphoneAvailable);
     microphone_->blockSignals(false);
-    microphone_->setToolTip(config_.silent() ? QStringLiteral("GIF and WebP have no audio")
-        : !options_.microphoneAvailable ? (options_.microphoneUnavailable.isEmpty() ? QStringLiteral("No microphone available") : options_.microphoneUnavailable)
-        : narrated ? QStringLiteral("Recording from %1. The microphone stays open while this is on.").arg(options_.microphoneLabel)
-        : QStringLiteral("Record audio from %1").arg(options_.microphoneLabel));
+    microphone_->setToolTip(config_.silent() ? putgd::strings::record::overlays::gif_webp_have_no_audio()
+        : !options_.microphoneAvailable ? (options_.microphoneUnavailable.isEmpty() ? putgd::strings::record::overlays::no_microphone_available() : options_.microphoneUnavailable)
+        : narrated ? putgd::strings::record::overlays::recording_from_microphone_label_the(options_.microphoneLabel)
+        : putgd::strings::record::overlays::record_audio_from_microphone_label(options_.microphoneLabel));
     microphone_->setAccessibleDescription(microphone_->toolTip());
     microphone_->setVisible(ready);
     // The meter stays beside the toggle before Record and beside the facts during it.
@@ -604,28 +605,28 @@ void ControlBar::refresh() {
     format_->setEnabled(ready);
     audio_->setVisible(ready);
     format_->setVisible(ready);
-    formatAudio_->setText(QStringLiteral("%1 has no audio").arg(config_.format == "gif" ? QStringLiteral("GIF") : QStringLiteral("WebP")));
+    formatAudio_->setText(config_.format == "gif" ? putgd::strings::record::overlays::gif_has_no_audio() : putgd::strings::record::overlays::webp_has_no_audio());
     formatAudio_->setVisible(ready && config_.silent());
     target_->setVisible(ready && !options_.targetLabel.isEmpty());
     choices_->setAccessibleDescription(options_.targetLabel);
     lockedFacts_->setVisible(!ready);
     lockedAudio_->hide();
     lockedFormat_->hide();
-    lockedAudio_->setText(!microphoneLost_.isEmpty() ? (withSound ? QStringLiteral("System audio · microphone disconnected") : QStringLiteral("Microphone disconnected"))
-        : withSound && narrated ? QStringLiteral("System audio and microphone") : narrated ? QStringLiteral("With microphone") : withSound ? QStringLiteral("With system audio") : QStringLiteral("No audio"));
+    lockedAudio_->setText(!microphoneLost_.isEmpty() ? (withSound ? putgd::strings::record::overlays::system_audio_microphone_disconnected() : putgd::strings::record::overlays::microphone_disconnected())
+        : withSound && narrated ? putgd::strings::record::overlays::system_audio_microphone() : narrated ? putgd::strings::record::overlays::with_microphone() : withSound ? putgd::strings::record::overlays::with_system_audio() : putgd::strings::record::overlays::no_audio());
     lockedAudio_->setToolTip(audio_->toolTip());
-    lockedAudio_->setAccessibleName(QStringLiteral("Audio: ") + lockedAudio_->text());
+    lockedAudio_->setAccessibleName(putgd::strings::record::overlays::audio_summary(lockedAudio_->text()));
     lockedFormat_->setText(format_->currentData(FormatBox::PurposeRole).toString());
     lockedFacts_->setToolTip(options_.targetLabel + " · " + lockedAudio_->text() + " · " + format_->currentText());
     QStringList facts;
     for (const auto& fact : {options_.targetLabel, lockedAudio_->text(), lockedFormat_->text()}) if (!fact.isEmpty()) facts.append(fact);
-    if (options_.clickHighlights) facts.append(QStringLiteral("Click highlights"));
+    if (options_.clickHighlights) facts.append(putgd::strings::record::overlays::click_highlights());
     lockedFacts_->setText(facts.join(QStringLiteral(" · ")));
     lockedFacts_->setAccessibleName(lockedFacts_->text());
-    lockedFormat_->setAccessibleName(QStringLiteral("Recording format: ") + lockedFormat_->text());
-    lockedFormat_->setToolTip(format_->currentText() + QStringLiteral("\nChange the export format in review"));
-    cancel_->setText(ready ? QStringLiteral("Cancel") : QStringLiteral("Discard…"));
-    keep_->setText(paused ? QStringLiteral("Keep paused") : QStringLiteral("Keep recording"));
+    lockedFormat_->setAccessibleName(putgd::strings::record::overlays::recording_format_named(lockedFormat_->text()));
+    lockedFormat_->setToolTip(putgd::strings::record::overlays::format_change_in_review(format_->currentText()));
+    cancel_->setText(ready ? putgd::strings::record::overlays::cancel() : putgd::strings::record::overlays::discard());
+    keep_->setText(paused ? putgd::strings::record::overlays::keep_paused() : putgd::strings::record::overlays::keep_recording());
     state_label_->setVisible(!handle);
     time_->setVisible(!handle && !ready);
     choices_->setVisible(!handle && !asking);
@@ -637,7 +638,7 @@ void ControlBar::refresh() {
     for (auto* w : std::initializer_list<QWidget*>{question_, keep_, discard_}) w->setVisible(asking);
     stop_->setEnabled(state_ != "stopping");
     cancel_->setEnabled(state_ != "stopping");
-    cancel_->setToolTip(ready ? QStringLiteral("Cancel recording") : QStringLiteral("Discard recording"));
+    cancel_->setToolTip(ready ? putgd::strings::record::overlays::cancel_recording() : putgd::strings::record::overlays::discard_recording_2());
     layout()->setContentsMargins(handle ? QMargins(Ui::space(Ui::Space::s), Ui::space(Ui::Space::xs), Ui::space(Ui::Space::s), Ui::space(Ui::Space::xs)) : QMargins(Ui::space(Ui::Space::m), Ui::space(Ui::Space::s), Ui::space(Ui::Space::m), Ui::space(Ui::Space::s)));
     // Measure the current full text before applying any wrapping from a prior state.
     for (auto* label : {target_, lockedFacts_}) {

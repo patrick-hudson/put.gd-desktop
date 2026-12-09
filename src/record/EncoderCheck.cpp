@@ -11,6 +11,7 @@ extern "C" {
 #include <libavutil/hwcontext.h>
 #include <libavutil/opt.h>
 }
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
@@ -29,13 +30,13 @@ QString runTest(const QString& description) {
     GError* error = nullptr;
     GstElement* pipeline = gst_parse_launch(description.toUtf8().constData(), &error);
     if (!pipeline || error) {
-        const QString failure = error ? QString::fromUtf8(error->message) : QStringLiteral("parse failed");
+        const QString failure = error ? QString::fromUtf8(error->message) : putgd::strings::record::encoder_check::parse_failed();
         if (error) g_error_free(error);
         if (pipeline) gst_object_unref(pipeline);
         return failure;
     }
     QString failure;
-    if (gst_element_set_state(pipeline, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE) failure = QStringLiteral("refused to start");
+    if (gst_element_set_state(pipeline, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE) failure = putgd::strings::record::encoder_check::refused_to_start();
     GstBus* bus = gst_element_get_bus(pipeline);
     QElapsedTimer clock;
     clock.start();
@@ -47,13 +48,13 @@ QString runTest(const QString& description) {
             GError* e = nullptr;
             gchar* debug = nullptr;
             gst_message_parse_error(message, &e, &debug);
-            failure = e ? QString::fromUtf8(e->message) : QStringLiteral("pipeline error");
+            failure = e ? QString::fromUtf8(e->message) : putgd::strings::record::encoder_check::pipeline_error();
             if (e) g_error_free(e);
             g_free(debug);
         } else finished = true;
         gst_message_unref(message);
     }
-    if (failure.isEmpty() && !finished) failure = QStringLiteral("no output within 4 s");
+    if (failure.isEmpty() && !finished) failure = putgd::strings::record::encoder_check::no_output_within_4_s();
     gst_object_unref(bus);
     gst_element_set_state(pipeline, GST_STATE_NULL);
     gst_object_unref(pipeline);
@@ -61,14 +62,14 @@ QString runTest(const QString& description) {
 }
 QString openEncoder(const QString& name) {
     const AVCodec* codec = avcodec_find_encoder_by_name(name.toUtf8().constData());
-    if (!codec) return QStringLiteral("not built into this FFmpeg");
+    if (!codec) return putgd::strings::record::encoder_check::built_into_ffmpeg();
     // Opening NVENC initialises CUDA, which takes seconds and wakes a sleeping
     // discrete GPU; the driver's encode library being loadable is the probe's
     // test, and the export still falls through when the open fails.
     if (name.endsWith("_nvenc")) {
         for (const char* library : {"libcuda.so.1", "libnvidia-encode.so.1"}) {
             void* handle = dlopen(library, RTLD_LAZY | RTLD_LOCAL);
-            if (!handle) return QStringLiteral("%1 is not installed").arg(QString::fromLatin1(library));
+            if (!handle) return putgd::strings::record::encoder_check::library_is_installed(QString::fromLatin1(library));
             dlclose(handle);
         }
         return {};
@@ -76,7 +77,7 @@ QString openEncoder(const QString& name) {
     AVBufferRef* device = nullptr;
     AVBufferRef* frames = nullptr;
     const bool vaapi = name.endsWith("_vaapi");
-    if (vaapi && !openVaapiFrames(QSize(testWidth,testHeight), 4, device, frames)) return QStringLiteral("no VA-API device accepts it");
+    if (vaapi && !openVaapiFrames(QSize(testWidth,testHeight), 4, device, frames)) return putgd::strings::record::encoder_check::no_va_api_device_accepts();
     AVCodecContext* c = avcodec_alloc_context3(codec);
     c->width = testWidth;
     c->height = testHeight;
@@ -134,7 +135,7 @@ QStringList usableExportEncoders(const QStringList& names, QJsonObject& failures
 }
 bool h264DecoderUsable(QString& decoder, QString& failure) {
     const AVCodec* codec = avcodec_find_decoder(AV_CODEC_ID_H264);
-    if (!codec) { failure = QStringLiteral("this FFmpeg has no H.264 decoder"); return false; }
+    if (!codec) { failure = putgd::strings::record::encoder_check::ffmpeg_has_no_h_264(); return false; }
     decoder = QString::fromUtf8(codec->name);
     AVCodecContext* c = avcodec_alloc_context3(codec);
     const int rc = avcodec_open2(c, codec, nullptr);
@@ -144,21 +145,19 @@ bool h264DecoderUsable(QString& decoder, QString& failure) {
 }
 QString h264Hint(const QString& reason) {
     if (runsFromAppImage())
-        return QStringLiteral("The AppImage tries your graphics driver's encoder (VA-API or NVIDIA NVENC) and then its own x264, "
-                              "and neither started here. Use the put.gd DEB or RPM package, and please report this.");
+        return putgd::strings::record::encoder_check::the_appimage_tries_your_graphics();
     const auto id = osRelease("ID");
     const auto like = osRelease("ID_LIKE").split(' ', Qt::SkipEmptyParts);
     // Fedora's openh264enc and FFmpeg link libopenh264, which defaults to the
     // noopenh264 placeholder; Cisco's library comes from its own repository.
     if (id == "fedora" || like.contains("fedora"))
-        return QStringLiteral("Install Cisco's OpenH264 in place of Fedora's placeholder: sudo dnf install openh264 gstreamer1-plugin-openh264 "
-                              "(if the fedora-cisco-openh264 repository is off, first run sudo dnf config-manager setopt fedora-cisco-openh264.enabled=1).");
+        return putgd::strings::record::encoder_check::install_ciscos_openh264_in_place();
     if (id == "debian" || id == "ubuntu" || like.contains("debian") || like.contains("ubuntu"))
         return reason == "h264_decoder_unusable"
-            ? QStringLiteral("Install FFmpeg's codec library: sudo apt install libavcodec-extra.")
-            : QStringLiteral("Install an H.264 encoder: sudo apt install gstreamer1.0-plugins-ugly (x264), or gstreamer1.0-plugins-bad with your GPU's VA-API driver.");
+            ? putgd::strings::record::encoder_check::install_ffmpegs_codec_library_sudo()
+            : putgd::strings::record::encoder_check::install_an_h_264_encoder();
     return reason == "h264_decoder_unusable"
-        ? QStringLiteral("Install an FFmpeg build with an H.264 decoder.")
-        : QStringLiteral("Install a GStreamer H.264 encoder: x264enc, openh264enc or your GPU's VA-API encoder.");
+        ? putgd::strings::record::encoder_check::install_an_ffmpeg_build_with()
+        : putgd::strings::record::encoder_check::install_a_gstreamer_h_264();
 }
 }

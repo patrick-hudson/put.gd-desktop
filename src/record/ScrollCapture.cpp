@@ -34,6 +34,7 @@
 #include <fcntl.h>
 #include <optional>
 #include <unistd.h>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
@@ -383,12 +384,12 @@ void ScrollCapture::fail(const Error& error) {
 
 void ScrollCapture::command(const QString& command, const QJsonObject& params, Reply reply) {
     if (command == "prepare") { prepare(params, std::move(reply)); return; }
-    if (state_ == State::Idle) { reply(stateError("The helper has no prepared scroll capture"), {}); return; }
+    if (state_ == State::Idle) { reply(stateError(putgd::strings::record::scroll_capture::the_helper_has_no_prepared()), {}); return; }
     if (command == "select") {
         const QRect rect = rectFromJson(params["rect"]);
-        if (rect.isEmpty()) { reply({"invalid_request", "select takes rect: [x, y, width, height]", {}}, {}); return; }
-        if (state_ != State::Selecting) { reply(stateError("No region selection is open"), {}); return; }
-        if (selectReply_) { reply(stateError("A selection is already being applied"), {}); return; }
+        if (rect.isEmpty()) { reply({"invalid_request", putgd::strings::record::scroll_capture::select_takes_rect_x_y(), {}}, {}); return; }
+        if (state_ != State::Selecting) { reply(stateError(putgd::strings::record::scroll_capture::no_region_selection_is_open()), {}); return; }
+        if (selectReply_) { reply(stateError(putgd::strings::record::scroll_capture::a_selection_is_already_being()), {}); return; }
         selectReply_ = std::move(reply);
         // An open selector completes as a drag release would; without one (the
         // Shell selected) the rectangle is simply taken.
@@ -400,14 +401,14 @@ void ScrollCapture::command(const QString& command, const QJsonObject& params, R
         return;
     }
     if (command == "start") {
-        if (state_ != State::Ready) { reply(stateError("Nothing is ready to capture"), {}); return; }
+        if (state_ != State::Ready) { reply(stateError(putgd::strings::record::scroll_capture::nothing_is_ready_to_capture()), {}); return; }
         start([reply](Error error, QJsonObject result) { reply(error, result); });
         return;
     }
     // Auto-scroll on or off; pause and resume are its names from #1514.
     if (command == "autoScroll" || command == "pause" || command == "resume") {
-        if (state_ != State::Capturing || !job_ || stopRequested_ || cancelRequested_) { reply(stateError("Nothing is being captured"), {}); return; }
-        if (command == "autoScroll" && !params["on"].isBool()) { reply({"invalid_request", "autoScroll takes on: true or false", {}}, {}); return; }
+        if (state_ != State::Capturing || !job_ || stopRequested_ || cancelRequested_) { reply(stateError(putgd::strings::record::scroll_capture::nothing_is_being_captured()), {}); return; }
+        if (command == "autoScroll" && !params["on"].isBool()) { reply({"invalid_request", putgd::strings::record::scroll_capture::autoscroll_takes_on(), {}}, {}); return; }
         const bool on = command == "autoScroll" ? params["on"].toBool() : command == "resume";
         job_->touches.fetch_add(1);
         setAutoScroll(on, false);
@@ -420,7 +421,7 @@ void ScrollCapture::command(const QString& command, const QJsonObject& params, R
         // GNOME (#1531): where the Shell saw the pointer, {at: [x, y], t}
         // in logical desktop pixels and CLOCK_MONOTONIC milliseconds.
         const QJsonArray at = params["at"].toArray();
-        if (at.size() != 2 || !at[0].isDouble() || !at[1].isDouble() || !params["t"].isDouble() || params["t"].toDouble() < 0) { reply({"invalid_request", "pointer takes at: [x, y] and t", {}}, {}); return; }
+        if (at.size() != 2 || !at[0].isDouble() || !at[1].isDouble() || !params["t"].isDouble() || params["t"].toDouble() < 0) { reply({"invalid_request", putgd::strings::record::scroll_capture::pointer_takes_at_x_y(), {}}, {}); return; }
         shellPointerSeen(QPointF(at[0].toDouble(), at[1].toDouble()), quint64(params["t"].toDouble()));
         reply({}, {});
         return;
@@ -444,20 +445,20 @@ void ScrollCapture::command(const QString& command, const QJsonObject& params, R
         reply({}, {{"visible", bar_ ? bar_->isVisible() : false}});
         return;
     }
-    reply({"unknown_method", "Unknown scroll capture command", {}}, {});
+    reply({"unknown_method", putgd::strings::record::scroll_capture::unknown_scroll_capture_command(), {}}, {});
 }
 
 void ScrollCapture::prepare(const QJsonObject& params, Reply reply) {
-    if (state_ != State::Idle) { reply(stateError("The helper already has a scroll capture"), {}); return; }
+    if (state_ != State::Idle) { reply(stateError(putgd::strings::record::scroll_capture::the_helper_already_has_a()), {}); return; }
     const QString staging = params["staging"].toString();
-    if (staging.isEmpty() || !QFileInfo(staging).isDir()) { reply({"invalid_request", "The staging directory is missing", {}}, {}); return; }
+    if (staging.isEmpty() || !QFileInfo(staging).isDir()) { reply({"invalid_request", putgd::strings::record::scroll_capture::the_staging_directory_is_missing(), {}}, {}); return; }
     const auto probe = probeScroll();
     if (!probe["available"].toBool()) { reply(unavailable(probe["reason"].toString(), probe["message"].toString()), {}); return; }
     const QString selection = params["selection"].toString(QStringLiteral("helper"));
     const double maxHeight = params["maxHeight"].toDouble(scrollDefaultHeight), maxPixels = params["maxPixels"].toDouble(0);
     const QString driver = params["driver"].toString(QStringLiteral("user"));
     if ((selection != "helper" && selection != "shell") || (driver != "user" && driver != "putgd") || (params.contains("finishKey") && !params["finishKey"].isString()) || (params.contains("shellPointer") && !params["shellPointer"].isBool()) || (params.contains("rect") && rectFromJson(params["rect"]).isEmpty()) || !std::isfinite(maxHeight) || maxHeight < 1 || !std::isfinite(maxPixels) || maxPixels < 0) {
-        reply({"invalid_request", "Invalid scroll capture request", {}}, {}); return;
+        reply({"invalid_request", putgd::strings::record::scroll_capture::invalid_scroll_capture_request(), {}}, {}); return;
     }
     id_ = params["id"].toString();
     staging_ = staging;
@@ -473,7 +474,7 @@ void ScrollCapture::prepare(const QJsonObject& params, Reply reply) {
     // else the resident's `scroll` hotkey where one is bound.
     // X11 finishes on Esc as well as on the bound `scroll` hotkey: the bar names both (#1515's acceptance on Cinnamon).
     const QString bound = params["finishKey"].toString().left(40).remove(QLatin1Char('\n'));
-    finishKey_ = surfaceMode() == SurfaceMode::X11 ? (bound.isEmpty() ? QStringLiteral("Esc") : QStringLiteral("Esc\n") + bound) : bound;
+    finishKey_ = surfaceMode() == SurfaceMode::X11 ? (bound.isEmpty() ? putgd::strings::record::scroll_capture::esc() : putgd::strings::record::scroll_capture::esc() + QLatin1Char('\n') + bound) : bound;
     debugLog(QStringLiteral("scroll: prepare frames %1 injector %2 maxHeight %3 fromTop %4 autoStart %5 driver %6").arg(frames_, probe["injector"].toString()).arg(maxHeight_).arg(fromTop_).arg(autoStart_).arg(driver));
     if (params.contains("rect")) {
         if (auto e = setRect(rectFromJson(params["rect"]))) { reply(e, {}); return; }
@@ -495,7 +496,7 @@ Error ScrollCapture::openSelector() {
         closeSelector();
         const bool user = error.code == "cancelled";
         state_ = user ? State::Cancelled : State::Failed;
-        if (auto reply = std::exchange(selectReply_, {})) reply(user ? Error{"cancelled", "Region selection cancelled.", {}} : error, {});
+        if (auto reply = std::exchange(selectReply_, {})) reply(user ? Error{"cancelled", putgd::strings::record::scroll_capture::region_selection_cancelled(), {}} : error, {});
         if (user) emit event({{"event", "cancelled"}});
         else emit event({{"event", "failed"}, {"error", error.toJson()}});
     };
@@ -535,7 +536,7 @@ Error ScrollCapture::openSelector() {
         return {};
     }
 #endif
-    return unavailable(QStringLiteral("region_unavailable"), QStringLiteral("This desktop has no region selector for scrolling capture."));
+    return unavailable(QStringLiteral("region_unavailable"), putgd::strings::record::scroll_capture::desktop_has_no_region_selector());
 }
 
 void ScrollCapture::selected(const QRect& rect) {
@@ -559,7 +560,7 @@ void ScrollCapture::selected(const QRect& rect) {
 // The region must lie on one output and be at least 64 px each way.
 Error ScrollCapture::setRect(const QRect& rect) {
     const auto region = [&](const QString& message) { return Error{"scroll_region", message, {{"rect", rectJson(rect)}, {"minimum", scrollMinEdge}}}; };
-    if (rect.width() < scrollMinEdge || rect.height() < scrollMinEdge) return region(QStringLiteral("The region must be at least %1 px in each direction").arg(scrollMinEdge));
+    if (rect.width() < scrollMinEdge || rect.height() < scrollMinEdge) return region(putgd::strings::record::scroll_capture::the_region_must_be_at(scrollMinEdge));
     QRect chosen = rect, output;
     QString name;
     if (surfaceMode() == SurfaceMode::X11) {
@@ -577,7 +578,7 @@ Error ScrollCapture::setRect(const QRect& rect) {
     } else {
         for (QScreen* screen : QGuiApplication::screens()) if (screen->geometry().contains(rect)) { output = screen->geometry(); name = screen->name(); }
     }
-    if (output.isEmpty()) return region(QStringLiteral("The region must stay on one monitor."));
+    if (output.isEmpty()) return region(putgd::strings::record::scroll_capture::the_region_must_stay_on());
     rect_ = chosen;
     screen_ = output;
     screenName_ = name;
@@ -639,7 +640,7 @@ void ScrollCapture::start(Reply reply) {
     auto refused = [guard, reply](const Error& error) {
         if (!guard) return;
         // A cancel closed the source that was opening.
-        if (guard->state_ == State::Cancelled) { reply({"cancelled", "Scrolling capture cancelled before it started.", {}}, {}); return; }
+        if (guard->state_ == State::Cancelled) { reply({"cancelled", putgd::strings::record::scroll_capture::scrolling_capture_cancelled_before_it(), {}}, {}); return; }
         guard->release();
         guard->state_ = State::Failed;
         reply(error, {});
@@ -695,14 +696,14 @@ void ScrollCapture::start(Reply reply) {
         return;
     }
 #endif
-    refused(unavailable(QStringLiteral("frame_source_unavailable"), QStringLiteral("No screen capture source is available for this desktop.")));
+    refused(unavailable(QStringLiteral("frame_source_unavailable"), putgd::strings::record::scroll_capture::no_screen_capture_source_is()));
 }
 
 void ScrollCapture::begin(const FrameTap::Source& source, Reply reply) {
     auto refused = [this, reply](const Error& error) { release(); state_ = State::Failed; reply(error, {}); };
     // A cancel that arrived while the source was opening starts nothing.
-    if (state_ != State::Starting) { release(); reply({"cancelled", "Scrolling capture cancelled before it started.", {}}, {}); return; }
-    if (!injector_ || !injector_->unavailableReason().isEmpty()) { refused(unavailable(QStringLiteral("injection_unavailable"), injector_ ? injector_->unavailableReason() : QStringLiteral("This desktop doesn't allow put.gd to scroll automatically."))); return; }
+    if (state_ != State::Starting) { release(); reply({"cancelled", putgd::strings::record::scroll_capture::scrolling_capture_cancelled_before_it(), {}}, {}); return; }
+    if (!injector_ || !injector_->unavailableReason().isEmpty()) { refused(unavailable(QStringLiteral("injection_unavailable"), injector_ ? injector_->unavailableReason() : putgd::strings::record::scroll_capture::desktop_doesnt_allow_put_gd())); return; }
     removeFiles();
     if (auto e = tap_.start(source)) { refused(e); return; }
     job_ = std::make_shared<Job>();
@@ -764,9 +765,9 @@ void ScrollCapture::stop(Reply reply) {
     // A Stop behind a Cancel whose worker has not ended yet is answered as the
     // Cancel will end the capture, not as a fault: the resident took the
     // refusal for a failed capture (acceptance of 2026-11-11).
-    if (state_ == State::Capturing && job_ && cancelRequested_) { reply({"cancelled", "Scrolling capture cancelled.", {}}, {}); return; }
-    if (state_ != State::Capturing || !job_ || cancelRequested_) { reply(stateError("Nothing is being captured"), {}); return; }
-    if (stopReply_) { reply(stateError("The capture is already stopping"), {}); return; }
+    if (state_ == State::Capturing && job_ && cancelRequested_) { reply({"cancelled", putgd::strings::record::scroll_capture::scrolling_capture_cancelled(), {}}, {}); return; }
+    if (state_ != State::Capturing || !job_ || cancelRequested_) { reply(stateError(putgd::strings::record::scroll_capture::nothing_is_being_captured()), {}); return; }
+    if (stopReply_) { reply(stateError(putgd::strings::record::scroll_capture::the_capture_is_already_stopping()), {}); return; }
     stopRequested_ = true;
     stopReply_ = std::move(reply);
     // A Resume waiting for the mouse to be still does not go on after Stop.
@@ -791,7 +792,7 @@ void ScrollCapture::cancel(Reply reply) {
     }
     // Set first: closing a source that is still opening reports through start().
     if (state_ != State::Failed) state_ = State::Cancelled;
-    if (auto pending = std::exchange(selectReply_, {})) pending({"cancelled", "Scrolling capture cancelled.", {}}, {});
+    if (auto pending = std::exchange(selectReply_, {})) pending({"cancelled", putgd::strings::record::scroll_capture::scrolling_capture_cancelled(), {}}, {});
     closeSelector();
     release();
     removeFiles();
@@ -1247,7 +1248,7 @@ void ScrollCapture::finish(std::shared_ptr<Outcome> outcome) {
     if (cancelRequested_) {
         removeFiles();
         state_ = State::Cancelled;
-        if (stopReply) stopReply({"cancelled", "Scrolling capture cancelled.", {}}, {});
+        if (stopReply) stopReply({"cancelled", putgd::strings::record::scroll_capture::scrolling_capture_cancelled(), {}}, {});
         if (cancelReply) cancelReply({}, {});
         return;
     }
@@ -1259,7 +1260,7 @@ void ScrollCapture::finish(std::shared_ptr<Outcome> outcome) {
         QJsonObject cancelled{{"event", "cancelled"}};
         if (outcome->end == SessionEnd::Forgotten) cancelled["reason"] = QStringLiteral("idle");
         emit event(cancelled);
-        if (stopReply) stopReply({"cancelled", "The capture was stopped before anything was captured", {}}, {});
+        if (stopReply) stopReply({"cancelled", putgd::strings::record::scroll_capture::the_capture_was_stopped_before(), {}}, {});
         return;
     }
     if (outcome->error) {
@@ -1427,7 +1428,7 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
     const bool truncated = reason == "height_cap" || reason == "lost_track" || reason == "top_not_reached";
     const qint64 rows = canvas.bottom() - canvas.top();
     if (spoolFailed)
-        outcome->error = {"encoding_failed", diskFull ? QStringLiteral("Couldn't write the capture to its staging file because the disk is full. Free up space and try again.") : QStringLiteral("The capture could not be written to its staging file"),
+        outcome->error = {"encoding_failed", diskFull ? putgd::strings::record::scroll_capture::couldnt_write_the_capture_to() : putgd::strings::record::scroll_capture::the_capture_could_be_written(),
                           {{"stage", "capture"}, {"check", "spool"}}};
     else if (end == SessionEnd::Discarded) {}
     else if (end == SessionEnd::Finished && (stats.placed == 0 || rows <= 0)) outcome->nothing = true;
@@ -1436,17 +1437,17 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
     else if (end == SessionEnd::Forgotten) outcome->nothing = true;
     else if (!kept) {
         switch (end) {
-            case SessionEnd::InjectorFailed: outcome->error = unavailable(QStringLiteral("injection_unavailable"), QStringLiteral("The desktop refused the scroll input")); outcome->error.details["stage"] = "capture"; break;
-            case SessionEnd::NotReady: outcome->error = {"capture_timeout", "A modifier key stayed held down, so auto-scroll couldn't start. Release the keys and try again.", {{"stage", "capture"}, {"check", "modifiers_released"}}}; break;
-            case SessionEnd::FrameSizeChanged: outcome->error = {"display_changed", "The display changed during the capture", {{"stage", "capture"}}}; break;
-            case SessionEnd::SourceLost: outcome->error = unavailable(QStringLiteral("frame_source_unavailable"), QStringLiteral("The frame stream ended during the capture")); outcome->error.details["stage"] = "capture"; break;
-            default: outcome->error = {"capture_timeout", "The screen capture stream didn't send a frame in time. Try again.", {{"stage", "capture"}, {"check", "first_frame"}}}; break;
+            case SessionEnd::InjectorFailed: outcome->error = unavailable(QStringLiteral("injection_unavailable"), putgd::strings::record::scroll_capture::the_desktop_refused_the_scroll()); outcome->error.details["stage"] = "capture"; break;
+            case SessionEnd::NotReady: outcome->error = {"capture_timeout", putgd::strings::record::scroll_capture::a_modifier_key_stayed_held(), {{"stage", "capture"}, {"check", "modifiers_released"}}}; break;
+            case SessionEnd::FrameSizeChanged: outcome->error = {"display_changed", putgd::strings::record::scroll_capture::the_display_changed_during_the(), {{"stage", "capture"}}}; break;
+            case SessionEnd::SourceLost: outcome->error = unavailable(QStringLiteral("frame_source_unavailable"), putgd::strings::record::scroll_capture::the_frame_stream_ended_during()); outcome->error.details["stage"] = "capture"; break;
+            default: outcome->error = {"capture_timeout", putgd::strings::record::scroll_capture::the_screen_capture_stream_didnt(), {{"stage", "capture"}, {"check", "first_frame"}}}; break;
         }
     } else if (!job->discard.load()) {
         // The spool as one PNG, straight from the file's pages.
         const qint64 raw = rows * qint64(width) * 4;
         const uchar* pixels = rows > 0 ? canvas.image() : nullptr;
-        if (!pixels) outcome->error = {"encoding_failed", "The capture's staging file could not be read", {{"stage", "encode"}, {"check", "spool"}}};
+        if (!pixels) outcome->error = {"encoding_failed", putgd::strings::record::scroll_capture::the_captures_staging_file_could(), {{"stage", "encode"}, {"check", "spool"}}};
         else {
             const QImage image(pixels, width, int(rows), qsizetype(width) * 4, QImage::Format_RGB32);
             BoundedFile png(raw + raw / 1000 + rows + 65536, job->discard);
@@ -1504,15 +1505,15 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
                 // Rows under the bar inside the region that no frame showed clear (#1519).
                 if (stats.hiddenCells > 0) { outcome->descriptor["hiddenCells"] = double(stats.hiddenCells); outcome->descriptor["hiddenRows"] = double(stats.hiddenRows); }
                 // noteCode names the note for the resident, which says it in its own words; the note is for the log.
-                if (end == SessionEnd::Idle) { outcome->descriptor["note"] = QStringLiteral("nobody scrolled or used the bar for %1 minutes, so the capture ended there").arg(SessionOptions{}.idleLimitMs / 60000); outcome->descriptor["noteCode"] = QStringLiteral("idle"); }
-                else if (reason == "lost_track") outcome->descriptor["note"] = QStringLiteral("the capture was finished while put.gd could not find its place on the page; the image ends where it last could");
-                else if (stats.endBlank) outcome->descriptor["noteCode"] = QStringLiteral("blank_end"), outcome->descriptor["note"] = QStringLiteral("auto-scroll stopped where the page showed nothing: a blank stretch taller than the region looks like the end of the page; if the page goes on, scroll past it yourself");
+                if (end == SessionEnd::Idle) { outcome->descriptor["note"] = putgd::strings::record::scroll_capture::nobody_scrolled_used_the_bar(SessionOptions{}.idleLimitMs / 60000); outcome->descriptor["noteCode"] = QStringLiteral("idle"); }
+                else if (reason == "lost_track") outcome->descriptor["note"] = putgd::strings::record::scroll_capture::the_capture_was_finished_put();
+                else if (stats.endBlank) outcome->descriptor["noteCode"] = QStringLiteral("blank_end"), outcome->descriptor["note"] = putgd::strings::record::scroll_capture::scroll_stopped_where_the_page();
                 if (stats.topAsked && !stats.topReached) {
                     // Whatever ended the capture: its first row is not the page's.
                     outcome->descriptor["topReached"] = false;
                     if (reason == "top_not_reached" && !stats.toTopGaveUp.empty()) { outcome->descriptor["note"] = QString::fromStdString(stats.toTopGaveUp); outcome->descriptor.remove("noteCode"); }
                 }
-            } else if (!job->discard.load()) outcome->error = {png.exceeded() ? "input_excessive" : "encoding_failed", png.exceeded() ? "The encoded PNG exceeded its size limit." : "Couldn't write the captured PNG. Check free disk space and try again.", {{"stage", "encode"}, {"check", "png"}}};
+            } else if (!job->discard.load()) outcome->error = {png.exceeded() ? "input_excessive" : "encoding_failed", png.exceeded() ? putgd::strings::record::scroll_capture::the_encoded_png_exceeded_its() : putgd::strings::record::scroll_capture::couldnt_write_the_captured_png(), {{"stage", "encode"}, {"check", "png"}}};
         }
     }
     canvas.close();

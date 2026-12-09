@@ -4,6 +4,7 @@
 #include <QSet>
 #include <xcb/xcb.h>
 #include <memory>
+#include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
@@ -18,7 +19,7 @@ QRect evenRect(QRect r) {
 Error windowRect(unsigned long window, QRect& out) {
     int screen = 0;
     xcb_connection_t* connection = xcb_connect(nullptr, &screen);
-    if (!connection || xcb_connection_has_error(connection)) { if (connection) xcb_disconnect(connection); return {"capture_unavailable", "Cannot connect to the X11 display", {}}; }
+    if (!connection || xcb_connection_has_error(connection)) { if (connection) xcb_disconnect(connection); return {"capture_unavailable", putgd::strings::record::x11_targets::cannot_connect_to_the_x11(), {}}; }
     const auto* setup = xcb_get_setup(connection);
     auto iterator = xcb_setup_roots_iterator(setup);
     for (int i = 0; i < screen && iterator.rem; ++i) xcb_screen_next(&iterator);
@@ -28,14 +29,14 @@ Error windowRect(unsigned long window, QRect& out) {
     std::unique_ptr<xcb_translate_coordinates_reply_t, decltype(&free)> origin(geometry ? xcb_translate_coordinates_reply(connection, xcb_translate_coordinates(connection, xcb_window_t(window), root, 0, 0), nullptr) : nullptr, free);
     xcb_disconnect(connection);
     if (!attributes || attributes->map_state != XCB_MAP_STATE_VIEWABLE || !geometry || !origin || geometry->width < 2 || geometry->height < 2)
-        return {"recording_target", "The window isn't visible on this display.", {{"identity", QString::number(window)}}};
+        return {"recording_target", putgd::strings::record::x11_targets::the_window_isnt_visible_on(), {{"identity", QString::number(window)}}};
     out = QRect(origin->dst_x, origin->dst_y, geometry->width, geometry->height);
     return {};
 }
 }
 Error resolveX11Target(const RecordingTarget& target, ResolvedTarget& out) {
     X11NativeSnapshot snapshot;
-    if (!snapshot.available()) return {"capture_unavailable", "A native X11 session is unavailable", {}};
+    if (!snapshot.available()) return {"capture_unavailable", putgd::strings::record::x11_targets::a_native_x11_session_is(), {}};
     Error error;
     const auto frozen = snapshot.freeze("desktop", QSet<qint64>{}, error);
     if (error) return error;
@@ -49,20 +50,20 @@ Error resolveX11Target(const RecordingTarget& target, ResolvedTarget& out) {
             const auto output = value.toObject();
             if (output["identity"].toString() == target.identity || (target.identity.isEmpty() && (output["primary"].toBool() || resolved.rect.isEmpty()))) resolved.rect = rectangle(output["native"].toArray());
         }
-        if (resolved.rect.isEmpty()) return {"recording_target", "No connected monitor has this name.", {{"identity", target.identity}}};
+        if (resolved.rect.isEmpty()) return {"recording_target", putgd::strings::record::x11_targets::no_connected_monitor_has_name(), {{"identity", target.identity}}};
     } else if (target.kind == "region") {
         resolved.rect = target.rect;
-        if (!root.contains(resolved.rect)) return {"recording_target", "The region must stay inside the desktop area.", {{"root", QJsonArray{root.x(), root.y(), root.width(), root.height()}}}};
+        if (!root.contains(resolved.rect)) return {"recording_target", putgd::strings::record::x11_targets::the_region_must_stay_inside(), {{"root", QJsonArray{root.x(), root.y(), root.width(), root.height()}}}};
     } else if (target.kind == "window") {
         bool ok = false;
-        if (target.identity.isEmpty()) return {"recording_target", "Window targets need an X window id on X11", {}};
+        if (target.identity.isEmpty()) return {"recording_target", putgd::strings::record::x11_targets::window_targets_need_an_x(), {}};
         const auto id = target.identity.startsWith("0x") ? target.identity.mid(2).toULong(&ok, 16) : target.identity.toULong(&ok, 10);
-        if (!ok || id == 0) return {"recording_target", "Window identity must be a decimal or 0x-prefixed X window id", {{"identity", target.identity}}};
+        if (!ok || id == 0) return {"recording_target", putgd::strings::record::x11_targets::window_identity_must_be_a(), {{"identity", target.identity}}};
         if (auto e = windowRect(id, resolved.rect)) return e;
         resolved.window = id;
-    } else return {"recording_unsupported", "Unknown target kind", {{"kind", target.kind}}};
+    } else return {"recording_unsupported", putgd::strings::record::x11_targets::unknown_target_kind(), {{"kind", target.kind}}};
     resolved.rect = evenRect(resolved.rect);
-    if (resolved.rect.width() < 2 || resolved.rect.height() < 2) return {"recording_target", "The recorded area is too small", {}};
+    if (resolved.rect.width() < 2 || resolved.rect.height() < 2) return {"recording_target", putgd::strings::record::x11_targets::the_recorded_area_is_too(), {}};
     resolved.canvas = resolved.rect.size();
     out = resolved;
     return {};

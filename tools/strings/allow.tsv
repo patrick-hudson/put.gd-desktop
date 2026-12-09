@@ -461,3 +461,117 @@ src/ui/NativeTray.cpp	92ef08325a4813563a3110359906076374683282	D-Bus member or S
 src/ui/NativeTray.cpp	090a3c807816bef76a7b19c9a37c7de92b0eaa5e	D-Bus member or StatusNotifierItem property name
 src/ui/NativeTray.cpp	ad8919ace091b14011c6439cfd5e1707b58f5abd	D-Bus member or StatusNotifierItem property name
 src/ui/TrayController.cpp	6f9b9af3cd6e8b8a73c2cdced37fe9f59226e27d	JSON key or state code the scanner reads as prose
+# record and editor areas
+src/editor/QuickRedact.cpp	31f8d3281a7bb5031fac6ee3da6b2500eede7edd	keyword or pattern the secret matcher looks for in recognized text, in several languages: "recovery key"
+src/editor/QuickRedact.cpp	42595131343e1d2d4fe80159316efc3077e21974	keyword or pattern the secret matcher looks for in recognized text, in several languages: "passphrase|psk|pre-?shared|\\bwpa|wi-?fi|wlan|wireless|network key|security key
+src/editor/QuickRedact.cpp	49e1b486fec1ba43a17ee6d9d38a9013edd9c690	keyword or pattern the secret matcher looks for in recognized text, in several languages: "emergency codes"
+src/editor/QuickRedact.cpp	5ff32bccd6b57d28db089e329dd4e0fde53ca15c	keyword or pattern the secret matcher looks for in recognized text, in several languages: "totp secret"
+src/editor/QuickRedact.cpp	73545a902e34939353f0fed4a3d2b6285c78177d	keyword or pattern the secret matcher looks for in recognized text, in several languages: "mfa secret"
+src/editor/QuickRedact.cpp	8d8a2a0073f3af037f4cfe66c177113e167cdc35	keyword or pattern the secret matcher looks for in recognized text, in several languages: "setup key"
+src/editor/QuickRedact.cpp	955e61364bffd07965f0ca653bce1a44ef631081	keyword or pattern the secret matcher looks for in recognized text, in several languages: "backup key"
+src/editor/QuickRedact.cpp	9ce3bd4224c8c1780db56b4125ecf3f24bf748b7	US state code (Oklahoma) the phone number matcher reads: "OK"
+src/editor/QuickRedact.cpp	ad7b147d802b754beea5225e8b294b3f09fba69c	keyword or pattern the secret matcher looks for in recognized text, in several languages: "recovery code"
+src/editor/QuickRedact.cpp	b47ea832576a75814e13351dcc97eaa985b9c6b7	keyword or pattern the secret matcher looks for in recognized text, in several languages: "mot de passe"
+src/editor/QuickRedact.cpp	c6718bf4f9807543e1f1db2a60d8c7b4e9e15bef	keyword or pattern the secret matcher looks for in recognized text, in several languages: "recovery codes"
+src/editor/QuickRedact.cpp	d18ba9324079cf006dfdd38f615bc51374c968d1	keyword or pattern the secret matcher looks for in recognized text, in several languages: "2fa secret"
+src/editor/QuickRedact.cpp	d9ed3b5bcef0f73ae05a83c55f1b0b1c284bcae6	keyword or pattern the secret matcher looks for in recognized text, in several languages: "kata sandi"
+src/editor/QuickRedact.cpp	e29daa1f172deba8e10548f56a0a9f8cdc681906	keyword or pattern the secret matcher looks for in recognized text, in several languages: "backup code"
+src/editor/QuickRedact.cpp	eac07f66c2a83cd351e78f330614785153fe9692	keyword or pattern the secret matcher looks for in recognized text, in several languages: "emergency code"
+src/editor/QuickRedact.cpp	ebe99bb74ab702a581f2fc92d9e27909c020c4ea	keyword or pattern the secret matcher looks for in recognized text, in several languages: "mật khẩu"
+src/editor/QuickRedact.cpp	f5d7bda5667333ec6a58f2210d971f8e611f751e	keyword or pattern the secret matcher looks for in recognized text, in several languages: "backup codes"
+src/record/ClipExporter.cpp	03320251239b7f05f88b0fefcaeac20af4425fb2	debug-log label for the export drive loop: "input EOF"
+src/record/ClipExporter.cpp	1100a4d93be706b5fa9a40f3a87a6d798a420471	debug-log label for the export drive loop: "last span"
+src/record/ClipExporter.cpp	6d3ef3d6241ae55dd7683cca702778c531f60d71	debug-log label for the export drive loop: "input done"
+src/record/DebugLog.cpp	41bfb1f1202f0134160a0ff5c93cb96855046c9e	crash line written to the debug log only: "crash: signal %d\n"
+src/record/EncoderCheck.cpp	1e1e2a5ffc0d652e8b7a8a3b037036acdc7bdde8	GStreamer pipeline description syntax, not prose: " rate-control=cqp init-qp=24"
+src/record/EncoderCheck.cpp	401f2228cacb2fd03b231004c328eb66b26a8eed	GStreamer pipeline description syntax, not prose: "videotestsrc num-buffers=2 ! video/x-raw,format=%1,width=%2,height=%3,framerate
+src/record/FilmstripTimeline.cpp	3ba6ee3eab32735707d2bea4b19d31bf8ce78835	font-metrics sample measuring the cover lane height, never shown: "Redaction Blur 0123456789"
+src/record/FrameTap.cpp	0bbdb90eeed69c809e9d4ac3378d91442965da33	GStreamer pipeline description syntax, not prose: " ! videoconvert ! video/x-raw,format=BGRx ! appsink name=tap max-buffers=2 drop
+src/record/FrameTap.cpp	223b19792cd286ae290bc7ed3273d4334e4ff7b0	GStreamer pipeline description syntax, not prose: " ! queue name=cq leaky=downstream max-size-buffers=2 max-size-bytes=0 max-size-
+src/record/FrameTap.cpp	fc3522ace268bab70244b9dcea56473f8d64edd6	sscanf format: "%llu %llu"
+src/record/ImageCopySource.cpp	01e8b8cf65fe4b2ee56405fec9b2a556b2c51462	cursor bitmap row, not text: "XX    X..X  "
+src/record/Microphones.cpp	6da13addb000b67d42a6d66391713819e634149f	GStreamer device class substring (strstr), not shown: "Source"
+src/record/Microphones.cpp	b34e9851eb35bcd7041d842006e51c39e8c4bff0	GStreamer pipeline description syntax, not prose: "pulsesrc name=msrc device=%1 client-name=\"put.gd recording\" stream-properties
+src/record/MutterScreenCast.cpp	4ce6e33e2e498df987558f962a9fa53c90ee34f9	session label for the debug log only: "linked area %1,%2 %3x%4"
+src/record/MutterScreenCast.cpp	88d86b7721d587644e9c4cf33a084202cb3b0ff0	D-Bus member name: "Closed"
+src/record/MutterScreenCast.cpp	9d729becd96ee1ffd699c81e3425f6beecd16905	session label for the debug log only: "area %1,%2 %3x%4"
+src/record/Overlays.cpp	b9ec94b9f8a263503efb92cbda7aca8293a01ebd	format id compared with the config: "gif"
+src/record/PortalScreenCast.cpp	6e617e4fc9da3de9693eac5990613543b86c63f9	D-Bus member name: "Response"
+src/record/PortalScreenCast.cpp	952f375412e89ff213a8aca383d18e5691354347	D-Bus member name: "Start"
+src/record/PortalScreenCast.cpp	bfffd736cddd08a4eee689949c3399cb61da773b	D-Bus member name: "Get"
+src/record/RecordSession.cpp	372ea08cab33e71c02c651dbc83a474d32c676ea	JSON param key of the helper protocol: "text"
+src/record/RecordingPipeline.cpp	0dfd05dcbfc259306154fe2cc119c4ca0d425ca5	GStreamer pipeline description syntax, not prose: "%1 bitrate=%2 key-int-max=%3 b-frames=0"
+src/record/RecordingPipeline.cpp	145b6cc6355aa3a33bd3b9e0dcc90da780011ab2	GStreamer pipeline description syntax, not prose: " ! videoconvert n-threads=%1"
+src/record/RecordingPipeline.cpp	223afcc0cb64f0ec122f5b24beceb95a6acfc59e	GStreamer pipeline description syntax, not prose: "x264enc speed-preset=%1 bitrate=%2 key-int-max=%3 bframes=0 threads=%4 sliced-t
+src/record/RecordingPipeline.cpp	2a945e1c2f9e48d40ed283f2e88977747a1f5f8b	GStreamer pipeline description syntax, not prose: " ! videocrop name=wcrop"
+src/record/RecordingPipeline.cpp	2ae6e12689dc548150eaa6a0b75db6594818fe09	GStreamer pipeline description syntax, not prose: " ! videorate ! video/x-raw,format=%1,framerate=%2/1"
+src/record/RecordingPipeline.cpp	371d9843280739ba295a8ba071595da3f11544a6	GStreamer pipeline description syntax, not prose: " ! videoscale add-borders=true ! video/x-raw,width=%1,height=%2,pixel-aspect-ra
+src/record/RecordingPipeline.cpp	389c9de749371269120f9d8753837da73e0c4bf9	GStreamer pipeline description syntax, not prose: "vaapih264enc rate-control=cqp init-qp=24 keyframe-period=%1"
+src/record/RecordingPipeline.cpp	39564f064ad7e0f5a84567641ff66650d9534503	GStreamer pipeline description syntax, not prose: " audiomixer name=amix latency=150000000"
+src/record/RecordingPipeline.cpp	4f69abd5f78b959a8aad5dfa5fa73af03992f43e	GStreamer pipeline description syntax, not prose: " ! queue name=msq max-size-buffers=0 max-size-bytes=0 max-size-time=1000000000 
+src/record/RecordingPipeline.cpp	63cad39dcd95a598fc77ad3b4692cb6b9d86718e	GStreamer pipeline description syntax, not prose: " ! queue name=cq leaky=downstream max-size-buffers=3 max-size-bytes=0 max-size-
+src/record/RecordingPipeline.cpp	6d1e99f27fa2f6bd741a14536d8e6b6ac1d65e5e	GStreamer pipeline description syntax, not prose: "openh264enc bitrate=%1 gop-size=%2 complexity=low multi-thread=%3"
+src/record/RecordingPipeline.cpp	70640ff53892975be020ad219ae0d9070cdfcfd8	GStreamer pipeline description syntax, not prose: " ! videoscale ! video/x-raw,width=%1,height=%2,pixel-aspect-ratio=1/1"
+src/record/RecordingPipeline.cpp	82e9b5644ca8b657c533b8b0e15129751bf84b89	timing spread for the debug log only: "%1/%2/%3 ms (n=%4)"
+src/record/RecordingPipeline.cpp	852d65335f290d5b0d63d045494c5bf1a4808faf	GStreamer pipeline description syntax, not prose: " pulsesrc name=%1 device=%2%5 ! audioconvert ! audioresample ! %3 ! identity na
+src/record/RecordingPipeline.cpp	8d984006df663639b98254d9a9d87ce010b1e97c	GStreamer pipeline description syntax, not prose: " ! video/x-raw,pixel-aspect-ratio=1/1"
+src/record/RecordingPipeline.cpp	8fd63333c2937f5c4c675960f7e814d3bec0ae8a	GStreamer pipeline description syntax, not prose: " pulsesrc name=asrc device=%1 ! audioconvert ! audioresample ! audio/x-raw,rate
+src/record/RecordingPipeline.cpp	a0abd925ffea451d64e1877f07fdb6c083e0f043	GStreamer pipeline description syntax, not prose: " ! %1 name=venc ! h264parse ! queue name=vq max-size-buffers=0 max-size-bytes=0
+src/record/RecordingPipeline.cpp	a54b6caa0c038c3b6720d5fcb792118e6e58ad42	GStreamer pipeline description syntax, not prose: " ! audioconvert ! audio/x-raw,rate=48000,channels=2 ! %1 name=aenc ! aacparse !
+src/record/RecordingPipeline.cpp	b3e3f52cac3c70af21bba4765010b18f9b0df791	GStreamer pipeline description syntax, not prose: " provide-clock=false stream-properties=\"%1\""
+src/record/RecordingPipeline.cpp	b80a1d50664f61e3ec4191bb263813e9140a3027	GStreamer pipeline description syntax, not prose: " ! queue name=asq max-size-buffers=0 max-size-bytes=0 max-size-time=1000000000 
+src/record/RecordingPipeline.cpp	c2dc818547ceec6f4ab2e7b1fa29ee5d44e310e6	GStreamer pipeline description syntax, not prose: " ! queue name=eq max-size-buffers=3 max-size-bytes=0 max-size-time=0"
+src/record/ReviewPanel.cpp	250574bc5bb35f9d4008da410c3bd9aed58aa7a3	object name part (reviewPanelUntil, reviewPanelShowsFromPlayhead), not shown: "Playhead"
+src/record/ReviewPanel.cpp	58bdb05d89f53f180c996b8f36a0691909770cca	Ui role name passed to Ui::label/Ui::role, not shown: "quiet"
+src/record/ReviewPanel.cpp	96bccd4681b2811517f04ddf85cc60014133fc95	Ui role name passed to Ui::label/Ui::role, not shown: "micro"
+src/record/ReviewPanel.cpp	96bdb66ba4b3ac136518a8cd97f62b29e7f12c09	object name part (reviewPanelUntil, reviewPanelShowsFromPlayhead), not shown: "Until"
+src/record/ReviewPanel.cpp	cb030491157b26a570b6ee91e5b068d99c3b72f6	Ui role name passed to Ui::label/Ui::role, not shown: "meta"
+src/record/ReviewWindow.cpp	58bdb05d89f53f180c996b8f36a0691909770cca	Ui role name passed to Ui::label/Ui::role, not shown: "quiet"
+src/record/ReviewWindow.cpp	b9ec94b9f8a263503efb92cbda7aca8293a01ebd	format id compared with the config: "gif"
+src/record/ReviewWindow.cpp	c8e4c03eb1624a3f45fa309bc3603768e6bbfa19	base file name of a recording, for the destination's extension rules and the save dialog's default name: "recording."
+src/record/ReviewWindow.cpp	d016004473e0e58d7682856755147e33256bb813	external parser: libc's and FFmpeg's own error words (strerror), not put.gd text: "Permission denied"
+src/record/ReviewWindow.cpp	fe5606e24671d8834392a943246196fb52d8be89	external parser: libc's and FFmpeg's own error words (strerror), not put.gd text: "No space left"
+src/record/ScrollCapture.cpp	64ff0edaab4358c70cda8300db75385a628ebca9	scroll capture debug-log reason: "moved with nothing sent"
+src/record/ScrollCapture.cpp	79e34d93296fa48311e140304a4a71ffd256b995	scroll capture debug-log reason: "on the watch"
+src/record/ScrollCapture.cpp	c88d8c42b79b337c25a75ec20250dc19df4fe49f	scroll capture debug-log reason: "not at its rest"
+src/record/ScrollSession.cpp	355bcc577d7183bf81865d36b24f975a3a0f8e5b	SessionEnd name for logs and the session stats: "Finished"
+src/record/ScrollSession.cpp	7ecfbf0c1d2a9c0837c23acf899a82eb5a70436b	SessionEnd name for logs and the session stats: "Discarded"
+src/record/ScrollSession.cpp	8174bd98cf44a978a93a9fd2c32dc846bf4169eb	SessionEnd name for logs and the session stats: "Capped"
+src/record/ScrollSession.cpp	c35b3bb5d86bd423dccc51e45ada64cb9ebc5e99	SessionEnd name for logs and the session stats: "Forgotten"
+src/record/ScrollSession.cpp	cc1ebdd04e76a4b8baffb29a22fa00446d382b18	SessionEnd name for logs and the session stats: "Idle"
+src/record/SourceDescription.h	27035856cd62675f1dc22cebc86ec27b301d29a5	GStreamer pipeline description syntax, not prose: "appsrc name=src is-live=true format=time do-timestamp=false leaky-type=downstre
+src/record/SourceDescription.h	271f09caae0ac807f1b42ad8ff235a5ab1171ee6	GStreamer pipeline description syntax, not prose: "ximagesrc name=src use-damage=false show-pointer=%1 startx=%2 starty=%3 endx=%4
+src/record/SourceDescription.h	531a1dd0efc75495c1789c7828acc54bb92ed866	GStreamer pipeline description syntax, not prose: " ! videocrop left=%1 top=%2 right=%3 bottom=%4"
+src/record/SourceDescription.h	f854e06ade65115209b6c58baa342ba96c48eb82	GStreamer pipeline description syntax, not prose: "ximagesrc name=src xid=%1 use-damage=false show-pointer=%2 ! video/x-raw,framer
+src/record/WaylandAcquisition.cpp	47666ea15c424ecf11811a9db3af231b30141ef3	GStreamer pipeline description syntax, not prose: "%1 name=src %2path=%3 min-buffers=1 %4keepalive-time=1000 resend-last=true"
+src/record/WaylandAcquisition.h	aca809db5c7225cc16bda19817f4e9ead82faa5c	GStreamer pipeline description syntax, not prose: " ! video/x-raw,max-framerate=0/1"
+src/record/main.cpp	02519a7bbfba47614cef27373e115b9fe2cefd87	putgd-record lab and diagnostic mode output (printf key=value lines, hidden option usage) read by lab scripts: "usage: --av-sync CLIP [--tone HZ]...\n"
+src/record/main.cpp	0547f7d9ed0b0a47f6e51b6591b4d53f80995ef1	putgd-record lab and diagnostic mode output (printf key=value lines, hidden option usage) read by lab scripts: "encoder=%s audio=%s frames=%d size=%dx%d durationMs=%lld bytes=%lld wallMs=%lld
+src/record/main.cpp	4910cea841f62f416c1bd37ca1f46a5d57e60fdc	putgd-record lab and diagnostic mode output (printf key=value lines, hidden option usage) read by lab scripts: "unknown export option %s\n"
+src/record/main.cpp	4b12ce4436dd7317f0ba219b41d831aa9b8c830e	putgd-record lab and diagnostic mode output (printf key=value lines, hidden option usage) read by lab scripts: "putgd-record %s\n"
+src/record/main.cpp	53d772cd23a046f90185907617d6c8a35d895e8e	putgd-record lab and diagnostic mode output (printf key=value lines, hidden option usage) read by lab scripts: "frame %dx%d at %lld us\n"
+src/record/main.cpp	6123b450ac0c75f82689706156131dabe0f8acce	PNG text chunk key the poster carries: "putgd-duration-ms"
+src/record/main.cpp	93bfdec44574876753c34bcef544b5cd52c60885	putgd-record lab and diagnostic mode output (printf key=value lines, hidden option usage) read by lab scripts: "usage: --click-check CLIP FROM_MS,TO_MS,X,Y...\n"
+src/record/main.cpp	c9166431d82c97a8c26b0b9f0640bff9ec7b9bdd	putgd-record lab and diagnostic mode output (printf key=value lines, hidden option usage) read by lab scripts: "motion=%.3f compared=%d samples=%d durationMs=%lld size=%dx%d\n"
+src/record/main.cpp	d8762d546c44b6af1fa3938b21d63de467075c69	putgd-record lab and diagnostic mode output (printf key=value lines, hidden option usage) read by lab scripts: "filmstrip: %s (%d of %d tiles)\n"
+src/ui/EditorWindow.cpp	02083f4579e08a612425c0c1a17ee47add783b94	Ui role name passed to Ui::label/Ui::role, not shown: "body"
+src/ui/EditorWindow.cpp	09fb6aaba7940a7b7ffdbc9cbb9b3498303c1bad	object name part of a color swatch (colorSwatchRed), not shown: "Orange"
+src/ui/EditorWindow.cpp	1423dff3acdae3eb534ce481758dc1769c8665f5	status value the code compares and reports as JSON: "suppressed"
+src/ui/EditorWindow.cpp	3150ecd5e0294534a81ae047ddac559de481d774	JSON key: "path"
+src/ui/EditorWindow.cpp	3526f607bcd4f51ad0bc05f814579a42c2c0ba57	object name part of a color swatch (colorSwatchRed), not shown: "Yellow"
+src/ui/EditorWindow.cpp	37619fc13053f82b7cb7da3d24ceb1598ab6d05c	object name part of a color swatch (colorSwatchRed), not shown: "White"
+src/ui/EditorWindow.cpp	3b3488380c9f9d375d64c00829ebfca68fb613e3	status value the code compares and reports as JSON: "copied"
+src/ui/EditorWindow.cpp	4d64c2287901f3bbbfe4054df3721517c5bb6e82	icon name: "redo"
+src/ui/EditorWindow.cpp	58bdb05d89f53f180c996b8f36a0691909770cca	Ui role name passed to Ui::label/Ui::role, not shown: "quiet"
+src/ui/EditorWindow.cpp	5c6fa26f4938297f3faec24b512673f0ba5875d3	icon name: "undo"
+src/ui/EditorWindow.cpp	5f5f8758f5f22d523e531f58123b6db9161683a4	status value the code compares and reports as JSON: "failed"
+src/ui/EditorWindow.cpp	738fd1d2452fc31a236c5ad511bfcc46b324365e	object name part of a padding choice (editorStylePaddingSmall), not shown: "Large"
+src/ui/EditorWindow.cpp	7d44bc449c2a26374800a503f10f3d8949505f40	object name part of a color swatch (colorSwatchRed), not shown: "Blue"
+src/ui/EditorWindow.cpp	933bf21afdd55a0d2283845fed0e7bbdd1f5db49	object name part of a color swatch (colorSwatchRed), not shown: "Green"
+src/ui/EditorWindow.cpp	b406fb57b29fc76f71864fbb37f0238045f84d9d	object name part of a color swatch (colorSwatchRed), not shown: "Black"
+src/ui/EditorWindow.cpp	c2ca448d931523f898d4b4a229dc0f3833b087fe	example file name for the destination's extension rules, not shown: "image.png"
+src/ui/EditorWindow.cpp	c74fd9714e38b26dbf7f58d75f93cfc977a05ba6	object name part of a padding choice (editorStylePaddingSmall), not shown: "Small"
+src/ui/EditorWindow.cpp	c75c31dffb082ca7bb0e1f2fc12f0461cbd1fc9c	status value the code compares and reports as JSON: "saved"
+src/ui/EditorWindow.cpp	cc9db3a795571c7e71f45670a1da7ff49b5f1557	object name part of a color swatch (colorSwatchRed), not shown: "Red"
+src/ui/EditorWindow.cpp	d404968ea90b07f16774ce75c7978d6ff60962f2	object name part of a padding choice (editorStylePaddingSmall), not shown: "Medium"
+src/ui/EditorWindow.cpp	e059fc6904f0a3146139802d09bc08d1c34f0e25	Ui role name passed to Ui::label/Ui::role, not shown: "secondary"

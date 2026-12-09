@@ -265,6 +265,8 @@ public:
     QSize minimumSizeHint() const override;
     // An operational error above the viewer, kept until dismissed or a new edit.
     void showError(const QString& message, bool retryExport = true);
+    // An export failure: the status says "Export failed: reason"; the details dialog, headed Export failed, says the reason alone.
+    void showExportError(const QString& reason);
     // A standing banner above the viewer (why the recording stopped); empty hides it.
     void setNotice(const QString& text);
     // Upload closes the window; a refused export brings it back with the reason. `exported`
@@ -573,6 +575,8 @@ private:
     QWidget* toolMessages_ = nullptr;
     QList<StatusEntry> shownStatus_;
     StatusEntry message_;
+    // The error without its heading, for the details dialog (showExportError); empty for other errors.
+    QString messageDetail_;
     QPointer<QMessageBox> discard_;
     QToolButton *select_ = nullptr, *cut_ = nullptr, *redact_ = nullptr, *blur_ = nullptr, *undo_ = nullptr, *redo_ = nullptr, *pictureZoom_ = nullptr, *editsToggle_ = nullptr;
     QToolButton *play_ = nullptr, *previousFrame_ = nullptr, *nextFrame_ = nullptr, *timelineZoom_ = nullptr, *skimToggle_ = nullptr, *snapToggle_ = nullptr, *playSpeed_ = nullptr;

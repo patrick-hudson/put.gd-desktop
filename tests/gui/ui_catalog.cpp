@@ -1883,7 +1883,7 @@ int main(int argc,char** argv){
   // Discard… asks first; the dialog alone, as the desktop shows it over the review.
   review.drive({{"action","discard"}});if(auto* box=review.findChild<QMessageBox*>("confirmAction")){if(!shot(*box,"41-review-discard-confirm"))return 2;}else return 2;review.drive({{"action","keepReviewing"}});
   // An export failure's Details: put.gd's error dialog over the review window.
-  review.showError("Export failed: The encoder stopped before the clip was finished (synthetic).");review.drive({{"action","showAdvice"}});
+  review.showExportError("The encoder stopped before the clip was finished (synthetic).");review.drive({{"action","showAdvice"}});
   if(auto* advice=review.findChild<QDialog*>("reviewAdvice")){putgd::test::settle(200);app.processEvents();if(!saveDialog(output,"41a-review-error-advice",*advice,captures))return 2;advice->close();}else return 2;
   review.showError({});
   // A clip over its destination's limit, said above Upload before anything exports: with a saved
