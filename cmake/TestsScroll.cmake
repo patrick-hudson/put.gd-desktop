@@ -5,7 +5,7 @@ if(BUILD_TESTING)
   add_executable(test_scroll_session tests/unit/test_scroll_session.cpp tests/fixtures/ScrollSynthetic.cpp
     src/core/ScrollTracker.cpp src/record/ScrollSession.cpp src/record/ScrollSpool.cpp)
   target_include_directories(test_scroll_session PRIVATE src)
-  target_link_libraries(test_scroll_session PRIVATE putgd_build_options)
+  target_link_libraries(test_scroll_session PRIVATE putgd_build_options putgd_strings)
   # The tracker over thousands of frames: optimized even in a Debug tree, or the suite takes minutes.
   target_compile_options(test_scroll_session PRIVATE -O2)
   add_test(NAME scroll_session_contract COMMAND test_scroll_session)

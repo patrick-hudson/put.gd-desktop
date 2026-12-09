@@ -1,0 +1,28 @@
+# record: catalog ids whose English has no single baseline literal, or differs from it (tools/strings/check_identical.py).
+# id<TAB>why
+record.filmstrip.cannot_open_the_working_clip_reason	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.filmstrip.cannot_read_the_working_clip_reason	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.frame_tap.the_frame_source_could_not_be_built	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.frame_tap.the_frame_source_could_not_be_started	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.frame_tap.the_frame_source_could_not_be_started_reason	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.frame_tap.the_source_sent_frames_a_second	Hand rewrite: .arg() with a field width/precision; the number is formatted before it is passed as a string param; English unchanged.
+record.frame_tap.the_loop_missed_share_of_the_frames	Hand rewrite: .arg() with a field width/precision; the number is formatted before it is passed as a string param; English unchanged.
+record.mask_names.redaction_number	Hand rewrite: "%1 %2" with "Redaction"/"Blur" made two whole names with a number param; English unchanged.
+record.mask_names.blur_number	Hand rewrite: "%1 %2" with "Redaction"/"Blur" made two whole names with a number param; English unchanged.
+record.media_probe.screen_recording_needs_an_h_264_encoder_none_works	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.mutter_screen_cast.mutter_refused_a_remote_desktop_session	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.mutter_screen_cast.mutters_remote_desktop_session_has_no_id	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.mutter_screen_cast.mutter_refused_a_screen_cast_session	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.mutter_screen_cast.mutter_could_not_start_the_screen_cast	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.portal_screen_cast.the_portal_gave_no_pipewire_connection	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.recording_pipeline.pipewire_is_not_reachable	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.clip_exporter.no_va_api_device_accepts_encoder	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.clip_exporter.cannot_open_the_video_encoder_name	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.kde_screencast.kwin_refused_the_screen_cast	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.kde_screencast.kwin_screen_casting_is_unavailable_reason	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.scroll_bar.height_px	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.scroll_bar.select_done_or_press_key	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.scroll_bar.select_done_or_press_keys	Hand rewrite: "%1 or %2" built from a comma join of key names; whole entry, the join stays until the list helper lands (lead swaps it); English unchanged.
+record.filmstrip_timeline.more_covers_not_shown	Hand rewrite: "%1 more covers not shown: %2" read "1 more covers not shown" for one hidden cover; now a one/other plural ("1 more cover not shown").
+record.filmstrip_timeline.cover_name_span	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.filmstrip_timeline.time_span	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.

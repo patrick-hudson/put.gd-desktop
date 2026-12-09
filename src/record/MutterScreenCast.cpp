@@ -66,15 +66,15 @@ void MutterScreenCast::create(const char* method, const QList<QVariant>& argumen
     if (linked) {
         // The RemoteDesktop session first; the screen cast names it by its id.
         const QDBusReply<QDBusObjectPath> remote = bus.call(QDBusMessage::createMethodCall(remoteService, remoteRootPath, remoteService, "CreateSession"), QDBus::Block, 10000);
-        if (!remote.isValid()) { fail({"scroll_unavailable", "Mutter refused a remote desktop session: " + remote.error().message(), {{"reason", "injection_unavailable"}}}); return; }
+        if (!remote.isValid()) { fail({"scroll_unavailable", putgd::strings::record::mutter_screen_cast::mutter_refused_a_remote_desktop_session(remote.error().message()), {{"reason", "injection_unavailable"}}}); return; }
         { std::lock_guard lock(paths_); remote_ = remote.value().path(); }
         bus.connect(remoteService, remote.value().path(), remoteSessionInterface, "Closed", this, SLOT(sessionClosed()));
         const QDBusReply<QDBusVariant> id = bus.call(QDBusMessage::createMethodCall(remoteService, remote.value().path(), "org.freedesktop.DBus.Properties", "Get") << QString::fromLatin1(remoteSessionInterface) << QStringLiteral("SessionId"), QDBus::Block, 10000);
-        if (!id.isValid() || id.value().variant().toString().isEmpty()) { fail({"scroll_unavailable", "Mutter's remote desktop session has no id: " + id.error().message(), {{"reason", "injection_unavailable"}}}); return; }
+        if (!id.isValid() || id.value().variant().toString().isEmpty()) { fail({"scroll_unavailable", putgd::strings::record::mutter_screen_cast::mutters_remote_desktop_session_has_no_id(id.error().message()), {{"reason", "injection_unavailable"}}}); return; }
         options.insert(QStringLiteral("remote-desktop-session-id"), id.value().variant().toString());
     }
     const QDBusReply<QDBusObjectPath> created = bus.call(QDBusMessage::createMethodCall(service, rootPath, service, "CreateSession") << options, QDBus::Block, 10000);
-    if (!created.isValid()) { fail({"recording_source_failed", "Mutter refused a screen cast session: " + created.error().message(), {}}); return; }
+    if (!created.isValid()) { fail({"recording_source_failed", putgd::strings::record::mutter_screen_cast::mutter_refused_a_screen_cast_session(created.error().message()), {}}); return; }
     { std::lock_guard lock(paths_); session_ = created.value().path(); }
     // Closed comes when Mutter ends the session itself: a recorded window went away.
     bus.connect(service, session_, sessionInterface, "Closed", this, SLOT(sessionClosed()));
@@ -171,7 +171,7 @@ void MutterScreenCast::start(const QString& stream, const QRect& logical) {
     const QDBusReply<void> started = remote_.isEmpty()
         ? QDBusConnection::sessionBus().call(QDBusMessage::createMethodCall(service, session_, sessionInterface, "Start"), QDBus::Block, 10000)
         : QDBusConnection::sessionBus().call(QDBusMessage::createMethodCall(remoteService, remote_, remoteSessionInterface, "Start"), QDBus::Block, 10000);
-    if (!started.isValid()) fail({"recording_source_failed", "Mutter could not start the screen cast: " + started.error().message(), {}});
+    if (!started.isValid()) fail({"recording_source_failed", putgd::strings::record::mutter_screen_cast::mutter_could_not_start_the_screen_cast(started.error().message()), {}});
 }
 
 void MutterScreenCast::close() {

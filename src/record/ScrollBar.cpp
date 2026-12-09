@@ -83,14 +83,14 @@ ScrollBar::ScrollBar(QWidget* parent) : QWidget(parent, Qt::Tool | Qt::Frameless
     fitSize();
     refresh();
 }
-QString ScrollBar::heightText(int rows) { return QLocale(QLocale::English, QLocale::UnitedStates).toString(std::max(0, rows)) + QStringLiteral(" px"); }
+QString ScrollBar::heightText(int rows) { return putgd::strings::record::scroll_bar::height_px(QLocale(QLocale::English, QLocale::UnitedStates).toString(std::max(0, rows))); }
 QStringList ScrollBar::words(const QString& state, const QString& pausedBy, const QString& finishKey) {
     // finishKey: the keys that finish the capture, one per line (X11: Esc,
     // then the bound `scroll` hotkey where there is one).
     const QStringList keys = finishKey.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
     const QString finish = keys.isEmpty()      ? putgd::strings::record::scroll_bar::select_done_to_finish()
-                           : keys.size() == 1 ? QStringLiteral("Select Done, or press %1").arg(keys[0])
-                                              : QStringLiteral("Select Done, or press %1 or %2").arg(keys.mid(0, keys.size() - 1).join(QStringLiteral(", ")), keys.last());
+                           : keys.size() == 1 ? putgd::strings::record::scroll_bar::select_done_or_press_key(keys[0])
+                                              : putgd::strings::record::scroll_bar::select_done_or_press_keys(keys.mid(0, keys.size() - 1).join(QStringLiteral(", ")), keys.last());
     if (state == "waiting") return {putgd::strings::record::scroll_bar::scroll_the_page(), finish};
     if (state == "following") return {putgd::strings::record::scroll_bar::following(), finish};
     // Auto-scroll gave up: it went back five times and did not find the page

@@ -75,7 +75,7 @@ struct KdeScreencast::Impl {
     static void failed(void* data, zkde_screencast_stream_unstable_v1*, const char* error) {
         auto* self = static_cast<Impl*>(data);
         debugLog(QStringLiteral("kde screencast: failed: %1").arg(QString::fromUtf8(error)));
-        if (auto done = std::exchange(self->done, {})) done({"recording_source_failed", "KWin refused the screen cast: " + QString::fromUtf8(error), {}}, {});
+        if (auto done = std::exchange(self->done, {})) done({"recording_source_failed", putgd::strings::record::kde_screencast::kwin_refused_the_screen_cast(QString::fromUtf8(error)), {}}, {});
     }
     static void closed(void* data, zkde_screencast_stream_unstable_v1*) {
         auto* self = static_cast<Impl*>(data);
@@ -129,7 +129,7 @@ bool KdeScreencast::available(QJsonObject& facts, QString* reason) {
 void KdeScreencast::streamOutput(const QString& name, Done done, bool pointerHidden) {
     QJsonObject facts;
     QString reason;
-    if (!available(facts, &reason)) { done({"recording_unsupported", "KWin screen casting is unavailable: " + reason, {}}, {}); return; }
+    if (!available(facts, &reason)) { done({"recording_unsupported", putgd::strings::record::kde_screencast::kwin_screen_casting_is_unavailable_reason(reason), {}}, {}); return; }
     if (d_->done || d_->stream) { done({"recording_state", putgd::strings::record::kde_screencast::a_kwin_screen_cast_is(), {}}, {}); return; }
     Impl::Output* chosen = nullptr;
     for (auto* output : std::as_const(d_->outputs)) if (name.isEmpty() || output->name == name) { chosen = output; break; }
@@ -162,7 +162,7 @@ double KdeScreencast::regionScale(const QRect& logical) {
 void KdeScreencast::streamRegion(const QRect& logical, Done done, bool pointerHidden, bool outputScale) {
     QJsonObject facts;
     QString reason;
-    if (!available(facts, &reason)) { done({"recording_unsupported", "KWin screen casting is unavailable: " + reason, {}}, {}); return; }
+    if (!available(facts, &reason)) { done({"recording_unsupported", putgd::strings::record::kde_screencast::kwin_screen_casting_is_unavailable_reason(reason), {}}, {}); return; }
     if (d_->done || d_->stream) { done({"recording_state", putgd::strings::record::kde_screencast::a_kwin_screen_cast_is(), {}}, {}); return; }
     d_->pending = {0, logical, {}};
     d_->done = std::move(done);
@@ -175,7 +175,7 @@ void KdeScreencast::streamRegion(const QRect& logical, Done done, bool pointerHi
 void KdeScreencast::streamWindow(const QString& uuid, const QRect& logical, Done done, bool pointerHidden) {
     QJsonObject facts;
     QString reason;
-    if (!available(facts, &reason)) { done({"recording_unsupported", "KWin screen casting is unavailable: " + reason, {}}, {}); return; }
+    if (!available(facts, &reason)) { done({"recording_unsupported", putgd::strings::record::kde_screencast::kwin_screen_casting_is_unavailable_reason(reason), {}}, {}); return; }
     if (d_->done || d_->stream) { done({"recording_state", putgd::strings::record::kde_screencast::a_kwin_screen_cast_is(), {}}, {}); return; }
     d_->pending = {0, logical, putgd::strings::record::kde_screencast::window_uuid(uuid)};
     d_->done = std::move(done);

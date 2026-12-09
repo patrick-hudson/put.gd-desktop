@@ -62,7 +62,7 @@ Error FrameTap::start(const Source& source) {
         const QString message = error ? QString::fromUtf8(error->message) : putgd::strings::record::frame_tap::parse_failed();
         if (error) g_error_free(error);
         if (pipeline) gst_object_unref(pipeline);
-        return {"scroll_unavailable", "The frame source could not be built: " + message, {{"reason", "frame_source_unavailable"}}};
+        return {"scroll_unavailable", putgd::strings::record::frame_tap::the_frame_source_could_not_be_built(message), {{"reason", "frame_source_unavailable"}}};
     }
     sink_ = gst_bin_get_by_name(GST_BIN(pipeline), "tap");
     pipeline_ = pipeline;
@@ -102,7 +102,7 @@ Error FrameTap::start(const Source& source) {
         noteBus();
         const QString reason = lostReason();
         stop();
-        return {"scroll_unavailable", "The frame source could not be started" + (reason.isEmpty() ? QString() : ": " + reason), {{"reason", "frame_source_unavailable"}}};
+        return {"scroll_unavailable", reason.isEmpty() ? putgd::strings::record::frame_tap::the_frame_source_could_not_be_started() : putgd::strings::record::frame_tap::the_frame_source_could_not_be_started_reason(reason), {{"reason", "frame_source_unavailable"}}};
     }
     return {};
 }
@@ -438,8 +438,8 @@ void FrameTap::fallBack(FramePace::Verdict why) {
     {
         std::lock_guard lock(mailbox_);
         reason = why == FramePace::Verdict::SourceSlow
-            ? QStringLiteral("the source sent %1 frames a second").arg(pace_.lastSent(), 0, 'f', 1)
-            : QStringLiteral("the loop missed %1% of the frames").arg(100 * pace_.lastMissedShare(), 0, 'f', 0);
+            ? putgd::strings::record::frame_tap::the_source_sent_frames_a_second(QString::number(pace_.lastSent(), 'f', 1))
+            : putgd::strings::record::frame_tap::the_loop_missed_share_of_the_frames(QString::number(100 * pace_.lastMissedShare(), 'f', 0));
         first = watchedFirst_;
         last = watchedLast_;
         watched = watchedFrames_;

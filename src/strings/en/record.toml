@@ -2681,3 +2681,134 @@ context = "User text from src/record/XInputSetup.h."
 [record.xinput_setup.the_x_server_has_no_2]
 text = "the X server has no XInput 2.1"
 context = "User text from src/record/XInputSetup.h."
+
+[record.filmstrip.cannot_open_the_working_clip_reason]
+text = "Cannot open the working clip: %{reason}"
+params = {reason = "string"}
+context = "Review filmstrip error when FFmpeg can't open the working clip. reason is FFmpeg's own error text."
+
+[record.filmstrip.cannot_read_the_working_clip_reason]
+text = "Cannot read the working clip: %{reason}"
+params = {reason = "string"}
+context = "Review filmstrip error when FFmpeg can't read the working clip's streams. reason is FFmpeg's own error text."
+
+[record.frame_tap.the_frame_source_could_not_be_built]
+text = "The frame source could not be built: %{reason}"
+params = {reason = "string"}
+context = "Scrolling capture error when its GStreamer frame source can't be built. reason is GStreamer's error text."
+
+[record.frame_tap.the_frame_source_could_not_be_started]
+text = "The frame source could not be started"
+context = "Scrolling capture error when its frame source can't start and nothing says why."
+
+[record.frame_tap.the_frame_source_could_not_be_started_reason]
+text = "The frame source could not be started: %{reason}"
+params = {reason = "string"}
+context = "Scrolling capture error when its frame source can't start. reason is a lower-case clause saying why."
+
+[record.frame_tap.the_source_sent_frames_a_second]
+text = "the source sent %{rate} frames a second"
+params = {rate = "string"}
+context = "Clause in the scroll capture's diagnostics: why it lowered its frame rate. rate has one decimal."
+
+[record.frame_tap.the_loop_missed_share_of_the_frames]
+text = "the loop missed %{share}% of the frames"
+params = {share = "string"}
+context = "Clause in the scroll capture's diagnostics: why it lowered its frame rate. share is a whole percentage."
+
+[record.mask_names.redaction_number]
+text = "Redaction %{number}"
+params = {number = "int"}
+context = "Name of a redaction cover in the recording review: Redaction 1, Redaction 2…"
+
+[record.mask_names.blur_number]
+text = "Blur %{number}"
+params = {number = "int"}
+context = "Name of a blur cover in the recording review: Blur 1, Blur 2…"
+
+[record.media_probe.screen_recording_needs_an_h_264_encoder_none_works]
+text = "Screen recording needs an H.264 encoder, and none of the installed ones (%{encoders}) works here."
+params = {encoders = "string"}
+context = "Recording unavailable: no installed H.264 encoder works. encoders is a comma list of GStreamer element names."
+
+[record.mutter_screen_cast.mutter_refused_a_remote_desktop_session]
+text = "Mutter refused a remote desktop session: %{reason}"
+params = {reason = "string"}
+context = "Scrolling capture error on GNOME. reason is the D-Bus error text."
+
+[record.mutter_screen_cast.mutters_remote_desktop_session_has_no_id]
+text = "Mutter's remote desktop session has no id: %{reason}"
+params = {reason = "string"}
+context = "Scrolling capture error on GNOME. reason is the D-Bus error text."
+
+[record.mutter_screen_cast.mutter_refused_a_screen_cast_session]
+text = "Mutter refused a screen cast session: %{reason}"
+params = {reason = "string"}
+context = "Recording error on GNOME. reason is the D-Bus error text."
+
+[record.mutter_screen_cast.mutter_could_not_start_the_screen_cast]
+text = "Mutter could not start the screen cast: %{reason}"
+params = {reason = "string"}
+context = "Recording error on GNOME. reason is the D-Bus error text."
+
+[record.portal_screen_cast.the_portal_gave_no_pipewire_connection]
+text = "The portal gave no PipeWire connection: %{reason}"
+params = {reason = "string"}
+context = "Recording error through the ScreenCast portal. reason is the D-Bus error text."
+
+[record.recording_pipeline.pipewire_is_not_reachable]
+text = "PipeWire is not reachable: %{reason}"
+params = {reason = "string"}
+context = "Recording error when the PipeWire socket can't be opened. reason is a lower-case clause."
+
+[record.clip_exporter.no_va_api_device_accepts_encoder]
+text = "No VA-API device accepts %{encoder}"
+params = {encoder = "code"}
+context = "Export error when no VA-API device takes the FFmpeg encoder. encoder is an FFmpeg encoder name."
+
+[record.clip_exporter.cannot_open_the_video_encoder_name]
+text = "Cannot open the video encoder %{encoder}"
+params = {encoder = "code"}
+context = "Export error when FFmpeg can't open the video encoder. encoder is an FFmpeg encoder name."
+
+[record.kde_screencast.kwin_refused_the_screen_cast]
+text = "KWin refused the screen cast: %{reason}"
+params = {reason = "string"}
+context = "Recording error on Plasma. reason is KWin's error text."
+
+[record.kde_screencast.kwin_screen_casting_is_unavailable_reason]
+text = "KWin screen casting is unavailable: %{reason}"
+params = {reason = "string"}
+context = "Recording error on Plasma. reason is a lower-case clause saying why."
+
+[record.scroll_bar.height_px]
+text = "%{height} px"
+params = {height = "string"}
+context = "The scroll capture bar's height so far. height is already formatted with English digit grouping."
+
+[record.scroll_bar.select_done_or_press_key]
+text = "Select Done, or press %{key}"
+params = {key = "string"}
+context = "Scroll capture bar hint: how to finish. key is a key name such as Esc."
+
+[record.scroll_bar.select_done_or_press_keys]
+text = "Select Done, or press %{keys} or %{last}"
+params = {keys = "string", last = "string"}
+context = "Scroll capture bar hint with two or more finishing keys. keys is a comma list of the others, last the final one."
+
+[record.filmstrip_timeline.more_covers_not_shown]
+one = "%{count} more cover not shown: %{names}"
+other = "%{count} more covers not shown: %{names}"
+count = "count"
+params = {count = "int", names = "string"}
+context = "Accessible name of the timeline's overflow marker. names is a comma list of the hidden covers' names."
+
+[record.filmstrip_timeline.cover_name_span]
+text = "%{name}, %{span}"
+params = {name = "string", span = "string"}
+context = "Accessible name of a cover on the timeline: its name, then its time span."
+
+[record.filmstrip_timeline.time_span]
+text = "%{start}–%{end}"
+params = {start = "string", end = "string"}
+context = "A time range on the review timeline, start to end, with an en dash."

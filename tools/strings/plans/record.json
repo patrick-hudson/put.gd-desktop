@@ -41,7 +41,7 @@
    "english": "crash: signal %d\n",
    "params": [],
    "flags": [],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "identity: crash line written to the debug log only; log text stays literal",
    "count": 1
   },
   {
@@ -54,7 +54,7 @@
    "english": " rate-control=cqp init-qp=24",
    "params": [],
    "flags": [],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -98,7 +98,7 @@
     }
    ],
    "flags": [],
-   "refuse": "glued: placeholders side by side carry sentence pieces",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -171,7 +171,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -186,7 +186,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -257,7 +257,7 @@
    "english": "XX    X..X  ",
    "params": [],
    "flags": [],
-   "refuse": "a static table entry; glued: starts or ends with whitespace",
+   "refuse": "identity: a cursor bitmap row, not text; stays literal",
    "count": 1
   },
   {
@@ -701,7 +701,7 @@
    "english": " ! queue name=cq leaky=downstream max-size-buffers=3 max-size-bytes=0 max-size-time=0",
    "params": [],
    "flags": [],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -714,7 +714,7 @@
    "english": " ! queue name=eq max-size-buffers=3 max-size-bytes=0 max-size-time=0",
    "params": [],
    "flags": [],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -734,7 +734,7 @@
     }
    ],
    "flags": [],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -754,7 +754,7 @@
     }
    ],
    "flags": [],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -798,7 +798,7 @@
     }
    ],
    "flags": [],
-   "refuse": "glued: placeholders side by side carry sentence pieces; glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -818,7 +818,7 @@
     }
    ],
    "flags": [],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -876,7 +876,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -891,7 +891,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -906,7 +906,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -934,7 +934,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -962,7 +962,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -990,7 +990,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -1005,7 +1005,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -1020,7 +1020,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -1035,7 +1035,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -1063,7 +1063,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -2516,7 +2516,7 @@
     }
    ],
    "flags": [],
-   "refuse": "glued: .arg() holds a literal fragment",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -2531,7 +2531,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "identity: GStreamer pipeline description syntax, not prose; stays literal",
    "count": 1
   },
   {
@@ -2544,7 +2544,7 @@
    "english": "putgd-record %s\n",
    "params": [],
    "flags": [],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "identity: putgd-record lab/diagnostic mode output (printf key=value lines and hidden option usage read by lab scripts), not interface text; stays literal",
    "count": 1
   },
   {
@@ -2570,7 +2570,7 @@
    "english": "frame %dx%d at %lld us\n",
    "params": [],
    "flags": [],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "identity: putgd-record lab/diagnostic mode output (printf key=value lines and hidden option usage read by lab scripts), not interface text; stays literal",
    "count": 1
   },
   {
@@ -2583,7 +2583,7 @@
    "english": "motion=%.3f compared=%d samples=%d durationMs=%lld size=%dx%d\n",
    "params": [],
    "flags": [],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "identity: putgd-record lab/diagnostic mode output (printf key=value lines and hidden option usage read by lab scripts), not interface text; stays literal",
    "count": 1
   },
   {
@@ -2596,7 +2596,7 @@
    "english": "filmstrip: %s (%d of %d tiles)\n",
    "params": [],
    "flags": [],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "identity: putgd-record lab/diagnostic mode output (printf key=value lines and hidden option usage read by lab scripts), not interface text; stays literal",
    "count": 1
   },
   {
@@ -2609,7 +2609,7 @@
    "english": "usage: --av-sync CLIP [--tone HZ]...\n",
    "params": [],
    "flags": [],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "identity: putgd-record lab/diagnostic mode output (printf key=value lines and hidden option usage read by lab scripts), not interface text; stays literal",
    "count": 1
   },
   {
@@ -2622,7 +2622,7 @@
    "english": "usage: --click-check CLIP FROM_MS,TO_MS,X,Y...\n",
    "params": [],
    "flags": [],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "identity: putgd-record lab/diagnostic mode output (printf key=value lines and hidden option usage read by lab scripts), not interface text; stays literal",
    "count": 1
   },
   {
@@ -2635,7 +2635,7 @@
    "english": "unknown export option %s\n",
    "params": [],
    "flags": [],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "identity: putgd-record lab/diagnostic mode output (printf key=value lines and hidden option usage read by lab scripts), not interface text; stays literal",
    "count": 1
   },
   {
@@ -2648,7 +2648,7 @@
    "english": "encoder=%s audio=%s frames=%d size=%dx%d durationMs=%lld bytes=%lld wallMs=%lld speed=%.2fx\n",
    "params": [],
    "flags": [],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "identity: putgd-record lab/diagnostic mode output (printf key=value lines and hidden option usage read by lab scripts), not interface text; stays literal",
    "count": 1
   },
   {

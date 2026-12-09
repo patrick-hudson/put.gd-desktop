@@ -122,7 +122,7 @@ void PortalScreenCast::start(quint32 sourceTypes, const QString& restoreToken, D
                 QDBusMessage call = QDBusMessage::createMethodCall(portalService, portalPath, screenCastInterface, "OpenPipeWireRemote");
                 call.setArguments({QVariant::fromValue(QDBusObjectPath(guard->session_)), QVariantMap{}});
                 const QDBusReply<QDBusUnixFileDescriptor> remote = QDBusConnection::sessionBus().call(call, QDBus::Block, 15000);
-                if (!remote.isValid() || !remote.value().isValid()) { guard->fail({"recording_portal_failed", "The portal gave no PipeWire connection: " + remote.error().message(), {}}); return; }
+                if (!remote.isValid() || !remote.value().isValid()) { guard->fail({"recording_portal_failed", putgd::strings::record::portal_screen_cast::the_portal_gave_no_pipewire_connection(remote.error().message()), {}}); return; }
                 result.fd = ::dup(remote.value().fileDescriptor());
                 debugLog(QStringLiteral("portal: stream node=%1 size=%2x%3 at %4,%5 type=%6").arg(result.streams[0].node).arg(result.streams[0].size.width()).arg(result.streams[0].size.height()).arg(result.streams[0].position.x()).arg(result.streams[0].position.y()).arg(result.streams[0].sourceType));
                 if (auto done = std::exchange(guard->done_, {})) done({}, result);

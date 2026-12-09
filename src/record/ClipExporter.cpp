@@ -434,7 +434,7 @@ Error openVideoEncoder(AVFormatContext* output, const RecordingConfig& config, c
         if (out.frames) av_buffer_unref(&out.frames);
         if (out.device) av_buffer_unref(&out.device);
         const bool vaapi = name.endsWith("_vaapi");
-        if (vaapi && !openVaapiFrames(size, 16, out.device, out.frames)) { lastError = {"recording_export_failed", "No VA-API device accepts " + name, {}}; continue; }
+        if (vaapi && !openVaapiFrames(size, 16, out.device, out.frames)) { lastError = {"recording_export_failed", putgd::strings::record::clip_exporter::no_va_api_device_accepts_encoder(name), {}}; continue; }
         out.name = name;
         out.context = avcodec_alloc_context3(codec);
         auto* c = out.context;
@@ -463,7 +463,7 @@ Error openVideoEncoder(AVFormatContext* output, const RecordingConfig& config, c
         else if (name == "libwebp_anim") { av_opt_set(c->priv_data, "quality", "70", 0); av_opt_set(c->priv_data, "lossless", "0", 0); }
         const int rc = avcodec_open2(c, codec, nullptr);
         if (rc == 0) break;
-        lastError = fail("recording_export_failed", "Cannot open the video encoder " + name, rc);
+        lastError = fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_open_the_video_encoder_name(name), rc);
         avcodec_free_context(&out.context);
         if (out.frames) av_buffer_unref(&out.frames);
         if (out.device) av_buffer_unref(&out.device);

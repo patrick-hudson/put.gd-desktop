@@ -481,7 +481,7 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     if (options.pipewireNode && pipewireFd < 0) {
         QString why;
         if (!session.open(QProcessEnvironment::systemEnvironment(), &why)) {
-            failure = "PipeWire is not reachable: " + why;
+            failure = putgd::strings::record::recording_pipeline::pipewire_is_not_reachable(why);
             if (failedElement) *failedElement = QStringLiteral("pipewire");
             return false;
         }

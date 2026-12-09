@@ -66,8 +66,8 @@ struct Source {
         // A closing review window must not wait for a slow open or read.
         format->interrupt_callback = {&Source::interrupted, const_cast<std::atomic_bool*>(stop_)};
         int rc = avformat_open_input(&format, QFile::encodeName(clip).constData(), nullptr, nullptr);
-        if (rc < 0) return why = QStringLiteral("unreadable"), QStringLiteral("Cannot open the working clip: ") + avText(rc);
-        if ((rc = avformat_find_stream_info(format, nullptr)) < 0) return why = QStringLiteral("unreadable"), QStringLiteral("Cannot read the working clip: ") + avText(rc);
+        if (rc < 0) return why = QStringLiteral("unreadable"), putgd::strings::record::filmstrip::cannot_open_the_working_clip_reason(avText(rc));
+        if ((rc = avformat_find_stream_info(format, nullptr)) < 0) return why = QStringLiteral("unreadable"), putgd::strings::record::filmstrip::cannot_read_the_working_clip_reason(avText(rc));
         const AVCodec* decoder = nullptr;
         stream = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
         if (stream < 0 || !decoder) return why = QStringLiteral("no_video"), putgd::strings::record::filmstrip::the_working_clip_has_no();

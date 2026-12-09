@@ -166,7 +166,7 @@ Colors colors() {
 }
 
 QString clock(qint64 us) { return durationText(us); }
-QString spanText(qint64 a, qint64 b) { return QStringLiteral("%1–%2").arg(clock(a), clock(b)); }
+QString spanText(qint64 a, qint64 b) { return putgd::strings::record::filmstrip_timeline::time_span(clock(a), clock(b)); }
 // "6.5 s", "6 s"; a minute or more reads as a clock.
 QString lengthText(qint64 us) {
     if (us >= 60000000) return clock(us);
@@ -1139,13 +1139,13 @@ QList<FilmstripTimeline::Part> FilmstripTimeline::parts() const {
         case Target::Cut: if (const auto* c = cutFor(z.id)) name = putgd::strings::record::filmstrip_timeline::cut_end_start_left_out(spanText(c->start, c->end), lengthText(c->end - c->start)); break;
         case Target::CutStart: if (const auto* c = cutFor(z.id)) name = putgd::strings::record::filmstrip_timeline::cut_start_edge_start(clock(c->start)); break;
         case Target::CutEnd: if (const auto* c = cutFor(z.id)) name = putgd::strings::record::filmstrip_timeline::cut_end_edge_end(clock(c->end)); break;
-        case Target::Cover: if (const auto* m = maskFor(z.id)) name = QStringLiteral("%1, %2").arg(names_->name(*m), spanText(m->start, m->end)); break;
+        case Target::Cover: if (const auto* m = maskFor(z.id)) name = putgd::strings::record::filmstrip_timeline::cover_name_span(names_->name(*m), spanText(m->start, m->end)); break;
         case Target::CoverStart: if (const auto* m = maskFor(z.id)) name = putgd::strings::record::filmstrip_timeline::name_start_edge_start(names_->name(*m), clock(m->start)); break;
         case Target::CoverEnd: if (const auto* m = maskFor(z.id)) name = putgd::strings::record::filmstrip_timeline::name_end_edge_end(names_->name(*m), clock(m->end)); break;
         case Target::More: {
             QStringList hidden;
             for (int i = 0; i < edit_.masks.size(); ++i) if (coverLane_.value(i, -1) < 0) hidden << names_->name(edit_.masks[i]);
-            name = QStringLiteral("%1 more covers not shown: %2").arg(hiddenCovers_).arg(hidden.join(QStringLiteral(", ")));
+            name = putgd::strings::record::filmstrip_timeline::more_covers_not_shown(hiddenCovers_, hidden.join(QStringLiteral(", ")));
             break;
         }
         case Target::Overview: { const auto span = visibleSpan(); name = putgd::strings::record::filmstrip_timeline::visible_part_of_the_timeline(spanText(span.start, span.end)); break; }
