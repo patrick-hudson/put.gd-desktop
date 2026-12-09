@@ -807,10 +807,8 @@ def file_manager_upload(ctx):
         clicked = _right_click_file(ctx, role, name, manager, scope=scope)
         _click_menu_entry(ctx, scope, role, manager, clicked)
         oid = history._new_operation(ctx, before, 'files')['id']
-        # The lane copies each link as it finishes (#2289): the notice counts every link, then says the
-        # clipboard holds the last one, as its own sentence (#2482, tray.copy.links + tray.copy.holds_last).
-        notice = tray._notice(ctx, 'Upload complete', str(FILE_MANAGER_FILES) + ' links copied to clipboard. '
-                              'Each link was copied as it finished; the clipboard has the last one.')
+        # The lane copies each link as it finishes (#2289): the notice says so.
+        notice = tray._notice(ctx, 'Upload complete', FILE_MANAGER_NOTICE)
         tray._drawn_notice(ctx, notice)
         ctx.frame('upload-banner')
         details = _complete_files(scope, service, oid, digests)
@@ -824,6 +822,10 @@ def file_manager_upload(ctx):
 
 
 FILE_MANAGER_FILES = 3
+# The notice counts every link, then says the clipboard has the last one as its own sentence
+# (src/strings/en/tray.toml: tray.copy.links, then tray.copy.holds_last; the test holds them equal).
+FILE_MANAGER_NOTICE = (str(FILE_MANAGER_FILES) + ' links copied to clipboard. '
+                       'Each link was copied as it finished; the clipboard has the last one.')
 
 
 def _complete_files(scope, service, oid, digests):

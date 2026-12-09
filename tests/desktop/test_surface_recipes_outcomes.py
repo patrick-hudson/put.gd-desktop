@@ -4,6 +4,7 @@ import io
 import re
 from pathlib import Path
 import sys
+import tomllib
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
@@ -36,6 +37,12 @@ def annotated():
 
 
 class Outcomes(unittest.TestCase):
+    def test_file_manager_notice_is_the_catalog_sentences(self):
+        # The resident says the English catalog's sentences, joined by a space; the recipe waits for exactly that.
+        catalog = tomllib.loads((Path(__file__).resolve().parents[2]/'src/strings/en/tray.toml').read_text())['tray']['copy']
+        said = catalog['links']['text'].replace('%{count}', str(outcomes.FILE_MANAGER_FILES)) + ' ' + catalog['holds_last']['text']
+        self.assertEqual(outcomes.FILE_MANAGER_NOTICE, said)
+
     def test_window_and_desktop_capture_work_without_clipboard_tools(self):
         expected = original()
         stream = io.BytesIO()
