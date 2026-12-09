@@ -1,4 +1,5 @@
 #include "ScrollBar.h"
+#include "core/StringsList.h"
 #include "BarPlacement.h"
 #include "Overlays.h"
 #include "ui/Fonts.h"
@@ -90,7 +91,7 @@ QStringList ScrollBar::words(const QString& state, const QString& pausedBy, cons
     const QStringList keys = finishKey.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
     const QString finish = keys.isEmpty()      ? putgd::strings::record::scroll_bar::select_done_to_finish()
                            : keys.size() == 1 ? putgd::strings::record::scroll_bar::select_done_or_press_key(keys[0])
-                                              : putgd::strings::record::scroll_bar::select_done_or_press_keys(keys.mid(0, keys.size() - 1).join(QStringLiteral(", ")), keys.last());
+                                              : putgd::strings::record::scroll_bar::select_done_or_press_keys(putgd::strings::list(keys, putgd::strings::Conjunction::Or));
     if (state == "waiting") return {putgd::strings::record::scroll_bar::scroll_the_page(), finish};
     if (state == "following") return {putgd::strings::record::scroll_bar::following(), finish};
     // Auto-scroll gave up: it went back five times and did not find the page

@@ -1,4 +1,5 @@
 #include "TrayController.h"
+#include "core/StringsList.h"
 #include "app/FileUploads.h"
 #include "core/SensitiveText.h"
 #include <QScopeGuard>
@@ -50,15 +51,9 @@ bool meaningfulError(const QJsonObject& error) {
  const auto code=error["code"].toString();return !code.isEmpty()&&code!="copy_suppressed";
 }
 
-// A list in put.gd's English list style ("A and B", "A, B and C"); last is tray.list.and_pair or or_pair.
-QString spokenList(const QStringList& items,QString (*last)(const QString&,const QString&)) {
- if(items.size()<2)return items.value(0);
- auto text=items.first();
- for(qsizetype i=1;i+1<items.size();++i)text=strings::tray::list::more(text,items[i]);
- return last(text,items.last());
-}
-QString andList(const QStringList& items){return spokenList(items,[](const QString& first, const QString& last){return strings::tray::list::and_pair(first, last);});}
-QString orList(const QStringList& items){return spokenList(items,[](const QString& first, const QString& last){return strings::tray::list::or_pair(first, last);});}
+// put.gd's list style ("A and B", "A, B and C").
+QString andList(const QStringList& items){return strings::list(items,strings::Conjunction::And);}
+QString orList(const QStringList& items){return strings::list(items,strings::Conjunction::Or);}
 const QString idleTooltip = strings::core::name::product();
 const QString seasonalTooltip = strings::tray::tooltip::seasonal();
 // Which way a link or folder opened on the host (#326), never the target itself.

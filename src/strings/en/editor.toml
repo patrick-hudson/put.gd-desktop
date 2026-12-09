@@ -2216,14 +2216,14 @@ text = "Select words to copy"
 context = "Agent error: copy text with nothing selected."
 
 [editor.editor_window.redacttext_takes_categories]
-text = "redactText takes categories: 1 to %{count} of %{kinds} and %{last}"
-params = {count = "int", kinds = "string", last = "string"}
-context = "Agent error for redactText categories. kinds is a comma list of category ids, last the final one."
+text = "redactText takes categories: 1 to %{count} of %{kinds}"
+params = {count = "int", kinds = "string"}
+context = "Agent error for redactText categories. kinds is the category ids as an \"and\" list (putgd::strings::list)."
 
 [editor.editor_window.redacttext_takes_categories_optional]
-text = "redactText takes categories: 1 to %{count} of %{kinds} and %{last}, with optional terms and patterns"
-params = {count = "int", kinds = "string", last = "string"}
-context = "Agent error for redactText with unknown fields."
+text = "redactText takes categories: 1 to %{count} of %{kinds}, with optional terms and patterns"
+params = {count = "int", kinds = "string"}
+context = "Agent error for redactText with unknown fields. kinds is the category ids as an \"and\" list (putgd::strings::list)."
 
 [editor.editor_window.redacttext_terms_count]
 text = "redactText terms are 1 to %{most} words or phrases of up to 100 characters on one line"

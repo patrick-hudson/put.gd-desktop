@@ -1,4 +1,5 @@
 #include "OtherUploadsCard.h"
+#include "core/StringsList.h"
 #include "putgd/strings/history.h"
 #include "PreferenceRows.h"
 #include "Ui.h"
@@ -102,7 +103,7 @@ QString OtherUploadsCard::line() const {
     if (!accepted_.contains(QStringLiteral("webp"), Qt::CaseInsensitive)) examples.append(strings::history::other_uploads::example_webp());
     if (!accepted_.contains(QStringLiteral("mp4"), Qt::CaseInsensitive) && !accepted_.contains(QStringLiteral("webm"), Qt::CaseInsensitive)) examples.append(strings::history::other_uploads::example_video());
     const auto goesTo = examples.isEmpty() ? strings::history::other_uploads::goes_to(hostLabel_, linked->label)
-                      : strings::history::other_uploads::goes_to_such_as(hostLabel_, examples.size() > 1 ? strings::history::list::or_pair(examples[0], examples[1]) : examples[0], linked->label);
+                      : strings::history::other_uploads::goes_to_such_as(hostLabel_, strings::list(examples, strings::Conjunction::Or), linked->label);
     const auto also = linked->encryptedLinks && linked->albums ? strings::history::other_uploads::also_both()
                     : !linked->encryptedLinks && !linked->albums ? strings::history::other_uploads::also_neither()
                     : linked->encryptedLinks ? strings::history::other_uploads::also_encrypted()

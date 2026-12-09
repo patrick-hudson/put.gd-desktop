@@ -47,7 +47,7 @@ core.destination_rules.unnamed_refuses_type	Glued sentence written as whole cata
 core.list.and_end	The shared list helper's forms (putgd::strings::list); lists read as before, with no comma before "and" or "or".
 core.list.and_pair	The shared list helper's forms (putgd::strings::list); lists read as before, with no comma before "and" or "or".
 core.list.middle	The shared list helper's forms (putgd::strings::list); lists read as before, with no comma before "and" or "or".
-core.list.or_end	The shared list helper's forms (putgd::strings::list); lists read as before, with no comma before "and" or "or".
+core.list.or_end	The shared list helper's forms (putgd::strings::list); lists read as before, with no comma before "and" or "or". The tray's History action lists (were tray.list.*) read "A, B or C" for three where the old glue said "A or B or C".
 core.list.or_pair	The shared list helper's forms (putgd::strings::list); lists read as before, with no comma before "and" or "or".
 core.ort_loader.candidate_dlopen_failed	Glued sentence written as whole catalog entries (a sentence, a clause form or sentences side by side); its English reads as before.
 core.sensitive_text.card	A whole plural per kind of sensitive text, replacing the "a"/"an" logic and manual plurals; every combination reads as before.

@@ -7,7 +7,7 @@ Branch `strings/integration-fixes` from `origin/strings/integration` (269c9c86d)
 | --- | --- | --- |
 | 1 | Thousands separators: `number` param type | done |
 | 2 | History inspector rows from facts | done |
-| 3 | One list helper | |
+| 3 | One list helper | done |
 | 4 | Remove `ByteSize::labels` | |
 | 5 | Recording bar title `translate=false` | |
 | 6 | Export errors keyed on `error.code` | |
@@ -44,3 +44,16 @@ covers platform and ui too: no nightly site there grouped a count with `QLocale(
   a row can now show where such a message happened to contain its word.
 - tests/gui/test_history_view.cpp `inspectorRowsFollowFactKeysNotWords`: ~69k states, rows equal to the old word
   search, and equal again with every fact reworded.
+
+## 3. One list helper
+- `putgd::strings::list` gained `Conjunction::None` ("a, b, c", names with no conjunction, core.list.middle) and
+  `putgd::strings::chained` ("2 and 4 and 5": only the sxcu key-part notes, which always read so).
+- Moved onto it, byte-identical (each site's 2-item and 3+-item forms checked against nightly):
+  storage `TextList.h` (deleted; `storage.common.comma_pair`/`and_pair` removed), TrayController `andList`/`orList`
+  (`tray.list.*` removed), HistoryWindow's deletion lists and Copy text's "characters and codes" (`history.list.*`,
+  `history.window.and_pair` removed), OtherUploadsCard's "such as" examples (two at most), CustomUploaderPanel
+  secrets, ShortcutEditor changed hotkeys, SettingsWindow missing and uncovered OCR languages, ScrollBar finishing keys,
+  MediaProbe encoders, EditorCommands presets, FilmstripTimeline hidden covers, ReviewPanel gesture keys (two at
+  most), ReviewWindow zoom levels, EditorWindow redactText categories, PageComposer names and changed parts
+  (`ui.page_composer.list.last` removed; `list.more`, "and N more", stays its own entry).
+- The tray's three-action "A, B or C" change (was "A or B or C") is now justified on core.list.or_end.

@@ -22,7 +22,7 @@ record.kde_screencast.kwin_refused_the_screen_cast	Hand rewrite: a glued sentenc
 record.kde_screencast.kwin_screen_casting_is_unavailable_reason	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
 record.scroll_bar.height_px	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
 record.scroll_bar.select_done_or_press_key	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
-record.scroll_bar.select_done_or_press_keys	Hand rewrite: "%1 or %2" built from a comma join of key names; whole entry, the join stays until the list helper lands (lead swaps it); English unchanged.
+record.scroll_bar.select_done_or_press_keys	Hand rewrite: "%1 or %2" built from a comma join of key names; whole entry, the keys come in through putgd::strings::list with "or" ("A or B", "A, B or C", as the join did); English unchanged.
 record.filmstrip_timeline.more_covers_not_shown	Hand rewrite: "%1 more covers not shown: %2" read "1 more covers not shown" for one hidden cover; now a one/other plural ("1 more cover not shown").
 record.filmstrip_timeline.cover_name_span	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
 record.filmstrip_timeline.time_span	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.

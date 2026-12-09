@@ -19,7 +19,7 @@ context = "An error shown with its failure code first, as docs/user/errors.md li
 [core.list.and_pair]
 text = "%{first} and %{second}"
 params = {first = "string", second = "string"}
-context = "A list of exactly two items joined with \"and\" (putgd::strings::list). Each item is a phrase from another entry."
+context = "A list of exactly two items joined with \"and\" (putgd::strings::list). Each item is a phrase from another entry. putgd::strings::chained joins every item to the next with it (\"2 and 4 and 5\")."
 
 [core.list.and_end]
 text = "%{start} and %{last}"
@@ -39,7 +39,7 @@ context = "The end of a list of three or more items joined with \"or\": start is
 [core.list.middle]
 text = "%{start}, %{next}"
 params = {start = "string", next = "string"}
-context = "Joins the earlier items of a list of three or more: start is the items so far, next the one after them."
+context = "Joins the earlier items of a list of three or more: start is the items so far, next the one after them. A list of names with no conjunction (\"Missing: a, b, c\") is joined with this alone."
 
 [core.artifact_store.a_queued_files_saved_details]
 text = "A queued file's saved details are invalid."

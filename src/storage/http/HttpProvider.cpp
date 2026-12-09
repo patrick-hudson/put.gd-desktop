@@ -3,7 +3,7 @@
 #include "HttpCommon.h"
 #include "HttpTemplate.h"
 #include "storage/worker/ProviderExchange.h"
-#include "storage/worker/TextList.h"
+#include "core/StringsList.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QJsonArray>
@@ -121,7 +121,7 @@ Error HttpUploaderProvider::readiness(const Destination& destination) const {
     QStringList missing;
     for (const auto& key : keys) if (!cached->values.contains(key)) missing.append(http::secretLabel(key));
     if (!missing.isEmpty())
-        return {"credential_setup_required", putgd::strings::storage::http_provider::secrets_missing(worker::commaList(missing)), {}};
+        return {"credential_setup_required", putgd::strings::storage::http_provider::secrets_missing(putgd::strings::list(missing, putgd::strings::Conjunction::None)), {}};
     return {};
 }
 

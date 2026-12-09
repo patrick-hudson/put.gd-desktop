@@ -2764,9 +2764,9 @@ params = {key = "string"}
 context = "Scroll capture bar hint: how to finish. key is a key name such as Esc."
 
 [record.scroll_bar.select_done_or_press_keys]
-text = "Select Done, or press %{keys} or %{last}"
-params = {keys = "string", last = "string"}
-context = "Scroll capture bar hint with two or more finishing keys. keys is a comma list of the others, last the final one."
+text = "Select Done, or press %{keys}"
+params = {keys = "string"}
+context = "Scroll capture bar hint with two or more finishing keys. keys is the key names as an \"or\" list (putgd::strings::list): \"Esc or Ctrl+Alt+S\"."
 
 [record.filmstrip_timeline.more_covers_not_shown]
 one = "%{count} more cover not shown: %{names}"

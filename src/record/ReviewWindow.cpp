@@ -1,4 +1,5 @@
 #include "ReviewWindow.h"
+#include "core/StringsList.h"
 #include "ClipExporter.h"
 #include "DebugLog.h"
 #include "Duration.h"
@@ -3595,7 +3596,7 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
         if (!level || !levels.contains(int(*level))) {
             QStringList named;
             for (const int l : levels) named.append(QString::number(l));
-            return invalid(putgd::strings::record::review_window::timelinezoom_takes_a_level(named.join(QStringLiteral(", "))));
+            return invalid(putgd::strings::record::review_window::timelinezoom_takes_a_level(putgd::strings::list(named, putgd::strings::Conjunction::None)));
         }
         timeline_->setZoom(int(*level));
         return done();

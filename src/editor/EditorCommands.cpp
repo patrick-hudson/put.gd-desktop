@@ -1,4 +1,5 @@
 #include "EditorCommands.h"
+#include "core/StringsList.h"
 #include "HighlightFilter.h"
 #include <QFont>
 #include <QFontMetrics>
@@ -139,7 +140,7 @@ bool styleFrom(const QJsonObject& command,CaptureStyle& style,Failure& failure){
  if(!only(command,{"op","enabled","preset","backdrop","padding","corners","shadow"})||command.size()<2)return bad(putgd::strings::editor::editor_commands::style_needs_at_least_one());
  if(command.contains("preset")){
   QStringList ids;for(const auto& preset:CaptureStyle::presets())ids.append(preset.id);
-  if(!ids.contains(command["preset"].toString()))return bad(putgd::strings::editor::editor_commands::preset_must_be(ids.join(", ")));
+  if(!ids.contains(command["preset"].toString()))return bad(putgd::strings::editor::editor_commands::preset_must_be(putgd::strings::list(ids,putgd::strings::Conjunction::None)));
   const bool enabled=style.enabled;style=CaptureStyle::preset(command["preset"].toString());
   if(!command.contains("enabled")&&!enabled)style.enabled=true;
  }

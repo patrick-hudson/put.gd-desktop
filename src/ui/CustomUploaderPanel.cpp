@@ -1,4 +1,5 @@
 #include "CustomUploaderPanel.h"
+#include "core/StringsList.h"
 #include "FileDialog.h"
 #include "PreferenceRows.h"
 #include "Ui.h"
@@ -536,7 +537,7 @@ Error CustomUploaderPanel::importBytes(const QByteArray& bytes) {
     // The notice never repeats the file's Name: it says what happened, not what was read.
     QString text = putgd::strings::settings::custom_uploader_panel::imported_uploader();
     if (!held.isEmpty())
-        text += QLatin1Char(' ') + putgd::strings::settings::custom_uploader_panel::secrets_held(held.size(), held.join(", "));
+        text += QLatin1Char(' ') + putgd::strings::settings::custom_uploader_panel::secrets_held(held.size(), putgd::strings::list(held, putgd::strings::Conjunction::None));
     for (qsizetype i = 0; i < result.notes.size(); ++i)
         text += QLatin1Char(' ') + (plainHttpAllowed && i == result.plainHttpNote
             ? putgd::strings::settings::custom_uploader_panel::destination_sends_files_credentials_over() : result.notes[i]);

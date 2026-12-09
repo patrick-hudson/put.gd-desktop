@@ -1,4 +1,5 @@
 #include "MediaProbe.h"
+#include "core/StringsList.h"
 #include "ImageCopySource.h"
 #include "Microphones.h"
 #include "X11Clicks.h"
@@ -266,7 +267,7 @@ QJsonObject probeMedia() {
     if (reason == "wlr_capture_unavailable") result["message"] = imageCopy.reason.isEmpty() ? putgd::strings::record::media_probe::the_compositor_does_offer_ext() : imageCopy.reason;
     if (reason == "live_encoder_missing" || reason == "h264_encoder_unusable" || reason == "h264_decoder_unusable") {
         result["message"] = reason == "h264_decoder_unusable" ? putgd::strings::record::media_probe::screen_recording_needs_an_h()
-            : reason == "h264_encoder_unusable" ? putgd::strings::record::media_probe::screen_recording_needs_an_h_264_encoder_none_works(strings(gst["liveH264Encoders"].toArray()).join(", "))
+            : reason == "h264_encoder_unusable" ? putgd::strings::record::media_probe::screen_recording_needs_an_h_264_encoder_none_works(putgd::strings::list(strings(gst["liveH264Encoders"].toArray()), putgd::strings::Conjunction::None))
             : putgd::strings::record::media_probe::screen_recording_needs_an_h_3();
         result["hint"] = h264Hint(reason);
     }

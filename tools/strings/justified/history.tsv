@@ -124,9 +124,6 @@ history.drag.left_out_links	Hand rewrite of the drag left-out notice (It/They/co
 history.drag.they_link_only	Hand rewrite of the drag left-out notice (It/They/count subjects glued to predicates): whole plural sentences; English unchanged.
 history.drag.they_local_copy	Hand rewrite of the drag left-out notice (It/They/count subjects glued to predicates): whole plural sentences; English unchanged.
 history.drag.they_nothing	Hand rewrite of the drag left-out notice (It/They/count subjects glued to predicates): whole plural sentences; English unchanged.
-history.list.and_pair	List helper (and): "A and B", the last pair of a list, as the local join(names,"and") did.
-history.list.more	List helper: adds an item before the and/or of the last ("A, B and C"), as the local join did.
-history.list.or_pair	List helper (or): "A or B", the last pair of a list, as the local join(names,"or") did.
 history.model.a11y_album	Hand rewrite of a glued History row text (status words, names, counts joined with +): whole entry, English unchanged.
 history.model.a11y_name	Hand rewrite of a glued History row text (status words, names, counts joined with +): whole entry, English unchanged.
 history.model.comma_list	Hand rewrite of a glued History row text (status words, names, counts joined with +): whole entry, English unchanged.
@@ -171,7 +168,6 @@ history.window.action_for	Hand rewrite of a glued History window sentence (fragm
 history.window.action_for_scope	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.active_filters_named	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.active_filters_tip	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
-history.window.and_pair	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.as_markdown	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.cancel_deletion_of	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.cancel_named	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.

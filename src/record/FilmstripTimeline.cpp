@@ -1,4 +1,5 @@
 #include "FilmstripTimeline.h"
+#include "core/StringsList.h"
 #include "Duration.h"
 #include "ui/Theme.h"
 #include "ui/Ui.h"
@@ -1145,7 +1146,7 @@ QList<FilmstripTimeline::Part> FilmstripTimeline::parts() const {
         case Target::More: {
             QStringList hidden;
             for (int i = 0; i < edit_.masks.size(); ++i) if (coverLane_.value(i, -1) < 0) hidden << names_->name(edit_.masks[i]);
-            name = putgd::strings::record::filmstrip_timeline::more_covers_not_shown(hiddenCovers_, hidden.join(QStringLiteral(", ")));
+            name = putgd::strings::record::filmstrip_timeline::more_covers_not_shown(hiddenCovers_, putgd::strings::list(hidden, putgd::strings::Conjunction::None));
             break;
         }
         case Target::Overview: { const auto span = visibleSpan(); name = putgd::strings::record::filmstrip_timeline::visible_part_of_the_timeline(spanText(span.start, span.end)); break; }

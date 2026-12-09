@@ -1,4 +1,5 @@
 #include "ReviewPanel.h"
+#include "core/StringsList.h"
 #include "Duration.h"
 #include "ui/BlurRadius.h"
 #include "ui/Theme.h"
@@ -703,7 +704,7 @@ void ReviewPanel::buildTop(QVBoxLayout* v) {
             auto* text = Ui::label(g.text, "meta", line);
             text->setWordWrap(true);
             h->addWidget(text, 1);
-            line->setAccessibleName(putgd::strings::record::review_panel::gesture_keys_action(g.keys.join(QStringLiteral(" or ")), g.text));
+            line->setAccessibleName(putgd::strings::record::review_panel::gesture_keys_action(putgd::strings::list(g.keys, putgd::strings::Conjunction::Or), g.text));
             v->addWidget(line);
         }
         return;

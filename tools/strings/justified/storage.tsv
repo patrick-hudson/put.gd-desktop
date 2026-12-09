@@ -126,8 +126,6 @@ storage.http_template.input_in_response	Glued sentence written whole as one entr
 storage.http_template.random_choices	Glued sentence written whole as one entry; its English reads as before.
 storage.http_template.secret_name	Glued sentence written whole as one entry; its English reads as before.
 storage.http_template.too_many_parameters	Was one string with a manual plural suffix (parameter%3); now real one and other forms, English unchanged.
-storage.common.comma_pair	Glued sentence written whole as one entry; its English reads as before.
-storage.common.and_pair	Glued sentence written whole as one entry; its English reads as before.
 storage.http_common.settings_url_too_long	Glued sentence written whole as one entry; its English reads as before.
 storage.http_common.settings_url_problem	Glued sentence written whole as one entry; its English reads as before.
 storage.http_common.settings_url_start	Glued sentence written whole as one entry; its English reads as before.

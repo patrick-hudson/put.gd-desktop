@@ -1379,16 +1379,6 @@ count = "most"
 params = {name = "string", most = "int"}
 context = "Message text from src/storage/http/HttpTemplate.cpp."
 
-[storage.common.comma_pair]
-text = "%{first}, %{second}"
-params = {first = "string", second = "string"}
-context = "Joins names in a list, one pair at a time: \"a, b\", then \"a, b, c\" (src/storage/worker/TextList.h)."
-
-[storage.common.and_pair]
-text = "%{first} and %{second}"
-params = {first = "string", second = "string"}
-context = "Joins numbers in a list with \"and\", one pair at a time: \"2 and 5 and 7\" (src/storage/worker/TextList.h)."
-
 [storage.http_common.settings_url_too_long]
 text = "Invalid custom uploader settings: Request URL is too long or has control characters."
 context = "Message text from src/storage/http/HttpCommon.cpp."

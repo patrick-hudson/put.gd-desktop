@@ -745,21 +745,6 @@ context = "Notification sentence after a partial HTML copy; History has no HTML 
 
 # Lists in tray sentences, in put.gd's English list style: "A and B", "A, B and C". The or forms are the same with or.
 
-[tray.list.and_pair]
-text = "%{first} and %{last}"
-params = {first = "string", last = "string"}
-context = "The last two items of a list joined with and; first may already hold earlier items."
-
-[tray.list.or_pair]
-text = "%{first} or %{last}"
-params = {first = "string", last = "string"}
-context = "The last two items of a list joined with or; first may already hold earlier items."
-
-[tray.list.more]
-text = "%{list}, %{next}"
-params = {list = "string", next = "string"}
-context = "Adds one item to a list of three or more, before the and or or of the last."
-
 # Notification titles and bodies when an upload or capture finishes (TrayController::completionTitle, completionMessage).
 
 [tray.completion.album_link_copied_encrypted]

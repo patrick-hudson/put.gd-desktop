@@ -1,4 +1,5 @@
 #include "EditorWindow.h"
+#include "core/StringsList.h"
 #include "core/DestinationRules.h"
 #include "FileDialog.h"
 #include "Theme.h"
@@ -1417,9 +1418,9 @@ bool EditorWindow::parseRedactText(const QJsonObject& entry,QStringList& categor
  categories.clear();terms.clear();patterns.clear();
  const auto bad=[&](const QString& text){code="edit_command_invalid";message=text;return false;};
  const auto kinds=editor::quickRedact::categories();
- // The category ids are API words; ", " and " and " join them until the list helper lands (strings migration, lead).
- const auto categoryError=putgd::strings::editor::editor_window::redacttext_takes_categories(kinds.size(),kinds.mid(0,kinds.size()-1).join(", "),kinds.last());
- for(auto it=entry.begin();it!=entry.end();++it)if(!QStringList{"op","categories","terms","patterns"}.contains(it.key()))return bad(putgd::strings::editor::editor_window::redacttext_takes_categories_optional(kinds.size(),kinds.mid(0,kinds.size()-1).join(", "),kinds.last()));
+ // The category ids are API words, listed in put.gd's list style.
+ const auto categoryError=putgd::strings::editor::editor_window::redacttext_takes_categories(kinds.size(),putgd::strings::list(kinds,putgd::strings::Conjunction::And));
+ for(auto it=entry.begin();it!=entry.end();++it)if(!QStringList{"op","categories","terms","patterns"}.contains(it.key()))return bad(putgd::strings::editor::editor_window::redacttext_takes_categories_optional(kinds.size(),putgd::strings::list(kinds,putgd::strings::Conjunction::And)));
  const auto list=entry["categories"].toArray();
  if(!entry["categories"].isArray()||list.isEmpty()||list.size()>kinds.size())return bad(categoryError);
  for(const auto& category:list){if(!category.isString()||!kinds.contains(category.toString())||categories.contains(category.toString()))return bad(categoryError);categories.append(category.toString());}

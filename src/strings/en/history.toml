@@ -3,21 +3,6 @@
 
 # Lists in history sentences, in put.gd's English list style: "A and B", "A, B and C".
 
-[history.list.and_pair]
-text = "%{first} and %{last}"
-params = {first = "string", last = "string"}
-context = "The last two items of a list joined with and; first may already hold earlier items."
-
-[history.list.or_pair]
-text = "%{first} or %{last}"
-params = {first = "string", last = "string"}
-context = "The last two items of a list joined with or; first may already hold earlier items."
-
-[history.list.more]
-text = "%{list}, %{next}"
-params = {list = "string", next = "string"}
-context = "Adds one item to a list of three or more, before the and or or of the last."
-
 # A drag out of History that left some selected files out (src/ui/HistoryDrag.cpp).
 
 [history.drag.left_out_files]
@@ -2590,11 +2575,6 @@ other = "%{count} codes"
 count = "count"
 params = {count = "int"}
 context = "What Copy text copied: codes read (QR and barcodes)."
-
-[history.window.and_pair]
-text = "%{first} and %{last}"
-params = {first = "string", last = "string"}
-context = "Two phrases joined with and."
 
 [history.window.as_markdown]
 text = "%{action} as Markdown"

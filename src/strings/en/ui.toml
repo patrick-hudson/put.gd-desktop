@@ -1454,15 +1454,10 @@ context = "Lower-case clause from src/ui/FileDialog.cpp for \"Couldn't open the 
 text = "Copy image from region still works from this button's menu."
 context = "User text from src/ui/MainWindow.cpp: a line in Copy text's tooltip when Copy text can't run but Copy image can."
 
-[ui.page_composer.list.last]
-text = "%{items} and %{last}"
-params = {items = "string", last = "string"}
-context = "User text from src/ui/PageComposer.cpp (the album window): a list of two or three names; items are the names before the last, joined with \", \". Local list helper until a shared one lands."
-
 [ui.page_composer.list.more]
 text = "%{items} and %{count} more"
 params = {items = "string", count = "int"}
-context = "User text from src/ui/PageComposer.cpp (the album window): a list of more than three names: the first three joined with \", \", then how many more."
+context = "User text from src/ui/PageComposer.cpp (the album window): a list of more than three names: the first three joined with commas (putgd::strings::list, no conjunction), then how many more."
 
 [ui.page_composer.left_out.empty]
 text = "empty"

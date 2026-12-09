@@ -75,9 +75,6 @@ tray.diagnostics.saved_in	Hand rewrite of the Diagnostics saved notice (upload s
 tray.diagnostics.uploaded	Hand rewrite of the Diagnostics saved notice (upload sentence glued to the file line): whole sentences; English unchanged.
 tray.diagnostics.uploaded_link_copied	Hand rewrite of the Diagnostics saved notice (upload sentence glued to the file line): whole sentences; English unchanged.
 tray.diagnostics.uploaded_no_link	Hand rewrite of the Diagnostics saved notice (upload sentence glued to the file line): whole sentences; English unchanged.
-tray.list.and_pair	List helper (and): "A and B", the last pair of a list, as the glue did with join(" and ").
-tray.list.more	List helper: adds an item before the and/or of the last ("A, B and C"), as the glue did with join(", ").
-tray.list.or_pair	List helper (or). History actions joined by or: two read as before; three now read "A, B or C" where the glue said "A or B or C".
 tray.menu.recording_encode	Hand rewrite of tray menu rows (labels in a constexpr table, phase word glued into Show recording (%1), counts with file/files): whole entries; English unchanged.
 tray.menu.recording_ending	Hand rewrite of tray menu rows (labels in a constexpr table, phase word glued into Show recording (%1), counts with file/files): whole entries; English unchanged.
 tray.menu.recording_live	Hand rewrite of tray menu rows (labels in a constexpr table, phase word glued into Show recording (%1), counts with file/files): whole entries; English unchanged.

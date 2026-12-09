@@ -1,4 +1,5 @@
 #include "ShortcutEditor.h"
+#include "core/StringsList.h"
 #include "ShortcutKeyboard.h"
 #include "Ui.h"
 #include "core/CommandText.h"
@@ -1081,7 +1082,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
     p.bindingNote = putgd::strings::settings::shortcut_editor::set_in_settings_name(settingsName);
     p.bindingTone = QStringLiteral("neutral");
    } else if (formatted.size() > 1) {
-    p.bindingNote = putgd::strings::settings::shortcut_editor::changed_in_to(settingsName, formatted.join(QStringLiteral(", ")));
+    p.bindingNote = putgd::strings::settings::shortcut_editor::changed_in_to(settingsName, putgd::strings::list(formatted, putgd::strings::Conjunction::None));
     p.bindingTone = QStringLiteral("neutral");
     p.canRestore = true;
     p.restoreLabel = putgd::strings::settings::shortcut_editor::restore_previous(displayChord(p.previous));

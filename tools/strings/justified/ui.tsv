@@ -41,7 +41,6 @@ ui.page_composer.choice.check_failed	Hand rewrite of name + " (…)" destination
 ui.page_composer.choice.not_checked	Hand rewrite of name + " (…)" destination choice suffix; English unchanged.
 ui.page_composer.encrypt_state_reason	Hand rewrite of On/Off + ". " + reason; English unchanged.
 ui.page_composer.left_out.over_default_limit	Hand rewrite of "over the %1 album limit" with "64 MB" as the arg; English unchanged.
-ui.page_composer.list.last	Local list helper (names()): ", " join + " and " + last, or " and %1 more"; English unchanged. No shared list helper on the base.
 ui.page_composer.list.more	Local list helper (names()): ", " join + " and " + last, or " and %1 more"; English unchanged. No shared list helper on the base.
 ui.page_composer.missing_no_copy	Real plural for the "1 item has no copy left." / "%1 items have no copy left." pair; English unchanged.
 ui.page_composer.not_added	Real plural for "Albums hold 50 items. %1 %2 added: %3." with "wasn't"/"weren't"; English unchanged.

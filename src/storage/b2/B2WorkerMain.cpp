@@ -10,7 +10,7 @@
 // {"ok":false,"error":{...},"uncertain":bool}. All B2 HTTP happens here (Qt Network);
 // the resident links none of it.
 #include "B2Common.h"
-#include "storage/worker/TextList.h"
+#include "core/StringsList.h"
 #include "core/BuildInfo.h"
 #include "storage/worker/WorkerStdio.h"
 #include "core/CaBundle.h"
@@ -880,7 +880,7 @@ private:
         QStringList needed{"listFiles", "readFiles", "writeFiles", "deleteFiles"};
         if (settings()["linkMode"].toString() == "authorized") needed << "shareFiles";
         for (const auto& capability : std::as_const(needed)) if (!client_.session.capabilities.contains(capability)) missing << capability;
-        if (!missing.isEmpty()) { error = {"b2_permission_denied", putgd::strings::storage::b2_worker_main::capabilities_missing(worker::commaList(missing)), {{"requestStage", "capabilities"}}}; return {}; }
+        if (!missing.isEmpty()) { error = {"b2_permission_denied", putgd::strings::storage::b2_worker_main::capabilities_missing(putgd::strings::list(missing, putgd::strings::Conjunction::None)), {{"requestStage", "capabilities"}}}; return {}; }
         QJsonObject out{{"bucketType", client_.session.bucketType}, {"linkMode", settings()["linkMode"]}};
         if (settings()["linkMode"].toString() == "public" && client_.session.bucketType == "allPrivate") {
             error = {"b2_bucket_private", putgd::strings::storage::b2_worker_main::bucket_is_so_links_wont(), {{"requestStage", "bucket"}}};

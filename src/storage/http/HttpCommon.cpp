@@ -11,7 +11,7 @@
 #include <QUrl>
 #include <QUrlQuery>
 #include <algorithm>
-#include "storage/worker/TextList.h"
+#include "core/StringsList.h"
 #include "putgd/strings/storage.h"
 namespace putgd::http {
 namespace {
@@ -1049,11 +1049,11 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
         auto held = repeated(requestUrl);
         for (const auto& label : std::as_const(across)) if (!held.contains(label)) held.append(label);
         if (!held.isEmpty()) {
-            out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::sxcu_request_url_repeats(worker::commaList(held)));
+            out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::sxcu_request_url_repeats(putgd::strings::list(held, putgd::strings::Conjunction::None)));
             return out;
         }
         if (const auto deletion = repeated(settings["deletionUrl"].toString()); !deletion.isEmpty()) {
-            out.notes.append(putgd::strings::storage::http_common::sxcu_deletion_url_repeats(worker::commaList(deletion)));
+            out.notes.append(putgd::strings::storage::http_common::sxcu_deletion_url_repeats(putgd::strings::list(deletion, putgd::strings::Conjunction::None)));
             settings["deletionUrl"] = QString();
         }
         // A key taken out of a deletion URL that was then left out stays stored, unused:
@@ -1061,7 +1061,7 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
     }
     auto responseUrl = migrate(fieldText("URL"));
     if (const auto found = repeated(responseUrl); !found.isEmpty()) {
-        out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::sxcu_url_repeats(worker::commaList(found)));
+        out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::sxcu_url_repeats(putgd::strings::list(found, putgd::strings::Conjunction::None)));
         return out;
     }
     // Before 12.4 a ResponseType said where the link was when URL was empty.
@@ -1074,7 +1074,7 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
     for (const auto& [key, sxcuName] : QList<QPair<const char*, const char*>>{{"thumbnailUrl", "ThumbnailURL"}, {"errorMessage", "ErrorMessage"}}) {
         auto value = migrate(fieldText(sxcuName));
         if (const auto found = repeated(value); !found.isEmpty()) {
-            out.notes.append(putgd::strings::storage::http_common::sxcu_field_repeats(QString::fromLatin1(sxcuName), worker::commaList(found)));
+            out.notes.append(putgd::strings::storage::http_common::sxcu_field_repeats(QString::fromLatin1(sxcuName), putgd::strings::list(found, putgd::strings::Conjunction::None)));
             value.clear();
         }
         settings[key] = value;
@@ -1082,7 +1082,7 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
     // Said because no rule can tell a key from an album or a user ID of the same shape,
     // and a link that repeats a stored key is not recorded.
     if (!moved.isEmpty())
-        out.notes.append(putgd::strings::storage::http_common::sxcu_key_moved(worker::commaList(moved)));
+        out.notes.append(putgd::strings::storage::http_common::sxcu_key_moved(putgd::strings::list(moved, putgd::strings::Conjunction::None)));
     // No rule finds every key. A shorter part that mixes letters and digits stays as
     // written, and the note says where it is, never what it is.
     const auto keptParts = [&](const QString& address) {
@@ -1103,20 +1103,20 @@ SxcuImport readSxcu(const QByteArray& json, QStringList* recognised) {
         return positions;
     };
     if (const auto positions = keptParts(settings["requestUrl"].toString()); !positions.isEmpty())
-        out.notes.append(putgd::strings::storage::http_common::sxcu_request_url_kept_part(worker::andList(positions), QStringLiteral("{secret:secrets/name}")));
+        out.notes.append(putgd::strings::storage::http_common::sxcu_request_url_kept_part(putgd::strings::chained(positions, putgd::strings::Conjunction::And), QStringLiteral("{secret:secrets/name}")));
     if (const auto positions = keptParts(settings["deletionUrl"].toString()); !positions.isEmpty())
-        out.notes.append(putgd::strings::storage::http_common::sxcu_deletion_url_kept_part(worker::andList(positions), QStringLiteral("{secret:secrets/name}")));
+        out.notes.append(putgd::strings::storage::http_common::sxcu_deletion_url_kept_part(putgd::strings::chained(positions, putgd::strings::Conjunction::And), QStringLiteral("{secret:secrets/name}")));
     settings[extraSecretsList()] = extra;
     // Names are kept in the configuration as written: none may repeat a credential.
     if (const auto found = holds(settings["fileFormName"].toString()); !found.isEmpty()) {
-        out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::sxcu_form_name_repeats(worker::commaList(found)));
+        out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::sxcu_form_name_repeats(putgd::strings::list(found, putgd::strings::Conjunction::None)));
         return out;
     }
     for (const auto* list : {"parameters", "headers", "arguments"})
         for (const auto& row : settings[list].toArray()) {
             const auto name = row.toObject()["name"].toString();
             if (const auto found = holds(name); !found.isEmpty()) {
-                out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::sxcu_row_name_repeats(labelOf(secretKey(list, name)), worker::commaList(found)));
+                out.error = sxcuError("sxcu_unsupported", putgd::strings::storage::http_common::sxcu_row_name_repeats(labelOf(secretKey(list, name)), putgd::strings::list(found, putgd::strings::Conjunction::None)));
                 return out;
             }
         }

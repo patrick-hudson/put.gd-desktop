@@ -17,7 +17,7 @@
 #include "core/StorageProvider.h"
 #include "storage/http/HttpCommon.h"
 #include "storage/worker/WorkerStdio.h"
-#include "storage/worker/TextList.h"
+#include "core/StringsList.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -145,7 +145,7 @@ QString trustCommand() {
     return QStringLiteral("sudo cp server-ca.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates");
 }
 // Names a certificate carries, as one bounded line: they come from the server.
-QString certificateName(const QStringList& names) { return names.isEmpty() ? putgd::strings::storage::dav_worker_main::an_unnamed_authority() : http::boundedMessage(worker::commaList(names), 120); }
+QString certificateName(const QStringList& names) { return names.isEmpty() ? putgd::strings::storage::dav_worker_main::an_unnamed_authority() : http::boundedMessage(putgd::strings::list(names, putgd::strings::Conjunction::None), 120); }
 // Why the secure connection to `url` failed, in words that say what to do.
 Error tlsError(const Reply& r, const QUrl& url) {
     QSslCertificate certificate;

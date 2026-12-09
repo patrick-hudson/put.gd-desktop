@@ -1,4 +1,5 @@
 #include "PageComposer.h"
+#include "core/StringsList.h"
 #include "HistoryModel.h"
 #include "core/ByteSize.h"
 #include "PreviewReader.h"
@@ -57,8 +58,8 @@ QString sizeText(qint64 bytes){return HistoryModel::fileSize(bytes);}
 // "a.png", "a.png and b.png", "a.png, b.png and c.png", "a.png, b.png, c.png and 2 more".
 QString names(const QStringList& list){
  if(list.isEmpty())return {};if(list.size()==1)return list.first();
- if(list.size()<=3)return putgd::strings::ui::page_composer::list::last(QStringList(list.mid(0,list.size()-1)).join(", "),list.last());
- return putgd::strings::ui::page_composer::list::more(QStringList(list.mid(0,3)).join(", "),list.size()-3);
+ if(list.size()<=3)return putgd::strings::list(list,putgd::strings::Conjunction::And);
+ return putgd::strings::ui::page_composer::list::more(putgd::strings::list(list.mid(0,3),putgd::strings::Conjunction::None),list.size()-3);
 }
 // A file name cut in the middle to about `room` characters, keeping its start and its extension.
 QString middle(const QString& name,int room){if(name.size()<=room)return name;const int tail=std::min<int>(int(name.size())-name.lastIndexOf('.')+6,room/2);return name.left(room-tail-1)+QStringLiteral("…")+name.right(tail);}
@@ -1313,7 +1314,7 @@ void PageComposer::share(std::function<void(Error,QJsonObject)> reply){
   if(rowKeys(draft_.value("rows").toArray())!=items)changed<<QStringLiteral("items");
   if(!changed.isEmpty()){
    unlock();QStringList parts;for(const auto& part:std::as_const(changed))parts<<(part==QLatin1String("content")?putgd::strings::ui::page_composer::changed_part::content():part==QLatin1String("destination")?putgd::strings::ui::page_composer::changed_part::destination():part==QLatin1String("items")?putgd::strings::ui::page_composer::changed_part::items():putgd::strings::ui::page_composer::changed_part::encrypt());
-   const auto what=parts.size()==1?parts.first():putgd::strings::ui::page_composer::list::last(parts.mid(0,parts.size()-1).join(", "),parts.last());
+   const auto what=putgd::strings::list(parts,putgd::strings::Conjunction::And);
    setStatus(putgd::strings::ui::page_composer::changed_before_share(what),true);
    if(reply)reply({"page_draft_conflict",putgd::strings::ui::page_composer::changed_while_sharing(),{{"changed",QJsonArray::fromStringList(changed)}}},state());return;
   }

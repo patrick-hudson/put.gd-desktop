@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include "SettingsWindow.h"
+#include "core/StringsList.h"
 #include "ErrorLogPage.h"
 #include "CustomUploaderPanel.h"
 #include "DavDestinationPanel.h"
@@ -2304,7 +2305,7 @@ void SettingsWindow::showTextLanguages(){
  }else{
   textRecognitionStatus_->setVisible(true);
   textRecognitionStatus_->setText(unavailable?putgd::strings::settings::settings_window::recognition_unavailable(unavailableMessage)
-   :!missing.isEmpty()?(missing.size()==1?putgd::strings::settings::settings_window::language_data_missing(missing.first()):putgd::strings::settings::settings_window::languages_data_missing(missing.join(", ")))
+   :!missing.isEmpty()?(missing.size()==1?putgd::strings::settings::settings_window::language_data_missing(missing.first()):putgd::strings::settings::settings_window::languages_data_missing(putgd::strings::list(missing,putgd::strings::Conjunction::None)))
    :putgd::strings::settings::settings_window::more_languages());
  }
  textRecognitionStatus_->setProperty("textRecognitionUnavailable",unavailable);
@@ -2435,7 +2436,7 @@ void SettingsWindow::showTextEngineStatus(){
   }
  }
  if(isPaddle&&!uncovered.isEmpty()){
-  paddleLanguageNote_->setText(putgd::strings::settings::settings_window::paddle_covers(packName,uncovered.join(QStringLiteral(", "))));
+  paddleLanguageNote_->setText(putgd::strings::settings::settings_window::paddle_covers(packName,putgd::strings::list(uncovered,putgd::strings::Conjunction::None)));
   paddleLanguageNote_->show();
  }else if(isPaddle&&automaticMode){
   const QString locale=localeOverride_.isEmpty()?textjob::systemLocaleName():localeOverride_;

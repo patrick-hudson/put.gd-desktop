@@ -193,23 +193,32 @@ private slots:
         QTest::addColumn<QStringList>("items");
         QTest::addColumn<QString>("both");
         QTest::addColumn<QString>("either");
-        QTest::newRow("none") << QStringList{} << QString() << QString();
-        QTest::newRow("one") << QStringList{"a card number"} << QStringLiteral("a card number") << QStringLiteral("a card number");
+        QTest::addColumn<QString>("names");
+        QTest::addColumn<QString>("chain");
+        QTest::newRow("none") << QStringList{} << QString() << QString() << QString() << QString();
+        QTest::newRow("one") << QStringList{"a card number"} << QStringLiteral("a card number") << QStringLiteral("a card number")
+                             << QStringLiteral("a card number") << QStringLiteral("a card number");
         QTest::newRow("two") << QStringList{"an email address", "a phone number"}
-                             << QStringLiteral("an email address and a phone number") << QStringLiteral("an email address or a phone number");
+                             << QStringLiteral("an email address and a phone number") << QStringLiteral("an email address or a phone number")
+                             << QStringLiteral("an email address, a phone number") << QStringLiteral("an email address and a phone number");
         QTest::newRow("three") << QStringList{"Imgur", "Files", "S3"} << QStringLiteral("Imgur, Files and S3")
-                               << QStringLiteral("Imgur, Files or S3");
-        QTest::newRow("four") << QStringList{"1", "2", "3", "4"} << QStringLiteral("1, 2, 3 and 4") << QStringLiteral("1, 2, 3 or 4");
+                               << QStringLiteral("Imgur, Files or S3") << QStringLiteral("Imgur, Files, S3") << QStringLiteral("Imgur and Files and S3");
+        QTest::newRow("four") << QStringList{"1", "2", "3", "4"} << QStringLiteral("1, 2, 3 and 4") << QStringLiteral("1, 2, 3 or 4")
+                              << QStringLiteral("1, 2, 3, 4") << QStringLiteral("1 and 2 and 3 and 4");
         // An item is copied in as is, never scanned for placeholders or separators.
         QTest::newRow("verbatim") << QStringList{"%{start}", "a, b"} << QStringLiteral("%{start} and a, b")
-                                  << QStringLiteral("%{start} or a, b");
+                                  << QStringLiteral("%{start} or a, b") << QStringLiteral("%{start}, a, b") << QStringLiteral("%{start} and a, b");
     }
     void joinsLists() {
         QFETCH(QStringList, items);
         QFETCH(QString, both);
         QFETCH(QString, either);
+        QFETCH(QString, names);
+        QFETCH(QString, chain);
         QCOMPARE(strings::list(items, strings::Conjunction::And), both);
         QCOMPARE(strings::list(items, strings::Conjunction::Or), either);
+        QCOMPARE(strings::list(items, strings::Conjunction::None), names);
+        QCOMPARE(strings::chained(items, strings::Conjunction::And), chain);
     }
     void findsTheCatalogOfEachLayout_data() {
         QTest::addColumn<QString>("bin");

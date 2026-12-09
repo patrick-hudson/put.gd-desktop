@@ -70,8 +70,8 @@ editor.editor_window.action_must_be	Hand rewrite: the council flagged this liter
 editor.editor_window.code_kind_binary	Hand rewrite: a glued sentence made one entry with params; English unchanged.
 editor.editor_window.couldnt_copy_the_text	Hand rewrite: a glued sentence made one entry with params; English unchanged.
 editor.editor_window.select_words_to_copy	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
-editor.editor_window.redacttext_takes_categories	Hand rewrite: an and-list passed to .arg() made one entry; the join stays until the list helper lands (lead swaps it); English unchanged.
-editor.editor_window.redacttext_takes_categories_optional	Hand rewrite: the category error + ", with optional terms and patterns" made one entry; the join stays until the list helper lands; English unchanged.
+editor.editor_window.redacttext_takes_categories	Hand rewrite: an and-list passed to .arg() made one entry; the category ids come in through putgd::strings::list ("a, b and c", as the join did); English unchanged.
+editor.editor_window.redacttext_takes_categories_optional	Hand rewrite: the category error + ", with optional terms and patterns" made one entry; the ids come in through putgd::strings::list; English unchanged.
 editor.editor_window.redacttext_terms_count	Hand rewrite: "redactText %1 are 1 to %2 %3" with a key and a noun phrase passed in made one entry per key; English unchanged.
 editor.editor_window.redacttext_patterns_count	Hand rewrite: "redactText %1 are 1 to %2 %3" with a key and a noun phrase passed in made one entry per key; English unchanged.
 editor.editor_window.removed_suggested_redactions	Hand rewrite: a manual plural ("redaction"/"redactions" passed to .arg()) made one one/other plural; English unchanged.

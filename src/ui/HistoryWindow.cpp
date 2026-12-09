@@ -1,4 +1,5 @@
 #include "HistoryWindow.h"
+#include "core/StringsList.h"
 #include "HistoryDrag.h"
 #include "FileDialog.h"
 #include "QrCodeWindow.h"
@@ -1938,7 +1939,7 @@ void HistoryWindow::pollText(){
   if(characters==0&&codes==0){Ui::feedback(g->status_,strings::history::window::no_text_found());return;}
   if(copied=="suppressed"){g->notice(strings::history::window::text_not_copied_clipboard_changed());return;}
   if(copied!="copied"){g->localError("text_recognition","text_copy_failed",strings::history::window::couldnt_copy_the_text(),g->currentDetail_.value("id").toString());return;}
-  const auto what=characters&&codes?strings::history::window::and_pair(strings::history::window::characters(characters),strings::history::window::codes(codes)):characters?strings::history::window::characters(characters):strings::history::window::codes(codes);
+  const auto what=characters&&codes?strings::list({strings::history::window::characters(characters),strings::history::window::codes(codes)},strings::Conjunction::And):characters?strings::history::window::characters(characters):strings::history::window::codes(codes);
   Ui::feedback(g->status_,record["truncated"].toBool()?strings::history::window::copied_text_cut(what):strings::history::window::copied_text(what));
  });
 }
@@ -2720,9 +2721,8 @@ QStringList HistoryWindow::pagesLine(const QList<QJsonArray>& onPages,int items,
  const auto name=[&](const QJsonObject& page,bool start=false)->QString{if(titled(page))return strings::history::deletion::quoted(page.value("title").toString().trimmed());const int count=page.value("itemCount").toInt();const auto id=page.value("historyId").toString();const bool again=mentioned.contains(id);mentioned.insert(id);
   return again?(start?strings::history::deletion::untitled_again_start(count):strings::history::deletion::untitled_again(count)):(start?strings::history::deletion::untitled_start(count):strings::history::deletion::untitled(count));};
  // "A and B", "A, B or C": put.gd's list style.
- const auto spoken=[](const QStringList& names,QString (*last)(const QString&,const QString&)){if(names.size()<2)return names.value(0);auto text=names.first();for(qsizetype i=1;i+1<names.size();++i)text=strings::history::list::more(text,names[i]);return last(text,names.last());};
- const auto both=[&](const QStringList& names){return spoken(names,[](const QString& first, const QString& last){return strings::history::list::and_pair(first, last);});};
- const auto either=[&](const QStringList& names){return spoken(names,[](const QString& first, const QString& last){return strings::history::list::or_pair(first, last);});};
+ const auto both=[](const QStringList& names){return strings::list(names,strings::Conjunction::And);};
+ const auto either=[](const QStringList& names){return strings::list(names,strings::Conjunction::Or);};
  QStringList lines;
  if(!pages.isEmpty()){
   QStringList named;for(const auto& page:pages.mid(0,3))named.append(name(page));
