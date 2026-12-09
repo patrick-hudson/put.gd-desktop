@@ -133,7 +133,7 @@ history.model.comma_list	Hand rewrite of a glued History row text (status words,
 history.model.continued	Hand rewrite of a glued History row text (status words, names, counts joined with +): whole entry, English unchanged.
 history.model.date_time	Hand rewrite of a glued History row text (status words, names, counts joined with +): whole entry, English unchanged.
 history.model.encrypted_sentence	Hand rewrite of a glued History row text (status words, names, counts joined with +): whole entry, English unchanged.
-history.model.items	Plural made whole from "%1 %2" with item/items. Same English, except counts of 1000 or more lose QLocale digit grouping (int params use English digits).
+history.model.items	Plural made whole from "%1 %2" with item/items. A number param keeps QLocale digit grouping (1,234); English unchanged.
 history.model.key_forgotten_sentence	Hand rewrite of a glued History row text (status words, names, counts joined with +): whole entry, English unchanged.
 history.model.name_album	Hand rewrite of a glued History row text (status words, names, counts joined with +): whole entry, English unchanged.
 history.model.name_clipboard	Hand rewrite of a glued History row text (status words, names, counts joined with +): whole entry, English unchanged.
@@ -179,7 +179,7 @@ history.window.cancel_requested	Hand rewrite of a glued History window sentence 
 history.window.cancel_some_failed	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.cancel_this_named	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.capture_name	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
-history.window.characters	Plural made whole from a count glued to " character(s)". Same English, except counts of 1000 or more lose QLocale digit grouping.
+history.window.characters	Plural made whole from a count glued to " character(s)". A number param keeps QLocale digit grouping (1,234); English unchanged.
 history.window.clear_from_date	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.clear_through_date	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.codes	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
@@ -217,7 +217,7 @@ history.window.forget_key_for	Hand rewrite of a glued History window sentence (f
 history.window.handed_over	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.image_type	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.in_results	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
-history.window.items	Plural made whole from "%1 %2" with item/items. Same English, except counts of 1000 or more lose QLocale digit grouping.
+history.window.items	Plural made whole from "%1 %2" with item/items. A number param keeps QLocale digit grouping (1,234); English unchanged.
 history.window.link_expired_on	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.link_expires_on	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.link_state	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
@@ -229,7 +229,7 @@ history.window.matches_search	Hand rewrite of a glued History window sentence (f
 history.window.matches_search_filters	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.matches_search_filters_in	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.matches_search_in	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
-history.window.matching_items	Plural made whole from "%1 matching %2". Same English, except counts of 1000 or more lose QLocale digit grouping.
+history.window.matching_items	Plural made whole from "%1 matching %2". A number param keeps QLocale digit grouping (1,234); English unchanged.
 history.window.missing_links_files	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.missing_links_items	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.more_actions_for	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
@@ -264,3 +264,4 @@ history.window.tally_uploaded	Hand rewrite of a glued History window sentence (f
 history.window.temporary_files_kept	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.unlock_for	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
 history.window.with_percent	Hand rewrite of a glued History window sentence (fragments joined with + or .arg, item/items or has/have chosen in code, labels re-cased to embed them): whole entry, English unchanged.
+history.window.album_items	The inspector's album item count printed plain digits on nightly ("%1 items".arg(items)), unlike the list row's grouped count: its own int plural keeps the bytes; English unchanged.

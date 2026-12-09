@@ -1348,7 +1348,7 @@ void EditorWindow::syncText(){
  QString line;
  if(state=="recognizing")line=putgd::strings::editor::editor_window::recognizing();
  else if(state=="failed")line=text_->error().message;
- else if(state=="completed")line=words?QLocale().toString(words)+(words==1?" word":" words"):putgd::strings::editor::editor_window::no_text_found();
+ else if(state=="completed")line=words?putgd::strings::editor::editor_window::word_count(words):putgd::strings::editor::editor_window::no_text_found();
  textState_->setText(line);textState_->setVisible(!line.isEmpty());
  copySelection_->setEnabled(!busy_&&layer.hasSelection());
  bool codeText=false;for(const auto& code:layer.codes())codeText=codeText||!code.binary;
@@ -1390,7 +1390,7 @@ void EditorWindow::copyRecognizedText(bool all,TextDone done,bool agent){
  const auto text=all?text_->allText(agent):text_->layer().selectedText();
  if(text.isEmpty()){if(done)done({"text_unavailable",all?putgd::strings::editor::editor_window::no_text_was_found():putgd::strings::editor::editor_window::select_words_to_copy(),{}},{});return;}
  if(!textCopier_){textOutcome({},{"clipboard_unavailable",putgd::strings::editor::editor_window::the_clipboard_is_available(),{}},0,done);return;}
- const int characters=int(textjob::characters(text));const auto what=QLocale().toString(characters)+(characters==1?" character":" characters");
+ const int characters=int(textjob::characters(text));const auto what=putgd::strings::editor::editor_window::character_count(characters);
  textCopier_(text,[g=QPointer<EditorWindow>(this),what,characters,done](Error error){if(g)g->textOutcome(what,error,characters,done);else if(done)done(error,{});});
 }
 void EditorWindow::copyCode(int index,TextDone done,bool agent){

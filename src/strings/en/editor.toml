@@ -1138,6 +1138,20 @@ context = "User text from src/ui/EditorWindow.cpp."
 text = "Recognizing…"
 context = "User text from src/ui/EditorWindow.cpp."
 
+[editor.editor_window.word_count]
+one = "1 word"
+other = "%{count} words"
+count = "count"
+params = {count = "number"}
+context = "The Text panel's status once recognition finishes: how many words it found, grouped the user's way (1,234)."
+
+[editor.editor_window.character_count]
+one = "1 character"
+other = "%{count} characters"
+count = "count"
+params = {count = "number"}
+context = "What Copy text copied, put into editor.editor_window.copied_what: characters of text, grouped the user's way."
+
 [editor.editor_window.rect_values_must_be_integers]
 text = "rect values must be integers"
 context = "User text from src/ui/EditorWindow.cpp."

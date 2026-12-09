@@ -90,3 +90,5 @@ editor.editor_window.key_ctrl_shift_z	Hand rewrite: a key name the scanner filed
 editor.editor_window.key_ctrl_shift_c	Hand rewrite: a key name the scanner filed as an identity; key names are user-facing labels; English unchanged.
 editor.editor_window.tool_key	Hand rewrite: a "%1 (%2)" format string made an entry; English unchanged.
 editor.editor_window.tool_key_detail	Hand rewrite: a "%1 (%2) — %3" format string made an entry; English unchanged.
+editor.editor_window.word_count	Hand rewrite of the Text panel's word count (QLocale().toString(words) glued to " word"/" words"): a real plural with a number param, grouped as before; English unchanged.
+editor.editor_window.character_count	Hand rewrite of Copy text's character count (QLocale().toString(characters) glued to " character"/" characters"): a real plural with a number param, grouped as before; English unchanged.

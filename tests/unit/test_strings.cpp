@@ -6,11 +6,14 @@
 #include "core/Strings.h"
 #include "core/StringsList.h"
 #include "putgd/strings/core.h"
+#include "putgd/strings/editor.h"
+#include "putgd/strings/history.h"
 #include "putgd/strings/settings.h"
 #include "putgd/strings/tray.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QLocale>
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QtEndian>
@@ -165,6 +168,25 @@ private slots:
         QCOMPARE(strings::settings::error_log::clear_resolved(1), QStringLiteral("Clear 1 resolved entry from the error log?"));
         QCOMPARE(strings::settings::error_log::clear_resolved(0), QStringLiteral("Clear 0 resolved entries from the error log?"));
         QCOMPARE(strings::settings::error_log::clear_resolved(1234), QStringLiteral("Clear 1234 resolved entries from the error log?"));
+    }
+
+    void groupsNumberParamsTheUsersWay() {
+        // A number param prints as QLocale().toString did on nightly: counts a window shows are grouped.
+        const QLocale before;
+        QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
+        QCOMPARE(strings::history::window::items(1234), QStringLiteral("1,234 items"));
+        QCOMPARE(strings::history::window::items(1), QStringLiteral("1 item"));
+        QCOMPARE(strings::history::model::items(1234), QStringLiteral("1,234 items"));
+        QCOMPARE(strings::history::window::matching_items(1234), QStringLiteral("1,234 matching items"));
+        QCOMPARE(strings::history::window::characters(1234), QStringLiteral("1,234 characters"));
+        QCOMPARE(strings::editor::editor_window::word_count(1234), QStringLiteral("1,234 words"));
+        QCOMPARE(strings::editor::editor_window::character_count(1234), QStringLiteral("1,234 characters"));
+        // int params stay plain digits wherever nightly printed them so.
+        QCOMPARE(strings::history::window::codes(1234), QStringLiteral("1234 codes"));
+        QCOMPARE(strings::history::window::album_items(1234), QStringLiteral("1234 items"));
+        QLocale::setDefault(QLocale(QLocale::German, QLocale::Germany));
+        QCOMPARE(strings::history::window::items(1234), QStringLiteral("1.234 items"));
+        QLocale::setDefault(before);
     }
 
     void joinsLists_data() {

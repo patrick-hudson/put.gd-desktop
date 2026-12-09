@@ -177,8 +177,8 @@ context = "Day heading in History for rows with no valid date."
 one = "1 item"
 other = "%{count} items"
 count = "count"
-params = {count = "int"}
-context = "A day heading's count of stored files, and an album's item count."
+params = {count = "number"}
+context = "A day heading's count of stored files, and an album's item count in its row. The count is grouped the user's way (1,234)."
 
 [history.model.just_now]
 text = "Just now"
@@ -2236,14 +2236,21 @@ context = "History's heading when a category is narrowed to failed uploads."
 one = "1 item"
 other = "%{count} items"
 count = "count"
-params = {count = "int"}
+params = {count = "number"}
 context = "A count of items (category totals, the pager)."
+
+[history.window.album_items]
+one = "1 item"
+other = "%{count} items"
+count = "count"
+params = {count = "int"}
+context = "An album's item count in the inspector's facts. Plain digits (1234), as on nightly; the list row's count (history.model.items) is grouped."
 
 [history.window.matching_items]
 one = "1 matching item"
 other = "%{count} matching items"
 count = "count"
-params = {count = "int"}
+params = {count = "number"}
 context = "Category count while a search or filter narrows it and the total isn't known."
 
 
@@ -2574,7 +2581,7 @@ context = "Notice after Copy text when the text was cut."
 one = "1 character"
 other = "%{count} characters"
 count = "count"
-params = {count = "int"}
+params = {count = "number"}
 context = "What Copy text copied: characters of text."
 
 [history.window.codes]

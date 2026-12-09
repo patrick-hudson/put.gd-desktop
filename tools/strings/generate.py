@@ -10,8 +10,12 @@ tests use for fixtures. docs/design/voice.md sets how each string reads.
 Each entry is a table keyed `area.topic.name` (lower case, digits and single
 underscores) with:
   text                 the English, or
-  one + other + count  the English singular and plural, picked by the int param `count` names
-  params               {name = "string|int|size|path|code"}; written %{name} in the text
+  one + other + count  the English singular and plural, picked by the int or number param
+                       `count` names
+  params               {name = "string|int|number|size|path|code"}; written %{name} in the text.
+                       int prints plain digits ("1234"); number prints the user's locale's
+                       digits and grouping, QLocale().toString ("1,234"), for counts a window
+                       shows (C++ only)
   context              who reads it and where; required
   translate = false    a brand, a code snippet or an identity read outside put.gd (Hyprland
                        bind descriptions, the recording bar's window title, XDG tokens):
@@ -63,7 +67,8 @@ FORMAT_VERSION = 1
 MAGIC = b"PUTGDSTR"
 HEADER = struct.Struct("<8sII32sII")
 FIELDS = {"text", "one", "other", "count", "params", "context", "translate", "used_by"}
-PARAM_TYPES = {"string", "int", "size", "path", "code"}
+PARAM_TYPES = {"string", "int", "number", "size", "path", "code"}
+COUNT_TYPES = ("int", "number")
 CONSUMERS = ("cpp", "gnome", "shell", "c", "mcp")
 SEGMENT = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*")
 NAME = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*")
@@ -177,8 +182,8 @@ def _check(entry, errors):
         if entry.count is None:
             errors.append(f"{ident}: plural forms need count = \"<param>\"")
             return
-        if entry.params.get(entry.count) != "int":
-            errors.append(f"{ident}: count names {entry.count!r}, which must be a declared int param")
+        if entry.params.get(entry.count) not in COUNT_TYPES:
+            errors.append(f"{ident}: count names {entry.count!r}, which must be a declared int or number param")
     for form, text in entry.forms:
         if not isinstance(text, str) or not text:
             errors.append(f"{ident}: {form} must be a non-empty string")
@@ -197,6 +202,8 @@ def _check(entry, errors):
             errors.append(f"{ident}: param {name} has type {kind!r}; use one of {', '.join(sorted(PARAM_TYPES))}")
         if kind == "size" and (entry.uses("shell") or entry.uses("c")):
             errors.append(f"{ident}: size params aren't formatted for shell or C consumers")
+        if kind == "number" and entry.used_by != ("cpp",):
+            errors.append(f"{ident}: number params are formatted for C++ only; use int")
     used_anywhere = set()
     for form, text in entry.forms:
         names = _placeholders(ident, form, text, errors)
@@ -348,9 +355,10 @@ def _comment(text):
 
 
 CPP_TYPES = {"string": "const QString&", "path": "const QString&", "code": "const QString&",
-             "int": "qint64", "size": "qint64"}
+             "int": "qint64", "number": "qint64", "size": "qint64"}
 CPP_VALUE = {"string": "{0}", "path": "{0}", "code": "{0}",
-             "int": "::putgd::strings::detail::number({0})", "size": "::putgd::strings::detail::size({0})"}
+             "int": "::putgd::strings::detail::number({0})",
+             "number": "::putgd::strings::detail::localNumber({0})", "size": "::putgd::strings::detail::size({0})"}
 
 
 def _accessor(entry, local):

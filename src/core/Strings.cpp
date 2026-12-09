@@ -3,6 +3,7 @@
 #include "core/Log.h"
 #include <QByteArray>
 #include <QCryptographicHash>
+#include <QLocale>
 #include <atomic>
 #include <cerrno>
 #include <climits>
@@ -257,6 +258,10 @@ QString fixed(Text text, const Arg* args, std::size_t count) {
 
 QString number(qint64 value) {
     return QString::number(value);
+}
+
+QString localNumber(qint64 value) {
+    return QLocale().toString(value);
 }
 
 QString size(qint64 bytes) {

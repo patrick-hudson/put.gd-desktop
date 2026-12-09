@@ -49,6 +49,9 @@ QString plural(quint32 slot, Text one, Text other, qint64 count, const Arg* args
 QString fixed(Text english, const Arg* args, std::size_t count);
 // English number formatting for int params: digits only, no grouping.
 QString number(qint64 value);
+// number params: the user's locale's digits and grouping, QLocale().toString(value), the way
+// windows show counts ("1,234 items" in English).
+QString localNumber(qint64 value);
 // size params: put.gd's 1024-based KB/MB/GB label (ByteSize::fileSummary).
 QString size(qint64 bytes);
 // The one-pass fill, exposed for tests.

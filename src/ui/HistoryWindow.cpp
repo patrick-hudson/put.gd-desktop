@@ -536,7 +536,7 @@ void HistoryWindow::metadataDocument(QTextDocument& document,const QModelIndex& 
   // #2179: a titled page's card in the gallery reads items · size · state, an untitled one size · state, since
   // its name already counts its items; its glyph says page.
   if(gallery&&HistoryModel::isPage(record)){shown.erase(std::remove_if(shown.begin(),shown.end(),[](const auto& part){return part.first==0||part.first==3;}),shown.end());
-   const int items=HistoryModel::untitledPage(record)?0:HistoryModel::pageItemCount(record);if(items>0&&std::none_of(shown.begin(),shown.end(),[](const auto& part){return part.first==2;}))shown.prepend({2,Fact{strings::history::model::items(items),FactRole::Count}});}
+   const int items=HistoryModel::untitledPage(record)?0:HistoryModel::pageItemCount(record);if(items>0&&std::none_of(shown.begin(),shown.end(),[](const auto& part){return part.first==2;}))shown.prepend({2,Fact{strings::history::window::album_items(items),FactRole::Count}});}
   const auto html=[&](const QList<std::pair<int,Fact>>& line){QStringList spans;for(const auto& [role,fact]:line)spans.append(factSpan(fact,t.textMuted,role==4&&fact.outcome));return spans.join(separatorSpan(t.textMuted));};
   const auto measure=[&](const QList<std::pair<int,Fact>>& line){QTextDocument probe;probe.setDocumentMargin(0);probe.setDefaultFont(document.defaultFont());probe.setHtml(html(line));return probe.idealWidth();};
   const auto without=[&](int role){auto line=shown;line.erase(std::remove_if(line.begin(),line.end(),[role](const auto& part){return part.first==role;}),line.end());return line;};
