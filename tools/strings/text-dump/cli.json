@@ -91,7 +91,7 @@
   "cli.ocr_model_download.couldnt_write_pack_ownership_marker": "Couldn't write pack ownership marker in staging.",
   "cli.ocr_model_download.download_failed": "Couldn't download %{file}: %{error}.",
   "cli.ocr_model_download.downloaded_file_name_exceeded_its": "Downloaded %{file_name} exceeded its expected size. Nothing was installed.",
-  "cli.ocr_model_download.downloaded_file_name_was_truncated": "Downloaded %{file_name} was truncated (%{bytes} of %{bytes_2} bytes). Nothing was installed.",
+  "cli.ocr_model_download.downloaded_file_name_was_truncated": "Downloaded %{file_name} was truncated (%{got} of %{expected} bytes). Nothing was installed.",
   "cli.ocr_model_download.downloading_file_name_timed_out": "Downloading %{file_name} timed out. Check your network connection and try again.",
   "cli.ocr_model_download.installed_paddleocr_model_files_failed": "Installed PaddleOCR model files failed post-install verification.",
   "cli.ocr_model_download.model_dir_takes_a_path": "--model-dir takes a path",
@@ -679,8 +679,8 @@
    "id": "cli.ocr_model_download.downloaded_file_name_was_truncated",
    "qt": {
     "file_name": "%1",
-    "bytes": "%2",
-    "bytes_2": "%3"
+    "got": "%2",
+    "expected": "%3"
    }
   },
   {

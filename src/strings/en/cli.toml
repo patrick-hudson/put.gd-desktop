@@ -358,8 +358,8 @@ params = {file_name = "string"}
 context = "Cli text from src/cli/OcrModelDownload.cpp."
 
 [cli.ocr_model_download.downloaded_file_name_was_truncated]
-text = "Downloaded %{file_name} was truncated (%{bytes} of %{bytes_2} bytes). Nothing was installed."
-params = {file_name = "string", bytes = "string", bytes_2 = "string"}
+text = "Downloaded %{file_name} was truncated (%{got} of %{expected} bytes). Nothing was installed."
+params = {file_name = "string", got = "int", expected = "int"}
 context = "Cli text from src/cli/OcrModelDownload.cpp."
 
 [cli.ocr_model_download.downloading_file_name_timed_out]
