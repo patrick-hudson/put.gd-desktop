@@ -184,12 +184,12 @@ QString formatPurpose(const QString& format, const QString& codec) {
     return format == "gif" ? putgd::strings::record::overlays::animated_gif() : putgd::strings::record::overlays::animated_webp();
 }
 QString formatTitle(const QString& format, const QString& codec) {
-    if (format == "mp4") return formatPurpose(format, codec) + (codec == "h265" ? QStringLiteral(" — MP4 (H.265)") : QStringLiteral(" — MP4 (H.264)"));
-    if (format == "webm") return formatPurpose(format, codec) + QStringLiteral(" — WebM (VP9)");
-    return format == "gif" ? formatPurpose(format, codec) : formatPurpose(format, codec) + QStringLiteral(" — silent");
+    if (format == "mp4") return codec == "h265" ? putgd::strings::record::overlays::smaller_video_mp4_h265() : putgd::strings::record::overlays::compatible_video_mp4_h264();
+    if (format == "webm") return putgd::strings::record::overlays::browser_video_webm_vp9();
+    return format == "gif" ? formatPurpose(format, codec) : putgd::strings::record::overlays::animated_webp_silent();
 }
 QString formatLabel(const QString& format, const QString& codec) {
-    return format == "mp4" && codec != "h265" ? formatTitle(format, codec) + QStringLiteral(" · Recommended") : formatTitle(format, codec);
+    return format == "mp4" && codec != "h265" ? putgd::strings::record::overlays::compatible_video_mp4_h264_recommended() : formatTitle(format, codec);
 }
 namespace {
 void addFormat(QComboBox* box, const QString& format, const QString& codec) {
@@ -605,7 +605,7 @@ void ControlBar::refresh() {
     format_->setEnabled(ready);
     audio_->setVisible(ready);
     format_->setVisible(ready);
-    formatAudio_->setText(QStringLiteral("%1 has no audio").arg(config_.format == "gif" ? QStringLiteral("GIF") : QStringLiteral("WebP")));
+    formatAudio_->setText(config_.format == "gif" ? putgd::strings::record::overlays::gif_has_no_audio() : putgd::strings::record::overlays::webp_has_no_audio());
     formatAudio_->setVisible(ready && config_.silent());
     target_->setVisible(ready && !options_.targetLabel.isEmpty());
     choices_->setAccessibleDescription(options_.targetLabel);
@@ -615,16 +615,16 @@ void ControlBar::refresh() {
     lockedAudio_->setText(!microphoneLost_.isEmpty() ? (withSound ? putgd::strings::record::overlays::system_audio_microphone_disconnected() : putgd::strings::record::overlays::microphone_disconnected())
         : withSound && narrated ? putgd::strings::record::overlays::system_audio_microphone() : narrated ? putgd::strings::record::overlays::with_microphone() : withSound ? putgd::strings::record::overlays::with_system_audio() : putgd::strings::record::overlays::no_audio());
     lockedAudio_->setToolTip(audio_->toolTip());
-    lockedAudio_->setAccessibleName(QStringLiteral("Audio: ") + lockedAudio_->text());
+    lockedAudio_->setAccessibleName(putgd::strings::record::overlays::audio_summary(lockedAudio_->text()));
     lockedFormat_->setText(format_->currentData(FormatBox::PurposeRole).toString());
     lockedFacts_->setToolTip(options_.targetLabel + " · " + lockedAudio_->text() + " · " + format_->currentText());
     QStringList facts;
     for (const auto& fact : {options_.targetLabel, lockedAudio_->text(), lockedFormat_->text()}) if (!fact.isEmpty()) facts.append(fact);
-    if (options_.clickHighlights) facts.append(QStringLiteral("Click highlights"));
+    if (options_.clickHighlights) facts.append(putgd::strings::record::overlays::click_highlights());
     lockedFacts_->setText(facts.join(QStringLiteral(" · ")));
     lockedFacts_->setAccessibleName(lockedFacts_->text());
-    lockedFormat_->setAccessibleName(QStringLiteral("Recording format: ") + lockedFormat_->text());
-    lockedFormat_->setToolTip(format_->currentText() + QStringLiteral("\nChange the export format in review"));
+    lockedFormat_->setAccessibleName(putgd::strings::record::overlays::recording_format_named(lockedFormat_->text()));
+    lockedFormat_->setToolTip(putgd::strings::record::overlays::format_change_in_review(format_->currentText()));
     cancel_->setText(ready ? putgd::strings::record::overlays::cancel() : putgd::strings::record::overlays::discard());
     keep_->setText(paused ? putgd::strings::record::overlays::keep_paused() : putgd::strings::record::overlays::keep_recording());
     state_label_->setVisible(!handle);

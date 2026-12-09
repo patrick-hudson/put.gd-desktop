@@ -2812,3 +2812,238 @@ context = "Accessible name of a cover on the timeline: its name, then its time s
 text = "%{start}–%{end}"
 params = {start = "string", end = "string"}
 context = "A time range on the review timeline, start to end, with an en dash."
+
+[record.overlays.smaller_video_mp4_h265]
+text = "Smaller video — MP4 (H.265)"
+context = "Recording bar format list: the H.265 MP4 format's title (purpose, then container and codec)."
+
+[record.overlays.compatible_video_mp4_h264]
+text = "Compatible video — MP4 (H.264)"
+context = "Recording bar format list: the H.264 MP4 format's title."
+
+[record.overlays.compatible_video_mp4_h264_recommended]
+text = "Compatible video — MP4 (H.264) · Recommended"
+context = "Recording bar format list: the H.264 MP4 format's full label, with its recommendation."
+
+[record.overlays.browser_video_webm_vp9]
+text = "Browser video — WebM (VP9)"
+context = "Recording bar format list: the WebM format's title."
+
+[record.overlays.animated_webp_silent]
+text = "Animated WebP — silent"
+context = "Recording bar format list: the animated WebP format's title."
+
+[record.overlays.gif_has_no_audio]
+text = "GIF has no audio"
+context = "Recording bar note beside the audio choices when GIF is the format."
+
+[record.overlays.webp_has_no_audio]
+text = "WebP has no audio"
+context = "Recording bar note beside the audio choices when animated WebP is the format."
+
+[record.overlays.audio_summary]
+text = "Audio: %{audio}"
+params = {audio = "string"}
+context = "Accessible name of the recording bar's audio fact while recording. audio is the fact shown, such as With microphone."
+
+[record.overlays.click_highlights]
+text = "Click highlights"
+context = "Recording bar fact while recording: clicks are highlighted in the video."
+
+[record.overlays.recording_format_named]
+text = "Recording format: %{format}"
+params = {format = "string"}
+context = "Accessible name of the recording bar's format fact. format is the format's purpose, such as Compatible video."
+
+[record.overlays.format_change_in_review]
+text = "%{format}\nChange the export format in review"
+params = {format = "string"}
+context = "Tooltip of the recording bar's format fact. format is the format's full label."
+
+[record.review_panel.time_span]
+text = "%{start}–%{end}"
+params = {start = "string", end = "string"}
+context = "A time span in the review panel and its edit list, start to end with an en dash and no spaces."
+
+[record.review_panel.time_span_spoken]
+text = "%{start} to %{end}"
+params = {start = "string", end = "string"}
+context = "A time span as a screen reader says it in the review panel."
+
+[record.review_panel.time_range]
+text = "%{start} – %{end}"
+params = {start = "string", end = "string"}
+context = "A time range shown in the review panel, start to end with a spaced en dash, in the mono face."
+
+[record.review_panel.row_name_span]
+text = "%{name}, %{span}"
+params = {name = "string", span = "string"}
+context = "Accessible name of an edit list row: the edit's name, then its span as spoken."
+
+[record.review_panel.reset_trim]
+text = "Reset trim"
+context = "Edit list row action that resets the trim."
+
+[record.review_panel.restore_cut]
+text = "Restore cut"
+context = "Edit list row action that restores a cut."
+
+[record.review_panel.remove_cover]
+text = "Remove %{name}"
+params = {name = "string"}
+context = "Edit list row action that removes a cover. name is the cover's name, such as Blur 2."
+
+[record.review_panel.selected_range_length]
+text = "%{range} · %{length}"
+params = {range = "string", length = "string"}
+context = "Review panel line under Selected time: the range, then its length. Either may be rich text."
+
+[record.review_panel.cut_range_left_out]
+text = "%{range} · %{length} left out of the clip."
+params = {range = "string", length = "string"}
+context = "Review panel line for a selected cut: its range, then how much it leaves out. Either may be rich text."
+
+[record.review_panel.drag_a_bracket_to_trim]
+text = "Drag a bracket to trim the ends, or set them at the playhead"
+context = "Review panel gesture list: what I and O do."
+
+[record.review_panel.drag_key]
+text = "drag"
+context = "Review panel gesture list: the pointer gesture shown where key caps would be."
+
+[record.review_panel.drag_across_the_filmstrip]
+text = "Drag across the filmstrip to select time"
+context = "Review panel gesture list: what dragging does."
+
+[record.review_panel.start_or_end_the_selected_time]
+text = "Start or end the selected time at the playhead"
+context = "Review panel gesture list: what [ and ] do."
+
+[record.review_panel.cut_the_selected_time]
+text = "Cut the selected time"
+context = "Review panel gesture list: what C and Del do."
+
+[record.review_panel.redact_or_blur_part_of_the_picture]
+text = "Redact or blur part of the picture for that time"
+context = "Review panel gesture list: what X and B do."
+
+[record.review_panel.ctrl_z_key]
+text = "Ctrl+Z"
+context = "Review panel gesture list: the undo key, shown on a key cap."
+
+[record.review_panel.gesture_keys_action]
+text = "%{keys}: %{action}"
+params = {keys = "string", action = "string"}
+context = "Accessible name of a gesture line: its keys (joined with \" or \"), then what they do."
+
+[record.review_panel.selected_time]
+text = "Selected time"
+context = "Review panel heading when time is selected."
+
+[record.review_panel.place_or_cancel_the_cover_first]
+text = "Place or cancel the cover first"
+context = "Tooltip of the review panel's Cut while a cover is being placed."
+
+[record.review_panel.cut_selected_time_c]
+text = "Cut selected time (C)"
+context = "Tooltip of the review panel's Cut."
+
+[record.review_panel.redact_an_area_removing_those_pixels]
+text = "Redact an area for the selected time range, removing those pixels (X)"
+context = "Tooltip of the review panel's Redact."
+
+[record.review_panel.blur_an_area_for_the_selected_time]
+text = "Blur an area for the selected time range (B). Blurred text can sometimes be recovered."
+context = "Tooltip of the review panel's Blur."
+
+[record.review_panel.restore]
+text = "Restore"
+context = "Review panel button that puts a selected cut back into the clip."
+
+[record.review_panel.restore_this_cut_to_the_clip]
+text = "Restore this cut to the clip"
+context = "Tooltip of the review panel's Restore."
+
+[record.review_panel.play_from_1_second_before_the_cut]
+text = "Play from 1 second before the cut"
+context = "Tooltip of the review panel's Play across."
+
+[record.review_panel.blur_the_covered_area]
+text = "Blur the covered area. Blurred text can sometimes be recovered."
+context = "Tooltip of a cover's Blur choice."
+
+[record.review_panel.blur_strength_range]
+text = "Blur strength, 2 to 64"
+context = "Accessible description and tooltip of a blur cover's strength field."
+
+[record.review_panel.until]
+text = "Until"
+context = "Review panel label of a cover's end edge."
+
+[record.review_panel.shows_from_go]
+text = "Shows from →"
+context = "Review panel link that jumps to the first kept frame a cover shows on."
+
+[record.review_panel.until_go]
+text = "Until →"
+context = "Review panel link that jumps to the last kept frame a cover shows on."
+
+[record.review_panel.go_to_first_kept_covered_frame]
+text = "Go to first kept covered frame (Home)"
+context = "Accessible description of Shows from →."
+
+[record.review_panel.go_to_last_kept_covered_frame]
+text = "Go to last kept covered frame (End)"
+context = "Accessible description of Until →."
+
+[record.review_panel.shows_from_time]
+text = "Shows from time"
+context = "Accessible name of a cover's start time field."
+
+[record.review_panel.until_time]
+text = "Until time"
+context = "Accessible name of a cover's end time field."
+
+[record.review_panel.time_as_m_ss_t]
+text = "Time as m:ss.t in original recording time. Snaps to the nearest frame."
+context = "Accessible description of a cover or cut time field."
+
+[record.review_panel.set_shows_from_to_playhead]
+text = "Set Shows from to playhead"
+context = "Accessible name of Set to playhead beside a cover's start time."
+
+[record.review_panel.set_until_to_playhead]
+text = "Set Until to playhead"
+context = "Accessible name of Set to playhead beside a cover's end time."
+
+[record.review_panel.set_shows_from_to_the_playhead_key]
+text = "Set Shows from to the playhead (⇧I)"
+context = "Tooltip of Set to playhead beside a cover's start time, with its key."
+
+[record.review_panel.set_until_to_the_playhead_key]
+text = "Set Until to the playhead (⇧O)"
+context = "Tooltip of Set to playhead beside a cover's end time, with its key."
+
+[record.review_panel.cut_starts_time]
+text = "Cut starts time"
+context = "Accessible name of a selected cut's start time field."
+
+[record.review_panel.cut_ends_time]
+text = "Cut ends time"
+context = "Accessible name of a selected cut's end time field."
+
+[record.review_panel.set_cut_starts_to_playhead]
+text = "Set cut starts to playhead"
+context = "Accessible name of Set to playhead beside a cut's start time."
+
+[record.review_panel.set_cut_ends_to_playhead]
+text = "Set cut ends to playhead"
+context = "Accessible name of Set to playhead beside a cut's end time."
+
+[record.review_panel.set_cut_start_to_the_playhead]
+text = "Set cut start to the playhead"
+context = "Tooltip of Set to playhead beside a cut's start time."
+
+[record.review_panel.set_cut_end_to_the_playhead]
+text = "Set cut end to the playhead"
+context = "Tooltip of Set to playhead beside a cut's end time."

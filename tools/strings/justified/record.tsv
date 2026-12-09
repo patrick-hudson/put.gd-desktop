@@ -26,3 +26,59 @@ record.scroll_bar.select_done_or_press_keys	Hand rewrite: "%1 or %2" built from 
 record.filmstrip_timeline.more_covers_not_shown	Hand rewrite: "%1 more covers not shown: %2" read "1 more covers not shown" for one hidden cover; now a one/other plural ("1 more cover not shown").
 record.filmstrip_timeline.cover_name_span	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
 record.filmstrip_timeline.time_span	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.smaller_video_mp4_h265	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.compatible_video_mp4_h264	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.compatible_video_mp4_h264_recommended	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.browser_video_webm_vp9	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.animated_webp_silent	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.gif_has_no_audio	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.webp_has_no_audio	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.audio_summary	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.click_highlights	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.recording_format_named	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.overlays.format_change_in_review	Hand rewrite: a glued sentence (literal + runtime text, or .arg of fragments) made one entry with params; English unchanged.
+record.review_panel.time_span	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_panel.time_span_spoken	Hand rewrite: the row's accessible name used to replace the en dash in the shown span with " to " (self-parse); now its own entry; English unchanged.
+record.review_panel.time_range	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_panel.row_name_span	Hand rewrite: a glued sentence made one entry with params; English unchanged.
+record.review_panel.reset_trim	Hand rewrite: "%1 %2" of a verb and a target made a whole action per row kind; English unchanged.
+record.review_panel.restore_cut	Hand rewrite: "%1 %2" of a verb and a target made a whole action per row kind; English unchanged.
+record.review_panel.remove_cover	Hand rewrite: "%1 %2" of a verb and a target made a whole action per row kind; English unchanged.
+record.review_panel.selected_range_length	Hand rewrite: a label + time glued sentence made one whole entry; English unchanged.
+record.review_panel.cut_range_left_out	Hand rewrite: a label + time glued sentence made one whole entry; English unchanged.
+record.review_panel.drag_a_bracket_to_trim	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.drag_key	Hand rewrite: a key label the scanner filed as an identity; it is shown text; English unchanged.
+record.review_panel.drag_across_the_filmstrip	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.start_or_end_the_selected_time	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.cut_the_selected_time	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.redact_or_blur_part_of_the_picture	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.ctrl_z_key	Hand rewrite: a key name the scanner filed as an identity; key names are user-facing labels; English unchanged.
+record.review_panel.gesture_keys_action	Hand rewrite: "%1: %2" made one entry; the keys' " or " join stays until the list helper lands (lead swaps it); English unchanged.
+record.review_panel.selected_time	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.place_or_cancel_the_cover_first	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.cut_selected_time_c	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.redact_an_area_removing_those_pixels	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.blur_an_area_for_the_selected_time	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.restore	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.restore_this_cut_to_the_clip	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.play_from_1_second_before_the_cut	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.blur_the_covered_area	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.blur_strength_range	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.until	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.shows_from_go	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.until_go	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.go_to_first_kept_covered_frame	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.go_to_last_kept_covered_frame	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.shows_from_time	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.until_time	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.time_as_m_ss_t	Hand rewrite: the council flagged this literal beside glued text; moved as a whole entry; English unchanged.
+record.review_panel.set_shows_from_to_playhead	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.set_until_to_playhead	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.set_shows_from_to_the_playhead_key	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.set_until_to_the_playhead_key	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.cut_starts_time	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.cut_ends_time	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.set_cut_starts_to_playhead	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.set_cut_ends_to_playhead	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.set_cut_start_to_the_playhead	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
+record.review_panel.set_cut_end_to_the_playhead	Hand rewrite: an edge word glued into a sentence (or re-cased) made one whole entry per edge; English unchanged.
