@@ -105,6 +105,40 @@ def _delete_from_row_menu(ctx, detail):
     ctx.click('text:Delete from destination…', window='historyRowMenu')
 
 
+# History's captions the Proton cleanup presses (src/strings/en/history.toml: history.window.revoke_link and
+# history.model.finish_share_link; the test holds them equal). Qt 6.4 publishes no objectName for either button.
+REVOKE_LINK = 'Revoke link…'
+FINISH_SHARE_LINK = 'Finish share link'
+OPERATION_SETTLED = ('completed', 'partial', 'failed', 'cancelled', 'interrupted')
+
+
+def _finish_share_link(ctx, current):
+    """Press History's Finish share link for a row whose link ended unknown, so cleanup can revoke it (#2493).
+
+    Revoke link… stays disabled while no link is known. Waits for the retry to start (a new share
+    operation, or the capture operation running again), then for it to settle; any failure leaves the
+    row as it was, and the caller retains the guest as before.
+    """
+    oid, before = current.get('operationId'), current.get('shareOperationId')
+    ctx.expect(bool(oid), 'unfinished share link row names its operation')
+    ctx.click('text:'+FINISH_SHARE_LINK, window='history')
+    ctx.note('finish_share_link_count=1')
+    def started():
+        d = ctx.call('history.detail', {'id': current['id']})
+        if d.get('linkAvailable') or (d.get('shareOperationId') or before) != before:
+            return True
+        return ctx.call('operation.inspect', {'id': oid}).get('state') not in OPERATION_SETTLED
+    ctx.wait(started, 'Finish share link started', timeout=30)
+    ctx.wait(lambda: ctx.call('operation.inspect', {'id': oid}).get('state') in OPERATION_SETTLED,
+             'Finish share link settled', timeout=180)
+    final = ctx.wait(lambda: (d if (d := ctx.call('history.detail', {'id': current['id']})).get('shareStatus')
+                             != 'pending' else None), 'finished share link status settled', timeout=30)
+    ctx.note('finished_share_status='+str(final.get('shareStatus')))
+    ctx.expect(bool(final.get('linkAvailable')), 'Finish share link made the link cleanup revokes')
+    ctx.frame('history-after-finish-share-link', window='history')
+    return final
+
+
 def _cleanup(ctx, detail):
     """Reuse #687's exact-row UI deletion; Proton uses its supported revoke UI."""
     outcomes._history(ctx, detail)
@@ -114,7 +148,7 @@ def _cleanup(ctx, detail):
     # right side with guarded real input; older Qt does not export its ID. Below
     # the preview: resting on it shows its tooltip over the point (Hyprland).
     ctx.scroll(round(box['x']+.9*box['width']), round(box['y']+.85*box['height']), -16, head=box.get('head', 0))
-    button = ({'name': 'Revoke link…', 'role': 'push button'} if ctx.destination == 'proton' else history.DELETE_BUTTON)
+    button = ({'name': REVOKE_LINK, 'role': 'push button'} if ctx.destination == 'proton' else history.DELETE_BUTTON)
     # On labwc the read below captures History to place it, which puts the pane back at the top:
     # whatever it saw is gone by the click, so cleanup there always uses the row's own menu.
     labwc = ctx.profile.get('compositor', {}).get('kind') == 'toplevel-pixels'
@@ -125,7 +159,13 @@ def _cleanup(ctx, detail):
     if ctx.destination == 'proton':
         # Qt 6.4 does not publish objectName, and the pinned S3 catalog has
         # no Proton button. Bind the real owned button by its exact caption.
-        ctx.click('text:Revoke link…', window='history')
+        current = ctx.call('history.detail', {'id': detail['id']})
+        if current.get('linkFinishable') and not current.get('linkAvailable'):
+            # The publish ended unknown: Revoke link… is disabled until Finish share link makes the link.
+            _finish_share_link(ctx, current)
+            # The Finish button is gone, so the pane's actions moved: bring Revoke link… back into view.
+            ctx.scroll(round(box['x']+.9*box['width']), round(box['y']+.85*box['height']), -16, head=box.get('head', 0))
+        ctx.click('text:'+REVOKE_LINK, window='history')
         previous = ctx.profile.get('windows', {})
         # Ui::confirm is a QMessageBox (native role "alert"), whereas the
         # S3 deletion preparation is a QDialog. Require this owned alert's
