@@ -7,12 +7,16 @@ the wording changes. This check holds the line:
 - the catalog is valid and generates the same bytes every time, and the committed MCP
   helper module matches it;
 - every id code uses is defined, and catalog output is never compared or re-cased;
+- no code decides on a widget's words: its text, tooltip or title compared with, searched for
+  or cut at a string literal or a catalog accessor (a variable is fine: set-if-changed), unless
+  tools/strings/allow-widget-text.tsv names it as an identity read outside put.gd;
 - the scanner (tools/strings/scan.py) finds labels picked by state, words passed to
   .arg(), nested JS templates, and leaves log calls out by the call they go through;
 - no prose literal sits outside the catalog unless tools/strings/allow.tsv names it by
   path and sha1 with a reason, and an allowlist entry that matches nothing fails.
 """
 from pathlib import Path
+import hashlib
 import re
 import sys
 import unittest
@@ -23,11 +27,10 @@ import generate  # noqa: E402
 import scan  # noqa: E402
 import substitute  # noqa: E402
 
-# Report mode. Until the migration moves the tree's literals into the catalog, the checks
-# on the tree's existing prose (literals outside the catalog, ids defined but unused, code
-# that reads widget text) print what they find and pass. The migration PR turns this on;
-# every other check here already fails.
-ENFORCE = False
+# The checks on the tree's prose (literals outside the catalog, ids defined but unused, code
+# that decides on widget text) fail on what they find. False only prints it (report mode),
+# for a branch that hasn't moved its literals into the catalog yet.
+ENFORCE = True
 
 CATALOG = ROOT / "src/strings/en"
 ALLOW = ROOT / "tools/strings/allow.tsv"
@@ -48,8 +51,42 @@ JS_ACCESSOR = r"\bstr\(\s*['\"][a-z0-9_.]+['\"][^()]*\)"
 READS_OUTPUT = (r"\s*(?:[!=]==?|\.\s*(?:startsWith|endsWith|contains|compare|localeCompare|indexOf|includes|toLower|toUpper"
                 r"|toLowerCase|toUpperCase|toCaseFolded|section|split|left|right|mid|chopped|first|last|sliced|trimmed|replace)\b)")
 COMPARED_OUTPUT = re.compile(rf"(?:{CPP_ACCESSOR}|{JS_ACCESSOR}){READS_OUTPUT}|[!=]==?\s*(?:putgd::)?(?:{CPP_ACCESSOR}|{JS_ACCESSOR})")
-WIDGET_TEXT = re.compile(r"(?:\b(?:text|currentText|windowTitle|toolTip|placeholderText)\(\)|\btabText\([^()]*\))"
-                         r"\s*(?:[!=]=|\.\s*(?:startsWith|endsWith|contains|toLower|toUpper|section|split)\()")
+# Code that decides on the words a widget shows: its text, tooltip or title compared with,
+# searched for, or cut at words written in the code (a string literal) or taken from the catalog.
+# A widget's text compared with a value held in a variable (set-if-changed:
+# `if (w->text() != x) w->setText(x)`, or a field still holding what put.gd put there) and text
+# cut into lines at a character are not word decisions and pass.
+WIDGET_GETTER = (r"(?:\b(?:text|currentText|windowTitle|toolTip|placeholderText)\(\)|\b(?:tabText|itemText)\([^()]*\))"
+                 r"(?:\s*\.\s*(?:trimmed|simplified|toLower|toUpper|toCaseFolded)\(\))*")
+# The words: a string literal (bare or in a Qt string wrapper) or a C++ catalog accessor call.
+WORDS = (r"(?:(?:(?:QStringLiteral|QLatin1String|QLatin1StringView|QStringView|QString|QByteArrayLiteral|tr)\s*\(\s*)?"
+         r"(?:u8?|L)?\"(?:[^\"\\\n]|\\.)*\"|(?:putgd::)?strings::(?:[a-z][a-z0-9_]*::){2,}[a-z][a-z0-9_]*\s*\()")
+# A whole string literal on the left of a comparison: in a Qt string wrapper, or bare and not an argument.
+WHOLE_LITERAL = (r"(?:(?:QStringLiteral|QLatin1String|QLatin1StringView|QStringView|QString|QByteArrayLiteral|tr)\s*\(\s*"
+                 r"(?:u8?|L)?\"(?:[^\"\\\n]|\\.)*\"\s*\)|(?<![\w)])(?:u8?|L)?\"(?:[^\"\\\n]|\\.)*\"(?!\s*\)))")
+WIDGET_TEXT = re.compile(
+    rf"{WIDGET_GETTER}\s*(?:[!=]=\s*|\.\s*(?:startsWith|endsWith|contains|indexOf|lastIndexOf|compare|section|split)\(\s*){WORDS}"
+    rf"|{WHOLE_LITERAL}\s*[!=]=\s*[^;&|?:(){{}}]*?{WIDGET_GETTER}"
+    rf"|{CPP_ACCESSOR}\s*[!=]=\s*[^;&|?:(){{}}]*?{WIDGET_GETTER}")
+ALLOW_WIDGET_TEXT = ROOT / "tools/strings/allow-widget-text.tsv"
+
+
+def widget_text_reads(src):
+    """Each place src decides on a widget's words, as (line, matched text)."""
+    return [(src.count("\n", 0, m.start()) + 1, m.group(0)) for m in WIDGET_TEXT.finditer(src)]
+
+
+def widget_text_allowlist():
+    """tools/strings/allow-widget-text.tsv: path<TAB>sha1 of the matched text<TAB>why it is an identity."""
+    entries = []
+    for number, line in enumerate(ALLOW_WIDGET_TEXT.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        fields = line.split("\t")
+        if len(fields) != 3 or not re.fullmatch(r"[0-9a-f]{40}", fields[1]) or not fields[2].strip():
+            raise AssertionError(f"allow-widget-text.tsv:{number}: want path<TAB>sha1<TAB>reason")
+        entries.append((fields[0], fields[1], fields[2]))
+    return entries
 
 
 def sources():
@@ -151,13 +188,20 @@ class Usage(unittest.TestCase):
         self.assertEqual(found, [], "decide on codes and state, never on the words shown")
 
     def test_code_does_not_read_its_own_widget_text(self):
-        found = [f"{rel}:{src.count(chr(10), 0, m.start()) + 1}: {m.group(0)[:100]}"
-                 for rel, src in self.files.items() if rel.endswith((".cpp", ".h")) and rel.startswith("src/")
-                 for m in WIDGET_TEXT.finditer(src)]
+        reads = [(rel, line, text) for rel, src in self.files.items() if rel.endswith((".cpp", ".h")) and rel.startswith("src/")
+                 for line, text in widget_text_reads(src)]
+        allowed = widget_text_allowlist()
+        keys = {(rel, hashlib.sha1(text.encode()).hexdigest()) for rel, _, text in reads}
+        stale = [f"{path}\t{sha1}\t{reason}" for path, sha1, reason in allowed if (path, sha1) not in keys]
+        self.assertEqual(stale, [], "allow-widget-text.tsv entries that match no read: delete them")
+        allowed_keys = {(path, sha1) for path, sha1, _ in allowed}
+        found = [f"{rel}:{line}: {text[:100]}" for rel, line, text in reads
+                 if (rel, hashlib.sha1(text.encode()).hexdigest()) not in allowed_keys]
         if ENFORCE:
-            self.assertEqual(found, [], "decide on codes and state, never on the words shown")
+            self.assertEqual(found, [], "decide on codes and state, never on the words shown; an identity read outside "
+                                        "put.gd goes in tools/strings/allow-widget-text.tsv with the sha1 of the matched text")
         else:
-            report("code that compares or re-cases widget text", found)
+            report("code that decides on widget text", found)
 
 
 class Scanner(unittest.TestCase):
@@ -206,6 +250,40 @@ class Scanner(unittest.TestCase):
                                 'def f():\n    return failure("cli_unavailable", "Cannot launch the configured CLI")\n')
         self.assertLessEqual({("Could not reach the CLI at all", "log"),
                               ("Cannot launch the configured CLI", "agent")}, found)
+
+
+class WidgetText(unittest.TestCase):
+    def reads(self, source):
+        return [text for _, text in widget_text_reads(source)]
+
+    def test_words_read_from_a_widget_are_found(self):
+        for source in ('if (tabs->tabText(i) == QStringLiteral("General")) return i;',
+                       'if (button->text() == "&Pick Screen Color") rename(button);',
+                       'if (button->text() != putgd::strings::ui::dialog::cancel()) return;',
+                       'const bool failed = status_->text().startsWith(QLatin1String("Couldn\'t"));',
+                       'if (row->toolTip().contains(strings::history::window::uploading())) busy = true;',
+                       'const auto topic = windowTitle().section(" — ", 0, 0);',
+                       'const auto parts = label->text().split(QStringLiteral(" · "));',
+                       'if ("Pause" == pause_->text()) resume();',
+                       'if (strings::record::bar::pause() == pause_->text()) resume();',
+                       'if (field->text().trimmed().toLower() == u"keep forever") forever = true;',
+                       'if (combo->currentText() == tr("Custom")) custom();'):
+            with self.subTest(source=source):
+                self.assertEqual(len(self.reads(source)), 1)
+
+    def test_set_if_changed_and_line_cuts_pass(self):
+        for source in ('if (w->text() != x) w->setText(x);',
+                       'if (time_->text() != text) time_->setText(text);',
+                       'if (field->text() == field->property("shown").toString()) field->setText(next);',
+                       'if (guard->profileId_->text() != profileId) return;',
+                       'first = action->isSeparator() && action->text() == item->text;',
+                       'const auto label = item.text().section(\'\\n\', 0, 0);',
+                       'const auto lines = list->item(row)->text().split(\'\\n\');',
+                       'if (title_->text() != draft_.value("title").toString()) title_->setText(title);',
+                       'if (keyFile_->text() != path) { keyFile_->setText(path); }',
+                       'if (field->property("shownFor") != profileId_->text()) reveal();'):
+            with self.subTest(source=source):
+                self.assertEqual(self.reads(source), [])
 
 
 class Tree(unittest.TestCase):

@@ -29,3 +29,16 @@ integration fixes, on nightly ac785af31). Builder: aurora-amd, `putgd-build` Too
 - check_identical --baseline ac785af31: 8056 identical, 0 differ, 0 missing, 0 unsourced.
 - tests/gui/test_dialogs.cpp passes topics now and checks the window titles ("Discard recording — put.gd",
   "Clear logs — put.gd", "New Proton folder — put.gd") and the askText heading.
+
+## 3. Widget-text check, ENFORCE on
+- `test_code_does_not_read_its_own_widget_text` now matches only a widget's text()/currentText()/windowTitle()/
+  toolTip()/placeholderText()/tabText()/itemText() (optionally trimmed/re-cased) compared (==, !=, compare),
+  startsWith/endsWith/contains/indexOf'd, or split/section'd against a string literal or a catalog accessor call,
+  either side of the comparison. A variable on the other side (set-if-changed, "still what we put there") and a cut
+  at a character ('\n', '\t') pass.
+- Fixtures (`WidgetText`): 11 real cases found (literal, wrapped literal, accessor, reversed, trimmed/re-cased,
+  tabText, currentText/tr, section and split at words); 10 allowed (set-if-changed, property comparison, line cuts).
+- The 44 old hits drop to 8, all identities, in the new `tools/strings/allow-widget-text.tsv` (path, sha1 of the
+  matched text, reason; a stale entry fails): Catbox's API reply, Qt's two QColorDialog button texts, the S3
+  storage class code, the S3 endpoint URL, the byte-limit "auto" keyword (2), a reference path suffix.
+- `ENFORCE = True`: the whole tree passes (prose outside the catalog 0, unused ids 0, widget reads 0 unallowed).
