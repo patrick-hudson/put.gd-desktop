@@ -3801,7 +3801,3 @@ context = "The shown name of an untitled album stored before albums were called 
 [history.window.hide_details_esc]
 text = "Hide details (Esc)"
 context = "Tooltip of History's details toggle while details show: the key that hides them follows in parentheses."
-
-[history.window.show_details_enter]
-text = "Show details (Enter)"
-context = "Tooltip of History's details toggle while details are hidden and something is selected: the key that shows them follows in parentheses."
